@@ -102,7 +102,7 @@ Reasoning is a message's `reasoning_content` (or `reasoning`), or whatever comes
 
 ### Templates by base
 
-From the release after 0.2.0-alpha.8, each [base](/docs/training/models/) renders with its own pinned template, byte for byte as the model's published Hugging Face chat template (grad tests every revision against it). Reasoning is read the same way on all of them, and a trained answer starts the way the served generation prompt does: thinking on when it has reasoning, off when it has none.
+Each [base](/docs/training/models/) renders with its own pinned template, byte for byte as the model's published Hugging Face chat template (grad tests every revision against it). Reasoning is read the same way on all of them, and a trained answer starts the way the served generation prompt does: thinking on when it has reasoning, off when it has none.
 
 | Bases                     | Template                 | What changes                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -120,7 +120,7 @@ Every run pins the template by ID and revision (for example `qwen3@3`), and the 
 
 We test each template revision so that generation prompts match the base model's Hugging Face chat template token for token. When a template has to change (for example to fix a tool-call format), it gets a new revision. Existing runs and checkpoints keep the revision they were trained with, and the changelog lists the change.
 
-Preview the rendering before paying for a run. Trained spans are marked, and the summary shows what fraction of each record is trained. Token counts in the preview are estimates (about 4 characters per token, reported as `token_counts: "estimated"`); exact counts come from the run's metrics:
+Preview the rendering before paying for a run. Trained spans are marked, and the summary shows what fraction of each record is trained. Token counts in the preview are estimates, reported as `token_counts: "estimated"`: the base's characters per token from the catalog (4.5 for the Qwen3.5, 3.6, 3.8 and Gemma 4 bases, 4 for the rest), the same estimate a run plan uses, so a render and a plan of the same records agree. Exact counts come from the run's metrics:
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">

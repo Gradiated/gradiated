@@ -16,16 +16,43 @@ const BASES: Array<{
   template: TemplateRevision;
   label: string;
   model: string;
+  charsPerToken: number;
 }> = [
-  { template: "qwen3@3", label: "Qwen3", model: "qwen/qwen3-8b" },
-  { template: "qwen3.5@1", label: "Qwen3.5", model: "qwen/qwen3.5-9b" },
-  { template: "qwen3.6@1", label: "Qwen3.6", model: "qwen/qwen3.6-35b-a3b" },
-  { template: "qwen3.8@1", label: "Qwen3.8", model: "qwen/qwen3.8-27b" },
-  { template: "gemma4@1", label: "Gemma 4", model: "google/gemma-4-12b-it" },
+  {
+    template: "qwen3@3",
+    label: "Qwen3",
+    model: "qwen/qwen3-8b",
+    charsPerToken: 4,
+  },
+  {
+    template: "qwen3.5@1",
+    label: "Qwen3.5",
+    model: "qwen/qwen3.5-9b",
+    charsPerToken: 4.5,
+  },
+  {
+    template: "qwen3.6@1",
+    label: "Qwen3.6",
+    model: "qwen/qwen3.6-35b-a3b",
+    charsPerToken: 4.5,
+  },
+  {
+    template: "qwen3.8@1",
+    label: "Qwen3.8",
+    model: "qwen/qwen3.8-27b",
+    charsPerToken: 4.5,
+  },
+  {
+    template: "gemma4@1",
+    label: "Gemma 4",
+    model: "google/gemma-4-12b-it",
+    charsPerToken: 4.5,
+  },
   {
     template: "gemma4-e@1",
     label: "Gemma 4 E",
     model: "google/gemma-4-e4b-it",
+    charsPerToken: 4.5,
   },
 ];
 
@@ -183,7 +210,9 @@ const nextOverride = (value: boolean | undefined): boolean | undefined =>
 
 export const TokenMask = (): ReactElement => {
   const [exampleId, setExampleId] = useState("chat");
-  const [options, setOptions] = useState<Required<RenderOptions>>({
+  const [options, setOptions] = useState<
+    Required<Omit<RenderOptions, "charsPerToken">>
+  >({
     template: "qwen3@3",
     train_on: "last",
     thinking: "auto",
@@ -198,9 +227,12 @@ export const TokenMask = (): ReactElement => {
     ...message,
     train: overrides[`${example.id}:${index}`],
   }));
-  const rendered = renderMessages("r_1", messages, options);
   const base =
     BASES.find((item) => item.template === options.template) ?? BASES[0];
+  const rendered = renderMessages("r_1", messages, {
+    ...options,
+    charsPerToken: base.charsPerToken,
+  });
   const plain = (span: RenderedSpan) =>
     span.kind === "frame" ||
     (span.kind === "header" && messages[span.message].role !== "assistant");
@@ -336,7 +368,7 @@ export const TokenMask = (): ReactElement => {
               %)
             </span>
             <span className="gr-dx-muted">
-              estimated at about 4 characters per token, as{" "}
+              estimated at {base.charsPerToken} characters per token, as{" "}
               <code>grad render</code> reports them
             </span>
           </p>

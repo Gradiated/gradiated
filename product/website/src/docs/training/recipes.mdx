@@ -329,7 +329,7 @@ grad train -f recipe.yaml --dry-run
 grad train -f recipe.yaml --wait
 ```
 
-Every key must be one the recipe takes, nested ones included. From the release after 0.2.0-alpha.8, the CLI refuses a misspelt key before it sends anything, with the field it most likely meant: `adapter: {merge_on_exprot: true}` fails with `unknown recipe field 'adapter.merge_on_exprot' (did you mean 'adapter.merge_on_export'?)`, and a `split:` block or a `--rubric` file the same way. Before, the typo was dropped and the run trained with the default. The server refuses the same fields from any client with [`422 unknown_field`](/docs/training/errors/). `--set` overrides a nested field with a dotted path: `grad train -f recipe.yaml --set adapter.merge_on_export=true`.
+Every key must be one the recipe takes, nested ones included. The CLI refuses a misspelt key before it sends anything, with the field it most likely meant: `adapter: {merge_on_exprot: true}` fails with `unknown recipe field 'adapter.merge_on_exprot' (did you mean 'adapter.merge_on_export'?)`, and a `split:` block or a `--rubric` file the same way. Before 0.2.0-alpha.9, the typo was dropped and the run trained with the default. The server refuses the same fields from any client with [`422 unknown_field`](/docs/training/errors/). `--set` overrides a nested field with a dotted path: `grad train -f recipe.yaml --set adapter.merge_on_export=true`.
 
 ## Train in stages (`SFT → DPO`)
 

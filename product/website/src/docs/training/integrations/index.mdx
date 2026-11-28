@@ -147,7 +147,7 @@ _ = source.Update(ctx, grad.SourceUpdate{MaxRecordsPerDay: &noCap})
   </DocsCodeTab>
 </DocsCodeTabs>
 
-The source shows the effective filters (single values become lists), its sample rate and caps, and `records_today`. An update applies from the next sync; `filters` replaces them all (`{}` clears them) and `null` removes a cap. Traces already synced stay; `grad sources sync ID --full` rebuilds the dataset with the new settings.
+The source shows the effective filters (single values become lists), its sample rate and caps, and `records_today`. An update applies from the next sync; `filters` replaces them all (`{}` clears them) and `null` (`None` in Python) removes a cap or the schedule. To sync every trace again, set the sample rate to 1: Python's `sample_rate=None` keeps the current rate, like leaving it out. Traces already synced stay; `grad sources sync ID --full` rebuilds the dataset with the new settings.
 
 A schedule is a five-field UTC cron, at most once a minute. One that can never fire (`0 0 30 2 *`) is refused with `422 invalid_schedule`. The day-of-month and day-of-week fields follow Vixie cron: when neither starts with `*`, a day that matches either one fires (`0 9 1 * 1` is the 1st and every Monday); when one starts with `*`, a day must match both (`0 0 */2 * 1` is Mondays with an odd date).
 

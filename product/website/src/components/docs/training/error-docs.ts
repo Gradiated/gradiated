@@ -33,8 +33,14 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   validation_error: {
     area: req,
     means:
-      "A field is missing, has the wrong type or is out of range. `errors[]` names each field with its path.",
-    fix: "Read `errors[]` (the SDKs raise `ValidationError` with `.errors`) and compare with the endpoint in the [API reference](/docs/reference/training-api/).",
+      "A field is missing, has the wrong type or is out of range. `detail` names each one with its path, separated by `; ` (`recipe.epochs: Too small: expected number to be >=1`).",
+    fix: "Fix the fields `detail` names and compare with the endpoint in the [API reference](/docs/reference/training-api/). The SDKs raise `ValidationError` with those fields parsed: `.errors` in Python, `fieldErrors` in TypeScript, `FieldErrors` in Go.",
+  },
+  unknown_field: {
+    area: req,
+    means:
+      "The body has a field the endpoint doesn't take, usually a typo. Request bodies are strict, nested objects included, from the release after 0.2.0-alpha.8 (before, the server dropped such a field, so `adapter: {merge_on_exprot: true}` trained with the default). `detail` names the field's path and the one it most likely meant, `recipe.adapter.merge_on_exprot: unknown field (did you mean 'merge_on_export'?)`, or lists the fields at that level, `(fields here: kind, model, adapter, ...)`. When a body has other problems too, the unknown fields come first.",
+    fix: "Rename the field as the hint says, or drop it; the [API reference](/docs/reference/training-api/) lists each endpoint's fields. Free-form maps (`metadata`, `pricing`, score maps and record contents) take any key. The SDKs raise `ValidationError`, like `validation_error`, and the CLI refuses the same typo in a run file, `split` or `--rubric` file before sending.",
   },
   unauthorized: {
     area: req,

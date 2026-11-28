@@ -14,12 +14,17 @@ export type SdkLanguage = (typeof SDK_LANGUAGES)[number];
 export const isSdkLanguage = (value: unknown): value is SdkLanguage =>
   SDK_LANGUAGES.includes(value as SdkLanguage);
 
-/* grad server/api/src/catalog.ts (BUILTIN_MODELS). */
+/* grad server/api/src/catalog.ts (BUILTIN_MODELS). Prices are placeholders. */
 export type CatalogModel = {
   id: string;
   price: number;
   maxContext: number;
+  /* The recipes it trains (its calibrated_lrs); none: eval and judge only. */
+  recipes: RecipeKind[];
   defaultFor: RecipeKind[];
+  /* min_gpu_memory_gb. */
+  gpuGb: number | null;
+  template: string;
 };
 
 export type RecipeKind =
@@ -32,49 +37,75 @@ export type RecipeKind =
   | "distill"
   | "reward";
 
+const QWEN3_SMALL: RecipeKind[] = [
+  "sft",
+  "dpo",
+  "router",
+  "decision",
+  "distill",
+  "reward",
+];
+const QWEN3_LARGE: RecipeKind[] = [
+  "sft",
+  "dpo",
+  "cartridge",
+  "distill",
+  "reward",
+];
+const SFT_DPO: RecipeKind[] = ["sft", "dpo"];
+
+const model = (
+  id: string,
+  price: number,
+  maxContext: number,
+  gpuGb: number | null,
+  template: string,
+  recipes: RecipeKind[],
+  defaultFor: RecipeKind[] = [],
+): CatalogModel => ({
+  id,
+  price,
+  maxContext,
+  recipes,
+  defaultFor,
+  gpuGb,
+  template,
+});
+
+// prettier-ignore
 export const CATALOG: CatalogModel[] = [
-  {
-    id: "qwen/qwen3-0.6b",
-    price: 0.15,
-    maxContext: 32_768,
-    defaultFor: ["router"],
-  },
-  { id: "qwen/qwen3-1.7b", price: 0.22, maxContext: 32_768, defaultFor: [] },
-  {
-    id: "qwen/qwen3-4b",
-    price: 0.3,
-    maxContext: 32_768,
-    defaultFor: ["distill"],
-  },
-  {
-    id: "qwen/qwen3-8b",
-    price: 0.4,
-    maxContext: 32_768,
-    defaultFor: ["sft", "dpo", "cartridge", "reward"],
-  },
-  { id: "qwen/qwen3-14b", price: 0.7, maxContext: 32_768, defaultFor: [] },
-  { id: "qwen/qwen3-32b", price: 1.2, maxContext: 32_768, defaultFor: [] },
-  {
-    id: "gradiated/linden-1",
-    price: 0.2,
-    maxContext: 16_384,
-    defaultFor: ["decision"],
-  },
-  {
-    id: "baai/bge-small-en-v1.5",
-    price: 0.08,
-    maxContext: 512,
-    defaultFor: ["embedding"],
-  },
+  model("qwen/qwen3-0.6b", 0.15, 32_768, 8, "qwen3@3", QWEN3_SMALL, ["router"]),
+  model("qwen/qwen3-1.7b", 0.22, 32_768, 12, "qwen3@3", QWEN3_SMALL),
+  model("qwen/qwen3-4b", 0.3, 32_768, 20, "qwen3@3", QWEN3_LARGE, ["distill"]),
+  model("qwen/qwen3-8b", 0.4, 32_768, 36, "qwen3@3", QWEN3_LARGE, ["sft", "dpo", "cartridge", "reward"]),
+  model("qwen/qwen3-14b", 0.7, 32_768, 56, "qwen3@3", QWEN3_LARGE),
+  model("qwen/qwen3-32b", 1.2, 32_768, 96, "qwen3@3", []),
+  model("qwen/qwen3.5-0.8b", 0.15, 262_144, 12, "qwen3.5@1", SFT_DPO),
+  model("qwen/qwen3.5-2b", 0.22, 262_144, 16, "qwen3.5@1", SFT_DPO),
+  model("qwen/qwen3.5-4b", 0.3, 262_144, 28, "qwen3.5@1", SFT_DPO),
+  model("qwen/qwen3.5-9b", 0.45, 262_144, 40, "qwen3.5@1", SFT_DPO),
+  model("qwen/qwen3.8-27b", 1.0, 262_144, 76, "qwen3.8@1", SFT_DPO),
+  model("qwen/qwen3.6-35b-a3b", 1.2, 262_144, 76, "qwen3.6@1", SFT_DPO),
+  model("google/gemma-4-e2b-it", 0.22, 131_072, 24, "gemma4-e@1", SFT_DPO),
+  model("google/gemma-4-e4b-it", 0.3, 131_072, 32, "gemma4-e@1", SFT_DPO),
+  model("google/gemma-4-12b-it", 0.6, 262_144, 48, "gemma4@1", SFT_DPO),
+  model("google/gemma-4-26b-a4b-it", 0.9, 262_144, 68, "gemma4@1", SFT_DPO),
+  model("google/gemma-4-31b-it", 1.2, 262_144, 96, "gemma4@1", []),
+  model("gradiated/linden-1", 0.2, 16_384, null, "systemone@1", ["decision"], ["decision"]),
+  model("baai/bge-small-en-v1.5", 0.08, 512, 4, "bge@1", ["embedding"], ["embedding"]),
 ];
 
+const FALLBACK = CATALOG[3];
+
 export const catalogModel = (id: string): CatalogModel =>
-  CATALOG.find((model) => model.id === id) ?? CATALOG[3];
+  CATALOG.find((entry) => entry.id === id) ?? FALLBACK;
 
 export const defaultModelFor = (kind: RecipeKind): CatalogModel =>
-  CATALOG.find((model) => model.defaultFor.includes(kind)) ?? CATALOG[3];
+  CATALOG.find((entry) => entry.defaultFor.includes(kind)) ?? FALLBACK;
 
-/* A port of grad's server/api/src/render.ts (Qwen3 template), without tools. */
+/* A port of grad's server/api/src/render.ts (templates.py render_chat): the
+   same text and trained spans for each template revision, without a record's
+   `tools` list. Spans also say which message they belong to, for the widget. */
 export const estimateTextTokens = (text: string): number => {
   const trimmed = text.trim();
   if (!trimmed) return 0;
@@ -82,23 +113,46 @@ export const estimateTextTokens = (text: string): number => {
   return Math.max(1, Math.ceil(trimmed.length / 4));
 };
 
+export const TEMPLATE_REVISIONS = [
+  "qwen3@3",
+  "qwen3.5@1",
+  "qwen3.6@1",
+  "qwen3.8@1",
+  "gemma4@1",
+  "gemma4-e@1",
+] as const;
+
+export type TemplateRevision = (typeof TEMPLATE_REVISIONS)[number];
+
+export type ToolCall = {
+  id?: string;
+  type?: "function";
+  function: { name: string; arguments: Record<string, unknown> | string };
+};
+
 export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
   train?: boolean;
+  reasoning_content?: string;
+  tool_calls?: ToolCall[];
+  tool_call_id?: string;
+  name?: string;
 };
 
 export type RenderOptions = {
+  template?: TemplateRevision;
   train_on: "last" | "all_assistant";
   thinking: "auto" | "on" | "off";
   preserve_thinking: boolean;
 };
 
+/* A header opens a message; a frame is template text no message wrote. */
 export type RenderedSpan = {
   text: string;
   trained: boolean;
   tokens: number;
-  kind: "header" | "body";
+  kind: "header" | "body" | "frame";
   message: number;
   stripped?: string;
 };
@@ -112,6 +166,8 @@ export type Rendered =
     }
   | { ok: false; error: string };
 
+class RenderConflict extends Error {}
+
 const HEADER_TOKENS = 3;
 
 const stripNewlines = (text: string, end: "start" | "end" | "both"): string => {
@@ -122,8 +178,13 @@ const stripNewlines = (text: string, end: "start" | "end" | "both"): string => {
   return out;
 };
 
-/* (reasoning, answer, the original think block): what comes before a </think>. */
-const splitReasoning = (content: string): [string, string, string] => {
+/* (reasoning, answer, what the answer lost): `reasoning_content`, else what
+   comes before a </think>. */
+const splitReasoning = (message: ChatMessage): [string, string, string] => {
+  const { content } = message;
+  if (typeof message.reasoning_content === "string") {
+    return [message.reasoning_content, content, ""];
+  }
   if (!content.includes("</think>")) return ["", content, ""];
 
   const [head] = content.split("</think>") as [string];
@@ -137,25 +198,193 @@ const splitReasoning = (content: string): [string, string, string] => {
   ];
 };
 
-/* The last user turn (the template's last_query_index). */
-const lastQueryIndex = (messages: readonly ChatMessage[]): number => {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i].role === "user") return i;
+/* tool_calls and their arguments as the template's `tojson` writes them. */
+const toJson = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(toJson).join(", ")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}: ${toJson(v)}`).join(", ")}}`;
   }
 
-  return messages.length - 1;
+  return JSON.stringify(value) ?? "null";
 };
 
-export const renderMessages = (
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isToolResponse = (text: string): boolean =>
+  text.startsWith("<tool_response>") && text.endsWith("</tool_response>");
+
+/* The last user turn that isn't a tool response (the template's last_query_index). */
+const lastQueryIndex = (messages: readonly ChatMessage[]): number => {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message.role === "user" && !isToolResponse(message.content)) return i;
+  }
+
+  return -1;
+};
+
+/* The spans and their token estimates. `piece` estimates its parts as one
+   text, like each of grad's emit() calls, and gives the last part the rest. */
+const spanWriter = () => {
+  const spans: RenderedSpan[] = [];
+  const special =
+    /<\|[a-z_"]*\|?>|<[a-z_]+\|>|<bos>|<\/?think>|<\/?tool_call>|<\/?tool_response>/g;
+  const estimate = (text: string) =>
+    (text.match(special)?.length ?? 0) +
+    estimateTextTokens(text.replace(special, ""));
+
+  type Part = { text: string; kind?: RenderedSpan["kind"]; stripped?: string };
+  const piece = (
+    message: number,
+    parts: Part[],
+    trained = false,
+    tokens = estimate(parts.map((part) => part.text).join("")),
+  ) => {
+    let left = tokens;
+    parts.forEach((part, i) => {
+      // An empty header still marks where its message starts.
+      if (!part.text && !part.stripped && part.kind !== "header") return;
+      const own =
+        i === parts.length - 1 ? left : Math.min(left, estimate(part.text));
+      left -= own;
+      spans.push({
+        text: part.text,
+        trained,
+        tokens: own,
+        kind: message < 0 ? "frame" : (part.kind ?? "body"),
+        message,
+        ...(part.stripped ? { stripped: part.stripped } : {}),
+      });
+    });
+  };
+  const header = (message: number, text: string, tokens?: number) =>
+    piece(message, [{ text, kind: "header" }], false, tokens);
+  const body = (
+    message: number,
+    text: string,
+    trained = false,
+    stripped?: string,
+    tokens?: number,
+  ) => piece(message, [{ text, stripped }], trained, tokens);
+
+  return { spans, piece, header, body };
+};
+
+type Writer = ReturnType<typeof spanWriter>;
+
+type Turn = {
+  trained: boolean;
+  reasoning: string;
+  content: string;
+  stripped: string;
+};
+
+/* Python's str.strip() (Jinja's trim): its whitespace set, not JavaScript's. */
+const pyStrip = (text: string): string =>
+  text.replace(
+    /^[\t\n\v\f\r\x1c-\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r\x1c-\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g,
+    "",
+  );
+
+/* Jinja's |string of a JSON value: Python's str (True, None). */
+const pyString = (value: unknown): string =>
+  typeof value === "string"
+    ? value
+    : value === true
+      ? "True"
+      : value === false
+        ? "False"
+        : value === null || value === undefined
+          ? "None"
+          : String(value);
+
+/* Every assistant message's reasoning, content and whether it trains (templates.py _assistant_turns). */
+const assistantTurns = (
   recordId: string,
   messages: readonly ChatMessage[],
   options: RenderOptions,
-): Rendered => {
-  const spans: RenderedSpan[] = [];
-  const emit = (span: RenderedSpan) => spans.push(span);
-  const conflict = (error: string): Rendered => ({ ok: false, error });
+): Map<number, Turn> => {
+  let last = -1;
+  messages.forEach((message, i) => {
+    if (message.role === "assistant") last = i;
+  });
+  const turns = new Map<number, Turn>();
+  messages.forEach((message, i) => {
+    if (message.role !== "assistant") {
+      if (message.train === true) {
+        throw new RenderConflict(
+          `Record '${recordId}': only assistant turns can be trained (message ${i} is '${message.role}').`,
+        );
+      }
+      return;
+    }
+    const trained =
+      message.train ?? (options.train_on === "all_assistant" || i === last);
+    const [raw, content, stripped] = splitReasoning(message);
+    const reasoning = pyStrip(raw);
+    if (trained && options.thinking === "off" && reasoning) {
+      throw new RenderConflict(
+        `Record '${recordId}' message ${i} contains reasoning but thinking='off'.`,
+      );
+    }
+    if (trained && options.thinking === "on" && !reasoning) {
+      throw new RenderConflict(
+        `Record '${recordId}' message ${i} has no <think> reasoning but thinking='on'.`,
+      );
+    }
+    turns.set(i, {
+      trained,
+      reasoning,
+      content: pyStrip(content),
+      stripped: stripped || (raw ? `<think>${raw}</think>` : ""),
+    });
+  });
 
+  return turns;
+};
+
+/* The served request's enable_thinking: on when a trained answer reasons (auto) or thinking is on. */
+const enableThinking = (
+  turns: Map<number, Turn>,
+  options: RenderOptions,
+): boolean =>
+  options.thinking === "auto"
+    ? [...turns.values()].some((turn) => turn.trained && turn.reasoning)
+    : options.thinking === "on";
+
+const toolCallParts = (recordId: string, call: ToolCall): [string, unknown] => {
+  if (!isRecord(call)) {
+    throw new RenderConflict(
+      `Record '${recordId}': tool_calls entries must be objects.`,
+    );
+  }
+  const fn = (call.function ?? call) as Record<string, unknown>;
+  let args = fn.arguments;
+  if (typeof args === "string" && args.trim()) {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      throw new RenderConflict(
+        `Record '${recordId}': tool call arguments are not JSON.`,
+      );
+    }
+  }
+
+  return [String(fn.name ?? ""), args];
+};
+
+/* The Qwen3 template (qwen3@3). */
+const renderQwen3 = (
+  recordId: string,
+  messages: readonly ChatMessage[],
+  options: RenderOptions,
+  out: Writer,
+): void => {
   const lastQuery = lastQueryIndex(messages);
+  const queryIndex = lastQuery < 0 ? messages.length - 1 : lastQuery;
   let lastAssistant = -1;
   messages.forEach((message, index) => {
     if (message.role === "assistant") lastAssistant = index;
@@ -165,92 +394,400 @@ export const renderMessages = (
   for (const [i, message] of messages.entries()) {
     const { role } = message;
     if (message.train === true && role !== "assistant") {
-      return conflict(
+      throw new RenderConflict(
         `Record '${recordId}': only assistant turns can be trained (message ${i} is '${role}').`,
       );
     }
 
     if (role === "tool") {
-      const opens = i === 0 || messages[i - 1].role !== "tool";
-      const closes = i === n - 1 || messages[i + 1].role !== "tool";
-      if (opens) {
-        emit({
-          text: "<|im_start|>user\n",
-          trained: false,
-          tokens: 2,
-          kind: "header",
-          message: i,
-        });
+      if (i === 0 || messages[i - 1].role !== "tool") {
+        out.header(i, "<|im_start|>user", 2);
       }
-      emit({
-        text: `${opens ? "" : "\n"}<tool_response>\n${message.content}\n</tool_response>${closes ? "<|im_end|>\n" : ""}`,
-        trained: false,
-        tokens: estimateTextTokens(message.content) + 5 + (closes ? 2 : 0),
-        kind: "body",
-        message: i,
-      });
+      out.body(
+        i,
+        `\n<tool_response>\n${message.content}\n</tool_response>`,
+        false,
+        undefined,
+        estimateTextTokens(message.content) + 5,
+      );
+      if (i === n - 1 || messages[i + 1].role !== "tool") {
+        out.body(i, "<|im_end|>\n", false, undefined, 2);
+      }
       continue;
     }
 
-    emit({
-      text: `<|im_start|>${role}\n`,
-      trained: false,
-      tokens: HEADER_TOKENS,
-      kind: "header",
-      message: i,
-    });
-
+    out.header(i, `<|im_start|>${role}\n`, HEADER_TOKENS);
     if (role !== "assistant") {
-      emit({
-        text: `${message.content}<|im_end|>\n`,
-        trained: false,
-        tokens: estimateTextTokens(message.content) + 2,
-        kind: "body",
-        message: i,
-      });
+      out.body(
+        i,
+        `${message.content}<|im_end|>\n`,
+        false,
+        undefined,
+        estimateTextTokens(message.content) + 2,
+      );
       continue;
     }
 
     const trained =
       message.train ??
       (options.train_on === "all_assistant" || i === lastAssistant);
-    const [reasoning, content, block] = splitReasoning(message.content);
+    const [reasoning, content, block] = splitReasoning(message);
     const hasReasoning = reasoning.trim().length > 0;
     if (trained && options.thinking === "off" && hasReasoning) {
-      return conflict(
+      throw new RenderConflict(
         `Record '${recordId}' message ${i} contains reasoning but thinking='off'.`,
       );
     }
     if (trained && options.thinking === "on" && !hasReasoning) {
-      return conflict(
+      throw new RenderConflict(
         `Record '${recordId}' message ${i} has no <think> reasoning but thinking='on'.`,
       );
     }
 
     const showThink =
-      (i > lastQuery && (i === n - 1 || reasoning.length > 0)) ||
+      (i > queryIndex && (i === n - 1 || reasoning.length > 0)) ||
       (options.preserve_thinking && hasReasoning);
     if (showThink) {
       const think = stripNewlines(reasoning, "both");
-      emit({
-        text: `<think>\n${think}\n</think>\n\n`,
-        trained: trained && hasReasoning,
-        tokens: 4 + estimateTextTokens(think),
-        kind: "body",
-        message: i,
-      });
+      out.body(
+        i,
+        `<think>\n${think}\n</think>\n\n`,
+        trained && hasReasoning,
+        undefined,
+        4 + estimateTextTokens(think),
+      );
     }
-    emit({
-      text: `${content}<|im_end|>`,
+    const calls = (message.tool_calls ?? [])
+      .map((call, k) => {
+        if (!isRecord(call)) {
+          throw new RenderConflict(
+            `Record '${recordId}': tool_calls entries must be objects.`,
+          );
+        }
+        const fn = (call.function ?? call) as Record<string, unknown>;
+        const args = fn.arguments ?? {};
+        const text = `<tool_call>\n{"name": "${String(fn.name ?? "")}", "arguments": ${typeof args === "string" ? args : toJson(args)}}\n</tool_call>`;
+
+        return (k === 0 && content) || k > 0 ? `\n${text}` : text;
+      })
+      .join("");
+    const answer = `${content}${calls}`;
+    out.body(
+      i,
+      `${answer}<|im_end|>`,
       trained,
-      tokens: estimateTextTokens(content) + 1,
-      kind: "body",
-      message: i,
-      stripped: !showThink && block ? block : undefined,
-    });
-    emit({ text: "\n", trained: false, tokens: 1, kind: "body", message: i });
+      !showThink && block ? block : undefined,
+      estimateTextTokens(answer) + 1,
+    );
+    out.body(i, "\n", false, undefined, 1);
+  }
+};
+
+const QWEN38_REASONING =
+  "Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider " +
+  "plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.";
+
+/* templates.py _render_qwen35: Qwen3.5 / 3.6 / 3.8's chat_template.jinja. */
+const renderQwen35 = (
+  recordId: string,
+  messages: readonly ChatMessage[],
+  options: RenderOptions,
+  version: number,
+  out: Writer,
+): void => {
+  const turns = assistantTurns(recordId, messages, options);
+  const text = messages.map((message) => pyStrip(message.content));
+  const instructions =
+    version >= 38 && enableThinking(turns, options) ? QWEN38_REASONING : "";
+  const firstIsSystem = messages[0]?.role === "system";
+  const system = firstIsSystem ? text[0] : "";
+  const owner = firstIsSystem ? 0 : -1;
+  if ((version < 38 && firstIsSystem) || system || instructions) {
+    out.piece(owner, [
+      { text: "<|im_start|>system\n", kind: "header" },
+      {
+        text: instructions && system ? `${instructions}\n\n` : instructions,
+        kind: "frame",
+      },
+      { text: `${system}<|im_end|>\n` },
+    ]);
   }
 
+  const lastQuery = lastQueryIndex(
+    messages.map((message, i) => ({ ...message, content: text[i] })),
+  );
+  if (lastQuery < 0) {
+    throw new RenderConflict(`Record '${recordId}' has no user message.`);
+  }
+  const n = messages.length;
+  messages.forEach((message, i) => {
+    const { role } = message;
+    if (role === "system") {
+      if (i !== 0) {
+        throw new RenderConflict(
+          `Record '${recordId}': a system message must come first (message ${i}).`,
+        );
+      }
+    } else if (role === "user") {
+      out.piece(i, [
+        { text: "<|im_start|>user\n", kind: "header" },
+        { text: `${text[i]}<|im_end|>\n` },
+      ]);
+    } else if (role === "tool") {
+      if (i > 0 && messages[i - 1].role !== "tool") {
+        out.header(i, "<|im_start|>user");
+      }
+      out.body(i, `\n<tool_response>\n${text[i]}\n</tool_response>`);
+      if (i === n - 1 || messages[i + 1].role !== "tool") {
+        out.body(i, "<|im_end|>\n");
+      }
+    } else {
+      const turn = turns.get(i) as Turn;
+      out.header(i, "<|im_start|>assistant\n");
+      const showThink =
+        i > lastQuery || options.preserve_thinking || version >= 38;
+      if (showThink) {
+        out.body(
+          i,
+          `<think>\n${turn.reasoning}\n</think>\n\n`,
+          turn.trained && turn.reasoning.length > 0,
+        );
+      }
+      const calls = (message.tool_calls ?? []).map((call, k) => {
+        const [name, args] = toolCallParts(recordId, call);
+        const head = k === 0 ? (turn.content ? "\n\n" : "") : "\n";
+        const params = isRecord(args)
+          ? Object.entries(args)
+              .map(([key, value]) => {
+                const shown =
+                  typeof value === "string"
+                    ? value
+                    : version >= 36 ||
+                        (typeof value === "object" && value !== null)
+                      ? toJson(value)
+                      : pyString(value);
+
+                return `<parameter=${key}>\n${shown}\n</parameter>\n`;
+              })
+              .join("")
+          : "";
+
+        return `${head}<tool_call>\n<function=${name}>\n${params}</function>\n</tool_call>`;
+      });
+      out.body(
+        i,
+        `${turn.content}${calls.join("")}<|im_end|>`,
+        turn.trained,
+        !showThink && turn.reasoning ? turn.stripped : undefined,
+      );
+      out.body(i, "\n");
+    }
+  });
+};
+
+/* Jinja's dictsort: by key, case-insensitively. */
+const dictsort = (value: Record<string, unknown>): Array<[string, unknown]> =>
+  Object.entries(value).sort(([a], [b]) => {
+    const x = a.toLowerCase();
+    const y = b.toLowerCase();
+
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+
+const Q = '<|"|>';
+
+/* Gemma 4's format_argument macro. */
+const gemmaArg = (value: unknown, escapeKeys = true): string => {
+  if (value === null || value === undefined) return "null";
+  if (typeof value === "string") return `${Q}${value}${Q}`;
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => gemmaArg(v, escapeKeys)).join(",")}]`;
+  }
+  if (isRecord(value)) {
+    return `{${dictsort(value)
+      .map(
+        ([k, v]) =>
+          `${escapeKeys ? `${Q}${k}${Q}` : k}:${gemmaArg(v, escapeKeys)}`,
+      )
+      .join(",")}}`;
+  }
+
+  return String(value);
+};
+
+const gemmaStripThinking = (text: string): string =>
+  pyStrip(
+    text
+      .split("<channel|>")
+      .map((part) =>
+        part.includes("<|channel>") ? part.split("<|channel>")[0] : part,
+      )
+      .join(""),
+  );
+
+/* templates.py _render_gemma4: Gemma 4's chat_template.jinja. */
+const renderGemma4 = (
+  recordId: string,
+  messages: readonly ChatMessage[],
+  options: RenderOptions,
+  small: boolean,
+  out: Writer,
+): void => {
+  const turns = assistantTurns(recordId, messages, options);
+  const thinkingOn = enableThinking(turns, options);
+  out.body(-1, "<bos>");
+  const firstIsSystem = messages[0]?.role === "system";
+  if (thinkingOn || firstIsSystem) {
+    out.piece(firstIsSystem ? 0 : -1, [
+      { text: "<|turn>system\n", kind: "header" },
+      { text: thinkingOn ? "<|think|>\n" : "", kind: "frame" },
+      {
+        text: `${firstIsSystem ? pyStrip(messages[0].content) : ""}<turn|>\n`,
+      },
+    ]);
+  }
+  const loop = messages
+    .map((message, index) => ({ message, index }))
+    .slice(firstIsSystem ? 1 : 0);
+  let lastUser = -1;
+  loop.forEach(({ message }, k) => {
+    if (message.role === "user") lastUser = k;
+  });
+  let finalTrained = -1;
+  turns.forEach((turn, i) => {
+    if (turn.trained) finalTrained = Math.max(finalTrained, i);
+  });
+  let prevRole: string | null = null;
+  loop.forEach(({ message, index }, k) => {
+    const { role } = message;
+    if (role === "tool") return;
+    if (role === "system") {
+      throw new RenderConflict(
+        `Record '${recordId}': a system message must come first (message ${index}).`,
+      );
+    }
+    let prevType: string | null = null;
+    const turn = turns.get(index);
+    const trained = turn?.trained ?? false;
+    // A model message right after another continues its turn: no header of its own.
+    out.header(
+      index,
+      role === "assistant" && prevRole === "assistant"
+        ? ""
+        : `<|turn>${role === "assistant" ? "model" : role}\n`,
+    );
+    const calls = role === "assistant" ? (message.tool_calls ?? []) : [];
+    let stripped: string | undefined;
+    if (turn) {
+      if (
+        turn.reasoning &&
+        (k > lastUser || (options.preserve_thinking && calls.length > 0))
+      ) {
+        out.body(
+          index,
+          `<|channel>thought\n${turn.reasoning}\n<channel|>`,
+          trained,
+        );
+      } else if (
+        index === finalTrained &&
+        !turn.reasoning &&
+        !small &&
+        prevRole !== "assistant"
+      ) {
+        out.body(index, "<|channel>thought\n<channel|>");
+      } else if (turn.reasoning) {
+        stripped = turn.stripped;
+      }
+    }
+    const names: Array<[unknown, string]> = [];
+    if (calls.length > 0) {
+      const text = calls.map((call) => {
+        const [name, args] = toolCallParts(recordId, call);
+        names.push([call.id, name]);
+        if (args !== null && args !== undefined && !isRecord(args)) {
+          throw new RenderConflict(
+            `Record '${recordId}': tool call arguments must be a JSON object.`,
+          );
+        }
+        const fields = dictsort(isRecord(args) ? args : {})
+          .map(([key, v]) => `${key}:${gemmaArg(v, false)}`)
+          .join(",");
+
+        return `<|tool_call>call:${name}{${fields}}<tool_call|>`;
+      });
+      out.body(index, text.join(""), trained, stripped);
+      stripped = undefined;
+      prevType = "tool_call";
+    }
+    let answered = false;
+    if (calls.length > 0) {
+      for (let j = index + 1; j < messages.length; j += 1) {
+        const follow = messages[j];
+        if (follow.role !== "tool") break;
+        let name = follow.name || "unknown";
+        for (const [id, callName] of names) {
+          if (id === follow.tool_call_id) name = callName;
+        }
+        out.body(index, "<|tool_response>", trained);
+        out.body(
+          j,
+          `response:${name}{value:${gemmaArg(follow.content, false)}}<tool_response|>`,
+        );
+        answered = true;
+        prevType = "tool_response";
+      }
+    }
+    const content = turn
+      ? gemmaStripThinking(turn.content)
+      : pyStrip(message.content);
+    const nextRole =
+      loop.slice(k + 1).find(({ message: m }) => m.role !== "tool")?.message
+        .role ?? null;
+    const continues =
+      role === "assistant" &&
+      nextRole === "assistant" &&
+      (calls.length === 0 || answered);
+    out.body(index, content, trained, stripped);
+    if (prevType === "tool_call" && !answered) {
+      out.body(index, "<|tool_response>", trained);
+    } else if (!continues && !(answered && !content && nextRole === null)) {
+      out.body(index, "<turn|>", trained);
+      out.body(index, "\n");
+    }
+    prevRole = role;
+  });
+};
+
+const QWEN35_VERSIONS: Partial<Record<TemplateRevision, number>> = {
+  "qwen3.5@1": 35,
+  "qwen3.6@1": 36,
+  "qwen3.8@1": 38,
+};
+
+export const renderMessages = (
+  recordId: string,
+  messages: readonly ChatMessage[],
+  options: RenderOptions,
+): Rendered => {
+  const template = options.template ?? "qwen3@3";
+  const out = spanWriter();
+  try {
+    const version = QWEN35_VERSIONS[template];
+    if (version !== undefined) {
+      renderQwen35(recordId, messages, options, version, out);
+    } else if (template === "gemma4@1" || template === "gemma4-e@1") {
+      renderGemma4(recordId, messages, options, template === "gemma4-e@1", out);
+    } else {
+      renderQwen3(recordId, messages, options, out);
+    }
+  } catch (error) {
+    if (error instanceof RenderConflict)
+      return { ok: false, error: error.message };
+    throw error;
+  }
+
+  const { spans } = out;
   const totalTokens = spans.reduce((sum, span) => sum + span.tokens, 0);
   const trainedTokens = spans.reduce(
     (sum, span) => sum + (span.trained ? span.tokens : 0),

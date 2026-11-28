@@ -4,7 +4,13 @@ import { Link } from "react-router-dom";
 
 import { useDocsLanguage, useSdkLanguage } from "../DocsLanguage";
 import { CodeSample } from "./CodeSample";
-import { SDK_LANGUAGES, catalogModel, defaultModelFor, usd } from "./data";
+import {
+  CATALOG,
+  SDK_LANGUAGES,
+  catalogModel,
+  defaultModelFor,
+  usd,
+} from "./data";
 import type { RecipeKind } from "./data";
 import { RECIPES, recipeSnippet } from "./recipes";
 
@@ -121,6 +127,9 @@ export const RecipeFinder = (): ReactElement => {
     ? catalogModel(recipe.model)
     : defaultModelFor(kind);
   const sample = recipeSnippet(kind, language);
+  const others = CATALOG.filter(
+    (entry) => entry.recipes.includes(kind) && entry.id !== model.id,
+  ).length;
 
   return (
     <section aria-label="Find a recipe" className="gr-dx gr-dx-finder">
@@ -160,6 +169,16 @@ export const RecipeFinder = (): ReactElement => {
             <dt>Catalog rate</dt>
             <dd>{usd(model.price)} per 1M training tokens</dd>
           </div>
+          {others > 0 ? (
+            <div>
+              <dt>Also trains</dt>
+              <dd>
+                <Link to="/docs/training/models/">
+                  {others} other base{others === 1 ? "" : "s"}
+                </Link>
+              </dd>
+            </div>
+          ) : null}
         </dl>
 
         <p className="gr-dx-small-label">One record</p>

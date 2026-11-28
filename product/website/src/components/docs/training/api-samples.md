@@ -1,0 +1,2513 @@
+# Training API reference: request samples
+
+One complete call per operation and language, rendered next to the curl sample in
+`/docs/reference/training-api/`. Each sample sends the same values as the curl body in
+`api-examples.json`. grad's `scripts/check-docs-snippets.py --compile` type-checks every
+TypeScript, Go and Rust sample against the SDK sources, binds every Python call to the SDK's real
+signatures, and parses every CLI command with grad's argument parser. An operation without a
+block for a language has no wrapper there; the reference shows curl alone.
+
+## listBaseModels
+
+```python
+from grad import Grad
+
+client = Grad()
+for model in client.models.list():
+    print(model.id, model.recipes)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for (const model of await grad.models.list()) {
+  console.log(model.id, model.recipes);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+models, err := client.Models.List(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+for _, model := range models {
+	fmt.Println(model.ID, model.Recipes)
+}
+```
+
+```rust
+let client = grad::Client::new();
+for model in client.models().list().await? {
+    println!("{} {:?}", model.id, model.recipes);
+}
+```
+
+```bash
+grad models list
+```
+
+## createApiKey
+
+```python
+from grad import Grad
+
+client = Grad()
+created = client.keys.create(name="ci", scopes=["datasets:write", "runs:write"])
+print(created.secret)  # shown once
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const created = await grad.keys.create({
+  name: "ci",
+  scopes: ["datasets:write", "runs:write"],
+});
+console.log(created.secret); // shown once
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+created, err := client.Keys.Create(ctx, "ci", "datasets:write", "runs:write")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(created.Secret) // shown once
+```
+
+```rust
+let client = grad::Client::new();
+let scopes = ["datasets:write".to_string(), "runs:write".to_string()];
+let created = client.keys().create("ci", &scopes).await?;
+println!("{}", created.secret); // shown once
+```
+
+```bash
+grad keys create --name ci --scopes datasets:write,runs:write
+```
+
+## listApiKeys
+
+```python
+from grad import Grad
+
+client = Grad()
+for key in client.keys.list():
+    print(key.id, key.name, key.scopes)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const key of grad.keys.list()) {
+  console.log(key.id, key.name, key.scopes);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for key, err := range client.Keys.List(ctx) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(key.ID, key.Name, key.Scopes)
+}
+```
+
+```rust
+let client = grad::Client::new();
+for key in client.keys().list_all().await? {
+    println!("{} {} {:?}", key.id, key.name, key.scopes);
+}
+```
+
+```bash
+grad keys list
+```
+
+## revokeApiKey
+
+```python
+from grad import Grad
+
+client = Grad()
+client.keys.revoke("key_3f9c0a1b2c3d4e5f60718293")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+await grad.keys.revoke("key_3f9c0a1b2c3d4e5f60718293");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+if _, err := client.Keys.Revoke(ctx, "key_3f9c0a1b2c3d4e5f60718293"); err != nil {
+	log.Fatal(err)
+}
+```
+
+```rust
+let client = grad::Client::new();
+client.keys().revoke("key_3f9c0a1b2c3d4e5f60718293").await?;
+```
+
+```bash
+grad keys revoke key_3f9c0a1b2c3d4e5f60718293
+```
+
+## listDatasets
+
+```python
+from grad import Grad
+
+client = Grad()
+for dataset in client.datasets.list(search="support"):
+    print(dataset.name, dataset.version, dataset.record_count)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const dataset of grad.datasets.list({ search: "support" })) {
+  console.log(dataset.name, dataset.version, dataset.recordCount);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for dataset, err := range client.Datasets.List(ctx, grad.DatasetListOptions{Search: "support"}) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(dataset.Name, dataset.Version, dataset.RecordCount)
+}
+```
+
+```rust
+let client = grad::Client::new();
+for dataset in client.datasets().list_all(Some("support")).await? {
+    println!("{} {} {}", dataset.name, dataset.version, dataset.record_count);
+}
+```
+
+```bash
+grad datasets list --search support
+```
+
+## createDataset
+
+```python
+from grad import Grad
+
+client = Grad()
+dataset = client.datasets.create("support-prod")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const dataset = await grad.datasets.create("support-prod");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+dataset, err := client.Datasets.Create(ctx, "support-prod")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(dataset.Name)
+```
+
+```rust
+let client = grad::Client::new();
+let dataset = client.datasets().create("support-prod", None).await?;
+```
+
+```bash
+grad datasets create support-prod
+```
+
+## getDataset
+
+```python
+from grad import Grad
+
+client = Grad()
+dataset = client.datasets.get("support-prod")
+print(dataset.version, dataset.record_count)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const dataset = await grad.datasets.get("support-prod");
+console.log(dataset.version, dataset.recordCount);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+dataset, err := client.Datasets.Get(ctx, "support-prod")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(dataset.Version, dataset.RecordCount)
+```
+
+```rust
+let client = grad::Client::new();
+let dataset = client.datasets().get("support-prod").await?;
+println!("{} {}", dataset.version, dataset.record_count);
+```
+
+```bash
+grad datasets get support-prod
+```
+
+## pushDatasetRecords
+
+```python
+from grad import Grad
+
+client = Grad()
+dataset = client.datasets.push("support-prod", [
+    {
+        "messages": [
+            {"role": "user", "content": "Where is my order #4512?"},
+            {"role": "assistant", "content": "It shipped this morning; here is the tracking link."},
+        ],
+        "scores": {"resolved": 1},
+        "metadata": {"route": "support"},
+    },
+])
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const dataset = await grad.datasets.push("support-prod", [
+  {
+    messages: [
+      { role: "user", content: "Where is my order #4512?" },
+      {
+        role: "assistant",
+        content: "It shipped this morning; here is the tracking link.",
+      },
+    ],
+    scores: { resolved: 1 },
+    metadata: { route: "support" },
+  },
+]);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+dataset, err := client.Datasets.Push(ctx, "support-prod", []grad.Trajectory{{
+	Messages: []grad.Message{
+		{Role: "user", Content: "Where is my order #4512?"},
+		{Role: "assistant", Content: "It shipped this morning; here is the tracking link."},
+	},
+	Scores:   map[string]float64{"resolved": 1},
+	Metadata: map[string]any{"route": "support"},
+}})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(dataset.Version)
+```
+
+```rust
+use serde_json::json;
+
+let client = grad::Client::new();
+let dataset = client.datasets().push("support-prod", &[json!({
+    "messages": [
+        {"role": "user", "content": "Where is my order #4512?"},
+        {"role": "assistant", "content": "It shipped this morning; here is the tracking link."}
+    ],
+    "scores": {"resolved": 1},
+    "metadata": {"route": "support"}
+})]).await?;
+```
+
+```bash
+grad datasets push support-prod ./records.jsonl
+```
+
+## listDatasetRecords
+
+```python
+from grad import Grad
+
+client = Grad()
+for record in client.datasets.records("support-prod", limit=100):
+    print(record["messages"][-1]["content"])
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const record of grad.datasets.records("support-prod", {
+  limit: 100,
+})) {
+  console.log(record.messages?.at(-1)?.content);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for record, err := range client.Datasets.Records(ctx, "support-prod") {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(record.Messages[len(record.Messages)-1].Content)
+}
+```
+
+```rust
+use grad::ListParams;
+
+let client = grad::Client::new();
+let page = client.datasets().records("support-prod", None, &ListParams::default()).await?;
+for record in page.data {
+    println!("{:?} {:?}", record.id, record.messages);
+}
+```
+
+```bash
+grad datasets records support-prod --limit 100
+```
+
+## scoreDataset
+
+```python
+from grad import Grad, Scorer
+from grad.validators import Regex
+
+client = Grad()
+polite = Scorer("polite", fn=Regex("thank", flags="i"))  # runs on the server
+scoring = client.datasets.score("support-prod", [polite])
+scored = scoring.wait()  # the version with the scores
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const scored = await grad.datasets
+  .score("support-prod", [
+    { name: "polite", kind: "regex", pattern: "thank", flags: "i" },
+  ])
+  .wait(); // the version with the scores
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+rubric := grad.Rubric{grad.Regex{Name: "polite", Pattern: "thank", Flags: "i"}}
+scored, err := client.Datasets.Score(ctx, "support-prod", rubric, grad.ScoreOptions{}).Wait(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(scored.Version) // the version with the scores
+```
+
+```rust
+use grad::{CreateOptions, EvalRubricItem, EvalRubricItemKind, ScoreDatasetRequest};
+
+let client = grad::Client::new();
+let req = ScoreDatasetRequest {
+    rubric: vec![EvalRubricItem {
+        name: "polite".into(),
+        kind: EvalRubricItemKind::Regex,
+        pattern: Some("thank".into()),
+        flags: Some("i".into()),
+        ..Default::default()
+    }],
+    ..Default::default()
+};
+let job = client.datasets().score("support-prod", &req, &CreateOptions::default()).await?;
+```
+
+```bash
+grad datasets score support-prod --rubric rubric.yaml --wait
+```
+
+## filterDataset
+
+```python
+from grad import Grad
+
+client = Grad()
+view = client.datasets.filter("support-prod", scores={"resolved": ">=0.8"}, name="support-good")
+print(view.name, view.record_count)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const view = await grad.datasets.filter(
+  "support-prod",
+  { scores: { resolved: ">=0.8" } },
+  { name: "support-good" },
+);
+console.log(view.name, view.recordCount);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+view, err := client.Datasets.Filter(ctx, "support-prod", grad.FilterOptions{
+	Scores: map[string]string{"resolved": ">=0.8"},
+	Name:   "support-good",
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(view.Name, view.RecordCount)
+```
+
+```rust
+use std::collections::BTreeMap;
+use grad::FilterDatasetRequest;
+
+let client = grad::Client::new();
+let req = FilterDatasetRequest {
+    scores: Some(BTreeMap::from([("resolved".to_string(), ">=0.8".into())])),
+    name: Some("support-good".into()),
+    ..Default::default()
+};
+let view = client.datasets().filter("support-prod", &req).await?;
+println!("{} {}", view.name, view.record_count);
+```
+
+```bash
+grad datasets filter support-prod --score "resolved>=0.8" --view support-good
+```
+
+## renderDataset
+
+```python
+from grad import Grad
+
+client = Grad()
+preview = client.datasets.render("support-prod", model="qwen/qwen3-8b", limit=1)
+print(preview)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const preview = await grad.datasets.render("support-prod", {
+  model: "qwen/qwen3-8b",
+  limit: 1,
+});
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+preview, err := client.Datasets.Render(ctx, "support-prod", grad.RenderOptions{Model: "qwen/qwen3-8b", Limit: 1})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(preview.Examples[0].TotalTokens, preview.Examples[0].TrainedTokens)
+```
+
+```rust
+use grad::RenderDatasetRequest;
+
+let client = grad::Client::new();
+let req = RenderDatasetRequest {
+    model: Some("qwen/qwen3-8b".into()),
+    limit: Some(1),
+    ..Default::default()
+};
+let preview = client.datasets().render("support-prod", &req).await?;
+```
+
+```bash
+grad render support-prod --model qwen/qwen3-8b --limit 1
+```
+
+## createUpload
+
+```python
+from grad import Grad
+
+client = Grad()
+# Uploads the file (POST /v1/uploads, then a PUT to the returned URL) and imports it.
+job = client.datasets.import_file("support-prod", "./traces.jsonl")
+print(job.wait().status)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+// Uploads the file (POST /v1/uploads, then a PUT to the returned URL) and imports it.
+const job = await grad.datasets
+  .importFile("support-prod", "./traces.jsonl")
+  .wait();
+console.log(job.status);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+dataset, err := client.Datasets.Get(ctx, "support-prod")
+if err != nil {
+	log.Fatal(err)
+}
+// Uploads the file (POST /v1/uploads, then a PUT to the returned URL) and imports it.
+job, err := dataset.ImportFile(ctx, "./traces.jsonl").Wait(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(job.Status)
+```
+
+```rust
+use std::path::Path;
+use grad::ImportFileOptions;
+
+let client = grad::Client::new();
+// Uploads the file (POST /v1/uploads, then a PUT to the returned URL) and imports it.
+let job = client
+    .datasets()
+    .import_file("support-prod", Path::new("./traces.jsonl"), &ImportFileOptions::default())
+    .await?;
+```
+
+```bash
+grad import ./traces.jsonl --dataset support-prod
+```
+
+## createDatasetImport
+
+```python
+from grad import Grad
+
+client = Grad()
+dataset = client.datasets.from_hf(
+    "HuggingFaceH4/ultrachat_200k", split="train_sft", limit=1000, name="support-prod"
+)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const dataset = await grad.datasets.fromHf("HuggingFaceH4/ultrachat_200k", {
+  split: "train_sft",
+  limit: 1000,
+  name: "support-prod",
+});
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+dataset, err := client.Datasets.FromHF(ctx, "HuggingFaceH4/ultrachat_200k", grad.HFOptions{
+	Split: "train_sft",
+	Limit: 1000,
+	Name:  "support-prod",
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(dataset.Version)
+```
+
+```rust
+use grad::{ImportSource, ImportSourceKind};
+
+let client = grad::Client::new();
+let source = ImportSource {
+    kind: ImportSourceKind::Hf,
+    repo: Some("HuggingFaceH4/ultrachat_200k".into()),
+    split: Some("train_sft".into()),
+    limit: Some(1000),
+    ..Default::default()
+};
+let job = client.datasets().from_hf("support-prod", source, None).await?;
+```
+
+```bash
+grad datasets import hf HuggingFaceH4/ultrachat_200k --split train_sft --limit 1000 --name support-prod
+```
+
+## listImports
+
+```python
+from grad import Grad
+
+client = Grad()
+for job in client.imports.list(status="failed", dataset="support-prod"):
+    print(job.id, job.error)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const job of grad.imports.list({
+  status: "failed",
+  dataset: "support-prod",
+})) {
+  console.log(job.id, job.error);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+opts := grad.ImportListOptions{Status: []grad.ImportStatus{"failed"}, Dataset: grad.DatasetName("support-prod")}
+for job, err := range client.Imports.List(ctx, opts) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(job.ID, job.Error)
+}
+```
+
+```rust
+use grad::{ImportFilter, ImportStatus};
+
+let client = grad::Client::new();
+let filter = ImportFilter { status: vec![ImportStatus::Failed], dataset: Some("support-prod".into()) };
+for job in client.imports().list_all(&filter).await? {
+    println!("{} {:?}", job.id, job.error);
+}
+```
+
+```bash
+grad imports list --status failed --dataset support-prod
+```
+
+## getImport
+
+```python
+from grad import Grad
+
+client = Grad()
+job = client.imports.get("imp_3f9c0a1b2c3d4e5f60718293")
+print(job.status, job.imported_count)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const job = await grad.imports.get("imp_3f9c0a1b2c3d4e5f60718293");
+console.log(job.status, job.importedCount);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+job, err := client.Imports.Get(ctx, "imp_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(job.Status, job.ImportedCount)
+```
+
+```rust
+let client = grad::Client::new();
+let job = client.imports().get("imp_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{} {}", job.status, job.imported_count);
+```
+
+```bash
+grad imports status imp_3f9c0a1b2c3d4e5f60718293
+```
+
+## planRun
+
+```python
+from grad import Grad
+from grad.recipes import SFTRecipe
+
+client = Grad()
+plan = client.runs.plan(
+    dataset="support-prod",
+    name="support-sft",
+    recipe=SFTRecipe(model="qwen/qwen3-8b"),
+    max_cost_usd=5,
+)
+print(plan)  # steps, tokens, cost and warnings; nothing is billed
+```
+
+```ts
+import { Grad, recipes } from "@gradiated/grad";
+
+const grad = new Grad();
+const plan = await grad.runs.plan({
+  dataset: "support-prod",
+  name: "support-sft",
+  recipe: recipes.sft({ model: "qwen/qwen3-8b" }),
+  maxCostUsd: 5,
+});
+console.log(plan.toString()); // steps, tokens, cost and warnings; nothing is billed
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+plan, err := client.Runs.Plan(ctx, grad.RunParams{
+	Dataset:    grad.DatasetName("support-prod"),
+	Name:       "support-sft",
+	Recipe:     grad.SFTRecipe{Common: grad.Common{Model: "qwen/qwen3-8b"}},
+	MaxCostUSD: 5,
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(plan) // steps, tokens, cost and warnings; nothing is billed
+```
+
+```rust
+use grad::{PlanRunRequest, RecipeKind, RecipeSpec};
+
+let client = grad::Client::new();
+let recipe = RecipeSpec::new(RecipeKind::Sft).model("qwen/qwen3-8b");
+let req = PlanRunRequest::new("support-prod", "support-sft", recipe).max_cost_usd(5.0);
+let plan = client.runs().plan(&req).await?;
+println!("{plan}"); // steps, tokens, cost and warnings; nothing is billed
+```
+
+```bash
+grad train --dataset support-prod --name support-sft --recipe sft --model qwen/qwen3-8b --max-cost-usd 5 --dry-run
+```
+
+## createRun
+
+```python
+from grad import Grad
+from grad.recipes import SFTRecipe
+
+client = Grad()
+run = client.runs.create(
+    dataset="support-prod",
+    name="support-sft",
+    recipe=SFTRecipe(model="qwen/qwen3-8b"),
+    max_cost_usd=5,
+)
+run.wait()  # streams progress; raises if the run fails
+```
+
+```ts
+import { Grad, recipes } from "@gradiated/grad";
+
+const grad = new Grad();
+const run = await grad.runs.create({
+  dataset: "support-prod",
+  name: "support-sft",
+  recipe: recipes.sft({ model: "qwen/qwen3-8b" }),
+  maxCostUsd: 5,
+});
+await run.wait(); // throws if the run fails
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+run, err := client.Runs.Create(ctx, grad.RunParams{
+	Dataset:    grad.DatasetName("support-prod"),
+	Name:       "support-sft",
+	Recipe:     grad.SFTRecipe{Common: grad.Common{Model: "qwen/qwen3-8b"}},
+	MaxCostUSD: 5,
+}).Wait(ctx) // returns an error if the run fails
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(run.Status)
+```
+
+```rust
+use grad::{CreateOptions, PlanRunRequest, RecipeKind, RecipeSpec, WaitOptions};
+
+let client = grad::Client::new();
+let recipe = RecipeSpec::new(RecipeKind::Sft).model("qwen/qwen3-8b");
+let req = PlanRunRequest::new("support-prod", "support-sft", recipe).max_cost_usd(5.0);
+let run = client.runs().create(&req, &CreateOptions::default()).await?;
+let run = client.runs().wait(&run.id, &WaitOptions::default()).await?;
+```
+
+```bash
+grad train --dataset support-prod --name support-sft --recipe sft --model qwen/qwen3-8b --max-cost-usd 5 --wait
+```
+
+## listRuns
+
+```python
+from grad import Grad
+
+client = Grad()
+for run in client.runs.list(status=["failed", "cancelled"], search="support"):
+    print(run.id, run.name, run.status)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const run of grad.runs.list({
+  status: ["failed", "cancelled"],
+  search: "support",
+})) {
+  console.log(run.id, run.name, run.status);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+opts := grad.RunListOptions{Status: []grad.RunStatus{grad.RunFailed, grad.RunCancelled}, Search: "support"}
+for run, err := range client.Runs.List(ctx, opts) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(run.ID, run.Name, run.Status)
+}
+```
+
+```rust
+use grad::{RunFilter, RunStatus};
+
+let client = grad::Client::new();
+let filter = RunFilter {
+    status: vec![RunStatus::Failed, RunStatus::Cancelled],
+    search: Some("support".into()),
+};
+for run in client.runs().list_all(&filter).await? {
+    println!("{} {} {}", run.id, run.name, run.status);
+}
+```
+
+```bash
+grad runs list --status failed,cancelled --search support
+```
+
+## countRuns
+
+```python
+from grad import Grad
+
+client = Grad()
+counts = client.runs.counts(search="support")
+print(counts["total"], counts["by_status"]["running"])
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const counts = await grad.runs.counts({ search: "support" });
+console.log(counts.total, counts.byStatus.running);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+counts, err := client.Runs.Counts(ctx, "support")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(counts.Total, counts.ByStatus.Running)
+```
+
+```rust
+let client = grad::Client::new();
+let counts = client.runs().counts(Some("support")).await?;
+println!("{} {}", counts.total, counts.by_status.running);
+```
+
+```bash
+grad runs counts --search support
+```
+
+## getRun
+
+```python
+from grad import Grad
+
+client = Grad()
+run = client.runs.get("run_3f9c0a1b2c3d4e5f60718293")
+print(run.status, run.cost_usd)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const run = await grad.runs.get("run_3f9c0a1b2c3d4e5f60718293");
+console.log(run.status, run.costUsd);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+run, err := client.Runs.Get(ctx, "run_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(run.Status, run.CostUSD)
+```
+
+```rust
+let client = grad::Client::new();
+let run = client.runs().get("run_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{} {}", run.status, run.cost_usd);
+```
+
+```bash
+grad runs inspect run_3f9c0a1b2c3d4e5f60718293
+```
+
+## listRunMetrics
+
+```python
+from grad import Grad
+
+client = Grad()
+for point in client.runs.metrics("run_3f9c0a1b2c3d4e5f60718293"):
+    print(point.step, point.loss, point.eval_loss)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const point of grad.runs.metrics("run_3f9c0a1b2c3d4e5f60718293")) {
+  console.log(point.step, point.loss, point.evalLoss);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for point, err := range client.Runs.Metrics(ctx, "run_3f9c0a1b2c3d4e5f60718293", false) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(point.Step, point.Loss, point.EvalLoss)
+}
+```
+
+```rust
+use grad::MetricsQuery;
+
+let client = grad::Client::new();
+let page = client.runs().metrics("run_3f9c0a1b2c3d4e5f60718293", &MetricsQuery::default()).await?;
+for point in page.data {
+    println!("{} {:?} {:?}", point.step, point.loss, point.eval_loss);
+}
+```
+
+```bash
+grad runs logs run_3f9c0a1b2c3d4e5f60718293
+```
+
+## listRunEvents
+
+```python
+from grad import Grad
+
+client = Grad()
+for event in client.runs.events("run_3f9c0a1b2c3d4e5f60718293", follow=True):
+    print(event.type, event)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const event of grad.runs.events("run_3f9c0a1b2c3d4e5f60718293", {
+  follow: true,
+})) {
+  console.log(event.type, event);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+events := client.Runs.Events(ctx, "run_3f9c0a1b2c3d4e5f60718293", grad.EventsOptions{Follow: true})
+for event, err := range events {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(event.Type, event)
+}
+```
+
+```rust
+let client = grad::Client::new();
+let mut events = client.runs().events("run_3f9c0a1b2c3d4e5f60718293", true);
+while let Some(event) = events.next().await {
+    let event = event?;
+    println!("{} {:?}", event.type_name(), event);
+}
+```
+
+```bash
+grad runs events run_3f9c0a1b2c3d4e5f60718293 --follow
+```
+
+## cancelRun
+
+```python
+from grad import Grad
+
+client = Grad()
+run = client.runs.cancel("run_3f9c0a1b2c3d4e5f60718293")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const run = await grad.runs.cancel("run_3f9c0a1b2c3d4e5f60718293");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+run, err := client.Runs.Cancel(ctx, "run_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(run.Status)
+```
+
+```rust
+let client = grad::Client::new();
+let run = client.runs().cancel("run_3f9c0a1b2c3d4e5f60718293").await?;
+```
+
+```bash
+grad runs cancel run_3f9c0a1b2c3d4e5f60718293
+```
+
+## resumeRun
+
+```python
+from grad import Grad
+
+client = Grad()
+run = client.runs.resume("run_3f9c0a1b2c3d4e5f60718293", max_cost_usd=10)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const run = await grad.runs.resume("run_3f9c0a1b2c3d4e5f60718293", {
+  maxCostUsd: 10,
+});
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+run, err := client.Runs.Resume(ctx, "run_3f9c0a1b2c3d4e5f60718293", grad.ResumeOptions{MaxCostUSD: 10})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(run.Status)
+```
+
+```rust
+let client = grad::Client::new();
+let run = client.runs().resume("run_3f9c0a1b2c3d4e5f60718293", Some(10.0)).await?;
+```
+
+```bash
+grad runs resume run_3f9c0a1b2c3d4e5f60718293 --max-cost-usd 10
+```
+
+## listRunCheckpoints
+
+```python
+from grad import Grad
+
+client = Grad()
+for checkpoint in client.runs.checkpoints("run_3f9c0a1b2c3d4e5f60718293"):
+    print(checkpoint.id, checkpoint.step, checkpoint.eval_score)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for (const checkpoint of await grad.runs.checkpoints(
+  "run_3f9c0a1b2c3d4e5f60718293",
+)) {
+  console.log(checkpoint.id, checkpoint.step, checkpoint.evalScore);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+checkpoints, err := client.Runs.Checkpoints(ctx, "run_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+for _, checkpoint := range checkpoints {
+	fmt.Println(checkpoint.ID, checkpoint.Step, checkpoint.EvalScore)
+}
+```
+
+```rust
+let client = grad::Client::new();
+for checkpoint in client.runs().checkpoints_all("run_3f9c0a1b2c3d4e5f60718293").await? {
+    println!("{} {} {:?}", checkpoint.id, checkpoint.step, checkpoint.eval_score);
+}
+```
+
+```bash
+grad runs checkpoints run_3f9c0a1b2c3d4e5f60718293
+```
+
+## promoteCheckpoint
+
+```python
+from grad import Grad
+
+client = Grad()
+artifact = client.checkpoints.promote("ckpt_3f9c0a1b2c3d4e5f60718293", name="support-sft-step-400")
+print(artifact.id)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const artifact = await grad.checkpoints.promote(
+  "ckpt_3f9c0a1b2c3d4e5f60718293",
+  {
+    name: "support-sft-step-400",
+  },
+);
+console.log(artifact.id);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+artifact, err := client.Checkpoints.Promote(ctx, "ckpt_3f9c0a1b2c3d4e5f60718293", "support-sft-step-400")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(artifact.ID)
+```
+
+```rust
+let client = grad::Client::new();
+let artifact = client
+    .checkpoints()
+    .promote("ckpt_3f9c0a1b2c3d4e5f60718293", Some("support-sft-step-400"))
+    .await?;
+println!("{}", artifact.id);
+```
+
+```bash
+grad runs promote ckpt_3f9c0a1b2c3d4e5f60718293 --name support-sft-step-400
+```
+
+## listArtifacts
+
+```python
+from grad import Grad
+
+client = Grad()
+for artifact in client.artifacts.list(search="support"):
+    print(artifact.id, artifact.base_model)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const artifact of grad.artifacts.list({ search: "support" })) {
+  console.log(artifact.id, artifact.baseModel);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for artifact, err := range client.Artifacts.List(ctx, grad.ArtifactListOptions{Search: "support"}) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(artifact.ID, artifact.BaseModel)
+}
+```
+
+```rust
+use grad::ArtifactFilter;
+
+let client = grad::Client::new();
+let filter = ArtifactFilter { search: Some("support".into()), ..Default::default() };
+for artifact in client.artifacts().list_all(&filter).await? {
+    println!("{} {}", artifact.id, artifact.base_model);
+}
+```
+
+```bash
+grad artifacts list --search support
+```
+
+## getArtifact
+
+```python
+from grad import Grad
+
+client = Grad()
+artifact = client.artifacts.get("support-sft@2026-11-28-1")
+print(artifact.base_model, artifact.size_bytes)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const artifact = await grad.artifacts.get("support-sft@2026-11-28-1");
+console.log(artifact.baseModel, artifact.sizeBytes);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+artifact, err := client.Artifacts.Get(ctx, "support-sft@2026-11-28-1")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(artifact.BaseModel, artifact.SizeBytes)
+```
+
+```rust
+let client = grad::Client::new();
+let artifact = client.artifacts().get("support-sft@2026-11-28-1").await?;
+println!("{} {}", artifact.base_model, artifact.size_bytes);
+```
+
+```bash
+grad artifacts inspect support-sft@2026-11-28-1
+```
+
+## deleteArtifact
+
+```python
+from grad import Grad
+
+client = Grad()
+client.artifacts.delete("support-sft@2026-11-28-1")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+await grad.artifacts.delete("support-sft@2026-11-28-1");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+if err := client.Artifacts.Delete(ctx, "support-sft@2026-11-28-1"); err != nil {
+	log.Fatal(err)
+}
+```
+
+```rust
+let client = grad::Client::new();
+client.artifacts().delete("support-sft@2026-11-28-1").await?;
+```
+
+```bash
+grad artifacts delete support-sft@2026-11-28-1
+```
+
+## getArtifactDownloadUrl
+
+```python
+from grad import Grad
+
+client = Grad()
+link = client.artifacts.download_url("support-sft@2026-11-28-1")
+print(link["url"], link["expires_at"])
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const link = await grad.artifacts.downloadUrl("support-sft@2026-11-28-1");
+console.log(link.url, link.expiresAt);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+link, err := client.Artifacts.DownloadURL(ctx, "support-sft@2026-11-28-1")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(link.URL, link.ExpiresAt)
+```
+
+```rust
+let client = grad::Client::new();
+let link = client.artifacts().download_url("support-sft@2026-11-28-1").await?;
+println!("{} {}", link.url, link.expires_at);
+```
+
+```bash
+grad artifacts download support-sft@2026-11-28-1 --url
+```
+
+## downloadArtifact
+
+```python
+from grad import Grad
+
+client = Grad()
+path = client.artifacts.download("support-sft@2026-11-28-1", "./support-sft")  # verified PEFT directory
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+await grad.artifacts.download("support-sft@2026-11-28-1", "./support-sft", {
+  extract: true,
+});
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+_, err := client.Artifacts.Download(ctx, "support-sft@2026-11-28-1", "./support-sft", grad.Extract())
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+```rust
+use grad::DownloadOptions;
+
+let client = grad::Client::new();
+let dir = DownloadOptions::extract("./support-sft"); // verified against its SHA-256
+client.artifacts().download("support-sft@2026-11-28-1", &dir).await?;
+```
+
+```bash
+grad artifacts download support-sft@2026-11-28-1 --output ./support-sft
+```
+
+## createArtifactImport
+
+```python
+from grad import Grad
+
+client = Grad()
+pending = client.artifacts.from_hf(
+    "hf://acme/support-lora", base="qwen/qwen3-8b", revision="main", name="support-lora"
+)
+artifact = pending.wait()
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const artifact = await grad.artifacts
+  .fromHf("hf://acme/support-lora", {
+    base: "qwen/qwen3-8b",
+    revision: "main",
+    name: "support-lora",
+  })
+  .wait();
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+pending, err := client.Artifacts.FromHF(ctx, "hf://acme/support-lora", grad.FromHFParams{
+	Base:     "qwen/qwen3-8b",
+	Revision: "main",
+	Name:     "support-lora",
+})
+if err != nil {
+	log.Fatal(err)
+}
+artifact, err := pending.Wait(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(artifact.ID)
+```
+
+```rust
+use grad::{ArtifactHfOptions, WaitOptions};
+
+let client = grad::Client::new();
+let opts = ArtifactHfOptions {
+    base: "qwen/qwen3-8b".into(),
+    revision: Some("main".into()),
+    name: Some("support-lora".into()),
+    ..Default::default()
+};
+let pending = client.artifacts().from_hf("hf://acme/support-lora", &opts).await?;
+let artifact = client.artifacts().wait_import(&pending.id, &WaitOptions::default()).await?;
+```
+
+```bash
+grad artifacts import hf://acme/support-lora@main --base qwen/qwen3-8b --name support-lora
+```
+
+## getArtifactImport
+
+```python
+from grad import Grad
+
+client = Grad()
+job = client.artifacts.get_import("imp_3f9c0a1b2c3d4e5f60718293")
+print(job.status, job.artifact_id)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const job = await grad.artifacts.getImport("imp_3f9c0a1b2c3d4e5f60718293");
+console.log(job.status, job.artifactId);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+job, err := client.Artifacts.GetImport(ctx, "imp_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(job.Status, job.ArtifactID)
+```
+
+```rust
+let client = grad::Client::new();
+let job = client.artifacts().get_import("imp_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{} {:?}", job.status, job.artifact_id);
+```
+
+```bash
+grad artifacts import-status imp_3f9c0a1b2c3d4e5f60718293
+```
+
+## listUsage
+
+```python
+from grad import Grad
+
+client = Grad()
+for row in client.usage.list(from_="2026-11-01"):
+    print(row.created_at, row.kind, row.cost_usd)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const row of grad.usage.list({ from: "2026-11-01" })) {
+  console.log(row.createdAt, row.kind, row.costUsd);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for row, err := range client.Usage.List(ctx, grad.WithUsageFrom("2026-11-01")) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(row.CreatedAt, row.Kind, row.CostUSD)
+}
+```
+
+```rust
+use grad::UsageQuery;
+
+let client = grad::Client::new();
+for row in client.usage().list_all(&UsageQuery::new().from("2026-11-01")).await? {
+    println!("{} {} {}", row.created_at, row.kind, row.cost_usd);
+}
+```
+
+```bash
+grad usage list --from 2026-11-01
+```
+
+## getUsageSummary
+
+```python
+from grad import Grad
+
+client = Grad()
+summary = client.usage.summary(from_="2026-11-01", group_by="model")
+print(summary.cost_usd, summary.tokens)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const summary = await grad.usage.summary({
+  from: "2026-11-01",
+  groupBy: "model",
+});
+console.log(summary.costUsd, summary.tokens);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+summary, err := client.Usage.Summary(ctx, grad.WithUsageFrom("2026-11-01"), grad.WithUsageGroupBy("model"))
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(summary.CostUSD, summary.Tokens)
+```
+
+```rust
+use grad::{UsageGroupBy, UsageSummaryQuery};
+
+let client = grad::Client::new();
+let query = UsageSummaryQuery::new().from("2026-11-01").group_by(UsageGroupBy::Model);
+let summary = client.usage().summary(&query).await?;
+println!("{} {}", summary.cost_usd, summary.tokens);
+```
+
+```bash
+grad usage --from 2026-11-01 --by model
+```
+
+## planEval
+
+```python
+from grad import Grad, Judge
+
+client = Grad()
+helpful = Judge(
+    name="helpful",
+    model="qwen/qwen3-32b",
+    prompt="Score 1 if the answer resolves the request, else 0.",
+)
+plan = client.evals.plan(
+    name="sft-vs-base",
+    models=["support-sft@latest", "qwen/qwen3-8b"],
+    baseline="qwen/qwen3-8b",
+    dataset="support-prod",
+    rubric=[helpful],
+    limit=200,
+)
+print(plan.estimated_cost_usd)
+```
+
+```ts
+import { Grad, Judge } from "@gradiated/grad";
+
+const grad = new Grad();
+const plan = await grad.evals.plan({
+  name: "sft-vs-base",
+  models: ["support-sft@latest", "qwen/qwen3-8b"],
+  baseline: "qwen/qwen3-8b",
+  dataset: "support-prod",
+  rubric: [
+    new Judge({
+      name: "helpful",
+      model: "qwen/qwen3-32b",
+      prompt: "Score 1 if the answer resolves the request, else 0.",
+    }),
+  ],
+  limit: 200,
+});
+console.log(plan.estimatedCostUsd);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+plan, err := client.Evals.Plan(ctx, grad.EvalParams{
+	Name:     "sft-vs-base",
+	Models:   []string{"support-sft@latest", "qwen/qwen3-8b"},
+	Baseline: "qwen/qwen3-8b",
+	Dataset:  grad.DatasetName("support-prod"),
+	Rubric: grad.Rubric{grad.Judge{
+		Name:   "helpful",
+		Model:  "qwen/qwen3-32b",
+		Prompt: "Score 1 if the answer resolves the request, else 0.",
+	}},
+	Limit: 200,
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(plan.EstimatedCostUSD)
+```
+
+```rust
+use grad::{EvalRubricItem, EvalRubricItemKind, PlanEvalRequest};
+
+let client = grad::Client::new();
+let req = PlanEvalRequest {
+    name: Some("sft-vs-base".into()),
+    models: vec!["support-sft@latest".into(), "qwen/qwen3-8b".into()],
+    baseline: Some("qwen/qwen3-8b".into()),
+    dataset: "support-prod".into(),
+    rubric: Some(vec![EvalRubricItem {
+        name: "helpful".into(),
+        kind: EvalRubricItemKind::Judge,
+        model: Some("qwen/qwen3-32b".into()),
+        prompt: Some("Score 1 if the answer resolves the request, else 0.".into()),
+        ..Default::default()
+    }]),
+    limit: Some(200),
+    ..Default::default()
+};
+let plan = client.evals().plan(&req).await?;
+println!("{}", plan.estimated_cost_usd);
+```
+
+```bash
+grad eval --name sft-vs-base --models support-sft@latest,qwen/qwen3-8b --baseline qwen/qwen3-8b --dataset support-prod --rubric rubric.yaml --limit 200 --dry-run
+```
+
+## createEval
+
+```python
+from grad import Grad, Judge
+
+client = Grad()
+helpful = Judge(
+    name="helpful",
+    model="qwen/qwen3-32b",
+    prompt="Score 1 if the answer resolves the request, else 0.",
+)
+ev = client.evals.create(
+    name="sft-vs-base",
+    models=["support-sft@latest", "qwen/qwen3-8b"],
+    baseline="qwen/qwen3-8b",
+    dataset="support-prod",
+    rubric=[helpful],
+    limit=200,
+)
+ev.wait()
+print(ev.summary_table())
+```
+
+```ts
+import { Grad, Judge } from "@gradiated/grad";
+
+const grad = new Grad();
+const ev = await grad.evals
+  .create({
+    name: "sft-vs-base",
+    models: ["support-sft@latest", "qwen/qwen3-8b"],
+    baseline: "qwen/qwen3-8b",
+    dataset: "support-prod",
+    rubric: [
+      new Judge({
+        name: "helpful",
+        model: "qwen/qwen3-32b",
+        prompt: "Score 1 if the answer resolves the request, else 0.",
+      }),
+    ],
+    limit: 200,
+  })
+  .wait();
+console.log(ev.summaryTable());
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+ev, err := client.Evals.Create(ctx, grad.EvalParams{
+	Name:     "sft-vs-base",
+	Models:   []string{"support-sft@latest", "qwen/qwen3-8b"},
+	Baseline: "qwen/qwen3-8b",
+	Dataset:  grad.DatasetName("support-prod"),
+	Rubric: grad.Rubric{grad.Judge{
+		Name:   "helpful",
+		Model:  "qwen/qwen3-32b",
+		Prompt: "Score 1 if the answer resolves the request, else 0.",
+	}},
+	Limit: 200,
+}).Wait(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(ev.SummaryTable())
+```
+
+```rust
+use grad::{CreateOptions, EvalRubricItem, EvalRubricItemKind, PlanEvalRequest};
+
+let client = grad::Client::new();
+let req = PlanEvalRequest {
+    name: Some("sft-vs-base".into()),
+    models: vec!["support-sft@latest".into(), "qwen/qwen3-8b".into()],
+    baseline: Some("qwen/qwen3-8b".into()),
+    dataset: "support-prod".into(),
+    rubric: Some(vec![EvalRubricItem {
+        name: "helpful".into(),
+        kind: EvalRubricItemKind::Judge,
+        model: Some("qwen/qwen3-32b".into()),
+        prompt: Some("Score 1 if the answer resolves the request, else 0.".into()),
+        ..Default::default()
+    }]),
+    limit: Some(200),
+    ..Default::default()
+};
+let ev = client.evals().create(&req, &CreateOptions::default()).await?;
+```
+
+```bash
+grad eval --name sft-vs-base --models support-sft@latest,qwen/qwen3-8b --baseline qwen/qwen3-8b --dataset support-prod --rubric rubric.yaml --limit 200 --wait
+```
+
+## listEvals
+
+```python
+from grad import Grad
+
+client = Grad()
+for ev in client.evals.list(status="running", search="sft-vs-base"):
+    print(ev.id, ev.name, ev.status)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const ev of grad.evals.list({
+  status: "running",
+  search: "sft-vs-base",
+})) {
+  console.log(ev.id, ev.name, ev.status);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for ev, err := range client.Evals.List(ctx, grad.EvalListOptions{Status: []grad.EvalStatus{"running"}, Search: "sft-vs-base"}) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(ev.ID, ev.Name, ev.Status)
+}
+```
+
+```rust
+use grad::{EvalFilter, EvalStatus};
+
+let client = grad::Client::new();
+let filter = EvalFilter { status: vec![EvalStatus::Running], search: Some("sft-vs-base".into()) };
+for ev in client.evals().list_all(&filter).await? {
+    println!("{} {} {}", ev.id, ev.name, ev.status);
+}
+```
+
+```bash
+grad eval list --status running --search sft-vs-base
+```
+
+## getEval
+
+```python
+from grad import Grad
+
+client = Grad()
+ev = client.evals.get("eval_3f9c0a1b2c3d4e5f60718293")
+print(ev.summary_table())
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const ev = await grad.evals.get("eval_3f9c0a1b2c3d4e5f60718293");
+console.log(ev.summaryTable());
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+ev, err := client.Evals.Get(ctx, "eval_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(ev.SummaryTable())
+```
+
+```rust
+let client = grad::Client::new();
+let ev = client.evals().get("eval_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{} {}", ev.status, ev.total_cost_usd);
+```
+
+```bash
+grad eval status eval_3f9c0a1b2c3d4e5f60718293   # or its name: grad eval status sft-vs-base
+```
+
+## listEvalOutputs
+
+```python
+from grad import Grad
+
+client = Grad()
+for output in client.evals.outputs("eval_3f9c0a1b2c3d4e5f60718293", missing_scorer="sql_runs"):
+    print(output.id, output.model, output.output)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const output of grad.evals.outputs(
+  "eval_3f9c0a1b2c3d4e5f60718293",
+)) {
+  console.log(output.id, output.model, output.output);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for output, err := range client.Evals.Outputs(ctx, "eval_3f9c0a1b2c3d4e5f60718293", "") {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(output.ID, output.Model, output.Output)
+}
+```
+
+```rust
+use grad::ListParams;
+
+let client = grad::Client::new();
+let page = client
+    .evals()
+    .outputs("eval_3f9c0a1b2c3d4e5f60718293", None, Some("sql_runs"), &ListParams::default())
+    .await?;
+for output in page.data {
+    println!("{} {} {:?}", output.id, output.model, output.output);
+}
+```
+
+## postEvalScores
+
+```python
+from grad import Grad
+
+client = Grad()
+result = client.evals.post_scores(
+    "eval_3f9c0a1b2c3d4e5f60718293",
+    [{"output_id": "evout_3f9c0a1b2c3d4e5f60718293", "scorer": "sql_runs", "score": 1}],
+)
+print(result["accepted"])
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const result = await grad.evals.postScores("eval_3f9c0a1b2c3d4e5f60718293", [
+  { outputId: "evout_3f9c0a1b2c3d4e5f60718293", scorer: "sql_runs", score: 1 },
+]);
+console.log(result.accepted);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+result, err := client.Evals.PostScores(ctx, "eval_3f9c0a1b2c3d4e5f60718293", []grad.EvalScore{
+	{OutputID: "evout_3f9c0a1b2c3d4e5f60718293", Scorer: "sql_runs", Score: 1},
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(result.Accepted)
+```
+
+```rust
+use grad::LocalScore;
+
+let client = grad::Client::new();
+let scores = [LocalScore {
+    output_id: "evout_3f9c0a1b2c3d4e5f60718293".into(),
+    scorer: "sql_runs".into(),
+    score: 1.0,
+}];
+let result = client.evals().post_scores("eval_3f9c0a1b2c3d4e5f60718293", &scores).await?;
+println!("{}", result.accepted);
+```
+
+## listEvalResults
+
+```python
+from grad import Grad
+
+client = Grad()
+for result in client.evals.results("eval_3f9c0a1b2c3d4e5f60718293", model="support-sft@latest"):
+    print(result.task_id, result.score)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const results = grad.evals.results("eval_3f9c0a1b2c3d4e5f60718293", {
+  model: "support-sft@latest",
+});
+for await (const result of results) {
+  console.log(result.taskId, result.score);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for result, err := range client.Evals.Results(ctx, "eval_3f9c0a1b2c3d4e5f60718293", "support-sft@latest") {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(result.TaskID, result.Score)
+}
+```
+
+```rust
+use grad::ListParams;
+
+let client = grad::Client::new();
+let page = client
+    .evals()
+    .results("eval_3f9c0a1b2c3d4e5f60718293", Some("support-sft@latest"), &ListParams::default())
+    .await?;
+for result in page.data {
+    println!("{} {}", result.task_id, result.score);
+}
+```
+
+```bash
+grad eval results eval_3f9c0a1b2c3d4e5f60718293
+```
+
+## listEvalFailures
+
+```python
+from grad import Grad
+
+client = Grad()
+failures = client.evals.failures("eval_3f9c0a1b2c3d4e5f60718293", threshold=0.8)
+hard = failures.to_dataset("support-hard")  # mine them into a new dataset
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const failures = await grad.evals.failures("eval_3f9c0a1b2c3d4e5f60718293", {
+  threshold: 0.8,
+});
+const hard = await failures.toDataset("support-hard"); // mine them into a new dataset
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+failures, err := client.Evals.Failures(ctx, "eval_3f9c0a1b2c3d4e5f60718293", grad.FailureOptions{Threshold: grad.Float(0.8)})
+if err != nil {
+	log.Fatal(err)
+}
+hard, err := failures.ToDataset(ctx, "support-hard") // mine them into a new dataset
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(hard.RecordCount)
+```
+
+```rust
+use grad::ListParams;
+
+let client = grad::Client::new();
+let page = client
+    .evals()
+    .failures("eval_3f9c0a1b2c3d4e5f60718293", None, Some(0.8), &ListParams::default())
+    .await?;
+for failure in page.data {
+    println!("{} {}", failure.task_id, failure.score);
+}
+```
+
+```bash
+grad eval failures eval_3f9c0a1b2c3d4e5f60718293 --threshold 0.8
+```
+
+## cancelEval
+
+```python
+from grad import Grad
+
+client = Grad()
+ev = client.evals.cancel("eval_3f9c0a1b2c3d4e5f60718293")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const ev = await grad.evals.cancel("eval_3f9c0a1b2c3d4e5f60718293");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+ev, err := client.Evals.Cancel(ctx, "eval_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(ev.Status)
+```
+
+```rust
+let client = grad::Client::new();
+let ev = client.evals().cancel("eval_3f9c0a1b2c3d4e5f60718293").await?;
+```
+
+```bash
+grad eval cancel eval_3f9c0a1b2c3d4e5f60718293
+```
+
+## setSecret
+
+```python
+from grad import Grad
+
+client = Grad()
+secret = client.secrets.set("langfuse", "pk-lf-…:sk-lf-…")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const secret = await grad.secrets.set("langfuse", "pk-lf-…:sk-lf-…");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+secret, err := client.Secrets.Set(ctx, "langfuse", "pk-lf-…:sk-lf-…")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(secret.Name)
+```
+
+```rust
+let client = grad::Client::new();
+let secret = client.secrets().set("langfuse", "pk-lf-…:sk-lf-…").await?;
+```
+
+```bash
+printf '%s' "pk-lf-…:sk-lf-…" | grad secrets set langfuse
+```
+
+## listSecrets
+
+```python
+from grad import Grad
+
+client = Grad()
+for secret in client.secrets.list():
+    print(secret.name, secret.allowed_hosts)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const secret of grad.secrets.list()) {
+  console.log(secret.name, secret.allowedHosts);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for secret, err := range client.Secrets.List(ctx) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(secret.Name, secret.AllowedHosts)
+}
+```
+
+```rust
+let client = grad::Client::new();
+for secret in client.secrets().list_all().await? {
+    println!("{} {:?}", secret.name, secret.allowed_hosts);
+}
+```
+
+```bash
+grad secrets list
+```
+
+## getSecret
+
+```python
+from grad import Grad
+
+client = Grad()
+secret = client.secrets.get("langfuse")  # metadata only; the value is never returned
+print(secret.allowed_hosts, secret.updated_at)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const secret = await grad.secrets.get("langfuse"); // metadata only; the value is never returned
+console.log(secret.allowedHosts, secret.updatedAt);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+secret, err := client.Secrets.Get(ctx, "langfuse") // metadata only; the value is never returned
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(secret.AllowedHosts, secret.UpdatedAt)
+```
+
+```rust
+let client = grad::Client::new();
+let secret = client.secrets().get("langfuse").await?; // metadata only; the value is never returned
+println!("{:?} {}", secret.allowed_hosts, secret.updated_at);
+```
+
+```bash
+grad secrets get langfuse
+```
+
+## deleteSecret
+
+```python
+from grad import Grad
+
+client = Grad()
+client.secrets.delete("langfuse")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+await grad.secrets.delete("langfuse");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+if err := client.Secrets.Delete(ctx, grad.SecretName("langfuse")); err != nil {
+	log.Fatal(err)
+}
+```
+
+```rust
+let client = grad::Client::new();
+client.secrets().delete("langfuse").await?;
+```
+
+```bash
+grad secrets delete langfuse
+```
+
+## createDatasetSource
+
+```python
+from grad import Grad
+from grad.sources import Langfuse
+
+client = Grad()
+source = client.sources.create(
+    "support-prod",
+    Langfuse(secret="langfuse", filters={"environment": "production", "has_feedback": True}),
+    schedule="*/15 * * * *",
+)
+```
+
+```ts
+import { Grad, sources } from "@gradiated/grad";
+
+const grad = new Grad();
+const source = await grad.sources.create("support-prod", {
+  provider: sources.langfuse({
+    secret: "langfuse",
+    filters: { environment: "production", has_feedback: true },
+  }),
+  schedule: "*/15 * * * *",
+});
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+source, err := client.Sources.Create(ctx, grad.DatasetName("support-prod"), grad.SourceParams{
+	Provider: grad.LangfuseSource{
+		Secret:  grad.SecretName("langfuse"),
+		Filters: map[string]any{"environment": "production", "has_feedback": true},
+	},
+	Schedule: "*/15 * * * *",
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(source.ID)
+```
+
+```rust
+use grad::SourceProvider;
+use serde_json::json;
+
+let client = grad::Client::new();
+let mut provider = SourceProvider::langfuse();
+provider.secret = Some("langfuse".into());
+provider.filters.insert("environment".into(), json!("production"));
+provider.filters.insert("has_feedback".into(), json!(true));
+let source = client.sources().create("support-prod", &provider, Some("*/15 * * * *")).await?;
+```
+
+```bash
+grad sources add langfuse --dataset support-prod --secret langfuse --filter environment=production --filter has_feedback=true --schedule "*/15 * * * *"
+```
+
+## listSources
+
+```python
+from grad import Grad
+
+client = Grad()
+for source in client.sources.list(dataset="support-prod"):
+    print(source.id, source.status, source.last_error)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const source of grad.sources.list({ dataset: "support-prod" })) {
+  console.log(source.id, source.status, source.lastError);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for source, err := range client.Sources.List(ctx, grad.DatasetName("support-prod")) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(source.ID, source.Status, source.LastError)
+}
+```
+
+```rust
+let client = grad::Client::new();
+for source in client.sources().list_all(Some("support-prod")).await? {
+    println!("{} {} {:?}", source.id, source.status, source.last_error);
+}
+```
+
+```bash
+grad sources list
+```
+
+## getSource
+
+```python
+from grad import Grad
+
+client = Grad()
+source = client.sources.get("src_3f9c0a1b2c3d4e5f60718293")
+print(source.status, source.last_synced_at)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const source = await grad.sources.get("src_3f9c0a1b2c3d4e5f60718293");
+console.log(source.status, source.lastSyncedAt);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+source, err := client.Sources.Get(ctx, "src_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(source.Status, source.LastSyncedAt)
+```
+
+```rust
+let client = grad::Client::new();
+let source = client.sources().get("src_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{} {:?}", source.status, source.last_synced_at);
+```
+
+```bash
+grad sources show src_3f9c0a1b2c3d4e5f60718293
+```
+
+## updateSource
+
+```python
+from grad import Grad
+
+client = Grad()
+source = client.sources.update("src_3f9c0a1b2c3d4e5f60718293", sample_rate=0.5)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const source = await grad.sources.update("src_3f9c0a1b2c3d4e5f60718293", {
+  sampleRate: 0.5,
+});
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+source, err := client.Sources.Update(ctx, "src_3f9c0a1b2c3d4e5f60718293", grad.SourceUpdate{SampleRate: grad.Float(0.5)})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(source.SampleRate)
+```
+
+```rust
+use grad::SourceUpdate;
+
+let client = grad::Client::new();
+let change = SourceUpdate { sample_rate: Some(0.5), ..Default::default() };
+let source = client.sources().update("src_3f9c0a1b2c3d4e5f60718293", &change).await?;
+```
+
+```bash
+grad sources update src_3f9c0a1b2c3d4e5f60718293 --sample-rate 0.5
+```
+
+## deleteSource
+
+```python
+from grad import Grad
+
+client = Grad()
+client.sources.delete("src_3f9c0a1b2c3d4e5f60718293")  # the dataset and its versions stay
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+await grad.sources.delete("src_3f9c0a1b2c3d4e5f60718293"); // the dataset and its versions stay
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+if err := client.Sources.Delete(ctx, "src_3f9c0a1b2c3d4e5f60718293"); err != nil {
+	log.Fatal(err)
+}
+```
+
+```rust
+let client = grad::Client::new();
+client.sources().delete("src_3f9c0a1b2c3d4e5f60718293").await?; // the dataset and its versions stay
+```
+
+```bash
+grad sources delete src_3f9c0a1b2c3d4e5f60718293
+```
+
+## syncSource
+
+```python
+from grad import Grad
+
+client = Grad()
+job = client.sources.sync("src_3f9c0a1b2c3d4e5f60718293", full=False)
+print(job.wait().status)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const job = await grad.sources
+  .sync("src_3f9c0a1b2c3d4e5f60718293", { full: false })
+  .wait();
+console.log(job.status);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+job, err := client.Sources.Sync(ctx, "src_3f9c0a1b2c3d4e5f60718293").Wait(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(job.Status)
+```
+
+```rust
+let client = grad::Client::new();
+let job = client.sources().sync("src_3f9c0a1b2c3d4e5f60718293", false).await?;
+```
+
+```bash
+grad sources sync src_3f9c0a1b2c3d4e5f60718293 --wait
+```

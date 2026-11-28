@@ -271,12 +271,12 @@ _, _ = run.Download(ctx, "${out}")`,
     case "Rust":
       return {
         lang: "rust",
-        code: `use grad::{Client, DownloadOptions, PlanRunRequest, RecipeKind, RecipeSpec, WaitOptions};
+        code: `use grad::{Client, CreateOptions, DownloadOptions, PlanRunRequest, RecipeKind, RecipeSpec, WaitOptions};
 
 let client = Client::new();
 let recipe = ${rustRecipe(info)}
 let request = PlanRunRequest::new("${dataset}", "${info.name}", recipe).max_cost_usd(20.0);
-let run = client.runs().create(&request, None).await?;
+let run = client.runs().create(&request, &CreateOptions::default()).await?;
 let run = client.runs().wait(&run.id, &WaitOptions::default()).await?;
 client
     .artifacts()

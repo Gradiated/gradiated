@@ -149,9 +149,11 @@ _ = source.Update(ctx, grad.SourceUpdate{MaxRecordsPerDay: &noCap})
 
 The source shows the effective filters (single values become lists), its sample rate and caps, and `records_today`. An update applies from the next sync; `filters` replaces them all (`{}` clears them) and `null` removes a cap. Traces already synced stay; `grad sources sync ID --full` rebuilds the dataset with the new settings.
 
+A schedule is a five-field UTC cron, at most once a minute. One that can never fire (`0 0 30 2 *`) is refused with `422 invalid_schedule`. The day-of-month and day-of-week fields follow Vixie cron: when neither starts with `*`, a day that matches either one fires (`0 9 1 * 1` is the 1st and every Monday); when one starts with `*`, a day must match both (`0 0 */2 * 1` is Mondays with an odd date).
+
 ## Versions
 
-A scheduled sync can run every minute, but it adds a dataset version at most every `version_interval` seconds (default 900; `0` makes every sync a version). Until then what it fetched waits, staged, and the source shows `pending_records`; the next version takes it all, in order, and a sync that finds nothing new adds no version. A version also comes as soon as 100,000 records wait. The first sync, a sync you start yourself and a full sync always add a version at once, and removing a source turns what waits into a last version. Set it with `version_interval` (`--version-interval` on the CLI) when you add or update a source.
+A scheduled sync can run every minute, but it adds a dataset version at most every `version_interval` seconds (default 900; `0` makes every sync a version). Until then what it fetched waits, staged, and the source shows `pending_records`; the next version takes it all, in order, and a sync that finds nothing new adds no version. A version also comes as soon as 100,000 records wait. The first sync, a sync you start yourself and a full sync always add a version at once, and removing a source or its schedule, or the source pausing after repeated failures, turns what waits into a version at once. Set it with `version_interval` (`--version-interval` on the CLI) when you add or update a source.
 
 <DocsNext>
   <a href="/docs/training/integrations/langfuse/">

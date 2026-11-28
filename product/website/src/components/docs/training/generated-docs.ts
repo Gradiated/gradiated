@@ -1,6 +1,8 @@
 import { documents, navigation } from "../../../pages/DocsPage";
 import { ERROR_ENTRIES } from "./ErrorCodes";
 import { curlFor } from "./ApiReference";
+import { anchorOf as releaseAnchor } from "./Changelog";
+import { SDK_SAMPLES } from "./api-sdk";
 import {
   API,
   childrenOf,
@@ -16,9 +18,6 @@ import recorded from "../../../docs/training/generated/api-responses.json";
 
 const RECORDED = (recorded as { responses: Record<string, { body: unknown }> })
   .responses;
-
-const releaseAnchor = (version: string): string =>
-  `v${version.replace(/\./g, "-")}`;
 
 /* One field as a Markdown list item; inline objects and unions list their
    own fields indented below it, and named types point at "Schemas". */
@@ -143,6 +142,9 @@ const apiMarkdown = (): string =>
         "```bash",
         curlFor(op),
         "```",
+        ...(SDK_SAMPLES[op.id]?.Python
+          ? ["", "```python", SDK_SAMPLES[op.id]?.Python ?? "", "```"]
+          : []),
         ...(RECORDED[op.id]
           ? [
               "",

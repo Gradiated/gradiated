@@ -1851,6 +1851,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Code reads as typed: no JetBrains Mono ligatures (`<|` `|>` `!=` `>=` `->`). */
+.gr-doc-main code,
+.gr-doc-main pre {
+  font-variant-ligatures: none;
+}
+
 /* -- wide reference pages: samples beside the fields ----------------------- */
 
 @container (min-width: 60rem) {
@@ -2166,6 +2172,11 @@
   font-weight: var(--weight-caps);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
+}
+
+/* The toggle above names the language; the chip would cover long first lines. */
+.gr-api-sample .gr-doc-code-lang {
+  display: none;
 }
 
 .gr-api-sample-source {

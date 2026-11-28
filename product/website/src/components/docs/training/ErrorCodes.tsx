@@ -9,6 +9,7 @@ import {
   STATUS_MEANING,
 } from "./error-docs";
 import type { ErrorDoc } from "./error-docs";
+import { useLandOn } from "./hooks";
 
 type Entry = ErrorDoc & { code: string; statuses: number[] };
 
@@ -54,16 +55,17 @@ export const DocsErrorCodes = (): ReactElement => {
 
   /* A problem's `type` (https://gradiated.com/problems/<code>) redirects
      here with ?code=<code>; #<code> links land on the entry too. */
+  const [current, setCurrent] = useState<string | null>(null);
   useEffect(() => {
     const code =
       new URLSearchParams(window.location.search).get("code") ??
       window.location.hash.slice(1);
     if (!ERROR_ENTRIES.some((entry) => entry.code === code)) return;
 
-    const element = document.getElementById(code);
-    element?.scrollIntoView();
-    element?.setAttribute("data-current", "true");
+    document.getElementById(code)?.setAttribute("data-current", "true");
+    setCurrent(code);
   }, []);
+  useLandOn(current);
 
   const visible = ERROR_ENTRIES.filter((entry) => matches(entry, query));
   const statuses = [

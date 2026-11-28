@@ -1,19 +1,34 @@
 {
- "server": "0.2.0-alpha.7",
+ "server": "0.2.0-alpha.8",
  "responses": {
+  "countRuns": {
+   "status": 200,
+   "body": {
+    "total": 1,
+    "by_status": {
+     "queued": 0,
+     "running": 0,
+     "completed": 1,
+     "failed": 0,
+     "cancelled": 0,
+     "stopped_budget": 0,
+     "stopped_balance": 0
+    }
+   }
+  },
   "createApiKey": {
    "status": 201,
    "body": {
     "key": {
-     "id": "key_77375459c27bf64426541752",
-     "workspace_id": "ws_e2e",
+     "id": "key_a16972d72593ea9feadd59c3",
+     "workspace_id": "local",
      "name": "ci",
-     "prefix": "grad_d30efd3",
+     "prefix": "grad_da131de",
      "scopes": [
       "datasets:write",
       "runs:write"
      ],
-     "created_at": "2026-11-28T11:29:48.287Z",
+     "created_at": "2026-11-28T17:51:59.285Z",
      "revoked_at": null
     },
     "secret": "grad_\u2026"
@@ -22,8 +37,8 @@
   "createArtifactImport": {
    "status": 202,
    "body": {
-    "id": "imp_00b01f8d6d9ee2b66caed221",
-    "workspace_id": "ws_e2e",
+    "id": "imp_b7dfad8e21d7c25422f5dd3b",
+    "workspace_id": "local",
     "status": "queued",
     "name": "support-lora",
     "base_model": "qwen/qwen3-8b",
@@ -38,28 +53,28 @@
     "error": null,
     "error_code": null,
     "attempt": 0,
-    "created_at": "2026-11-28T11:29:48.833Z",
-    "updated_at": "2026-11-28T11:29:48.833Z"
+    "created_at": "2026-11-28T17:51:59.714Z",
+    "updated_at": "2026-11-28T17:51:59.714Z"
    }
   },
   "createDataset": {
    "status": 201,
    "body": {
-    "id": "ds_a7d478cef1719fb69a80a332",
-    "workspace_id": "ws_e2e",
+    "id": "ds_8355428fefdad90d17e2f098",
+    "workspace_id": "local",
     "name": "support-prod",
     "version": 0,
     "record_count": 0,
     "metadata": {},
-    "created_at": "2026-11-28T11:29:48.305Z",
-    "updated_at": "2026-11-28T11:29:48.305Z"
+    "created_at": "2026-11-28T17:51:59.294Z",
+    "updated_at": "2026-11-28T17:51:59.294Z"
    }
   },
   "createDatasetImport": {
    "status": 202,
    "body": {
-    "id": "imp_cf0bfd73eb0748af3a6963e9",
-    "workspace_id": "ws_e2e",
+    "id": "imp_9e06a098d43db54fc9eda5ae",
+    "workspace_id": "local",
     "dataset": "support-prod",
     "status": "queued",
     "source": {
@@ -77,15 +92,15 @@
     "drop_reasons": [],
     "dataset_version": null,
     "error": null,
-    "created_at": "2026-11-28T11:29:48.719Z",
-    "updated_at": "2026-11-28T11:29:48.719Z"
+    "created_at": "2026-11-28T17:51:59.649Z",
+    "updated_at": "2026-11-28T17:51:59.649Z"
    }
   },
   "createDatasetSource": {
    "status": 201,
    "body": {
-    "id": "src_3fe691c981ecaf7266c82217",
-    "workspace_id": "ws_e2e",
+    "id": "src_490d696bfc8c80c889500472",
+    "workspace_id": "local",
     "dataset": "support-prod",
     "provider": {
      "kind": "langfuse",
@@ -106,7 +121,7 @@
     "records_today": 0,
     "version_interval": 900,
     "pending_records": 0,
-    "next_sync_at": "2026-11-28T11:30:00.000Z",
+    "next_sync_at": "2026-11-28T18:00:00.000Z",
     "status": "active",
     "paused_reason": null,
     "last_error": null,
@@ -115,17 +130,17 @@
     "pending_full": false,
     "last_synced_at": null,
     "last_sync": null,
-    "created_at": "2026-11-28T11:29:48.903Z",
-    "updated_at": "2026-11-28T11:29:48.903Z"
+    "created_at": "2026-11-28T17:51:59.745Z",
+    "updated_at": "2026-11-28T17:51:59.745Z"
    }
   },
   "createRun": {
    "status": 202,
    "body": {
-    "id": "run_333a10365bc1f91b998d2a6b",
-    "workspace_id": "ws_e2e",
+    "id": "run_970c7527464317134be11fef",
+    "workspace_id": "local",
     "name": "support-sft",
-    "dataset_id": "ds_a7d478cef1719fb69a80a332",
+    "dataset_id": "ds_8355428fefdad90d17e2f098",
     "dataset_name": "support-prod",
     "dataset_version": 1,
     "recipe_kind": "sft",
@@ -187,7 +202,7 @@
     "attempt": 0,
     "max_attempts": 10,
     "phase": "queued",
-    "phase_since": "2026-11-28T11:29:48.781Z",
+    "phase_since": "2026-11-28T17:51:59.685Z",
     "last_interruption": null,
     "workers_online": 0,
     "autoscaling": false,
@@ -199,8 +214,8 @@
     "checkpoint_evals": [],
     "artifact_id": null,
     "error": null,
-    "created_at": "2026-11-28T11:29:48.769Z",
-    "updated_at": "2026-11-28T11:29:48.769Z",
+    "created_at": "2026-11-28T17:51:59.676Z",
+    "updated_at": "2026-11-28T17:51:59.676Z",
     "finished_at": null,
     "warnings": [
      "The eval split is empty; eval metrics will be unavailable. Add records or raise split.eval_fraction.",
@@ -213,19 +228,19 @@
    "body": {
     "upload_id": "9f2c4e1ab0d3c5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5",
     "method": "PUT",
-    "url": "https://storage.example.com/grad-test/uploads/ws_e2e/9f2c4e1ab0d3c5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5?X-Amz-Algorithm=\u2026&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=\u2026&X-Amz-Date=\u2026&X-Amz-Expires=\u2026&X-Amz-Signature=\u2026&X-Amz-SignedHeaders=\u2026&x-id=PutObject",
+    "url": "https://storage.example.com/grad/uploads/local/9f2c4e1ab0d3c5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5?X-Amz-Algorithm=\u2026&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=\u2026&X-Amz-Date=\u2026&X-Amz-Expires=\u2026&X-Amz-Signature=\u2026&X-Amz-SignedHeaders=\u2026&x-id=PutObject",
     "headers": {
      "content-length": "52431",
      "x-amz-checksum-sha256": "nyxOGrDTxef5obPF1+nxo7XH2eHzpbfJ0eP1p7nB0+U="
     },
-    "expires_at": "2026-11-28T17:29:48.710Z"
+    "expires_at": "2026-11-28T23:51:59.643Z"
    }
   },
   "filterDataset": {
    "status": 201,
    "body": {
-    "id": "ds_c58003267c250589040ede65",
-    "workspace_id": "ws_e2e",
+    "id": "ds_d62209918381ddc210123c12",
+    "workspace_id": "local",
     "name": "support-good",
     "version": 1,
     "record_count": 1,
@@ -240,24 +255,24 @@
       "version": 1
      }
     },
-    "created_at": "2026-11-28T11:29:48.663Z",
-    "updated_at": "2026-11-28T11:29:48.673Z"
+    "created_at": "2026-11-28T17:51:59.625Z",
+    "updated_at": "2026-11-28T17:51:59.627Z"
    }
   },
   "getArtifact": {
    "status": 200,
    "body": {
     "id": "support-sft@2026-11-28-1",
-    "workspace_id": "ws_e2e",
+    "workspace_id": "local",
     "name": "support-sft",
     "version": "2026-11-28-1",
-    "run_id": "run_333a10365bc1f91b998d2a6b",
+    "run_id": "run_970c7527464317134be11fef",
     "checkpoint_id": null,
     "base_model": "qwen/qwen3-8b",
     "recipe_kind": "sft",
     "format": "reference",
-    "sha256": "f93d259359d315708d49acdd9c6baf7ea155850cd3c0fe11876ab6b509c27a30",
-    "size_bytes": 1028,
+    "sha256": "d9412b6784f76424e67e8957d689e4e543074422dbdb010c892ec615faf76654",
+    "size_bytes": 10263,
     "manifest": {
      "lr": 0.000125,
      "kind": "final",
@@ -266,7 +281,7 @@
       "reference_model.json": "59abd7749fec876cab4e168ea5a73ba432cbd5b568a7c8070258ec7f945b454b"
      },
      "format": "reference",
-     "run_id": "run_333a10365bc1f91b998d2a6b",
+     "run_id": "run_970c7527464317134be11fef",
      "schema": "grad.artifact/1",
      "select": "last",
      "status": "completed",
@@ -277,11 +292,11 @@
      "base_model": "qwen/qwen3-8b",
      "created_by": {
       "name": "grad-trainer",
-      "version": "0.2.0-alpha.7"
+      "version": "0.2.0-alpha.8"
      },
      "deployable": false,
      "provenance": {
-      "run_id": "run_333a10365bc1f91b998d2a6b",
+      "run_id": "run_970c7527464317134be11fef",
       "source": "run"
      },
      "recipe_kind": "sft",
@@ -347,7 +362,7 @@
     },
     "provenance": {
      "source": "run",
-     "run_id": "run_333a10365bc1f91b998d2a6b",
+     "run_id": "run_970c7527464317134be11fef",
      "uploader": null,
      "uri": null
     },
@@ -369,39 +384,39 @@
      "reference_backend": true
     },
     "pins": [],
-    "created_at": "2026-11-28T11:29:49.247Z"
+    "created_at": "2026-11-28T17:52:00.031Z"
    }
   },
   "getArtifactDownloadUrl": {
    "status": 200,
    "body": {
-    "url": "https://storage.example.com/grad-test/artifacts/ws_e2e/f93d259359d315708d49acdd9c6baf7ea155850cd3c0fe11876ab6b509c27a30?X-Amz-Algorithm=\u2026&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=\u2026&X-Amz-Date=\u2026&X-Amz-Expires=\u2026&X-Amz-Signature=\u2026&X-Amz-SignedHeaders=\u2026&response-content-disposition=attachment%3B%20filename%3D%22support-sft-2026-11-28-1.grad.tar.gz%22%3B%20filename%2A%3DUTF-8%27%27support\u2026",
-    "expires_at": "2026-11-28T11:44:50.079Z",
-    "sha256": "f93d259359d315708d49acdd9c6baf7ea155850cd3c0fe11876ab6b509c27a30",
-    "size_bytes": 1028,
+    "url": "https://storage.example.com/grad/artifacts/local/d9412b6784f76424e67e8957d689e4e543074422dbdb010c892ec615faf76654?X-Amz-Algorithm=\u2026&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=\u2026&X-Amz-Date=\u2026&X-Amz-Expires=\u2026&X-Amz-Signature=\u2026&X-Amz-SignedHeaders=\u2026&response-content-disposition=attachment%3B%20filename%3D%22support-sft-2026-11-28-1.grad.tar.gz%22%3B%20filename%2A%3DUTF-8%27%27support-sft-2\u2026",
+    "expires_at": "2026-11-28T18:07:00.874Z",
+    "sha256": "d9412b6784f76424e67e8957d689e4e543074422dbdb010c892ec615faf76654",
+    "size_bytes": 10263,
     "filename": "support-sft-2026-11-28-1.grad.tar.gz"
    }
   },
   "getDataset": {
    "status": 200,
    "body": {
-    "id": "ds_a7d478cef1719fb69a80a332",
-    "workspace_id": "ws_e2e",
+    "id": "ds_8355428fefdad90d17e2f098",
+    "workspace_id": "local",
     "name": "support-prod",
     "version": 2,
     "record_count": 1,
     "metadata": {},
-    "created_at": "2026-11-28T11:29:48.305Z",
-    "updated_at": "2026-11-28T11:29:49.370Z"
+    "created_at": "2026-11-28T17:51:59.294Z",
+    "updated_at": "2026-11-28T17:51:59.925Z"
    }
   },
   "getRun": {
    "status": 200,
    "body": {
-    "id": "run_333a10365bc1f91b998d2a6b",
-    "workspace_id": "ws_e2e",
+    "id": "run_970c7527464317134be11fef",
+    "workspace_id": "local",
     "name": "support-sft",
-    "dataset_id": "ds_a7d478cef1719fb69a80a332",
+    "dataset_id": "ds_8355428fefdad90d17e2f098",
     "dataset_name": "support-prod",
     "dataset_version": 1,
     "recipe_kind": "sft",
@@ -462,8 +477,8 @@
     "total_steps": 1,
     "attempt": 1,
     "max_attempts": 10,
-    "phase": "completing",
-    "phase_since": "2026-11-28T11:29:49.222Z",
+    "phase": null,
+    "phase_since": null,
     "last_interruption": null,
     "workers_online": null,
     "autoscaling": null,
@@ -472,7 +487,7 @@
     "min_gpu_memory_gb": 36,
     "latest_metric": {
      "lr": 0.000125,
-     "seq": 11,
+     "seq": 12,
      "loss": 0.6931471805599453,
      "step": 1,
      "epoch": 0,
@@ -480,8 +495,8 @@
      "attempt": 1,
      "cost_usd": 8e-06,
      "grad_norm": 0.7071067811865476,
-     "timestamp": "2026-11-28T11:29:49.058195Z",
-     "tokens_per_sec": 262533.14825616934
+     "timestamp": "2026-11-28T17:51:59.891739Z",
+     "tokens_per_sec": 266264.1353722619
     },
     "eval_report": {
      "warnings": [
@@ -503,29 +518,29 @@
     "checkpoint_evals": [],
     "artifact_id": "support-sft@2026-11-28-1",
     "error": null,
-    "created_at": "2026-11-28T11:29:48.769Z",
-    "updated_at": "2026-11-28T11:29:49.261Z",
-    "finished_at": "2026-11-28T11:29:49.240Z"
+    "created_at": "2026-11-28T17:51:59.676Z",
+    "updated_at": "2026-11-28T17:52:00.040Z",
+    "finished_at": "2026-11-28T17:52:00.022Z"
    }
   },
   "getSecret": {
    "status": 200,
    "body": {
     "name": "langfuse",
-    "workspace_id": "ws_e2e",
+    "workspace_id": "local",
     "allowed_hosts": [
      "cloud.langfuse.com",
      "us.cloud.langfuse.com"
     ],
-    "created_at": "2026-11-28T11:29:48.875Z",
-    "updated_at": "2026-11-28T11:29:48.875Z"
+    "created_at": "2026-11-28T17:51:59.733Z",
+    "updated_at": "2026-11-28T17:51:59.733Z"
    }
   },
   "getSource": {
    "status": 200,
    "body": {
-    "id": "src_3fe691c981ecaf7266c82217",
-    "workspace_id": "ws_e2e",
+    "id": "src_490d696bfc8c80c889500472",
+    "workspace_id": "local",
     "dataset": "support-prod",
     "provider": {
      "kind": "langfuse",
@@ -546,7 +561,7 @@
     "records_today": 0,
     "version_interval": 900,
     "pending_records": 0,
-    "next_sync_at": "2026-11-28T11:30:00.000Z",
+    "next_sync_at": "2026-11-28T18:00:00.000Z",
     "status": "active",
     "paused_reason": null,
     "last_error": null,
@@ -555,16 +570,16 @@
     "pending_full": false,
     "last_synced_at": null,
     "last_sync": {
-     "import_id": "imp_991e5b1386d393344e11e396",
+     "import_id": "imp_44fc85d7e956284d504dc304",
      "status": "running",
      "full": false,
      "dataset_version": null,
      "error": null,
-     "created_at": "2026-11-28T11:29:48.934Z",
+     "created_at": "2026-11-28T17:51:59.761Z",
      "finished_at": null
     },
-    "created_at": "2026-11-28T11:29:48.903Z",
-    "updated_at": "2026-11-28T11:29:48.939Z"
+    "created_at": "2026-11-28T17:51:59.745Z",
+    "updated_at": "2026-11-28T17:51:59.762Z"
    }
   },
   "getUsageSummary": {
@@ -585,7 +600,7 @@
     ],
     "top_runs": [
      {
-      "id": "run_333a10365bc1f91b998d2a6b",
+      "id": "run_970c7527464317134be11fef",
       "name": "support-sft",
       "kind": "training",
       "cost_usd": 8e-06,
@@ -602,15 +617,15 @@
    "body": {
     "data": [
      {
-      "id": "key_77375459c27bf64426541752",
-      "workspace_id": "ws_e2e",
+      "id": "key_a16972d72593ea9feadd59c3",
+      "workspace_id": "local",
       "name": "ci",
-      "prefix": "grad_d30efd3",
+      "prefix": "grad_da131de",
       "scopes": [
        "datasets:write",
        "runs:write"
       ],
-      "created_at": "2026-11-28T11:29:48.287Z",
+      "created_at": "2026-11-28T17:51:59.285Z",
       "revoked_at": null
      }
     ],
@@ -623,21 +638,21 @@
     "data": [
      {
       "id": "support-sft-step-400@2026-11-28-1",
-      "workspace_id": "ws_e2e",
+      "workspace_id": "local",
       "name": "support-sft-step-400",
       "version": "2026-11-28-1",
-      "run_id": "run_333a10365bc1f91b998d2a6b",
-      "checkpoint_id": "ckpt_5cba56d596e259923e4dc49b",
+      "run_id": "run_970c7527464317134be11fef",
+      "checkpoint_id": "ckpt_6ed22c8a97be351e985b366c",
       "base_model": "qwen/qwen3-8b",
       "recipe_kind": "sft",
       "format": "reference",
-      "sha256": "4581446c5925664036813b8758d1331e5d0a0a01d8955ad5af83d7dd8cd7165d",
-      "size_bytes": 1343,
+      "sha256": "85a6488d6929e653d175a666aa34321da373beed275a3ca572708c5f24472224",
+      "size_bytes": 10263,
       "manifest": {
        "lr": 0.000125,
        "seed": 42,
        "step": 1,
-       "run_id": "run_333a10365bc1f91b998d2a6b",
+       "run_id": "run_970c7527464317134be11fef",
        "schema": "grad.artifact/1",
        "select": "best",
        "attempt": 1,
@@ -662,7 +677,7 @@
        "base_model": "qwen/qwen3-8b",
        "deployable": false,
        "provenance": {
-        "run_id": "run_333a10365bc1f91b998d2a6b",
+        "run_id": "run_970c7527464317134be11fef",
         "source": "run"
        },
        "metric_mode": "min",
@@ -672,7 +687,7 @@
        "rule_version": "auto@2",
        "tokens_total": 21,
        "base_artifact": null,
-       "upload_seconds": 0.025,
+       "upload_seconds": 0.012,
        "base_model_repo": null,
        "resolved_config": {
         "lr": 0.000125,
@@ -723,30 +738,30 @@
         "checkpoint_every_steps": 1
        },
        "base_model_revision": null,
-       "promoted_from_checkpoint": "ckpt_5cba56d596e259923e4dc49b"
+       "promoted_from_checkpoint": "ckpt_6ed22c8a97be351e985b366c"
       },
       "provenance": {
        "source": "run",
-       "run_id": "run_333a10365bc1f91b998d2a6b",
+       "run_id": "run_970c7527464317134be11fef",
        "uploader": null,
        "uri": null
       },
       "eval_report": null,
       "pins": [],
-      "created_at": "2026-11-28T11:29:49.992Z"
+      "created_at": "2026-11-28T17:52:00.807Z"
      },
      {
       "id": "support-sft@2026-11-28-1",
-      "workspace_id": "ws_e2e",
+      "workspace_id": "local",
       "name": "support-sft",
       "version": "2026-11-28-1",
-      "run_id": "run_333a10365bc1f91b998d2a6b",
+      "run_id": "run_970c7527464317134be11fef",
       "checkpoint_id": null,
       "base_model": "qwen/qwen3-8b",
       "recipe_kind": "sft",
       "format": "reference",
-      "sha256": "f93d259359d315708d49acdd9c6baf7ea155850cd3c0fe11876ab6b509c27a30",
-      "size_bytes": 1028,
+      "sha256": "d9412b6784f76424e67e8957d689e4e543074422dbdb010c892ec615faf76654",
+      "size_bytes": 10263,
       "manifest": {
        "lr": 0.000125,
        "kind": "final",
@@ -755,7 +770,7 @@
         "reference_model.json": "59abd7749fec876cab4e168ea5a73ba432cbd5b568a7c8070258ec7f945b454b"
        },
        "format": "reference",
-       "run_id": "run_333a10365bc1f91b998d2a6b",
+       "run_id": "run_970c7527464317134be11fef",
        "schema": "grad.artifact/1",
        "select": "last",
        "status": "completed",
@@ -766,11 +781,11 @@
        "base_model": "qwen/qwen3-8b",
        "created_by": {
         "name": "grad-trainer",
-        "version": "0.2.0-alpha.7"
+        "version": "0.2.0-alpha.8"
        },
        "deployable": false,
        "provenance": {
-        "run_id": "run_333a10365bc1f91b998d2a6b",
+        "run_id": "run_970c7527464317134be11fef",
         "source": "run"
        },
        "recipe_kind": "sft",
@@ -836,7 +851,7 @@
       },
       "provenance": {
        "source": "run",
-       "run_id": "run_333a10365bc1f91b998d2a6b",
+       "run_id": "run_970c7527464317134be11fef",
        "uploader": null,
        "uri": null
       },
@@ -858,7 +873,7 @@
        "reference_backend": true
       },
       "pins": [],
-      "created_at": "2026-11-28T11:29:49.247Z"
+      "created_at": "2026-11-28T17:52:00.031Z"
      }
     ],
     "next_cursor": null
@@ -959,8 +974,8 @@
    "body": {
     "data": [
      {
-      "id": "ds_c58003267c250589040ede65",
-      "workspace_id": "ws_e2e",
+      "id": "ds_d62209918381ddc210123c12",
+      "workspace_id": "local",
       "name": "support-good",
       "version": 1,
       "record_count": 1,
@@ -975,18 +990,18 @@
         "version": 1
        }
       },
-      "created_at": "2026-11-28T11:29:48.663Z",
-      "updated_at": "2026-11-28T11:29:48.673Z"
+      "created_at": "2026-11-28T17:51:59.625Z",
+      "updated_at": "2026-11-28T17:51:59.627Z"
      },
      {
-      "id": "ds_a7d478cef1719fb69a80a332",
-      "workspace_id": "ws_e2e",
+      "id": "ds_8355428fefdad90d17e2f098",
+      "workspace_id": "local",
       "name": "support-prod",
       "version": 2,
       "record_count": 1,
       "metadata": {},
-      "created_at": "2026-11-28T11:29:48.305Z",
-      "updated_at": "2026-11-28T11:29:49.370Z"
+      "created_at": "2026-11-28T17:51:59.294Z",
+      "updated_at": "2026-11-28T17:51:59.925Z"
      }
     ],
     "next_cursor": null
@@ -997,8 +1012,8 @@
    "body": {
     "data": [
      {
-      "id": "eval_9c3ada5d8228d1a52a404dcb",
-      "workspace_id": "ws_e2e",
+      "id": "eval_4ac03fd533762c9c25994c4e",
+      "workspace_id": "local",
       "name": "support-prod-score",
       "status": "completed",
       "mode": "score",
@@ -1051,9 +1066,9 @@
       "scored_dataset_version": 2,
       "error": null,
       "waiting_reason": null,
-      "created_at": "2026-11-28T11:29:48.632Z",
-      "updated_at": "2026-11-28T11:29:49.375Z",
-      "completed_at": "2026-11-28T11:29:49.375Z"
+      "created_at": "2026-11-28T17:51:59.600Z",
+      "updated_at": "2026-11-28T17:51:59.926Z",
+      "completed_at": "2026-11-28T17:51:59.926Z"
      }
     ],
     "next_cursor": null
@@ -1064,15 +1079,15 @@
    "body": {
     "data": [
      {
-      "id": "ckpt_5cba56d596e259923e4dc49b",
-      "workspace_id": "ws_e2e",
-      "run_id": "run_333a10365bc1f91b998d2a6b",
+      "id": "ckpt_6ed22c8a97be351e985b366c",
+      "workspace_id": "local",
+      "run_id": "run_970c7527464317134be11fef",
       "attempt": 1,
       "step": 1,
       "eval_score": null,
       "format": "reference",
-      "sha256": "4581446c5925664036813b8758d1331e5d0a0a01d8955ad5af83d7dd8cd7165d",
-      "size_bytes": 1343,
+      "sha256": "85a6488d6929e653d175a666aa34321da373beed275a3ca572708c5f24472224",
+      "size_bytes": 10263,
       "metadata": {
        "lr": 0.000125,
        "seed": 42,
@@ -1105,14 +1120,14 @@
        "rule_version": "auto@2",
        "tokens_total": 21,
        "base_artifact": null,
-       "upload_seconds": 0.025,
+       "upload_seconds": 0.012,
        "base_model_repo": null,
        "base_model_revision": null
       },
       "best": false,
       "final": true,
       "expires_at": null,
-      "created_at": "2026-11-28T11:29:49.163Z"
+      "created_at": "2026-11-28T17:51:59.966Z"
      }
     ],
     "next_cursor": null
@@ -1121,15 +1136,15 @@
   "listRunEvents": {
    "status": 200,
    "body": {
-    "run_id": "run_333a10365bc1f91b998d2a6b",
+    "run_id": "run_970c7527464317134be11fef",
     "status": "completed",
     "data": [
      {
       "type": "phase",
-      "run_id": "run_333a10365bc1f91b998d2a6b",
+      "run_id": "run_970c7527464317134be11fef",
       "seq": 1,
       "attempt": 1,
-      "timestamp": "2026-11-28T11:29:48.781Z",
+      "timestamp": "2026-11-28T17:51:59.685Z",
       "phase": "queued",
       "step": 0,
       "workers_online": 0,
@@ -1140,22 +1155,22 @@
      },
      {
       "type": "warning",
-      "run_id": "run_333a10365bc1f91b998d2a6b",
+      "run_id": "run_970c7527464317134be11fef",
       "seq": 2,
       "attempt": 1,
-      "timestamp": "2026-11-28T11:29:48.784Z",
+      "timestamp": "2026-11-28T17:51:59.688Z",
       "step": null,
       "message": "The eval split is empty; eval metrics will be unavailable. Add records or raise split.eval_fraction."
      }
     ],
     "next_cursor": null,
-    "tail_cursor": "WzE4XQ"
+    "tail_cursor": "WzIwXQ"
    }
   },
   "listRunMetrics": {
    "status": 200,
    "body": {
-    "run_id": "run_333a10365bc1f91b998d2a6b",
+    "run_id": "run_970c7527464317134be11fef",
     "status": "completed",
     "data": [
      {
@@ -1166,14 +1181,14 @@
       "tokens": 21,
       "cost_usd": 8e-06,
       "grad_norm": 0.7071067811865476,
-      "timestamp": "2026-11-28T11:29:49.058195Z",
-      "tokens_per_sec": 262533.14825616934,
-      "seq": 11,
+      "timestamp": "2026-11-28T17:51:59.891739Z",
+      "tokens_per_sec": 266264.1353722619,
+      "seq": 12,
       "attempt": 1
      }
     ],
     "next_cursor": null,
-    "tail_cursor": "WzExXQ"
+    "tail_cursor": "WzEyXQ"
    }
   },
   "listRuns": {
@@ -1181,10 +1196,10 @@
    "body": {
     "data": [
      {
-      "id": "run_333a10365bc1f91b998d2a6b",
-      "workspace_id": "ws_e2e",
+      "id": "run_970c7527464317134be11fef",
+      "workspace_id": "local",
       "name": "support-sft",
-      "dataset_id": "ds_a7d478cef1719fb69a80a332",
+      "dataset_id": "ds_8355428fefdad90d17e2f098",
       "dataset_name": "support-prod",
       "dataset_version": 1,
       "recipe_kind": "sft",
@@ -1245,8 +1260,8 @@
       "total_steps": 1,
       "attempt": 1,
       "max_attempts": 10,
-      "phase": "completing",
-      "phase_since": "2026-11-28T11:29:49.222Z",
+      "phase": null,
+      "phase_since": null,
       "last_interruption": null,
       "workers_online": null,
       "autoscaling": null,
@@ -1255,7 +1270,7 @@
       "min_gpu_memory_gb": 36,
       "latest_metric": {
        "lr": 0.000125,
-       "seq": 11,
+       "seq": 12,
        "loss": 0.6931471805599453,
        "step": 1,
        "epoch": 0,
@@ -1263,8 +1278,8 @@
        "attempt": 1,
        "cost_usd": 8e-06,
        "grad_norm": 0.7071067811865476,
-       "timestamp": "2026-11-28T11:29:49.058195Z",
-       "tokens_per_sec": 262533.14825616934
+       "timestamp": "2026-11-28T17:51:59.891739Z",
+       "tokens_per_sec": 266264.1353722619
       },
       "eval_report": {
        "warnings": [
@@ -1286,9 +1301,9 @@
       "checkpoint_evals": [],
       "artifact_id": "support-sft@2026-11-28-1",
       "error": null,
-      "created_at": "2026-11-28T11:29:48.769Z",
-      "updated_at": "2026-11-28T11:29:49.261Z",
-      "finished_at": "2026-11-28T11:29:49.240Z"
+      "created_at": "2026-11-28T17:51:59.676Z",
+      "updated_at": "2026-11-28T17:52:00.040Z",
+      "finished_at": "2026-11-28T17:52:00.022Z"
      }
     ],
     "next_cursor": null
@@ -1300,13 +1315,13 @@
     "data": [
      {
       "name": "langfuse",
-      "workspace_id": "ws_e2e",
+      "workspace_id": "local",
       "allowed_hosts": [
        "cloud.langfuse.com",
        "us.cloud.langfuse.com"
       ],
-      "created_at": "2026-11-28T11:29:48.875Z",
-      "updated_at": "2026-11-28T11:29:48.875Z"
+      "created_at": "2026-11-28T17:51:59.733Z",
+      "updated_at": "2026-11-28T17:51:59.733Z"
      }
     ],
     "next_cursor": null
@@ -1317,8 +1332,8 @@
    "body": {
     "data": [
      {
-      "id": "src_3fe691c981ecaf7266c82217",
-      "workspace_id": "ws_e2e",
+      "id": "src_490d696bfc8c80c889500472",
+      "workspace_id": "local",
       "dataset": "support-prod",
       "provider": {
        "kind": "langfuse",
@@ -1339,7 +1354,7 @@
       "records_today": 0,
       "version_interval": 900,
       "pending_records": 0,
-      "next_sync_at": "2026-11-28T11:30:00.000Z",
+      "next_sync_at": "2026-11-28T18:00:00.000Z",
       "status": "active",
       "paused_reason": null,
       "last_error": null,
@@ -1348,16 +1363,16 @@
       "pending_full": false,
       "last_synced_at": null,
       "last_sync": {
-       "import_id": "imp_991e5b1386d393344e11e396",
+       "import_id": "imp_44fc85d7e956284d504dc304",
        "status": "running",
        "full": false,
        "dataset_version": null,
        "error": null,
-       "created_at": "2026-11-28T11:29:48.934Z",
+       "created_at": "2026-11-28T17:51:59.761Z",
        "finished_at": null
       },
-      "created_at": "2026-11-28T11:29:48.903Z",
-      "updated_at": "2026-11-28T11:29:48.939Z"
+      "created_at": "2026-11-28T17:51:59.745Z",
+      "updated_at": "2026-11-28T17:51:59.762Z"
      }
     ],
     "next_cursor": null
@@ -1370,18 +1385,18 @@
      {
       "id": "use_1",
       "kind": "training",
-      "ref_id": "run_333a10365bc1f91b998d2a6b",
+      "ref_id": "run_970c7527464317134be11fef",
       "attempt": 1,
       "tokens_from": 0,
       "tokens_through": 21,
       "tokens": 21,
       "cost_usd": 8e-06,
-      "price_version": "p_9d9f73e3537a",
+      "price_version": "p_2dae5c168e2b",
       "billed_by": "grad",
-      "idempotency_key": "run-usage:run_333a10365bc1f91b998d2a6b:1:21",
-      "created_at": "2026-11-28T11:29:49.169Z",
+      "idempotency_key": "run-usage:run_970c7527464317134be11fef:1:21",
+      "created_at": "2026-11-28T17:51:59.970Z",
       "ref_name": "support-sft",
-      "run_id": "run_333a10365bc1f91b998d2a6b"
+      "run_id": "run_970c7527464317134be11fef"
      }
     ],
     "next_cursor": null
@@ -1447,7 +1462,7 @@
     "estimated_duration_s": 97,
     "min_gpu_memory_gb": 36,
     "price_per_million_tokens": 0.4,
-    "trained_token_fraction": 0.4545,
+    "trained_token_fraction": 0.4242,
     "labeling": null,
     "teacher": null,
     "cost_breakdown": {
@@ -1465,21 +1480,21 @@
    "status": 201,
    "body": {
     "id": "support-sft-step-400@2026-11-28-1",
-    "workspace_id": "ws_e2e",
+    "workspace_id": "local",
     "name": "support-sft-step-400",
     "version": "2026-11-28-1",
-    "run_id": "run_333a10365bc1f91b998d2a6b",
-    "checkpoint_id": "ckpt_5cba56d596e259923e4dc49b",
+    "run_id": "run_970c7527464317134be11fef",
+    "checkpoint_id": "ckpt_6ed22c8a97be351e985b366c",
     "base_model": "qwen/qwen3-8b",
     "recipe_kind": "sft",
     "format": "reference",
-    "sha256": "4581446c5925664036813b8758d1331e5d0a0a01d8955ad5af83d7dd8cd7165d",
-    "size_bytes": 1343,
+    "sha256": "85a6488d6929e653d175a666aa34321da373beed275a3ca572708c5f24472224",
+    "size_bytes": 10263,
     "manifest": {
      "lr": 0.000125,
      "seed": 42,
      "step": 1,
-     "run_id": "run_333a10365bc1f91b998d2a6b",
+     "run_id": "run_970c7527464317134be11fef",
      "schema": "grad.artifact/1",
      "select": "best",
      "attempt": 1,
@@ -1504,7 +1519,7 @@
      "base_model": "qwen/qwen3-8b",
      "deployable": false,
      "provenance": {
-      "run_id": "run_333a10365bc1f91b998d2a6b",
+      "run_id": "run_970c7527464317134be11fef",
       "source": "run"
      },
      "metric_mode": "min",
@@ -1514,7 +1529,7 @@
      "rule_version": "auto@2",
      "tokens_total": 21,
      "base_artifact": null,
-     "upload_seconds": 0.025,
+     "upload_seconds": 0.012,
      "base_model_repo": null,
      "resolved_config": {
       "lr": 0.000125,
@@ -1565,30 +1580,30 @@
       "checkpoint_every_steps": 1
      },
      "base_model_revision": null,
-     "promoted_from_checkpoint": "ckpt_5cba56d596e259923e4dc49b"
+     "promoted_from_checkpoint": "ckpt_6ed22c8a97be351e985b366c"
     },
     "provenance": {
      "source": "run",
-     "run_id": "run_333a10365bc1f91b998d2a6b",
+     "run_id": "run_970c7527464317134be11fef",
      "uploader": null,
      "uri": null
     },
     "eval_report": null,
     "pins": [],
-    "created_at": "2026-11-28T11:29:49.992Z"
+    "created_at": "2026-11-28T17:52:00.807Z"
    }
   },
   "pushDatasetRecords": {
    "status": 200,
    "body": {
-    "id": "ds_a7d478cef1719fb69a80a332",
-    "workspace_id": "ws_e2e",
+    "id": "ds_8355428fefdad90d17e2f098",
+    "workspace_id": "local",
     "name": "support-prod",
     "version": 1,
     "record_count": 1,
     "metadata": {},
-    "created_at": "2026-11-28T11:29:48.305Z",
-    "updated_at": "2026-11-28T11:29:48.580Z"
+    "created_at": "2026-11-28T17:51:59.294Z",
+    "updated_at": "2026-11-28T17:51:59.543Z"
    }
   },
   "renderDataset": {
@@ -1603,18 +1618,18 @@
       "record_id": "rec_0918892977163ffc",
       "template_revision": "qwen3@3",
       "total_tokens": 33,
-      "trained_tokens": 15,
-      "trained_fraction": 0.45454545454545453,
+      "trained_tokens": 14,
+      "trained_fraction": 0.42424242424242425,
       "spans": [
        {
-        "text": "<|im_start|>user\n",
+        "text": "<|im_start|>user\nWhere is my order #4512?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
         "trained": false,
-        "tokens": 3
+        "tokens": 18
        },
        {
-        "text": "Where is my order #4512?<|im_end|>\n",
-        "trained": false,
-        "tokens": 8
+        "text": "It shipped this morning; here is the tracking link.<|im_end|>",
+        "trained": true,
+        "tokens": 14
        }
       ]
      }
@@ -1624,10 +1639,10 @@
   "resumeRun": {
    "status": 200,
    "body": {
-    "id": "run_333a10365bc1f91b998d2a6b",
-    "workspace_id": "ws_e2e",
+    "id": "run_970c7527464317134be11fef",
+    "workspace_id": "local",
     "name": "support-sft",
-    "dataset_id": "ds_a7d478cef1719fb69a80a332",
+    "dataset_id": "ds_8355428fefdad90d17e2f098",
     "dataset_name": "support-prod",
     "dataset_version": 1,
     "recipe_kind": "sft",
@@ -1689,7 +1704,7 @@
     "attempt": 0,
     "max_attempts": 10,
     "phase": "queued",
-    "phase_since": "2026-11-28T11:29:48.781Z",
+    "phase_since": "2026-11-28T17:51:59.685Z",
     "last_interruption": null,
     "workers_online": 0,
     "autoscaling": false,
@@ -1701,16 +1716,16 @@
     "checkpoint_evals": [],
     "artifact_id": null,
     "error": null,
-    "created_at": "2026-11-28T11:29:48.769Z",
-    "updated_at": "2026-11-28T11:29:48.769Z",
+    "created_at": "2026-11-28T17:51:59.676Z",
+    "updated_at": "2026-11-28T17:51:59.676Z",
     "finished_at": null
    }
   },
   "scoreDataset": {
    "status": 202,
    "body": {
-    "id": "eval_9c3ada5d8228d1a52a404dcb",
-    "workspace_id": "ws_e2e",
+    "id": "eval_4ac03fd533762c9c25994c4e",
+    "workspace_id": "local",
     "name": "support-prod-score",
     "status": "queued",
     "mode": "score",
@@ -1748,8 +1763,8 @@
     "scored_dataset_version": null,
     "error": null,
     "waiting_reason": null,
-    "created_at": "2026-11-28T11:29:48.632Z",
-    "updated_at": "2026-11-28T11:29:48.632Z",
+    "created_at": "2026-11-28T17:51:59.600Z",
+    "updated_at": "2026-11-28T17:51:59.600Z",
     "completed_at": null
    }
   },
@@ -1757,27 +1772,27 @@
    "status": 200,
    "body": {
     "name": "langfuse",
-    "workspace_id": "ws_e2e",
+    "workspace_id": "local",
     "allowed_hosts": [
      "cloud.langfuse.com",
      "us.cloud.langfuse.com"
     ],
-    "created_at": "2026-11-28T11:29:48.875Z",
-    "updated_at": "2026-11-28T11:29:48.875Z"
+    "created_at": "2026-11-28T17:51:59.733Z",
+    "updated_at": "2026-11-28T17:51:59.733Z"
    }
   },
   "syncSource": {
    "status": 202,
    "body": {
-    "id": "imp_991e5b1386d393344e11e396",
-    "workspace_id": "ws_e2e",
+    "id": "imp_44fc85d7e956284d504dc304",
+    "workspace_id": "local",
     "dataset": "support-prod",
     "status": "queued",
     "source": {
      "full": false,
      "kind": "provider",
      "provider": "langfuse",
-     "source_id": "src_3fe691c981ecaf7266c82217"
+     "source_id": "src_490d696bfc8c80c889500472"
     },
     "connector": "auto",
     "attempt": 0,
@@ -1787,15 +1802,15 @@
     "drop_reasons": [],
     "dataset_version": null,
     "error": null,
-    "created_at": "2026-11-28T11:29:48.934Z",
-    "updated_at": "2026-11-28T11:29:48.934Z"
+    "created_at": "2026-11-28T17:51:59.761Z",
+    "updated_at": "2026-11-28T17:51:59.761Z"
    }
   },
   "updateSource": {
    "status": 200,
    "body": {
-    "id": "src_3fe691c981ecaf7266c82217",
-    "workspace_id": "ws_e2e",
+    "id": "src_490d696bfc8c80c889500472",
+    "workspace_id": "local",
     "dataset": "support-prod",
     "provider": {
      "kind": "langfuse",
@@ -1816,7 +1831,7 @@
     "records_today": 0,
     "version_interval": 900,
     "pending_records": 0,
-    "next_sync_at": "2026-11-28T11:30:00.000Z",
+    "next_sync_at": "2026-11-28T18:00:00.000Z",
     "status": "active",
     "paused_reason": null,
     "last_error": null,
@@ -1825,8 +1840,8 @@
     "pending_full": false,
     "last_synced_at": null,
     "last_sync": null,
-    "created_at": "2026-11-28T11:29:48.903Z",
-    "updated_at": "2026-11-28T11:29:48.914Z"
+    "created_at": "2026-11-28T17:51:59.745Z",
+    "updated_at": "2026-11-28T17:51:59.752Z"
    }
   }
  }

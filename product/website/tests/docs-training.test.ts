@@ -35,19 +35,29 @@ const defaults = {
   preserve_thinking: false,
 };
 
-describe("renderMessages, ported from grad's planner", () => {
-  it("trains only the last assistant turn by default", () => {
+describe("renderMessages, ported from grad's render.ts", () => {
+  const trainedText = (rendered: ReturnType<typeof renderMessages>) => {
+    if (!rendered.ok) throw new Error(rendered.error);
+    return rendered.spans
+      .filter((span) => span.trained)
+      .map((span) => span.text)
+      .join("");
+  };
+
+  it("trains only the last assistant turn, up to <|im_end|>", () => {
     const rendered = renderMessages("r", chat, defaults);
     if (!rendered.ok) throw new Error(rendered.error);
 
-    const trained = rendered.spans.filter((span) => span.trained);
-    expect(trained.map((span) => span.message)).toEqual([3]);
     expect(
-      rendered.spans.filter((span) => span.kind === "header"),
-    ).toHaveLength(4);
+      new Set(rendered.spans.filter((s) => s.trained).map((s) => s.message)),
+    ).toEqual(new Set([3]));
+    expect(trainedText(rendered)).toBe(
+      "<think>\nno factor\n</think>\n\nYes.<|im_end|>",
+    );
+    expect(rendered.spans.filter((s) => s.kind === "header")).toHaveLength(4);
   });
 
-  it("strips reasoning from earlier turns unless preserve_thinking", () => {
+  it("drops reasoning before the last user turn unless preserve_thinking", () => {
     const stripped = renderMessages("r", chat, defaults);
     const kept = renderMessages("r", chat, {
       ...defaults,
@@ -55,45 +65,92 @@ describe("renderMessages, ported from grad's planner", () => {
     });
     if (!stripped.ok || !kept.ok) throw new Error("render failed");
 
-    expect(stripped.spans[3].text).toBe("No.<|im_end|>\n");
-    expect(stripped.spans[3].stripped).toBe("<think>17 x 23</think>");
-    expect(kept.spans[3].text).toContain("<think>");
-    expect(stripped.spans[7].text).toContain("<think>");
+    const first = stripped.spans.filter((s) => s.message === 1);
+    expect(first.map((s) => s.text).join("")).toBe(
+      "<|im_start|>assistant\nNo.<|im_end|>\n",
+    );
+    expect(first.find((s) => s.stripped)?.stripped).toBe(
+      "<think>17 x 23</think>",
+    );
+    expect(
+      kept.spans
+        .filter((s) => s.message === 1)
+        .map((s) => s.text)
+        .join(""),
+    ).toContain("<think>\n17 x 23\n</think>");
   });
 
-  it("refuses a thinking mode the record contradicts", () => {
-    const off = renderMessages("r_1", chat, { ...defaults, thinking: "off" });
-    expect(off).toEqual({
-      ok: false,
-      error: "Record 'r_1' contains a <think> block but thinking='off'.",
-    });
-
+  it("gives the final answer an empty think block, which is no reasoning", () => {
     const plain = [
       { role: "user" as const, content: "hi" },
-      { role: "assistant" as const, content: "hello" },
+      { role: "assistant" as const, content: "<think></think>hello" },
     ];
+    expect(trainedText(renderMessages("r", plain, defaults))).toBe(
+      "hello<|im_end|>",
+    );
     expect(
-      renderMessages("r_2", plain, { ...defaults, thinking: "on" }).ok,
-    ).toBe(false);
+      renderMessages("r_2", plain, { ...defaults, thinking: "on" }),
+    ).toEqual({
+      ok: false,
+      error:
+        "Record 'r_2' message 1 has no <think> reasoning but thinking='on'.",
+    });
   });
 
-  it("lets a message's own train field win", () => {
+  it("refuses reasoning with thinking='off'", () => {
+    expect(
+      renderMessages("r_1", chat, { ...defaults, thinking: "off" }),
+    ).toEqual({
+      ok: false,
+      error: "Record 'r_1' message 3 contains reasoning but thinking='off'.",
+    });
+  });
+
+  it("renders tool results inside one user turn", () => {
     const rendered = renderMessages(
       "r",
       [
-        { role: "user", content: "a", train: true },
-        { role: "assistant", content: "b", train: false },
+        { role: "user", content: "q" },
+        { role: "assistant", content: "call" },
+        { role: "tool", content: "a" },
+        { role: "tool", content: "b" },
+        { role: "assistant", content: "done" },
       ],
       defaults,
     );
     if (!rendered.ok) throw new Error(rendered.error);
 
-    expect(rendered.spans.map((span) => span.trained)).toEqual([
-      false,
-      true,
-      false,
-      false,
-    ]);
+    expect(rendered.spans.map((s) => s.text).join("")).toContain(
+      "<|im_start|>user\n<tool_response>\na\n</tool_response>\n<tool_response>\nb\n</tool_response><|im_end|>\n",
+    );
+  });
+
+  it("lets an assistant message's own train field win, and refuses it elsewhere", () => {
+    const rendered = renderMessages(
+      "r",
+      [
+        { role: "user", content: "a" },
+        { role: "assistant", content: "b", train: false },
+      ],
+      defaults,
+    );
+    if (!rendered.ok) throw new Error(rendered.error);
+    expect(rendered.trainedTokens).toBe(0);
+
+    expect(
+      renderMessages(
+        "r",
+        [
+          { role: "user", content: "a", train: true },
+          { role: "assistant", content: "b" },
+        ],
+        defaults,
+      ),
+    ).toEqual({
+      ok: false,
+      error:
+        "Record 'r': only assistant turns can be trained (message 0 is 'user').",
+    });
   });
 });
 

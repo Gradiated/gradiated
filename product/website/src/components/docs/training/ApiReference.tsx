@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { useSdkLanguage } from "../DocsLanguage";
 import { CodeSample } from "./CodeSample";
+import { useLandOn } from "./hooks";
 import RECORDED_JSON from "../../../docs/training/generated/api-responses.json";
 import REQUEST_EXAMPLES_JSON from "./api-examples.json";
 import {
@@ -21,7 +22,7 @@ import {
   variantsOf,
 } from "./api-schema";
 import type { Operation, Param, Schema } from "./api-schema";
-import { SDK_CALLS } from "./api-sdk";
+import { SDK_SAMPLES } from "./api-sdk";
 import type { SdkLanguage } from "./data";
 
 /* Inline `code` in the spec's descriptions. */
@@ -204,20 +205,6 @@ export const curlFor = (op: Operation): string => {
   return lines.join(" \\\n");
 };
 
-const SDK_PREFIX: Record<
-  Exclude<SdkLanguage, "CLI">,
-  (call: string) => string
-> = {
-  Python: (call) => `client.${call}(…)`,
-  TypeScript: (call) => `await grad.${call}(…)`,
-  Go: (call) =>
-    /^[a-z]/.test(call) ? `${call}(ctx, …)` : `client.${call}(ctx, …)`,
-  Rust: (call) => {
-    const [resource, method] = call.split(".");
-    return `client.${resource}().${method}(…).await?`;
-  },
-};
-
 const SDK_LANG: Record<SdkLanguage, string> = {
   Python: "python",
   TypeScript: "typescript",
@@ -228,13 +215,8 @@ const SDK_LANG: Record<SdkLanguage, string> = {
 
 const RequestSample = ({ op }: { op: Operation }): ReactElement => {
   const language = useSdkLanguage();
-  const call = SDK_CALLS[op.id]?.[language];
+  const sdkCode = SDK_SAMPLES[op.id]?.[language] ?? null;
   const [mode, setMode] = useState<"sdk" | "http" | null>(null);
-  const sdkCode = call
-    ? language === "CLI"
-      ? call
-      : SDK_PREFIX[language](call)
-    : null;
   const shown = sdkCode && mode !== "http" ? "sdk" : "http";
 
   return (
@@ -456,31 +438,10 @@ export const DocsApiReference = (): ReactElement => {
   );
   const visible = API.operations.filter((op) => matches(op, query)).length;
 
-  /* The page keeps settling after hydration (the rail, the contents, the
-     samples in the reader's language); land a deep link on its endpoint
-     again once it has, unless the reader has started moving. */
-  useEffect(() => {
-    const anchor = window.location.hash.slice(1);
-    if (!anchor) return;
-
-    let moved = false;
-    const onIntent = () => {
-      moved = true;
-    };
-    const intents = ["wheel", "touchstart", "keydown", "mousedown"] as const;
-    intents.forEach((type) => window.addEventListener(type, onIntent));
-
-    const land = () => {
-      if (!moved) document.getElementById(anchor)?.scrollIntoView();
-    };
-    const frame = window.requestAnimationFrame(land);
-    const later = window.setTimeout(land, 1000);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(later);
-      intents.forEach((type) => window.removeEventListener(type, onIntent));
-    };
-  }, []);
+  /* The samples in the reader's language settle after hydration. */
+  const [anchor, setAnchor] = useState<string | null>(null);
+  useEffect(() => setAnchor(window.location.hash.slice(1) || null), []);
+  useLandOn(anchor);
 
   return (
     <div className="gr-api">

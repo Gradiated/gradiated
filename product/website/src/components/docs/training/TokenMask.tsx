@@ -177,6 +177,16 @@ export const TokenMask = (): ReactElement => {
         <>
           <pre className="gr-dx-mask-render">
             {rendered.spans.map((span, i) => {
+              if (
+                span.kind === "header" &&
+                messages[span.message].role !== "assistant"
+              ) {
+                return (
+                  <span className="gr-dx-mask-header" key={i}>
+                    {span.text}
+                  </span>
+                );
+              }
               if (span.kind === "header") {
                 const key = `${example.id}:${span.message}`;
                 const override = overrides[key];
@@ -251,11 +261,15 @@ export const TokenMask = (): ReactElement => {
         </code>
       </p>
       <p className="gr-dx-caption">
-        The <code>train:</code> switch on each message sets that message's own{" "}
-        <code>train</code> field, which wins over <code>train_on</code>. Earlier
-        assistant turns lose their <code>&lt;think&gt;</code> blocks unless{" "}
-        <code>preserve_thinking</code> is on, and a conflict fails the plan
-        rather than being patched.
+        The <code>train:</code> switch on each assistant message sets that
+        message's own <code>train</code> field, which wins over{" "}
+        <code>train_on</code> (only assistant turns can be trained). A trained
+        answer ends at <code>&lt;|im_end|&gt;</code>; the newline after it is
+        context. Assistant turns before the last user message lose their{" "}
+        <code>&lt;think&gt;</code> reasoning unless{" "}
+        <code>preserve_thinking</code> is on, an empty{" "}
+        <code>&lt;think&gt;&lt;/think&gt;</code> counts as no reasoning, and a
+        conflict fails the plan rather than being patched.
       </p>
     </section>
   );

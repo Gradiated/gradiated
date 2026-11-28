@@ -1,5 +1,5 @@
 {
- "version": "0.2.0-alpha.7",
+ "version": "0.2.0-alpha.8",
  "title": "Gradiated Training & Serving API",
  "operations": [
   {
@@ -1392,7 +1392,7 @@
    "path": "/v1/runs/{id}/resume",
    "tag": "Runs",
    "summary": "Resume a stopped, failed or cancelled run from its latest checkpoint",
-   "description": "A run that is already queued or running is returned as it is, so a retried resume is a no-op.",
+   "description": "A run that is already queued or running is returned as it is, so a retried resume is a no-op. A resume queues the run again, so it counts toward the workspace's queued cap (429 `queue_limit`) like a new run.",
    "params": [
     {
      "name": "id",
@@ -2358,6 +2358,18 @@
      "schema": {
       "type": "string",
       "description": "Only these statuses, comma-separated: queued, running, awaiting_scores, completed, failed, cancelled."
+     }
+    },
+    {
+     "name": "q",
+     "in": "query",
+     "required": false,
+     "description": "Only items whose name contains this text (any case), or whose id is exactly this.",
+     "schema": {
+      "type": "string",
+      "description": "Only items whose name contains this text (any case), or whose id is exactly this.",
+      "minLength": 1,
+      "maxLength": 200
      }
     }
    ],
@@ -4525,7 +4537,7 @@
     },
     "version_interval": {
      "type": "integer",
-     "description": "Seconds between the dataset versions scheduled syncs commit (default 900). A scheduled sync may fetch every minute; its parts wait, staged, until the interval has passed or enough records are waiting, so a busy source doesn't add a version a minute. 0: every sync commits. Manual and full syncs always commit.",
+     "description": "Seconds between the dataset versions scheduled syncs commit (default 900). A scheduled sync may fetch every minute; its parts wait, staged, until the interval has passed or enough records are waiting, so a busy source doesn't add a version a minute. 0: every sync commits. Manual and full syncs always commit, and so does removing the schedule or the source, or the source pausing.",
      "minimum": 0,
      "maximum": 604800
     }
@@ -6637,7 +6649,7 @@
       "string",
       "null"
      ],
-     "description": "queued and waiting_for_compute: why the run waits, ready to show (\"Queued behind 3 runs\", \"Queued: workspace concurrency limit (8 running)\", \"Waiting for a GPU with ≥46 GB; online workers have 24 GB\"). Null when it is next in line."
+     "description": "queued and waiting_for_compute: why the run waits, ready to show (\"Queued behind 3 runs\", \"Queued: workspace concurrency limit (8 running)\", \"Waiting for a GPU with ≥46 GB; online workers have 24 GB\"); null when it is next in line. stopping: what the run waits for. Null for other phases."
     },
     "gpu": {
      "description": "starting: the claiming worker's GPU (null without one, e.g. the reference backend). Never the worker id or host.",
@@ -8197,7 +8209,7 @@
       "string",
       "null"
      ],
-     "description": "What the run is doing now while it is queued or running.",
+     "description": "What the run is doing now; null once it has finished (finished_at is set). A cancelled run whose worker hasn't stopped yet reads stopping. The run's events keep every phase it went through.",
      "enum": [
       "queued",
       "waiting_for_compute",
@@ -8208,6 +8220,7 @@
       "checkpointing",
       "uploading",
       "completing",
+      "stopping",
       null
      ]
     },
@@ -8217,7 +8230,7 @@
       "null"
      ],
      "format": "date-time",
-     "description": "When the run entered its phase."
+     "description": "When the run entered its phase; null with phase."
     },
     "last_interruption": {
      "anyOf": [
@@ -8492,7 +8505,7 @@
   },
   "RunPhase": {
    "type": "string",
-   "description": "Where a run is in its lifecycle (on a Run: the latest phase; once the run is terminal, status is authoritative and phase is the last one reached). queued, waiting_for_compute (queued for longer than the server's threshold with no worker claiming it) and starting (a worker claimed it) come from the server; the worker reports the rest. training, evaluating and checkpointing repeat.",
+   "description": "Where a run is in its lifecycle. queued, waiting_for_compute (queued for longer than the server's threshold with no worker claiming it), starting (a worker claimed it) and stopping (cancelled while a worker holds it: the run ends once the worker stops, or once its lease expires if the worker is gone) come from the server; the worker reports the rest. training, evaluating and checkpointing repeat.",
    "enum": [
     "queued",
     "waiting_for_compute",
@@ -8502,7 +8515,8 @@
     "evaluating",
     "checkpointing",
     "uploading",
-    "completing"
+    "completing",
+    "stopping"
    ]
   },
   "RunStatus": {
@@ -9138,7 +9152,7 @@
     },
     "version_interval": {
      "type": "integer",
-     "description": "Seconds between the dataset versions scheduled syncs commit (default 900). A scheduled sync may fetch every minute; its parts wait, staged, until the interval has passed or enough records are waiting, so a busy source doesn't add a version a minute. 0: every sync commits. Manual and full syncs always commit.",
+     "description": "Seconds between the dataset versions scheduled syncs commit (default 900). A scheduled sync may fetch every minute; its parts wait, staged, until the interval has passed or enough records are waiting, so a busy source doesn't add a version a minute. 0: every sync commits. Manual and full syncs always commit, and so does removing the schedule or the source, or the source pausing.",
      "minimum": 0,
      "maximum": 604800
     }

@@ -15,6 +15,31 @@ export const usePrefersReducedMotion = (): boolean => {
   return reduced;
 };
 
+/** Scroll to `id`, again once late widgets have mounted, unless the reader has scrolled. */
+export const useLandOn = (id: string | null): void => {
+  useEffect(() => {
+    if (!id) return;
+
+    let moved = false;
+    const onIntent = () => {
+      moved = true;
+    };
+    const intents = ["wheel", "touchstart", "keydown", "mousedown"] as const;
+    intents.forEach((type) => window.addEventListener(type, onIntent));
+
+    const land = () => {
+      if (!moved) document.getElementById(id)?.scrollIntoView();
+    };
+    const frame = window.requestAnimationFrame(land);
+    const later = window.setTimeout(land, 1000);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(later);
+      intents.forEach((type) => window.removeEventListener(type, onIntent));
+    };
+  }, [id]);
+};
+
 /** True once the element comes within a screen of the viewport. */
 export const useNearViewport = (ref: RefObject<Element | null>): boolean => {
   const [near, setNear] = useState(false);

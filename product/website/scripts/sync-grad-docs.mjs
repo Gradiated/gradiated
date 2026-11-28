@@ -5,7 +5,8 @@
      node scripts/sync-grad-docs.mjs --grad ../../../grad
      node scripts/sync-grad-docs.mjs --grad ../../../grad --check   # fail on drift
 
-   Output: src/docs/training/generated/{api,error-codes,changelog,changelog-markdown}.json. */
+   Output: src/docs/training/generated/{api,error-codes,changelog,changelog-markdown}.json.
+   Release steps: README.md, "Training docs". */
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -267,7 +268,8 @@ const changelog = () => {
       heading,
     );
     const body = rest.join("\n").trim();
-    if (!match || !body || match[1] === "Unreleased") continue;
+    /* "Unreleased" is what grad main has: the docs describe main. */
+    if (!match || !body) continue;
     releases.push({
       version: match[1],
       date: match[2] ?? null,

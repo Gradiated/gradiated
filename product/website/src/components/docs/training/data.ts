@@ -106,11 +106,11 @@ export const defaultModelFor = (kind: RecipeKind): CatalogModel =>
 /* A port of grad's server/api/src/render.ts (templates.py render_chat): the
    same text and trained spans for each template revision, without a record's
    `tools` list. Spans also say which message they belong to, for the widget. */
-export const estimateTextTokens = (text: string): number => {
+export const estimateTextTokens = (text: string, charsPerToken = 4): number => {
   const trimmed = text.trim();
   if (!trimmed) return 0;
 
-  return Math.max(1, Math.ceil(trimmed.length / 4));
+  return Math.max(1, Math.ceil(trimmed.length / charsPerToken));
 };
 
 export const TEMPLATE_REVISIONS = [
@@ -145,6 +145,8 @@ export type RenderOptions = {
   train_on: "last" | "all_assistant";
   thinking: "auto" | "on" | "off";
   preserve_thinking: boolean;
+  /* The base's catalog chars_per_token (default 4), as plans use. */
+  charsPerToken?: number;
 };
 
 /* A header opens a message; a frame is template text no message wrote. */
@@ -228,13 +230,13 @@ const lastQueryIndex = (messages: readonly ChatMessage[]): number => {
 
 /* The spans and their token estimates. `piece` estimates its parts as one
    text, like each of grad's emit() calls, and gives the last part the rest. */
-const spanWriter = () => {
+const spanWriter = (charsPerToken?: number) => {
   const spans: RenderedSpan[] = [];
   const special =
     /<\|[a-z_"]*\|?>|<[a-z_]+\|>|<bos>|<\/?think>|<\/?tool_call>|<\/?tool_response>/g;
   const estimate = (text: string) =>
     (text.match(special)?.length ?? 0) +
-    estimateTextTokens(text.replace(special, ""));
+    estimateTextTokens(text.replace(special, ""), charsPerToken);
 
   type Part = { text: string; kind?: RenderedSpan["kind"]; stripped?: string };
   const piece = (
@@ -408,7 +410,7 @@ const renderQwen3 = (
         `\n<tool_response>\n${message.content}\n</tool_response>`,
         false,
         undefined,
-        estimateTextTokens(message.content) + 5,
+        estimateTextTokens(message.content, options.charsPerToken) + 5,
       );
       if (i === n - 1 || messages[i + 1].role !== "tool") {
         out.body(i, "<|im_end|>\n", false, undefined, 2);
@@ -423,7 +425,7 @@ const renderQwen3 = (
         `${message.content}<|im_end|>\n`,
         false,
         undefined,
-        estimateTextTokens(message.content) + 2,
+        estimateTextTokens(message.content, options.charsPerToken) + 2,
       );
       continue;
     }
@@ -454,7 +456,7 @@ const renderQwen3 = (
         `<think>\n${think}\n</think>\n\n`,
         trained && hasReasoning,
         undefined,
-        4 + estimateTextTokens(think),
+        4 + estimateTextTokens(think, options.charsPerToken),
       );
     }
     const calls = (message.tool_calls ?? [])
@@ -477,7 +479,7 @@ const renderQwen3 = (
       `${answer}<|im_end|>`,
       trained,
       !showThink && block ? block : undefined,
-      estimateTextTokens(answer) + 1,
+      estimateTextTokens(answer, options.charsPerToken) + 1,
     );
     out.body(i, "\n", false, undefined, 1);
   }
@@ -771,7 +773,7 @@ export const renderMessages = (
   options: RenderOptions,
 ): Rendered => {
   const template = options.template ?? "qwen3@3";
-  const out = spanWriter();
+  const out = spanWriter(options.charsPerToken);
   try {
     const version = QWEN35_VERSIONS[template];
     if (version !== undefined) {

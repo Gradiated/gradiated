@@ -174,7 +174,7 @@ grad train --dataset diff-merge-preferences --name fast-diff-merge --recipe dpo 
 - **`loss=losses.DPO(beta=...)`:** `beta` is `0.1` by default. Higher (`0.2`–`0.5`) stays closer to your starting model; lower (`0.05`) pushes harder away from rejected patterns.
 - **`lr_scale`:** DPO's learning rate is set automatically and is much lower than SFT's. If held-out preference accuracy climbs fast but your format breaks, pass `lr_scale=0.5`.
 
-When `model=` is an SFT artifact, DPO keeps training that same LoRA adapter (same rank and alpha), and the starting checkpoint is the reference model, so you never load one yourself. The artifact must be a PEFT LoRA adapter, not a merged export. DPO itself always exports a PEFT LoRA adapter (`merge_on_export` applies to SFT and distillation). `model=` takes any trainable base: the Qwen3 line, and from the release after 0.2.0-alpha.8 the Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4 bases (see [Supported models](/docs/training/models/)). Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#dporecipe).
+When `model=` is an SFT artifact, DPO keeps training that same LoRA adapter (same rank and alpha), and the starting checkpoint is the reference model, so you never load one yourself. The artifact must be a PEFT LoRA adapter, not a merged export. DPO itself always exports a PEFT LoRA adapter (`merge_on_export` applies to SFT and distillation). `model=` takes any trainable base: the Qwen3 line and the Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4 bases (see [Supported models](/docs/training/models/)). Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#dporecipe).
 
 ## Serve it
 

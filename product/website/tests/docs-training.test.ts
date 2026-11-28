@@ -278,6 +278,27 @@ describe("renderMessages on the newer templates", () => {
       "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.<|im_end|>\n",
     );
   });
+
+  it("estimates tokens with the base's chars_per_token, like grad render", () => {
+    const long = "word ".repeat(400);
+    const prose = [
+      { role: "user" as const, content: long },
+      { role: "assistant" as const, content: long },
+    ];
+    const total = (template: TemplateRevision, charsPerToken?: number) => {
+      const rendered = renderMessages("r", prose, {
+        ...defaults,
+        template,
+        charsPerToken,
+      });
+      if (!rendered.ok) throw new Error(rendered.error);
+      return rendered.totalTokens;
+    };
+    expect(total("qwen3@3")).toBe(total("qwen3@3", 4));
+    const dense = total("gemma4@1", 4.5);
+    expect(dense).toBeLessThan(total("gemma4@1") * 0.95);
+    expect(dense).toBeGreaterThan(total("gemma4@1") * 0.85);
+  });
 });
 
 describe("estimatePlan", () => {

@@ -11,7 +11,7 @@ Pass any model ID as a plain lowercase string (such as `"qwen/qwen3-8b"`) to a [
 
 These tables mirror the live catalog. `grad models list` is the source of truth, so check it if anything here looks out of date.
 
-Training runs on a single GPU in v0, so every base below is sized for one 80 GB GPU (an H100 or A100 80 GB). The GPU memory column is `min_gpu_memory_gb` in `grad models list`: the peak measured on an H100 for SFT at the recipe defaults (LoRA rank 32, gradient checkpointing on), plus headroom. `runs.plan()` shows what a run needs and refuses one that doesn't fit a single 80 GB GPU (`model_exceeds_gpu_memory`): from the release after 0.2.0-alpha.8, one that needs more than 79 GB, because an "80 GB" H100 reports 79.6 GB and would never claim it.
+Training runs on a single GPU in v0, so every base below is sized for one 80 GB GPU (an H100 or A100 80 GB). The GPU memory column is `min_gpu_memory_gb` in `grad models list`: the peak measured on an H100 for SFT at the recipe defaults (LoRA rank 32, gradient checkpointing on), plus headroom. `runs.plan()` shows what a run needs and refuses one that doesn't fit a single 80 GB GPU (`model_exceeds_gpu_memory`): one that needs more than 79 GB, because an "80 GB" H100 reports 79.6 GB and would never claim it.
 
 | Model ID          | Best for                                                           | Adapters        | GPU memory                | Notes                                                                                                                                            |
 | ----------------- | ------------------------------------------------------------------ | --------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -26,7 +26,7 @@ All Qwen3 models are hybrid thinking models. Recipes render their chat template 
 
 ### Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4
 
-From the release after 0.2.0-alpha.8, `SFTRecipe` and `DPORecipe` also train these bases with LoRA (rank 32 by default), each on one 80 GB GPU. They are all Apache-2.0 and none is gated. The other recipes (router, decision, distillation, reward and Cartridges) stay on the Qwen3 bases above and refuse these with `422 recipe_not_supported_for_model`.
+`SFTRecipe` and `DPORecipe` also train these bases with LoRA (rank 32 by default), each on one 80 GB GPU. They are all Apache-2.0 and none is gated. The other recipes (router, decision, distillation, reward and Cartridges) stay on the Qwen3 bases above and refuse these with `422 recipe_not_supported_for_model`.
 
 | Model ID                    | Hugging Face repo           | Recipes          | GPU memory                | Context | Notes                                                                                             |
 | --------------------------- | --------------------------- | ---------------- | ------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@ From the release after 0.2.0-alpha.8, `SFTRecipe` and `DPORecipe` also train the
 - **Text only:** these are multimodal checkpoints. grad trains their language model, and image or audio content parts in a record aren't trained. The adapter holds the language model only, and vLLM loads it on the checkpoint as published (see [Deploying](/docs/training/deploying/#serve-it-yourself)).
 - **Templates:** each base renders with its own pinned template (`qwen3.5@1`, `qwen3.6@1`, `qwen3.8@1`, `gemma4@1` for Gemma 4 12B, 26B-A4B and 31B, and `gemma4-e@1` for E2B and E4B), byte for byte as the model's published chat template. A Qwen3.5, 3.6 or 3.8 record needs a user message. [Chat templates and loss masks](/docs/training/tuning-troubleshooting/#chat-templates-and-loss-masks) shows what each one trains.
 - **Imports:** uploading or importing a LoRA trained elsewhere for one of these bases is refused for now (`invalid_artifact`). Adapters grad trains on them download, serve, publish and continue training as usual.
-- **Self-hosted GPU workers:** Qwen3.5-4B trains about twice as fast (9B about a quarter faster) in the GPU trainer image of the release after 0.2.0-alpha.8, which ships fla-core's kernels for their linear-attention layers. Triton compiles those kernels on a node's first such run (about 3 minutes; under a minute from the cache, which lives in [`models.cache`](/docs/training/self-hosting/#production-kubernetes-helm)).
+- **Self-hosted GPU workers:** Qwen3.5-4B trains about twice as fast (9B about a quarter faster) in the GPU trainer image, which ships fla-core's kernels for their linear-attention layers. Triton compiles those kernels on a node's first such run (about 3 minutes; under a minute from the cache, which lives in [`models.cache`](/docs/training/self-hosting/#production-kubernetes-helm)).
 - **Serving on Gradiated:** running these adapters on Gradiated's inference is coming soon; until then, serve them yourself.
 
 Multimodal (image + text) fine-tuning, DeepSeek MoE training and multi-GPU training are coming soon.

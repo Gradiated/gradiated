@@ -39,7 +39,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   unknown_field: {
     area: req,
     means:
-      "The body has a field the endpoint doesn't take, usually a typo. Request bodies are strict, nested objects included, from the release after 0.2.0-alpha.8 (before, the server dropped such a field, so `adapter: {merge_on_exprot: true}` trained with the default). `detail` names the field's path and the one it most likely meant, `recipe.adapter.merge_on_exprot: unknown field (did you mean 'merge_on_export'?)`, or lists the fields at that level, `(fields here: kind, model, adapter, ...)`. When a body has other problems too, the unknown fields come first.",
+      "The body has a field the endpoint doesn't take, usually a typo. Request bodies are strict, nested objects included (before 0.2.0-alpha.9, the server dropped such a field, so `adapter: {merge_on_exprot: true}` trained with the default). `detail` names the field's path and the one it most likely meant, `recipe.adapter.merge_on_exprot: unknown field (did you mean 'merge_on_export'?)`, or lists the fields at that level, `(fields here: kind, model, adapter, ...)`. When a body has other problems too, the unknown fields come first.",
     fix: "Rename the field as the hint says, or drop it; the [API reference](/docs/reference/training-api/) lists each endpoint's fields. Free-form maps (`metadata`, `pricing`, score maps and record contents) take any key. The SDKs raise `ValidationError`, like `validation_error`, and the CLI refuses the same typo in a run file, `split` or `--rubric` file before sending.",
   },
   unauthorized: {

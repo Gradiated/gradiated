@@ -1807,7 +1807,7 @@ grad eval --name sft-vs-base --models support-sft@latest,qwen/qwen3-8b --baselin
 from grad import Grad
 
 client = Grad()
-for ev in client.evals.list(status="running"):
+for ev in client.evals.list(status="running", search="sft-vs-base"):
     print(ev.id, ev.name, ev.status)
 ```
 
@@ -1815,7 +1815,10 @@ for ev in client.evals.list(status="running"):
 import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-for await (const ev of grad.evals.list({ status: "running" })) {
+for await (const ev of grad.evals.list({
+  status: "running",
+  search: "sft-vs-base",
+})) {
   console.log(ev.id, ev.name, ev.status);
 }
 ```
@@ -1823,7 +1826,7 @@ for await (const ev of grad.evals.list({ status: "running" })) {
 ```go
 ctx := context.Background()
 client := grad.NewClient()
-for ev, err := range client.Evals.List(ctx, grad.EvalListOptions{Status: []grad.EvalStatus{"running"}}) {
+for ev, err := range client.Evals.List(ctx, grad.EvalListOptions{Status: []grad.EvalStatus{"running"}, Search: "sft-vs-base"}) {
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -1835,14 +1838,14 @@ for ev, err := range client.Evals.List(ctx, grad.EvalListOptions{Status: []grad.
 use grad::{EvalFilter, EvalStatus};
 
 let client = grad::Client::new();
-let filter = EvalFilter { status: vec![EvalStatus::Running] };
+let filter = EvalFilter { status: vec![EvalStatus::Running], search: Some("sft-vs-base".into()) };
 for ev in client.evals().list_all(&filter).await? {
     println!("{} {} {}", ev.id, ev.name, ev.status);
 }
 ```
 
 ```bash
-grad eval list --status running
+grad eval list --status running --search sft-vs-base
 ```
 
 ## getEval
@@ -1880,7 +1883,7 @@ println!("{} {}", ev.status, ev.total_cost_usd);
 ```
 
 ```bash
-grad eval status eval_3f9c0a1b2c3d4e5f60718293
+grad eval status eval_3f9c0a1b2c3d4e5f60718293   # or its name: grad eval status sft-vs-base
 ```
 
 ## listEvalOutputs

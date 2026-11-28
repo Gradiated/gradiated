@@ -74,7 +74,9 @@ export const catalogModel = (id: string): CatalogModel =>
 export const defaultModelFor = (kind: RecipeKind): CatalogModel =>
   CATALOG.find((model) => model.defaultFor.includes(kind)) ?? CATALOG[3];
 
-/* grad server/api/src/planner.ts: estimateTextTokens and renderMessages. */
+/* grad server/api/src/render.ts: estimateTextTokens and renderMessages, the
+   port of the trainer's render_chat (Qwen3 template) that `grad render` uses.
+   Tools and tool_calls are left out. */
 export const estimateTextTokens = (text: string): number => {
   const trimmed = text.trim();
   if (!trimmed) return 0;
@@ -112,73 +114,150 @@ export type Rendered =
     }
   | { ok: false; error: string };
 
-const THINK = /<think>[\s\S]*?<\/think>\s*/g;
+const HEADER_TOKENS = 3;
+
+const stripNewlines = (text: string, end: "start" | "end" | "both"): string => {
+  let out = text;
+  if (end !== "end") out = out.replace(/^\n+/, "");
+  if (end !== "start") out = out.replace(/\n+$/, "");
+
+  return out;
+};
+
+/* (reasoning, answer, the original think block): what comes before a </think>. */
+const splitReasoning = (content: string): [string, string, string] => {
+  if (!content.includes("</think>")) return ["", content, ""];
+
+  const [head] = content.split("</think>") as [string];
+  const before = stripNewlines(head, "end");
+  const answer = stripNewlines(content.split("</think>").at(-1) ?? "", "start");
+
+  return [
+    stripNewlines(before.split("<think>").at(-1) ?? "", "start"),
+    answer,
+    content.slice(0, content.length - answer.length),
+  ];
+};
+
+/* The last user turn (the template's last_query_index). */
+const lastQueryIndex = (messages: readonly ChatMessage[]): number => {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === "user") return i;
+  }
+
+  return messages.length - 1;
+};
 
 export const renderMessages = (
   recordId: string,
   messages: readonly ChatMessage[],
   options: RenderOptions,
 ): Rendered => {
+  const spans: RenderedSpan[] = [];
+  const emit = (span: RenderedSpan) => spans.push(span);
+  const conflict = (error: string): Rendered => ({ ok: false, error });
+
+  const lastQuery = lastQueryIndex(messages);
   let lastAssistant = -1;
   messages.forEach((message, index) => {
     if (message.role === "assistant") lastAssistant = index;
   });
+  const n = messages.length;
 
-  const spans: RenderedSpan[] = [];
-  let totalTokens = 0;
-  let trainedTokens = 0;
-
-  for (const [index, message] of messages.entries()) {
-    const isAssistant = message.role === "assistant";
-    const isLast = index === lastAssistant;
-    const trained =
-      message.train ??
-      (isAssistant && (options.train_on === "all_assistant" || isLast));
-
-    if (trained && isAssistant) {
-      const hasThink = /<think>[\s\S]*?<\/think>/.test(message.content);
-      if (options.thinking === "off" && hasThink) {
-        return {
-          ok: false,
-          error: `Record '${recordId}' contains a <think> block but thinking='off'.`,
-        };
-      }
-      if (options.thinking === "on" && !hasThink) {
-        return {
-          ok: false,
-          error: `Record '${recordId}' has no <think> block but thinking='on'.`,
-        };
-      }
+  for (const [i, message] of messages.entries()) {
+    const { role } = message;
+    if (message.train === true && role !== "assistant") {
+      return conflict(
+        `Record '${recordId}': only assistant turns can be trained (message ${i} is '${role}').`,
+      );
     }
 
-    const strip = isAssistant && !isLast && !options.preserve_thinking;
-    const content = strip
-      ? message.content.replace(THINK, "")
-      : message.content;
-    const stripped = strip ? (message.content.match(THINK) ?? []).join("") : "";
-    const header = `<|im_start|>${message.role}\n`;
-    const body = `${content}<|im_end|>\n`;
-    const headerTokens = estimateTextTokens(header) + 2;
-    const bodyTokens = estimateTextTokens(body) + 1;
+    if (role === "tool") {
+      const opens = i === 0 || messages[i - 1].role !== "tool";
+      const closes = i === n - 1 || messages[i + 1].role !== "tool";
+      if (opens) {
+        emit({
+          text: "<|im_start|>user\n",
+          trained: false,
+          tokens: 2,
+          kind: "header",
+          message: i,
+        });
+      }
+      emit({
+        text: `${opens ? "" : "\n"}<tool_response>\n${message.content}\n</tool_response>${closes ? "<|im_end|>\n" : ""}`,
+        trained: false,
+        tokens: estimateTextTokens(message.content) + 5 + (closes ? 2 : 0),
+        kind: "body",
+        message: i,
+      });
+      continue;
+    }
 
-    spans.push({
-      text: header,
+    emit({
+      text: `<|im_start|>${role}\n`,
       trained: false,
-      tokens: headerTokens,
+      tokens: HEADER_TOKENS,
       kind: "header",
-      message: index,
+      message: i,
     });
-    spans.push({
-      text: body,
+
+    if (role !== "assistant") {
+      emit({
+        text: `${message.content}<|im_end|>\n`,
+        trained: false,
+        tokens: estimateTextTokens(message.content) + 2,
+        kind: "body",
+        message: i,
+      });
+      continue;
+    }
+
+    const trained =
+      message.train ??
+      (options.train_on === "all_assistant" || i === lastAssistant);
+    const [reasoning, content, block] = splitReasoning(message.content);
+    const hasReasoning = reasoning.trim().length > 0;
+    if (trained && options.thinking === "off" && hasReasoning) {
+      return conflict(
+        `Record '${recordId}' message ${i} contains reasoning but thinking='off'.`,
+      );
+    }
+    if (trained && options.thinking === "on" && !hasReasoning) {
+      return conflict(
+        `Record '${recordId}' message ${i} has no <think> reasoning but thinking='on'.`,
+      );
+    }
+
+    const showThink =
+      (i > lastQuery && (i === n - 1 || reasoning.length > 0)) ||
+      (options.preserve_thinking && hasReasoning);
+    if (showThink) {
+      const think = stripNewlines(reasoning, "both");
+      emit({
+        text: `<think>\n${think}\n</think>\n\n`,
+        trained: trained && hasReasoning,
+        tokens: 4 + estimateTextTokens(think),
+        kind: "body",
+        message: i,
+      });
+    }
+    emit({
+      text: `${content}<|im_end|>`,
       trained,
-      tokens: bodyTokens,
+      tokens: estimateTextTokens(content) + 1,
       kind: "body",
-      message: index,
-      stripped: stripped || undefined,
+      message: i,
+      stripped: !showThink && block ? block : undefined,
     });
-    totalTokens += headerTokens + bodyTokens;
-    if (trained) trainedTokens += bodyTokens;
+    emit({ text: "\n", trained: false, tokens: 1, kind: "body", message: i });
   }
+
+  const totalTokens = spans.reduce((sum, span) => sum + span.tokens, 0);
+  const trainedTokens = spans.reduce(
+    (sum, span) => sum + (span.trained ? span.tokens : 0),
+    0,
+  );
 
   return { ok: true, spans, totalTokens, trainedTokens };
 };

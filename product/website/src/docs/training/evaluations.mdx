@@ -163,6 +163,8 @@ qwen/qwen3-32b    95.0%    [93.6%, 96.3%]  +28.6%       pass@1=93.0% pass@4=98.0
 
 While an eval waits for a model, `ev.waiting_reason` says why: `capacity_unavailable` (a serving pool scaled to zero is starting), `rate_limited` or `inference_unavailable` (the endpoint is down). With `capacity_unavailable` or `rate_limited`, calls wait in place and spend no retry; the eval fails if one call waits longer than `GRAD_EVAL_CAPACITY_WAIT_SECONDS` (12 minutes by default). With `inference_unavailable`, calls retry for up to 10 minutes, then the attempt is handed back and counts as a retry; the next attempt resumes after the outputs already stored. Stored outputs are never generated or billed twice.
 
+To find an eval later, filter the list by name: `client.evals.list(search="sft-vs-base")` (a name substring, any case, or an exact id; TypeScript `grad.evals.list({ search })`, Go `grad.EvalListOptions{Search: ...}`, Rust `EvalFilter { search, .. }`) or `grad eval list --search sft-vs-base`. `grad eval status`, `wait`, `results`, `failures` and `cancel` take a name as well as an id, and pick the newest eval with that name.
+
 Use `samples=1` and `temperature=0` for a quick deterministic check. For decisions you'll act on, use at least 3–4 samples per task: single-sample scores on a few hundred tasks often move several points between runs.
 
 `client.evals.plan(...)` (or `grad eval plan`) takes the same arguments and returns the task count, model and judge calls, and `estimated_cost_usd` for $0. Evals are billed for their model and judge calls at catalog prices, and `ev.total_cost_usd` shows the final cost.

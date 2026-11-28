@@ -161,8 +161,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   render_conflict: {
     area: data,
     means:
-      'A record\'s `<think>` blocks contradict `thinking`: one is present with `thinking="off"`, or missing with `thinking="on"`.',
-    fix: 'Use `thinking="auto"`, or fix the records.',
+      'A record contradicts the render settings: a trained turn has reasoning with `thinking="off"` or none with `thinking="on"` (an empty `<think></think>` is none), `train: true` is set on a non-assistant message, or a `tool_calls` entry isn\'t an object. The message names the record and message.',
+    fix: 'Use `thinking="auto"`, set `train` only on assistant messages, or fix the records.',
   },
   render_unsupported_model: {
     area: data,
@@ -236,6 +236,12 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     means:
       "The starting artifact can't be trained further: it has no recorded LoRA adapter, or it is a merged model.",
     fix: "Continue from an artifact trained with `merge_on_export=false`.",
+  },
+  merged_export_too_large: {
+    area: runs,
+    means:
+      "`merge_on_export=true` on a base whose merged bf16 weights are bigger than an artifact may be (5 GiB): every catalog base from `qwen/qwen3-4b` up. The plan refuses it before anything trains.",
+    fix: "Train with `merge_on_export=false` and merge the downloaded adapter locally: `PeftModel.from_pretrained(base, dir).merge_and_unload()`.",
   },
   model_exceeds_gpu_memory: {
     area: runs,
@@ -619,6 +625,13 @@ export const CLIENT_ERROR_DOCS: Record<
   string,
   ErrorDoc & { statuses: number[] }
 > = {
+  not_event_stream: {
+    area: req,
+    statuses: [200],
+    means:
+      "TypeScript and Go: the run event stream (`GET /v1/runs/{id}/events`) answered with something other than `text/event-stream`, usually a proxy or cache that ignores the `Accept` header. The SDKs raise a decode error instead of reconnecting.",
+    fix: "Let `Accept: text/event-stream` through to grad-server, and turn off response buffering and caching for `/v1/runs/*/events`.",
+  },
   cloud_training_unavailable: {
     area: cloud,
     statuses: [404],

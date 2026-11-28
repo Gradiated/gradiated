@@ -10,11 +10,9 @@ import {
   usd,
 } from "./data";
 
-/* qwen3-32b is in the catalog as a teacher and judge, but doesn't fit one
-   80 GB GPU, so it isn't trained in v0. */
-const LLMS = CATALOG.filter(
-  (model) => model.id.startsWith("qwen/") && model.id !== "qwen/qwen3-32b",
-);
+/* The bases SFT trains (qwen3-32b and gemma-4-31b-it are eval and judge
+   models only: neither trains on one 80 GB GPU). */
+const LLMS = CATALOG.filter((model) => model.recipes.includes("sft"));
 
 const NumberField = ({
   label,
@@ -200,8 +198,8 @@ export const CostEstimator = (): ReactElement => {
         tokens from your rendered records, so run <code>--dry-run</code> for the
         real number. Not included: a router's labeling eval and a distillation
         teacher's tokens, which the plan adds. Training on Gradiated Cloud isn't
-        open yet; a self-hosted server records the same ledger and charges
-        nothing.
+        open yet and its prices may change before it is; a self-hosted server
+        records the same ledger at these rates and charges nothing.
       </p>
     </section>
   );

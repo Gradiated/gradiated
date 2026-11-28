@@ -1851,6 +1851,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Code reads as typed: no JetBrains Mono ligatures (`<|` `|>` `!=` `>=` `->`). */
+.gr-doc-main code,
+.gr-doc-main pre {
+  font-variant-ligatures: none;
+}
+
 /* -- wide reference pages: samples beside the fields ----------------------- */
 
 @container (min-width: 60rem) {

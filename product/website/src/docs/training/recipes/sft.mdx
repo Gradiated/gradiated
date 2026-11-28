@@ -163,7 +163,7 @@ If your logs already include a deterministic score (like `tests_passed` from CI)
 - **`train_on`:** trains only the final assistant turn by default. Use `train_on="all_assistant"` for multi-turn agent traces.
 - **`epochs`:** one pass by default. When a small dataset gives too few training steps, the dry run warns and suggests a smaller `batch_size` or more epochs.
 
-Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#sftrecipe). To see the exact tokens that get trained, run `grad render <dataset> --model qwen/qwen3-8b` (see [chat templates](/docs/training/tuning-troubleshooting/#chat-templates-and-loss-masks)).
+`model=` takes any trainable base: the Qwen3 line, and from the release after 0.2.0-alpha.8 the Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4 bases (see [Supported models](/docs/training/models/)). Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#sftrecipe). To see the exact tokens that get trained, run `grad render <dataset> --model qwen/qwen3-8b` (see [chat templates](/docs/training/tuning-troubleshooting/#chat-templates-and-loss-masks)).
 
 ## Serve and call your model
 

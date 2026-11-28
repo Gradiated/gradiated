@@ -206,14 +206,17 @@ version the pages name now, `GRAD` a checkout of tag `vV` and `DOCS` this site's
    "crates.io still has ..." sentence and the `--git --tag` installs with
    `cargo install grad-cli` and `cargo add grad-sdk`.
 5. Every "after OLD" note is now released. On each line that
-   `grep -rn "after OLD\|After OLD" src/docs --include=*.mdx` prints, delete the note
-   (not the line) and keep the sentence true without it. If `reference/training-api.mdx`
+   `grep -rn "after OLD\|After OLD" src/docs src/components/docs/training --include=*.mdx --include=*.ts`
+   prints, delete the note (not the line) and keep the sentence true without it: "From
+   the release after OLD, X" becomes "X", and "in the image of the release after OLD"
+   becomes "in the image". `error-docs.ts` holds notes too. If `reference/training-api.mdx`
    reads "the release after OLD, whose breaking ... signatures are under
    [Unreleased](/docs/training/changelog/#unreleased)", it becomes "grad V, the current
    release, whose ... are under [V](/docs/training/changelog/#vX)", where `X` is `V` with
    its dots replaced by dashes (the anchor `Changelog.tsx` gives each release). Keep the history notes ("the verb OLD shipped", the `0.2.0-alpha.5` ones).
 6. `pnpm --filter gradiated-com test` and `pnpm build`, then
-   `grep -rn "after OLD\|After OLD\|#unreleased" src/docs` must print nothing. Revert
+   `grep -rn "after OLD\|After OLD\|#unreleased" src/docs src/components/docs/training`
+   must print nothing. Revert
    `src/ashby-jobs.generated.ts`, which the build rewrites.
 
 ## Article frontmatter and publication

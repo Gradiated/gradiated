@@ -205,7 +205,7 @@ Every run reports what it is doing as a **phase**: `queued`, `waiting_for_comput
 
 At its first step every run logs where its setup time went, from the claim to that step: `Ready to train in 41.2 s: model download 20.1 s, loading the weights 12.0 s, tokenizing 3.0 s, ...`. A slow model download usually means each new worker downloads the base again; on Kubernetes, keep the weights on the node with [`models.cache`](/docs/training/self-hosting/#production-kubernetes-helm).
 
-For your own display or alerting, read the typed events. Each has a stable `type` (`phase`, `metric`, `checkpoint`, `attempt`, `warning`, `log`, and `completed` last), and the stream reconnects on its own after a dropped connection without repeating events (every SDK gives up after 20 failed reconnects in a row):
+For your own display or alerting, read the typed events. Each has a stable `type` (`phase`, `metric`, `checkpoint`, `attempt`, `warning`, `log`, and `completed` last), and the stream reconnects on its own after a dropped connection without repeating events (every SDK gives up after 20 failed reconnects in a row; a server that is down from the start fails like any other request, after a second of retries):
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -294,7 +294,7 @@ A run's worker can go away mid-run: the GPU is reclaimed, the machine crashes, o
 ```
 
 - **When the GPU is reclaimed**, the worker gets a few seconds of notice. If the next step and a checkpoint fit in that time, it saves a checkpoint at the current step first, so the new worker resumes exactly there; otherwise it resumes from the previous checkpoint. These interruptions don't count toward the run's attempt limit, so a run survives many of them in a row.
-- **When a response is lost** (a proxy or network cut, or a short grad-server outage), nothing is spent: the worker resends what it was sending, and a finished run's final upload and its completion are retried until they go through.
+- **When a response is lost** (a proxy or network cut, or a short grad-server outage), nothing is spent: the worker resends what it was sending, and a finished run's final upload and its completion are retried for up to 30 minutes. After that the worker hands the attempt back as a worker error (it counts toward `max_attempts`), and the next attempt resumes from the last checkpoint and only re-exports.
 - **When a worker is lost** (it stops responding) or hits an error, the run resumes from its latest checkpoint and the attempt counts toward `max_attempts`; once that many attempts end without a result, the run fails with the last error. Running out of GPU memory is retried the same way.
 - **Billing stays exact:** you pay for the tokens each attempt processed. Steps before the checkpoint a run resumes from aren't billed again; steps replayed after it are, and a checkpoint at the current step means none are replayed.
 

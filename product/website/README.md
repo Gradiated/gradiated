@@ -167,28 +167,51 @@ At a grad release, with `V` the new version (for example `0.2.0-alpha.8`), `OLD`
 version the pages name now, `GRAD` a checkout of tag `vV` and `DOCS` this site's
 `src/docs/training` (write the versions out, and escape their dots in the greps):
 
-1. In `GRAD`, re-record the API reference's responses on a live harness stack
-   (about 10 minutes):
-   `python3 scripts/check-docs-snippets.py --docs DOCS --api-examples --capture DOCS/generated/api-responses.json`
-2. In `GRAD`, check every sample: `cargo build -p grad-cli`, then
-   `python3 scripts/check-docs-snippets.py --docs DOCS --compile --grad-bin "${CARGO_TARGET_DIR:-target}/debug/grad"`
-   (needs `sdks/typescript` installed, Go, Cargo and mypy).
+1. In `GRAD`, re-record the API reference's responses on the released images (about 5
+   minutes), with `grad` the release's CLI from GitHub Releases. Point `XDG_CONFIG_HOME`
+   and `XDG_DATA_HOME` at a scratch directory first, so your own `local` profile is left
+   alone. The stack's CPU trainer would download `qwen/qwen3-8b`'s weights for the
+   sample run, so the same image's reference backend takes its place:
+
+   ```bash
+   grad local up --dev-models --image-tag V --project-name docs-capture --port 18851
+   docker compose -p docs-capture stop -t 5 grad-trainer
+   CFG="$XDG_CONFIG_HOME/gradiated/config.json"
+   docker run -d --name docs-capture-worker --network docs-capture_default \
+     -e TRAINER_API_KEY="$(jq -r .profiles.local.trainer_key "$CFG")" \
+     -e GRAD_SERVER_URL=http://grad-server:8787 -e GRAD_TRAINER_BACKEND=reference \
+     -e GRAD_OFFLINE=1 -e GRAD_SOURCES_SETTLE_SECONDS=0 docker.io/gradiated/grad-trainer:V
+   python3 scripts/check-docs-snippets.py --docs DOCS --api-examples --grad-bin "$(command -v grad)" \
+     --base-url http://127.0.0.1:18851 --api-key "$(jq -r .profiles.local.api_key "$CFG")" \
+     --capture DOCS/generated/api-responses.json
+   docker rm -f docs-capture-worker && grad local down --project-name docs-capture --volumes
+   ```
+
+   Every request must pass, and the recorded `getRun` must be a `completed` run.
+   The Python running the checker needs `httpx`.
+
+2. In `GRAD`, check every sample against the release's CLI:
+   `python3 scripts/check-docs-snippets.py --docs DOCS --compile --grad-bin "$(command -v grad)"`.
+   It needs `pnpm -C sdks/typescript install`, Go, Cargo, and `mypy` and `httpx` in that
+   Python.
 3. Here: `node scripts/sync-grad-docs.mjs --grad GRAD`. grad's "Unreleased" changelog
    section is now `V`, so the changelog page drops its Unreleased entry.
 4. Bump the current-release pins from `OLD` to `V`. They are exactly the lines
    `grep -rn "OLD" src/docs --include=*.mdx | grep -v "after OLD\|After OLD\|OLD shipped"`
    prints: the `--tag vOLD` Cargo installs, "grad OLD or later" and "the newest one
-   (OLD)" in `training/index.mdx`, and the chart's image tags in
-   `training/self-hosting.mdx`. If `cargo search grad-sdk` shows `V`, replace the
+   (OLD)" in `training/index.mdx`, the chart's image tags in
+   `training/self-hosting.mdx`, and "grad OLD, the current release" with its
+   changelog link `#vOLD` (`OLD` with its dots replaced by dashes) in
+   `reference/training-api.mdx`. If `cargo search grad-sdk` shows `V`, replace the
    "crates.io still has ..." sentence and the `--git --tag` installs with
    `cargo install grad-cli` and `cargo add grad-sdk`.
 5. Every "after OLD" note is now released. On each line that
    `grep -rn "after OLD\|After OLD" src/docs --include=*.mdx` prints, delete the note
-   (not the line) and keep the sentence true without it. In `reference/training-api.mdx`, "the release after OLD,
-   whose breaking ... signatures are under [Unreleased](/docs/training/changelog/#unreleased)"
-   becomes "`V`, whose ... are under [`V`](/docs/training/changelog/#vX)", where
-   `X` is `V` with its dots replaced by dashes (the anchor `Changelog.tsx` gives each
-   release). Keep the history notes ("the verb OLD shipped", the `0.2.0-alpha.5` ones).
+   (not the line) and keep the sentence true without it. If `reference/training-api.mdx`
+   reads "the release after OLD, whose breaking ... signatures are under
+   [Unreleased](/docs/training/changelog/#unreleased)", it becomes "grad V, the current
+   release, whose ... are under [V](/docs/training/changelog/#vX)", where `X` is `V` with
+   its dots replaced by dashes (the anchor `Changelog.tsx` gives each release). Keep the history notes ("the verb OLD shipped", the `0.2.0-alpha.5` ones).
 6. `pnpm --filter gradiated-com test` and `pnpm build`, then
    `grep -rn "after OLD\|After OLD\|#unreleased" src/docs` must print nothing. Revert
    `src/ashby-jobs.generated.ts`, which the build rewrites.

@@ -501,7 +501,7 @@ grad sources sync src_01J9X --wait
 
 ### When a sync fails
 
-A failed sync leaves the dataset and its watermark as they were, so the next sync reads the same window again. It never holds up other sources or training runs. The source records what went wrong:
+A failed sync leaves the dataset and its watermark as they were, so the next sync reads the same window again. It never holds up other sources or training runs, and it never skips records: a sync that can't upload a batch (grad-server or storage down past the worker's retries) starts again from scratch, counting toward its attempts, or fails. The source records what went wrong:
 
 - `status` is `active` or `paused`; `last_error` and `last_error_at` hold the last failure (provider keys are redacted), and `consecutive_failures` counts failures since the last success. A successful sync clears all three.
 - A scheduled source backs off while it fails: each failure doubles the wait before the next scheduled sync, up to an hour, but never syncs more often than its schedule.

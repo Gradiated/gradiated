@@ -74,9 +74,7 @@ export const catalogModel = (id: string): CatalogModel =>
 export const defaultModelFor = (kind: RecipeKind): CatalogModel =>
   CATALOG.find((model) => model.defaultFor.includes(kind)) ?? CATALOG[3];
 
-/* grad server/api/src/render.ts: estimateTextTokens and renderMessages, the
-   port of the trainer's render_chat (Qwen3 template) that `grad render` uses.
-   Tools and tool_calls are left out. */
+/* A port of grad's server/api/src/render.ts (Qwen3 template), without tools. */
 export const estimateTextTokens = (text: string): number => {
   const trimmed = text.trim();
   if (!trimmed) return 0;

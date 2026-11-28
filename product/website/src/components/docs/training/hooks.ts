@@ -15,9 +15,7 @@ export const usePrefersReducedMotion = (): boolean => {
   return reduced;
 };
 
-/** Scroll to the element with this id, and again once the page has settled
-    after hydration (the rail, the contents, widgets that mount late), unless
-    the reader has started moving. */
+/** Scroll to `id`, again once late widgets have mounted, unless the reader has scrolled. */
 export const useLandOn = (id: string | null): void => {
   useEffect(() => {
     if (!id) return;

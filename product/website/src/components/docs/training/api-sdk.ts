@@ -28,7 +28,5 @@ export const parseSamples = (
   return samples;
 };
 
-/* The complete call behind each public operation, per SDK and the CLI. grad's
-   `check-docs-snippets.py --compile` type-checks every one against the SDK
-   sources; a missing language has no wrapper, so the reference shows curl. */
+/* Per-operation SDK and CLI calls; grad's check-docs-snippets.py --compile checks them. */
 export const SDK_SAMPLES = parseSamples(SAMPLES_MARKDOWN);

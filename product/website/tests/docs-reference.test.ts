@@ -83,9 +83,8 @@ describe("training API reference", () => {
   });
 
   it("sends the curl sample's values in every language", () => {
-    /* Leaves a language spells differently: a recipe or rubric kind is a type
-       there, the CLI reads records and rubrics from files, and an upload's
-       size and hash are computed by the SDK. */
+    /* Kinds are types in the SDKs, the CLI reads records and rubrics from
+       files, and the SDKs compute an upload's size and hash. */
     const exempt = (id: string, path: string[], language: string): boolean =>
       id === "createUpload" ||
       path.at(-1) === "kind" ||

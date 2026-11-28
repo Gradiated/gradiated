@@ -111,7 +111,7 @@ On Gradiated Cloud, a key or console session gets the scopes of its member's rol
 
 ### Idempotency
 
-Every create accepts an `Idempotency-Key` header of up to 255 visible ASCII characters: datasets, record pushes, imports, artifact imports, sources, runs, evals and keys. The SDKs send a UUIDv4 on each call and reuse it on every retry, so POSTs are retried safely; pass your own key to make a rerun of your whole script safe too (Python `idempotency_key=`, TypeScript `{ idempotencyKey }`, Go `RunParams.IdempotencyKey` / `EvalParams.IdempotencyKey`, Rust `create(&req, Some(key))`, CLI `--idempotency-key`).
+Every create accepts an `Idempotency-Key` header of up to 255 visible ASCII characters: datasets, record pushes, imports, artifact imports, sources, runs, evals and keys. The SDKs send a UUIDv4 on each call and reuse it on every retry, so POSTs are retried safely; pass your own key to make a rerun of your whole script safe too (Python `idempotency_key=`, TypeScript `{ idempotencyKey }`, Go `RunParams.IdempotencyKey` / `EvalParams.IdempotencyKey`, Rust `create(&req, &CreateOptions { idempotency_key: Some(key) })`, CLI `--idempotency-key`).
 
 - The key is stored on the resource the request creates, in the same transaction. A retry with the same key and body returns that resource in its current state, with `Idempotent-Replayed: true`.
 - The same key with a different body is 422 `idempotency_key_reused`; a malformed key is 422 `idempotency_key_invalid`.

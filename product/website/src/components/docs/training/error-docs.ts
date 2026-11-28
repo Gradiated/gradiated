@@ -495,7 +495,9 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   },
   invalid_schedule: {
     area: src,
-    means: "The schedule isn't a five-field UTC cron (`*/15 * * * *`).",
+    means:
+      "The schedule isn't a five-field UTC cron (`*/15 * * * *`), or it can never fire (`0 0 30 2 *`, or the 31st in months that have 30 days).",
+    fix: "Use a cron that fires at least once a year. The day fields follow Vixie cron: when one starts with `*` (`*/2`), a day must match both.",
   },
   source_unavailable: {
     area: src,

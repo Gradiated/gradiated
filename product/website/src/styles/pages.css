@@ -4123,6 +4123,7 @@ a.gr-read-author-name:focus-visible {
   color: var(--color-code-text);
   font-size: var(--text-ui);
   line-height: 1.7;
+  tab-size: 4;
 }
 
 /* A block's code carries the surface; only INLINE code paints its own. */

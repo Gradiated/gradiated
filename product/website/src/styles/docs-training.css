@@ -2168,6 +2168,11 @@
   text-transform: uppercase;
 }
 
+/* The toggle above names the language; the chip would cover long first lines. */
+.gr-api-sample .gr-doc-code-lang {
+  display: none;
+}
+
 .gr-api-sample-source {
   color: var(--color-text-muted);
   font-size: 0.75rem;

@@ -5,7 +5,14 @@
      node scripts/sync-grad-docs.mjs --grad ../../../grad
      node scripts/sync-grad-docs.mjs --grad ../../../grad --check   # fail on drift
 
-   Output: src/docs/training/generated/{api,error-codes,changelog,changelog-markdown}.json. */
+   Output: src/docs/training/generated/{api,error-codes,changelog,changelog-markdown}.json.
+
+   At a grad release, from the grad checkout (DOCS = this site's src/docs/training):
+     python3 scripts/check-docs-snippets.py --docs DOCS --api-examples \
+       --capture DOCS/generated/api-responses.json   # re-record the reference's responses
+     python3 scripts/check-docs-snippets.py --docs DOCS --compile   # pages and api-samples.md
+   then run this script, and in the pages replace "(after 0.2.0-alpha.N)" notes
+   and the `--tag v0.2.0-alpha.N` installs with the new release. */
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -267,7 +274,8 @@ const changelog = () => {
       heading,
     );
     const body = rest.join("\n").trim();
-    if (!match || !body || match[1] === "Unreleased") continue;
+    /* "Unreleased" is what grad main has: the docs describe main. */
+    if (!match || !body) continue;
     releases.push({
       version: match[1],
       date: match[2] ?? null,

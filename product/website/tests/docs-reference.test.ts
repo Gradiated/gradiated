@@ -9,9 +9,13 @@ import {
   TAG_ORDER,
   example,
   operationAnchor,
+  pathExample,
   typeLabel,
 } from "../src/components/docs/training/api-schema";
-import { SDK_CALLS } from "../src/components/docs/training/api-sdk";
+import {
+  SDK_SAMPLES,
+  parseSamples,
+} from "../src/components/docs/training/api-sdk";
 import { ERROR_DOCS } from "../src/components/docs/training/error-docs";
 import generatedCodes from "../src/docs/training/generated/error-codes.json";
 import vercel from "../vercel.json";
@@ -52,7 +56,65 @@ describe("training API reference", () => {
   it("names request examples and SDK calls by real operation ids", () => {
     for (const id of Object.keys(requestExamples))
       expect(operationIds).toContain(id);
-    for (const id of Object.keys(SDK_CALLS)) expect(operationIds).toContain(id);
+    for (const id of Object.keys(SDK_SAMPLES))
+      expect(operationIds).toContain(id);
+  });
+
+  it("parses one sample per operation and language", () => {
+    expect(
+      parseSamples(
+        "# Title\n\nIntro.\n\n## getRun\n\n```python\nrun = 1\n```\n\n```bash\ngrad runs get x\n```\n\n## listRuns\n\n```go\nx := 1\n```\n",
+      ),
+    ).toEqual({
+      getRun: { Python: "run = 1", CLI: "grad runs get x" },
+      listRuns: { Go: "x := 1" },
+    });
+  });
+
+  it("has a complete call in every SDK for every operation but the pins", () => {
+    const missing = API.operations
+      .filter((op) => !["pinArtifact", "unpinArtifact"].includes(op.id))
+      .flatMap((op) =>
+        (["Python", "TypeScript", "Go", "Rust"] as const)
+          .filter((language) => !SDK_SAMPLES[op.id]?.[language])
+          .map((language) => `${op.id} ${language}`),
+      );
+    expect(missing).toEqual([]);
+  });
+
+  it("sends the curl sample's values in every language", () => {
+    /* Leaves a language spells differently: a recipe or rubric kind is a type
+       there, the CLI reads records and rubrics from files, and an upload's
+       size and hash are computed by the SDK. */
+    const exempt = (id: string, path: string[], language: string): boolean =>
+      id === "createUpload" ||
+      path.at(-1) === "kind" ||
+      (language === "CLI" && ["records", "rubric"].includes(path[0] ?? ""));
+    const leaves = (
+      value: unknown,
+      path: string[] = [],
+    ): Array<[string[], string]> => {
+      if (typeof value === "string" || typeof value === "number")
+        return [[path, String(value)]];
+      if (!value || typeof value !== "object") return [];
+      return Object.entries(value).flatMap(([key, child]) =>
+        leaves(child, Array.isArray(value) ? path : [...path, key]),
+      );
+    };
+    const absent: string[] = [];
+    for (const op of API.operations) {
+      const body = (requestExamples as Record<string, unknown>)[op.id];
+      const ids = op.params
+        .filter((param) => param.in === "path")
+        .map((param): [string[], string] => [[], pathExample(op, param.name)]);
+      for (const [language, code] of Object.entries(SDK_SAMPLES[op.id] ?? {})) {
+        for (const [path, value] of [...ids, ...leaves(body)]) {
+          if (!exempt(op.id, path, language) && !code.includes(value))
+            absent.push(`${op.id} ${language}: ${path.join(".")}=${value}`);
+        }
+      }
+    }
+    expect(absent).toEqual([]);
   });
 
   it("has a request example for every operation that takes a body", () => {

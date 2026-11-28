@@ -182,7 +182,7 @@ _, _ = run.Download(ctx, "./sql-helper.grad.tar.gz") // the bundle, verified aga
   <DocsCodeTab label="Rust">
 
 ```rust
-use grad::{Client, PlanRunRequest, RecipeKind, RecipeSpec, WaitOptions};
+use grad::{Client, CreateOptions, PlanRunRequest, RecipeKind, RecipeSpec, WaitOptions};
 use serde_json::json;
 
 let client = Client::new(); // reads GRADIATED_PROFILE or GRADIATED_API_KEY
@@ -196,7 +196,7 @@ let req = PlanRunRequest::new("sql-quickstart", "sql-helper", recipe).max_cost_u
 let plan = client.runs().plan(&req).await?; // $0 preview
 println!("~${:.4} for {} steps", plan.estimated_cost_usd, plan.estimated_steps);
 
-let run = client.runs().create(&req, None).await?;
+let run = client.runs().create(&req, &CreateOptions::default()).await?;
 let run = client.runs().wait(&run.id, &WaitOptions::default()).await?;
 println!("{} {}", run.status, run.artifact_id.unwrap_or_default());
 ```

@@ -6,55 +6,7 @@
      node scripts/sync-grad-docs.mjs --grad ../../../grad --check   # fail on drift
 
    Output: src/docs/training/generated/{api,error-codes,changelog,changelog-markdown}.json.
-
-   At a grad release (V = the new version, e.g. 0.2.0-alpha.8; OLD = the one the
-   pages name now, 0.2.0-alpha.7; write both out in the commands below, and in
-   regexes escape the dots). GRAD = a checkout of the release tag
-   (git -C GRAD checkout vV), WEB = this directory, DOCS = WEB/src/docs/training.
-   Everything below runs from GRAD unless it says WEB.
-
-   1. Re-record the reference's responses (a live harness stack, about 10 min):
-        python3 scripts/check-docs-snippets.py --docs DOCS --api-examples \
-          --capture DOCS/generated/api-responses.json
-   2. Check every sample (no stack; needs node_modules in sdks/typescript, Go,
-      cargo, mypy, and grad built from GRAD for --grad-bin):
-        cargo build -p grad-cli
-        python3 scripts/check-docs-snippets.py --docs DOCS --compile \
-          --grad-bin "${CARGO_TARGET_DIR:-target}/debug/grad"
-   3. In WEB: node scripts/sync-grad-docs.mjs --grad GRAD
-      (CHANGELOG's "Unreleased" is now "V": the changelog page drops its
-      Unreleased entry, so step 5 removes the one link to it.)
-   4. In WEB, bump the current-release pins from OLD to V. They are exactly:
-        grep -rn "OLD" src/docs --include=*.mdx | grep -v "after OLD\|After OLD\|OLD shipped"
-      - training/index.mdx: every `--tag vOLD` (5 cargo lines), "grad OLD or
-        later", and "install the newest one (OLD)".
-      - training/self-hosting.mdx: "The chart pins the image tags of its own
-        version (`OLD`, `OLD-gpu` ...)".
-      If V reached crates.io (cargo search grad-sdk), replace the "crates.io
-      still has 0.2.0-alpha.3" sentence and the --git --tag installs in
-      index.mdx with `cargo install grad-cli` / `cargo add grad-sdk`.
-   5. In WEB, every "after OLD" note is now released: delete it and keep the
-      sentence true without it. They are exactly:
-        grep -rn "after OLD\|After OLD" src/docs --include=*.mdx
-      - reference/cli.mdx: "(After OLD.)" in the `runs counts`,
-        `artifacts import-status` and `completion` rows; "`get` from the release
-        after OLD" in the secrets row; "From the release after OLD, every
-        show-one command also answers to `get`" and "From the release after
-        OLD, `brew install ...` installs the completions" (both: drop the
-        clause).
-      - reference/training-api.mdx: "the release after OLD, whose breaking Go
-        and Rust signatures are under [Unreleased](...#unreleased)" becomes
-        "V, whose breaking Go and Rust signatures are under
-        [V](/docs/training/changelog/#v0-2-0-alpha-8) in the changelog" (the
-        anchor is v + V with dots as dashes).
-      - training/rubrics.mdx ("both from the release after OLD") and
-        training/recipes.mdx ("from the release after OLD"): drop the
-        parenthesis or clause.
-      Keep the history notes: "the verb/name OLD shipped" (cli.mdx,
-      primitives.mdx) and the 0.2.0-alpha.5 ones.
-   6. In WEB: pnpm --filter gradiated-com test && pnpm build; then
-        grep -rn "after OLD\|After OLD\|#unreleased" src/docs   # prints nothing
-      and git checkout src/ashby-jobs.generated.ts (Vite rewrites it). */
+   Release steps: README.md, "Training docs". */
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

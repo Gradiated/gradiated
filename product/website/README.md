@@ -156,6 +156,43 @@ files directly. `vercel.json` redirects old docs routes to their current routes.
 The docs use MDX compiled by Vite. Add a page to `src/docs/`, register its route
 and navigation entry in `src/pages/DocsPage.tsx`, then run `pnpm build`.
 
+## Training docs
+
+`src/docs/training/` documents grad's `main` branch. `node scripts/sync-grad-docs.mjs --grad GRAD`
+copies the API reference, the error codes and the changelog from a grad checkout into
+`src/docs/training/generated/` (`--check` fails on drift). grad's
+`scripts/check-docs-snippets.py` runs and compiles the code blocks.
+
+At a grad release, with `V` the new version (for example `0.2.0-alpha.8`), `OLD` the
+version the pages name now, `GRAD` a checkout of tag `vV` and `DOCS` this site's
+`src/docs/training` (write the versions out, and escape their dots in the greps):
+
+1. In `GRAD`, re-record the API reference's responses on a live harness stack
+   (about 10 minutes):
+   `python3 scripts/check-docs-snippets.py --docs DOCS --api-examples --capture DOCS/generated/api-responses.json`
+2. In `GRAD`, check every sample: `cargo build -p grad-cli`, then
+   `python3 scripts/check-docs-snippets.py --docs DOCS --compile --grad-bin "${CARGO_TARGET_DIR:-target}/debug/grad"`
+   (needs `sdks/typescript` installed, Go, Cargo and mypy).
+3. Here: `node scripts/sync-grad-docs.mjs --grad GRAD`. grad's "Unreleased" changelog
+   section is now `V`, so the changelog page drops its Unreleased entry.
+4. Bump the current-release pins from `OLD` to `V`. They are exactly the lines
+   `grep -rn "OLD" src/docs --include=*.mdx | grep -v "after OLD\|After OLD\|OLD shipped"`
+   prints: the `--tag vOLD` Cargo installs, "grad OLD or later" and "the newest one
+   (OLD)" in `training/index.mdx`, and the chart's image tags in
+   `training/self-hosting.mdx`. If `cargo search grad-sdk` shows `V`, replace the
+   "crates.io still has ..." sentence and the `--git --tag` installs with
+   `cargo install grad-cli` and `cargo add grad-sdk`.
+5. Every "after OLD" note is now released. On each line that
+   `grep -rn "after OLD\|After OLD" src/docs --include=*.mdx` prints, delete the note
+   (not the line) and keep the sentence true without it. In `reference/training-api.mdx`, "the release after OLD,
+   whose breaking ... signatures are under [Unreleased](/docs/training/changelog/#unreleased)"
+   becomes "`V`, whose ... are under [`V`](/docs/training/changelog/#vX)", where
+   `X` is `V` with its dots replaced by dashes (the anchor `Changelog.tsx` gives each
+   release). Keep the history notes ("the verb OLD shipped", the `0.2.0-alpha.5` ones).
+6. `pnpm --filter gradiated-com test` and `pnpm build`, then
+   `grep -rn "after OLD\|After OLD\|#unreleased" src/docs` must print nothing. Revert
+   `src/ashby-jobs.generated.ts`, which the build rewrites.
+
 ## Article frontmatter and publication
 
 Add an MDX file to `content/articles/`. Start it with YAML frontmatter:

@@ -10,6 +10,7 @@ from decimal import Decimal, ROUND_DOWN
 from importlib import resources
 import json
 import math
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,6 +20,15 @@ import tempfile
 # Read as package data so the single-file gradctl build carries it.
 CONFIG = json.loads(resources.files(__package__).joinpath('nebius-projects.json').read_text())
 PROJECTS = CONFIG['projects']
+
+
+def owns_policy(metadata, vm_name):
+    """A pricing policy gradctl made for vm_name: its gradctl-vm label, or, since Nebius returns
+    pricing policies without the labels they were created with, its gradctl-<vm>-<cap> name."""
+    label = metadata.get('labels', {}).get('gradctl-vm')
+    if label is not None:
+        return label == vm_name
+    return re.fullmatch(f'gradctl-{re.escape(vm_name)}-[0-9]+', metadata.get('name', '')) is not None
 
 
 class Nebius:
@@ -239,7 +249,7 @@ class Nebius:
                 if current is None:
                     raise
         spec = current['spec']
-        if (current['metadata'].get('labels', {}).get('gradctl-vm') != vm_name or
+        if (not owns_policy(current['metadata'], vm_name) or
                 spec['compute_instance_spec']['v1']['platform'] != platform or
                 Decimal(spec['pricing']['max_price_v1']['max_price']) != cap):
             sys.exit(f'Existing pricing policy {name} differs from requested cap; no VM requested')
@@ -319,7 +329,7 @@ class Nebius:
                 policies = self.items('billing', 'pricing-policy', 'list', '--parent-id', parent)
                 for policy in policies:
                     metadata = policy['metadata']
-                    if metadata.get('labels', {}).get('gradctl-vm') == vm_name:
+                    if owns_policy(metadata, vm_name):
                         self.remove_unused_policy(region, vm_name, metadata['id'])
             except (SystemExit, Exception) as error:
                 print(f'Could not list pricing policies for {vm_name} in {region}: {error}', file=sys.stderr)
@@ -327,7 +337,7 @@ class Nebius:
     def remove_unused_policy(self, region, vm_name, policy_id):
         try:
             policy = self.cli('billing', 'pricing-policy', 'get', '--id', policy_id, missing_ok=True)
-            if not policy or policy['metadata'].get('labels', {}).get('gradctl-vm') != vm_name:
+            if not policy or not owns_policy(policy['metadata'], vm_name):
                 return
             remaining = self.items('compute', 'instance', 'list', '--parent-id', self.project(region))
             if any((instance['spec'].get('spot_pricing_policy') or {}).get('id') == policy_id

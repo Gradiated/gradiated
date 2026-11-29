@@ -214,6 +214,41 @@ class SearchTests(unittest.TestCase):
         user_data.assert_not_called()
 
 
+    def test_nebius_policy_without_labels_is_matched_by_its_gradctl_name(self):
+        # Nebius returns pricing policies without the labels they were created with
+        # (2026-11-29), so `up` refused every spot VM and `down` left its policy behind.
+        from gradctl.compute import nebius
+
+        self.assertTrue(nebius.owns_policy({'name': 'gradctl-test-name-4360'}, 'test-name'))
+        self.assertTrue(nebius.owns_policy({'name': 'gradctl-test-name-4360', 'labels': {}}, 'test-name'))
+        self.assertFalse(nebius.owns_policy({'name': 'gradctl-test-name-4360'}, 'test'))
+        self.assertFalse(nebius.owns_policy({'name': 'gradctl-other-4360'}, 'test-name'))
+        self.assertFalse(nebius.owns_policy({'name': 'manual'}, 'test-name'))
+        self.assertFalse(nebius.owns_policy({'name': 'gradctl-test-name-4360', 'labels': {'gradctl-vm': 'x'}}, 'test-name'))
+
+        with tempfile.TemporaryDirectory() as directory:
+            cloud = nebius.Nebius(lambda name: '', Path(directory))
+            cloud.spot_prices = lambda: {('eu-north1', 'gpu-h100-sxm'): 0.79}
+            cloud.items = lambda *args: [{'metadata': {'id': 'subnet-test'}}]
+            cloud.estimate = mock.Mock(return_value=2.95)
+            requests = []
+
+            def cli(*args, **kwargs):
+                if args[:3] == ('billing', 'pricing-policy', 'get-by-name'):
+                    return {
+                        'metadata': {'id': 'pricingpolicy-test', 'name': 'gradctl-test-name-1580'},
+                        'spec': {
+                            'compute_instance_spec': {'v1': {'platform': 'gpu-h100-sxm'}},
+                            'pricing': {'max_price_v1': {'max_price': '1.58'}},
+                        },
+                    }
+                self.assertEqual(args[:3], ('compute', 'instance', 'create'))
+                requests.append(json.loads(Path(args[-1]).read_text())['spec'])
+
+            cloud.cli = cli
+            cloud.create('test-name', 'eu-north1', 'gpu-h100-sxm', '1gpu-16vcpu-200gb', None, None, lambda: '#cloud-config')
+            self.assertEqual(requests[0]['spot_pricing_policy'], {'id': 'pricingpolicy-test'})
+
     def test_nebius_can_retry_policy_cleanup_when_vm_is_gone(self):
         from gradctl.compute import nebius
 

@@ -7,7 +7,10 @@
 
 Use reinforcement learning when you can **grade whether an answer worked** (the right math result, passing unit tests, valid SQL, the right tool sequence) even when there is more than one right way to write it. On `grad`'s `main` branch (shipping in the release after `0.2.0-alpha.9`), interactive RL works today through the [Trainer API](/docs/training/custom-loops/) and client-side [Environments](/docs/training/environments/) — with colocated `VLLMSampler` decoding on GPU, built-in RL losses (`PPO`, `StableReinforce`, `ImportanceSampling`, `CISPO`, `DRO`), calibrated `lr="auto"`, KL-to-reference advantage shaping, `GroupScorer`, MCP tools, `ContextCompactor`, `verifiers.v1`, and `SnapshotProxy` for external coding-agent harnesses.
 
-<DocsCallout label="Coming soon: managed GRPORecipe & hosted sandboxes" tone="warn">
+<DocsCallout
+  label="Coming soon: managed GRPORecipe & hosted sandboxes"
+  tone="warn"
+>
   Fire-and-forget server-managed `GRPORecipe` runs (`422 recipe_deferred`) and
   hosted container sandboxes (`environments.Harbor`, server-side Python tool
   sandboxes, `grad env serve` / `environments.Remote`) are still coming soon.

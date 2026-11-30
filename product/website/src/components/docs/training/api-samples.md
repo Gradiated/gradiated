@@ -2530,10 +2530,13 @@ print(checkpoint.expires_at)
 import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-const checkpoint = await grad.checkpoints.update("ckpt_3f9c0a1b2c3d4e5f60718293", {
-  ttlS: 86400,
-  metadata: { stage: "eval-pass" },
-});
+const checkpoint = await grad.checkpoints.update(
+  "ckpt_3f9c0a1b2c3d4e5f60718293",
+  {
+    ttlS: 86400,
+    metadata: { stage: "eval-pass" },
+  },
+);
 console.log(checkpoint.expiresAt);
 ```
 
@@ -3122,7 +3125,9 @@ import { Grad, optim } from "@gradiated/grad";
 
 const grad = new Grad();
 const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
-const step = await trainer.optimStep(optim.adamW({ lr: "auto", objective: "sft" }));
+const step = await trainer.optimStep(
+  optim.adamW({ lr: "auto", objective: "sft" }),
+);
 console.log(step.step, step.lr, step.gradNorm);
 ```
 

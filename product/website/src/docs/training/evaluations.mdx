@@ -173,21 +173,21 @@ Use `samples=1` and `temperature=0` for a quick deterministic check. For decisio
 
 Fine-tuning on a narrow task can cost general ability, such as math, instruction following, or broad knowledge. Run standard benchmarks alongside your own tasks to catch it. `client.datasets.from_benchmark(...)` imports one as a dataset from Hugging Face at a pinned revision, with fixed prompts and an answer check, so results are comparable across runs. All 13 verified benchmarks are available on `grad`'s `main` branch (`gsm8k`, `mmlu`, `mmlu_pro`, and `arc_challenge` shipped in `0.2.0-alpha.9`; the other 9 land in the next release):
 
-| Benchmark | Measures | Answer check |
-| --- | --- | --- |
-| `"gsm8k"` | Grade-school math word problems (1,319 test problems) | `final_number` |
-| `"math500"` | Competition math (`HuggingFaceH4/MATH-500`, 500 problems) | `math_equivalence` |
-| `"ifeval"` | Verifiable instruction following (`google/IFEval`, 541 prompts, 25 constraints) | `ifeval` (`satisfied / total`) |
-| `"mmlu"` | Broad knowledge across 57 subjects (14,042 questions) | `choice` (A–D) |
-| `"mmlu_pro"` | Harder knowledge and reasoning across 14 subjects (12,032) | `choice` (A–J) |
-| `"arc_challenge"` | Grade-school science questions, challenge set (1,172) | `choice` |
-| `"arc_easy"` | Grade-school science questions, easy set | `choice` |
-| `"hellaswag"` | Commonsense sentence completion | `choice` |
-| `"winogrande"` | Commonsense pronoun resolution | `choice` |
-| `"truthfulqa_mc1"` | Truthfulness multiple-choice | `choice` |
-| `"boolq"` | Reading comprehension yes/no questions | `choice` |
-| `"openbookqa"` | Elementary science with open-book facts | `choice` |
-| `"commonsense_qa"` | Commonsense multiple-choice reasoning | `choice` |
+| Benchmark          | Measures                                                                        | Answer check                   |
+| ------------------ | ------------------------------------------------------------------------------- | ------------------------------ |
+| `"gsm8k"`          | Grade-school math word problems (1,319 test problems)                           | `final_number`                 |
+| `"math500"`        | Competition math (`HuggingFaceH4/MATH-500`, 500 problems)                       | `math_equivalence`             |
+| `"ifeval"`         | Verifiable instruction following (`google/IFEval`, 541 prompts, 25 constraints) | `ifeval` (`satisfied / total`) |
+| `"mmlu"`           | Broad knowledge across 57 subjects (14,042 questions)                           | `choice` (A–D)                 |
+| `"mmlu_pro"`       | Harder knowledge and reasoning across 14 subjects (12,032)                      | `choice` (A–J)                 |
+| `"arc_challenge"`  | Grade-school science questions, challenge set (1,172)                           | `choice`                       |
+| `"arc_easy"`       | Grade-school science questions, easy set                                        | `choice`                       |
+| `"hellaswag"`      | Commonsense sentence completion                                                 | `choice`                       |
+| `"winogrande"`     | Commonsense pronoun resolution                                                  | `choice`                       |
+| `"truthfulqa_mc1"` | Truthfulness multiple-choice                                                    | `choice`                       |
+| `"boolq"`          | Reading comprehension yes/no questions                                          | `choice`                       |
+| `"openbookqa"`     | Elementary science with open-book facts                                         | `choice`                       |
+| `"commonsense_qa"` | Commonsense multiple-choice reasoning                                           | `choice`                       |
 
 An eval on a benchmark dataset without a `rubric=` uses the benchmark's own answer check — a deterministic server-side validator (`final_number`, `choice`, `math_equivalence`, or `ifeval`):
 

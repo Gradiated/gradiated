@@ -7,12 +7,12 @@
 
 <DocsCallout label="On grad main (landing after 0.2.0-alpha.9)" tone="info">
   Client-side Python environments (`Environment`, `ToolsEnvironment`,
-  `MCP.stdio`/`MCP.http`, `ContextCompactor`, `SnapshotProxy`,
-  `verifiers.v1`, `inspect-ai`, `StatefulScorer`, `GroupScorer`) and agent evals
-  (`mode="env"`) are live on `grad`'s `main` branch and ship in the next
-  release after `0.2.0-alpha.9`. **Still coming soon:** server-managed
-  `GRPORecipe`, hosted container sandboxes (`environments.Harbor`,
-  `environments.DockerCompose`), and `grad env serve` / `environments.Remote`.
+  `MCP.stdio`/`MCP.http`, `ContextCompactor`, `SnapshotProxy`, `verifiers.v1`,
+  `inspect-ai`, `StatefulScorer`, `GroupScorer`) and agent evals (`mode="env"`)
+  are live on `grad`'s `main` branch and ship in the next release after
+  `0.2.0-alpha.9`. **Still coming soon:** server-managed `GRPORecipe`, hosted
+  container sandboxes (`environments.Harbor`, `environments.DockerCompose`), and
+  `grad env serve` / `environments.Remote`.
 </DocsCallout>
 
 An **`Environment`** runs your multi-turn task, tools, and local scorers **on your own machine or in your CI** — never on `grad`'s servers. Only model turns and finished eval outputs cross the wire. Use the same environment in two places:
@@ -24,24 +24,24 @@ The `Environment` classes, rollout runner, advantage estimators, and `grad eval 
 
 ## Pick a starting point
 
-| You have | Use | Status |
-| --- | --- | --- |
-| Plain Python functions the agent should call | [`ToolsEnvironment` / `environments.Tools`](#tools-from-python-functions) | Available on `main` |
-| An MCP server (stdio or Streamable HTTP) | [`MCP.stdio` / `MCP.http`](#mcp-tool-binding) | Available on `main` |
-| Long multi-turn tool traces hitting context limits | [`ContextCompactor`](#context-compaction) | Available on `main` |
-| An existing agent harness (Claude Code, Codex, OpenCode, LangGraph) | [`SnapshotProxy`](#plug-in-an-existing-agent-snapshotproxy) | Available on `main` |
-| A Prime Intellect `verifiers.v1` environment | [`from_verifiers` / `run_verifiers_via_proxy`](#prime-intellect-verifiers-v1-environments) | Available on `main` |
-| UK AISI `inspect-ai` tasks | [`grad.integrations.inspect_ai`](#inspect-ai-model-provider) | Available on `main` |
-| Custom live state (Postgres, internal APIs, local Docker Compose) | [A custom `Environment[H]`](#writing-a-custom-environment) | Available on `main` |
-| Hosted Harbor / server-side containers or `grad env serve` | `environments.Harbor` / `environments.Remote` | Coming soon |
+| You have                                                            | Use                                                                                        | Status              |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------- |
+| Plain Python functions the agent should call                        | [`ToolsEnvironment` / `environments.Tools`](#tools-from-python-functions)                  | Available on `main` |
+| An MCP server (stdio or Streamable HTTP)                            | [`MCP.stdio` / `MCP.http`](#mcp-tool-binding)                                              | Available on `main` |
+| Long multi-turn tool traces hitting context limits                  | [`ContextCompactor`](#context-compaction)                                                  | Available on `main` |
+| An existing agent harness (Claude Code, Codex, OpenCode, LangGraph) | [`SnapshotProxy`](#plug-in-an-existing-agent-snapshotproxy)                                | Available on `main` |
+| A Prime Intellect `verifiers.v1` environment                        | [`from_verifiers` / `run_verifiers_via_proxy`](#prime-intellect-verifiers-v1-environments) | Available on `main` |
+| UK AISI `inspect-ai` tasks                                          | [`grad.integrations.inspect_ai`](#inspect-ai-model-provider)                               | Available on `main` |
+| Custom live state (Postgres, internal APIs, local Docker Compose)   | [A custom `Environment[H]`](#writing-a-custom-environment)                                 | Available on `main` |
+| Hosted Harbor / server-side containers or `grad env serve`          | `environments.Harbor` / `environments.Remote`                                              | Coming soon         |
 
 ## `Task`, `Environment`, and `Rubric`
 
-| Concept | What it does |
-| --- | --- |
-| **`Task`** | One problem to solve: `id`, `prompt` or `messages`, optional `expected_output`, `tools`, and `metadata`. `env.rollout_groups(...)` accepts a list of `Task`s, plain record dicts, or a `Dataset`. |
-| **`Environment[H]`** | Sets up isolated state for each rollout (`setup`), executes the agent's turn (`step`), grades while state is live (`evaluate`), and always cleans up (`teardown`). Any method may be sync or `async def`. |
-| **[`Rubric`](/docs/training/rubrics/)** | Combines `Scorer`, `StatefulScorer`, `GroupScorer`, built-in validators, and (in evals) `Judge` items into `traj.scores` and `traj.reward = grad.combine(rubric, traj.scores)`. |
+| Concept                                 | What it does                                                                                                                                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`Task`**                              | One problem to solve: `id`, `prompt` or `messages`, optional `expected_output`, `tools`, and `metadata`. `env.rollout_groups(...)` accepts a list of `Task`s, plain record dicts, or a `Dataset`.         |
+| **`Environment[H]`**                    | Sets up isolated state for each rollout (`setup`), executes the agent's turn (`step`), grades while state is live (`evaluate`), and always cleans up (`teardown`). Any method may be sync or `async def`. |
+| **[`Rubric`](/docs/training/rubrics/)** | Combines `Scorer`, `StatefulScorer`, `GroupScorer`, built-in validators, and (in evals) `Judge` items into `traj.scores` and `traj.reward = grad.combine(rubric, traj.scores)`.                           |
 
 ## Tools from Python functions
 
@@ -239,7 +239,10 @@ Every rollout runs on its own supervised thread:
 - **`setup` is retried once** (before any model call); `step` and `evaluate` are not retried (`finish_reason="error"`).
 - **Malformed tool calls (`parsed=False`)** are passed to the environment as plain text and trained on (they are the policy's mistake) and tracked in `grad.rollout_metrics(groups)["parse_fail_rate"]` alongside `timeout_rate`, `error_rate`, `truncation_rate`, `reset_rate`, `mean_turns`, and `mean_reward`.
 
-<DocsCallout label="Coming soon: hosted sandboxes and grad env serve" tone="warn">
+<DocsCallout
+  label="Coming soon: hosted sandboxes and grad env serve"
+  tone="warn"
+>
   Running container sandboxes (`environments.Harbor`,
   `environments.DockerCompose`) on Gradiated's servers, connecting outbound
   workers via `grad env serve` / `environments.Remote`, and passing `env=` to

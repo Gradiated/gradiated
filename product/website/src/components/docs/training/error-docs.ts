@@ -407,13 +407,13 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   sample_only_trainer: {
     area: trainers,
     means:
-      "A training or checkpoint-mutation op (`forward_backward`, `optim_step`, `save_state` or `export`) was sent to a `mode: \"sample\"` trainer.",
-    fix: "Use `sample`, `forward`, `render` or `snapshot` on a sampler, or open a `mode: \"train\"` trainer to update weights.",
+      'A training or checkpoint-mutation op (`forward_backward`, `optim_step`, `save_state` or `export`) was sent to a `mode: "sample"` trainer.',
+    fix: 'Use `sample`, `forward`, `render` or `snapshot` on a sampler, or open a `mode: "train"` trainer to update weights.',
   },
   uncalibrated_model: {
     area: trainers,
     means:
-      "`optim_step` asked for `lr: \"auto\"`, but the base model has no calibrated learning rate for the requested `objective` (`sft`, `rl`, `dpo`).",
+      '`optim_step` asked for `lr: "auto"`, but the base model has no calibrated learning rate for the requested `objective` (`sft`, `rl`, `dpo`).',
     fix: "Pass an explicit numeric `lr` (check `trainer.calibrated_lrs` to see calibrated objectives for this base model).",
   },
   artifact_not_trainable: {
@@ -431,8 +431,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   invalid_weights: {
     area: trainers,
     means:
-      "The `weights` selector on `sample` isn't valid here (for example, hot-swapping `checkpoint:<id>` or `artifact:<id>` on a `mode: \"train\"` trainer, or a malformed selector).",
-    fix: "Open a `mode: \"sample\"` session (`client.open_sampler(...)`) to hot-swap `checkpoint:<id>`, `artifact:<id>`, `base` or `initial`.",
+      'The `weights` selector on `sample` isn\'t valid here (for example, hot-swapping `checkpoint:<id>` or `artifact:<id>` on a `mode: "train"` trainer, or a malformed selector).',
+    fix: 'Open a `mode: "sample"` session (`client.open_sampler(...)`) to hot-swap `checkpoint:<id>`, `artifact:<id>`, `base` or `initial`.',
   },
   incompatible_adapter: {
     area: trainers,
@@ -481,7 +481,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   missing_checkpoint: {
     area: trainers,
     means:
-      "Worker protocol: parking a `mode: \"train\"` trainer requires a saved `checkpoint_id`.",
+      'Worker protocol: parking a `mode: "train"` trainer requires a saved `checkpoint_id`.',
   },
   wrong_upload_kind: {
     area: trainers,
@@ -637,12 +637,12 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   eval_not_awaiting_outputs: {
     area: evals,
     means:
-      "Rollout outputs or `/complete` can only be posted while an agent eval (`mode: \"env\"`) is `awaiting_outputs`.",
+      'Rollout outputs or `/complete` can only be posted while an agent eval (`mode: "env"`) is `awaiting_outputs`.',
   },
   eval_not_client_driven: {
     area: evals,
     means:
-      "`POST /v1/evals/{id}/outputs` and `/complete` only apply to client-driven agent evals created with `env` (`mode: \"env\"`).",
+      '`POST /v1/evals/{id}/outputs` and `/complete` only apply to client-driven agent evals created with `env` (`mode: "env"`).',
   },
   eval_incomplete: {
     area: evals,
@@ -652,13 +652,14 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   },
   duplicate_model: {
     area: evals,
-    means: "The eval's `models` list names the same model or policy label twice.",
+    means:
+      "The eval's `models` list names the same model or policy label twice.",
     fix: "Give each evaluated model or policy a unique name.",
   },
   invalid_model_label: {
     area: evals,
     means:
-      "An agent-eval (`mode: \"env\"`) policy label contains disallowed characters or exceeds the length limit.",
+      'An agent-eval (`mode: "env"`) policy label contains disallowed characters or exceeds the length limit.',
     fix: "Use a short label with letters, digits, `.`, `_`, `/`, `@`, `:` or `-`.",
   },
   invalid_baseline: {

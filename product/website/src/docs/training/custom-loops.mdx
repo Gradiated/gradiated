@@ -10,9 +10,10 @@
   `losses.CustomLoss`, `open_sampler` + warm adapter hot-swap, live SSE
   streaming, and multimodal inputs are live on `grad`'s `main` branch and ship
   in the next release after `0.2.0-alpha.9`. Install from `main` to try them
-  today (`pip install "grad-sdk @ git+https://github.com/Gradiated/grad#subdirectory=sdks/python"`).
-  Custom multi-stage heads (`heads.*`), differential `param_groups`,
-  `weight_anchor`, and `client.artifacts.merge()` remain coming soon.
+  today (`pip install "grad-sdk @
+  git+https://github.com/Gradiated/grad#subdirectory=sdks/python"`). Custom
+  multi-stage heads (`heads.*`), differential `param_groups`, `weight_anchor`,
+  and `client.artifacts.merge()` remain coming soon.
 </DocsCallout>
 
 Start with a managed [recipe](/docs/training/recipes/) when standard SFT, DPO, routing, decision models, cartridges, embeddings, or distillation fits your task. Use the **`Trainer` API** when you need interactive control over the loop: reinforcement learning with [client-side environments](/docs/training/environments/), [on-policy or self-distillation](/docs/training/recipes/distillation/#interactive-on-policy-prompt-and-self-distillation-grad-distillation), custom PyTorch losses (`grad-sdk[torch]`), live token streaming, or decoupled sampling.
@@ -334,7 +335,9 @@ const trainer = await grad.trainers.create({
 });
 const snap = trainer.snapshot();
 try {
-  const messages: ChatMessage[] = [{ role: "user", content: "What is 12 * 7?" }];
+  const messages: ChatMessage[] = [
+    { role: "user", content: "What is 12 * 7?" },
+  ];
   const segments: number[][] = [];
   let tokens: number[] | null = null;
   for (let turn = 0; turn < 4; turn++) {
@@ -356,10 +359,18 @@ try {
       ? { ...sample.message }
       : { role: "assistant", content: sample.text };
     messages.push(assistant);
-    if (sample.finishReason !== "stop" || !sample.parsed || !sample.message.toolCalls?.length) {
+    if (
+      sample.finishReason !== "stop" ||
+      !sample.parsed ||
+      !sample.message.toolCalls?.length
+    ) {
       break;
     }
-    messages.push({ role: "tool", toolCallId: sample.message.toolCalls[0]!.id, content: "84" });
+    messages.push({
+      role: "tool",
+      toolCallId: sample.message.toolCalls[0]!.id,
+      content: "84",
+    });
   }
 } finally {
   await snap.release();
@@ -369,16 +380,16 @@ try {
 
 ## Reference: built-in Trainer losses
 
-| Loss | Formula / Behavior | When to use |
-| --- | --- | --- |
-| `losses.CrossEntropy(scale=)` | `scale · Σ w · (−logprob)` (`scale` defaults to `1/Σw`). | SFT and exact gradient accumulation. |
-| `losses.Linear(scale=)` | `scale · Σ coefficients · logprob` (`scale` defaults to `1`). | Custom per-token gradients (used under the hood by `CustomLoss`). |
-| `losses.PPO(clip_low=0.2, clip_high=0.2, scale=)` | Clipped surrogate policy gradient (`clip_fraction` + `entropy` diagnostics). | **Recommended default for RL**, especially async/stale rollouts. |
+| Loss                                                                        | Formula / Behavior                                                                  | When to use                                                              |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `losses.CrossEntropy(scale=)`                                               | `scale · Σ w · (−logprob)` (`scale` defaults to `1/Σw`).                            | SFT and exact gradient accumulation.                                     |
+| `losses.Linear(scale=)`                                                     | `scale · Σ coefficients · logprob` (`scale` defaults to `1`).                       | Custom per-token gradients (used under the hood by `CustomLoss`).        |
+| `losses.PPO(clip_low=0.2, clip_high=0.2, scale=)`                           | Clipped surrogate policy gradient (`clip_fraction` + `entropy` diagnostics).        | **Recommended default for RL**, especially async/stale rollouts.         |
 | `losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0, scale=)` | Asymmetric Clip-Higher REINFORCE with optional non-negative Schulman k3 KL penalty. | Math/reasoning RL where higher upper clipping prevents entropy collapse. |
-| `losses.ImportanceSampling(scale=)` | Unclipped importance-weighted PG: `scale · Σ w · (−r · A)`. | Strictly on-policy RL and on-policy distillation (`grad.distillation`). |
-| `losses.CISPO(clip_low=0.2, clip_high=0.2, scale=)` | Stop-gradient clipped ratio `−sg(clip(r)) · A · logprob`. | Near-on-policy RL experiments (avoid with high staleness; prefer `PPO`). |
-| `losses.DRO(beta=0.05, scale=)` | Direct Reward Optimization: `−r · A + 0.5 · beta · (lp − slp)²`, masked by `w`. | RL with quadratic trust-region regularization. |
-| `losses.CustomLoss` | Python + `grad-sdk[torch]`: computes loss on `out.logprobs` locally via autograd. | Novel losses (SimPO, GSPO, custom preference/distillation objectives). |
+| `losses.ImportanceSampling(scale=)`                                         | Unclipped importance-weighted PG: `scale · Σ w · (−r · A)`.                         | Strictly on-policy RL and on-policy distillation (`grad.distillation`).  |
+| `losses.CISPO(clip_low=0.2, clip_high=0.2, scale=)`                         | Stop-gradient clipped ratio `−sg(clip(r)) · A · logprob`.                           | Near-on-policy RL experiments (avoid with high staleness; prefer `PPO`). |
+| `losses.DRO(beta=0.05, scale=)`                                             | Direct Reward Optimization: `−r · A + 0.5 · beta · (lp − slp)²`, masked by `w`.     | RL with quadratic trust-region regularization.                           |
+| `losses.CustomLoss`                                                         | Python + `grad-sdk[torch]`: computes loss on `out.logprobs` locally via autograd.   | Novel losses (SimPO, GSPO, custom preference/distillation objectives).   |
 
 See the [runnable cookbook in `examples/`](https://github.com/Gradiated/grad/tree/main/examples) (`rl_math.py`, `rl_tools_calculator.py`, `rl_mcp_agent.py`, `on_policy_distillation.py`, `preference_dpo.py`, `proxy_coding_agent.py`, `vlm_multimodal.py`, `rl_numerics_check.py`) for complete scripts with `--dry-run`.
 

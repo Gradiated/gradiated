@@ -1,4 +1,9 @@
 import type {
+  SnapshotStatus,
+  TrainerOpStatus,
+  TrainerStatus,
+} from "@/lib/grad/trainer-types";
+import type {
   EvalStatus,
   InterruptionReason,
   RecipeKind,
@@ -37,6 +42,37 @@ export const IMPORT_STATUS = {
   completed: { label: "Completed", tone: "success" },
   failed: { label: "Failed", tone: "danger" },
 } as const satisfies Record<string, { label: string; tone: Tone }>;
+
+export const TRAINER_STATUS: Record<
+  TrainerStatus,
+  { label: string; tone: Tone }
+> = {
+  queued: { label: "Queued", tone: "neutral" },
+  loading: { label: "Loading", tone: "active" },
+  ready: { label: "Ready", tone: "success" },
+  parked: { label: "Parked", tone: "warning" },
+  closed: { label: "Closed", tone: "neutral" },
+  failed: { label: "Failed", tone: "danger" },
+};
+
+export const TRAINER_OP_STATUS: Record<
+  TrainerOpStatus,
+  { label: string; tone: Tone }
+> = {
+  queued: { label: "Queued", tone: "neutral" },
+  running: { label: "Running", tone: "active" },
+  done: { label: "Done", tone: "success" },
+  failed: { label: "Failed", tone: "danger" },
+};
+
+export const SNAPSHOT_STATUS: Record<
+  SnapshotStatus,
+  { label: string; tone: Tone }
+> = {
+  pending: { label: "Pending", tone: "neutral" },
+  live: { label: "Live", tone: "success" },
+  released: { label: "Released", tone: "neutral" },
+};
 
 export type RunPhaseKey = RunPhase | "stopping";
 

@@ -26,6 +26,8 @@ import type { AdapterQualifier, QualificationLock } from "./qualification.js";
 import { createTrainingRunStore } from "./run-store.js";
 import { createTrainingStore } from "./store.js";
 import type { TaskVersionRecord } from "./records.js";
+import type { GradArtifacts } from "./grad.js";
+import { createArtifactPublisher, type ServingBases } from "./publish.js";
 import { TrainingAdmissionError, type TrainingEngine } from "./types.js";
 
 export type {
@@ -49,8 +51,19 @@ export const createTrainingService = (
   qualifyAdapter?: AdapterQualifier,
   lockQualification?: QualificationLock,
   reportShareSecret?: string,
+  artifacts: {
+    grad?: GradArtifacts;
+    bundles?: Pick<ObjectStorage, "head" | "uri">;
+    servingBases?: ServingBases;
+  } = {},
 ) => {
   const records = createTrainingStore(database);
+  const publisher = createArtifactPublisher({
+    database,
+    ...artifacts,
+    ...(qualifyAdapter ? { qualifyAdapter } : {}),
+    ...(lockQualification ? { lockQualification } : {}),
+  });
 
   const member = async (userId: string, workspaceId: string) => {
     const result = await requireWorkspaceMembership(database, {
@@ -119,11 +132,13 @@ export const createTrainingService = (
       version.trainingRunId ?? version.id,
       version.adapter.size_bytes,
       version.adapter.sha256,
+      version.workspaceId,
     );
   };
 
   return {
     uploads,
+    artifacts: publisher,
     files: createVersionFiles(database, uploadStorage),
     shares,
     async startRun(userId: string, workspaceId: string, taskId: string) {
@@ -356,6 +371,7 @@ export const createTrainingService = (
         version.trainingRunId ?? version.id,
         version.adapter.size_bytes,
         version.adapter.sha256,
+        version.workspaceId,
       );
     },
 

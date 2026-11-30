@@ -89,31 +89,28 @@ One bucket, `gradiated-prod-training-<account>` in us-east-1: SSE-KMS with its o
 - GPU hosts hold no AWS credentials: the existing adapter-download grant path (`product/packages/control/src/training/downloads.ts`) presigns GETs for them, for that workspace and SHA only (#90).
 - The loader opens bundles with the hardened reader rules in ARTIFACT_FORMATS (regular files only, manifest checksums, member and byte caps) and serves the format's config, never the trainer's informational fields.
 
-### 2.4 Resolve and pins
+### 2.4 Resolve
 
-Publishing a Version pins its artifact, and grad never deletes a pinned artifact: not by delete, retention, workspace purge or orphan sweep. Pins reference the artifact with `ON DELETE RESTRICT`. The product calls grad's internal listener with a service JWT (§3.4, scope `artifacts:pin`):
+The product API calls grad's internal listener with a workspace-scoped service JWT (§3.4, scope `artifacts:pin` for compatibility with grad `0.2.0-alpha.9`) to resolve an artifact reference before publishing:
 
-| Call                                                                        | Behaviour                                                                                                                                                                                                                                                                                                                                                                                 |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /internal/v1/workspaces/{ws}/artifacts/{ref}`                          | `{artifact, object, download_url, expires_at}`: the artifact (format, `sha256`, `size_bytes`, base model, manifest, provenance), `object` (`key`, `sha256`, base64 `checksum_sha256`, `checksum_type: FULL_OBJECT`, checked against the store on every call) and a 15-minute presigned GET. `404`; `409 artifact_not_servable` for `reference` bundles; `409 artifact_checksum_mismatch`. |
-| `PUT /internal/v1/workspaces/{ws}/artifacts/{id}/pins/{holder}` `{reason?}` | `201`, or `200` if the holder already pins it. `holder` is `inference:version:<task_versions.id>`.                                                                                                                                                                                                                                                                                        |
-| `DELETE /internal/v1/workspaces/{ws}/artifacts/{id}/pins/{holder}`          | `204`, also when there was no pin.                                                                                                                                                                                                                                                                                                                                                        |
+| Call                                               | Behaviour                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /internal/v1/workspaces/{ws}/artifacts/{ref}` | `{artifact, object, download_url, expires_at}`: the artifact (format, `sha256`, `size_bytes`, base model, manifest, provenance), `object` (`key`, `sha256`, base64 `checksum_sha256`, `checksum_type: FULL_OBJECT`, checked against the store on every call) and a 15-minute presigned GET. `404`; `409 artifact_not_servable` for `reference` bundles; `409 artifact_checksum_mismatch`. |
 
-- `DELETE /v1/artifacts/{id}` on a pinned artifact is `409 artifact_pinned`, naming the holders.
-- Pin before Version: the product pins, then inserts the Version; a failed insert unpins. Deleting a Version unpins through a durable outbox (`task_version_pin_releases`, retried every minute). A leaked pin only keeps bytes.
+- Publishing does not create cross-service artifact pins or maintain a `task_version_pin_releases` outbox (KISS simplification: S3 30-day noncurrent versions remain as recovery for accidental deletion).
 
 ### 2.5 Publishing (deploy)
 
-Publishing and the pin calls are the only new inference features; promote, rollback and history are unchanged. #90 adds:
+Publishing is the only new inference feature; promote, rollback and history are unchanged. #90 adds:
 
 ```
 POST /api/v1/workspaces/{ws}/tasks/{task}/versions   (product API, public, Idempotency-Key)
 {"artifact": "fast-diff-merge@2026-11-26-1", "name": "2026-11-26-1"}
 ```
 
-1. Resolve the artifact on grad (§2.4) and read the bundle in place, checking its SHA-256, size and every file against the manifest.
-2. Validate it with the existing LoRA and cartridge validators against the pinned base. `peft_lora` and `cartridge` only: `encoder_safetensors`, `router_bundle`, `decision_bundle` and `reward_bundle` answer `422 format_not_servable_yet`. Other errors: `422 format_not_servable | base_revision_mismatch | base_model_not_servable | invalid_artifact | artifact_not_servable`, `409 model_base_mismatch | version_name_taken`.
-3. Pin, create the Model on first publish, insert the Version (`adapter.artifact_uri` = the bundle's key, `adapter.source = {kind: "grad", artifact_id, ...}`). Idempotent per (Model, artifact).
+1. Resolve the artifact on grad (§2.4), check its workspace prefix (`artifacts/<ws>/` or legacy `ws/<ws>/`), and run a single S3 `HeadObject` (`ChecksumMode=ENABLED`) check verifying the stored object exists with matching `size_bytes` and full-object SHA-256 (`409 artifact_checksum_mismatch` on mismatch or missing object). The API does not stream multi-GiB tarballs; the GPU host loader performs full tar + manifest SHA-256 verification on load.
+2. Validate the resolved artifact's manifest (`format`, `format_version` 1 or 2, `deployable: true`, base model + pinned revision against catalog or `GRAD_SERVING_BASES`, LoRA rank cap or cartridge metadata). `peft_lora` and `cartridge` only: `encoder_safetensors`, `router_bundle`, `decision_bundle` and `reward_bundle` answer `422 format_not_servable_yet`. Other errors: `422 format_not_servable | base_revision_mismatch | base_model_not_servable | invalid_artifact | artifact_not_servable`, `409 artifact_checksum_mismatch | model_base_mismatch | version_name_taken`.
+3. Create the Model on first publish and insert the Version (`adapter.artifact_uri` = the bundle's key, `adapter.source = {kind: "grad", artifact_id, ...}`). Idempotent per (Model, artifact).
 4. Qualify on serving capacity as today, without promoting. Promote is a separate call.
 
 - Names default to the artifact's (`fast-diff-merge` / `2026-11-26-1`), served as `<org-slug>/fast-diff-merge`. Publishing into another Model name is allowed; the org-wide uniqueness of `tasks` applies (`409 model_name_taken`).
@@ -128,7 +125,7 @@ Today `POST /api/v1/workspaces/{ws}/model-uploads` plus `PUT …/model-uploads/{
 1. `grad artifacts upload` and `import` ship (done in grad).
 2. The console's upload page calls grad's upload API, then publishes.
 3. `model-uploads` answers `410 use_grad_artifacts_upload` for new uploads (behind a flag); uploads already started complete for 24 h.
-4. Backfill: a one-shot job imports every existing Version's files as a grad artifact, pins it and rewrites `adapter.artifact_uri`. Versions keep their ids, names and production pointers.
+4. Backfill: a one-shot job imports every existing Version's files as a grad artifact and rewrites `adapter.artifact_uri`. Versions keep their ids, names and production pointers.
 5. Once no Version references the old prefixes, delete `runs/` and `cartridges/` from the product bucket, the upload routes, `model_uploads` and `upload-store.ts`.
 
 ## 3. Auth
@@ -418,7 +415,7 @@ The old stack: Temporal workflows in `product/services/temporal-worker/src/train
 | P1  | 1   | `api_keys.scopes`, `auth_principals_v1`                                                                                                                    | #83        |
 | P2  | 1   | Better Auth `jwt()`, JWKS, training tokens, service JWTs                                                                                                   | #84        |
 | P3  | 1   | Price lists (placeholder, `train:` and `inference:` SKUs), balance check, usage ingest → `balance_transactions` + `usage_events`; private listener `:3005` | #86, #87   |
-| P4  | 1   | Publish from artifact (LoRA, cartridge), pins and unpin outbox, grants for `artifacts/`, no base fallback; rank cap 32                                     | #90, #91   |
+| P4  | 1   | Publish from artifact (LoRA, cartridge), `HeadObject` checksum check, grants for `artifacts/`, no base fallback; rank cap 32                               | #90, #91   |
 | P5  | 1   | Eval-only versions; gateway eval lane                                                                                                                      | #92        |
 | P6  | 1   | Console training pages on the TS SDK with JWTs, including deploy                                                                                           | #89        |
 | P7  | 1   | Workspace suspend, reinstate and delete hooks to grad (removed; handled by auth view and billing check)                                                    | #97, #114  |

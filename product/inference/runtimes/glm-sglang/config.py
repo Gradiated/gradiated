@@ -71,6 +71,18 @@ def settings(environment):
     lora = environment.get('LORA_ENABLED', 'false')
     if lora not in {'true', 'false'} or (lora == 'true' and not model['lora_targets']):
         raise ValueError('This checkpoint has no qualified adapters')
+    lora_pool = {}
+    if lora == 'true':
+        try:
+            lora_pool = {
+                'lora_max_rank': int(environment['LORA_MAX_RANK']),
+                'lora_gpu_slots': int(environment['LORA_GPU_SLOTS']),
+                'lora_cpu_slots': int(environment['LORA_CPU_SLOTS']),
+            }
+        except KeyError as error:
+            raise ValueError(f'Missing LoRA pool setting: {error.args[0]}') from None
+        if any(value <= 0 for value in lora_pool.values()) or lora_pool['lora_gpu_slots'] > lora_pool['lora_cpu_slots']:
+            raise ValueError('Invalid LoRA pool sizing settings')
     if 'CARTRIDGE_POOL_BYTES' in environment:
         raise ValueError('GLM SGLang profiles do not serve cartridges')
     if environment.get('TENSOR_PARALLEL_SIZE', '2') != '2':
@@ -89,7 +101,7 @@ def settings(environment):
         raise ValueError('Runtime ports overlap reserved host services')
     return {'root': root, 'front': front, 'warmup': warmup, 'backend': backend, 'metrics': metrics,
             'profile': profile, **PROFILES[profile], **model.get('profile_overrides', {}),
-            'model_id': model_id, 'lora': lora == 'true',
+            'model_id': model_id, 'lora': lora == 'true', **lora_pool,
             'hicache': bool(PROFILES[profile].get('hicache') and model.get('hicache')) and lora != 'true',
             **{key: model[key] for key in ('model', 'revision', 'served_model_name', 'moe_runner')}}
 

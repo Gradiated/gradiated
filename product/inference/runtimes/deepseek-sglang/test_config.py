@@ -35,6 +35,26 @@ class Configuration(unittest.TestCase):
         self.assertNotEqual(config.qualification_identity({**settings, 'lora': True}, bundle), identity)
         self.assertEqual(identity['bundle'], 'a' * 64)
 
+    def test_qualification_identity_tracks_lora_pool_sizing(self):
+        bundle = Path(self.directory.name)
+        (bundle / '.bundle-sha256').write_text('a' * 64)
+        base = {**self.environment, 'LORA_ENABLED': 'true', 'MODEL_ID': config.MODEL_ID,
+                'LORA_GPU_SLOTS': '8', 'LORA_CPU_SLOTS': '64', 'LORA_MAX_RANK': '8',
+                'LORA_DISK_CACHE_BYTES': '1073741824', 'LORA_DOWNLOAD_HOSTS': 'artifacts.s3.amazonaws.com'}
+        rank8 = config.qualification_identity(config.settings(base), bundle)
+        rank32 = config.qualification_identity(config.settings({**base, 'LORA_MAX_RANK': '32'}), bundle)
+        more_gpu = config.qualification_identity(config.settings({**base, 'LORA_GPU_SLOTS': '16'}), bundle)
+        more_cpu = config.qualification_identity(config.settings({**base, 'LORA_CPU_SLOTS': '128'}), bundle)
+        self.assertEqual(rank8['config']['lora_max_rank'], 8)
+        self.assertEqual(rank32['config']['lora_max_rank'], 32)
+        self.assertNotEqual(rank8, rank32)
+        self.assertNotEqual(rank8, more_gpu)
+        self.assertNotEqual(rank8, more_cpu)
+        for bad in [{k: v for k, v in base.items() if k != 'LORA_MAX_RANK'},
+                    {**base, 'LORA_MAX_RANK': '0'}, {**base, 'LORA_GPU_SLOTS': '65'}]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                config.settings(bad)
+
     def test_backend_environment_preserves_deepseek_settings(self):
         environment = {**self.environment, 'CUDA_VISIBLE_DEVICES': '4,5,6,7'}
         self.assertEqual(config.backend_environment(environment, config.settings(environment)), environment)

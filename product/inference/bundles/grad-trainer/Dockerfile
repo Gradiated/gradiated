@@ -8,7 +8,10 @@
 # it. Pin it in runtimes.json as kind "grad-trainer", with source_image set to
 # the FROM line below. 0.2.0-alpha.4 is the first release whose worker reads
 # GRAD_WORKER_TOKEN (lease tokens); alpha.3 reads only TRAINER_API_KEY.
-FROM docker.io/gradiated/grad-trainer:0.2.0-alpha.4-gpu@sha256:69851412594f79e5f37bfd4fc1a1bb72f470285fe212f4492a69abb90005a0cd AS source
+# Pinned to 0.2.0-alpha.9 (latest published release); bump to 0.2.0-alpha.10
+# once published (which also adds /opt/vllm-venv + GRAD_VLLM_PYTHON for Path-2
+# vLLM sampling and the `trainer` job kind).
+FROM docker.io/gradiated/grad-trainer:0.2.0-alpha.9-gpu@sha256:4aa2b408492eb09a90de45a71026ce097a6a6cd210c345c6f021066c7f62bc4c AS source
 
 FROM ubuntu:24.04@sha256:224a1869083a311ef3f13648a154ba79832fbef6364d31493642ca03082da254 AS package
 RUN apt-get update && apt-get install -y --no-install-recommends pigz \

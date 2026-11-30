@@ -60,6 +60,16 @@ pub(super) enum UpstreamBilling {
     Direct(FallbackVendor, TokenRates),
 }
 
+impl UpstreamBilling {
+    fn cost(self, usage: &ChatUsage, tokens: NormalizedUsage) -> Option<u64> {
+        let reported = usage.cost_nano_usd();
+        match self {
+            Self::OpenRouter => reported,
+            Self::Direct(_, rates) => reported.or_else(|| rates.cost(tokens)),
+        }
+    }
+}
+
 fn record_usage(
     names: &Names,
     upstream_id: &str,
@@ -67,30 +77,27 @@ fn record_usage(
     usage: &ChatUsage,
     tokens: NormalizedUsage,
 ) -> Option<u64> {
-    let reported = usage.cost_nano_usd();
+    let cost = names.billing.cost(usage, tokens);
     match names.billing {
         UpstreamBilling::OpenRouter => {
             tracing::info!(generation_id = %names.generation_id,
                 openrouter_model = names.upstream,
                 upstream_generation_id = upstream_id,
                 upstream_provider = provider.filter(|name| name.chars().count() <= 100),
-                upstream_cost_nano_usd = reported,
+                upstream_cost_nano_usd = cost,
                 event = "openrouter_usage", "OpenRouter reported usage");
-
-            reported
         }
-        UpstreamBilling::Direct(vendor, rates) => {
-            let cost = reported.or_else(|| rates.cost(tokens));
+        UpstreamBilling::Direct(vendor, _) => {
             tracing::info!(generation_id = %names.generation_id,
                 upstream_model = names.upstream,
                 upstream_generation_id = upstream_id,
                 upstream_provider = vendor.as_str(),
                 upstream_cost_nano_usd = cost,
                 event = "external_usage", "External provider reported usage");
-
-            cost
         }
     }
+
+    cost
 }
 
 pub(super) fn normalize_completion(
@@ -392,9 +399,13 @@ impl RuntimeEventStream for ChatStream {
                 .ok_or(ProtocolViolation::FrameOrder)?;
 
             match (&self.phase, data == "[DONE]") {
-                (Phase::AwaitingDone, true) => {
+                (Phase::Streaming | Phase::AwaitingDone, true) => {
+                    let Some(usage_chunk) = self.normalizer.take_terminal_usage()? else {
+                        return Err(ProtocolViolation::FrameOrder.into());
+                    };
                     self.phase = Phase::Done;
-                    return Ok(Some(RuntimeStreamEvent::Done));
+                    self.pending.push_back(RuntimeStreamEvent::Done);
+                    return Ok(Some(RuntimeStreamEvent::Chunk(usage_chunk)));
                 }
                 (Phase::Streaming, false) => {
                     let normalized = self.normalizer.normalize(&data).inspect_err(|failure| {
@@ -404,10 +415,10 @@ impl RuntimeEventStream for ChatStream {
                             "External response frame rejected"
                         );
                     })?;
+                    if self.normalizer.awaiting_done() {
+                        self.phase = Phase::AwaitingDone;
+                    }
                     for chunk in normalized {
-                        if chunk.is_terminal_usage() {
-                            self.phase = Phase::AwaitingDone;
-                        }
                         self.pending.push_back(RuntimeStreamEvent::Chunk(chunk));
                     }
                 }
@@ -442,11 +453,21 @@ struct ChatDelta {
     finish_reason: Option<String>,
 }
 
+struct FinalUsage {
+    created: u64,
+    upstream_id: String,
+    provider: Option<String>,
+    upstream: ChatUsage,
+    tokens: NormalizedUsage,
+}
+
 struct StreamNormalizer {
     names: Names,
     identity: Option<(String, u64)>,
     role_sent: bool,
     finished: bool,
+    choiceless_usage_seen: bool,
+    terminal_usage: Option<FinalUsage>,
 }
 
 impl StreamNormalizer {
@@ -456,12 +477,39 @@ impl StreamNormalizer {
             identity: None,
             role_sent: false,
             finished: false,
+            choiceless_usage_seen: false,
+            terminal_usage: None,
         }
     }
 
-    /// One OpenRouter frame becomes zero, one or two chunks. Its final frame
-    /// carries usage beside a choice that repeats the finish reason, which our
-    /// stream contract splits into a choice chunk and a choiceless usage chunk.
+    fn awaiting_done(&self) -> bool {
+        self.choiceless_usage_seen
+    }
+
+    fn take_terminal_usage(&mut self) -> Result<Option<RuntimeStreamChunk>, RuntimeFailure> {
+        let Some(final_usage) = self.terminal_usage.take() else {
+            return Ok(None);
+        };
+        let cost = record_usage(
+            &self.names,
+            &final_usage.upstream_id,
+            final_usage.provider.as_deref(),
+            &final_usage.upstream,
+            final_usage.tokens,
+        );
+
+        self.usage_chunk(final_usage.created, final_usage.tokens, cost)
+            .map(Some)
+    }
+
+    /// Normalizes one external SSE frame into zero or one choice chunk.
+    ///
+    /// Providers can attach running `usage` to intermediate chunks before
+    /// `finish_reason` (e.g., continuous usage stats), attach final `usage`
+    /// beside a choice carrying `finish_reason`, or send a trailing choiceless
+    /// `usage` frame. Intermediate usage is forwarded as `ChunkUsage::Running`
+    /// without ending the stream; the single `ChunkUsage::Terminal` chunk is
+    /// emitted when `[DONE]` arrives.
     fn normalize(&mut self, data: &str) -> Result<Vec<RuntimeStreamChunk>, RuntimeFailure> {
         let value: Value = serde_json::from_str(data).map_err(|_| ProtocolViolation::Json)?;
         reject_reported_error(&value)?;
@@ -482,19 +530,6 @@ impl StreamNormalizer {
         let created = *created;
 
         let usage = chunk.usage.as_ref().map(ChatUsage::normalize).transpose()?;
-        let cost = chunk
-            .usage
-            .as_ref()
-            .zip(usage)
-            .and_then(|(upstream, tokens)| {
-                record_usage(
-                    &self.names,
-                    &chunk.id,
-                    chunk.provider.as_deref(),
-                    upstream,
-                    tokens,
-                )
-            });
         let verified_usage = usage.unwrap_or_else(NormalizedUsage::zero);
         if chunk
             .choices
@@ -506,6 +541,7 @@ impl StreamNormalizer {
             );
         }
 
+        let had_choices = !chunk.choices.is_empty();
         let mut choices = Vec::with_capacity(chunk.choices.len());
         for choice in chunk.choices {
             if let Some(reason) = &choice.finish_reason {
@@ -513,26 +549,50 @@ impl StreamNormalizer {
             }
 
             let choice = self.public_choice(choice);
-            if usage.is_none() || self.adds_to_stream(&choice) {
+            if !self.finished || usage.is_none() || choice.has_usable_output() {
                 choices.push(choice);
             }
         }
 
-        let mut normalized = Vec::with_capacity(2);
+        let finishes_here = choices.iter().any(|choice| choice.finish_reason.is_some());
+        let finished_after = self.finished || finishes_here;
+
+        let mut normalized = Vec::with_capacity(1);
         if !choices.is_empty() {
-            normalized.push(self.choice_chunk(created, choices)?);
+            let (running_usage, running_cost) = if finished_after {
+                (None, None)
+            } else {
+                let cost = chunk
+                    .usage
+                    .as_ref()
+                    .zip(usage)
+                    .and_then(|(upstream, tokens)| self.names.billing.cost(upstream, tokens));
+                (usage.map(ChunkUsage::Running), cost)
+            };
+            normalized.push(self.choice_chunk(created, choices, running_usage, running_cost)?);
         }
 
-        if let Some(usage) = usage {
-            normalized.push(self.usage_chunk(created, usage, cost)?);
+        if let (Some(upstream), Some(tokens)) = (chunk.usage, usage) {
+            if self.finished {
+                if let Some(previous) = &self.terminal_usage {
+                    if !usage_is_monotonic(previous.tokens, tokens) {
+                        return Err(ProtocolViolation::Usage.into());
+                    }
+                }
+                self.terminal_usage = Some(FinalUsage {
+                    created,
+                    upstream_id: chunk.id,
+                    provider: chunk.provider,
+                    upstream,
+                    tokens,
+                });
+                if !had_choices {
+                    self.choiceless_usage_seen = true;
+                }
+            }
         }
 
         Ok(normalized)
-    }
-
-    /// The usage frame repeats the last finish reason in an otherwise empty choice.
-    fn adds_to_stream(&self, choice: &StreamChoice) -> bool {
-        choice.has_usable_output() || (choice.finish_reason.is_some() && !self.finished)
     }
 
     fn public_choice(&mut self, choice: ChatDelta) -> StreamChoice {
@@ -554,6 +614,8 @@ impl StreamNormalizer {
         &mut self,
         created: u64,
         choices: Vec<StreamChoice>,
+        usage: Option<ChunkUsage>,
+        upstream_cost_nano_usd: Option<u64>,
     ) -> Result<RuntimeStreamChunk, RuntimeFailure> {
         let finish_reason = choices
             .iter()
@@ -565,8 +627,8 @@ impl StreamNormalizer {
             response: self.envelope(created, choices, None)?,
             finish_reason,
             usable_output,
-            usage: None,
-            upstream_cost_nano_usd: None,
+            usage,
+            upstream_cost_nano_usd,
         })
     }
 
@@ -601,4 +663,12 @@ impl StreamNormalizer {
         })
         .map_err(|_| ProtocolViolation::Json.into())
     }
+}
+
+fn usage_is_monotonic(previous: NormalizedUsage, next: NormalizedUsage) -> bool {
+    (previous.is_zero() || previous.input_tokens() == next.input_tokens())
+        && previous.cached_input_tokens() <= next.cached_input_tokens()
+        && previous.cache_write_tokens() <= next.cache_write_tokens()
+        && previous.output_tokens() <= next.output_tokens()
+        && previous.reasoning_tokens() <= next.reasoning_tokens()
 }

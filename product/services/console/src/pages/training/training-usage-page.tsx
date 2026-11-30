@@ -260,7 +260,10 @@ const UsageBody = ({
           rows={summary.topRuns}
           link={(row) =>
             (row.kind as string) === "trainer"
-              ? null
+              ? {
+                  to: "/training/trainers/$trainerId",
+                  params: { trainerId: row.id },
+                }
               : {
                   to: "/training/runs/$runId",
                   params: { runId: row.id },
@@ -291,6 +294,7 @@ const TopTable = ({
     row: UsageSummary["topRuns"][number],
   ) =>
     | { to: "/training/runs/$runId"; params: { runId: string } }
+    | { to: "/training/trainers/$trainerId"; params: { trainerId: string } }
     | { to: "/training/evals/$evalId"; params: { evalId: string } }
     | null;
 }) => (

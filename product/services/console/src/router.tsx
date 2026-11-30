@@ -284,6 +284,49 @@ const trainingUsageRoute = createRoute({
   ),
 });
 
+const trainingTrainersRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/trainers",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/trainers-page"),
+    "TrainersPage",
+  ),
+});
+
+const trainingTrainerRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/trainers/$trainerId",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/trainer-page"),
+    "TrainerPage",
+  ),
+});
+
+const trainingPlaygroundRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/playground",
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.checkpoint === "string" && search.checkpoint
+      ? { checkpoint: search.checkpoint }
+      : {}),
+    ...(typeof search.artifact === "string" && search.artifact
+      ? { artifact: search.artifact }
+      : {}),
+    ...(typeof search.model === "string" && search.model
+      ? { model: search.model }
+      : {}),
+    ...(search.compare === true ||
+    search.compare === "1" ||
+    search.compare === "true"
+      ? { compare: true }
+      : {}),
+  }),
+  component: lazyRouteComponent(
+    () => import("@/pages/training/training-playground-page"),
+    "TrainingPlaygroundPage",
+  ),
+});
+
 const billingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/billing",
@@ -404,6 +447,9 @@ const routeTree = rootRoute.addChildren([
     trainingRunsRoute,
     trainingNewRunRoute,
     trainingRunRoute,
+    trainingTrainersRoute,
+    trainingTrainerRoute,
+    trainingPlaygroundRoute,
     trainingDatasetsRoute,
     trainingDatasetRoute,
     trainingEvalsRoute,

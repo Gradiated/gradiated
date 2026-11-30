@@ -34,6 +34,15 @@ export const gradKeys = {
   imports: (workspaceId: string) => ["grad", workspaceId, "imports"] as const,
   sources: (workspaceId: string) => ["grad", workspaceId, "sources"] as const,
   evals: (workspaceId: string) => ["grad", workspaceId, "evals"] as const,
+  trainers: (workspaceId: string) => ["grad", workspaceId, "trainers"] as const,
+  trainer: (workspaceId: string, id: string) =>
+    ["grad", workspaceId, "trainer", id] as const,
+  trainerOps: (workspaceId: string, id: string) =>
+    ["grad", workspaceId, "trainer-ops", id] as const,
+  trainerSnapshots: (workspaceId: string, id: string) =>
+    ["grad", workspaceId, "trainer-snapshots", id] as const,
+  artifacts: (workspaceId: string) =>
+    ["grad", workspaceId, "artifacts"] as const,
 };
 
 export const isGradKey = (key: readonly unknown[] | undefined) =>

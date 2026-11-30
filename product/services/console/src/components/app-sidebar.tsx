@@ -7,6 +7,7 @@ import {
   Check,
   ChevronsUpDown,
   CircleDollarSign,
+  Cpu,
   Database,
   FlaskConical,
   FlaskRound,
@@ -16,6 +17,7 @@ import {
   MessagesSquare,
   PackageOpen,
   Plus,
+  Sparkles,
   WalletCards,
   Settings,
   ShieldCheck,
@@ -74,6 +76,12 @@ interface NavGroup {
 
 const TRAINING_ITEMS: NavGroup["items"] = [
   { to: "/training/runs", label: "Training runs", icon: FlaskRound },
+  { to: "/training/trainers", label: "Trainers", icon: Cpu },
+  {
+    to: "/training/playground",
+    label: "Training playground",
+    icon: Sparkles,
+  },
   { to: "/training/datasets", label: "Datasets", icon: Database },
   { to: "/training/evals", label: "Evals", icon: ChartColumn },
   { to: "/training/usage", label: "Training usage", icon: CircleDollarSign },

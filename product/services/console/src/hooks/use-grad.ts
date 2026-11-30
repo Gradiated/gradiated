@@ -26,6 +26,21 @@ import {
 
 export { gradKeys };
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
+import {
+  closeTrainer,
+  getTrainer,
+  listTrainerOps,
+  listTrainers,
+  listTrainerSnapshots,
+  releaseTrainerSnapshot,
+  updateCheckpoint,
+} from "@/lib/grad/trainer-api";
+import type {
+  CloseTrainerRequest,
+  Trainer,
+  UpdateCheckpointRequest,
+} from "@/lib/grad/trainer-types";
+import { isBusyTrainer, isEndedTrainer } from "@/lib/grad/trainers";
 import type { PlanRunRequest } from "@/lib/grad/types";
 import { sha256Hex, uploadHeaders, uploadTarget } from "@/lib/grad/upload";
 import type { UsageGroupBy } from "@/lib/grad/usage";
@@ -75,11 +90,14 @@ export const useGrad = () => {
   return { workspaceId, session, queryClient };
 };
 
-const requireSession = (session: GradSession | undefined) => {
+const requireGradSession = (session: GradSession | undefined) => {
   if (!session) throw new Error("No workspace is selected.");
 
-  return session.grad.api;
+  return session;
 };
+
+const requireSession = (session: GradSession | undefined) =>
+  requireGradSession(session).grad.api;
 
 export const useRuns = () => {
   const { workspaceId, session } = useGrad();
@@ -500,5 +518,149 @@ export const useDownloadArtifact = () => {
       link.click();
     },
     meta: { errorMessage: "Could not download the artifact." },
+  });
+};
+
+export const useTrainers = (search = "") => {
+  const { workspaceId, session } = useGrad();
+  const q = search.trim();
+
+  return useInfiniteQuery({
+    queryKey: [...gradKeys.trainers(workspaceId), q],
+    queryFn: ({ pageParam, signal }) =>
+      listTrainers(
+        requireGradSession(session),
+        {
+          limit: LIST_LIMIT,
+          ...(pageParam ? { cursor: pageParam } : {}),
+          ...(q ? { q } : {}),
+        },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: Boolean(session),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => {
+      const items = query.state.data?.pages[0]?.data;
+      if (!items?.length) return 15_000;
+      return items.some(isBusyTrainer) ? 3_000 : 15_000;
+    },
+  });
+};
+
+export const useTrainer = (id: string) => {
+  const { workspaceId, session } = useGrad();
+
+  return useQuery({
+    queryKey: gradKeys.trainer(workspaceId, id),
+    queryFn: ({ signal }) =>
+      getTrainer(requireGradSession(session), id, { signal }),
+    enabled: Boolean(session && id),
+    refetchInterval: (query) => {
+      const t = query.state.data;
+      if (!t || isEndedTrainer(t)) return false;
+      return isBusyTrainer(t) ? 2_000 : 10_000;
+    },
+  });
+};
+
+export const useTrainerOps = (id: string, trainer?: Trainer) => {
+  const { workspaceId, session } = useGrad();
+  const ended = trainer ? isEndedTrainer(trainer) : false;
+
+  return useInfiniteQuery({
+    queryKey: gradKeys.trainerOps(workspaceId, id),
+    queryFn: ({ pageParam, signal }) =>
+      listTrainerOps(
+        requireGradSession(session),
+        id,
+        { limit: 20, ...(pageParam ? { cursor: pageParam } : {}) },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: Boolean(session && id),
+    refetchInterval: (query) => {
+      const hasPending = query.state.data?.pages[0]?.data.some(
+        (op) => op.status === "queued" || op.status === "running",
+      );
+      if (ended && !hasPending) return false;
+      return trainer && isBusyTrainer(trainer) ? 2_000 : 10_000;
+    },
+  });
+};
+
+export const useTrainerSnapshots = (id: string, trainer?: Trainer) => {
+  const { workspaceId, session } = useGrad();
+  const ended = trainer ? isEndedTrainer(trainer) : false;
+
+  return useQuery({
+    queryKey: gradKeys.trainerSnapshots(workspaceId, id),
+    queryFn: async ({ signal }) =>
+      (await listTrainerSnapshots(requireGradSession(session), id, { signal }))
+        .data,
+    enabled: Boolean(session && id),
+    refetchInterval: () => {
+      if (ended) return false;
+      return trainer && isBusyTrainer(trainer) ? 2_000 : 10_000;
+    },
+  });
+};
+
+export const useCloseTrainer = (id: string) => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: (body: CloseTrainerRequest = {}) =>
+      closeTrainer(requireGradSession(session), id, body),
+    meta: { errorMessage: "Could not close the trainer." },
+    onSuccess: (trainer) => {
+      queryClient.setQueryData(gradKeys.trainer(workspaceId, id), trainer);
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.trainer(workspaceId, id),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.trainers(workspaceId),
+      });
+    },
+  });
+};
+
+export const useReleaseTrainerSnapshot = (trainerId: string) => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: (seq: number) =>
+      releaseTrainerSnapshot(requireGradSession(session), trainerId, seq),
+    meta: { errorMessage: "Could not release the snapshot." },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.trainerSnapshots(workspaceId, trainerId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.trainer(workspaceId, trainerId),
+      });
+    },
+  });
+};
+
+export const useUpdateCheckpoint = () => {
+  const { session } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: ({
+      checkpointId,
+      body,
+    }: {
+      checkpointId: string;
+      body: UpdateCheckpointRequest;
+    }) => updateCheckpoint(requireGradSession(session), checkpointId, body),
+    meta: { errorMessage: "Could not update the checkpoint." },
   });
 };

@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse } from "msw";
 
+import type { Trainer } from "@/lib/grad/trainer-types";
 import type { Run, RunEvent } from "@/lib/grad/types";
 import {
   artifact,
@@ -10,10 +11,14 @@ import {
   evals,
   imports,
   plan,
+  playgroundArtifacts,
   records,
   runEvents,
   runs,
   sources,
+  trainerOps,
+  trainers,
+  trainerSnapshots,
   usageSummary,
 } from "@/stories/grad-fixtures";
 import { handlers } from "@/stories/handlers";
@@ -81,6 +86,7 @@ const eventStream = (
 
 export interface GradStoryOptions {
   runs?: readonly Run[];
+  trainers?: readonly Trainer[];
   datasets?: typeof datasets;
   evals?: typeof evals;
   deploy?: "unavailable" | "published";
@@ -90,6 +96,7 @@ export interface GradStoryOptions {
 
 export const gradHandlers = ({
   runs: runRows = runs,
+  trainers: trainerRows = trainers,
   datasets: datasetRows = datasets,
   evals: evalRows = evals,
   deploy = "unavailable",
@@ -97,6 +104,8 @@ export const gradHandlers = ({
   loading = false,
 }: GradStoryOptions = {}) => {
   const findRun = (id: unknown) => runRows.find((run) => run.id === id);
+  const findTrainer = (id: unknown) =>
+    trainerRows.find((trainer) => trainer.id === id);
 
   return [
     http.post("/api/v1/workspaces/:workspaceId/training-tokens", () =>
@@ -176,6 +185,7 @@ export const gradHandlers = ({
         : json(plan),
     ),
     http.post(`${API}/runs`, () => json(runRows[0])),
+    http.get(`${API}/artifacts`, () => page(playgroundArtifacts)),
     http.get(`${API}/artifacts/:id/download-url`, () =>
       json({
         url: "https://storage.example.com/artifact.grad.tar.gz",
@@ -186,6 +196,79 @@ export const gradHandlers = ({
       }),
     ),
     http.get(`${API}/artifacts/:id`, () => json(artifact)),
+    http.get(`${API}/trainers`, async ({ request }) => {
+      if (loading) await delay("infinite");
+      const q = (
+        new URL(request.url).searchParams.get("q") ?? ""
+      ).toLowerCase();
+      const filtered = q
+        ? trainerRows.filter(
+            (t) =>
+              t.name.toLowerCase().includes(q) ||
+              t.id.toLowerCase().includes(q),
+          )
+        : trainerRows;
+
+      return page(filtered);
+    }),
+    http.post(`${API}/trainers`, () =>
+      json({ ...trainerRows[0], status: "ready" }),
+    ),
+    http.get(`${API}/trainers/:id`, ({ params }) => {
+      const trainer = findTrainer(params.id);
+
+      return trainer
+        ? json(trainer)
+        : problem(404, "not_found", "Trainer not found");
+    }),
+    http.post(`${API}/trainers/:id/close`, ({ params }) => {
+      const trainer = findTrainer(params.id);
+
+      return trainer
+        ? json({ ...trainer, status: "closed", closing: false })
+        : problem(404, "not_found", "Trainer not found");
+    }),
+    http.get(`${API}/trainers/:id/snapshots`, ({ params }) =>
+      json({ data: trainerSnapshots[String(params.id)] ?? [] }),
+    ),
+    http.delete(`${API}/trainers/:id/snapshots/:seq`, ({ params }) => {
+      const list = trainerSnapshots[String(params.id)] ?? [];
+      const snap = list.find((s) => String(s.seq) === String(params.seq));
+
+      return snap
+        ? json({ ...snap, status: "released" })
+        : problem(404, "not_found", "Snapshot not found");
+    }),
+    http.get(`${API}/trainers/:id/ops`, ({ params }) =>
+      page(trainerOps[String(params.id)] ?? []),
+    ),
+    http.patch(`${API}/checkpoints/:id`, ({ params }) =>
+      json({
+        id: String(params.id),
+        workspaceId: "00000000-0000-4000-8000-000000000002",
+        runId: null,
+        attempt: 1,
+        step: 120,
+        evalScore: null,
+        format: "peft_lora",
+        sha256: "9f2c".padEnd(64, "0"),
+        sizeBytes: 167_772_160,
+        best: false,
+        final: false,
+        expiresAt: null,
+        createdAt: "2026-11-26T11:00:00Z",
+      }),
+    ),
+    http.post(`${API}/media`, () =>
+      json({
+        id: "med_0123456789abcdef01234567",
+        kind: "image",
+        mime: "image/png",
+        sizeBytes: 128,
+        sha256: "a".repeat(64),
+        createdAt: "2026-11-26T11:00:00Z",
+      }),
+    ),
     http.get(`${API}/base-models`, () => json({ data: baseModels })),
     http.get(`${API}/datasets`, async () => {
       if (loading) await delay("infinite");

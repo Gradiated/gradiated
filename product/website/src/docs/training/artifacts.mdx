@@ -126,11 +126,11 @@ fmt.Println(art.ID, art.Provenance.Source)
 
 An uploaded artifact has no held-out `eval_report`, because grad didn't train it. Evaluate it with an [evaluation](/docs/training/evaluations/) instead.
 
-## Delete an artifact
+## Immutability and retention
 
-`grad artifacts delete NAME@VERSION` (`client.artifacts.delete(...)`, or `art.delete()`) deletes an artifact and its bundle. On Gradiated Cloud, publishing an artifact as a model version pins it, so grad never deletes a published artifact: deleting one fails with `409 artifact_pinned`, naming the model versions that use it. Unpublish them first.
+Released artifacts are strictly immutable and never expire: there is no artifact delete or pin API, so any artifact version you export, promote, upload, or serve remains available for the life of the workspace.
 
-Every `Artifact` lists what pins it in `pins` (`holder`, `reason`, `created_at`; `[]` when nothing does), in all four SDKs. The web UI's Artifacts page (`grad ui`) lists every artifact as `name@version` with its format, base model, provenance, size and pins, and downloads or deletes one.
+The web UI's Artifacts page (`grad ui`) lists every artifact as `name@version` with its format, base model, provenance (`run`, `trainer`, `upload`, `import`), size, and `?checkpoint=<id>` highlights, and lets you inspect or download bundles. Intermediate training checkpoints remain mutable and expire per TTL (`ttl_s`, `checkpoint_ttl_s`, `PATCH /v1/checkpoints/{id}`, returning `410 checkpoint_expired` after sweep).
 
 ## Download and serve
 

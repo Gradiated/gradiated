@@ -71,14 +71,8 @@ describe("training API reference", () => {
     });
   });
 
-  it("has a complete call in every SDK for every operation but the pins and op pollers", () => {
-    const wireOnly = [
-      "pinArtifact",
-      "unpinArtifact",
-      "listTrainerOps",
-      "getTrainerOp",
-      "waitTrainerOps",
-    ];
+  it("has a complete call in every SDK for every operation but the op pollers", () => {
+    const wireOnly = ["listTrainerOps", "getTrainerOp", "waitTrainerOps"];
     const missing = API.operations
       .filter((op) => !wireOnly.includes(op.id))
       .flatMap((op) =>
@@ -136,9 +130,7 @@ describe("training API reference", () => {
   });
 
   it("has a request example for every operation that takes a body", () => {
-    const withBody = API.operations.filter(
-      (op) => op.body && op.id !== "pinArtifact",
-    );
+    const withBody = API.operations.filter((op) => op.body);
     for (const op of withBody) {
       expect(Object.keys(requestExamples), op.id).toContain(op.id);
     }
@@ -213,10 +205,10 @@ describe("docs search", () => {
       groups: { "/docs/training/recipes/router/": "Recipe guides" },
       entries: [
         {
-          path: "/docs/training/errors/#artifact_pinned",
+          path: "/docs/training/errors/#checkpoint_expired",
           title: "Errors",
-          heading: "artifact_pinned",
-          text: "409 The artifact is pinned.",
+          heading: "checkpoint_expired",
+          text: "410 The checkpoint expired.",
         },
       ],
     },
@@ -232,9 +224,9 @@ describe("docs search", () => {
   it("ranks a heading match above a body match", () => {
     const results = searchEntries(
       index.entries.map((entry) => ({ text: "", title: "", ...entry })),
-      "artifact pinned",
+      "checkpoint expired",
     );
-    expect(results[0]?.heading).toBe("artifact_pinned");
+    expect(results[0]?.heading).toBe("checkpoint_expired");
     expect(searchEntries(index.entries as never, "")).toEqual([]);
   });
 });

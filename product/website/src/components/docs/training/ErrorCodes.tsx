@@ -83,7 +83,7 @@ export const DocsErrorCodes = (): ReactElement => {
           className="gr-api-filter-input"
           id="gr-errors-filter"
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="artifact_pinned, 409, secret…"
+          placeholder="checkpoint_expired, 409, secret…"
           type="search"
           value={query}
         />

@@ -19,12 +19,6 @@
   "artifact_not_trainable": [
    422
   ],
-  "artifact_pin_not_found": [
-   404
-  ],
-  "artifact_pinned": [
-   409
-  ],
   "auth_unavailable": [
    503
   ],
@@ -270,9 +264,6 @@
   "payload_too_large": [
    413
   ],
-  "pin_managed_by_cloud": [
-   403
-  ],
   "queue_limit": [
    429
   ],
@@ -473,8 +464,7 @@
    422
   ],
   "workspace_deleted": [
-   403,
-   409
+   403
   ],
   "workspace_suspended": [
    403

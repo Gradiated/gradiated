@@ -1760,46 +1760,6 @@
    ]
   },
   {
-   "id": "deleteArtifact",
-   "method": "DELETE",
-   "path": "/v1/artifacts/{id}",
-   "tag": "Artifacts",
-   "summary": "Delete a released artifact and its bundle (409 artifact_pinned while a holder pins it)",
-   "description": "",
-   "params": [
-    {
-     "name": "id",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 200
-     }
-    }
-   ],
-   "body": null,
-   "bodyRequired": false,
-   "responses": [
-    {
-     "status": 204,
-     "description": "Deleted.",
-     "contentType": null,
-     "schema": null
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
    "id": "getArtifactDownloadUrl",
    "method": "GET",
    "path": "/v1/artifacts/{id}/download-url",
@@ -1871,109 +1831,6 @@
       "type": "string",
       "format": "binary"
      }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "pinArtifact",
-   "method": "POST",
-   "path": "/v1/artifacts/{id}/pins",
-   "tag": "Artifacts",
-   "summary": "Pin an artifact for a holder (artifacts:pin): a pinned artifact is never deleted",
-   "description": "Gradiated Cloud pins the artifact a published model version references. Pinning again with the same holder returns the existing pin (200).",
-   "params": [
-    {
-     "name": "id",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 200
-     }
-    }
-   ],
-   "body": {
-    "$ref": "PinArtifactRequest"
-   },
-   "bodyRequired": true,
-   "responses": [
-    {
-     "status": 200,
-     "description": "Existing pin.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "ArtifactPin"
-     }
-    },
-    {
-     "status": 201,
-     "description": "Pinned.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "ArtifactPin"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "unpinArtifact",
-   "method": "DELETE",
-   "path": "/v1/artifacts/{id}/pins/{holder}",
-   "tag": "Artifacts",
-   "summary": "Remove a holder's pin (artifacts:pin)",
-   "description": "On Gradiated Cloud, `inference:` holders (published model versions) are removed only by Cloud itself: this answers 403 `pin_managed_by_cloud` for them.",
-   "params": [
-    {
-     "name": "id",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 200
-     }
-    },
-    {
-     "name": "holder",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 200,
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]*$"
-     }
-    }
-   ],
-   "body": null,
-   "bodyRequired": false,
-   "responses": [
-    {
-     "status": 204,
-     "description": "Unpinned.",
-     "contentType": null,
-     "schema": null
     }
    ],
    "errors": [
@@ -4861,6 +4718,11 @@
       "merge_on_export": {
        "type": "boolean",
        "default": false
+      },
+      "train_multimodal_projector": {
+       "type": "boolean",
+       "description": "Also attach LoRA adapters to multimodal-to-language projector/merger linear layers while keeping vision/audio encoder backbones frozen (multimodal models only; default false).",
+       "default": false
       }
      }
     },
@@ -4956,7 +4818,7 @@
   },
   "ApiKeyScope": {
    "type": "string",
-   "description": "`x:write` implies `x:read`; `admin` implies every workspace scope. `artifacts:pin` (pin and unpin artifacts; Gradiated Cloud's publishing calls it) is implied by `admin` only. `deployments:write`, `feedback:write` and `env:serve` are Gradiated Cloud scopes: grad-server accepts them on a key but none of its endpoints checks them.",
+   "description": "`x:write` implies `x:read`; `admin` implies every workspace scope. `artifacts:pin`, `deployments:write`, `feedback:write` and `env:serve` are Gradiated Cloud or compatibility scopes: grad-server accepts them on a key but none of its public endpoints checks them.",
    "enum": [
     "admin",
     "datasets:read",
@@ -4992,7 +4854,6 @@
     "manifest",
     "provenance",
     "eval_report",
-    "pins",
     "created_at"
    ],
    "properties": {
@@ -5069,13 +4930,6 @@
        "type": "null"
       }
      ]
-    },
-    "pins": {
-     "type": "array",
-     "description": "Holders keeping it (a published model version, say), oldest first. A pinned artifact can't be deleted.",
-     "items": {
-      "$ref": "ArtifactPin"
-     }
     },
     "created_at": {
      "type": "string",
@@ -5312,32 +5166,6 @@
     "completed",
     "failed"
    ]
-  },
-  "ArtifactPin": {
-   "type": "object",
-   "required": [
-    "artifact_id",
-    "holder",
-    "reason",
-    "created_at"
-   ],
-   "properties": {
-    "artifact_id": {
-     "type": "string",
-     "minLength": 1
-    },
-    "holder": {
-     "type": "string",
-     "minLength": 1
-    },
-    "reason": {
-     "type": "string"
-    },
-    "created_at": {
-     "type": "string",
-     "format": "date-time"
-    }
-   }
   },
   "ArtifactProvenance": {
    "type": "object",
@@ -9159,26 +8987,6 @@
     }
    }
   },
-  "PinArtifactRequest": {
-   "type": "object",
-   "required": [
-    "holder",
-    "reason"
-   ],
-   "properties": {
-    "holder": {
-     "type": "string",
-     "minLength": 1,
-     "maxLength": 200,
-     "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]*$"
-    },
-    "reason": {
-     "type": "string",
-     "minLength": 1,
-     "maxLength": 500
-    }
-   }
-  },
   "PlanCostBreakdown": {
    "type": "object",
    "description": "estimated_cost_usd split by what bills it; the parts sum to it (to rounding).",
@@ -10276,6 +10084,11 @@
         },
         "merge_on_export": {
          "type": "boolean",
+         "default": false
+        },
+        "train_multimodal_projector": {
+         "type": "boolean",
+         "description": "Also attach LoRA adapters to multimodal-to-language projector/merger linear layers while keeping vision/audio encoder backbones frozen (multimodal models only; default false).",
          "default": false
         }
        }
@@ -12479,6 +12292,9 @@
       "alpha": {
        "type": "integer",
        "minimum": 1
+      },
+      "train_multimodal_projector": {
+       "type": "boolean"
       }
      }
     },
@@ -12742,7 +12558,7 @@
   },
   "TrainerAdapter": {
    "type": "object",
-   "description": "The LoRA a trainer trains (on every linear layer of the language model, like recipes). A trainer from an artifact or checkpoint keeps that adapter's settings.",
+   "description": "The LoRA a trainer trains (on every linear layer of the language model, plus multimodal projector/merger layers when `train_multimodal_projector` is true). A trainer from an artifact or checkpoint keeps that adapter's settings.",
    "properties": {
     "kind": {
      "type": "string",
@@ -12762,6 +12578,11 @@
      "default": 32,
      "minimum": 1,
      "maximum": 512
+    },
+    "train_multimodal_projector": {
+     "type": "boolean",
+     "description": "Also attach LoRA adapters to multimodal-to-language projector/merger linear layers while keeping vision/audio encoder backbones frozen (multimodal models only; default false).",
+     "default": false
     }
    }
   },

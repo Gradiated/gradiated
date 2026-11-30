@@ -395,8 +395,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   invalid_datum: {
     area: trainers,
     means:
-      "A datum is missing fields its loss reads (`weights`, `coefficients`, `sampling_logprobs` or `advantages`), has a non-zero weight/coefficient at index 0, has an out-of-vocabulary token id, or is a chat sample prompt exceeding `max_seq_len`.",
-    fix: "Check token-array lengths and index-0 weights, or build RL datums with `Datum.from_sample` / `Datum.from_trajectory` and `grad.with_advantages`.",
+      "A datum is missing fields its loss reads (`weights`, `coefficients`, `sampling_logprobs` or `advantages`), has a non-zero weight/coefficient at index 0, has an out-of-vocabulary token id, or is a chat `messages` sample prompt already at or over `max_seq_len` (chat prompts with room left clamp `max_tokens` automatically).",
+    fix: "Check token-array lengths and index-0 weights, shorten the prompt below `trainer.max_seq_len`, or build RL datums with `Datum.from_sample` / `Datum.from_trajectory` and `grad.with_advantages`.",
   },
   sample_too_large: {
     area: trainers,
@@ -498,8 +498,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   unsupported_modality: {
     area: media,
     means:
-      "The input carries a modality (image, audio or video) that this base model, recipe or eval target does not support.",
-    fix: "Use a multimodal base model (check `modalities` on `GET /v1/base-models` or [Supported models](/docs/training/models/)) with `SFTRecipe`, the Trainer API, or multimodal evals.",
+      "The input carries a modality (image, audio or video) that this base model, recipe or eval target does not support, or `adapter.train_multimodal_projector` was enabled on a text-only base model.",
+    fix: "Use a multimodal base model (check `modalities` on `GET /v1/base-models` or [Supported models](/docs/training/models/)) with `SFTRecipe`, `DPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, the Trainer API, or multimodal evals.",
   },
   unsupported_media_type: {
     area: media,
@@ -568,16 +568,6 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   artifact_import_not_found: {
     area: art,
     means: "No artifact import with this id.",
-  },
-  artifact_pin_not_found: {
-    area: art,
-    means: "The artifact has no pin for this holder.",
-  },
-  artifact_pinned: {
-    area: art,
-    means:
-      "The artifact is pinned (on Gradiated Cloud, by a published model version), so it can't be deleted. `artifact.pins` lists the holders.",
-    fix: "Unpublish it there first; that removes the pin.",
   },
   artifact_not_servable: {
     area: art,
@@ -845,11 +835,6 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     area: cloud,
     means:
       "Gradiated Cloud's authentication couldn't be reached to check the key.",
-  },
-  pin_managed_by_cloud: {
-    area: cloud,
-    means:
-      "The pin belongs to a published model version; it goes away when that version is retired, not through this endpoint.",
   },
   checkpoint_evals_unsupported_on_cloud: {
     area: cloud,

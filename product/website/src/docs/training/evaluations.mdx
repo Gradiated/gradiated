@@ -334,7 +334,7 @@ else:
 
 ## Multimodal evaluations
 
-On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), datasets containing inline `image_url` (`data:image/(png|jpeg|webp);base64,...`) or `input_audio` (RIFF/WAVE) parts can be evaluated against multimodal catalog models (such as `qwen/qwen3.5-*` or `google/gemma-4-*`) and adapters trained on them. Text-only target models reject multimodal datasets synchronously with `422 unsupported_modality`. During scoring, base64 payloads are stripped from text transcripts into `[image: image/png]` / `[audio: audio/wav]` placeholders; multimodal judge models receive the actual image/audio parts they support, while text-only judge models receive placeholders and emit a plan warning.
+On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), datasets containing inline `image_url` (`data:image/(png|jpeg|webp);base64,...`) or `input_audio` (RIFF/WAVE) parts can be evaluated against multimodal catalog models (such as `qwen/qwen3.5-*` or `google/gemma-4-*`) and adapters trained on them (immutable datasets and offline evals require inline payloads; Trainer-API-scoped `grad://media/med_...` / `input_audio.media_id` references in dataset records are rejected with `422 invalid_media_uri`). Text-only target models reject multimodal datasets synchronously with `422 unsupported_modality`. During scoring, base64 payloads are stripped from text transcripts into `[image: image/png]` / `[audio: audio/wav]` placeholders; multimodal judge models receive the actual image/audio parts they support, while text-only judge models receive placeholders and emit a plan warning.
 
 ## Agent evaluations and CI gates
 

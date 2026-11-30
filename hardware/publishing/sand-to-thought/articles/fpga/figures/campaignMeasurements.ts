@@ -115,7 +115,7 @@ export const localCalculationExperiments = new Set([
 ]);
 
 export const campaignMeasurements: MeasurementSeries = {
-  title: "Board measurements · logarithmic axes",
+  title: "Board measurements",
   caption: "KV260 inference measurements in experiment-number order. The vertical axes are logarithmic. Through experiment 24, the timings are pooled across replies. Later timings use the mean of the three per-prompt medians. Energy per useful output token comes from mixed-prompt power windows. A dash marks an unavailable reading. All weights and the persistent KV cache reside in DDR4 from experiment 58 onward.",
   ddr4From: "58",
   logTicks: {

@@ -328,13 +328,15 @@ export const FpgaJourney = ({ author }: { author: string }) => {
                   {item.key === "outlook-trends" && (
                     <div className="fpga-outlook-fabric">
                       <h4>How much of the hardware did the circuit use?</h4>
-                      <FabricUsageChart usage={measurements[1].resources} fabricTitle="Experiment 1" />
                       <FabricUsageChart
                         usage={latestMeasuredFabric.usage}
                         ddr4KiB={latestMeasuredFabric.ddr4KiB}
-                        fabricTitle={`DDR4 circuit (experiment ${latestMeasuredFabric.experiment})`}
+                        comparison={{
+                          before: { label: "Experiment 1", usage: measurements[1].resources, ddr4KiB: 0 },
+                          afterLabel: `Experiment ${latestMeasuredFabric.experiment}`,
+                        }}
                       />
-                      <p>Each bar shows the share of that resource’s capacity used. CLBs contain LUTs and flip-flops. DDR4 counts the payload of the weights and a full KV cache stored off-chip.</p>
+                      <p>Each bar shows the share of that resource’s capacity used. CLBs contain LUTs and flip-flops. The DDR4 labels give the size of the weights and full KV cache stored off-chip, in KiB.</p>
                     </div>
                   )}
                   <Markup html={item.html} />

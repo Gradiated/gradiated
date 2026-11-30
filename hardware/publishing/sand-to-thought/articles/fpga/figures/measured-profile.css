@@ -69,8 +69,10 @@
 
 .fpga-outlook-fabric {
   --measurement-line: var(--fpga-line);
+  --fabric-usage-before: color-mix(in srgb, var(--color-aegean-400) 82%, var(--fpga-ink));
+  --fabric-usage-after: color-mix(in srgb, var(--chart-4) 84%, var(--fpga-ink));
   display: grid;
-  gap: 1.4rem;
+  gap: 1.1rem;
   margin-block-end: 2.5rem;
 }
 .fpga-outlook-fabric h4 {
@@ -78,7 +80,60 @@
   font: 500 1.12rem/1.2 var(--font-title);
 }
 .fpga-outlook-fabric .fpga-fabric-usage-plot {
-  height: 4.65rem;
+  height: 7.75rem;
+  margin-bottom: 2em;
+}
+.fpga-fabric-usage-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  padding-left: 2.2em;
+}
+.fpga-fabric-usage-key span::before {
+  content: "";
+  display: inline-block;
+  width: .75em;
+  height: .75em;
+  margin-right: .4em;
+  border-radius: 1px;
+  background: var(--fabric-usage-before);
+}
+.fpga-fabric-usage-key span + span::before { background: var(--fabric-usage-after); }
+.fpga-outlook-fabric .fpga-fabric-usage-bar {
+  --fabric-usage-bar-colour: var(--fabric-usage-before);
+  inset-inline: auto 53%;
+  width: 34%;
+  background: var(--fabric-usage-bar-colour);
+}
+.fpga-outlook-fabric .fpga-fabric-usage-bar + .fpga-fabric-usage-bar {
+  --fabric-usage-bar-colour: var(--fabric-usage-after);
+  inset-inline: 53% auto;
+}
+.fpga-outlook-fabric .fpga-fabric-usage-bar > span {
+  padding: 0;
+  background: transparent;
+  font-size: .9em;
+}
+.fpga-outlook-fabric [data-resource="ddr4"] .fpga-fabric-usage-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-top: 1px solid var(--fabric-usage-bar-colour);
+}
+.fpga-outlook-fabric [data-resource="ddr4"] .fpga-fabric-usage-bar + .fpga-fabric-usage-bar::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: 1.2em;
+  border-left: 1px solid var(--fabric-usage-bar-colour);
+}
+.fpga-outlook-fabric [data-resource="ddr4"] .fpga-fabric-usage-bar + .fpga-fabric-usage-bar > span {
+  bottom: calc(100% + 1.55em);
+}
+
+@media (max-width: 359px) {
+  .fpga-outlook-fabric .fpga-fabric-usage-label { font-size: .88em; }
 }
 .fpga-scene .fpga-outlook-fabric p {
   margin: 0;

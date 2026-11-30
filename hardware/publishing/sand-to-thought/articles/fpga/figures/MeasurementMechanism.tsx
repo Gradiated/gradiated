@@ -520,37 +520,55 @@ const resourceBars = [
   ["dsps", "DSPs"], ["bram", "BRAM"], ["ddr4", "DDR4"],
 ] as const;
 
-export function FabricUsageChart({ usage, ddr4KiB = 0, fabricTitle }: {
+export function FabricUsageChart({ usage, ddr4KiB = 0, comparison }: {
   usage: FabricUsage;
   ddr4KiB?: number;
-  fabricTitle?: string;
+  comparison?: {
+    before: { label: string; usage: FabricUsage; ddr4KiB: number };
+    afterLabel: string;
+  };
 }) {
-  const axisMax = fabricTitle ? 100 : 50;
-  const ddr4Scope = fabricTitle ? "Weights and full KV cache in DDR4" : "Model weights fetched from DDR4 during inference";
+  const axisMax = comparison ? 100 : 50;
+  const ddr4Scope = comparison ? "Weights and full KV cache in DDR4" : "Model weights fetched from DDR4 during inference";
+  const runs = comparison
+    ? [comparison.before, { label: comparison.afterLabel, usage, ddr4KiB }]
+    : [{ label: "", usage, ddr4KiB }];
 
   return (
     <figure className="fpga-fabric-usage">
-      <figcaption>{fabricTitle ?? "Resources used · DDR4 counts model weights"}</figcaption>
+      {comparison ? (
+        <figcaption className="fpga-fabric-usage-key">
+          {runs.map(({ label }) => <span key={label}>{label}</span>)}
+        </figcaption>
+      ) : <figcaption>Resources used · DDR4 counts model weights</figcaption>}
       <div className="fpga-fabric-usage-plot">
         <div className="fpga-fabric-usage-scale" aria-hidden="true">
           <span>{axisMax}%</span><span>0%</span>
         </div>
         {resourceBars.map(([key, label]) => {
           const external = key === "ddr4";
-          const used = external ? ddr4KiB : usage[key];
           const capacity = external ? 4 * 1024 ** 2 : fabricCapacity[key];
-          const percent = 100 * used / capacity;
-          const count = external ? `${used.toLocaleString("en-GB", { maximumFractionDigits: 1 })} KiB` : used.toLocaleString("en-GB");
-          const reading = external
-            ? `${ddr4Scope}: ${count} of 4 GiB`
-            : `${label}: ${count} of ${capacity.toLocaleString("en-GB")} (${percent.toFixed(2)}%)`;
+          const bars = runs.map((run) => {
+            const used = external ? run.ddr4KiB : run.usage[key];
+            const percent = 100 * used / capacity;
+            const count = used.toLocaleString("en-GB", { maximumFractionDigits: external ? 1 : 3 });
+            const reading = external
+              ? `${ddr4Scope}: ${count} KiB of 4 GiB`
+              : `${label}: ${count} of ${capacity.toLocaleString("en-GB")} (${percent.toFixed(2)}%)`;
+            const barLabel = comparison && !external && used >= 1000
+              ? `${(used / 1000).toLocaleString("en-GB", { maximumFractionDigits: 1 })}k`
+              : count;
+            return { runLabel: run.label, percent, barLabel, reading: run.label ? `${run.label}. ${reading}` : reading };
+          });
           return (
-            <div className="fpga-fabric-usage-column" key={key} title={reading}>
-              <div className="fpga-fabric-usage-bar" style={{ height: `${percent / axisMax * 100}%` }} aria-hidden="true">
-                <span>{count}</span>
-              </div>
+            <div className="fpga-fabric-usage-column" key={key} data-resource={key} title={bars.map(({ reading }) => reading).join("\n")}>
+              {bars.map(({ runLabel, percent, barLabel }) => (
+                <div className="fpga-fabric-usage-bar" key={runLabel} style={{ height: `${percent / axisMax * 100}%` }} aria-hidden="true">
+                  <span>{barLabel}{external && !comparison ? " KiB" : ""}</span>
+                </div>
+              ))}
               <span className="fpga-fabric-usage-label" aria-hidden="true">{label}</span>
-              <span className="fpga-measurement-sr">{reading}</span>
+              {bars.map(({ reading }) => <span className="fpga-measurement-sr" key={reading}>{reading}</span>)}
             </div>
           );
         })}

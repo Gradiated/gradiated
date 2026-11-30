@@ -114,22 +114,20 @@
   background: transparent;
   font-size: .9em;
 }
+.fpga-outlook-fabric [data-resource="ddr4"] .fpga-fabric-usage-bar {
+  inset-inline: auto 57%;
+}
+.fpga-outlook-fabric [data-resource="ddr4"] .fpga-fabric-usage-bar + .fpga-fabric-usage-bar {
+  inset-inline: 57% auto;
+}
+.fpga-outlook-fabric [data-resource="ddr4"] .fpga-fabric-usage-bar > span {
+  color: color-mix(in srgb, var(--fabric-usage-bar-colour) 45%, var(--fpga-ink));
+}
 .fpga-outlook-fabric [data-resource="ddr4"] .fpga-fabric-usage-bar::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
   border-top: 1px solid var(--fabric-usage-bar-colour);
-}
-.fpga-outlook-fabric [data-resource="ddr4"] .fpga-fabric-usage-bar + .fpga-fabric-usage-bar::before {
-  content: "";
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  height: 1.2em;
-  border-left: 1px solid var(--fabric-usage-bar-colour);
-}
-.fpga-outlook-fabric [data-resource="ddr4"] .fpga-fabric-usage-bar + .fpga-fabric-usage-bar > span {
-  bottom: calc(100% + 1.55em);
 }
 
 @media (max-width: 359px) {

@@ -45,6 +45,8 @@ export type ModelVariant = {
   name?: string;
   oneLiner?: string;
   overview?: string[];
+  /** The variant's own model card, in place of the parent's. */
+  link?: { href: string; label: string };
   vitals: ModelVitals;
 };
 
@@ -136,7 +138,7 @@ export const models: ModelPageData[] = [
     size: 4,
     specs: [
       { label: "Produced by", value: "Moonshot AI, Beijing" },
-      { label: "Released", value: "November 2026" },
+      { label: "Released", value: "October 2026" },
       { label: "Architecture", value: "Mixture of Experts" },
       { label: "Total parameters", value: "2.8T" },
       { label: "Active parameters", value: "104B" },
@@ -158,6 +160,10 @@ export const models: ModelPageData[] = [
           "Kimi K3.1 Pro Cyber is an abliterated version of Kimi K3.1 Pro, made by [Yeta Labs](https://huggingface.co/yetalabs/Kimi-K3.1-Pro-abliterated).",
           "Abliteration is a small, targeted edit to the model's weights that removes its tendency to refuse a task. Its reasoning and tool use are retained. The edit changes what the model will answer, not what it knows.",
         ],
+        link: {
+          href: "https://huggingface.co/yetalabs/Kimi-K3.1-Pro-abliterated",
+          label: "Read the model card",
+        },
         vitals: {
           input: "$1.00",
           cachedInput: "$0.10",
@@ -510,7 +516,7 @@ print(response.choices["category"].probabilities)`,
       { label: "Active parameters", value: "18B" },
     ],
     overview: [
-      "GLM-5.3 Flash is the fast, low-cost model in Z.AI's GLM-5.3 family, built on a newly trained base. GLM-5.3 Flash is also the first natively multimodal GLM-5 model: it reads text, images, video and files.",
+      "GLM-5.3 Flash is the fast, low-cost model in Z.AI's GLM-5.3 family, built on a newly trained base. GLM-5.3 Flash is also the first natively multimodal GLM-5 model: it reads text, images, video and files. Gradiated serves it with text input only.",
       "Z.AI says GLM-5.3 Flash outperforms GLM-5.2 at one-tenth of the price.",
     ],
     link: {
@@ -527,6 +533,10 @@ print(response.choices["category"].probabilities)`,
           "GLM-5.3 Flash Cyber is an abliterated version of GLM-5.3 Flash, made by [dealignai](https://huggingface.co/dealignai/GLM-5.3-Flash-UNCENSORED-NVFP4).",
           "Abliteration is a small, targeted edit to the model's weights that removes its tendency to refuse a task. The edit changes what the model will answer, not what it knows.",
         ],
+        link: {
+          href: "https://huggingface.co/dealignai/GLM-5.3-Flash-UNCENSORED-NVFP4",
+          label: "Read the model card",
+        },
         vitals: {
           input: "$0.15",
           cachedInput: "$0.015",

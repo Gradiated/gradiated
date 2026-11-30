@@ -352,6 +352,7 @@ export const ModelDetailPage = ({
   const [tab, setTab] = useState(ownTab);
   const variant = model.variants?.find((entry) => entry.label === tab);
   const id = variant?.id ?? model.id;
+  const link = variant?.link ?? model.link;
 
   const priceRows = useMemo<PriceRow[]>(
     () => [
@@ -424,10 +425,10 @@ export const ModelDetailPage = ({
                 {inPlayground ? (
                   <ActionLink href={playground} label="Gradiated Playground" />
                 ) : null}
-                {model.link ? (
+                {link ? (
                   <ActionLink
-                    href={model.link.href}
-                    label={model.link.label}
+                    href={link.href}
+                    label={link.label}
                     quiet={inPlayground}
                   />
                 ) : null}

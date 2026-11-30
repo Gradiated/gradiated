@@ -844,3 +844,31 @@ async fn streaming_rejects_done_without_terminal_usage_or_frames_after_choiceles
         assert_eq!(failure.diagnostic_code(), expected_code, "{name}");
     }
 }
+
+#[tokio::test]
+async fn does_not_retry_after_role_only_chunk_with_nonzero_running_usage() {
+    let baseten = MockRuntime::builder()
+        .sse(
+            CHAT,
+            &[
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"role": "assistant"}, "finish_reason": null}]),
+                    step_usage(10, 0, 0),
+                ),
+                data(&json!({"error": {"code": 503}})),
+            ],
+        )
+        .start()
+        .await;
+    let modal = MockRuntime::builder().start().await;
+    let secrets = secrets().await;
+    let router = router(&baseten, &modal, &secrets);
+
+    let mut stream = router.stream(request(true)).await.unwrap();
+    let role = expect_chunk(stream.next_event().await.unwrap());
+    assert_eq!(role.usage().map(|u| u.input_tokens()), Some(10));
+    let failure = stream.next_event().await.unwrap_err();
+    assert_eq!(failure.kind(), crate::RuntimeFailureKind::CapacityExceeded);
+    assert!(modal.requests().is_empty());
+}

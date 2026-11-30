@@ -347,17 +347,27 @@ impl ChatStream {
 
     pub(super) async fn peek(&mut self, frame_limit: usize) -> Result<(), RuntimeFailure> {
         let mut prefix = VecDeque::new();
+        let mut observed_usage = NormalizedUsage::zero();
         let read = async {
             for _ in 0..frame_limit {
                 let event = self
                     .next_event()
-                    .await?
-                    .ok_or(ProtocolViolation::FrameOrder)?;
+                    .await
+                    .map_err(|failure| failure.or_usage(observed_usage))?
+                    .ok_or_else(|| {
+                        RuntimeFailure::from(ProtocolViolation::FrameOrder).or_usage(observed_usage)
+                    })?;
                 let started = match &event {
                     RuntimeStreamEvent::Chunk(chunk) => {
+                        if let Some(usage) = chunk.usage() {
+                            if !usage.is_zero() {
+                                observed_usage = usage;
+                            }
+                        }
                         chunk.has_usable_output()
                             || chunk.finish_reason().is_some()
                             || chunk.is_terminal_usage()
+                            || !observed_usage.is_zero()
                     }
                     RuntimeStreamEvent::Done => true,
                 };

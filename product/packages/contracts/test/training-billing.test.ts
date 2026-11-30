@@ -24,6 +24,16 @@ describe("UsageEventSchema", () => {
     },
   );
 
+  it.each([
+    "train:qwen/qwen3.5-0.8b",
+    "train:qwen/qwen3.6-35b-a3b",
+    "train:qwen/qwen3.8-27b",
+    "train:google/gemma-4-e2b-it",
+    "train:google/gemma-4-26b-a4b-it",
+  ])("accepts multimodal training SKU %s", (sku) => {
+    expect(UsageEventSchema.parse({ ...event("100"), sku }).sku).toBe(sku);
+  });
+
   // The gateway's ledger replay refuses a balance outside the safe range.
   it.each([
     String(Number.MAX_SAFE_INTEGER + 1),

@@ -323,6 +323,13 @@
       "when": 1796070074391,
       "tag": "0045_oauth_device_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796078784786,
+      "tag": "0046_multimodal_training_prices",
+      "breakpoints": true
     }
   ]
 }

@@ -2724,7 +2724,7 @@ export interface components {
       /** @description A grad artifact ID: `name@version`, such as fast-diff-merge@2026-11-26-1. */
       artifact_id: string;
       /** @enum {string} */
-      artifact_source: "run" | "upload" | "import";
+      artifact_source: "run" | "trainer" | "upload" | "import";
       /** @enum {string} */
       bundle: "grad.artifact/1";
     };

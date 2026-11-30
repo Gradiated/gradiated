@@ -83,7 +83,7 @@ export const PLANNED_ARTIFACT_FORMATS = [
   "decision_bundle",
   "reward_bundle",
 ] as const;
-export const ARTIFACT_SOURCES = ["run", "upload", "import"] as const;
+export const ARTIFACT_SOURCES = ["run", "trainer", "upload", "import"] as const;
 export const GradArtifactIdSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)

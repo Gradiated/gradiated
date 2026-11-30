@@ -203,6 +203,24 @@ describe("publishing grad artifacts", () => {
     expect(version.adapter.artifact_uri).toBe(`s3://grad-test/${key}`);
   });
 
+  it("publishes a trainer-exported LoRA artifact and records its provenance source", async () => {
+    const { member, publisher, add } = await setup();
+    const artifact = add(loraManifest(2), { source: "trainer" });
+
+    const { version } = await publisher.publish(
+      member.userId,
+      member.workspaceId,
+      { artifact: artifact.id },
+    );
+
+    expect(version.adapter.source).toEqual({
+      kind: "grad",
+      artifact_id: artifact.id,
+      artifact_source: "trainer",
+      bundle: "grad.artifact/1",
+    });
+  });
+
   it("maps grad's base model IDs to serving bases by catalog, or by configuration", async () => {
     const manifest = (base_model: string, repo: string, revision: string) =>
       ({

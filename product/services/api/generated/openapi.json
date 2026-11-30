@@ -3597,6 +3597,7 @@
             "type": "string",
             "enum": [
               "run",
+              "trainer",
               "upload",
               "import"
             ]

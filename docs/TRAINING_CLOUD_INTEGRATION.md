@@ -104,13 +104,13 @@ The product API calls grad's internal listener with a workspace-scoped service J
 Publishing is the only new inference feature; promote, rollback and history are unchanged. #90 adds:
 
 ```
-POST /api/v1/workspaces/{ws}/tasks/{task}/versions   (product API, public, Idempotency-Key)
+POST /api/v1/workspaces/{ws}/tasks/{task}/versions   (product API, public)
 {"artifact": "fast-diff-merge@2026-11-26-1", "name": "2026-11-26-1"}
 ```
 
 1. Resolve the artifact on grad (§2.4), check its workspace prefix (`artifacts/<ws>/` or legacy `ws/<ws>/`), and run a single S3 `HeadObject` (`ChecksumMode=ENABLED`) check verifying the stored object exists with matching `size_bytes` and full-object SHA-256 (`409 artifact_checksum_mismatch` on mismatch or missing object). The API does not stream multi-GiB tarballs; the GPU host loader performs full tar + manifest SHA-256 verification on load.
 2. Validate the resolved artifact's manifest (`format`, `format_version` 1 or 2, `deployable: true`, base model + pinned revision against catalog or `GRAD_SERVING_BASES`, LoRA rank cap or cartridge metadata). `peft_lora` and `cartridge` only: `encoder_safetensors`, `router_bundle`, `decision_bundle` and `reward_bundle` answer `422 format_not_servable_yet`. Other errors: `422 format_not_servable | base_revision_mismatch | base_model_not_servable | invalid_artifact | artifact_not_servable`, `409 artifact_checksum_mismatch | model_base_mismatch | version_name_taken`.
-3. Create the Model on first publish and insert the Version (`adapter.artifact_uri` = the bundle's key, `adapter.source = {kind: "grad", artifact_id, ...}`). Idempotent per (Model, artifact).
+3. Create the Model on first publish and insert the Version (`adapter.artifact_uri` = the bundle's key, `adapter.source = {kind: "grad", artifact_id, ...}`). Publish idempotency is keyed on `(task, artifact_id)` via the `task_versions_task_artifact_unique` partial unique index (no separate `Idempotency-Key` store); clients wanting retry-safe publish should pass a pinned `name@version` rather than `name@latest`.
 4. Qualify on serving capacity as today, without promoting. Promote is a separate call.
 
 - Names default to the artifact's (`fast-diff-merge` / `2026-11-26-1`), served as `<org-slug>/fast-diff-merge`. Publishing into another Model name is allowed; the org-wide uniqueness of `tasks` applies (`409 model_name_taken`).

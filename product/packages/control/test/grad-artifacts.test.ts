@@ -123,6 +123,29 @@ describe("grad artifact client", () => {
     expect(await grad.resolve(workspaceId, artifact.id)).toMatchObject({ key });
   });
 
+  it("accepts trainer-exported artifact provenance", async () => {
+    const { grad } = client([
+      json(200, {
+        ...resolved(),
+        artifact: {
+          ...artifact,
+          run_id: null,
+          provenance: {
+            source: "trainer",
+            trainer_id: "trn_1",
+            run_id: null,
+            uploader: null,
+            uri: null,
+          },
+        },
+      }),
+    ]);
+
+    expect(await grad.resolve(workspaceId, artifact.id)).toMatchObject({
+      source: "trainer",
+    });
+  });
+
   it("maps 410 checkpoint_expired and 422 artifact_not_servable to artifact_not_servable", async () => {
     const { grad } = client([
       json(410, { code: "checkpoint_expired" }),

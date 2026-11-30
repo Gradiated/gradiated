@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import mdx from "@mdx-js/rollup";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, searchForWorkspaceRoot } from "vite";
 import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -300,7 +300,8 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
           if (
             id.includes("?raw") ||
             id.includes("?sand-article") ||
-            id.includes("?fabrication-article")
+            id.includes("?fabrication-article") ||
+            id.includes("?cited-article")
           )
             return;
           if (typeof mdxPlugin.transform === "function") {
@@ -312,8 +313,15 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
       react({ include: /\.(jsx|js|tsx|ts|mdx)$/ }),
       tailwindcss(),
     ],
+    resolve: { dedupe: ["react", "react-dom", "gsap", "lucide-react"] },
     server: {
       allowedHosts: ["gradiated-dev.test"],
+      fs: {
+        allow: [
+          searchForWorkspaceRoot(process.cwd()),
+          fileURLToPath(new URL("../../hardware/publishing/", import.meta.url)),
+        ],
+      },
       proxy: {
         "/api/": {
           changeOrigin: true,
@@ -325,6 +333,9 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
     },
     build: {
       emptyOutDir: !isSsrBuild,
+      ...(isSsrBuild
+        ? {}
+        : { rollupOptions: { input: ["index.html", "lectures/lecture-4/index.html"] } }),
     },
   };
 });

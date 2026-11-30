@@ -195,11 +195,11 @@ export const CostEstimator = (): ReactElement => {
       <p className="gr-dx-caption">
         The arithmetic of <code>runs.plan()</code> at the catalog rates the
         usage ledger records (<code>grad models list</code>). The server counts
-        tokens from your rendered records, so run <code>--dry-run</code> for the
-        real number. Not included: a router's labeling eval and a distillation
-        teacher's tokens, which the plan adds. Training on Gradiated Cloud isn't
-        open yet and its prices may change before it is; a self-hosted server
-        records the same ledger at these rates and charges nothing.
+        tokens from your rendered records, so run <code>grad runs plan</code>{" "}
+        (or <code>--plan</code>) for the real number. Not included: a router's
+        labeling eval and a distillation teacher's tokens, which the plan adds.
+        Self-hosted servers record the same ledger at these rates for cost
+        visibility without charging.
       </p>
     </section>
   );

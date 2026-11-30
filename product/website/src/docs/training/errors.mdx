@@ -1,11 +1,11 @@
 # Errors
 
 <DocsLead>
-  Every `code` grad-server answers with, what it means and what to do about it.
-  A problem's `type` URL links here.
+  Every error `code` returned by `grad-server`, what it means, and how to fix
+  it.
 </DocsLead>
 
-Every error is `application/problem+json`. Match on `code`, which is stable; `title` and `detail` are for people and may change. Quote `request_id` (also the `x-request-id` header) when you report a problem.
+All errors use `application/problem+json`. Match programmatically on `code` (stable across releases); treat `title` and `detail` as human-readable text. Include `request_id` (also returned in the `x-request-id` header) when reporting an issue.
 
 ```json
 {
@@ -18,6 +18,17 @@ Every error is `application/problem+json`. Match on `code`, which is stable; `ti
 }
 ```
 
-The SDKs raise a typed error per status that carries `status`, `code`, `message` and `request_id`, and retry 408, 429, 500, 502, 503 and 504 twice for you, POSTs included, with the same `Idempotency-Key` (see [Errors in the API overview](/docs/api-reference/#errors) for each language's classes). The CLI exits with 3 for 401 and 403, 4 for 404, 5 for 409 and 422, 6 when the server doesn't offer a feature (a 501, or `cloud_training_unavailable`), and 7 when a run, eval or import you waited for finished unsuccessfully; `--json` prints the problem as `{"ok": false, "error": {...}}` on stderr.
+All four SDKs raise typed errors carrying `status`, `code`, `message`, and `request_id`, and automatically retry `408`, `429` (except `queue_limit`), `500`, `502`, `503`, and `504` up to twice with the same `Idempotency-Key`.
+
+CLI exit codes (`--json` writes `{"ok": false, "error": {...}}` to stderr):
+
+- **`2`** — invalid flags or usage
+- **`3`** — authentication or permission error (`401`, `403`)
+- **`4`** — not found (`404`)
+- **`5`** — conflict or validation error (`409`, `422`)
+- **`6`** — feature unavailable (`501` or `cloud_training_unavailable`)
+- **`7`** — waited run, eval, or import ended unsuccessfully
+- **`8`** — eval regression gate failed (`eval_regressed`)
+- **`9`** — agent eval exceeded `--max-error-rate` (`eval_error_rate`)
 
 <DocsErrorCodes />

@@ -1,27 +1,25 @@
 # Decision models
 
 <DocsLead>
-  Train your own fast decision model and call it directly through the SystemOne
-  / TypeSafe SDK.
+  Train a compact, calibrated multi-head model to answer structured `Choice`,
+  `Noul`, and `Score` questions in a single forward pass.
 </DocsLead>
 
-A **decision model** takes a `state` (text, JSON, or a chat transcript) and answers one or more named `questions` in a single request, returning choices, probabilities, and scores instead of free-form text.
+A **decision model** takes a `state` (text, JSON, or a conversation) and answers one or more named `questions` simultaneously, returning calibrated categories, probabilities, and ordinal scores instead of free-form text.
 
-Use **`DecisionModelRecipe`** when you already use [`gradiated/linden-1`](/docs/systemone-sdk/) (or Jev) through the TypeSafe SDK and want a faster, more accurate model trained on your own traffic. Today you download the trained model and run it in your own service. With hosted deployments, coming soon on Gradiated Cloud, it drops straight into `TypeSafeClient` by changing only the `model` name.
+Use **`DecisionModelRecipe`** when you need fast, deterministic structured judgments — routing tickets, flagging escalations, or specializing [`gradiated/linden-1`](/docs/systemone-sdk/) on your own traffic.
 
 ## Question types
 
-Every decision model supports the three [SystemOne](/docs/systemone-sdk/) question types, and can answer multiple questions in a single call:
+Every decision model supports all three [SystemOne](/docs/systemone-sdk/) question types in one request:
 
-- **`Choice`:** pick one category from a fixed list (`billing`, `technical`, `other`). Returns the chosen option, probabilities for every option, and a `confidence` score.
-- **`Noul`:** a yes/no probability from `0` to `1` (`"Does this need immediate attention?"`). Apply your own threshold in code.
-- **`Score`:** an ordered rating across criteria (`["Can wait", "Needs attention today", "Needs immediate attention"]`), so confusing the two extremes costs more than mixing up neighboring levels.
+- **`Choice`:** Select one category from a fixed enum (`billing`, `technical`, `other`) with per-option probabilities and a calibrated `confidence`.
+- **`Noul`:** Calibrated yes/no probability in `[0, 1]` (`"Does this need immediate attention?"`).
+- **`Score`:** Ordered rating across criteria (`["Can wait", "Needs attention today", "Needs immediate attention"]`) trained with ordinal loss so extreme errors are penalized more heavily than adjacent ones.
 
 ## What data you need
 
-- **Already calling `gradiated/linden-1`?** Log each request's `state`, `questions` and the answer you accepted, and push them as records. Capturing linden-1 traffic from the gateway automatically is coming soon on Gradiated Cloud.
-- **Pushing your own data?** Push plain records with `state`, `questions` and the expected answers in `expected_output` to a [`Dataset`](/docs/training/trajectories/). `session_id` is optional; set it when several records describe the same ticket or conversation so they stay in one split. Plan for ~200 examples per option to start (1,000+ for harder decisions).
-- **Don't have labels yet?** Ask `gradiated/linden-1` the same questions through the [SystemOne SDK](/docs/systemone-sdk/), review a sample of its answers, and push them as `expected_output`.
+Push records containing `state`, `questions`, and `expected_output` (~200 examples per option to start; 1,000+ for harder distinctions). Add `session_id` to keep multi-turn items on the same side of the train/eval split. If you don't have labels yet, bootstrap them by querying `gradiated/linden-1` through the [SystemOne SDK](/docs/systemone-sdk/) and reviewing a sample.
 
 ```python
 from grad import Grad
@@ -65,7 +63,7 @@ dataset = client.datasets.push("ticket-triage", [
 
 ## Train the decision model
 
-`DecisionModelRecipe` picks the right loss for each question type and specializes a backbone on your questions and state format. On your own server, train a Qwen3 backbone (`qwen/qwen3-0.6b` or `qwen/qwen3-1.7b`). The default, `gradiated/linden-1`, trains on Gradiated Cloud only (coming soon), because its weights aren't public:
+`DecisionModelRecipe` selects the matching loss per question type (cross-entropy for `choice`, binary cross-entropy for `noul`, ordinal loss for `score`) and fits per-head calibration temperatures on the held-out 15% split. On self-hosted servers, pass `model="qwen/qwen3-0.6b"` or `"qwen/qwen3-1.7b"` (the default `gradiated/linden-1` requires Gradiated Cloud or local weights via `GRAD_MODEL_PATHS`):
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -81,6 +79,7 @@ run = client.runs.create(
     dataset=dataset,
     name="ticket-triage",
     recipe=DecisionModelRecipe(model="qwen/qwen3-0.6b"),
+    max_cost_usd=10,
 ).wait()
 
 print(run.artifact.id)
@@ -101,6 +100,7 @@ const run = await grad.runs
     dataset,
     name: "ticket-triage",
     recipe: recipes.decisionModel({ model: "qwen/qwen3-0.6b" }),
+    maxCostUsd: 10,
   })
   .wait();
 
@@ -116,9 +116,10 @@ ctx := context.Background()
 dataset, _ := client.Datasets.Get(ctx, "ticket-triage")
 
 run, _ := client.Runs.Create(ctx, grad.RunParams{
-	Dataset: dataset,
-	Name:    "ticket-triage",
-	Recipe:  grad.DecisionModelRecipe{Common: grad.Common{Model: "qwen/qwen3-0.6b"}},
+	Dataset:    dataset,
+	Name:       "ticket-triage",
+	MaxCostUSD: 10,
+	Recipe:     grad.DecisionModelRecipe{Common: grad.Common{Model: "qwen/qwen3-0.6b"}},
 }).Wait(ctx)
 fmt.Println(run.Artifact.ID, run.EvalReport)
 ```
@@ -127,39 +128,28 @@ fmt.Println(run.Artifact.ID, run.EvalReport)
   <DocsCodeTab label="CLI">
 
 ```bash
-grad train --dataset ticket-triage --name ticket-triage --recipe decision-model --model qwen/qwen3-0.6b --wait
+grad runs plan --dataset ticket-triage --name ticket-triage --recipe decision-model --model qwen/qwen3-0.6b
+grad runs create --dataset ticket-triage --name ticket-triage --recipe decision-model \
+  --model qwen/qwen3-0.6b --max-cost-usd 10 --wait
 grad artifacts download ticket-triage@latest --output ./ticket-triage
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-### When to use a decision model vs. a router vs. SFT
-
-- **Use a decision model (`DecisionModelRecipe`)** when your app needs structured judgments (picking a category with `Choice`, returning a yes/no probability with `Noul`, or rating on a scale with `Score`) and calling it through the [SystemOne SDK](/docs/systemone-sdk/).
-- **Use a [Model router](/docs/training/recipes/router/)** when the decision is specifically _which LLM should answer this prompt_ to save money within a quality budget.
-- **Use [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/)** when the model needs to generate free-form text, JSON, SQL, or code edits.
-
-### Parameters you might change
-
-- **`model`:** `qwen/qwen3-0.6b` or `qwen/qwen3-1.7b` on any server. Leaving it out selects `gradiated/linden-1`, which needs Gradiated Cloud (coming soon); `adapters.FrozenHead()`, which trains only the heads, is available on linden-1 only.
-- **`loss`:** picked from each question type (cross-entropy for `choice`, binary cross-entropy for `noul`, ordinal loss for `score`). It can't be overridden; passing `loss=` is an error.
-
-Every other setting, including the eval split (15% of sessions held out), has a default; see the [training parameters reference](/docs/reference/training-parameters/#decisionmodelrecipe). Add `--dry-run` to `grad train` to see them resolved, with a cost estimate.
+See the [training parameters reference](/docs/reference/training-parameters/#decisionmodelrecipe) for every option (`adapters.FrozenHead()` is available on `gradiated/linden-1`).
 
 ## Read the evaluation report
 
-Check `run.eval_report` before shipping. It has one entry per question under `heads` (for example `run.eval_report.heads["category"]`):
+`run.eval_report.heads` reports metrics per question:
 
-- **Check each option separately, not just overall accuracy:** if 95% of your tickets are `"other"` and 5% are `"billing"`, a broken model that always picks `"other"` still scores 95% overall. Look at the per-option precision and recall (`per_option`) to make sure rare options (like escalations or safety flags) are actually caught rather than missed.
-- **Look at which mistakes happen (`confusion_matrix`):** for ordered `score` questions (`0 / 1 / 2`), mixing up neighbors (`0` vs `1`) is normal. If the model frequently confuses `0` with `2`, add more examples of those edge cases.
-- **Check if confidence scores are honest (`ece`):** this measures how closely the model's confidence matches reality (when it says 80% confident, it should be right around 80% of the time). Aim for under `0.05` so confidence checks in your app code behave predictably.
-
-Each head also reports `accuracy` and its calibration `temperature`, plus `macro_f1` (`choice` and `score`), `mae` (`score`) and `brier` (`noul`).
+- **`per_option` precision & recall:** Essential for imbalanced classes (like rare escalations or safety flags) where overall accuracy looks misleadingly high.
+- **`confusion_matrix` & `mae`:** For `score` heads, verify mistakes stay between adjacent levels rather than opposite extremes.
+- **`ece` & `temperature`:** Expected calibration error (target `< 0.05`) so confidence thresholds behave reliably in production. Also includes `accuracy`, `macro_f1` (`choice`/`score`), and `brier` (`noul`).
 
 ## Use the model
 
-The artifact is a `decision_bundle`: the backbone's LoRA adapter, one small head per question (`decision_head.safetensors`) and `decision_config.json` with the questions and calibration temperatures. Download it and answer questions in your own service with `transformers` and `peft`; the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#decision_bundle) has the full reference loader:
+The run exports a `decision_bundle` (backbone LoRA + `decision_head.safetensors` + `decision_config.json` with calibrated temperatures). Download and run it locally with `transformers` and `peft` using the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#decision_bundle):
 
 ```python
 from grad import Grad
@@ -167,16 +157,9 @@ from grad import Grad
 Grad().artifacts.download("ticket-triage@latest", "./ticket-triage", format="files")
 ```
 
-Confidence scores are calibrated during training (a temperature per question, fitted on held-out data), so you can fall back in your own code whenever the model isn't sure enough, for example escalating a ticket or calling `gradiated/linden-1` when confidence is below `0.75`.
+Because every head is temperature-calibrated on held-out data, you can safely escalate low-confidence predictions in application code (e.g., fall back to `gradiated/linden-1` or human review when `confidence < 0.75`).
 
-### Call it from the TypeSafe SDK on Gradiated Cloud
-
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  Hosted deployments aren't live yet. Until they are, download the decision
-  bundle and run it with the reference loader.
-</DocsCallout>
-
-On Gradiated Cloud, you'll [publish it](/docs/training/deploying/#host-on-gradiated-cloud) as a model version from the console or the Models API the trained [`Artifact`](/docs/training/artifacts/), then call it through the [SystemOne SDK](/docs/systemone-sdk/) (`TypeSafeClient`) by passing `"your-org/ticket-triage"` as the `model`, and fall back when confidence is low:
+When hosted on Gradiated Cloud, call the published model directly through the [SystemOne SDK](/docs/systemone-sdk/) by passing `"<org>/ticket-triage"` as `model`:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -210,7 +193,6 @@ with TypeSafeClient(
     )
 
 cat = response.choices["category"]
-# Fall back in your own code when the model isn't confident enough
 department = cat.choice if cat.confidence >= 0.75 else "human_review"
 is_urgent = response.nouls["urgent"].noul >= 0.5
 urgency = response.scores["effort"].score
@@ -246,7 +228,6 @@ const response = await tsClient.systemOne({
 });
 
 const cat = response.answers.category;
-// Fall back in your own code when the model isn't confident enough
 const department = cat.confidence >= 0.75 ? cat.choice : "human_review";
 const isUrgent = response.answers.urgent.noul >= 0.5;
 const urgency = response.answers.effort.score;
@@ -279,11 +260,7 @@ curl https://api.gradiated.com/v1/systemone \
   </DocsCodeTab>
 </DocsCodeTabs>
 
-When a prediction turns out wrong in production, record the right answer as a correction in your tracing tool. The next [source sync](/docs/training/trajectories/#send-feedback-from-production) adds it to the dataset as `expected_output`.
-
-## Want more control?
-
-Custom PyTorch decision losses and dynamic per-request token choices are coming soon with [Advanced objectives](/docs/training/advanced-objectives/) and [Custom loops](/docs/training/custom-loops/).
+Log corrected labels back to your observability provider so your next [source sync](/docs/training/trajectories/#send-feedback-from-production) feeds them into `expected_output`.
 
 <DocsNext>
   <a href="/docs/training/recipes/sft/">

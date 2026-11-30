@@ -286,8 +286,8 @@ client
     case "CLI":
       return {
         lang: "bash",
-        code: `grad train --dataset ${dataset} --name ${info.name} ${cliFlags(info)} --dry-run
-grad train --dataset ${dataset} --name ${info.name} ${cliFlags(info)} --max-cost-usd 20 --wait
+        code: `grad runs plan --dataset ${dataset} --name ${info.name} ${cliFlags(info)}
+grad runs create --dataset ${dataset} --name ${info.name} ${cliFlags(info)} --max-cost-usd 20 --wait
 grad artifacts download ${info.name}@latest --output ${out}`,
       };
   }

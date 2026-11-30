@@ -1,16 +1,16 @@
 # Preference tuning (DPO)
 
 <DocsLead>
-  Teach a model which answers you prefer by showing it pairs of good and bad
-  examples.
+  Steer a model toward preferred answers and away from recurring failure modes
+  using `(chosen, rejected)` pairs.
 </DocsLead>
 
-Use **`DPORecipe`** after [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) when your model already knows the right format but still makes recurring mistakes (like cutting off code, being too wordy, or picking the wrong tool arguments). Showing it **chosen** vs. **rejected** pairs steers it away from those patterns.
+Use **`DPORecipe`** after [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) when your model already follows your format but still exhibits specific failure modes (truncated code, verbose preambles, or wrong tool arguments).
 
 ## What data you need
 
-- **Minimum volume:** 300–1,000 preference pairs for narrow failure modes; 2,000+ for general style and quality alignment.
-- **Format:** the simplest form is one record per pair, with the shared prompt and both answers as chat messages (the same shape as `trl` preference datasets). Pairs always stay together in the same train or eval split.
+- **Volume:** 300–1,000 preference pairs for targeted fixes; 2,000+ for broad style alignment.
+- **Format:** One record per pair with `prompt`, `chosen`, and `rejected` chat turns (standard TRL preference format). Both sides stay together in the same train/eval split.
 
 ```json
 {
@@ -22,45 +22,12 @@ Use **`DPORecipe`** after [Supervised fine-tuning (SFT)](/docs/training/recipes/
 }
 ```
 
-A record whose `expected_output` corrects its logged answer (a correction synced from LangSmith, Braintrust or Langfuse) is a pair on its own: the correction is chosen and the logged answer rejected. Datasets in TRL's implicit-prompt format, where `chosen` and `rejected` are whole conversations with no `prompt`, work too: their shared opening turns become the prompt.
+Two additional formats work automatically:
 
-If your pairs come from production [trajectories](/docs/training/trajectories/), store each side as its own trajectory with a shared `group_id` and `role: "chosen"` or `role: "rejected"`:
+- **Logged corrections:** Any record with both an assistant response and an `expected_output` (such as corrections synced from LangSmith, Braintrust, or Langfuse) becomes a pair (`expected_output` = chosen, logged reply = rejected).
+- **Implicit prompts or `group_id` pairs:** TRL full-conversation `chosen`/`rejected` records (shared prefix extracted as prompt) and separate trajectories sharing a `group_id` with `role: "chosen"` / `role: "rejected"`.
 
-```json
-[
-  {
-    "schema": "grad.trajectory/1",
-    "group_id": "pair_19",
-    "role": "chosen",
-    "input": {
-      "messages": [{ "role": "user", "content": "Merge this diff." }]
-    },
-    "output": {
-      "turns": [{ "role": "assistant", "content": "clean merged code..." }]
-    }
-  },
-  {
-    "schema": "grad.trajectory/1",
-    "group_id": "pair_19",
-    "role": "rejected",
-    "input": {
-      "messages": [{ "role": "user", "content": "Merge this diff." }]
-    },
-    "output": {
-      "turns": [
-        {
-          "role": "assistant",
-          "content": "truncated code with syntax error..."
-        }
-      ]
-    }
-  }
-]
-```
-
-## Try it on a public dataset
-
-This runs as pasted. It imports 2,000 preference pairs from Hugging Face and runs DPO with the defaults on top of the base model:
+## Quick start on a public dataset
 
 ```python
 from grad import Grad
@@ -79,15 +46,14 @@ run = client.runs.create(
     dataset=prefs,
     name="ultrafeedback-dpo",
     recipe=DPORecipe(model="qwen/qwen3-8b"),
+    max_cost_usd=20,
 ).wait()
 print(run.artifact.id, run.eval_report)
 ```
 
-In practice you'll usually run DPO on a model you've already fine-tuned with SFT, as below.
+## Continue from an SFT artifact
 
-## Train with `DPORecipe`
-
-Pass an existing SFT [`Artifact`](/docs/training/artifacts/) as `model=`, or run SFT first, wait for it, and pass `sft.artifact`:
+Pass an existing PEFT LoRA artifact as `model=`. DPO continues training that adapter (preserving rank and alpha) and uses its starting weights as the implicit reference model:
 
 <DocsCodeTabs>
   <DocsCodeTab label="From an SFT artifact">
@@ -103,9 +69,9 @@ prefs = client.datasets.get("diff-merge-preferences")
 dpo = client.runs.create(
     dataset=prefs,
     name="fast-diff-merge",
-    recipe=DPORecipe(model=sft_art),  # continues training the SFT adapter
+    recipe=DPORecipe(model=sft_art),
+    max_cost_usd=20,
 ).wait()
-
 print(dpo.artifact.id, dpo.eval_report)
 ```
 
@@ -122,13 +88,14 @@ sft = client.runs.create(
     dataset=client.datasets.get("diff-merge-gold"),
     name="fast-diff-merge",
     recipe=SFTRecipe(model="qwen/qwen3-8b"),
+    max_cost_usd=20,
 ).wait()
-print(sft.eval_report)  # check SFT before continuing
 
 dpo = client.runs.create(
     dataset=client.datasets.get("diff-merge-preferences"),
     name="fast-diff-merge",
     recipe=DPORecipe(model=sft.artifact),
+    max_cost_usd=20,
 ).wait()
 ```
 
@@ -147,6 +114,7 @@ const dpo = await grad.runs
     dataset: prefs,
     name: "fast-diff-merge",
     recipe: recipes.dpo({ model: sftArt }),
+    maxCostUsd: 20,
   })
   .wait();
 
@@ -157,46 +125,44 @@ console.log(dpo.artifact.id, dpo.evalReport);
   <DocsCodeTab label="CLI">
 
 ```bash
-grad train --dataset diff-merge-preferences --name fast-diff-merge --recipe dpo --model fast-diff-merge@latest --wait
+grad runs create --dataset diff-merge-preferences --name fast-diff-merge \
+  --recipe dpo --model fast-diff-merge@latest --max-cost-usd 20 --wait
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-### When to use SFT vs. DPO vs. RL
+## Choosing SFT vs. DPO vs. RL
 
-- **Start with [SFT](/docs/training/recipes/sft/)** when the model doesn't follow your format, schema, or style yet and you have examples of good answers.
-- **Follow with DPO (`DPORecipe`)** when the model mostly works but keeps repeating specific mistakes you can show as `(chosen, rejected)` pairs.
-- **Move to [RL for agents](/docs/training/recipes/rl-agents/)** (interactive RL via `Trainer` + client-side environments on `main`; server-managed `GRPORecipe` coming soon) when you can grade answers automatically with tests, validators, or a judge and want the model to discover better solutions on its own.
+- **[SFT](/docs/training/recipes/sft/):** Teach new format, schema, or domain knowledge from verified examples.
+- **DPO (`DPORecipe`):** Suppress specific recurring mistakes when you have `(chosen, rejected)` pairs.
+- **[RL for agents](/docs/training/recipes/rl-agents/):** Let the model explore and optimize directly against automated verifiers, tests, or judges.
 
-### Parameters you might change
+## Key parameters
 
-- **`loss=losses.DPO(beta=...)`:** `beta` is `0.1` by default. Higher (`0.2`–`0.5`) stays closer to your starting model; lower (`0.05`) pushes harder away from rejected patterns.
-- **`lr_scale`:** DPO's learning rate is set automatically and is much lower than SFT's. If held-out preference accuracy climbs fast but your format breaks, pass `lr_scale=0.5`.
+| Parameter  | Default                  | When to change it                                                                                                             |
+| ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `model`    | `"qwen/qwen3-8b"`        | Any trainable Qwen3, Qwen3.5, Qwen3.6, Qwen3.8, or Gemma 4 base, or a PEFT LoRA artifact (not a merged export).               |
+| `loss`     | `losses.DPO(beta=0.1)`   | Raise `beta` (`0.2`–`0.5`) to stay closer to the starting model; lower (`0.05`) to push harder away from rejected patterns.   |
+| `lr_scale` | `1.0`                    | Set `0.5` if held-out preference accuracy rises quickly while output formatting degrades.                                     |
+| `adapter`  | `adapters.LoRA(rank=32)` | Add `train_multimodal_projector=True` on multimodal bases to adapt vision/audio projectors on multimodal preference datasets. |
 
-When `model=` is an SFT artifact, DPO keeps training that same LoRA adapter (same rank and alpha), and the starting checkpoint is the reference model, so you never load one yourself. The artifact must be a PEFT LoRA adapter, not a merged export. DPO itself always exports a PEFT LoRA adapter (`merge_on_export` applies to SFT and distillation). `model=` takes any trainable base: the Qwen3 line and the Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4 bases (see [Supported models](/docs/training/models/)). On `grad`'s `main` branch (after `0.2.0-alpha.9`), `DPORecipe` also supports multimodal preference datasets (inline `image_url` / `input_audio` parts on multimodal bases) and opt-in `adapters.LoRA(train_multimodal_projector=True)`. Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#dporecipe).
+See the [training parameters reference](/docs/reference/training-parameters/#dporecipe) for every option.
 
 ## Serve it
 
-Download the updated [`Artifact`](/docs/training/artifacts/) and load the LoRA adapter on your own vLLM or SGLang server:
+Download the updated PEFT LoRA adapter and serve it on vLLM or SGLang:
 
 ```bash
 grad artifacts download fast-diff-merge@latest --output ./fast-diff-merge
 vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules fast-diff-merge=./fast-diff-merge
 ```
 
-See [Deploying](/docs/training/deploying/) for SGLang and merged weights.
+See [Deploying](/docs/training/deploying/) for SGLang and Gradiated Cloud publishing.
 
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  Hosted deployments aren't live yet. Until they are, download the artifact and
-  [serve it yourself](/docs/training/deploying/#serve-it-yourself).
-</DocsCallout>
+## Custom preference losses
 
-On Gradiated Cloud, you'll [publish it](/docs/training/deploying/#host-on-gradiated-cloud) as a model version from the console or the Models API and call `"your-org/fast-diff-merge"` through the OpenAI or Anthropic SDK.
-
-## Want more control?
-
-Custom PyTorch losses (`losses.CustomLoss`, such as SimPO, ORPO, or KTO) work today on `grad`'s `main` branch with the `Trainer` API; see [Custom loops](/docs/training/custom-loops/#example-2-custom-pytorch-losses-with-losses-customloss) and [Advanced objectives](/docs/training/advanced-objectives/).
+Need SimPO, ORPO, or KTO? Implement them with `losses.CustomLoss` on the [Trainer API](/docs/training/custom-loops/#example-2-custom-pytorch-losses-with-losses-customloss); see [Advanced objectives](/docs/training/advanced-objectives/).
 
 <DocsNext>
   <a href="/docs/training/recipes/rl-agents/">

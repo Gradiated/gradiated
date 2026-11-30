@@ -1,51 +1,38 @@
 # Environments
 
 <DocsLead>
-  Give your agent Python tools, MCP servers, stateful sandboxes, or external
-  coding harnesses during reinforcement learning and evaluation.
+  Connect Python tools, MCP servers, stateful sandboxes, or external coding
+  agents to RL training loops and automated CI evaluations.
 </DocsLead>
 
-<DocsCallout label="On grad main (landing after 0.2.0-alpha.9)" tone="info">
-  Client-side Python environments (`Environment`, `ToolsEnvironment`,
-  `MCP.stdio`/`MCP.http`, `ContextCompactor`, `SnapshotProxy`, `verifiers.v1`,
-  `inspect-ai`, `StatefulScorer`, `GroupScorer`) and agent evals (`mode="env"`)
-  are live on `grad`'s `main` branch and ship in the next release after
-  `0.2.0-alpha.9`. **Still coming soon:** server-managed `GRPORecipe`, hosted
-  container sandboxes (`environments.Harbor`, `environments.DockerCompose`), and
-  `grad env serve` / `environments.Remote`.
-</DocsCallout>
+An **`Environment`** executes your multi-turn tasks, tools, and local scorers **inside your own Python process or CI runner** — never on `grad` servers. Only model turns and finished eval outputs cross the wire. Reuse the same environment in two places:
 
-An **`Environment`** runs your multi-turn task, tools, and local scorers **on your own machine or in your CI** — never on `grad`'s servers. Only model turns and finished eval outputs cross the wire. Use the same environment in two places:
+- **Interactive RL:** Roll out against a [`Trainer`](/docs/training/custom-loops/) or `trainer.snapshot()`, compute group advantages with `grad.with_advantages(...)`, and train with `losses.PPO` or `losses.StableReinforce`.
+- **Agent evals (`mode="env"`):** Roll out candidate policies (`trainer`, `snap`, or `policies.OpenAI(...)`), upload trajectories to `grad-server` for optional `Judge` scoring, and gate CI builds (see [Agent evaluations and CI gates](/docs/training/evaluations/#agent-evaluations-and-ci-gates)).
 
-- **RL training loops:** roll out against a live [`Trainer`](/docs/training/custom-loops/) or frozen `trainer.snapshot()`, compute group advantages with `grad.with_advantages(...)`, and update weights with `losses.PPO` or `losses.StableReinforce`.
-- **Agent evals (`mode="env"`):** roll out one or more policies (`trainer`, `trainer.snapshot()`, or `policies.OpenAI(...)`) against the same environment, post trajectories to `grad-server`, let the eval worker run any `Judge` items, and gate pull requests in CI (see [Agent evals and CI gates](/docs/training/evaluations/#agent-evaluations-and-ci-gates)).
-
-The `Environment` classes, rollout runner, advantage estimators, and `grad eval --env` runner are **Python-only** because your environment and tool functions execute in-process. TypeScript, Go, and Rust ship full wire parity for snapshots, `continue` prompts, RL losses, and `/v1/evals/{id}/outputs` + `/complete` (see the [TypeScript multi-turn example](/docs/training/custom-loops/#multi-language-wire-parity-typescript-go-rust)).
+(Server-hosted container sandboxes and `grad env serve` are on the roadmap.)
 
 ## Pick a starting point
 
-| You have                                                            | Use                                                                                        | Status              |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------- |
-| Plain Python functions the agent should call                        | [`ToolsEnvironment` / `environments.Tools`](#tools-from-python-functions)                  | Available on `main` |
-| An MCP server (stdio or Streamable HTTP)                            | [`MCP.stdio` / `MCP.http`](#mcp-tool-binding)                                              | Available on `main` |
-| Long multi-turn tool traces hitting context limits                  | [`ContextCompactor`](#context-compaction)                                                  | Available on `main` |
-| An existing agent harness (Claude Code, Codex, OpenCode, LangGraph) | [`SnapshotProxy`](#plug-in-an-existing-agent-snapshotproxy)                                | Available on `main` |
-| A Prime Intellect `verifiers.v1` environment                        | [`from_verifiers` / `run_verifiers_via_proxy`](#prime-intellect-verifiers-v1-environments) | Available on `main` |
-| UK AISI `inspect-ai` tasks                                          | [`grad.integrations.inspect_ai`](#inspect-ai-model-provider)                               | Available on `main` |
-| Custom live state (Postgres, internal APIs, local Docker Compose)   | [A custom `Environment[H]`](#writing-a-custom-environment)                                 | Available on `main` |
-| Hosted Harbor / server-side containers or `grad env serve`          | `environments.Harbor` / `environments.Remote`                                              | Coming soon         |
+| What you have                                                       | Use                                                                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Plain Python functions for the agent to call                        | [`ToolsEnvironment` / `environments.Tools`](#tools-from-python-functions)                  |
+| An MCP server (stdio or Streamable HTTP)                            | [`MCP.stdio` / `MCP.http`](#mcp-tool-binding)                                              |
+| Long multi-turn traces approaching the context limit                | [`ContextCompactor`](#context-compaction)                                                  |
+| An existing agent harness (Claude Code, Codex, OpenCode, LangGraph) | [`SnapshotProxy`](#plug-in-an-existing-agent-snapshotproxy)                                |
+| A Prime Intellect `verifiers.v1` environment                        | [`from_verifiers` / `run_verifiers_via_proxy`](#prime-intellect-verifiers-v1-environments) |
+| UK AISI `inspect-ai` benchmarks                                     | [`grad.integrations.inspect_ai`](#inspect-ai-model-provider)                               |
+| Custom stateful backend (Postgres, local Docker, internal APIs)     | [Custom `Environment[H]`](#writing-a-custom-environment)                                   |
 
 ## `Task`, `Environment`, and `Rubric`
 
-| Concept                                 | What it does                                                                                                                                                                                              |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`Task`**                              | One problem to solve: `id`, `prompt` or `messages`, optional `expected_output`, `tools`, and `metadata`. `env.rollout_groups(...)` accepts a list of `Task`s, plain record dicts, or a `Dataset`.         |
-| **`Environment[H]`**                    | Sets up isolated state for each rollout (`setup`), executes the agent's turn (`step`), grades while state is live (`evaluate`), and always cleans up (`teardown`). Any method may be sync or `async def`. |
-| **[`Rubric`](/docs/training/rubrics/)** | Combines `Scorer`, `StatefulScorer`, `GroupScorer`, built-in validators, and (in evals) `Judge` items into `traj.scores` and `traj.reward = grad.combine(rubric, traj.scores)`.                           |
+- **`Task`** — one problem: `id`, `prompt` or `messages`, optional `expected_output`, `tools`, `seed`, and `metadata`. Pass a list of `Task`s, plain dicts, or a `Dataset` to `env.rollout_groups(...)`.
+- **`Environment[H]`** — creates isolated state per rollout (`setup`), executes turns (`step`), grades while live (`evaluate`), and always cleans up (`teardown`). Any method may be sync or `async def`.
+- **[`Rubric`](/docs/training/rubrics/)** — combines `Scorer`, `StatefulScorer`, `GroupScorer`, built-in validators, and (in evals) `Judge` items into `traj.scores` and `traj.reward`.
 
 ## Tools from Python functions
 
-Wrap plain (or `async def`) Python functions in `ToolsEnvironment` (also aliased as `environments.Tools`). Each function's type hints and docstring become its OpenAI tool JSON schema, and exceptions raised inside a tool are returned to the model as tool error messages so it can recover:
+Wrap sync or `async def` functions in `ToolsEnvironment` (aliased as `environments.Tools`). Type hints and docstrings generate OpenAI tool schemas automatically, tool exceptions return to the model as tool errors, and tool outputs are masked out of the loss (`weights = 0.0`):
 
 ```python
 import grad
@@ -68,7 +55,7 @@ env = ToolsEnvironment(
     rubric=Rubric([Scorer("correct", fn=correct)]),
     tasks=tasks,
     max_turns=4,
-    version="1",  # bump when tools or grading change so old eval baselines aren't paired
+    version="1",  # bump when tools or grading change so CI eval baselines stay apples-to-apples
 )
 
 client = Grad()
@@ -80,13 +67,11 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
         trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
 ```
 
-- **Per-rollout state:** any tool declaring a parameter named `state` automatically receives the handle returned by `setup(task)` (omitted from the tool schema sent to the model).
-- **Requirements:** pass `requirements=["sympy>=1.12"]` to fail fast before rollouts start if a dependency is missing.
-- **Tool outputs are never trained on:** tool return values are fed back as `role="tool"` context with `weights = 0.0`.
+Any tool parameter named `state` receives the per-rollout handle returned by `setup(task)` and is hidden from the model's tool schema. Pass `requirements=["sympy>=1.12"]` to verify local dependencies before rollouts begin.
 
 ## MCP tool binding
 
-Attach Model Context Protocol (MCP) servers directly to `ToolsEnvironment` with zero extra mandatory dependencies (stdlib subprocess for stdio + `httpx` JSON-RPC 2.0 for Streamable HTTP):
+Bind Model Context Protocol (MCP) servers directly to `ToolsEnvironment` with zero extra dependencies:
 
 ```python
 from grad import MCP, Rubric, Scorer, ToolsEnvironment
@@ -100,16 +85,13 @@ with (
         rubric=Rubric([Scorer("ok", fn=lambda t: 1.0 if "done" in t.text else 0.0)]),
         max_turns=8,
     )
-    # server.as_tools() also exposes callable MCPTool objects directly
 ```
 
-- **`MCP.stdio(...)`** drains stderr on a background thread without deadlocking, supports concurrent thread-safe calls, and terminates cleanly on context exit.
-- **`MCP.http(...)`** negotiates `Mcp-Session-Id` and parses both `application/json` and `text/event-stream` (SSE) responses.
-- **Safety & scoping:** filter exposed tools with `allow` / `deny`, avoid name collisions across servers with `prefix`, and cap oversized tool outputs with `max_output_chars` (default `16_000`). MCP errors are returned to the model as structured `{"error": ...}` tool messages so rollouts never crash.
+Filter exposed tools with `allow` / `deny`, namespace across servers with `prefix`, and cap large tool responses with `max_output_chars` (default `16_000`). Both stdio and Streamable HTTP (JSON + SSE) servers handle errors cleanly as structured tool messages.
 
 ## Context compaction
 
-Long-horizon agents can automatically compact older turns before hitting the model's context limit using `grad.ContextCompactor`:
+Keep long-horizon multi-turn rollouts inside the context window with `grad.ContextCompactor`:
 
 ```python
 from grad import ContextCompactor, ToolsEnvironment
@@ -124,14 +106,15 @@ compactor = ContextCompactor(
 env = ToolsEnvironment([lookup_order], compaction=compactor, max_turns=16)
 ```
 
-- **`truncate_tools`** (default) replaces verbose older `role="tool"` outputs with concise previews while keeping the system prompt, initial user prompt, and the last `keep_recent_turns` turns intact.
-- **`sliding_window`** collapses older middle turns into a single compact marker while preserving assistant/tool-call pairing.
-- **`summarize`** calls your `summarizer(older_messages)` callback and falls back to `sliding_window` on failure.
-- **Exact RL token alignment:** whenever compaction triggers mid-rollout, the runner sends a fresh prompt render and opens a new `TokenSegment` (incrementing `traj.metrics["compactions"]` and `resets`), preserving exact `sampling_logprobs` on every segment for `PPO`.
+- **`truncate_tools`** (default): replaces older verbose `role="tool"` outputs with concise previews while keeping the system prompt, initial user prompt, and recent turns intact.
+- **`sliding_window`**: collapses older middle turns into a compact marker while keeping assistant/tool-call pairs valid.
+- **`summarize`**: invokes your `summarizer(older_messages)` callback (falls back to `sliding_window` on error).
+
+Whenever compaction triggers mid-rollout, the runner starts a fresh `TokenSegment` so `sampling_logprobs` stay exact for `PPO`.
 
 ## Plug in an existing agent (`SnapshotProxy`)
 
-Already have an agent built on Claude Code, Codex, OpenCode, the OpenAI SDK, the Anthropic SDK, or LangGraph? Open a local capturing proxy with `with snap.proxy() as p:` (or `trainer.proxy()`, or `python -m grad.cli proxy --trainer trn_...`). It runs a zero-dependency loopback HTTP server with **live SSE streaming** on both OpenAI (`p.openai_url`) and Anthropic (`p.anthropic_url`) endpoints, automatically converts multi-turn sessions (`X-Grad-Session` / `X-Session-Id`) into `continue` prompts, and captures token-aligned `Trajectory` objects with exact `sampling_logprobs`:
+Train or evaluate an existing agent harness (Claude Code, Codex, OpenCode, LangGraph, or any OpenAI/Anthropic SDK app) without rewriting its loop. `snap.proxy()` (or `python -m grad.cli proxy --trainer trn_...`) opens a local loopback server exposing both OpenAI (`/v1/chat/completions`, JSON + SSE) and Anthropic (`/v1/messages`, JSON + SSE) endpoints, tracks multi-turn sessions via `X-Grad-Session` / `X-Session-Id`, and captures token-aligned `Trajectory` objects ready for `PPO`:
 
 ```python
 import grad
@@ -140,7 +123,7 @@ from grad import Grad, losses, optim
 client = Grad()
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
     with trainer.snapshot() as snap, snap.proxy(thinking="auto") as proxy:
-        # Point external clients at:
+        # Point your harness at:
         #   OPENAI_BASE_URL=proxy.openai_url      (http://127.0.0.1:<port>/v1)
         #   ANTHROPIC_BASE_URL=proxy.anthropic_url (http://127.0.0.1:<port>)
         # run_your_agent(base_url=proxy.anthropic_url, session_id="ep-1")
@@ -154,36 +137,33 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
             trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
 ```
 
-- Supports `GET /v1/models`, `POST /v1/chat/completions` (JSON + live SSE, `n >= 1` multi-branch capture, `top_k`, chunked transfer encoding), and `POST /v1/messages` (JSON + live SSE, translating `system`, `thinking`, `tool_use`, `tool_result`, `top_k`).
-- Binds `127.0.0.1` by default (warns if bound non-loopback) with a 16 MiB body cap. See [`examples/proxy_coding_agent.py`](https://github.com/Gradiated/grad/blob/main/examples/proxy_coding_agent.py).
+See [`examples/proxy_coding_agent.py`](https://github.com/Gradiated/grad/blob/main/examples/proxy_coding_agent.py) for a complete runnable example.
 
 ## Prime Intellect `verifiers.v1` environments
 
-Install the optional extra with `pip install 'grad-sdk[verifiers]'` to run Prime Intellect [`verifiers.v1`](https://github.com/PrimeIntellect-ai/verifiers) environments (`Env`, `SingleTurnEnv`, `MultiTurnEnv`, `ToolEnv`, sync or `async def`) natively on `grad`:
+Install `pip install 'grad-sdk[verifiers]'` to run Prime Intellect [`verifiers.v1`](https://github.com/PrimeIntellect-ai/verifiers) environments (`Env`, `SingleTurnEnv`, `MultiTurnEnv`, `ToolEnv`) natively on `grad`:
 
 ```python
 import grad
-from grad import Grad, losses
+from grad import losses
 from grad.integrations.verifiers import from_verifiers, run_verifiers_via_proxy
 
-# Wrap a verifiers.v1 environment directly as a grad.Environment:
+# Direct adapter:
 env = from_verifiers(vf_env)
 groups = env.rollout_groups(trainer, group_size=8)
 batch = grad.with_advantages(groups)
 
-# Or run custom vf_env.rollout() / a_rollout() loops through a loopback SnapshotProxy:
+# Or run custom vf_env.rollout() / a_rollout() loops via SnapshotProxy:
 proxy_groups = run_verifiers_via_proxy(vf_env, trainer, group_size=8)
 batch = grad.with_advantages(proxy_groups)
 trainer.forward_backward(batch, loss=losses.PPO())
 ```
 
-- **Group-level rubrics (`score_group` → `GroupScorer`):** custom `score_group(...)` methods and plural-argument group rubric functions (`completions`, `states`, `answers`, `infos`, `prompts`, `tasks`) are automatically exposed as `grad.GroupScorer` items on `env.rubric` (and `env.group_scorer()`), working in both `rollout_groups` and `client.evals.create(env=...)`.
-- **Proxy runner:** `run_verifiers_via_proxy` (also `VerifiersProxyRunner` / `env.run_via_proxy`) isolates each rollout with `X-Grad-Session`, passes `openai.AsyncOpenAI`/`OpenAI` if installed (or a built-in `httpx` shim otherwise), captures `continue`-aligned `Trajectory` segments, and attaches per-rollout + group rubric scores.
-- **Version compatibility:** legacy `verifiers<0.4.0` (removed v0 API) and incompatible modules raise `RuntimeError`; newer `>=0.5.0` releases with a compatible `verifiers.v1` interface emit a `UserWarning` and proceed.
+Group rubrics (`score_group`) automatically map to `grad.GroupScorer` items on `env.rubric` and work in both RL rollouts and agent evals.
 
 ## `inspect-ai` model provider
 
-Install `pip install 'grad-sdk[inspect]'` (`inspect-ai>=0.3.0`) to evaluate a live `Snapshot`, `Trainer`, or OpenAI-compatible `grad` endpoint inside UK AISI `inspect-ai`:
+Install `pip install 'grad-sdk[inspect]'` to evaluate a live `Snapshot`, `Trainer`, or `grad` endpoint inside UK AISI `inspect-ai`:
 
 ```python
 from inspect_ai import eval as inspect_eval
@@ -193,14 +173,12 @@ with trainer.snapshot() as snap:
     inspect_eval(my_task, model=grad_model(snap))
 ```
 
-`GradInspectModel` also registers `@modelapi(name="grad")` when `inspect_ai` is installed, natively awaits `grad.Future` without thread-pool throttling, forwards `top_k`, and honors `ToolFunction` `tool_choice`.
-
 ## Writing a custom `Environment`
 
-Subclass `grad.Environment[H]` for arbitrary stateful environments (browsers, local Docker Compose stacks, simulated APIs, Postgres):
+Subclass `grad.Environment[H]` for full control over setup, step transitions, live-state grading, and cleanup:
 
 ```python
-from grad import Action, Environment, Observation, Rubric, StatefulScorer, Task, Trajectory
+from grad import Action, Environment, Observation, Rubric, StatefulScorer, Task
 
 class TicketEnv(Environment[dict]):
     max_turns = 6
@@ -223,31 +201,20 @@ env = TicketEnv(
 )
 ```
 
-Every method (`setup`, `step`, `evaluate`, `teardown`) can be a plain function or an `async def` (async methods share a background event-loop thread). Step rewards (`Observation(reward=...)`) sum into `step_reward`.
+Step rewards passed on `Observation(reward=...)` sum automatically into `step_reward`.
 
-## Policies and failure semantics
+## Policies, timeouts, and failure semantics
 
-`env.rollout_groups(policy, tasks, group_size=8, max_tokens=512, temperature=1.0, max_concurrency=32, timeout_s=600.0)` and streaming `env.iter_rollout_groups(...)` accept:
+`env.rollout_groups(policy, tasks, group_size=8, max_tokens=512, temperature=1.0, max_concurrency=32, timeout_s=600.0)` accepts:
 
-- **`trainer`** (`grad.Trainer`): takes a snapshot, samples on the sample lane, and releases it on exit.
-- **`trainer.snapshot()`** (`grad.Snapshot`): samples on the sample lane against frozen weights (token-aligned for RL).
-- **`policies.OpenAI(model, base_url=..., api_key=..., extra_body=...)`**: calls any OpenAI-compatible server for [agent evals](/docs/training/evaluations/#agent-evaluations-and-ci-gates) (not token-aligned for RL; `with_advantages` refuses token-less trajectories).
+- **`trainer` / `trainer.snapshot()`** — token-aligned sampling for RL and evals.
+- **`policies.OpenAI(model, base_url=..., api_key=...)`** — any OpenAI-compatible server for [agent evals](/docs/training/evaluations/#agent-evaluations-and-ci-gates).
 
-Every rollout runs on its own supervised thread:
+Failure behavior:
 
-- **`timeout_s` counts environment time only** (`setup`, `step`, `evaluate`); waiting on the GPU policy never counts. Timed-out rollouts end `finish_reason="timeout"`, drop from training, score `0` in evals, and still run `teardown` (bounded at 30 s). If abandoned hung threads hold every `max_concurrency` slot, `EnvironmentHung` is raised.
-- **`setup` is retried once** (before any model call); `step` and `evaluate` are not retried (`finish_reason="error"`).
-- **Malformed tool calls (`parsed=False`)** are passed to the environment as plain text and trained on (they are the policy's mistake) and tracked in `grad.rollout_metrics(groups)["parse_fail_rate"]` alongside `timeout_rate`, `error_rate`, `truncation_rate`, `reset_rate`, `mean_turns`, and `mean_reward`.
-
-<DocsCallout
-  label="Coming soon: hosted sandboxes and grad env serve"
-  tone="warn"
->
-  Running container sandboxes (`environments.Harbor`,
-  `environments.DockerCompose`) on Gradiated's servers, connecting outbound
-  workers via `grad env serve` / `environments.Remote`, and passing `env=` to
-  server-managed `GRPORecipe` are coming soon.
-</DocsCallout>
+- **`timeout_s`** measures environment time only (`setup`, `step`, `evaluate`), excluding GPU sampling time. Timed-out rollouts end with `finish_reason="timeout"`, drop from RL batches, score `0` in evals, and still run `teardown`.
+- **`setup`** retries once before any model call; `step` and `evaluate` failures record `finish_reason="error"`.
+- **Malformed tool calls (`parsed=False`)** pass through to the environment as plain text (the policy's mistake) and are tracked in `grad.rollout_metrics(groups)["parse_fail_rate"]`.
 
 <DocsNext>
   <a href="/docs/training/evaluations/">

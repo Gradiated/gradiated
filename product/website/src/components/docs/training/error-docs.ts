@@ -43,8 +43,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   unknown_field: {
     area: req,
     means:
-      "The body has a field the endpoint doesn't take, usually a typo. Request bodies are strict, nested objects included (before 0.2.0-alpha.9, the server dropped such a field, so `adapter: {merge_on_exprot: true}` trained with the default). `detail` names the field's path and the one it most likely meant, `recipe.adapter.merge_on_exprot: unknown field (did you mean 'merge_on_export'?)`, or lists the fields at that level, `(fields here: kind, model, adapter, ...)`. When a body has other problems too, the unknown fields come first.",
-    fix: "Rename the field as the hint says, or drop it; the [API reference](/docs/reference/training-api/) lists each endpoint's fields. Free-form maps (`metadata`, `pricing`, score maps and record contents) take any key. The SDKs raise `ValidationError`, like `validation_error`, and the CLI refuses the same typo in a run file, `split` or `--rubric` file before sending.",
+      "The body has a field the endpoint doesn't take, usually a typo. Request bodies are strict, nested objects included. `detail` names the field's path and the closest match (`recipe.adapter.merge_on_exprot: unknown field (did you mean 'merge_on_export'?)`) or lists valid fields at that level.",
+    fix: "Rename or remove the field as suggested; see the [API reference](/docs/reference/training-api/). Free-form maps (`metadata`, `pricing`, score maps, and record contents) accept any key. SDKs raise `ValidationError` and the CLI catches the same typos before sending.",
   },
   unauthorized: {
     area: req,
@@ -542,7 +542,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   checkpoint_not_found: {
     area: art,
     means: "No checkpoint with this id in the workspace.",
-    fix: "Check the checkpoint id on the run or trainer (`grad runs inspect` / `grad trainers show`).",
+    fix: "Check the checkpoint id on the run or trainer (`grad runs get` / `grad trainers get`).",
   },
   checkpoint_expired: {
     area: art,
@@ -680,12 +680,12 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   eval_not_completed: {
     area: evals,
     means: "Results are available once the eval completes.",
-    fix: "Wait for it: `ev.wait()` or `grad eval wait EVAL`.",
+    fix: "Wait for it: `ev.wait()` or `grad evals wait EVAL`.",
   },
   inference_unavailable: {
     area: evals,
     means:
-      "No inference endpoint is configured for evals (501), or it is unreachable (503). On Gradiated Cloud, evals are coming soon.",
+      "No inference endpoint is configured for evals (501), or it is unreachable (503).",
     fix: "Self-hosted, set `GRAD_INFERENCE_BASE_URL` (and `GRAD_JUDGE_BASE_URL`); `grad local up --dev-models` starts a CPU endpoint for the test models.",
   },
   inference_error: {

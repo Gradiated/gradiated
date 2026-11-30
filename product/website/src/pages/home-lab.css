@@ -128,6 +128,8 @@
   overflow: clip;
   /* Real depth for the entrance and the parallax: pieces lifted toward the
      viewer project larger, and tilts foreshorten. */
+  /* Repositioned decorations must not move the reader’s scroll position. */
+  overflow-anchor: none;
   perspective: 1400px;
   perspective-origin: 50% 35%;
 }

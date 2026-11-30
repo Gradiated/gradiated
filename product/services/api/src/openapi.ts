@@ -108,6 +108,11 @@ export const unservedDependencies = (): AppDependencies => ({
         download: unserved("training.files.download"),
         remove: unserved("training.files.remove"),
       },
+      artifacts: {
+        publish: unserved("training.artifacts.publish"),
+        publishAsService: unserved("training.artifacts.publishAsService"),
+        deleteVersion: unserved("training.artifacts.deleteVersion"),
+      },
       shares: {
         get: unserved("training.shares.get"),
         shared: unserved("training.shares.shared"),

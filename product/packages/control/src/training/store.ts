@@ -219,7 +219,9 @@ export const createTrainingStore = (database: ControlDatabase) => {
             ),
           )
           .returning();
-        return row ? TaskRecordSchema.parse(row) : ("stale" as const);
+        if (!row) return "stale" as const;
+
+        return TaskRecordSchema.parse(row);
       });
     },
 

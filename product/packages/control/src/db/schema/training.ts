@@ -201,6 +201,9 @@ export const taskVersions = pgTable(
       foreignColumns: [trainingRuns.id, trainingRuns.taskId],
     }).onDelete("cascade"),
     unique("task_versions_task_name_unique").on(table.taskId, table.name),
+    uniqueIndex("task_versions_task_artifact_unique")
+      .on(table.taskId, sql`(${table.adapter}->'source'->>'artifact_id')`)
+      .where(sql`${table.adapter} ? 'source'`),
     index("task_versions_task_created_index").on(table.taskId, table.createdAt),
   ],
 );

@@ -162,6 +162,31 @@ export const unservedDependencies = (): AppDependencies => ({
       requirePlaygroundAccess: unserved("workspaces.requirePlaygroundAccess"),
       describeTrainingMember: unserved("workspaces.describeTrainingMember"),
     },
+    oauthDevice: {
+      findPublicClient: unserved("oauthDevice.findPublicClient"),
+      createDeviceAuthorization: unserved(
+        "oauthDevice.createDeviceAuthorization",
+      ),
+      lookupPendingDeviceCode: unserved("oauthDevice.lookupPendingDeviceCode"),
+      decideDeviceCode: unserved("oauthDevice.decideDeviceCode"),
+      pollDeviceCode: unserved("oauthDevice.pollDeviceCode"),
+      issueDeviceRefreshToken: unserved("oauthDevice.issueDeviceRefreshToken"),
+      issueDeviceMcpAccessToken: unserved(
+        "oauthDevice.issueDeviceMcpAccessToken",
+      ),
+      rotateDeviceRefreshToken: unserved(
+        "oauthDevice.rotateDeviceRefreshToken",
+      ),
+      revokeDeviceRefreshToken: unserved(
+        "oauthDevice.revokeDeviceRefreshToken",
+      ),
+      takeBetterAuthOpaqueToken: unserved(
+        "oauthDevice.takeBetterAuthOpaqueToken",
+      ),
+      revokeBetterAuthRefreshToken: unserved(
+        "oauthDevice.revokeBetterAuthRefreshToken",
+      ),
+    },
   },
 });
 

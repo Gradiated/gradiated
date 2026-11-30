@@ -187,6 +187,8 @@ export const TOOL_CONFIG: Record<OperationId, ToolConfig> = {
     reason: "The server calls it so OAuth connections can call models.",
   },
   selectOAuthWorkspace: { enabled: false, reason: CONSOLE },
+  getOAuthDevice: { enabled: false, reason: CONSOLE },
+  decideOAuthDevice: { enabled: false, reason: CONSOLE },
   listPlaygroundMcpTools: { enabled: false, reason: CONSOLE },
   callPlaygroundMcpTool: { enabled: false, reason: CONSOLE },
   listApiKeys: { enabled: false, reason: CREDENTIALS },

@@ -64,6 +64,15 @@ const oauthConsentRoute = createRoute({
   ),
 });
 
+const oauthDeviceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/oauth/device",
+  component: lazyRouteComponent(
+    () => import("@/pages/oauth-page"),
+    "OAuthDevicePage",
+  ),
+});
+
 const onboardingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/onboarding",
@@ -389,6 +398,7 @@ const routeTree = rootRoute.addChildren([
   invitationAcceptRoute,
   oauthLoginRoute,
   oauthConsentRoute,
+  oauthDeviceRoute,
   onboardingRoute,
   githubReturnRoute,
   onboardingJourneyRoute,

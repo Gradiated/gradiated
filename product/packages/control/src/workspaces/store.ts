@@ -32,6 +32,7 @@ const WorkspaceRecordSchema = z.object({
 });
 
 export const OAUTH_WORKSPACE_SCOPE = "mcp";
+export const OAUTH_TRAINING_SCOPE = "training";
 
 const CredentialOwnerRecordSchema = z.object({
   credential: z.enum(["api_key", "oauth_token"]),

@@ -1879,6 +1879,74 @@
           "member"
         ]
       },
+      "OAuthDeviceInfo": {
+        "type": "object",
+        "properties": {
+          "client_name": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "resource": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-16T12:00:00.000Z"
+          }
+        },
+        "required": [
+          "client_name",
+          "scopes",
+          "resource",
+          "expires_at"
+        ]
+      },
+      "OAuthDeviceDecisionResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "denied"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "OAuthDeviceDecision": {
+        "type": "object",
+        "properties": {
+          "user_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "The user code displayed by the device requesting access."
+          },
+          "accept": {
+            "type": "boolean"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
+            "description": "The workspace granted to the device when accept is true."
+          }
+        },
+        "required": [
+          "user_code",
+          "accept"
+        ],
+        "additionalProperties": false
+      },
       "ImpersonationResult": {
         "type": "object",
         "properties": {

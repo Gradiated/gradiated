@@ -38,6 +38,8 @@ import { registerWizardRoutes } from "./routes/wizard.js";
 import { registerGenerationRoutes } from "./routes/generations.js";
 import { registerTrainingRoutes } from "./routes/training.js";
 import { registerTrainingTokenRoutes } from "./routes/training-tokens.js";
+import { registerOAuthDeviceRoutes } from "./routes/oauth-device.js";
+import { registerOAuthTokenExchangeRoutes } from "./routes/oauth-token-exchange.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
 import { registerPlaygroundMcpRoutes } from "./routes/playground-mcp.js";
 import { createOutboundFetch } from "./mcp/outbound.js";
@@ -62,6 +64,10 @@ export interface AppDependencies {
   authTestMailbox?: AuthTestMailbox | undefined;
   checkDependencies: DependencyCheck;
   consoleUrl: string;
+  oauthResources?: {
+    mcpResource: string;
+    trainingResource: string;
+  };
   metrics: ApiMetrics;
   sendInvitation: InvitationSender;
   sendWaitlistWelcome: WaitlistWelcomeSender;
@@ -88,6 +94,10 @@ export const createApp = ({
   authTestMailbox,
   checkDependencies,
   consoleUrl,
+  oauthResources = {
+    mcpResource: "https://mcp.gradiated.com/mcp",
+    trainingResource: "https://api.gradiated.com",
+  },
   metrics,
   sendInvitation,
   sendWaitlistWelcome,
@@ -183,6 +193,14 @@ export const createApp = ({
   });
 
   if (authTestMailbox) registerAuthTestRoutes(app, authTestMailbox);
+  registerOAuthTokenExchangeRoutes(app, {
+    auth,
+    consoleUrl,
+    mcpResource: oauthResources.mcpResource,
+    trainingResource: oauthResources.trainingResource,
+    oauthDevice: services.oauthDevice,
+    workspaces: services.workspaces,
+  });
   app.on(["GET", "POST"], "/api/auth/*", (context) =>
     auth.handler(context.req.raw),
   );
@@ -197,6 +215,7 @@ export const createApp = ({
     payments: services.billingPayments,
   });
   registerMeRoutes(app, services.organizations);
+  registerOAuthDeviceRoutes(app, services.oauthDevice, services.workspaces);
   registerImpersonationRoutes(app, auth);
   registerOrganizationRoutes(app, services.organizations);
   registerNdaDocumentRoutes(app, services.organizations, ndaDocuments);

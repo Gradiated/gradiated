@@ -270,9 +270,35 @@ export {
 
 export {
   createWorkspaceStore,
+  OAUTH_TRAINING_SCOPE,
   OAUTH_WORKSPACE_SCOPE,
   type CredentialOwnerRecord,
 } from "./workspaces/store.js";
+
+export {
+  DEVICE_CODE_TTL_SECONDS,
+  DEVICE_POLL_INTERVAL_INCREMENT_SECONDS,
+  DEVICE_POLL_INTERVAL_MAX_SECONDS,
+  DEVICE_POLL_INTERVAL_SECONDS,
+  DEVICE_REFRESH_TOKEN_TTL_SECONDS,
+  DEVICE_USER_CODE_ALPHABET,
+  DEVICE_USER_CODE_LENGTH,
+  MCP_ACCESS_TOKEN_TTL_SECONDS,
+  OAUTH_DEFAULT_CLI_CLIENT_ID,
+  OAUTH_DEFAULT_CLI_CLIENT_NAME,
+  OAUTH_DEVICE_CODE_GRANT_TYPE,
+  OAUTH_DEVICE_REFRESH_TOKEN_PREFIX,
+  createOAuthDeviceService,
+  formatDeviceUserCode,
+  normalizeDeviceUserCode,
+  type ConsumedBetterAuthOpaqueToken,
+  type CreatedDeviceAuthorization,
+  type DevicePollResult,
+  type DeviceRefreshRotationResult,
+  type OAuthDeviceService,
+  type OAuthPublicClient,
+  type PendingDeviceAuthorization,
+} from "./oauth/service.js";
 
 export { createKubernetesRequest } from "./deployments/kubernetes-client.js";
 

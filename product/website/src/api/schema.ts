@@ -168,6 +168,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/me/oauth-device": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Look up a pending OAuth device authorization
+     * @description Returns the client display name, requested scopes, target resource, and expiry for a pending device authorization code.
+     */
+    get: operations["getOAuthDevice"];
+    put?: never;
+    /**
+     * Approve or deny a pending OAuth device authorization
+     * @description Approves a pending device authorization for the chosen workspace, or denies it.
+     */
+    post: operations["decideOAuthDevice"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/impersonations": {
     parameters: {
       query?: never;
@@ -2075,6 +2099,31 @@ export interface components {
     OrganizationSlug: string;
     /** @enum {string} */
     OrganizationRole: "admin" | "member";
+    OAuthDeviceInfo: {
+      client_name: string;
+      scopes: string[];
+      resource: string;
+      /**
+       * Format: date-time
+       * @example 2026-08-16T12:00:00.000Z
+       */
+      expires_at: string;
+    };
+    OAuthDeviceDecisionResponse: {
+      /** @enum {string} */
+      status: "approved" | "denied";
+    };
+    OAuthDeviceDecision: {
+      /** @description The user code displayed by the device requesting access. */
+      user_code: string;
+      accept: boolean;
+      /**
+       * Format: uuid
+       * @description The workspace granted to the device when accept is true.
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
+      workspace_id?: string;
+    };
     ImpersonationResult: {
       /**
        * Format: uuid
@@ -4626,6 +4675,127 @@ export interface operations {
       };
       /** @description No valid human session is present. */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getOAuthDevice: {
+    parameters: {
+      query: {
+        /** @description The user code displayed by the device requesting access. */
+        user_code: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The pending device authorization request. */
+      200: {
+        headers: {
+          /** @description Prevents caching of pending authorization metadata. */
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthDeviceInfo"];
+        };
+      };
+      /** @description No valid human session is present. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The device code was not found, expired, or already handled. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The request query failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  decideOAuthDevice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthDeviceDecision"];
+      };
+    };
+    responses: {
+      /** @description The device authorization was approved or denied. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthDeviceDecisionResponse"];
+        };
+      };
+      /** @description No valid human session is present. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace is archived or its organization is suspended. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The device code or workspace was not found, or the code has expired. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The device code has already been resolved. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The request body failed validation. */
+      422: {
         headers: {
           [name: string]: unknown;
         };

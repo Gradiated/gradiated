@@ -4,6 +4,7 @@ import type {
   CatalogBillingService,
   IntegrationService,
   MemberService,
+  OAuthDeviceService,
   OrganizationService,
   UsageService,
   TraceService,
@@ -85,4 +86,5 @@ export interface ApiServices {
   traces: TraceService;
   training: TrainingService;
   workspaces: WorkspaceApiKeyService;
+  oauthDevice: OAuthDeviceService;
 }

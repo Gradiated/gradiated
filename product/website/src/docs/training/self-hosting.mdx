@@ -226,7 +226,7 @@ To restore, stop `grad`, restore the database into a fresh instance, sync the bu
 
 ## Connect SDKs and CLI
 
-Save a CLI profile with `grad login --base-url https://grad.internal.example --api-key "$GRADIATED_API_KEY"`, or configure your SDKs via environment variables (`GRADIATED_BASE_URL`, `GRADIATED_API_KEY`) or constructor options:
+Save a CLI profile via stdin (`printf '%s\n' "$GRADIATED_API_KEY" | grad login --base-url https://grad.internal.example --api-key-stdin`), or configure your SDKs via environment variables (`GRADIATED_BASE_URL`, `GRADIATED_API_KEY`) or constructor options:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -267,7 +267,7 @@ client := grad.NewClient(
   <DocsCodeTab label="CLI">
 
 ```bash
-grad login --base-url https://grad.internal.example --api-key "$GRADIATED_API_KEY"
+printf '%s\n' "$GRADIATED_API_KEY" | grad login --base-url https://grad.internal.example --api-key-stdin
 grad artifacts download fast-diff-merge@latest --output ./adapter
 ```
 

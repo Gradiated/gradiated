@@ -383,8 +383,8 @@ grad login
 # Headless environments (SSH, remote GPUs, containers — RFC 8628 device code)
 grad login --device
 
-# Self-hosted server with an API key
-grad login --base-url https://grad.internal.example.com --api-key "$GRADIATED_API_KEY"
+# Self-hosted server with an API key (reads from stdin so the key stays out of process argv)
+printf '%s\n' "$GRADIATED_API_KEY" | grad login --base-url https://grad.internal.example.com --api-key-stdin
 ```
 
 `grad login` writes credentials to `$XDG_CONFIG_HOME/gradiated/config.json` (mode `0600`). `grad logout` revokes the OAuth session (if any) and removes the profile's stored credentials.

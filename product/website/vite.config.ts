@@ -14,6 +14,7 @@ import remarkFrontmatter from "remark-frontmatter";
 import rehypeHighlight from "rehype-highlight";
 import { all } from "lowlight";
 import { POST as suggestModelName } from "./api/model-name-suggestions.js";
+import { parseArticleMetadata } from "./src/article-metadata.js";
 
 const require = createRequire(import.meta.url);
 const {
@@ -213,6 +214,10 @@ const syncTeamMedia = (): Plugin => {
 };
 
 export default defineConfig(({ command, isSsrBuild, mode }) => {
+  const preview = process.env.VERCEL_ENV === "preview";
+  const articleDirectory = fileURLToPath(
+    new URL("./content/articles", import.meta.url),
+  );
   const env = loadEnv(mode, process.cwd(), "VITE_");
   if (
     process.env.VERCEL_ENV === "production" &&
@@ -225,9 +230,7 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
 
   return {
     define: {
-      "import.meta.env.PREVIEW": JSON.stringify(
-        process.env.VERCEL_ENV === "preview",
-      ),
+      "import.meta.env.PREVIEW": JSON.stringify(preview),
     },
     plugins: [
       modelNameSuggestions,
@@ -235,6 +238,23 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
       syncTeamPlaces,
       syncTeamMedia(),
       articleCitationsPlugin(),
+      {
+        name: "exclude-draft-article-bodies",
+        apply: "build",
+        enforce: "pre",
+        load(id) {
+          if (
+            preview ||
+            !id.endsWith(".mdx") ||
+            dirname(id) !== articleDirectory
+          )
+            return;
+          const article = parseArticleMetadata(readFileSync(id, "utf8"), id);
+          // The raw metadata import is separate. Prevent the eager MDX glob
+          // from including a draft's components and assets in public builds.
+          if (article.status === "draft") return "";
+        },
+      },
       {
         name: "sand-article",
         enforce: "pre",
@@ -333,13 +353,13 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
     },
     build: {
       emptyOutDir: !isSsrBuild,
-      ...(isSsrBuild
-        ? {}
-        : {
-            rollupOptions: {
+      ...(!isSsrBuild && preview
+        ? {
+            rolldownOptions: {
               input: ["index.html", "lectures/lecture-4/index.html"],
             },
-          }),
+          }
+        : {}),
     },
   };
 });

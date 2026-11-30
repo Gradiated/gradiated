@@ -74,7 +74,7 @@ const STATIONS: Station[] = [
   adapter   : kind=lora, rank=32
   warnings:
     - 3 records have no scores
-  Start it by re-running without --plan (add --wait to follow it).`,
+  Start it with: grad runs create --dataset support-prod --name support-router --recipe router --max-cost-usd 20 --wait`,
     href: "/docs/training/recipes/",
   },
   {

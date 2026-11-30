@@ -860,8 +860,8 @@ export const CLIENT_ERROR_DOCS: Record<
     area: cloud,
     statuses: [404],
     means:
-      "`api.gradiated.com` doesn't serve the training API yet; the SDKs and CLI turn its bare 404 into this error (CLI exit code 6).",
-    fix: "Run `grad local up` and `export GRADIATED_PROFILE=local`, or point at your server with `--base-url` or `GRADIATED_BASE_URL`.",
+      "The configured server returned a bare 404 without a problem `code` on a training route (CLI exit code 6) — for example, a proxy or endpoint where the training API isn't mounted.",
+    fix: "Verify your `--base-url` / `GRADIATED_BASE_URL` (use `https://api.gradiated.com` for Gradiated Cloud, or run `grad local up` with `export GRADIATED_PROFILE=local`).",
   },
 };
 

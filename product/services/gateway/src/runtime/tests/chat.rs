@@ -499,12 +499,12 @@ async fn admission_peek_is_bounded_and_preserves_a_fragmented_first_event() {
         .start()
         .await;
     let opened = tokio::time::timeout(
-        Duration::from_secs(12),
+        Duration::from_secs(6),
         client().stream(
             &runtime.renamed_deployment(),
             streaming_request(),
             32,
-            deadline(15),
+            deadline(10),
         ),
     )
     .await;

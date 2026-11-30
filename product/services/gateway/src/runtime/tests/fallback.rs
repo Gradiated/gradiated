@@ -432,8 +432,8 @@ async fn a_slow_first_answer_opens_the_stream_and_preserves_prefetched_frames() 
     let router = router(&baseten, &modal, &secrets);
 
     let mut req = request(true);
-    req.deadline = deadline(15);
-    let mut stream = tokio::time::timeout(Duration::from_secs(12), router.stream(req))
+    req.deadline = deadline(10);
+    let mut stream = tokio::time::timeout(Duration::from_secs(6), router.stream(req))
         .await
         .expect("opening should not wait for the first token")
         .unwrap();

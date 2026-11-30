@@ -243,7 +243,7 @@ and prints generated and visible TTFT without imposing a prefill-speed target.
 `sglang-contract.test.ts` runs without a GPU. It exercises SGLang-shaped reasoning,
 nullable tool deltas and running usage, including its first-event HTTP-200/SSE-503
 queue rejection. Immediate admission failures can become an HTTP 429 after the
-bounded backup attempt. After a ten-second startup grace, the gateway exposes
+bounded backup attempt. After a four-second startup grace, the gateway exposes
 headers and its existing 15-second keepalives even if the runtime withholds HTTP
 headers throughout prefill. A later zero-usage first-event capacity failure can
 still use the remaining backup attempt, but cannot change the committed HTTP

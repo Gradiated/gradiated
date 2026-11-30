@@ -17,7 +17,7 @@ use std::time::Duration;
 const CHAT_COMPLETIONS: &str = "v1/chat/completions";
 const MAX_RESPONSE_TEXT_CHARS: usize = 300;
 const MAX_FINISH_REASON_CHARS: usize = 100;
-const STREAM_ADMISSION_PEEK: Duration = Duration::from_secs(10);
+const STREAM_ADMISSION_PEEK: Duration = Duration::from_secs(4);
 
 impl SglangClient {
     pub(super) async fn complete_chat(

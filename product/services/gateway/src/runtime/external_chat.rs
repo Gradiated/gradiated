@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{model::MAX_SAFE_INTEGER, NormalizedUsage};
 
-const STREAM_ADMISSION_PEEK: Duration = Duration::from_secs(10);
+const STREAM_ADMISSION_PEEK: Duration = Duration::from_secs(4);
 
 pub(super) struct Names {
     generation_id: Uuid,

@@ -34,6 +34,16 @@ describe("UsageEventSchema", () => {
     expect(UsageEventSchema.parse({ ...event("100"), sku }).sku).toBe(sku);
   });
 
+  it.each([
+    "train:baai/bge-base-en-v1.5",
+    "train:baai/bge-large-en-v1.5",
+    "train:baai/bge-m3",
+    "train:nomic-ai/nomic-embed-text-v1.5",
+    "train:qwen/qwen3-embedding-0.6b",
+  ])("accepts encoder training SKU %s", (sku) => {
+    expect(UsageEventSchema.parse({ ...event("100"), sku }).sku).toBe(sku);
+  });
+
   // The gateway's ledger replay refuses a balance outside the safe range.
   it.each([
     String(Number.MAX_SAFE_INTEGER + 1),

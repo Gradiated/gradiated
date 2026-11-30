@@ -330,6 +330,13 @@
       "when": 1796078784786,
       "tag": "0046_multimodal_training_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796082160964,
+      "tag": "0047_encoder_training_prices",
+      "breakpoints": true
     }
   ]
 }

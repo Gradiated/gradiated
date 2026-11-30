@@ -4,6 +4,7 @@ import { SectionFab } from "../../../../../../product/website/src/components/des
 import { InferenceProfile } from "../../../shared/figures/InferenceProfile";
 import { useRailDocNav } from "../../../../../../product/website/src/components/design/RailShell";
 import { ChipLayersArtwork } from "../../../../../../product/website/src/components/sand-library/ChipLayersArtwork";
+import testSetupPhoto from "../assets/kv260-test-setup.jpg";
 import {
   bibliography,
   chapters,
@@ -314,7 +315,19 @@ export const FpgaJourney = ({ author }: { author: string }) => {
               <Markup html={introduction} />
             </header>
           </ArticleOpening>
-          <FpgaInferenceProfile />
+          <div className="fpga-opening-figures">
+            <FpgaInferenceProfile />
+            <figure className="fpga-test-setup">
+              <img
+                src={testSetupPhoto}
+                alt="The test laptop beside the powered Kria KV260 board, marked with a red FPGA arrow."
+                width={1192}
+                height={1400}
+                decoding="async"
+              />
+              <figcaption>Our first FPGA setup, on a vinyl player that doesn't work.</figcaption>
+            </figure>
+          </div>
           <div className="fpga-body fpga-columns">
             <FpgaFigureStage scene={scene} zoom={zoom} />
             <div className="fpga-prose">

@@ -60,6 +60,40 @@
   color: var(--fpga-prose);
   margin: 1.2rem 0 0;
 }
+.fpga-opening-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1rem, 4vw, 3rem);
+  max-width: 58rem;
+  margin: 1rem auto 3rem;
+}
+.fpga-opening-figures .kv-profile-opening {
+  width: 100%;
+  margin: 0;
+}
+.fpga-test-setup {
+  width: 100%;
+  max-width: 21rem;
+  margin: 0;
+  justify-self: center;
+  text-align: center;
+}
+.fpga-test-setup img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+}
+.fpga-test-setup figcaption {
+  margin-top: .6rem;
+  color: var(--fpga-muted);
+  font-size: .9rem;
+  line-height: 1.4;
+}
+@media (max-width: 760px) and (orientation: portrait), (max-width: 639px) {
+  .fpga-opening-figures { grid-template-columns: minmax(0, 1fr); }
+}
 .fpga-body {
   /* Changing figure heights must not move the prose across a scene boundary. */
   overflow-anchor: none;

@@ -1,4 +1,4 @@
-# Inside our FPGA
+# We put a tiny LLM on an FPGA. How fast could it go?
 
 <!-- scene: reconfigure -->
 

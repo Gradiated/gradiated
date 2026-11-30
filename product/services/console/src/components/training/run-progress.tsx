@@ -9,6 +9,7 @@ import type { Run } from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 
 const queueDetail = (run: Run) => {
+  if ((run.phase as string) === "stopping") return run.queueMessage || null;
   if (run.phase !== "queued" && run.phase !== "waiting_for_compute")
     return null;
   // grad words why the run waits ("Queued behind 3 runs", GPU size, limits).

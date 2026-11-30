@@ -1,7 +1,8 @@
 import type { Mutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { errorMessage, httpStatus } from "@/lib/errors";
+import { httpStatus } from "@/lib/errors";
+import { gradErrorMessage } from "@/lib/grad/errors";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -21,5 +22,5 @@ export const toastMutationError = (
   const fallback = mutation.meta?.errorMessage;
   if (!fallback || httpStatus(error) === 401) return;
 
-  toast.error(errorMessage(error, fallback));
+  toast.error(gradErrorMessage(error, fallback));
 };

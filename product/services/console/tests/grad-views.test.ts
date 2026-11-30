@@ -20,11 +20,22 @@ import {
   shortId,
 } from "@/lib/grad/format";
 import {
+  GRAD_ERROR_GUIDANCE,
+  gradErrorCode,
+  gradErrorMessage,
+  isCheckpointExpiredError,
+} from "@/lib/grad/errors";
+import {
+  BENCHMARK_LABEL,
+  EVAL_STATUS,
   INTERRUPTION_LABEL,
   PHASE_LABEL,
   RUN_STATUS,
+  VALIDATOR_LABEL,
+  benchmarkLabel,
   canResumeRun,
   isTerminalRun,
+  validatorLabel,
 } from "@/lib/grad/labels";
 import { recordPreview, recordScores } from "@/lib/grad/records";
 import {
@@ -46,7 +57,12 @@ import {
   uploadHeaders,
   uploadTarget,
 } from "@/lib/grad/upload";
-import { usageRange } from "@/lib/grad/usage";
+import {
+  USAGE_KIND_LABEL,
+  isTrainingUsageKind,
+  sampledTokensOf,
+  usageRange,
+} from "@/lib/grad/usage";
 
 const report = (patch: Partial<EvalReport>): EvalReport => ({
   metricName: "eval_loss",
@@ -205,6 +221,28 @@ describe("labels", () => {
     expect(canResumeRun("running")).toBe(false);
     expect(isTerminalRun("queued")).toBe(false);
   });
+
+  it("covers all 13 built-in benchmarks, 7 validators, and alpha.10 lifecycle labels", () => {
+    expect(Object.keys(BENCHMARK_LABEL)).toHaveLength(13);
+    expect(benchmarkLabel("gsm8k")).toBe("GSM8K");
+    expect(benchmarkLabel("math500")).toBe("MATH-500");
+    expect(benchmarkLabel("ifeval")).toBe("IFEval");
+    expect(benchmarkLabel("commonsense_qa")).toBe("CommonsenseQA");
+    expect(benchmarkLabel("truthfulqa_mc1")).toBe("TruthfulQA MC1");
+    expect(benchmarkLabel("custom_bench")).toBe("custom_bench");
+
+    expect(Object.keys(VALIDATOR_LABEL)).toHaveLength(7);
+    expect(validatorLabel("math_equivalence")).toBe("Math equivalence");
+    expect(validatorLabel("ifeval")).toBe("IFEval");
+    expect(validatorLabel("custom_check")).toBe("custom check");
+
+    expect(EVAL_STATUS.awaiting_outputs).toEqual({
+      label: "Awaiting outputs",
+      tone: "active",
+    });
+    expect(PHASE_LABEL.stopping).toBe("Stopping");
+    expect(USAGE_KIND_LABEL.trainer).toBe("Trainers");
+  });
 });
 
 describe("formatting", () => {
@@ -261,14 +299,15 @@ describe("records", () => {
 });
 
 describe("the new-run form", () => {
-  const models: TrainableModel[] = [
+  const modelFixtures = [
     {
       id: "qwen3-8b",
       hfRepo: null,
-      family: "llm",
-      adapters: ["lora"],
-      recipes: ["sft", "dpo"],
-      defaultFor: ["sft"],
+      family: "llm" as const,
+      modalities: ["text" as const],
+      adapters: ["lora" as const],
+      recipes: ["sft" as const, "dpo" as const],
+      defaultFor: ["sft" as const],
       pricePerMillionTokensUsd: 2,
       maxContextTokens: 32768,
       templateRevision: "r",
@@ -278,10 +317,11 @@ describe("the new-run form", () => {
     {
       id: "bge-base",
       hfRepo: null,
-      family: "encoder",
-      adapters: ["encoder_full"],
-      recipes: ["embedding"],
-      defaultFor: ["embedding"],
+      family: "encoder" as const,
+      modalities: ["text" as const],
+      adapters: ["encoder_full" as const],
+      recipes: ["embedding" as const],
+      defaultFor: ["embedding" as const],
       pricePerMillionTokensUsd: 0.1,
       maxContextTokens: 512,
       templateRevision: "r",
@@ -289,6 +329,7 @@ describe("the new-run form", () => {
       minGpuMemoryGb: 4,
     },
   ];
+  const models: TrainableModel[] = modelFixtures;
 
   it("offers the models that train a recipe", () => {
     expect(modelsForRecipe(models, "dpo").map((model) => model.id)).toEqual([
@@ -404,5 +445,87 @@ describe("usageRange", () => {
       from: "2026-10-29",
       to: "2026-11-27",
     });
+  });
+});
+
+describe("usage sampled tokens and trainer kind", () => {
+  const baseSummary = {
+    from: "2026-11-01T00:00:00Z",
+    to: "2026-11-27T00:00:00Z",
+    costUsd: 10,
+    tokens: 5_000_000,
+    records: 12,
+    byKind: [],
+    topRuns: [],
+    topEvals: [],
+    groupBy: "day" as const,
+    groups: [],
+  };
+
+  it("reads sampledTokens from camelCase (alpha.10+), snake_case pass-through, or defaults to 0", () => {
+    expect(sampledTokensOf({ ...baseSummary, sampledTokens: 420_000 })).toBe(
+      420_000,
+    );
+    expect(sampledTokensOf({ ...baseSummary, sampled_tokens: 150_000 })).toBe(
+      150_000,
+    );
+    expect(sampledTokensOf(baseSummary)).toBe(0);
+    expect(sampledTokensOf({ ...baseSummary, sampledTokens: 0 })).toBe(0);
+  });
+
+  it("treats both training runs and trainers as training spend", () => {
+    expect(isTrainingUsageKind("training")).toBe(true);
+    expect(isTrainingUsageKind("trainer")).toBe(true);
+    expect(isTrainingUsageKind("eval")).toBe(false);
+  });
+});
+
+describe("gradErrorMessage", () => {
+  const apiError = (status: number, code: string, message: string) =>
+    Object.assign(new Error(message), { status, code });
+
+  it("adds actionable guidance for Phase 8-11 codes without duplicating SDK hints", () => {
+    const expired = apiError(410, "checkpoint_expired", "Checkpoint expired.");
+    expect(gradErrorCode(expired)).toBe("checkpoint_expired");
+    expect(isCheckpointExpiredError(expired)).toBe(true);
+    expect(gradErrorMessage(expired, "fallback")).toContain(
+      GRAD_ERROR_GUIDANCE.checkpoint_expired,
+    );
+
+    const alpha10Expired = apiError(
+      410,
+      "checkpoint_expired",
+      "Checkpoint expired; pass a longer ttlS or call checkpoints.update(id, { ttlS: null }) to keep it permanent.",
+    );
+    expect(gradErrorMessage(alpha10Expired, "fallback")).toBe(
+      alpha10Expired.message,
+    );
+
+    expect(
+      gradErrorMessage(
+        apiError(422, "uncalibrated_model", "Model has no calibrated default."),
+        "fallback",
+      ),
+    ).toContain(GRAD_ERROR_GUIDANCE.uncalibrated_model);
+
+    expect(
+      gradErrorMessage(
+        apiError(422, "unsupported_modality", "Images are not supported."),
+        "fallback",
+      ),
+    ).toContain(GRAD_ERROR_GUIDANCE.unsupported_modality);
+
+    expect(
+      gradErrorMessage(
+        apiError(422, "sample_only_trainer", "Session is sample-only."),
+        "fallback",
+      ),
+    ).toContain(GRAD_ERROR_GUIDANCE.sample_only_trainer);
+  });
+
+  it("falls back to generic error messages for other errors", () => {
+    expect(gradErrorMessage(new Error("boom"), "fallback")).toBe("boom");
+    expect(gradErrorMessage(null, "fallback")).toBe("fallback");
+    expect(isCheckpointExpiredError(new Error("boom"))).toBe(false);
   });
 });

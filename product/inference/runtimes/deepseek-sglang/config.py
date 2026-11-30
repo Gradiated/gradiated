@@ -60,6 +60,18 @@ def settings(environment):
     lora = environment.get('LORA_ENABLED', 'false')
     if lora not in {'true', 'false'}:
         raise ValueError('LORA_ENABLED must be true or false')
+    lora_pool = {}
+    if lora == 'true':
+        try:
+            lora_pool = {
+                'lora_max_rank': int(environment['LORA_MAX_RANK']),
+                'lora_gpu_slots': int(environment['LORA_GPU_SLOTS']),
+                'lora_cpu_slots': int(environment['LORA_CPU_SLOTS']),
+            }
+        except KeyError as error:
+            raise ValueError(f'Missing LoRA pool setting: {error.args[0]}') from None
+        if any(value <= 0 for value in lora_pool.values()) or lora_pool['lora_gpu_slots'] > lora_pool['lora_cpu_slots']:
+            raise ValueError('Invalid LoRA pool sizing settings')
     if environment.get('TENSOR_PARALLEL_SIZE', str(TENSOR_PARALLEL_SIZE)) != str(TENSOR_PARALLEL_SIZE):
         raise ValueError('DeepSeek SGLang profiles require TP4')
     if environment.get('MAX_QUEUED_REQUESTS') or environment.get('MAX_QUEUED_TOKENS'):
@@ -76,7 +88,7 @@ def settings(environment):
     if len({front, warmup, backend, metrics}) != 4 or warmup in [front + 1, front + 2]:
         raise ValueError('Runtime ports overlap reserved host services')
     return {'root': root, 'front': front, 'warmup': warmup, 'backend': backend, 'metrics': metrics,
-            'profile': profile, **PROFILES[profile], 'model_id': MODEL_ID, 'lora': lora == 'true',
+            'profile': profile, **PROFILES[profile], 'model_id': MODEL_ID, 'lora': lora == 'true', **lora_pool,
             **({'cartridge_pool_bytes': CARTRIDGE_POOL_BYTES} if lora == 'true' else {}),
             'model': MODEL, 'revision': REVISION, 'served_model_name': MODEL, 'tp': TENSOR_PARALLEL_SIZE}
 

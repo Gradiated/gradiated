@@ -93,8 +93,30 @@ class Configuration(unittest.TestCase):
         targets = targets[:next((i for i, a in enumerate(targets) if a.startswith('--')), len(targets))]
         self.assertEqual(targets, model['lora_targets'])
         self.assertTrue(settings['lora'])
+        self.assertEqual((settings['lora_max_rank'], settings['lora_gpu_slots'], settings['lora_cpu_slots']), (8, 8, 64))
         _, plain, _ = config.commands({**environment, 'LORA_ENABLED': 'false'})
         self.assertNotIn('--enable-lora', plain)
+
+    def test_qualification_identity_tracks_lora_pool_sizing(self):
+        bundle = self.root / 'bundle'
+        bundle.mkdir()
+        (bundle / '.bundle-sha256').write_text('a' * 64 + '\n')
+        base = {**self.environment, 'MODEL_ID': 'z-ai/glm-5.3-flash', 'LORA_ENABLED': 'true',
+                'LORA_GPU_SLOTS': '8', 'LORA_CPU_SLOTS': '64', 'LORA_MAX_RANK': '8',
+                'LORA_DISK_CACHE_BYTES': '274877906944', 'LORA_DOWNLOAD_HOSTS': 'artifacts.s3.amazonaws.com'}
+        rank8 = config.qualification_identity(config.settings(base), bundle)
+        rank32 = config.qualification_identity(config.settings({**base, 'LORA_MAX_RANK': '32'}), bundle)
+        more_gpu = config.qualification_identity(config.settings({**base, 'LORA_GPU_SLOTS': '16'}), bundle)
+        more_cpu = config.qualification_identity(config.settings({**base, 'LORA_CPU_SLOTS': '128'}), bundle)
+        self.assertEqual(rank8['config']['lora_max_rank'], 8)
+        self.assertEqual(rank32['config']['lora_max_rank'], 32)
+        self.assertNotEqual(rank8, rank32)
+        self.assertNotEqual(rank8, more_gpu)
+        self.assertNotEqual(rank8, more_cpu)
+        for bad in [{k: v for k, v in base.items() if k != 'LORA_MAX_RANK'},
+                    {**base, 'LORA_MAX_RANK': '0'}, {**base, 'LORA_GPU_SLOTS': '65'}]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                config.settings(bad)
 
     def test_uncensored_default_never_enables_adapters_or_unknown_models(self):
         settings, backend, _ = config.commands(self.environment)

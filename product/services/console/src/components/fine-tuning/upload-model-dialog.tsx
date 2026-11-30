@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -27,6 +27,7 @@ import {
   getAdapterConfiguration,
 } from "@/api/training";
 import { modelsQuery } from "@/api/queries";
+import { ModelUploadsClosedNotice } from "@/components/fine-tuning/model-uploads-closed-notice";
 import { usePrivateModelName } from "@/hooks/use-private-model-name";
 import { useProductContext } from "@/hooks/use-product-context";
 import { trainingKey } from "@/hooks/use-training";
@@ -52,6 +53,18 @@ import {
 } from "@/components/fine-tuning/adapter-layer-map";
 import { errorMessage } from "@/lib/errors";
 import { formatFileSize } from "@/lib/format";
+import {
+  GRAD_API_URL,
+  GRAD_KEY,
+  useTrainingAvailable,
+} from "@/lib/grad/config";
+import {
+  MODEL_UPLOAD_STAGE_LABEL,
+  executeModelUpload,
+  isAbortError,
+  uploadSuccessNotice,
+  type ModelUploadOutcome,
+} from "@/lib/grad/model-upload";
 import { slugifyTaskInput } from "@/lib/task-slug";
 
 const AdapterMetadataSchema = z.object({
@@ -74,7 +87,15 @@ export const UploadModelDialog = ({
   const client = useQueryClient();
   const navigate = useNavigate();
   const models = useQuery(modelsQuery());
+  const trainingAvailable = useTrainingAvailable();
+  const useGradUpload = trainingAvailable === true;
   const completedTransfer = useRef<{ input: string; id: string } | null>(null);
+  const pendingImport = useRef<{ input: string; jobId: string } | null>(null);
+  const completedArtifact = useRef<{
+    input: string;
+    artifactId: string;
+  } | null>(null);
+  const abortController = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [taskName, setTaskName] = useState(task?.name ?? "");
   const [name, setName] = useState("");
@@ -89,6 +110,7 @@ export const UploadModelDialog = ({
   } | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [closedCommand, setClosedCommand] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState("Uploading files…");
   const config = files.find((file) => file.name === "adapter_config.json");
@@ -97,8 +119,13 @@ export const UploadModelDialog = ({
   );
   const canEdit = canManageOrganization(selectedOrganization);
 
+  useEffect(() => () => abortController.current?.abort(), []);
+
   const selectFiles = async (incoming: File[]) => {
     completedTransfer.current = null;
+    pendingImport.current = null;
+    completedArtifact.current = null;
+    setClosedCommand(null);
     setFileError(null);
     if (
       incoming.some(
@@ -294,50 +321,148 @@ export const UploadModelDialog = ({
     : undefined;
 
   const upload = useMutation({
-    mutationFn: async () => {
+    ...(useGradUpload ? { mutationKey: GRAD_KEY } : {}),
+    mutationFn: async (): Promise<ModelUploadOutcome> => {
       if (!canEdit || !config || !weights || !draft.success || fileError)
         throw new Error("Choose both adapter files to continue.");
 
-      setProgress("Uploading files…");
-      const inputKey = JSON.stringify(draft.data);
-      if (completedTransfer.current?.input === inputKey) {
-        setProgress("Checking adapter compatibility…");
-        return completeModelUpload(workspaceId, completedTransfer.current.id);
-      }
-      const grant = await createModelUpload(workspaceId, draft.data);
-      const { config_url: configUrl, weights_url: weightsUrl } = grant;
-      if (!configUrl || !weightsUrl)
-        throw new Error("The upload could not be started. Please try again.");
-      await Promise.all(
-        (
-          [
-            [configUrl, config],
-            [weightsUrl, weights],
-          ] as const
-        ).map(async ([url, file]) => {
-          const response = await fetch(url, {
-            method: "PUT",
-            body: file,
-            credentials: "omit",
-          });
-          if (!response.ok)
-            throw new Error("File upload failed. Please try again.");
-        }),
-      );
-      completedTransfer.current = { input: inputKey, id: grant.id };
-      setProgress("Checking adapter compatibility…");
-      return completeModelUpload(workspaceId, grant.id);
-    },
-    onSuccess: async (version) => {
-      await client.invalidateQueries({ queryKey: trainingKey(workspaceId) });
-      toast.success("Model version uploaded", {
-        description: `Adapter compatibility checks passed. Model name: ${modelName(version.task, version.name)}`,
+      setClosedCommand(null);
+      abortController.current?.abort();
+      const controller = new AbortController();
+      abortController.current = controller;
+
+      const artifactInputKey = JSON.stringify({
+        task: draft.data.task,
+        base_model_id: draft.data.base_model_id,
+        config: [config.name, config.size, config.lastModified],
+        weights: [weights.name, weights.size, weights.lastModified],
       });
+
+      return executeModelUpload({
+        useGrad: useGradUpload,
+        canFallbackToGrad: Boolean(GRAD_API_URL),
+        taskName: draft.data.task,
+        cliBaseModel: baseRepository || draft.data.base_model_id,
+        runLegacy: async () => {
+          setProgress("Uploading files…");
+          const inputKey = JSON.stringify(draft.data);
+          if (completedTransfer.current?.input === inputKey) {
+            setProgress("Checking adapter compatibility…");
+            return completeModelUpload(
+              workspaceId,
+              completedTransfer.current.id,
+            );
+          }
+          const grant = await createModelUpload(workspaceId, draft.data);
+          const { config_url: configUrl, weights_url: weightsUrl } = grant;
+          if (!configUrl || !weightsUrl)
+            throw new Error(
+              "The upload could not be started. Please try again.",
+            );
+          await Promise.all(
+            (
+              [
+                [configUrl, config],
+                [weightsUrl, weights],
+              ] as const
+            ).map(async ([url, file]) => {
+              const response = await fetch(url, {
+                method: "PUT",
+                body: file,
+                credentials: "omit",
+              });
+              if (!response.ok)
+                throw new Error("File upload failed. Please try again.");
+            }),
+          );
+          completedTransfer.current = { input: inputKey, id: grant.id };
+          setProgress("Checking adapter compatibility…");
+          return completeModelUpload(workspaceId, grant.id);
+        },
+        runGrad: async ({ isFallback }) => {
+          if (!GRAD_API_URL) {
+            throw new Error(
+              "Grad uploads are not configured in this environment.",
+            );
+          }
+
+          const existingArtifactId =
+            completedArtifact.current?.input === artifactInputKey
+              ? completedArtifact.current.artifactId
+              : undefined;
+          const existingImportJobId =
+            !existingArtifactId &&
+            pendingImport.current?.input === artifactInputKey
+              ? pendingImport.current.jobId
+              : undefined;
+          setProgress(
+            existingArtifactId
+              ? MODEL_UPLOAD_STAGE_LABEL.publishing
+              : existingImportJobId
+                ? MODEL_UPLOAD_STAGE_LABEL.importing
+                : MODEL_UPLOAD_STAGE_LABEL.packing,
+          );
+          const { runGradModelUpload } =
+            await import("@/lib/grad/model-upload-runner");
+
+          return runGradModelUpload({
+            apiUrl: GRAD_API_URL,
+            queryClient: client,
+            isFallback,
+            workspaceId,
+            taskName: draft.data.task,
+            versionName: draft.data.name,
+            baseModelId: draft.data.base_model_id,
+            baseRepository,
+            ...(metadata?.base_model_name_or_path
+              ? { adapterBaseModel: metadata.base_model_name_or_path }
+              : {}),
+            config,
+            weights,
+            ...(existingImportJobId ? { existingImportJobId } : {}),
+            ...(existingArtifactId ? { existingArtifactId } : {}),
+            onStage: (stage) => setProgress(MODEL_UPLOAD_STAGE_LABEL[stage]),
+            onImportJobChange: (jobId) => {
+              pendingImport.current = jobId
+                ? { input: artifactInputKey, jobId }
+                : null;
+            },
+            onArtifactImported: (artifactId) => {
+              pendingImport.current = null;
+              completedArtifact.current = {
+                input: artifactInputKey,
+                artifactId,
+              };
+            },
+            signal: controller.signal,
+          });
+        },
+      });
+    },
+    onSuccess: async (outcome) => {
+      if (outcome.outcome === "closed") {
+        setClosedCommand(outcome.command);
+        return;
+      }
+
+      const { version } = outcome;
+      await client.invalidateQueries({ queryKey: trainingKey(workspaceId) });
+      const notice = uploadSuccessNotice(
+        version,
+        modelName(version.task, version.name),
+      );
+      if (notice.kind === "warning") {
+        toast.warning(notice.title, { description: notice.description });
+      } else {
+        toast.success(notice.title, { description: notice.description });
+      }
       onClose();
       void navigate({ to: "/tasks/$taskId", params: { taskId: version.task } });
     },
-    onError: (error) =>
-      toast.error(errorMessage(error, "The model could not be uploaded.")),
+    onError: (error) => {
+      if (isAbortError(error)) return;
+      toast.error(errorMessage(error, "The model could not be uploaded."));
+    },
   });
 
   return (
@@ -392,9 +517,10 @@ export const UploadModelDialog = ({
                     placeholder="e.g. support-triage"
                     value={taskName}
                     maxLength={256}
-                    onChange={(event) =>
-                      setTaskName(slugifyTaskInput(event.target.value))
-                    }
+                    onChange={(event) => {
+                      setClosedCommand(null);
+                      setTaskName(slugifyTaskInput(event.target.value));
+                    }}
                     required
                   />
                 </div>
@@ -486,11 +612,15 @@ export const UploadModelDialog = ({
                       type="button"
                       aria-label={`Remove ${file.name}`}
                       className="rounded p-1 hover:bg-muted"
-                      onClick={() =>
+                      onClick={() => {
+                        completedTransfer.current = null;
+                        pendingImport.current = null;
+                        completedArtifact.current = null;
+                        setClosedCommand(null);
                         setFiles((current) =>
                           current.filter((item) => item !== file),
-                        )
-                      }
+                        );
+                      }}
                     >
                       <X className="size-3.5" />
                     </button>
@@ -590,6 +720,9 @@ export const UploadModelDialog = ({
             <p role="alert" className="text-sm text-destructive">
               {fileError}
             </p>
+          )}
+          {closedCommand && (
+            <ModelUploadsClosedNotice command={closedCommand} />
           )}
           <DialogFooter className="sticky bottom-0 z-10 -mx-5 flex justify-end gap-2 border-t bg-card px-5 py-4 sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-0">
             <Button

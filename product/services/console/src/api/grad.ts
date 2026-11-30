@@ -3,6 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { ApiError } from "@/api/client";
+import type { paths } from "@/api/schema";
 import { authorizedFetch, type TokenSource } from "@/lib/grad/authorized-fetch";
 
 const PRODUCT_API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -92,12 +93,28 @@ export const createGradSession = ({
   };
 };
 
+type PublishTaskVersionOperation =
+  paths["/api/v1/workspaces/{workspace_id}/tasks/{task}/versions"]["post"];
+type PublishTaskVersionPath = PublishTaskVersionOperation["parameters"]["path"];
+type PublishTaskVersionBody = NonNullable<
+  PublishTaskVersionOperation["requestBody"]
+>["content"]["application/json"];
+type PublishedTaskVersionResponse =
+  PublishTaskVersionOperation["responses"][201]["content"]["application/json"];
+type QualificationOutcome =
+  PublishedTaskVersionResponse["qualification"]["outcome"];
+
+const qualificationOutcomes: readonly [
+  QualificationOutcome,
+  ...QualificationOutcome[],
+] = ["passed", "rejected", "pending"];
+
 const publishedVersionSchema = z.object({
   id: z.string(),
   name: z.string(),
   qualification: z
     .object({
-      outcome: z.enum(["passed", "rejected", "pending"]),
+      outcome: z.enum(qualificationOutcomes),
       detail: z.string().optional(),
     })
     .optional(),
@@ -124,16 +141,26 @@ export const publishArtifactVersion = async ({
   artifactId,
   version,
   idempotencyKey,
+  signal,
 }: {
   workspaceId: string;
   model: string;
   artifactId: string;
   version: string;
   idempotencyKey: string;
+  signal?: AbortSignal;
 }): Promise<PublishedVersion> => {
+  const path: PublishTaskVersionPath = {
+    workspace_id: workspaceId,
+    task: model,
+  };
+  const body: PublishTaskVersionBody = {
+    artifact: artifactId,
+    ...(version ? { name: version } : {}),
+  };
   const response = await fetch(
     productUrl(
-      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/tasks/${encodeURIComponent(model)}/versions`,
+      `/api/v1/workspaces/${encodeURIComponent(path.workspace_id)}/tasks/${encodeURIComponent(path.task)}/versions`,
     ),
     {
       method: "POST",
@@ -142,7 +169,8 @@ export const publishArtifactVersion = async ({
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify({ artifact: artifactId, name: version }),
+      body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
     },
   );
 

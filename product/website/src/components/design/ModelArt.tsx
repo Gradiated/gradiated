@@ -205,8 +205,7 @@ export const ModelArt = ({
   icon?: string;
   name: string;
   slug: string;
-  /** One of our own models: the Gradiated mark in the corner, as on the
-   *  Library's cover art. */
+  /** One of our own models: the Gradiated mark in place of a maker's logo. */
   gradiated?: boolean;
   /** Tile-sized: mark centred and shrunk, for the nav's model rows. */
   small?: boolean;
@@ -266,7 +265,7 @@ export const ModelArt = ({
         />
       ) : null}
       {gradiated ? (
-        <span aria-hidden className="gr-model-art-corner">
+        <span className="gr-model-art-mark gr-model-art-mark--logo">
           <Logo mark />
         </span>
       ) : icon ? (

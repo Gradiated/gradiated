@@ -24,59 +24,71 @@ Start with the [Recipe guides](/docs/training/recipes/) whenever a built-in reci
 
 ## RL algorithm cookbook
 
-`GRPORecipe` picks the loss for you with `loss="auto"` (the default): `losses.GRPO(clip_low=0.2, clip_high=0.28)` when rollouts are on-policy, and the same clipped loss with `mask_ratio=(0.5, 2.0)` when you allow stale rollouts with `max_staleness > 0`. The mask drops tokens whose probability under the current weights has moved more than 2× from the sampler's, which is what keeps stale rollouts from destabilizing training. Every run records the loss `auto` resolved to and the rule version (`auto@1`) in its config, so a later change to the rule never silently changes a rerun. Pass `loss=` to a recipe, or to `trainer.forward_backward(...)` in a [custom loop](/docs/training/custom-loops/#example-1-multi-turn-grpo-loop), to use any variant below. All of them share the same `rollout_groups()` and `forward_backward(batch, loss=...)` loop; only the `AdvantageEstimator` or the loss changes:
+On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), pass any built-in RL loss (`losses.PPO`, `losses.StableReinforce`, `losses.ImportanceSampling`, `losses.CISPO`, `losses.DRO`) or a `losses.CustomLoss` subclass to `trainer.forward_backward(...)` in a [custom loop](/docs/training/custom-loops/#example-1-multi-turn-rl-with-ppo-kl-and-async-overlap). All of them share the same `env.rollout_groups(...)`, `grad.with_advantages(...)`, and `trainer.forward_backward(batch, loss=...)` loop; only the advantage estimator, KL shaping, or loss changes:
 
-| Method           | When to use it                                                                                                                                                                                      | How to run it                                                                                                                                            |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **GRPO**         | Default synchronous RL against verifiable rubrics.                                                                                                                                                  | `grad.with_advantages(groups, advantage=advantages.GroupStd())` + `losses.GRPO(clip_low=0.2, clip_high=0.28)`                                            |
-| **Dr. GRPO**     | Remove std-division and length bias in reasoning RL.                                                                                                                                                | `grad.with_advantages(groups, advantage=advantages.GroupMean())` + constant-denominator `CustomLoss`                                                     |
-| **DAPO**         | Long reasoning or multi-turn coding where entropy collapses.                                                                                                                                        | `losses.GRPO(clip_low=0.2, clip_high=0.28)` + `skip_zero_var=True` + length penalty in `Rubric` (the GRPO default already uses DAPO's higher upper clip) |
-| **Async GRPO**   | Rollout pools where container workers finish 1–4 weight versions behind the trainer.                                                                                                                | `losses.GRPO(clip_low=0.2, clip_high=0.28, mask_ratio=(0.5, 2.0))`; chosen automatically when `max_staleness > 0`                                        |
-| **CISPO**        | Experiments only. Unclipped updates on clipped importance weights can be unstable on stale rollouts, so `auto` never picks it and `runs.plan()` warns when you combine it with `max_staleness > 0`. | `losses.CISPO(clip_low=0.2, clip_high=0.28)`                                                                                                             |
-| **PPO + Critic** | Dense per-token value baselines with GAE when group sampling is too expensive.                                                                                                                      | Attach `heads={"v": heads.Linear(dim=1, token_level=True)}` + `PPOGAELoss(CustomLoss)`                                                                   |
-| **RLOO**         | Small group sizes (`group_size=4`) where std-normalization is noisy.                                                                                                                                | `grad.with_advantages(groups, advantage=advantages.RLOO())` + `losses.ImportanceSampling(kl_coef=0.02)`                                                  |
-| **REINFORCE++**  | Global batch stability with per-token KL shaping against a frozen reference.                                                                                                                        | Score `ref.score_logprobs(trajs).aligned_logprobs`, whiten active tokens, attach via `with_targets()`                                                    |
-| **GSPO**         | MoE models or long multi-turn trajectories where token-level importance ratios diverge.                                                                                                             | Sequence-level geometric mean ratio via `GSPOLoss(CustomLoss)`                                                                                           |
+| Method                            | When to use it                                                                                                   | How to run it                                                                                                                |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **GRPO (PPO clip)**               | Default synchronous or 1-step-async RL against verifiable rubrics.                                               | `grad.with_advantages(groups, advantages.GroupStd())` + `losses.PPO(clip_low=0.2, clip_high=0.28)`                           |
+| **Dr. GRPO**                      | Remove std-division bias in reasoning RL.                                                                        | `grad.with_advantages(groups, advantages.GroupMean())` + `losses.PPO(clip_low=0.2, clip_high=0.28)`                          |
+| **DAPO / Clip-Higher**            | Long reasoning or multi-turn coding where entropy collapses.                                                     | `losses.StableReinforce(clip_low=0.2, clip_high=0.28)` + `skip_zero_var=1e-6` + length/conciseness `GroupScorer` in `Rubric` |
+| **Async 1-step overlap**          | Overlap rollout sampling for step `N+1` with training on step `N`.                                               | `client.trainers.create(..., max_snapshots=2)` + `trainer.snapshot()` + `losses.PPO(clip_low=0.2, clip_high=0.28)`           |
+| **DRO**                           | Direct Reward Optimization with quadratic log-prob regularization.                                               | `losses.DRO(beta=0.05)`                                                                                                      |
+| **CISPO**                         | Near-on-policy experiments only (can be unstable on stale off-policy rollouts).                                  | `losses.CISPO(clip_low=0.2, clip_high=0.28)`                                                                                 |
+| **RLOO**                          | Small group sizes (`group_size=4`) where std-normalization is noisy.                                             | `grad.with_advantages(groups, advantages.RLOO(), kl=grad.KL(trainer, coef=0.02))` + `losses.ImportanceSampling()`            |
+| **Reference-KL RL (REINFORCE++)** | Per-token KL shaping against base or initial SFT weights on the same GPU (no second model loaded).               | `grad.with_advantages(groups, kl=grad.KL(trainer, coef=0.02, weights="base"))` + `losses.StableReinforce()`                  |
+| **GSPO (`CustomLoss`)**           | MoE models or long multi-turn trajectories where token-level importance ratios diverge.                          | Sequence-level geometric mean ratio via `GSPOLoss(losses.CustomLoss)` over `out.logprobs`                                    |
+| **PPO + Critic _(coming soon)_**  | Dense per-token value baselines with GAE when group sampling is too expensive (requires `heads.*`, coming soon). | Attach `heads={"v": heads.Linear(dim=1, token_level=True)}` + `PPOGAELoss(CustomLoss)`                                       |
 
-The async tab is a complete loop. The other tabs define a loss class; use it by passing `loss=` in the GRPO loop from [Custom loops](/docs/training/custom-loops/#example-1-multi-turn-grpo-loop), or `GRPORecipe(loss=...)`.
+The async tab below is a complete runnable loop on `grad` `main`. The other tabs define `losses.CustomLoss` classes to pass as `loss=` in the [RL custom loop](/docs/training/custom-loops/#example-1-multi-turn-rl-with-ppo-kl-and-async-overlap) (server-managed `GRPORecipe` remains coming soon).
 
 <DocsCodeTabs>
   <DocsCodeTab label="Async rollout pool">
 
-The managed version is one argument: `GRPORecipe(model="qwen/qwen3-8b", env=env, max_staleness=2)` overlaps rollouts with training and switches to the masked loss on its own. Stale rollouts are kept rather than thrown away: discarding them biases training toward the problems that finish fastest, which are usually the easy ones. Metrics report `staleness_mean` and `staleness_max` per step. The hand-written version:
+Overlap rollouts for step `N+1` with `forward_backward` + `optim_step` on step `N` using `max_snapshots=2` and `losses.PPO(clip_low=0.2, clip_high=0.28)` (each snapshot is released as soon as its group finishes; every step reports `kl_sample_train`, `entropy`, and `clip_fraction`):
 
 ```python
 import itertools
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import grad
-from grad import Grad, Rubric, Scorer, advantages, environments, losses, optim, validators
+from grad import Environment, Grad, Rubric, Scorer, Snapshot, Trajectory, advantages, losses, optim, validators
 
 client = Grad()
-tasks = client.datasets.from_hf(
-    "openai/gsm8k", subset="main", split="train", prompt="question", answer="answer"
-)
-# With no tools, environments.Tools is a single-turn prompt -> answer environment.
-env = environments.Tools(
-    [], tasks=tasks, rubric=Rubric([Scorer("correct", fn=validators.NumericMatch(field="answer"))])
-)
-batches = list(itertools.islice(tasks.batches(32), 100))
+dataset = client.datasets.get("math-train")
+batches = list(itertools.islice(itertools.batched(dataset.records(), 32), 100))
 
-with client.trainers.create(model="qwen/qwen3-8b") as trainer, \
-        ThreadPoolExecutor(max_workers=1) as pool:
-    # Overlap rollouts for step N+1 with training on step N; rollouts lag the weights by one step.
-    rollout = lambda b: env.rollout_groups(artifact=trainer.snapshot(), tasks=b, group_size=8)
-    next_rollouts = pool.submit(rollout, batches[0])
+env: Environment[None] = Environment(
+    rubric=Rubric([Scorer("correct", fn=validators.MathEquivalence())]),
+    max_turns=1,
+)
+
+def run_rollouts(snap: Snapshot, task_batch: tuple[dict[str, Any], ...]) -> list[list[Trajectory]]:
+    with snap:
+        return env.rollout_groups(snap, tasks=list(task_batch), group_size=8, max_tokens=512, temperature=1.0)
+
+with (
+    client.trainers.create(model="qwen/qwen3-8b", name="async-rl-math", max_cost_usd=20, max_snapshots=2) as trainer,
+    ThreadPoolExecutor(max_workers=1) as pool,
+):
+    # Overlap rollouts for step N+1 with training on step N; rollouts lag weights by one step.
+    next_rollouts = pool.submit(run_rollouts, trainer.snapshot(), batches[0])
 
     for step in range(len(batches)):
         groups = next_rollouts.result()
         if step + 1 < len(batches):
-            next_rollouts = pool.submit(rollout, batches[step + 1])
+            next_rollouts = pool.submit(run_rollouts, trainer.snapshot(), batches[step + 1])
 
-        batch = grad.with_advantages(groups, advantage=advantages.GroupStd(), skip_zero_var=True)
-        fb = trainer.forward_backward(batch, loss=losses.GRPO(clip_low=0.2, clip_high=0.28, mask_ratio=(0.5, 2.0)))
-        trainer.optim_step(optim.AdamW(lr=5e-5))
-        print(f"step={step} kl_sample_train={fb.result().metrics['kl_sample_train']:.4f}")
+        batch = grad.with_advantages(groups, advantages.GroupStd(), skip_zero_var=1e-6)
+        if not batch:
+            continue
+        fb = trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.28))
+        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
+        fb_res, opt_res = fb.result(), opt.result()
+        print(
+            f"step={opt_res.step} kl_sample_train={fb_res.metrics['kl_sample_train']:.4f} "
+            f"clip={fb_res.metrics['clip_fraction']:.3f}"
+        )
 ```
 
   </DocsCodeTab>
@@ -114,7 +126,7 @@ import torch
 import grad
 from grad import losses
 
-# Pass loss=GSPOLoss() in the GRPO loop or to GRPORecipe.
+# Pass loss=GSPOLoss() to trainer.forward_backward(batch, loss=GSPOLoss()).
 class GSPOLoss(losses.CustomLoss):
     outputs = ("logprobs",)
 

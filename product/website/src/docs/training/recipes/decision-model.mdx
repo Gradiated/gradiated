@@ -65,7 +65,7 @@ dataset = client.datasets.push("ticket-triage", [
 
 ## Train the decision model
 
-`DecisionModelRecipe` picks the right loss for each question type and specializes a backbone on your questions and state format. On your own server, train a Qwen3 backbone (`qwen/qwen3-0.6b` or `qwen/qwen3-1.7b`). The default, `gradiated/linden-1`, also works there once its weights are mapped in `GRAD_MODEL_PATHS`, since the trainer doesn't download them:
+`DecisionModelRecipe` picks the right loss for each question type and specializes a backbone on your questions and state format. On your own server, train a Qwen3 backbone (`qwen/qwen3-0.6b` or `qwen/qwen3-1.7b`). The default, `gradiated/linden-1`, trains on Gradiated Cloud only (coming soon), because its weights aren't public:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">

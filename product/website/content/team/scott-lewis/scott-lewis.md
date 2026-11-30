@@ -21,14 +21,9 @@ location:
 
 ## Bio
 
-I've been in a few different corners of tech:
+I've been in a few different corners of tech. I started at  working on product launches, briefly left to join the circus (don’t ask, lockdown was weird), which led me to Netflix where I worked on all the shows you've ever loved + hated. Most recently, I was at Europe’s largest Series A VC fund, helping scale portfolio companies from the ivory tower: cap tables, data rooms and fundraises. It was awesome, but watching founders build things gave me far too much FOMO.
 
-- **Product launches**, where I started out
-- **The circus**, briefly (don’t ask, lockdown was weird)
-- **Netflix**, working on all the shows you've ever loved + hated
-- **Europe’s largest Series A VC fund**, helping portfolio companies scale: cap tables, data rooms and fundraises
-
-Watching founders build things gave me far too much FOMO so I joined [PostHog](https://posthog.com), where I've spent the last two years working with James and Tim. Gradiated grew out of PostHog, and it's now where I spend most of my time, helping the founding team with anything strategic, scrappy or just chaotic.
+So I joined [PostHog](https://posthog.com), where I've spent the last two years working with James and Tim. Gradiated grew out of PostHog, and it's now where I spend most of my time, helping the founding team with anything strategic, scrappy or just chaotic.
 
 I’m intentionally a generalist (it’s a legitimate technical skill if you're not one!). Give me a vague brief and I’ll figure the rest out on the fly. TLDR; I’m happiest on insanely steep learning curves, stretching the edges of my role as we grow.
 

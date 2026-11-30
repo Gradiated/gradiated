@@ -366,6 +366,7 @@ export const ModelDetailPage = ({
     ...snippet,
     code: snippet.code.replaceAll(model.id, id),
   }));
+  const inPlayground = model.inPlayground ?? true;
   const playground = `${CONSOLE_BASE_URL}/playground?model=${encodeURIComponent(id)}`;
 
   return (
@@ -418,12 +419,14 @@ export const ModelDetailPage = ({
                 ))}
               </div>
               <div className="gr-model-cta">
-                <ActionLink href={playground} label="Gradiated Playground" />
+                {inPlayground ? (
+                  <ActionLink href={playground} label="Gradiated Playground" />
+                ) : null}
                 {model.link ? (
                   <ActionLink
                     href={model.link.href}
                     label={model.link.label}
-                    quiet
+                    quiet={inPlayground}
                   />
                 ) : null}
               </div>

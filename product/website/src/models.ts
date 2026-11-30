@@ -65,6 +65,8 @@ export type ModelPageData = {
   /** Paragraphs may carry [text](url) links. */
   overview: string[];
   link?: { href: string; label: string };
+  /** False for models the Playground can't run: it only runs chat models. */
+  inPlayground?: boolean;
   /** The page's own tab label, when it has variants. */
   tabLabel?: string;
   variants?: ModelVariant[];
@@ -206,6 +208,7 @@ export const models: ModelPageData[] = [
     name: "Linden-1",
     maker: "Gradiated",
     gradiated: true,
+    inPlayground: false,
     menuColor: "#9fd8b4",
     oneLiner: "Our first model, a fast and reliable decision maker",
     size: 2,

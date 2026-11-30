@@ -64,7 +64,13 @@ Because every artifact version is immutable, rollbacks simply point your server 
 
 ## Host on Gradiated Cloud
 
-On Gradiated Cloud, publish any workspace artifact (trained, uploaded, or imported) as a model version (`your-org/<name>`) from the console or the Cloud Models API — no GPU fleet to manage.
+<DocsCallout label="Coming soon on Gradiated Cloud">
+  One-click hosted artifact publishing is in rollout. Today, download trained
+  artifacts with `grad artifacts download` and serve them on your own vLLM or
+  SGLang fleet as shown above.
+</DocsCallout>
+
+Once enabled, you can publish any workspace artifact (trained, uploaded, or imported) as a model version (`your-org/<name>`) from the console or the Cloud Models API — no GPU fleet to manage.
 
 ### Call a published model
 

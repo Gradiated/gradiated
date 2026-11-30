@@ -12,7 +12,7 @@ import {
 import { libraryStories } from "../library-stories";
 import { CONSOLE_BASE_URL } from "../urls";
 import { ChipRunner } from "./ChipRunner";
-import { HeadlineScreen, HeroCollage } from "./HeroCollage";
+import { HeroCollage } from "./HeroCollage";
 import { ModelRoadmap } from "./ModelRoadmap";
 import "../styles/index.css";
 import "./home-lab.css";
@@ -27,9 +27,7 @@ export const HomePage = (): ReactElement => (
           <HeroCollage />
           <div className="gr-lab-hero">
             <h1 className="gr-display gr-home-title">
-              <span>Open</span> <span>Source</span> <span>AI</span>{" "}
-              <span className="gr-home-research">Research</span>
-              <HeadlineScreen />
+              <span>Open</span> <span>Source AI</span> <span>Research</span>
             </h1>
             <p className="gr-lab-lede">
               We believe in an open source, distributed future for AI models,

@@ -335,7 +335,11 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
       emptyOutDir: !isSsrBuild,
       ...(isSsrBuild
         ? {}
-        : { rollupOptions: { input: ["index.html", "lectures/lecture-4/index.html"] } }),
+        : {
+            rollupOptions: {
+              input: ["index.html", "lectures/lecture-4/index.html"],
+            },
+          }),
     },
   };
 });

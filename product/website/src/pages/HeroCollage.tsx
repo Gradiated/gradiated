@@ -403,10 +403,3 @@ const Desk = ({
     </Piece>
   </div>
 );
-
-/* Phones: the tracking screen beside the headline, running off the edge. */
-export const HeadlineScreen = (): ReactElement => (
-  <span aria-hidden="true" className="gr-lab-title-screen">
-    <TrackingVideo className="gr-lab-title-video" />
-  </span>
-);

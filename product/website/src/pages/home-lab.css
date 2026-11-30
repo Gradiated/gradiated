@@ -58,6 +58,10 @@
   min-height: 100svh;
   padding-block: calc(2 * var(--u));
   text-align: left;
+  container-type: inline-size;
+  /* The paragraph's measure, which the headline is sized to match. Never
+     past the right-edge pieces: the copy doesn't scale with the desk. */
+  --lab-measure: min(26rem, max(calc(500 * var(--px)), 20rem));
 }
 
 /* Instrument Sans Bold, 149.48 on the 1728 frame, -3% tracking, 0.98
@@ -66,7 +70,9 @@
   display: grid;
   max-width: none;
   margin: 0;
-  font-size: calc(149.48 * var(--px));
+  /* As wide as the paragraph under it: "Source AI", the longest line, is
+     4.3 times the type size wide. */
+  font-size: calc(min(var(--lab-measure), 100cqi) / 4.3);
   line-height: 0.98;
   letter-spacing: -0.03em;
   /* Trim to cap height and baseline, so centring measures the visible letters. */
@@ -74,8 +80,7 @@
 }
 
 .gr-root .gr-lab-hero .gr-lab-lede {
-  /* Never past the right-edge pieces: the copy doesn't scale with the desk. */
-  max-width: min(26rem, max(calc(500 * var(--px)), 20rem));
+  max-width: var(--lab-measure);
   margin: calc(5 * var(--u)) 0 0;
   color: var(--color-text);
   /* Temporarily fixed at 18px for review; was clamp(1.0625rem, 1.3vw, 1.25rem). */
@@ -124,6 +129,8 @@
   overflow: clip;
   /* Real depth for the entrance and the parallax: pieces lifted toward the
      viewer project larger, and tilts foreshorten. */
+  /* Repositioned decorations must not move the reader’s scroll position. */
+  overflow-anchor: none;
   perspective: 1400px;
   perspective-origin: 50% 35%;
 }
@@ -644,74 +651,6 @@
   }
 }
 
-.gr-lab-title-screen {
-  display: none;
-}
-
-@media (max-width: 48rem) {
-  /* Full column width, so the screen's offset is measured from the
-     column's edge rather than from the end of "Source". */
-  .gr-root .gr-lab-hero .gr-home-title {
-    position: relative;
-    justify-self: stretch;
-  }
-
-  .gr-lab-title-screen {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(100% + (var(--bleed-w, 100vw) - 100%) / 2 - 16vw);
-    display: block;
-    aspect-ratio: 216 / 549;
-    overflow: hidden;
-    background: #161618;
-    border-radius: 0.75rem;
-    box-shadow:
-      0 1px 2px hsl(222deg 18% 22% / 0.08),
-      0 8px 16px hsl(222deg 18% 22% / 0.1),
-      0 16px 32px hsl(222deg 18% 22% / 0.08);
-    animation: gr-lab-title-screen-in 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.5s
-      backwards;
-  }
-
-  .gr-lab-title-video {
-    display: block;
-    width: auto;
-    height: 100%;
-    max-width: none;
-    aspect-ratio: 16 / 9;
-    object-fit: cover;
-    transform-origin: 0 0;
-    transform: rotate(-90deg) translateX(-100%);
-  }
-
-  /* The sheet clips what runs past the screen's edge, so it never scrolls
-     sideways. */
-  .gr-rail-sheet:has(.gr-lab-title-screen) {
-    overflow-x: clip;
-  }
-}
-
-/* The narrowest phones: "Source" reaches the edge. */
-@media (max-width: 23.4rem) {
-  .gr-lab-title-screen {
-    display: none;
-  }
-}
-
-@keyframes gr-lab-title-screen-in {
-  from {
-    opacity: 0;
-    translate: 40px 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gr-lab-title-screen {
-    animation: none;
-  }
-}
-
 /* Phones and small tablets: the copy first, then the desk's left-hand cluster. */
 @media (max-width: 48rem) {
   .gr-lab-stage {
@@ -721,13 +660,15 @@
   }
 
   .gr-root .gr-lab-hero {
+    --lab-measure: 30rem;
+
     width: auto;
     min-width: 0;
     margin-inline-start: 0;
-    /* The first screen is the statement's alone, centred in it with equal
-       room above and below; the desk follows on the second screen. */
-    min-height: 100svh;
-    padding-block: calc(2 * var(--u));
+    /* The statement, then the desk straight after it: held to a full
+       screen, the desk started a screen down, 150-400px under the buttons. */
+    min-height: 0;
+    padding-block: calc(6 * var(--u)) calc(2 * var(--u));
   }
 
   /* The buttons side by side, as on the wide layout, rather than stacked,
@@ -751,13 +692,7 @@
     white-space: nowrap;
   }
 
-  .gr-root .gr-lab-hero .gr-home-title {
-    /* Large, a step short of filling the line. */
-    font-size: clamp(3.75rem, 17vw, 6.25rem);
-  }
-
   .gr-root .gr-lab-hero .gr-lab-lede {
-    max-width: 30rem;
     /* Clear air under the headline: the copy and buttons read as their own
        group beneath it. */
     margin-block-start: calc(2.75 * var(--u));
@@ -781,15 +716,42 @@
     max-width: 100vw;
     aspect-ratio: 740 / 1440;
     margin-inline: calc((100% - var(--bleed-w, 100vw)) / 2);
-    margin-block-start: 0;
+    /* Up by most of the empty band above the first piece (the support
+       card, at y 106). */
+    margin-block-start: calc(var(--bleed-w, 100vw) * -70 / 740);
   }
 
   .gr-lab-edge,
   .gr-lab-dna,
-  .gr-lab-screen,
   .gr-lab-thesis,
   .gr-lab-thesis-map {
     display: none;
+  }
+
+  /* The tracking screen joins the desk, peeping in from the right edge
+     beside the eval cards. */
+  .gr-lab-screen {
+    left: calc(630 * var(--P));
+    top: calc(330 * var(--px) + var(--drop, 0px));
+  }
+
+  /* The eval cards and the magazine step left to give it room. */
+  .gr-lab-chart {
+    left: calc(77 * var(--P));
+  }
+
+  .gr-lab-heatmap {
+    left: calc(277 * var(--P));
+  }
+
+  .gr-lab-magazine {
+    left: calc(170 * var(--P));
+  }
+
+  /* The sheet clips what runs past the screen's edge, so it never scrolls
+     sideways. */
+  .gr-rail-sheet:has(.gr-lab-screen) {
+    overflow-x: clip;
   }
 }
 

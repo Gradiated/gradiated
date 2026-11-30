@@ -344,16 +344,51 @@ On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), you can evaluate mult
   <DocsCodeTab label="Python">
 
 ```python
+import ast
+import operator
 import os
-from grad import Gate, Grad, policies
+from typing import Any
+
+from grad import Gate, Grad, Rubric, Scorer, ToolsEnvironment, Trajectory, policies
+
+_OPS: dict[type[ast.operator], Any] = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+
+def _eval_node(node: ast.AST) -> float:
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+        return float(_OPS[type(node.op)](_eval_node(node.left), _eval_node(node.right)))
+    raise ValueError(f"Unsupported expression: {type(node).__name__}")
+
+def calculate(expression: str) -> str:
+    """Evaluate a basic arithmetic expression."""
+    return str(_eval_node(ast.parse(expression, mode="eval").body))
+
+def exact_match(traj: Trajectory) -> float:
+    return 1.0 if str(traj.expected_output).strip() in traj.text else 0.0
+
+env = ToolsEnvironment(
+    [calculate],
+    rubric=Rubric([Scorer("exact", fn=exact_match)]),
+    max_turns=4,
+    version="1",
+)
+
+inference_url = os.environ["INFERENCE_URL"]
+inference_key = os.environ["INFERENCE_KEY"]
 
 client = Grad()
 ev = client.evals.create(
     env=env,
     dataset="calc-holdout",
     models=[
-        policies.OpenAI("qwen/qwen3-8b", base_url=INFERENCE_URL, api_key=INFERENCE_KEY),
-        policies.OpenAI("calc-agent@latest", base_url=INFERENCE_URL, api_key=INFERENCE_KEY),
+        policies.OpenAI("qwen/qwen3-8b", base_url=inference_url, api_key=inference_key),
+        policies.OpenAI("calc-agent@latest", base_url=inference_url, api_key=inference_key),
     ],
     baseline="qwen/qwen3-8b",
     samples=3,
@@ -362,7 +397,8 @@ ev = client.evals.create(
 ).wait()
 
 print(ev.summary_table())
-print("Gate passed:", ev.gate.passed, "exit code:", ev.gate.exit_code)
+if ev.gate is not None:
+    print("Gate passed:", ev.gate.passed, "exit code:", ev.gate.exit_code)
 ```
 
   </DocsCodeTab>

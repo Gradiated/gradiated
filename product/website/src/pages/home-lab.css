@@ -73,6 +73,10 @@
   text-box: trim-both cap alphabetic;
 }
 
+.gr-root .gr-lab-hero .gr-home-research {
+  font-size: 0.8em;
+}
+
 .gr-root .gr-lab-hero .gr-lab-lede {
   /* Never past the right-edge pieces: the copy doesn't scale with the desk. */
   max-width: min(26rem, max(calc(500 * var(--px)), 20rem));

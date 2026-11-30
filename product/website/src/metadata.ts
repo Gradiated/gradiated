@@ -30,7 +30,7 @@ export const formatPageTitle = (title: string): string =>
 
 const pageMetadata: Record<string, PageMetadataContent> = {
   "/": {
-    title: "Open Source AI Lab",
+    title: "Open Source AI Research",
     description:
       "Gradiated builds open models for everyday software work and trains custom models for teams moving workloads off frontier APIs.",
   },

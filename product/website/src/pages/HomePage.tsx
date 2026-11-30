@@ -27,7 +27,8 @@ export const HomePage = (): ReactElement => (
           <HeroCollage />
           <div className="gr-lab-hero">
             <h1 className="gr-display gr-home-title">
-              <span>Open</span> <span>Source</span> <span>AI Lab</span>
+              <span>Open</span> <span>Source</span> <span>AI</span>{" "}
+              <span className="gr-home-research">Research</span>
               <HeadlineScreen />
             </h1>
             <p className="gr-lab-lede">

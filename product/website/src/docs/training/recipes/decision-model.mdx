@@ -159,7 +159,7 @@ Grad().artifacts.download("ticket-triage@latest", "./ticket-triage", format="fil
 
 Because every head is temperature-calibrated on held-out data, you can safely escalate low-confidence predictions in application code (e.g., fall back to `gradiated/linden-1` or human review when `confidence < 0.75`).
 
-When hosted on Gradiated Cloud, call the published model directly through the [SystemOne SDK](/docs/systemone-sdk/) by passing `"<org>/ticket-triage"` as `model`:
+Once hosted artifact publishing is enabled on Gradiated Cloud (coming soon), you can call the published model directly through the [SystemOne SDK](/docs/systemone-sdk/) by passing `"<org>/ticket-triage"` as `model`:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">

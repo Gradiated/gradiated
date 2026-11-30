@@ -278,12 +278,12 @@ grad artifacts download fast-diff-merge@latest --output ./adapter
 
 Both run the exact same open-source `grad-server` codebase and OpenAPI contract:
 
-| Capability                     | Self-hosted (Docker / Helm)               | Gradiated Cloud                                             |
-| ------------------------------ | ----------------------------------------- | ----------------------------------------------------------- |
-| Datasets, imports & trace sync | Your Postgres + S3                        | Managed                                                     |
-| Recipes, Trainers & evals      | Your GPUs (scales to zero via KEDA)       | Managed, per-token metered                                  |
-| Artifacts                      | Stored in your S3; serve on vLLM / SGLang | Downloadable anytime or published as a hosted model version |
-| Auth                           | Scoped API keys (local Postgres)          | OAuth 2.1 (`grad login` / `grad login --device`) + API keys |
+| Capability                     | Self-hosted (Docker / Helm)               | Gradiated Cloud                                                      |
+| ------------------------------ | ----------------------------------------- | -------------------------------------------------------------------- |
+| Datasets, imports & trace sync | Your Postgres + S3                        | Managed                                                              |
+| Recipes, Trainers & evals      | Your GPUs (scales to zero via KEDA)       | Managed, per-token metered (standalone evals coming soon)            |
+| Artifacts                      | Stored in your S3; serve on vLLM / SGLang | Downloadable anytime (one-click hosted model publishing coming soon) |
+| Auth                           | Scoped API keys (local Postgres)          | OAuth 2.1 (`grad login` / `grad login --device`) + API keys          |
 
 <DocsNext>
   <a href="/docs/training/">

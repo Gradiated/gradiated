@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ReactElement } from "react";
+import { Logo } from "./Logo";
 
 /**
  * Programmatic artwork for a model card: a Neat gradient in the
@@ -199,10 +200,14 @@ export const ModelArt = ({
   name,
   slug,
   small = false,
+  gradiated = false,
 }: {
   icon?: string;
   name: string;
   slug: string;
+  /** One of our own models: the Gradiated mark in the corner, as on the
+   *  Library's cover art. */
+  gradiated?: boolean;
   /** Tile-sized: mark centred and shrunk, for the nav's model rows. */
   small?: boolean;
 }): ReactElement => {
@@ -260,7 +265,11 @@ export const ModelArt = ({
           style={{ background: TINT[slug] }}
         />
       ) : null}
-      {icon ? (
+      {gradiated ? (
+        <span aria-hidden className="gr-model-art-corner">
+          <Logo mark />
+        </span>
+      ) : icon ? (
         <img alt="" className="gr-model-art-mark" src={icon} />
       ) : (
         <span className="gr-model-art-mark gr-model-art-mark--letter">

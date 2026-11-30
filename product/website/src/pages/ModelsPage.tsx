@@ -62,9 +62,21 @@ const ModelCard = ({ model }: { model: ModelPageData }): ReactElement => {
       ref={ref}
       to={`/models/${model.slug}/`}
     >
-      <ModelArt icon={model.icon} name={model.name} slug={model.slug} />
+      <ModelArt
+        gradiated={model.gradiated}
+        icon={model.icon}
+        name={model.name}
+        slug={model.slug}
+      />
       <span className="gr-label">{model.maker}</span>
-      <span className="gr-heading">{model.name}</span>
+      <span className="gr-heading">
+        {model.name}
+        {model.variants?.map((variant) => (
+          <span className="gr-models-card-variant" key={variant.label}>
+            + {variant.label}
+          </span>
+        ))}
+      </span>
     </Link>
   );
 };
@@ -77,7 +89,7 @@ export const ModelsPage = (): ReactElement => {
       <Band>
         <Module index={0}>
           <div className="gr-models-head">
-            <h1 className="gr-hero">Post training models</h1>
+            <h1 className="gr-hero">Models</h1>
           </div>
 
           <div className="gr-models-grid">

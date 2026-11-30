@@ -302,6 +302,13 @@
       "when": 1795825635099,
       "tag": "0042_grad_workspace_state_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796038520509,
+      "tag": "0043_drop_grad_workspace_state_outbox",
+      "breakpoints": true
     }
   ]
 }

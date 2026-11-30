@@ -80,7 +80,7 @@
 .gr-root .gr-lab-hero .gr-lab-lede {
   /* Never past the right-edge pieces: the copy doesn't scale with the desk. */
   max-width: min(26rem, max(calc(500 * var(--px)), 20rem));
-  margin: calc(5 * var(--u)) 0 0;
+  margin: 0;
   color: var(--color-text);
   /* Temporarily fixed at 18px for review; was clamp(1.0625rem, 1.3vw, 1.25rem). */
   font: 400 1.125rem/1.55 var(--font-body);

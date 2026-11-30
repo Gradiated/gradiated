@@ -171,16 +171,25 @@ Use `samples=1` and `temperature=0` for a quick deterministic check. For decisio
 
 ## Check for regressions with standard benchmarks
 
-Fine-tuning on a narrow task can cost general ability, such as math or broad knowledge. Run standard benchmarks alongside your own tasks to catch it. `client.datasets.from_benchmark(...)` imports one as a dataset from Hugging Face at a pinned revision, with fixed prompts and an answer check, so results are comparable across runs:
+Fine-tuning on a narrow task can cost general ability, such as math, instruction following, or broad knowledge. Run standard benchmarks alongside your own tasks to catch it. `client.datasets.from_benchmark(...)` imports one as a dataset from Hugging Face at a pinned revision, with fixed prompts and an answer check, so results are comparable across runs. All 13 verified benchmarks are available on `grad`'s `main` branch (`gsm8k`, `mmlu`, `mmlu_pro`, and `arc_challenge` shipped in `0.2.0-alpha.9`; the other 9 land in the next release):
 
-| Benchmark         | Measures                                                   | Answer check                    |
-| ----------------- | ---------------------------------------------------------- | ------------------------------- |
-| `"gsm8k"`         | Grade-school math word problems (1,319 test problems)      | The final number matches        |
-| `"mmlu"`          | Broad knowledge across 57 subjects (14,042 questions)      | The chosen letter matches (A–D) |
-| `"mmlu_pro"`      | Harder knowledge and reasoning across 14 subjects (12,032) | The chosen letter matches (A–J) |
-| `"arc_challenge"` | Grade-school science questions (1,172)                     | The chosen letter matches       |
+| Benchmark          | Measures                                                                        | Answer check                   |
+| ------------------ | ------------------------------------------------------------------------------- | ------------------------------ |
+| `"gsm8k"`          | Grade-school math word problems (1,319 test problems)                           | `final_number`                 |
+| `"math500"`        | Competition math (`HuggingFaceH4/MATH-500`, 500 problems)                       | `math_equivalence`             |
+| `"ifeval"`         | Verifiable instruction following (`google/IFEval`, 541 prompts, 25 constraints) | `ifeval` (`satisfied / total`) |
+| `"mmlu"`           | Broad knowledge across 57 subjects (14,042 questions)                           | `choice` (A–D)                 |
+| `"mmlu_pro"`       | Harder knowledge and reasoning across 14 subjects (12,032)                      | `choice` (A–J)                 |
+| `"arc_challenge"`  | Grade-school science questions, challenge set (1,172)                           | `choice`                       |
+| `"arc_easy"`       | Grade-school science questions, easy set                                        | `choice`                       |
+| `"hellaswag"`      | Commonsense sentence completion                                                 | `choice`                       |
+| `"winogrande"`     | Commonsense pronoun resolution                                                  | `choice`                       |
+| `"truthfulqa_mc1"` | Truthfulness multiple-choice                                                    | `choice`                       |
+| `"boolq"`          | Reading comprehension yes/no questions                                          | `choice`                       |
+| `"openbookqa"`     | Elementary science with open-book facts                                         | `choice`                       |
+| `"commonsense_qa"` | Commonsense multiple-choice reasoning                                           | `choice`                       |
 
-An eval on a benchmark dataset without a `rubric=` uses the benchmark's own answer check, a server-side validator (`final_number` or `choice`):
+An eval on a benchmark dataset without a `rubric=` uses the benchmark's own answer check — a deterministic server-side validator (`final_number`, `choice`, `math_equivalence`, or `ifeval`):
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -323,7 +332,99 @@ else:
   `sql-eval-holdout` strictly for apples-to-apples comparisons across versions.
 </DocsCallout>
 
-Evaluating multi-turn agents in an [`Environment`](/docs/training/environments/) is coming soon.
+## Multimodal evaluations
+
+On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), datasets containing inline `image_url` (`data:image/(png|jpeg|webp);base64,...`) or `input_audio` (RIFF/WAVE) parts can be evaluated against multimodal catalog models (such as `qwen/qwen3.5-*` or `google/gemma-4-*`) and adapters trained on them. Text-only target models reject multimodal datasets synchronously with `422 unsupported_modality`. During scoring, base64 payloads are stripped from text transcripts into `[image: image/png]` / `[audio: audio/wav]` placeholders; multimodal judge models receive the actual image/audio parts they support, while text-only judge models receive placeholders and emit a plan warning.
+
+## Agent evaluations and CI gates
+
+On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), you can evaluate multi-turn agents in any client-side [`Environment`](/docs/training/environments/) (`mode: "env"`) and enforce statistical **regression gates** on both single-turn and agent evals:
+
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
+
+```python
+import ast
+import operator
+import os
+from typing import Any
+
+from grad import Gate, Grad, Rubric, Scorer, ToolsEnvironment, Trajectory, policies
+
+_OPS: dict[type[ast.operator], Any] = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+
+def _eval_node(node: ast.AST) -> float:
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+        return float(_OPS[type(node.op)](_eval_node(node.left), _eval_node(node.right)))
+    raise ValueError(f"Unsupported expression: {type(node).__name__}")
+
+def calculate(expression: str) -> str:
+    """Evaluate a basic arithmetic expression."""
+    return str(_eval_node(ast.parse(expression, mode="eval").body))
+
+def exact_match(traj: Trajectory) -> float:
+    return 1.0 if str(traj.expected_output).strip() in traj.text else 0.0
+
+env = ToolsEnvironment(
+    [calculate],
+    rubric=Rubric([Scorer("exact", fn=exact_match)]),
+    max_turns=4,
+    version="1",
+)
+
+inference_url = os.environ["INFERENCE_URL"]
+inference_key = os.environ["INFERENCE_KEY"]
+
+client = Grad()
+ev = client.evals.create(
+    env=env,
+    dataset="calc-holdout",
+    models=[
+        policies.OpenAI("qwen/qwen3-8b", base_url=inference_url, api_key=inference_key),
+        policies.OpenAI("calc-agent@latest", base_url=inference_url, api_key=inference_key),
+    ],
+    baseline="qwen/qwen3-8b",
+    samples=3,
+    gate=Gate(max_drop=0.02, rule="significant", max_error_rate=0.05),
+    idempotency_key=os.environ.get("GITHUB_RUN_ID"),
+).wait()
+
+print(ev.summary_table())
+if ev.gate is not None:
+    print("Gate passed:", ev.gate.passed, "exit code:", ev.gate.exit_code)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="CLI (CI gate)">
+
+```bash
+grad eval \
+  --env agent/env.py:env \
+  --dataset calc-holdout \
+  --models "$AGENT_MODEL" \
+  --inference-url "$INFERENCE_URL" \
+  --inference-key-env INFERENCE_KEY \
+  --baseline-eval name:calc-holdout-main \
+  --max-drop 0.02 \
+  --max-error-rate 0.05 \
+  --samples 3 \
+  --wait \
+  --json > eval.json
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
+
+- **How agent evals run:** `evals.create(env=...)` creates an eval in `awaiting_outputs` (no eval worker claimed and zero model-token double billing). `ev.wait()` executes rollouts on your machine or CI against `policies.OpenAI(...)`, a live `Trainer`, or `trainer.snapshot()`, runs local `Scorer` / `StatefulScorer` / `GroupScorer` checks, posts outputs + trajectories in batches of up to 256 (`POST /v1/evals/{id}/outputs`; trajectories > 16 KiB live in S3 via `trajectory_url`), and calls `POST /v1/evals/{id}/complete` so the eval worker can run any `Judge` items over the stored trajectories. Re-running with the same `Idempotency-Key` (or `client.evals.resume(eval_id, ...)` / `grad eval --env ... --resume EVAL_ID`) skips already-posted cells.
+- **Regression gates (`gate=`):** works on both single-turn and agent evals against either an in-eval `baseline` or a stored `baseline_eval` (`eval_id@model` or `name:NAME@model`; requires matching dataset, version, rubric hash, env fingerprint, `samples`, `max_turns`, and `temperature`, and at least 30 paired tasks). `rule="significant"` (default, `max_drop=0.0`) fails when the 95% paired-CI upper bound is below `-max_drop`; `rule="delta"` checks the point estimate. In CI, `grad eval` exits **`8`** on regression (`eval_regressed`), **`9`** when rollout errors exceed `--max-error-rate` (`eval_error_rate`), writes a Markdown summary to `$GITHUB_STEP_SUMMARY`, and uses `$GITHUB_RUN_ID` for automatic resume (see [`examples/workflows/agent-eval.yml`](https://github.com/Gradiated/grad/blob/main/examples/workflows/agent-eval.yml)).
+- **`inspect-ai` integration:** install `grad-sdk[inspect]` and pass `model=grad_model(snap)` (from `grad.integrations.inspect_ai`) to run UK AISI `inspect eval` tasks directly against a live `Snapshot`, `Trainer`, or `grad` endpoint.
 
 <DocsNext>
   <a href="/docs/training/artifacts/">

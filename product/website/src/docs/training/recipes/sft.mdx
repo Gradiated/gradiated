@@ -163,7 +163,7 @@ If your logs already include a deterministic score (like `tests_passed` from CI)
 - **`train_on`:** trains only the final assistant turn by default. Use `train_on="all_assistant"` for multi-turn agent traces.
 - **`epochs`:** one pass by default. When a small dataset gives too few training steps, the dry run warns and suggests a smaller `batch_size` or more epochs.
 
-Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#sftrecipe). To see the exact tokens that get trained, run `grad render <dataset> --model qwen/qwen3-8b` (see [chat templates](/docs/training/tuning-troubleshooting/#chat-templates-and-loss-masks)).
+`model=` takes any trainable base: the Qwen3 line and the Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4 bases (see [Supported models](/docs/training/models/)). On `grad`'s `main` branch (after `0.2.0-alpha.9`), `SFTRecipe` also trains on multimodal datasets containing inline `image_url` (`data:image/(png|jpeg|webp);base64,...` ≤ 5 MiB) and `input_audio` (RIFF/WAVE ≤ 10 MiB) parts in `user`/`tool` messages when the base model supports those modalities (`grad.Image` / `grad.Audio` build those parts with zero extra dependencies). Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#sftrecipe). To see the exact tokens that get trained, run `grad render <dataset> --model qwen/qwen3-8b` (see [chat templates](/docs/training/tuning-troubleshooting/#chat-templates-and-loss-masks)).
 
 ## Serve and call your model
 
@@ -286,7 +286,7 @@ res = oai.chat.completions.create(
 
 ## Want more control?
 
-Separate learning rates per layer (`optim.ParamGroup`) are coming soon with [Custom loops](/docs/training/custom-loops/).
+Need custom gradient accumulation, custom PyTorch losses (`losses.CustomLoss`), or interactive sampling during training? Use the `Trainer` API in [Custom loops](/docs/training/custom-loops/) (live on `grad`'s `main` branch). Separate per-layer learning rates (`optim.ParamGroup`) remain coming soon.
 
 <DocsNext>
   <a href="/docs/training/recipes/dpo/">

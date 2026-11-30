@@ -1,5 +1,5 @@
 {
- "version": "0.2.0-alpha.8",
+ "version": "0.2.0-alpha.9",
  "title": "Gradiated Training & Serving API",
  "operations": [
   {
@@ -1577,6 +1577,50 @@
    ]
   },
   {
+   "id": "updateCheckpoint",
+   "method": "PATCH",
+   "path": "/v1/checkpoints/{id}",
+   "tag": "Checkpoints",
+   "summary": "Update an active checkpoint's TTL and/or user metadata",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": {
+    "$ref": "UpdateCheckpointRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Updated checkpoint.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Checkpoint"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
    "id": "listArtifacts",
    "method": "GET",
    "path": "/v1/artifacts",
@@ -2111,6 +2155,7 @@
       "type": "string",
       "enum": [
        "training",
+       "trainer",
        "eval",
        "scoring",
        "labeling",
@@ -2354,10 +2399,10 @@
      "name": "status",
      "in": "query",
      "required": false,
-     "description": "Only these statuses, comma-separated: queued, running, awaiting_scores, completed, failed, cancelled.",
+     "description": "Only these statuses, comma-separated: queued, running, awaiting_outputs, awaiting_scores, completed, failed, cancelled.",
      "schema": {
       "type": "string",
-      "description": "Only these statuses, comma-separated: queued, running, awaiting_scores, completed, failed, cancelled."
+      "description": "Only these statuses, comma-separated: queued, running, awaiting_outputs, awaiting_scores, completed, failed, cancelled."
      }
     },
     {
@@ -2517,6 +2562,17 @@
       "minLength": 1,
       "maxLength": 80
      }
+    },
+    {
+     "name": "fields",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "enum": [
+       "key"
+      ]
+     }
     }
    ],
    "body": null,
@@ -2547,6 +2603,112 @@
         "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
        }
       }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "postEvalOutputs",
+   "method": "POST",
+   "path": "/v1/evals/{id}/outputs",
+   "tag": "Evals",
+   "summary": "Post client-side rollout outputs and trajectories for an env-mode eval (idempotent per cell)",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "PostEvalOutputsRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Accepted outputs.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "PostEvalOutputsResponse"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "completeEval",
+   "method": "POST",
+   "path": "/v1/evals/{id}/complete",
+   "tag": "Evals",
+   "summary": "Finalize an env-mode eval once all expected outputs are posted (or queue it for judge scoring)",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "CompleteEvalRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Completed or queued evaluation run.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "EvalRun"
      }
     }
    ],
@@ -2824,7 +2986,7 @@
    "method": "POST",
    "path": "/v1/evals/{id}/cancel",
    "tag": "Evals",
-   "summary": "Cancel a queued, running or awaiting_scores evaluation",
+   "summary": "Cancel a queued, running, awaiting_outputs or awaiting_scores evaluation",
    "description": "An eval that is already cancelled is returned as it is, so a retried cancel is a no-op.",
    "params": [
     {
@@ -3395,6 +3557,1278 @@
     501,
     503
    ]
+  },
+  {
+   "id": "uploadMedia",
+   "method": "POST",
+   "path": "/v1/media",
+   "tag": "Media",
+   "summary": "Upload a content-addressed image or WAV audio blob for multimodal trainer ops",
+   "description": "Idempotent per workspace by SHA-256. Accepts JSON (`{ kind, mime, data }`) or raw binary bytes with `Content-Type: image/png`, `image/jpeg`, `image/webp`, or `audio/wav`. Reference the returned `id` as `grad://media/<id>` in `image_url.url` or `media_id` in `input_audio` / `MediaItem`.",
+   "params": [
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "UploadMediaRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 201,
+     "description": "Uploaded (or existing) media.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "MediaObject"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "getMedia",
+   "method": "GET",
+   "path": "/v1/media/{id}",
+   "tag": "Media",
+   "summary": "Get metadata for an uploaded media blob",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Media metadata.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "MediaObject"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "createTrainer",
+   "method": "POST",
+   "path": "/v1/trainers",
+   "tag": "Trainers",
+   "summary": "Start a trainer: a LoRA on one GPU that you drive op by op",
+   "description": "",
+   "params": [
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "CreateTrainerRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 202,
+     "description": "The trainer, queued for a GPU.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Trainer"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "listTrainers",
+   "method": "GET",
+   "path": "/v1/trainers",
+   "tag": "Trainers",
+   "summary": "List trainers (newest first)",
+   "description": "",
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 50). Values above 200 are clamped to 200.",
+     "schema": {
+      "type": "integer",
+      "description": "Page size (default 50). Values above 200 are clamped to 200.",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 200
+     }
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     }
+    },
+    {
+     "name": "q",
+     "in": "query",
+     "required": false,
+     "description": "Only items whose name contains this text (any case), or whose id is exactly this.",
+     "schema": {
+      "type": "string",
+      "description": "Only items whose name contains this text (any case), or whose id is exactly this.",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Trainers.",
+     "contentType": "application/json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "data",
+       "next_cursor"
+      ],
+      "properties": {
+       "data": {
+        "type": "array",
+        "items": {
+         "$ref": "Trainer"
+        }
+       },
+       "next_cursor": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
+       }
+      }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "getTrainer",
+   "method": "GET",
+   "path": "/v1/trainers/{id}",
+   "tag": "Trainers",
+   "summary": "Get a trainer",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "The trainer.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Trainer"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "closeTrainer",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/close",
+   "tag": "Trainers",
+   "summary": "Close a trainer: run the ops already submitted (or fail them with abort), save the final state, release the GPU",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "CloseTrainerRequest"
+   },
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "The trainer (closing or closed).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Trainer"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "trainerForwardBackward",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/forward_backward",
+   "tag": "Trainers",
+   "summary": "Add the gradient of a loss over a batch (gradients accumulate until optim_step)",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "ForwardBackwardRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "A resend: the op this seq created.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    },
+    {
+     "status": 202,
+     "description": "Queued: the op (its future).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "trainerForward",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/forward",
+   "tag": "Trainers",
+   "summary": "Per-token log-probs of a batch (current, base or initial weights); no gradient",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "ForwardRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "A resend: the op this seq created.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    },
+    {
+     "status": 202,
+     "description": "Queued: the op (its future).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "trainerOptimStep",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/optim_step",
+   "tag": "Trainers",
+   "summary": "One AdamW step from the accumulated gradients",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "OptimStepRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "A resend: the op this seq created.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    },
+    {
+     "status": 202,
+     "description": "Queued: the op (its future).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "trainerSample",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/sample",
+   "tag": "Trainers",
+   "summary": "Sample from the current weights, in op order",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "SampleRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "A resend: the op this seq created.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    },
+    {
+     "status": 202,
+     "description": "Queued: the op (its future).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "trainerSaveState",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/save_state",
+   "tag": "Trainers",
+   "summary": "Save the weights, optimizer, pending gradients and step as a checkpoint",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "SaveStateRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "A resend: the op this seq created.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    },
+    {
+     "status": 202,
+     "description": "Queued: the op (its future).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "trainerExport",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/export",
+   "tag": "Trainers",
+   "summary": "Release the current adapter as a peft_lora artifact",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "TrainerExportRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "A resend: the op this seq created.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    },
+    {
+     "status": 202,
+     "description": "Queued: the op (its future).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "trainerRender",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/render",
+   "tag": "Trainers",
+   "summary": "Render chats with the base's chat template: the exact tokens and weights a messages datum trains",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "TrainerRenderRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "A resend: the op this seq created.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    },
+    {
+     "status": 202,
+     "description": "Queued: the op (its future).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "trainerSnapshot",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/snapshot",
+   "tag": "Trainers",
+   "summary": "Freeze the adapter as a snapshot to sample from while training goes on",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "SnapshotRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "A resend: the op this seq created.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    },
+    {
+     "status": 202,
+     "description": "Queued: the op (its future).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "listTrainerOps",
+   "method": "GET",
+   "path": "/v1/trainers/{id}/ops",
+   "tag": "Trainers",
+   "summary": "List a trainer's ops (newest first), or with after_seq the finished ones after it, in order, waiting for the first",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 50). Values above 200 are clamped to 200.",
+     "schema": {
+      "type": "integer",
+      "description": "Page size (default 50). Values above 200 are clamped to 200.",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 200
+     }
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     }
+    },
+    {
+     "name": "after_seq",
+     "in": "query",
+     "required": false,
+     "description": "Only finished ops after this seq, ascending; with `wait`, answers once the first is done (one long-poll resolves every future).",
+     "schema": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Only finished ops after this seq, ascending; with `wait`, answers once the first is done (one long-poll resolves every future).",
+      "minimum": 0,
+      "maximum": 2147483647
+     }
+    },
+    {
+     "name": "wait",
+     "in": "query",
+     "required": false,
+     "description": "Seconds to wait for the op to finish (long-poll, at most 30); it answers as soon as it is done or failed.",
+     "schema": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Seconds to wait for the op to finish (long-poll, at most 30); it answers as soon as it is done or failed.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 30
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Ops.",
+     "contentType": "application/json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "data",
+       "next_cursor"
+      ],
+      "properties": {
+       "data": {
+        "type": "array",
+        "items": {
+         "$ref": "TrainerOp"
+        }
+       },
+       "next_cursor": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
+       }
+      }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "getTrainerOp",
+   "method": "GET",
+   "path": "/v1/trainers/{id}/ops/{op_id}",
+   "tag": "Trainers",
+   "summary": "Get an op; with wait, long-poll until it finishes",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "op_id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "wait",
+     "in": "query",
+     "required": false,
+     "description": "Seconds to wait for the op to finish (long-poll, at most 30); it answers as soon as it is done or failed.",
+     "schema": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Seconds to wait for the op to finish (long-poll, at most 30); it answers as soon as it is done or failed.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 30
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "The op.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "streamTrainerOp",
+   "method": "GET",
+   "path": "/v1/trainers/{id}/ops/{op_id}/stream",
+   "tag": "Trainers",
+   "summary": "Stream incremental token deltas of a sample op as Server-Sent Events",
+   "description": "Emits `event: delta` JSON frames in `seq` order (`id` = chunk seq; pass `Last-Event-ID` to resume) and terminates with `event: done` carrying the final `TrainerOp`, or `event: error` on failure.",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "op_id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "SSE stream of sample deltas and terminal op event.",
+     "contentType": "text/event-stream",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "waitTrainerOps",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/ops/wait",
+   "tag": "Trainers",
+   "summary": "Long-poll many ops (either lane): the finished ones among ids, as soon as there is one",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "WaitTrainerOpsRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "The finished ops among ids (none after wait_s).",
+     "contentType": "application/json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "data"
+      ],
+      "properties": {
+       "data": {
+        "type": "array",
+        "items": {
+         "$ref": "TrainerOp"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "listTrainerSnapshots",
+   "method": "GET",
+   "path": "/v1/trainers/{id}/snapshots",
+   "tag": "Trainers",
+   "summary": "List a trainer's pending and live snapshots",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Snapshots, oldest first.",
+     "contentType": "application/json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "data"
+      ],
+      "properties": {
+       "data": {
+        "type": "array",
+        "items": {
+         "$ref": "Snapshot"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "releaseTrainerSnapshot",
+   "method": "DELETE",
+   "path": "/v1/trainers/{id}/snapshots/{seq}",
+   "tag": "Trainers",
+   "summary": "Release a snapshot (idempotent): its queued samples fail snapshot_released",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "seq",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "The snapshot, released.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Snapshot"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "sampleTrainerSnapshot",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/snapshots/{seq}/sample",
+   "tag": "Trainers",
+   "summary": "Sample from a snapshot on the sample lane (no seq; runs between train ops)",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "seq",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "SnapshotSampleRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "A resend: the op this request_key created.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    },
+    {
+     "status": 202,
+     "description": "Queued: the op (its future).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerOp"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
   }
  ],
  "schemas": {
@@ -3910,15 +5344,17 @@
    "required": [
     "source",
     "run_id",
+    "trainer_id",
     "uploader",
     "uri"
    ],
    "properties": {
     "source": {
      "type": "string",
-     "description": "run: trained by a grad run; upload: files uploaded with `grad artifacts upload`; import: pulled from the Hugging Face Hub with `grad artifacts import`.",
+     "description": "run: trained by a grad run; trainer: exported by a trainer (`trainer.export`); upload: files uploaded with `grad artifacts upload`; import: pulled from the Hugging Face Hub with `grad artifacts import`.",
      "enum": [
       "run",
+      "trainer",
       "upload",
       "import"
      ]
@@ -3929,6 +5365,13 @@
       "null"
      ],
      "description": "source=run: the run that trained it."
+    },
+    "trainer_id": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "source=trainer: the trainer that exported it."
     },
     "uploader": {
      "type": [
@@ -4113,6 +5556,7 @@
     "id",
     "workspace_id",
     "run_id",
+    "trainer_id",
     "attempt",
     "step",
     "eval_score",
@@ -4136,9 +5580,28 @@
      "minLength": 1
     },
     "run_id": {
-     "type": "string",
-     "description": "The run that saved it.",
-     "minLength": 1
+     "description": "The run that saved it (null for a trainer's).",
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "trainer_id": {
+     "description": "The trainer that saved it (a save_state, autosave, park or close); null for a run's.",
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "attempt": {
      "type": "integer",
@@ -4201,6 +5664,17 @@
     "created_at": {
      "type": "string",
      "format": "date-time"
+    },
+    "console_url": {
+     "description": "Web console deep-link when GRAD_CONSOLE_URL is configured; null otherwise.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   },
@@ -4336,6 +5810,142 @@
     }
    }
   },
+  "CispoLoss": {
+   "type": "object",
+   "description": "`scale * sum(w * -(stop_grad(clip(r, 1 - clip_low, 1 + clip_high)) * A * logprob))` with `r = exp(logprob - sampling_logprob)`: clipped importance-sampling policy optimization. Reads `weights`, `sampling_logprobs` and `advantages`. Prefer `ppo` for async/stale rollouts.",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "cispo"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / sum(weights)` of this call.",
+     "exclusiveMinimum": 0
+    },
+    "clip_low": {
+     "type": "number",
+     "default": 0.2,
+     "minimum": 0,
+     "maximum": 1
+    },
+    "clip_high": {
+     "type": "number",
+     "default": 0.2,
+     "minimum": 0,
+     "maximum": 1
+    }
+   }
+  },
+  "ClientEvalOutputInput": {
+   "type": "object",
+   "required": [
+    "model",
+    "task_index",
+    "task_id",
+    "sample_index",
+    "record",
+    "input",
+    "output"
+   ],
+   "properties": {
+    "model": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "task_index": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "task_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 512
+    },
+    "sample_index": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "record": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "input": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": {}
+     }
+    },
+    "output": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "expected_output": {},
+    "scores": {
+     "type": "object",
+     "default": {},
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "error": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "default": null,
+     "maxLength": 2000
+    },
+    "trajectory": {
+     "anyOf": [
+      {
+       "$ref": "EvalTrajectory"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "usage": {
+     "type": "object",
+     "properties": {
+      "prompt_tokens": {
+       "type": "integer",
+       "default": 0,
+       "minimum": 0
+      },
+      "completion_tokens": {
+       "type": "integer",
+       "default": 0,
+       "minimum": 0
+      },
+      "cost_usd": {
+       "type": "number",
+       "minimum": 0
+      }
+     }
+    }
+   }
+  },
+  "CloseTrainerRequest": {
+   "type": "object",
+   "properties": {
+    "abort": {
+     "type": "boolean",
+     "description": "Fail the ops the worker has not taken yet (`trainer_closed`) instead of running them; the ones it took (the one running, and the next it prefetched) finish.",
+     "default": false
+    }
+   }
+  },
   "CompletedEvent": {
    "type": "object",
    "required": [
@@ -4378,6 +5988,11 @@
      "$ref": "Run"
     }
    }
+  },
+  "CompleteEvalRequest": {
+   "type": "object",
+   "default": {},
+   "properties": {}
   },
   "CreateApiKeyRequest": {
    "type": "object",
@@ -4543,6 +6158,81 @@
     }
    }
   },
+  "CreateTrainerRequest": {
+   "type": "object",
+   "required": [
+    "max_cost_usd"
+   ],
+   "properties": {
+    "model": {
+     "type": "string",
+     "description": "A trainable causal-LM catalog id (`qwen/qwen3-8b`), or any catalog LLM when `mode` is `sample`.",
+     "minLength": 1,
+     "maxLength": 160
+    },
+    "mode": {
+     "$ref": "TrainerMode"
+    },
+    "from_artifact": {
+     "type": "string",
+     "description": "Start from a `peft_lora` artifact's weights (id or `name@version`) with a fresh optimizer: a stage transition.",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "from_checkpoint": {
+     "type": "string",
+     "description": "Resume a trainer's `save_state` checkpoint: its weights, optimizer, gradients and step.",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "adapter": {
+     "$ref": "TrainerAdapter"
+    },
+    "max_cost_usd": {
+     "type": "number",
+     "description": "Hard cap on what the trainer may spend. An op that could pass it is refused (`budget_exceeded`) before it runs.",
+     "exclusiveMinimum": 0
+    },
+    "idle_timeout_s": {
+     "type": "integer",
+     "description": "Seconds without an op after which the trainer parks: it saves its state and gives the GPU back (nothing is billed while parked). The next op resumes it.",
+     "default": 300,
+     "minimum": 30,
+     "maximum": 900
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "autosave_every": {
+     "type": "integer",
+     "description": "Save the state every N optimizer steps (between ops), so a lost worker costs at most N steps.",
+     "minimum": 1,
+     "maximum": 1000000
+    },
+    "max_snapshots": {
+     "type": "integer",
+     "description": "Snapshots (frozen copies of the adapter to sample from) it may hold at once, pending or live; one more is `409 too_many_snapshots`. Each is an adapter-sized copy in GPU memory (about 350 MB at 8B rank 32).",
+     "default": 4,
+     "minimum": 1,
+     "maximum": 8
+    },
+    "snapshot_ttl_s": {
+     "type": "integer",
+     "description": "A snapshot with no sample queued or running for this long is released (a crashed client's snapshots don't hold the slots).",
+     "default": 600,
+     "minimum": 30,
+     "maximum": 86400
+    },
+    "checkpoint_ttl_s": {
+     "type": "integer",
+     "description": "TTL in seconds (300 to 7776000) for automatic `autosave` and `park` checkpoints. Explicit `save_state` (without `ttl_s`) and final `close` checkpoints stay permanent.",
+     "minimum": 300,
+     "maximum": 7776000
+    }
+   }
+  },
   "CreateUploadRequest": {
    "type": "object",
    "required": [
@@ -4573,6 +6263,25 @@
     "sha256": {
      "type": "string",
      "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  },
+  "CrossEntropyLoss": {
+   "type": "object",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "cross_entropy"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Multiplies `sum(weights * -logprobs)`. Default `1 / sum(weights)` of this call (the mean over trained tokens, SFTRecipe's per_token). Splitting one batch across calls: pass `1 / sum(weights)` of the whole batch.",
+     "exclusiveMinimum": 0
     }
    }
   },
@@ -4918,6 +6627,84 @@
     }
    }
   },
+  "Datum": {
+   "description": "One training sequence: token ids with per-token fields, or a chat the trainer renders.",
+   "anyOf": [
+    {
+     "type": "object",
+     "description": "Token ids (`tokens`, int32, length T) and per-token float32 fields of the same length, index i meaning token i: `weights` (how much predicting `tokens[i]` from `tokens[:i]` counts: cross_entropy's weights, the RL losses' mask and weighting), `coefficients` (the linear loss's d(loss)/d(logprob), what a client-side custom loss sends), `sampling_logprobs` (the log-prob each token had when it was sampled: a sample's `logprobs`, 0 on prompt and environment tokens) and `advantages` (the RL losses' per-token advantage). Index 0 of each must be 0: nothing predicts the first token.",
+     "required": [
+      "tokens"
+     ],
+     "properties": {
+      "tokens": {
+       "$ref": "Tensor"
+      },
+      "weights": {
+       "$ref": "Tensor"
+      },
+      "coefficients": {
+       "$ref": "Tensor"
+      },
+      "sampling_logprobs": {
+       "$ref": "Tensor"
+      },
+      "advantages": {
+       "$ref": "Tensor"
+      },
+      "media": {
+       "type": "array",
+       "description": "Multimodal payloads aligned in left-to-right appearance order with expanded media placeholder tokens in `tokens`.",
+       "maxItems": 8,
+       "items": {
+        "$ref": "MediaItem"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "description": "A chat the trainer renders with the base's pinned template into tokens, weight 1 on the trained assistant tokens and 0 elsewhere (`render` shows the result).",
+     "required": [
+      "messages"
+     ],
+     "properties": {
+      "messages": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "$ref": "ChatMessage"
+       }
+      },
+      "tools": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": {}
+       }
+      },
+      "train_on": {
+       "type": "string",
+       "description": "Which assistant turns get weight 1 (the rest of the chat is context), as in recipes.",
+       "enum": [
+        "last",
+        "all_assistant"
+       ],
+       "default": "last"
+      },
+      "thinking": {
+       "type": "string",
+       "enum": [
+        "auto",
+        "on",
+        "off"
+       ],
+       "default": "auto"
+      }
+     }
+    }
+   ]
+  },
   "DecisionHeadReport": {
    "type": "object",
    "required": [
@@ -5033,12 +6820,155 @@
    },
    "additionalProperties": {}
   },
+  "DroLoss": {
+   "type": "object",
+   "description": "`scale * sum(w * (-r * A + 0.5 * beta * (logprob - sampling_logprob)^2))` with `r = exp(logprob - sampling_logprob)`: direct reward optimization with quadratic log-prob regularization strictly masked by `w`. Reads `weights`, `sampling_logprobs` and `advantages`.",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "dro"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / sum(weights)` of this call.",
+     "exclusiveMinimum": 0
+    },
+    "beta": {
+     "type": "number",
+     "default": 0.05,
+     "maximum": 10,
+     "exclusiveMinimum": 0
+    }
+   }
+  },
+  "EvalBaselineRef": {
+   "type": "object",
+   "required": [
+    "id",
+    "model"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Completed eval id to pair per-task scores against.",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "model": {
+     "type": "string",
+     "description": "Model label inside `id` whose scores form the baseline.",
+     "minLength": 1,
+     "maxLength": 200
+    }
+   }
+  },
+  "EvalEnvConfig": {
+   "type": "object",
+   "required": [
+    "name",
+    "max_turns"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "Display name of the client environment (`module:attr`).",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "max_turns": {
+     "type": "integer",
+     "description": "Maximum agent turns per rollout.",
+     "minimum": 1,
+     "maximum": 256
+    },
+    "fingerprint": {
+     "type": "string",
+     "description": "Client-computed hash of tool schemas and optional environment version, checked when pairing against a baseline_eval.",
+     "minLength": 1,
+     "maxLength": 128
+    }
+   }
+  },
+  "EvalGateInput": {
+   "type": "object",
+   "properties": {
+    "max_drop": {
+     "type": "number",
+     "default": 0,
+     "minimum": 0,
+     "maximum": 1
+    },
+    "rule": {
+     "$ref": "EvalGateRule"
+    }
+   }
+  },
+  "EvalGateResult": {
+   "type": "object",
+   "required": [
+    "max_drop",
+    "rule",
+    "passed",
+    "regressed",
+    "paired_tasks",
+    "min_detectable_drop"
+   ],
+   "properties": {
+    "max_drop": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "rule": {
+     "$ref": "EvalGateRule"
+    },
+    "passed": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "regressed": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "paired_tasks": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "min_detectable_drop": {
+     "type": [
+      "number",
+      "null"
+     ]
+    }
+   }
+  },
+  "EvalGateRule": {
+   "type": "string",
+   "description": "`significant` fails when the paired 95% CI upper bound is below `-max_drop`; `delta` fails when the point estimate is below `-max_drop`.",
+   "enum": [
+    "significant",
+    "delta"
+   ]
+  },
   "EvalMode": {
    "type": "string",
-   "description": "`eval` generates outputs from `models`; `score` (`dataset.score()`) grades each record's own output (model `record`) and writes the scores to the dataset's next version.",
+   "description": "`eval` generates outputs from `models`; `score` (`dataset.score()`) grades each record's own output (model `record`) and writes the scores to the dataset's next version; `env` is a client-driven agent evaluation whose rollouts post outputs via `/outputs` and `/complete`.",
    "enum": [
     "eval",
-    "score"
+    "score",
+    "env"
    ]
   },
   "EvalModelSummary": {
@@ -5130,6 +7060,7 @@
    "required": [
     "id",
     "eval_id",
+    "task_index",
     "task_id",
     "model",
     "sample_index",
@@ -5148,6 +7079,10 @@
     "eval_id": {
      "type": "string",
      "minLength": 1
+    },
+    "task_index": {
+     "type": "integer",
+     "minimum": 0
     },
     "task_id": {
      "type": "string",
@@ -5205,6 +7140,26 @@
        "minimum": 0
       }
      }
+    },
+    "trajectory": {
+     "anyOf": [
+      {
+       "$ref": "EvalTrajectory"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "trajectory_url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   },
@@ -5530,7 +7485,9 @@
       "non_empty",
       "exact_match",
       "final_number",
-      "choice"
+      "choice",
+      "math_equivalence",
+      "ifeval"
      ]
     },
     "model": {
@@ -5561,6 +7518,9 @@
     "mode",
     "models",
     "baseline",
+    "baseline_eval",
+    "env",
+    "gate",
     "task_source",
     "rubric",
     "samples",
@@ -5575,6 +7535,7 @@
     "scored_dataset_version",
     "error",
     "waiting_reason",
+    "last_output_at",
     "created_at",
     "updated_at",
     "completed_at"
@@ -5603,7 +7564,7 @@
     },
     "models": {
      "type": "array",
-     "description": "The models evaluated: catalog ids, artifacts (`name@version`) or models the inference endpoint serves.",
+     "description": "The models evaluated: catalog ids, artifacts (`name@version`), models the inference endpoint serves, or policy labels in `env` mode.",
      "items": {
       "type": "string"
      }
@@ -5614,6 +7575,36 @@
       "null"
      ],
      "description": "The model the summary compares the others with (`vs_baseline`); null for none."
+    },
+    "baseline_eval": {
+     "anyOf": [
+      {
+       "$ref": "EvalBaselineRef"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "env": {
+     "anyOf": [
+      {
+       "$ref": "EvalEnvConfig"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "gate": {
+     "anyOf": [
+      {
+       "$ref": "EvalGateResult"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "task_source": {
      "type": "object",
@@ -5744,6 +7735,14 @@
       null
      ]
     },
+    "last_output_at": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "date-time",
+     "description": "When the last client output was received in `env` mode; null otherwise."
+    },
     "created_at": {
      "type": "string",
      "format": "date-time"
@@ -5759,6 +7758,17 @@
      ],
      "format": "date-time",
      "description": "When the eval reached a final status; null until then."
+    },
+    "console_url": {
+     "description": "Web console deep-link when GRAD_CONSOLE_URL is configured; null otherwise.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   },
@@ -5767,6 +7777,7 @@
    "enum": [
     "queued",
     "running",
+    "awaiting_outputs",
     "awaiting_scores",
     "completed",
     "failed",
@@ -5814,6 +7825,65 @@
     }
    }
   },
+  "EvalTrajectory": {
+   "type": "object",
+   "required": [
+    "messages",
+    "turns",
+    "finish_reason"
+   ],
+   "properties": {
+    "messages": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": {}
+     }
+    },
+    "turns": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "finish_reason": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "policy": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "error": {
+     "anyOf": [
+      {
+       "type": "string",
+       "maxLength": 2000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "ExportResult": {
+   "type": "object",
+   "required": [
+    "type",
+    "artifact"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "export"
+     ]
+    },
+    "artifact": {
+     "$ref": "Artifact"
+    }
+   }
+  },
   "FilterDatasetRequest": {
    "allOf": [
     {
@@ -5837,6 +7907,173 @@
      }
     }
    ]
+  },
+  "ForwardBackwardRequest": {
+   "type": "object",
+   "required": [
+    "seq",
+    "data",
+    "loss"
+   ],
+   "properties": {
+    "seq": {
+     "type": "integer",
+     "description": "This op's place in the trainer's order: the trainer's `next_seq`, then one more per op. A resend of the same seq and body returns the op it created; any other seq is 409 `seq_conflict`.",
+     "minimum": 1,
+     "maximum": 2147483647
+    },
+    "data": {
+     "type": "array",
+     "maxItems": 4096,
+     "items": {
+      "$ref": "Datum"
+     }
+    },
+    "loss": {
+     "$ref": "TrainerLoss"
+    },
+    "temperature": {
+     "type": "number",
+     "description": "Divides the (soft-capped) logits before the log-softmax: the log-probs are those of the distribution sampled at this temperature. The RL losses need the sampling temperature here.",
+     "default": 1,
+     "maximum": 2,
+     "exclusiveMinimum": 0
+    }
+   }
+  },
+  "ForwardBackwardResult": {
+   "type": "object",
+   "required": [
+    "type",
+    "loss",
+    "loss_sum",
+    "weight_sum",
+    "metrics"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "forward_backward"
+     ]
+    },
+    "loss": {
+     "type": "number",
+     "description": "`scale * loss_sum`."
+    },
+    "loss_sum": {
+     "type": "number",
+     "description": "`sum(w * term)` before scale."
+    },
+    "weight_sum": {
+     "type": "number",
+     "description": "`sum(w)`: the weights (or coefficients) the loss read."
+    },
+    "metrics": {
+     "$ref": "TrainerLossMetrics"
+    }
+   }
+  },
+  "ForwardRequest": {
+   "type": "object",
+   "required": [
+    "seq",
+    "data"
+   ],
+   "properties": {
+    "seq": {
+     "type": "integer",
+     "description": "This op's place in the trainer's order: the trainer's `next_seq`, then one more per op. A resend of the same seq and body returns the op it created; any other seq is 409 `seq_conflict`.",
+     "minimum": 1,
+     "maximum": 2147483647
+    },
+    "data": {
+     "type": "array",
+     "maxItems": 4096,
+     "items": {
+      "$ref": "Datum"
+     }
+    },
+    "weights": {
+     "type": "string",
+     "description": "current: the trained adapter; base: the base model (the LoRA disabled in place); initial: the adapter the trainer started from (a from_artifact's; a fresh LoRA's is the base); `snapshot:<seq>`: a live snapshot's frozen weights (exact PPO ratios against the weights that sampled). Reference log-probs without a second model.",
+     "default": "current",
+     "pattern": "^(current|base|initial|snapshot:[1-9][0-9]{0,9})$"
+    },
+    "temperature": {
+     "type": "number",
+     "description": "Divides the (soft-capped) logits before the log-softmax: the log-probs are those of the distribution sampled at this temperature. The RL losses need the sampling temperature here.",
+     "default": 1,
+     "maximum": 2,
+     "exclusiveMinimum": 0
+    }
+   }
+  },
+  "ForwardResult": {
+   "type": "object",
+   "description": "`logprobs`: per datum, float32 length T, the log-prob of `tokens[i]` given `tokens[:i]` (`[0]` is 0). The loss fields and metrics are cross_entropy over the weights when every datum has them, else null.",
+   "required": [
+    "type",
+    "logprobs",
+    "loss",
+    "loss_sum",
+    "weight_sum",
+    "metrics"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "forward"
+     ]
+    },
+    "logprobs": {
+     "type": "array",
+     "items": {
+      "$ref": "Tensor"
+     }
+    },
+    "loss": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "loss_sum": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "weight_sum": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "metrics": {
+     "anyOf": [
+      {
+       "$ref": "TrainerLossMetrics"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
   },
   "GpuInfo": {
    "type": "object",
@@ -5920,6 +8157,26 @@
     "reward_bundle"
    ],
    "default": "peft_lora"
+  },
+  "ImportanceSamplingLoss": {
+   "type": "object",
+   "description": "`scale * sum(w * -(r * A))` with `r = exp(logprob - sampling_logprob)`: the off-policy policy gradient. Reads token datums' `weights`, `sampling_logprobs` and `advantages`; send `temperature` equal to the sampling temperature.",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "importance_sampling"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / sum(weights)` of this call.",
+     "exclusiveMinimum": 0
+    }
+   }
   },
   "ImportJob": {
    "type": "object",
@@ -6139,7 +8396,16 @@
         "gsm8k",
         "mmlu",
         "mmlu_pro",
-        "arc_challenge"
+        "arc_challenge",
+        "arc_easy",
+        "hellaswag",
+        "winogrande",
+        "truthfulqa_mc1",
+        "boolq",
+        "openbookqa",
+        "commonsense_qa",
+        "math500",
+        "ifeval"
        ]
       },
       "limit": {
@@ -6170,6 +8436,26 @@
     "worker_error",
     "oom"
    ]
+  },
+  "LinearLoss": {
+   "type": "object",
+   "description": "`scale * sum(coefficients * logprobs)` over token datums' `coefficients`: exact for any loss of the tokens' log-probs (not of entropy or other vocabulary-wide outputs).",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "linear"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Multiplies `sum(coefficients * logprobs)` (default 1).",
+     "exclusiveMinimum": 0
+    }
+   }
   },
   "LogEvent": {
    "type": "object",
@@ -6383,6 +8669,95 @@
     }
    ]
   },
+  "MediaItem": {
+   "type": "object",
+   "description": "Inline base64-encoded (`data`) or uploaded (`media_id`) image (`image/png`, `image/jpeg`, `image/webp`) or WAV audio (`audio/wav`) payload aligned with expanded media placeholder tokens in `tokens`.",
+   "required": [
+    "kind",
+    "mime"
+   ],
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "image",
+      "audio"
+     ]
+    },
+    "mime": {
+     "type": "string",
+     "enum": [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "audio/wav"
+     ]
+    },
+    "data": {
+     "type": "string",
+     "minLength": 4,
+     "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+    },
+    "media_id": {
+     "type": "string",
+     "description": "Content-addressed media upload id (`med_...` from `POST /v1/media`); mutually exclusive with `data`.",
+     "pattern": "^med_[0-9a-f]{24}$"
+    }
+   }
+  },
+  "MediaKind": {
+   "type": "string",
+   "enum": [
+    "image",
+    "audio"
+   ]
+  },
+  "MediaMime": {
+   "type": "string",
+   "enum": [
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "audio/wav"
+   ]
+  },
+  "MediaObject": {
+   "type": "object",
+   "description": "Content-addressed uploaded media blob scoped to the caller's workspace; reference as `grad://media/<id>` in `image_url.url` or `media_id` in `input_audio` / `MediaItem`.",
+   "required": [
+    "id",
+    "kind",
+    "mime",
+    "size_bytes",
+    "sha256",
+    "created_at"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "`med_` and 24 hex.",
+     "pattern": "^med_[0-9a-f]{24}$"
+    },
+    "kind": {
+     "$ref": "MediaKind"
+    },
+    "mime": {
+     "$ref": "MediaMime"
+    },
+    "size_bytes": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "created_at": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
+  },
   "MetricEvent": {
    "type": "object",
    "required": [
@@ -6541,6 +8916,15 @@
     }
    }
   },
+  "Modality": {
+   "type": "string",
+   "description": "Input modality supported by a model (`text`, `image`, `audio`).",
+   "enum": [
+    "text",
+    "image",
+    "audio"
+   ]
+  },
   "OptimizerSpec": {
    "type": "object",
    "properties": {
@@ -6570,6 +8954,117 @@
      "default": 1,
      "minimum": 0,
      "maximum": 1000
+    }
+   }
+  },
+  "OptimStepObjective": {
+   "type": "string",
+   "description": "Training objective used to resolve `lr: \"auto\"` (`sft`, `rl`, `dpo`; defaults to `sft`).",
+   "enum": [
+    "sft",
+    "rl",
+    "dpo"
+   ]
+  },
+  "OptimStepRequest": {
+   "type": "object",
+   "description": "One AdamW step from the gradients accumulated since the last; every field applies to this step (the defaults are the recipes'). With no gradients pending it is skipped.",
+   "required": [
+    "seq",
+    "lr"
+   ],
+   "properties": {
+    "seq": {
+     "type": "integer",
+     "description": "This op's place in the trainer's order: the trainer's `next_seq`, then one more per op. A resend of the same seq and body returns the op it created; any other seq is 409 `seq_conflict`.",
+     "minimum": 1,
+     "maximum": 2147483647
+    },
+    "lr": {
+     "description": "Positive learning rate (<= 1), or `\"auto\"` to resolve from the base model's calibrated learning rate for `objective` (refused with `422 uncalibrated_model` when uncalibrated).",
+     "anyOf": [
+      {
+       "type": "number",
+       "maximum": 1,
+       "exclusiveMinimum": 0
+      },
+      {
+       "type": "string",
+       "enum": [
+        "auto"
+       ]
+      }
+     ]
+    },
+    "objective": {
+     "$ref": "OptimStepObjective"
+    },
+    "beta1": {
+     "type": "number",
+     "default": 0.9,
+     "minimum": 0
+    },
+    "beta2": {
+     "type": "number",
+     "default": 0.95,
+     "minimum": 0
+    },
+    "eps": {
+     "type": "number",
+     "default": 1e-8,
+     "exclusiveMinimum": 0
+    },
+    "weight_decay": {
+     "type": "number",
+     "default": 0,
+     "minimum": 0
+    },
+    "grad_clip_norm": {
+     "type": "number",
+     "description": "Clip the gradient's global norm to this (0: no clipping).",
+     "default": 1,
+     "minimum": 0
+    }
+   }
+  },
+  "OptimStepResult": {
+   "type": "object",
+   "required": [
+    "type",
+    "step",
+    "grad_norm",
+    "skipped"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "optim_step"
+     ]
+    },
+    "step": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "grad_norm": {
+     "anyOf": [
+      {
+       "type": "number",
+       "minimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "skipped": {
+     "type": "boolean",
+     "description": "No gradients were pending: nothing changed."
+    },
+    "lr": {
+     "type": "number",
+     "description": "The numeric learning rate applied (resolved when `lr: \"auto\"` was requested).",
+     "exclusiveMinimum": 0
     }
    }
   },
@@ -6726,7 +9221,7 @@
     },
     "models": {
      "type": "array",
-     "description": "The models to evaluate: catalog ids, artifacts (`name@version`) or models your inference endpoint serves.",
+     "description": "The models to evaluate: catalog ids, artifacts (`name@version`), models your inference endpoint serves, or policy labels when `env` is set.",
      "minItems": 1,
      "maxItems": 16,
      "items": {
@@ -6737,9 +9232,18 @@
     },
     "baseline": {
      "type": "string",
-     "description": "One of `models`; the summary reports every other model's difference from it.",
+     "description": "One of `models`; the summary reports every other model's difference from it. Mutually exclusive with `baseline_eval`.",
      "minLength": 1,
      "maxLength": 200
+    },
+    "baseline_eval": {
+     "$ref": "EvalBaselineRef"
+    },
+    "gate": {
+     "$ref": "EvalGateInput"
+    },
+    "env": {
+     "$ref": "EvalEnvConfig"
     },
     "dataset": {
      "type": "string",
@@ -7061,6 +9565,39 @@
     }
    }
   },
+  "PostEvalOutputsRequest": {
+   "type": "object",
+   "required": [
+    "outputs"
+   ],
+   "properties": {
+    "outputs": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 256,
+     "items": {
+      "$ref": "ClientEvalOutputInput"
+     }
+    }
+   }
+  },
+  "PostEvalOutputsResponse": {
+   "type": "object",
+   "required": [
+    "accepted",
+    "generated"
+   ],
+   "properties": {
+    "accepted": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "generated": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
   "PostEvalScoresRequest": {
    "type": "object",
    "required": [
@@ -7116,6 +9653,38 @@
     "pending_local_scores": {
      "type": "integer",
      "minimum": 0
+    }
+   }
+  },
+  "PpoLoss": {
+   "type": "object",
+   "description": "`scale * sum(w * -min(r * A, clip(r, 1 - clip_low, 1 + clip_high) * A))` with `r = exp(logprob - sampling_logprob)`: PPO's clipped surrogate. Reads `weights`, `sampling_logprobs` and `advantages`.",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "ppo"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / sum(weights)` of this call.",
+     "exclusiveMinimum": 0
+    },
+    "clip_low": {
+     "type": "number",
+     "default": 0.2,
+     "minimum": 0,
+     "maximum": 1
+    },
+    "clip_high": {
+     "type": "number",
+     "default": 0.2,
+     "minimum": 0,
+     "maximum": 1
     }
    }
   },
@@ -7565,6 +10134,52 @@
         }
        }
       }
+     }
+    }
+   }
+  },
+  "RenderedDatum": {
+   "type": "object",
+   "required": [
+    "tokens",
+    "weights",
+    "truncated"
+   ],
+   "properties": {
+    "tokens": {
+     "$ref": "Tensor"
+    },
+    "weights": {
+     "$ref": "Tensor"
+    },
+    "truncated": {
+     "type": "boolean"
+    },
+    "media": {
+     "type": "array",
+     "items": {
+      "$ref": "MediaItem"
+     }
+    }
+   }
+  },
+  "RenderResult": {
+   "type": "object",
+   "required": [
+    "type",
+    "data"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "render"
+     ]
+    },
+    "data": {
+     "type": "array",
+     "items": {
+      "$ref": "RenderedDatum"
      }
     }
    }
@@ -8345,6 +10960,17 @@
      "items": {
       "type": "string"
      }
+    },
+    "console_url": {
+     "description": "Web console deep-link when GRAD_CONSOLE_URL is configured; null otherwise.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   },
@@ -8532,6 +11158,403 @@
     "stopped_balance"
    ]
   },
+  "SampleContinuation": {
+   "type": "object",
+   "description": "The next turn of a multi-turn rollout: `tokens` is the trajectory so far (prompt and sampled tokens, ending with the last sampled turn's end-of-turn token), `messages` the whole conversation ending with the environment's new messages. The worker renders the conversation with the pinned template; when it starts with `decode(tokens)` the prompt is `tokens` plus the rendered rest (sampled tokens are never re-tokenized), else the template rewrote history and the prompt is a fresh render (`reset: true`). `max_tokens` is clamped to what fits `max_seq_len`; no room at all is `finish_reason: context_full` with no tokens.",
+   "required": [
+    "tokens",
+    "messages"
+   ],
+   "properties": {
+    "tokens": {
+     "$ref": "Tensor"
+    },
+    "messages": {
+     "type": "array",
+     "minItems": 2,
+     "items": {
+      "$ref": "ChatMessage"
+     }
+    },
+    "tools": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": {}
+     }
+    },
+    "thinking": {
+     "type": "string",
+     "enum": [
+      "auto",
+      "on",
+      "off"
+     ],
+     "default": "auto"
+    },
+    "preserve_thinking": {
+     "type": "boolean",
+     "description": "Keep earlier turns' reasoning in the render, so a new user turn doesn't rewrite history (no reset) on templates that drop it.",
+     "default": false
+    }
+   }
+  },
+  "SampledAssistantMessage": {
+   "type": "object",
+   "description": "The sample parsed with the base's template (reasoning and OpenAI-style tool calls, `arguments` a JSON string), from its tokens decoded with special tokens kept. Unparseable markup stays in `content` and `parsed` is false.",
+   "required": [
+    "role",
+    "content"
+   ],
+   "properties": {
+    "role": {
+     "type": "string",
+     "enum": [
+      "assistant"
+     ]
+    },
+    "content": {
+     "type": "string"
+    },
+    "reasoning_content": {
+     "type": "string"
+    },
+    "tool_calls": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "type",
+       "function"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "type": {
+        "type": "string",
+        "enum": [
+         "function"
+        ]
+       },
+       "function": {
+        "type": "object",
+        "required": [
+         "name",
+         "arguments"
+        ],
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "arguments": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "SamplePrompt": {
+   "description": "Prompt tokens, a chat rendered with the generation header, or the `continue` of a multi-turn rollout (the result's `prompt_tokens` are what to train on).",
+   "anyOf": [
+    {
+     "type": "object",
+     "required": [
+      "tokens"
+     ],
+     "properties": {
+      "tokens": {
+       "$ref": "Tensor"
+      },
+      "media": {
+       "type": "array",
+       "maxItems": 8,
+       "items": {
+        "$ref": "MediaItem"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "messages"
+     ],
+     "properties": {
+      "messages": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "$ref": "ChatMessage"
+       }
+      },
+      "tools": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": {}
+       }
+      },
+      "thinking": {
+       "type": "string",
+       "enum": [
+        "auto",
+        "on",
+        "off"
+       ],
+       "default": "auto"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "continue"
+     ],
+     "properties": {
+      "continue": {
+       "$ref": "SampleContinuation"
+      }
+     }
+    }
+   ]
+  },
+  "SampleRequest": {
+   "type": "object",
+   "required": [
+    "seq",
+    "prompts",
+    "max_tokens"
+   ],
+   "properties": {
+    "seq": {
+     "type": "integer",
+     "description": "This op's place in the trainer's order: the trainer's `next_seq`, then one more per op. A resend of the same seq and body returns the op it created; any other seq is 409 `seq_conflict`.",
+     "minimum": 1,
+     "maximum": 2147483647
+    },
+    "prompts": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 1024,
+     "items": {
+      "$ref": "SamplePrompt"
+     }
+    },
+    "num_samples": {
+     "type": "integer",
+     "default": 1,
+     "minimum": 1,
+     "maximum": 64
+    },
+    "max_tokens": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 32768
+    },
+    "temperature": {
+     "type": "number",
+     "default": 1,
+     "minimum": 0,
+     "maximum": 2
+    },
+    "top_p": {
+     "type": "number",
+     "default": 1,
+     "maximum": 1,
+     "exclusiveMinimum": 0
+    },
+    "top_k": {
+     "description": "Keep only the top K tokens before sampling (omitted or null: disabled).",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "top_logprobs": {
+     "type": "integer",
+     "description": "Number of highest-probability `(token_id, logprob)` pairs to return per generated token from the processed distribution (default 0: omitted).",
+     "minimum": 0,
+     "maximum": 20
+    },
+    "prompt_logprobs": {
+     "type": "boolean",
+     "description": "Return per-prompt-token logprobs under the active weights (`float32` length `len(prompt_tokens)`, index 0 is `0.0`; default false)."
+    },
+    "stop": {
+     "type": "array",
+     "description": "Stop strings and token ids; they replace the base's stop tokens (the trainer's `stop_token_ids`). `[]`: run to `max_tokens`. A stop token is kept in `tokens`.",
+     "maxItems": 16,
+     "items": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     }
+    },
+    "seed": {
+     "type": "integer",
+     "description": "Reproducible sampling for the same request. On a snapshot, a seeded op runs alone (not batched with others).",
+     "minimum": 0,
+     "maximum": 2147483647
+    },
+    "stream": {
+     "type": "boolean",
+     "description": "Emit incremental token deltas to `GET /v1/trainers/{id}/ops/{op_id}/stream` (SSE) while generating. Streaming snapshot samples run alone (never coalesced) for minimal time-to-first-token."
+    },
+    "weights": {
+     "type": "string",
+     "description": "Weights to sample with (default `\"current\"`). `\"base\"` disables the LoRA; `\"initial\"` uses the starting adapter; `\"checkpoint:<id>\"` or `\"artifact:<id>\"` hot-swaps a compatible PEFT LoRA adapter on a `mode: \"sample\"` session.",
+     "pattern": "^(current|base|initial|(?:checkpoint|artifact):[A-Za-z0-9._@:-]{1,200})$"
+    }
+   }
+  },
+  "SampleResult": {
+   "type": "object",
+   "description": "Per prompt: `prompt_tokens` (int32; a chat prompt as rendered with its generation header, a `continue` as `tokens` plus the rendered rest), optional `prompt_logprobs` (float32, length `len(prompt_tokens)`, index 0 is `0.0`, present when `prompt_logprobs: true`), and its samples. Train on `prompt_tokens + tokens`, never on re-rendered messages.",
+   "required": [
+    "type",
+    "results"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "sample"
+     ]
+    },
+    "results": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "prompt_tokens",
+       "reset",
+       "samples"
+      ],
+      "properties": {
+       "prompt_tokens": {
+        "$ref": "Tensor"
+       },
+       "prompt_logprobs": {
+        "$ref": "Tensor"
+       },
+       "reset": {
+        "type": "boolean",
+        "description": "A `continue` whose template rewrote history: `prompt_tokens` are a fresh render, not `tokens` plus a delta (the trajectory starts a new segment). False for other prompts."
+       },
+       "samples": {
+        "type": "array",
+        "items": {
+         "$ref": "TrainerSample"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "SaveStateRequest": {
+   "type": "object",
+   "required": [
+    "seq"
+   ],
+   "properties": {
+    "seq": {
+     "type": "integer",
+     "description": "This op's place in the trainer's order: the trainer's `next_seq`, then one more per op. A resend of the same seq and body returns the op it created; any other seq is 409 `seq_conflict`.",
+     "minimum": 1,
+     "maximum": 2147483647
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "ttl_s": {
+     "description": "Optional TTL in seconds (300 to 7776000). Omitted or null keeps this checkpoint permanent.",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 300,
+       "maximum": 7776000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "metadata": {
+     "type": "object",
+     "description": "Optional user metadata JSON object (at most 16 KiB serialized UTF-8) stored on the checkpoint.",
+     "additionalProperties": {}
+    }
+   }
+  },
+  "SaveStateResult": {
+   "type": "object",
+   "required": [
+    "type",
+    "checkpoint"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "save_state"
+     ]
+    },
+    "checkpoint": {
+     "type": "object",
+     "required": [
+      "id",
+      "step"
+     ],
+     "properties": {
+      "id": {
+       "type": "string",
+       "minLength": 1
+      },
+      "step": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "expires_at": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "metadata": {
+       "type": "object",
+       "additionalProperties": {}
+      }
+     }
+    }
+   }
+  },
   "ScoreDatasetRequest": {
    "type": "object",
    "required": [
@@ -8634,6 +11657,231 @@
      }
     }
    }
+  },
+  "Snapshot": {
+   "type": "object",
+   "required": [
+    "trainer_id",
+    "seq",
+    "step",
+    "status",
+    "created_at",
+    "last_sample_at",
+    "released_at"
+   ],
+   "properties": {
+    "trainer_id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "seq": {
+     "type": "integer",
+     "description": "The snapshot op's seq: its id within the trainer.",
+     "minimum": 1
+    },
+    "step": {
+     "description": "The optimizer step it froze (null while pending).",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "$ref": "SnapshotStatus"
+    },
+    "created_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "last_sample_at": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "date-time"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "released_at": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "date-time"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "SnapshotRequest": {
+   "type": "object",
+   "description": "Freeze the adapter as it is after the ops before this one: a snapshot to sample from (`/snapshots/{seq}/sample`) while training goes on.",
+   "required": [
+    "seq"
+   ],
+   "properties": {
+    "seq": {
+     "type": "integer",
+     "description": "This op's place in the trainer's order: the trainer's `next_seq`, then one more per op. A resend of the same seq and body returns the op it created; any other seq is 409 `seq_conflict`.",
+     "minimum": 1,
+     "maximum": 2147483647
+    }
+   }
+  },
+  "SnapshotResult": {
+   "type": "object",
+   "required": [
+    "type",
+    "snapshot"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "snapshot"
+     ]
+    },
+    "snapshot": {
+     "type": "object",
+     "required": [
+      "seq",
+      "step"
+     ],
+     "properties": {
+      "seq": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "step": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    }
+   }
+  },
+  "SnapshotSampleRequest": {
+   "type": "object",
+   "required": [
+    "prompts",
+    "max_tokens",
+    "request_key"
+   ],
+   "properties": {
+    "prompts": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 1024,
+     "items": {
+      "$ref": "SamplePrompt"
+     }
+    },
+    "num_samples": {
+     "type": "integer",
+     "default": 1,
+     "minimum": 1,
+     "maximum": 64
+    },
+    "max_tokens": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 32768
+    },
+    "temperature": {
+     "type": "number",
+     "default": 1,
+     "minimum": 0,
+     "maximum": 2
+    },
+    "top_p": {
+     "type": "number",
+     "default": 1,
+     "maximum": 1,
+     "exclusiveMinimum": 0
+    },
+    "top_k": {
+     "description": "Keep only the top K tokens before sampling (omitted or null: disabled).",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "top_logprobs": {
+     "type": "integer",
+     "description": "Number of highest-probability `(token_id, logprob)` pairs to return per generated token from the processed distribution (default 0: omitted).",
+     "minimum": 0,
+     "maximum": 20
+    },
+    "prompt_logprobs": {
+     "type": "boolean",
+     "description": "Return per-prompt-token logprobs under the active weights (`float32` length `len(prompt_tokens)`, index 0 is `0.0`; default false)."
+    },
+    "stop": {
+     "type": "array",
+     "description": "Stop strings and token ids; they replace the base's stop tokens (the trainer's `stop_token_ids`). `[]`: run to `max_tokens`. A stop token is kept in `tokens`.",
+     "maxItems": 16,
+     "items": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ]
+     }
+    },
+    "seed": {
+     "type": "integer",
+     "description": "Reproducible sampling for the same request. On a snapshot, a seeded op runs alone (not batched with others).",
+     "minimum": 0,
+     "maximum": 2147483647
+    },
+    "stream": {
+     "type": "boolean",
+     "description": "Emit incremental token deltas to `GET /v1/trainers/{id}/ops/{op_id}/stream` (SSE) while generating. Streaming snapshot samples run alone (never coalesced) for minimal time-to-first-token."
+    },
+    "request_key": {
+     "type": "string",
+     "description": "Makes the POST idempotent: a resend with the same key and body returns the op it created (200); the same key with another body is `409 request_key_conflict`.",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "deadline_s": {
+     "type": "integer",
+     "description": "A sample still queued this long after its POST fails `deadline_exceeded`, unrun and unbilled (a crashed client's turns don't run).",
+     "default": 900,
+     "minimum": 1,
+     "maximum": 3600
+    }
+   }
+  },
+  "SnapshotStatus": {
+   "type": "string",
+   "description": "pending: its op has not run yet (samples queue and run once it has); live: frozen weights on the worker; released: gone (its queued samples failed `snapshot_released`).",
+   "enum": [
+    "pending",
+    "live",
+    "released"
+   ]
   },
   "Source": {
    "type": "object",
@@ -8965,6 +12213,44 @@
     }
    }
   },
+  "StableReinforceLoss": {
+   "type": "object",
+   "description": "`scale * sum(w * (-min(r * A, clip(r, 1 - clip_low, 1 + clip_high) * A) + kl_coef * k3))` with asymmetric clipping (default `clip_low=0.2`, `clip_high=0.28`) and optional non-negative Schulman k3 KL penalty. Reads `weights`, `sampling_logprobs` and `advantages`.",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "stable_reinforce"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / sum(weights)` of this call.",
+     "exclusiveMinimum": 0
+    },
+    "clip_low": {
+     "type": "number",
+     "default": 0.2,
+     "minimum": 0,
+     "maximum": 1
+    },
+    "clip_high": {
+     "type": "number",
+     "default": 0.28,
+     "minimum": 0,
+     "maximum": 1
+    },
+    "kl_coef": {
+     "type": "number",
+     "default": 0,
+     "minimum": 0,
+     "maximum": 10
+    }
+   }
+  },
   "SyncSourceRequest": {
    "type": "object",
    "properties": {
@@ -8975,12 +12261,50 @@
     }
    }
   },
+  "Tensor": {
+   "type": "object",
+   "description": "A 1-D array: `dtype` (int32 or float32, little-endian) and its bytes in standard base64. The SDKs take and return numpy/torch arrays (Python) or typed arrays.",
+   "required": [
+    "dtype",
+    "b64"
+   ],
+   "properties": {
+    "dtype": {
+     "type": "string",
+     "enum": [
+      "int32",
+      "float32"
+     ]
+    },
+    "b64": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+    }
+   }
+  },
+  "TopLogprob": {
+   "type": "object",
+   "required": [
+    "token_id",
+    "logprob"
+   ],
+   "properties": {
+    "token_id": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "logprob": {
+     "type": "number"
+    }
+   }
+  },
   "TrainableModel": {
    "type": "object",
    "required": [
     "id",
     "hf_repo",
     "family",
+    "modalities",
     "adapters",
     "recipes",
     "default_for",
@@ -9010,6 +12334,14 @@
       "llm",
       "encoder"
      ]
+    },
+    "modalities": {
+     "type": "array",
+     "description": "Input modalities the model accepts (`text`, `image`, `audio`).",
+     "minItems": 1,
+     "items": {
+      "$ref": "Modality"
+     }
     },
     "adapters": {
      "type": "array",
@@ -9064,6 +12396,857 @@
     }
    }
   },
+  "Trainer": {
+   "type": "object",
+   "required": [
+    "id",
+    "name",
+    "model",
+    "modalities",
+    "mode",
+    "adapter",
+    "status",
+    "step",
+    "next_seq",
+    "pending_ops",
+    "closing",
+    "max_snapshots",
+    "snapshot_ttl_s",
+    "sample_queue",
+    "utilization",
+    "usage",
+    "max_cost_usd",
+    "reserved_cost_usd",
+    "price_per_million_tokens",
+    "calibrated_lrs",
+    "idle_timeout_s",
+    "max_seq_len",
+    "tokenizer",
+    "template_revision",
+    "stop_token_ids",
+    "queue_message",
+    "from_artifact",
+    "from_checkpoint",
+    "last_checkpoint",
+    "error",
+    "created_at",
+    "closed_at"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "`trn_` and 24 hex.",
+     "minLength": 1
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1
+    },
+    "model": {
+     "type": "string",
+     "description": "The base model.",
+     "minLength": 1
+    },
+    "modalities": {
+     "type": "array",
+     "description": "Input modalities accepted by this trainer's base model (`text`, `image`, `audio`).",
+     "minItems": 1,
+     "items": {
+      "$ref": "Modality"
+     }
+    },
+    "mode": {
+     "$ref": "TrainerMode"
+    },
+    "adapter": {
+     "type": "object",
+     "required": [
+      "kind",
+      "rank",
+      "alpha"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "lora"
+       ]
+      },
+      "rank": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "alpha": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    },
+    "status": {
+     "$ref": "TrainerStatus"
+    },
+    "step": {
+     "type": "integer",
+     "description": "Optimizer steps taken.",
+     "minimum": 0
+    },
+    "next_seq": {
+     "type": "integer",
+     "description": "The `seq` the next op must carry.",
+     "minimum": 1
+    },
+    "pending_ops": {
+     "type": "integer",
+     "description": "Train-lane ops (the seq-ordered ones) submitted and not finished yet.",
+     "minimum": 0
+    },
+    "closing": {
+     "type": "boolean",
+     "description": "`close` was called: the ops already submitted run (with abort, the ones the worker has not taken fail), then it closes. It takes no new op."
+    },
+    "max_snapshots": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "snapshot_ttl_s": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "checkpoint_ttl_s": {
+     "description": "Configured TTL in seconds for automatic `autosave`/`park` checkpoints (null: server default retention).",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 300,
+       "maximum": 7776000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sample_queue": {
+     "type": "object",
+     "description": "Sample-lane ops (snapshot samples) waiting and running. At most 1024 together (`429 sample_queue_full`).",
+     "required": [
+      "queued",
+      "running"
+     ],
+     "properties": {
+      "queued": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "running": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    "utilization": {
+     "type": "object",
+     "description": "Cumulative worker compute time per lane (`train_s`: train-lane ops, `sample_s`: sample-lane batches) and wall time spent loaded (`ready_s`). The GPU's busy fraction over an interval is the change in `train_s + sample_s` over the change in `ready_s`.",
+     "required": [
+      "train_s",
+      "sample_s",
+      "ready_s"
+     ],
+     "properties": {
+      "train_s": {
+       "type": "number",
+       "minimum": 0
+      },
+      "sample_s": {
+       "type": "number",
+       "minimum": 0
+      },
+      "ready_s": {
+       "type": "number",
+       "minimum": 0
+      }
+     }
+    },
+    "usage": {
+     "$ref": "TrainerUsage"
+    },
+    "max_cost_usd": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "reserved_cost_usd": {
+     "type": "number",
+     "description": "The worst-case cost of the pending ops. An op is refused (`budget_exceeded`) when spent + reserved + its worst case would pass `max_cost_usd`.",
+     "minimum": 0
+    },
+    "price_per_million_tokens": {
+     "type": "number",
+     "minimum": 0
+    },
+    "calibrated_lrs": {
+     "type": "object",
+     "description": "Calibrated learning rates for this trainer's base model by objective (`sft`, `rl`, `dpo`, ...); empty when uncalibrated.",
+     "additionalProperties": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     }
+    },
+    "idle_timeout_s": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "max_seq_len": {
+     "type": "integer",
+     "description": "The longest datum (and sample prompt + max_tokens) it takes.",
+     "minimum": 1
+    },
+    "tokenizer": {
+     "description": "The base's tokenizer (Hugging Face repo and revision) for raw-token clients; null until a worker has loaded the trainer once.",
+     "anyOf": [
+      {
+       "type": "object",
+       "required": [
+        "repo",
+        "revision"
+       ],
+       "properties": {
+        "repo": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "revision": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "template_revision": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stop_token_ids": {
+     "description": "Where `sample` stops by default (end of turn, end of text).",
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "queue_message": {
+     "description": "While queued: why it waits (GPU capacity, the workspace's limit).",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "from_artifact": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "from_checkpoint": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_checkpoint": {
+     "description": "The latest saved state (a save_state, an autosave, a park or the close): what `from_checkpoint` resumes after a failure.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "created_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "closed_at": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "date-time"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "console_url": {
+     "description": "Web console deep-link when GRAD_CONSOLE_URL is configured; null otherwise.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "TrainerAdapter": {
+   "type": "object",
+   "description": "The LoRA a trainer trains (on every linear layer of the language model, like recipes). A trainer from an artifact or checkpoint keeps that adapter's settings.",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "lora"
+     ],
+     "default": "lora"
+    },
+    "rank": {
+     "type": "integer",
+     "default": 32,
+     "minimum": 1,
+     "maximum": 256
+    },
+    "alpha": {
+     "type": "integer",
+     "default": 32,
+     "minimum": 1,
+     "maximum": 512
+    }
+   }
+  },
+  "TrainerExportRequest": {
+   "type": "object",
+   "required": [
+    "seq"
+   ],
+   "properties": {
+    "seq": {
+     "type": "integer",
+     "description": "This op's place in the trainer's order: the trainer's `next_seq`, then one more per op. A resend of the same seq and body returns the op it created; any other seq is 409 `seq_conflict`.",
+     "minimum": 1,
+     "maximum": 2147483647
+    },
+    "name": {
+     "type": "string",
+     "description": "The artifact's name (default: the trainer's).",
+     "minLength": 1,
+     "maxLength": 128
+    }
+   }
+  },
+  "TrainerLoss": {
+   "description": "A weighted sum over tokens, additive over datums: `scale * sum(w * term)`.",
+   "oneOf": [
+    {
+     "$ref": "CrossEntropyLoss"
+    },
+    {
+     "$ref": "LinearLoss"
+    },
+    {
+     "$ref": "ImportanceSamplingLoss"
+    },
+    {
+     "$ref": "PpoLoss"
+    },
+    {
+     "$ref": "CispoLoss"
+    },
+    {
+     "$ref": "DroLoss"
+    },
+    {
+     "$ref": "StableReinforceLoss"
+    }
+   ]
+  },
+  "TrainerLossMetrics": {
+   "type": "object",
+   "description": "Over the tokens the loss reads. The RL fields come with `importance_sampling`, `ppo`, `cispo`, `dro` and `stable_reinforce`: with snapshot sampling and no step in between they measure numerics only, otherwise numerics plus staleness.",
+   "required": [
+    "tokens",
+    "trained_tokens",
+    "token_accuracy"
+   ],
+   "properties": {
+    "tokens": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "trained_tokens": {
+     "type": "integer",
+     "description": "Tokens the loss reads (nonzero weight or coefficient).",
+     "minimum": 0
+    },
+    "token_accuracy": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "truncated": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "kl_sample_train": {
+     "type": "number",
+     "description": "RL losses: mean(sampling_logprob - logprob) over the trained tokens (k1; it can cancel to about 0)."
+    },
+    "kl_sample_train_v2": {
+     "type": "number",
+     "description": "RL losses: 0.5 * mean((sampling_logprob - logprob)^2).",
+     "minimum": 0
+    },
+    "sample_train_max_diff": {
+     "type": "number",
+     "description": "RL losses: max |sampling_logprob - logprob|.",
+     "minimum": 0
+    },
+    "entropy": {
+     "type": "number",
+     "description": "RL losses: `-mean(sampling_logprob)` over the trained tokens (policy entropy estimator)."
+    },
+    "ratio_mean": {
+     "type": "number",
+     "minimum": 0
+    },
+    "ratio_max": {
+     "type": "number",
+     "minimum": 0
+    },
+    "clip_fraction": {
+     "type": "number",
+     "description": "ppo, cispo, and stable_reinforce: the share of trained tokens whose ratio was clipped.",
+     "minimum": 0,
+     "maximum": 1
+    }
+   }
+  },
+  "TrainerMode": {
+   "type": "string",
+   "description": "`train` (default): full LoRA training and sampling; `sample`: inference-only sampling session (no optimizer/gradients, higher vLLM KV-cache headroom, allows sampling any catalog LLM).",
+   "enum": [
+    "train",
+    "sample"
+   ],
+   "default": "train"
+  },
+  "TrainerOp": {
+   "type": "object",
+   "required": [
+    "id",
+    "trainer_id",
+    "seq",
+    "lane",
+    "snapshot_seq",
+    "request_key",
+    "type",
+    "status",
+    "result_url",
+    "error",
+    "usage",
+    "compute_ms",
+    "created_at",
+    "started_at",
+    "finished_at"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "`op_` and 24 hex.",
+     "minLength": 1
+    },
+    "trainer_id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "seq": {
+     "description": "Its place in the train lane; null on the sample lane.",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lane": {
+     "$ref": "TrainerOpLane"
+    },
+    "snapshot_seq": {
+     "description": "A snapshot sample: the snapshot it samples from.",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "request_key": {
+     "description": "A snapshot sample's idempotency key.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "type": {
+     "$ref": "TrainerOpType"
+    },
+    "status": {
+     "$ref": "TrainerOpStatus"
+    },
+    "result": {
+     "$ref": "TrainerOpResult"
+    },
+    "result_url": {
+     "description": "A result over 256 KiB (forward log-probs, samples): a presigned GET of its JSON, valid 15 minutes. Results are kept 24 hours.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "error": {
+     "description": "Why it failed: `invalid_datum`, `invalid_continuation`, `trainer_lost` (the worker died; ops after its last saved state are gone), `trainer_closed`, `op_failed`, `result_expired`, `snapshot_released`, `deadline_exceeded`, `result_too_large`.",
+     "anyOf": [
+      {
+       "$ref": "TrainerOpError"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "usage": {
+     "$ref": "TrainerUsage"
+    },
+    "compute_ms": {
+     "description": "Worker compute time (a sample-lane op: its batch's, shared by the ops batched together). `started_at` is when the worker took the op, which may be before it ran (prefetch).",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "created_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "started_at": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "date-time"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "finished_at": {
+     "anyOf": [
+      {
+       "type": "string",
+       "format": "date-time"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "TrainerOpError": {
+   "type": "object",
+   "description": "`trainer_lost` also carries `checkpoint_id`, `step` and `last_applied_seq`: what to resume from and how many ops that loses.",
+   "required": [
+    "code",
+    "message"
+   ],
+   "properties": {
+    "code": {
+     "type": "string",
+     "minLength": 1
+    },
+    "message": {
+     "type": "string",
+     "minLength": 1
+    }
+   },
+   "additionalProperties": {}
+  },
+  "TrainerOpLane": {
+   "type": "string",
+   "description": "train: the seq-ordered ops; sample: samples from a snapshot, which take no seq and run between train ops.",
+   "enum": [
+    "train",
+    "sample"
+   ]
+  },
+  "TrainerOpResult": {
+   "description": "An op's result once it is done (by `type`); absent while it is pending, and when it is large (then `result_url`).",
+   "oneOf": [
+    {
+     "$ref": "ForwardBackwardResult"
+    },
+    {
+     "$ref": "ForwardResult"
+    },
+    {
+     "$ref": "OptimStepResult"
+    },
+    {
+     "$ref": "SampleResult"
+    },
+    {
+     "$ref": "SaveStateResult"
+    },
+    {
+     "$ref": "ExportResult"
+    },
+    {
+     "$ref": "RenderResult"
+    },
+    {
+     "$ref": "SnapshotResult"
+    }
+   ]
+  },
+  "TrainerOpStatus": {
+   "type": "string",
+   "enum": [
+    "queued",
+    "running",
+    "done",
+    "failed"
+   ]
+  },
+  "TrainerOpType": {
+   "type": "string",
+   "enum": [
+    "forward_backward",
+    "forward",
+    "optim_step",
+    "sample",
+    "save_state",
+    "export",
+    "render",
+    "snapshot"
+   ]
+  },
+  "TrainerRenderRequest": {
+   "type": "object",
+   "required": [
+    "seq",
+    "data"
+   ],
+   "properties": {
+    "seq": {
+     "type": "integer",
+     "description": "This op's place in the trainer's order: the trainer's `next_seq`, then one more per op. A resend of the same seq and body returns the op it created; any other seq is 409 `seq_conflict`.",
+     "minimum": 1,
+     "maximum": 2147483647
+    },
+    "data": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 256,
+     "items": {
+      "type": "object",
+      "description": "A chat the trainer renders with the base's pinned template into tokens, weight 1 on the trained assistant tokens and 0 elsewhere (`render` shows the result).",
+      "required": [
+       "messages"
+      ],
+      "properties": {
+       "messages": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "$ref": "ChatMessage"
+        }
+       },
+       "tools": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": {}
+        }
+       },
+       "train_on": {
+        "type": "string",
+        "description": "Which assistant turns get weight 1 (the rest of the chat is context), as in recipes.",
+        "enum": [
+         "last",
+         "all_assistant"
+        ],
+        "default": "last"
+       },
+       "thinking": {
+        "type": "string",
+        "enum": [
+         "auto",
+         "on",
+         "off"
+        ],
+        "default": "auto"
+       }
+      }
+     }
+    }
+   }
+  },
+  "TrainerSample": {
+   "type": "object",
+   "description": "`tokens` (int32): the sampled tokens, a stop token included. `logprobs` (float32, aligned with them): each token's log-prob in the distribution it was sampled from (the logits over `temperature`, truncated by `top_k` and renormalised over the `top_p` nucleus; at `temperature` 0, the plain log-probs), so importance ratios are exact. At temperature 1, top_p 1 and no top_k it is what `forward` scores, close but not bit-equal.",
+   "required": [
+    "tokens",
+    "logprobs",
+    "text",
+    "finish_reason",
+    "message",
+    "parsed"
+   ],
+   "properties": {
+    "tokens": {
+     "$ref": "Tensor"
+    },
+    "logprobs": {
+     "$ref": "Tensor"
+    },
+    "top_logprobs": {
+     "type": "array",
+     "description": "Present when `top_logprobs > 0`: for each sampled token, up to K `(token_id, logprob)` pairs ordered highest logprob first.",
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "TopLogprob"
+      }
+     }
+    },
+    "text": {
+     "type": "string"
+    },
+    "finish_reason": {
+     "type": "string",
+     "description": "stop: a stop token or string; length: `max_tokens` (or, on a `continue`, the room left in `max_seq_len`); context_full: a `continue` with no room left, no tokens.",
+     "enum": [
+      "stop",
+      "length",
+      "context_full"
+     ]
+    },
+    "message": {
+     "$ref": "SampledAssistantMessage"
+    },
+    "parsed": {
+     "type": "boolean",
+     "description": "The reply parsed cleanly (no malformed tool call). False: `message.content` holds the raw text, which an environment gets as text."
+    }
+   }
+  },
+  "TrainerStatus": {
+   "type": "string",
+   "description": "queued (waiting for a GPU), loading (a worker is loading the base and adapter), ready (running ops), parked (idle: its state is saved and no GPU is held; the next op resumes it), closed, failed (see `error`).",
+   "enum": [
+    "queued",
+    "loading",
+    "ready",
+    "parked",
+    "closed",
+    "failed"
+   ]
+  },
+  "TrainerUsage": {
+   "type": "object",
+   "required": [
+    "tokens",
+    "cost_usd"
+   ],
+   "properties": {
+    "tokens": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "cost_usd": {
+     "type": "number",
+     "minimum": 0
+    },
+    "prompt_tokens": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "sampled_tokens": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
   "TrajectoryInput": {
    "type": "object",
    "properties": {
@@ -9107,6 +13290,29 @@
     "payload": {}
    },
    "additionalProperties": {}
+  },
+  "UpdateCheckpointRequest": {
+   "type": "object",
+   "properties": {
+    "ttl_s": {
+     "description": "New TTL in seconds (300 to 7776000) from now, or null to make the checkpoint permanent (never expires).",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 300,
+       "maximum": 7776000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "metadata": {
+     "type": "object",
+     "description": "Replacement user metadata JSON object (at most 16 KiB serialized UTF-8).",
+     "additionalProperties": {}
+    }
+   }
   },
   "UpdateSourceRequest": {
    "type": "object",
@@ -9155,6 +13361,28 @@
      "description": "Seconds between the dataset versions scheduled syncs commit (default 900). A scheduled sync may fetch every minute; its parts wait, staged, until the interval has passed or enough records are waiting, so a busy source doesn't add a version a minute. 0: every sync commits. Manual and full syncs always commit, and so does removing the schedule or the source, or the source pausing.",
      "minimum": 0,
      "maximum": 604800
+    }
+   }
+  },
+  "UploadMediaRequest": {
+   "type": "object",
+   "description": "Content-addressed image (<= 5 MiB: PNG, JPEG, WebP) or WAV audio (<= 10 MiB) upload. Also accepts raw binary bodies with Content-Type image/png, image/jpeg, image/webp, or audio/wav.",
+   "required": [
+    "kind",
+    "mime",
+    "data"
+   ],
+   "properties": {
+    "kind": {
+     "$ref": "MediaKind"
+    },
+    "mime": {
+     "$ref": "MediaMime"
+    },
+    "data": {
+     "type": "string",
+     "minLength": 4,
+     "pattern": "^[A-Za-z0-9+/]+={0,2}$"
     }
    }
   },
@@ -9239,9 +13467,10 @@
   },
   "UsageKind": {
    "type": "string",
-   "description": "What the tokens paid for: `training` (a run's attempts), `eval` (evals, including a run's checkpoint evals), `scoring` (dataset.score), `labeling` (a router run's labeling eval) or `teacher` (an off-policy distill run's teacher answers).",
+   "description": "What the tokens paid for: `training` (a run's attempts), `trainer` (a trainer's ops), `eval` (evals, including a run's checkpoint evals), `scoring` (dataset.score), `labeling` (a router run's labeling eval) or `teacher` (an off-policy distill run's teacher answers).",
    "enum": [
     "training",
+    "trainer",
     "eval",
     "scoring",
     "labeling",
@@ -9340,6 +13569,16 @@
      "description": "Tokens billed in this row.",
      "minimum": 0
     },
+    "prompt_tokens": {
+     "type": "integer",
+     "description": "Prompt tokens processed by sample ops in this row (0 for non-sample usage).",
+     "minimum": 0
+    },
+    "sampled_tokens": {
+     "type": "integer",
+     "description": "Generated/completion tokens produced by sample ops in this row (0 for non-sample usage).",
+     "minimum": 0
+    },
     "cost_usd": {
      "type": "number",
      "description": "The charge, in USD.",
@@ -9409,6 +13648,7 @@
     "to",
     "cost_usd",
     "tokens",
+    "sampled_tokens",
     "records",
     "by_kind",
     "top_runs",
@@ -9433,6 +13673,11 @@
     },
     "tokens": {
      "type": "integer",
+     "minimum": 0
+    },
+    "sampled_tokens": {
+     "type": "integer",
+     "description": "Generated/completion tokens produced by trainer sample ops in this period.",
      "minimum": 0
     },
     "records": {
@@ -9476,6 +13721,31 @@
      "items": {
       "$ref": "UsageGroup"
      }
+    }
+   }
+  },
+  "WaitTrainerOpsRequest": {
+   "type": "object",
+   "description": "Long-poll many ops of either lane: answers with the finished ones among `ids` as soon as there is one (or none after `wait_s`).",
+   "required": [
+    "ids"
+   ],
+   "properties": {
+    "ids": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 1024,
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "wait_s": {
+     "type": "number",
+     "default": 20,
+     "minimum": 0,
+     "maximum": 30
     }
    }
   },

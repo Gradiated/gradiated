@@ -71,9 +71,16 @@ describe("training API reference", () => {
     });
   });
 
-  it("has a complete call in every SDK for every operation but the pins", () => {
+  it("has a complete call in every SDK for every operation but the pins and op pollers", () => {
+    const wireOnly = [
+      "pinArtifact",
+      "unpinArtifact",
+      "listTrainerOps",
+      "getTrainerOp",
+      "waitTrainerOps",
+    ];
     const missing = API.operations
-      .filter((op) => !["pinArtifact", "unpinArtifact"].includes(op.id))
+      .filter((op) => !wireOnly.includes(op.id))
       .flatMap((op) =>
         (["Python", "TypeScript", "Go", "Rust"] as const)
           .filter((language) => !SDK_SAMPLES[op.id]?.[language])
@@ -83,11 +90,23 @@ describe("training API reference", () => {
   });
 
   it("sends the curl sample's values in every language", () => {
-    /* Kinds are types in the SDKs, the CLI reads records and rubrics from
+    /* Kinds/types/enums are typed in the SDKs, trainer ops assign seq and
+       snapshot/op ids internally, the CLI reads records and rubrics from
        files, and the SDKs compute an upload's size and hash. */
     const exempt = (id: string, path: string[], language: string): boolean =>
       id === "createUpload" ||
       path.at(-1) === "kind" ||
+      path.at(-1) === "seq" ||
+      (id === "trainerForwardBackward" && path.join(".") === "loss.type") ||
+      (id === "trainerOptimStep" &&
+        path.join(".") === "lr" &&
+        (language === "Go" || language === "Rust")) ||
+      (id === "uploadMedia" &&
+        path.join(".") === "mime" &&
+        language === "Rust") ||
+      (id === "streamTrainerOp" && path.length === 0) ||
+      (["releaseTrainerSnapshot", "sampleTrainerSnapshot"].includes(id) &&
+        path.length === 0) ||
       (language === "CLI" && ["records", "rubric"].includes(path[0] ?? ""));
     const leaves = (
       value: unknown,

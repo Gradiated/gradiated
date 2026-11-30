@@ -7,7 +7,7 @@
 
 An **`Artifact`** is a saved, versioned model (`fast-diff-merge@2026-11-26-1`). A training run produces one, and so does [uploading or importing](#upload-or-import-an-artifact) weights you trained elsewhere. Artifacts are never overwritten: every new run or upload writes a new version. Each one is a `.grad.tar.gz` bundle holding the weights, the config needed to serve them, a `manifest.json` (base model repo and revision, recipe, checksums of every file) and, for a trained artifact, the held-out `eval_report.json`.
 
-Every artifact records where it came from in `provenance`: `source` is `run` (with the `run_id`), `upload` (with the `uploader`, the API key that uploaded it) or `import` (with the `uri`, `hf://owner/name@<commit>`).
+Every artifact records where it came from in `provenance`: `source` is `run` (with the `run_id`), `trainer` (with the `trainer_id` from `trainer.export(...)`, on `main` after `0.2.0-alpha.9`), `upload` (with the `uploader`, the API key that uploaded it) or `import` (with the `uri`, `hf://owner/name@<commit>`).
 
 ## What's inside
 
@@ -60,7 +60,9 @@ for ckpt in run.checkpoints():
 art = run.checkpoints()[-1].promote(name="fast-diff-merge")  # save a checkpoint as a versioned Artifact
 ```
 
-The best and final checkpoints never expire. While a run trains it keeps its last 3 checkpoints plus its best, and those expire after 30 days (`checkpoint_ttl_days`) unless you promote one. Each checkpoint remembers the settings it was trained with (base model, chat template, learning rate), so evaluations and exports reuse them automatically. If a run stops early, continue it from its latest checkpoint with `client.runs.resume("run_01J9Z2")`. Checkpoint frequency, retention and selection settings are in the [reference](/docs/reference/training-parameters/#checkpoints-and-evaluation).
+The best and final checkpoints never expire. While a run trains it keeps its last 3 checkpoints plus its best, and those expire after 30 days (`checkpoint_ttl_days`) unless you promote one. Each checkpoint remembers the settings it was trained with (base model, chat template, learning rate), so evaluations and exports reuse them automatically. If a run stops early, continue it from its latest checkpoint with `client.runs.resume("run_01J9Z2")`.
+
+On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), trainer checkpoints also support explicit TTLs (`checkpoint_ttl_s` for autosave/park checkpoints, `save_state(ttl_s=..., metadata=...)`, `300`–`7,776,000` s or `null` for permanent), and any active checkpoint's TTL or user metadata (≤ 16 KiB JSON) can be updated in place with `client.checkpoints.update(ckpt_id, ttl_s=..., metadata=...)`, `PATCH /v1/checkpoints/{id}`, `grad checkpoints update`, or the Web Console. Expired checkpoints return `410 checkpoint_expired` when resumed or updated. When `GRAD_CONSOLE_URL` is set, checkpoints include a `console_url` (`/artifacts?checkpoint=<id>`) alongside a direct "Chat in Playground" link. Checkpoint frequency, retention and selection settings are in the [reference](/docs/reference/training-parameters/#checkpoints-and-evaluation).
 
 ## Upload or import an artifact
 
@@ -117,6 +119,7 @@ fmt.Println(art.ID, art.Provenance.Source)
 </DocsCodeTabs>
 
 - **What you can upload:** a directory (grad first packs it into a `.tar.gz` in the system temporary directory, which takes as much disk as the directory; set `TMPDIR` elsewhere when `/tmp` is a small tmpfs), a single file such as `cartridge.safetensors`, or a `.tar.gz`. Pick the format with `--format` (`format=`); the default is `peft_lora`, and every format in the table above is accepted. Files the format doesn't use, such as a README, are left out of the bundle. Pickle weights (`adapter_model.bin`, `.pt`, `.pth`, `.ckpt`) are refused: save them with `safe_serialization=True`. Uploads are capped at 5 GB, and a tar at 1,024 entries and 10 GiB uncompressed; links, special files and unsafe paths are refused. Each file must sit where the format expects it: a nested copy such as `sub/model.safetensors` is dropped, a router, decision or reward bundle's `head_file` must be the format's own head file, and JSON configs are at most 16 MiB.
+- **Bases:** a LoRA must be for a Qwen3, Qwen2, Llama or Mistral layout. For now, an upload or import of a LoRA for a [Qwen3.5, Qwen3.6, Qwen3.8 or Gemma 4 base](/docs/training/models/#qwen3-5-qwen3-6-qwen3-8-and-gemma-4) fails with `invalid_artifact`; adapters grad trains on those bases download, serve, publish and continue training as usual.
 - **Names:** `--name` (`name=`) sets the artifact name. It defaults to the directory or file name, or to the repo name for an import.
 - **Hugging Face imports:** a repo on the Hugging Face Hub, at a branch, tag or commit (`hf://owner/name@revision`, default `main`; letters, digits and `. _ / -`, no `..`). The artifact pins the commit the revision pointed to. An import takes at most 1,024 of the format's files and one hour. For a gated or private repo, store an HF token as a [workspace secret](/docs/training/trajectories/#sync-from-observability-providers) and pass `--secret NAME` (`secret=`).
 - **When a check fails**, the upload fails with a `422` `invalid_artifact` error that names the file and the problem, for example `adapter_config.json: base_model_name_or_path is 'Qwen/Qwen3-4B', expected 'Qwen/Qwen3-8B' (the base qwen/qwen3-8b)`. The CLI exits with code 5. Python raises `grad.ArtifactImportFailedError`; the other SDKs raise their equivalent.

@@ -5,19 +5,22 @@
   adding containers only when you need them.
 </DocsLead>
 
-<DocsCallout label="Coming soon" tone="warn">
-  Environments are coming soon. Today you can already push these traces and
-  train on them with [SFT](/docs/training/recipes/sft/) or a
-  [router](/docs/training/recipes/router/).
+<DocsCallout label="On grad main (landing after 0.2.0-alpha.9)" tone="info">
+  Client-side environments (`Environment`, `ToolsEnvironment`, `StatefulScorer`,
+  `GroupScorer`, `SnapshotProxy`) and interactive RL via the [Trainer
+  API](/docs/training/custom-loops/) work today on `grad`'s `main` branch.
+  **Still coming soon:** server-managed `GRPORecipe` runs (`422
+  recipe_deferred`) and hosted container sandboxes (`environments.Harbor`, `grad
+  env serve` / `environments.Remote`).
 </DocsCallout>
 
 Most teams start with thousands of logged requests in a [`Dataset`](/docs/training/trajectories/), not a ready-made RL simulator. You don't need to build containers on day one. Start at the simplest level that fits your task and move up using the same [`Task` and `Environment`](/docs/training/environments/) and [`Rubric`](/docs/training/rubrics/) classes:
 
-| Level                            | Best for                                                                  | Setup time | How it works                                                                                                                      |
-| -------------------------------- | ------------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Trace → `Task` + `Rubric`** | SQL, diff-merge, JSON extraction, support replies, single-turn tool calls | Minutes    | Uses the prompt and tools from each log; graded by `validators.*`, unit tests, or a `Judge`.                                      |
-| **2. Trace → Mock tool sandbox** | Multi-turn tool-calling agents (`get_order`, `search_kb`, `issue_refund`) | An hour    | Seeds an in-memory store from the log's tool outputs; write tools update that store instead of production.                        |
-| **3. Trace → Harbor container**  | Coding agents, CLI debugging, full-stack web apps                         | 1–2 days   | Harbor container tasks (`Dockerfile`, `tests/test.sh`, `solution/solve.sh`) verified so tests fail before the fix and pass after. |
+| Level                            | Best for                                                                  | Setup time | Availability & how it works                                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Trace → `Task` + `Rubric`** | SQL, diff-merge, JSON extraction, support replies, single-turn tool calls | Minutes    | **Available on `main`:** pass a filtered `Dataset` directly to `Environment` + `Trainer`; grade locally with `validators.*`, `Scorer`, or unit tests (and `Judge` in evals).                                                      |
+| **2. Trace → Mock tool sandbox** | Multi-turn tool-calling agents (`get_order`, `search_kb`, `issue_refund`) | An hour    | **Available on `main`:** seed an in-memory store on `Task.seed` from each log's tool outputs; `Environment[H]` or `ToolsEnvironment` answers reads and records writes instead of production.                                      |
+| **3. Trace → Container harness** | Coding agents, CLI debugging, full-stack web apps                         | 1–2 days   | **Local containers on `main`** via custom `Environment[H]` or [`SnapshotProxy`](/docs/training/environments/#plug-in-an-existing-agent-snapshotproxy); hosted `environments.Harbor` and managed `GRPORecipe` are **coming soon**. |
 
 ## Step 0: Pick examples the model actually struggles on
 
@@ -38,7 +41,7 @@ scored = dataset.score(judge).wait()
 
 # Focus on failures or sessions where a human stepped in to fix the output
 hard_traces = scored.filter(
-    lambda t: t.scores["resolved"] < 0.8 or t.expected_output is not None
+    lambda t: t.scores.get("resolved", 1.0) < 0.8 or t.expected_output is not None
 )
 print(f"Selected {hard_traces.count()} candidate traces for environment tasks")
 ```
@@ -47,115 +50,202 @@ A Python function passed to `filter()` runs on your machine and saves the matchi
 
 ## Level 1: Trace to `Task` + `Rubric` (single-turn)
 
-If your task doesn't need multi-turn external state, train on the filtered logs directly. Each trace becomes a task with its original `messages`, `tools`, `expected_output`, and `metadata` (`Task.from_trajectory(t)` does the conversion if you want `Task` objects yourself):
+If your task doesn't need multi-turn external state, pass the filtered `Dataset` straight into `env.rollout_groups(...)` against a live [`Trainer`](/docs/training/custom-loops/). `grad` iterates `hard_traces.records()` and converts each record with `Task.from_dict(...)` automatically (keeping its prompt `messages`, `expected_output`, and `metadata`):
 
 ```python
-from grad import Grad, Judge, Rubric, Scorer, validators
-from grad.recipes import GRPORecipe
+import grad
+from grad import Environment, Grad, Rubric, Scorer, Trajectory, advantages, losses, optim, validators
 
 client = Grad()
 hard_traces = client.datasets.get("sql-assistant-prod").filter(scores={"resolved": "<0.8"})
 
 sql_valid = validators.Regex(r"^\s*(SELECT|WITH)\b", flags="i")
 
-def valid_sql_syntax(traj) -> float:
+def valid_sql_syntax(traj: Trajectory) -> float:
     return 1.0 if sql_valid(traj.text) else 0.0
+
+def matches_expected_sql(traj: Trajectory) -> float:
+    # Replace with a real SQLite/Postgres fixture check when you have one
+    expected = str(traj.expected_output or "").strip().lower()
+    return 1.0 if expected and expected in traj.text.lower() else 0.0
 
 rubric = Rubric([
     Scorer("sql_syntax", weight=0.3, fn=valid_sql_syntax),
-    Judge(
-        name="matches_intent",
-        model="{{SONNET_MODEL}}",
-        prompt="Compare the generated SQL against expected_output and verify it returns the exact requested result.",
-        weight=0.7,
-    ),
+    Scorer("matches_expected", weight=0.7, fn=matches_expected_sql),
 ])
 
-run = client.runs.create(
-    dataset=hard_traces,
-    name="sql-agent-grpo",
-    recipe=GRPORecipe(model="qwen/qwen3-8b", rubric=rubric),
-).wait()
+env: Environment[None] = Environment(rubric=rubric, max_turns=1)
+
+with client.trainers.create(model="qwen/qwen3-8b", name="sql-agent-rl", max_cost_usd=15) as trainer:
+    for step in range(1, 11):
+        groups = env.rollout_groups(
+            trainer,
+            tasks=hard_traces,
+            group_size=8,
+            max_tokens=512,
+            temperature=1.0,
+            seed=step * 100,
+        )
+        batch = grad.with_advantages(groups, advantages.GroupStd(), skip_zero_var=1e-6)
+        if not batch:
+            continue
+        fb = trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.28))
+        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
+        fb_res, opt_res = fb.result(), opt.result()
+        print(f"step={opt_res.step} reward={grad.mean_reward(groups):.3f} loss={fb_res.loss:.4f}")
+
+    artifact = trainer.export(name="sql-agent-rl").result().artifact
+    assert artifact is not None
+    print(artifact.id)
 ```
 
-`valid_sql_syntax` is plain Python, so it is packaged and runs in an isolated sandbox with the run; see [Where your code runs](/docs/training/recipes/#where-your-code-runs).
-
-If you already have a database fixture or unit tests that can execute the generated SQL or code patch, run them deterministically inside a `Scorer` and reserve `Judge` only for subjective quality checks.
+Your `Environment` and `Scorer` functions run in your own Python process (or CI), while `grad` runs colocated vLLM sampling and LoRA gradient updates on GPU. If you already have a database fixture or unit tests that can execute the generated SQL or code patch, run them deterministically inside a `Scorer`. `Judge` items in a `Rubric` run server-side during `dataset.score(...)` and [agent evaluations](/docs/training/evaluations/#agent-evaluations-and-ci-gates) (`client.evals.create(env=env, ...)`) and are skipped during local RL rollouts.
 
 ## Level 2: Trace to mock tool sandbox (multi-turn)
 
-Your multi-turn logs already contain the tool schemas, the read calls the agent made (`get_order`, `lookup_policy`), what your backend returned, and how the session ended. Turn each log into a sandbox so training never touches production:
+Your multi-turn logs already contain the tool schemas, the read calls the agent made (`get_order`, `lookup_policy`), what your backend returned, and how the session ended. Turn each log into an in-memory sandbox so RL never touches production:
 
-1. **Pull seed data from the log:** `Task.from_trajectory(t, seed=...)` keeps the read-tool responses (the order row, customer record, or help-center articles) on `task.seed`.
-2. **Load a fresh store per attempt:** `setup()` copies `task.seed` into a new in-memory store.
-3. **Answer tool calls from the store:** read tools look up the store, and write tools (`issue_refund`) update it instead of real APIs. Tool calls arrive already parsed in `action.tool_calls`.
-4. **Score against the store:** the default `evaluate()` runs your `Rubric` with the store as `state`, so a `StatefulScorer` can check what the agent changed.
+1. **Pull seed data from each log:** read `traces.records()`, extract the `get_order` tool outputs into `task.seed`, and keep the initial prompt messages on `Task(messages=..., seed=..., metadata=...)`.
+2. **Load a fresh store per attempt:** `setup()` deep-copies `task.seed` into a new `MockStore` so parallel rollouts never share mutable state.
+3. **Answer tool calls from the store:** expose tool schemas from `tools()`, look up reads in `handle`, record writes (`issue_refund`) on `handle`, and return `Observation(messages=...)` with `role="tool"` results (never trained on).
+4. **Score against the store:** the default `evaluate()` runs your `Rubric` with `handle` passed to every `StatefulScorer` so you can verify what the agent actually changed.
 
 ```python
 import copy
 import json
 from dataclasses import dataclass, field
+from typing import Any
 
-from grad import Environment, Grad, Judge, Observation, Rubric, StatefulScorer, Task
-from grad.recipes import GRPORecipe
+import grad
+from grad import (
+    Action,
+    Environment,
+    Grad,
+    Observation,
+    Rubric,
+    StatefulScorer,
+    Task,
+    Trajectory,
+    advantages,
+    losses,
+    optim,
+)
 
 client = Grad()
 traces = client.datasets.get("support-prod").filter(scores={"resolved": "<0.8"})
 
 @dataclass
 class MockStore:
-    orders: dict[str, dict]
-    refunds: list[dict] = field(default_factory=list)
+    orders: dict[str, dict[str, Any]]
+    refunds: list[dict[str, Any]] = field(default_factory=list)
 
 class TraceReplayEnv(Environment[MockStore]):
+    max_turns = 6
+
+    def tools(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": "get_order",
+                    "description": "Look up an order by ID.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {"order_id": {"type": "string"}},
+                        "required": ["order_id"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "issue_refund",
+                    "description": "Issue a refund for an order.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "order_id": {"type": "string"},
+                            "amount": {"type": "number"},
+                        },
+                        "required": ["order_id", "amount"],
+                    },
+                },
+            },
+        ]
+
     def setup(self, task: Task, rollout_id: str) -> MockStore:
         # Deep-copy the fixtures so parallel attempts never share mutable state
-        return MockStore(orders=copy.deepcopy(task.seed["orders"]))
+        return MockStore(orders=copy.deepcopy(task.seed.get("orders", {})))
 
-    def step(self, handle: MockStore, action) -> Observation:
+    def step(self, handle: MockStore, action: Action) -> Observation:
         if not action.tool_calls:
             return Observation(done=True)  # final answer to the user
 
-        results = []
+        tool_messages: list[dict[str, Any]] = []
         for call in action.tool_calls:
             if call.name == "get_order":
-                results.append(handle.orders.get(call.arguments["order_id"], {"error": "not_found"}))
+                order_id = str(call.arguments.get("order_id", ""))
+                payload: dict[str, Any] = handle.orders.get(order_id, {"error": "not_found"})
             elif call.name == "issue_refund":
-                handle.refunds.append(call.arguments)
-                results.append({"status": "refunded"})
+                handle.refunds.append(dict(call.arguments))
+                payload = {"status": "refunded"}
             else:
-                results.append({"error": f"unknown tool {call.name}"})
-        return Observation(text=json.dumps(results), done=False)
+                payload = {"error": f"unknown tool {call.name}"}
+            tool_messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.id or call.name,
+                    "name": call.name,
+                    "content": json.dumps(payload),
+                }
+            )
+        return Observation(messages=tool_messages, done=False)
 
-def correct_refund(traj, store: MockStore) -> float:
+def correct_refund(traj: Trajectory, store: MockStore) -> float:
     expected = traj.metadata.get("expected_refund")
     return 1.0 if expected in store.refunds else 0.0
 
-rubric = Rubric([
-    StatefulScorer("refund_state", weight=0.7, fn=correct_refund),
-    Judge(
-        name="policy_compliance",
-        model="{{SONNET_MODEL}}",
-        prompt="Verify the assistant explained the refund policy clearly and accurately.",
-        weight=0.3,
-    ),
-])
+def seed_from_record(record: dict[str, Any]) -> dict[str, Any]:
+    orders: dict[str, dict[str, Any]] = {}
+    for msg in record.get("messages") or []:
+        if msg.get("role") == "tool" and msg.get("name") == "get_order":
+            data = json.loads(str(msg.get("content") or "{}"))
+            if "order_id" in data:
+                orders[str(data["order_id"])] = data
+    return {"orders": orders}
 
-def seed_from_trace(t) -> dict:
-    # Collect every order the agent looked up in production, keyed by order_id
-    return {"orders": {r["order_id"]: r for r in t.tool_results("get_order")}}
+def prompt_messages_from_record(record: dict[str, Any]) -> list[dict[str, Any]]:
+    prompt: list[dict[str, Any]] = []
+    for msg in record.get("messages") or []:
+        if msg.get("role") == "assistant":
+            break
+        prompt.append(dict(msg))
+    return prompt
 
-tasks = [Task.from_trajectory(t, seed=seed_from_trace(t)) for t in traces]
-env = TraceReplayEnv(rubric=rubric)
+tasks = [
+    Task(
+        id=str(rec.get("id") or i),
+        messages=prompt_messages_from_record(rec),
+        expected_output=rec.get("expected_output"),
+        seed=seed_from_record(rec),
+        metadata=dict(rec.get("metadata") or {}),
+    )
+    for i, rec in enumerate(traces.records())
+]
 
-run = client.runs.create(
-    dataset=tasks,
-    name="refund-agent",
-    recipe=GRPORecipe(model="qwen/qwen3-8b", env=env),
-).wait()
+env = TraceReplayEnv(rubric=Rubric([StatefulScorer("refund_state", fn=correct_refund)]))
+
+with client.trainers.create(model="qwen/qwen3-8b", name="refund-agent-rl", max_cost_usd=20) as trainer:
+    for step in range(1, 11):
+        groups = env.rollout_groups(trainer, tasks=tasks, group_size=8, max_tokens=512, temperature=1.0, seed=step)
+        batch = grad.with_advantages(groups, advantages.GroupStd())
+        if not batch:
+            continue
+        trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.28))
+        trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
 ```
 
-This environment is plain Python with no containers, so it is packaged and runs in Gradiated's sandbox. If your tools only need canned responses, [`environments.Tools`](/docs/training/environments/#tools-from-python-functions) with functions that read a fixture is even shorter.
+This environment runs locally in your Python process with no containers required. If each tool maps cleanly to a Python function, [`ToolsEnvironment`](/docs/training/environments/#tools-from-python-functions) (aliased as `environments.Tools`) with `setup=` and a `state: MockStore` parameter generates the tool JSON schemas and `role="tool"` messages for you automatically. You can also include a `Judge` item in the same `Rubric` for server-side evaluation with `client.evals.create(env=env, models=[trainer])`.
 
 <DocsCallout label="Handling unexpected tool calls" tone="tip">
   During RL, the model will try tool arguments that weren't in the original log.
@@ -163,11 +253,9 @@ This environment is plain Python with no containers, so it is packaged and runs 
   to a small mock model) instead of crashing the run.
 </DocsCallout>
 
-## Level 3: Trace to Harbor containers (coding, CLI, and full-stack apps)
+## Level 3: Trace to container tasks (coding, CLI, and full-stack apps)
 
-For coding agents, DevOps debugging, or full-stack apps where you need real compilers, tests, or databases, package your traces as **Harbor** task folders so they work out of the box with `environments.Harbor`.
-
-### Mapping trace fields to a Harbor task folder
+For coding agents, DevOps debugging, or full-stack apps where you need real compilers, tests, or databases, package each trace as a self-contained container task folder (such as the **Harbor** layout):
 
 ```text
 harbor-tasks/<trace_id>/
@@ -185,39 +273,56 @@ harbor-tasks/<trace_id>/
 
 Tasks generated from logs often have bugs: a test might already pass before any fix, a Docker image might fail to build, or the reference patch might fail the test. Run a two-step check before training on them:
 
-1. **Must fail at the start (`reward == 0.0`):** run `tests/test.sh` right after `setup()` with no agent changes. Drop any task that already passes.
-2. **Reference fix must pass (`reward == 1.0`):** run `solution/solve.sh` followed by `tests/test.sh` with `env.verify_oracles(...)`. Drop any task that fails or times out.
+1. **Must fail at the start (`reward == 0.0`):** run `tests/test.sh` right after starting the container with no agent changes. Drop any task that already passes.
+2. **Reference fix must pass (`reward == 1.0`):** run `solution/solve.sh` followed by `tests/test.sh`. Drop any task that fails or times out.
+
+### Running container harnesses today vs. hosted Harbor
+
+<DocsCallout
+  label="Coming soon: hosted Harbor & managed GRPORecipe"
+  tone="warn"
+>
+  Hosted container sandboxes (`environments.Harbor`), `grad env serve` /
+  `environments.Remote`, and fire-and-forget `GRPORecipe` runs (`422
+  recipe_deferred`) are still coming soon. Today on `main`, run your own Docker
+  containers or coding-agent harness (Claude Code, Codex, OpenCode) locally
+  against a live `Trainer` via a custom `Environment[H]` or
+  [`SnapshotProxy`](/docs/training/environments/#plug-in-an-existing-agent-snapshotproxy).
+</DocsCallout>
+
+With [`SnapshotProxy`](/docs/training/environments/#plug-in-an-existing-agent-snapshotproxy), your container harness talks to `proxy.openai_url` or `proxy.anthropic_url` over loopback while `grad` serves the current trainer weights and captures exact token-aligned `Trajectory` objects for `PPO`:
 
 ```python
-from grad import Grad, environments
-from grad.recipes import GRPORecipe
+import grad
+from grad import Grad, losses, optim
 
 client = Grad()
+with client.trainers.create(model="qwen/qwen3-8b", name="code-agent-rl", max_cost_usd=30) as trainer:
+    for step in range(1, 11):
+        with trainer.snapshot() as snap, snap.proxy(thinking="auto") as proxy:
+            # Launch your local container harness (Claude Code, Codex, OpenCode, etc.)
+            # with OPENAI_BASE_URL=proxy.openai_url or ANTHROPIC_BASE_URL=proxy.anthropic_url,
+            # passing a distinct X-Grad-Session header per rollout, then run tests/test.sh.
+            trajs = proxy.trajectories()
+            for t in trajs:
+                t.reward = 1.0 if "ALL TESTS PASSED" in t.text else 0.0
 
-# 1. Load synthesized Harbor tasks and keep only verified fail-to-pass tasks
-env = environments.Harbor(agent="claude-code", max_turns=40)
-raw_tasks = environments.Harbor.load_tasks("./harbor-tasks/")
-verified_tasks = env.verify_oracles(raw_tasks, require_initial_fail=True)
-print(f"Kept {len(verified_tasks)}/{len(raw_tasks)} verified tasks")
-
-# 2. Train with the managed recipe on the verified Harbor suite
-run = client.runs.create(
-    dataset=verified_tasks,
-    name="code-agent-harbor",
-    recipe=GRPORecipe(model="qwen/qwen3-32b", env=env),
-).wait()
-print(run.artifact.id)
+            batch = grad.with_advantages([trajs])
+            if not batch:
+                continue
+            trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.28))
+            trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
 ```
 
-`agent="claude-code"` runs Claude Code inside each container against the training weights; pick the harness you will deploy the model in (`"codex"`, `"opencode"`, `"mini-swe-agent"`, or `"default"`). If the containers need access to private registries or code that must stay in your network, serve the environment yourself with `grad env serve` and pass `env=environments.Remote(...)` (see [Run rollouts on your own machines](/docs/training/environments/#run-rollouts-on-your-own-machines)).
+See [`examples/proxy_coding_agent.py`](https://github.com/Gradiated/grad/blob/main/examples/proxy_coding_agent.py) for a complete end-to-end harness example.
 
 ## Pre-training checklist before launching RL
 
-Run a quick 8–16 task smoke pass against your starting model before scaling up (`env.rollout_groups(artifact="qwen/qwen3-8b", tasks=tasks[:16], group_size=8)`):
+Run a quick 8–16 task smoke pass against your starting model before scaling up — open a sample-only trainer with `client.open_sampler("qwen/qwen3-8b")` (or reuse your `trainer`) and call `env.rollout_groups(sampler, tasks=tasks[:16], group_size=8)`:
 
-- **Check zero-variance rate:** If >70% of prompt groups get all `0.0` or all `1.0`, add partial-credit rubric terms or adjust your trace difficulty filter in Step 0.
-- **Keep test suites isolated:** Never bake `tests/` into the agent's container image; `environments.Harbor` copies `tests/` in only during `evaluate()`.
-- **Verify `loss_mask`:** Confirm tool and shell observations have `loss_mask = 0.0` (automatic when returning `Observation(text=...)`, using `environments.Tools` or `environments.Harbor`, or recording with `snap.openai_client()` / `snap.anthropic_client()`).
+- **Check zero-variance rate:** If >70% of prompt groups get all `0.0` or all `1.0`, add partial-credit rubric terms (`Scorer` / `GroupScorer`) or adjust your trace difficulty filter in Step 0.
+- **Keep test suites isolated:** Never bake `tests/` into the agent's container image; mount or copy `tests/` in only during grading after the agent stops.
+- **Verify `loss_mask`:** Confirm tool and shell observations are untrained (automatic when returning `Observation(text=...)` or `Observation(messages=[{"role": "tool", ...}])`, using `ToolsEnvironment`, or capturing turns through `snap.proxy()`).
 - **Use a warm pool once the loop works:** Cold container startup is fine for validating 20 tasks, then switch to pre-warmed containers or template DB resets before scaling to thousands of rollouts.
 
 <DocsNext>

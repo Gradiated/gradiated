@@ -1,165 +1,212 @@
 # RL for agents
 
 <DocsLead>
-  Train a model with reinforcement learning by grading its answers with code or
-  another model.
+  Train a model with reinforcement learning by grading its answers and tool
+  rollouts with Python checks, group scorers, or verifiable environments.
 </DocsLead>
 
-<DocsCallout label="Coming soon" tone="warn">
-  `GRPORecipe` and environments are coming soon. Until then the SDKs raise
-  `NotAvailableInV0Error` for a GRPO recipe, and the API answers `422
-  recipe_deferred`.
+Use reinforcement learning when you can **grade whether an answer worked** (the right math result, passing unit tests, valid SQL, the right tool sequence) even when there is more than one right way to write it. On `grad`'s `main` branch (shipping in the release after `0.2.0-alpha.9`), interactive RL works today through the [Trainer API](/docs/training/custom-loops/) and client-side [Environments](/docs/training/environments/) — with colocated `VLLMSampler` decoding on GPU, built-in RL losses (`PPO`, `StableReinforce`, `ImportanceSampling`, `CISPO`, `DRO`), calibrated `lr="auto"`, KL-to-reference advantage shaping, `GroupScorer`, MCP tools, `ContextCompactor`, `verifiers.v1`, and `SnapshotProxy` for external coding-agent harnesses.
+
+<DocsCallout
+  label="Coming soon: managed GRPORecipe & hosted sandboxes"
+  tone="warn"
+>
+  Fire-and-forget server-managed `GRPORecipe` runs (`422 recipe_deferred`) and
+  hosted container sandboxes (`environments.Harbor`, server-side Python tool
+  sandboxes, `grad env serve` / `environments.Remote`) are still coming soon.
+  Today, run the same RL loops directly on `grad` GPUs with `client.trainers`
+  while your tools, environments, and scorers run in your own Python process or
+  CI.
 </DocsCallout>
 
-Use **`GRPORecipe`** when you can **grade whether an answer worked** (the right number, valid SQL, passing unit tests, the right API call) even when there is more than one right way to write it. The same managed recipe handles single-turn prompts and multi-turn agents that call tools or work inside containers: pass `rubric=` for prompts, or `env=` for an [`Environment`](/docs/training/environments/). Gradiated runs the sampling, grading, and training, checkpoints as it goes, and keeps running after you close your laptop.
+If the base model doesn't follow your output or tool-call format yet, run a short [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) run first and pass that [`Artifact`](/docs/training/artifacts/) as `model=sft.artifact` to `client.trainers.create(...)`.
 
-If the base model doesn't follow your output format yet, run a quick [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) run first and pass that [`Artifact`](/docs/training/artifacts/) as `model=`.
+## Train on single-turn prompts with a `Rubric`
 
-## Train on prompts with a `Rubric`
-
-This example trains `qwen/qwen3-4b` on GSM8K math word problems from Hugging Face. `validators.NumericMatch` compares the last number in each answer with the dataset's `answer` column, so there is no judge to pay for. It runs as pasted:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
+This example trains `qwen/qwen3-8b` on verifiable math prompts using a local `Environment`, `Scorer` + `GroupScorer`, reference KL shaping (`grad.KL`), `losses.StableReinforce` (Clip-Higher `0.2 / 0.28`), and calibrated `optim.AdamW(lr="auto", objective="rl")`. See [`examples/rl_math.py`](https://github.com/Gradiated/grad/blob/main/examples/rl_math.py) for the complete runnable script with `--dry-run`:
 
 ```python
-from grad import Grad, Rubric, Scorer, validators
-from grad.recipes import GRPORecipe
+import re
+
+import grad
+from grad import Environment, Grad, GroupScorer, KL, Rubric, Scorer, Task, Trajectory, advantages, losses, optim
+
+_BOXED_RE = re.compile(r"\\boxed\{([^}]+)\}")
+_NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
+
+tasks = [
+    Task(id="math-1", prompt="Compute 17 * 24. End with \\boxed{answer}.", expected_output="408"),
+    Task(id="math-2", prompt="Solve for x: 5x - 7 = 38. End with \\boxed{answer}.", expected_output="9"),
+]
+
+def extract_answer(text: str) -> str:
+    boxed = _BOXED_RE.findall(text)
+    if boxed:
+        return boxed[-1].strip()
+    nums = _NUMBER_RE.findall(text)
+    return nums[-1].strip() if nums else ""
+
+def exact_match(traj: Trajectory) -> float:
+    return 1.0 if extract_answer(traj.text) == str(traj.expected_output).strip() else 0.0
+
+def format_bonus(traj: Trajectory) -> float:
+    return 1.0 if _BOXED_RE.search(traj.text) else 0.0
+
+def concise_correct(trajectories: list[Trajectory]) -> list[float]:
+    lengths = [len(t.text) for t in trajectories if exact_match(t) == 1.0]
+    median_len = sorted(lengths)[len(lengths) // 2] if lengths else 0
+    return [
+        0.0 if exact_match(t) < 1.0 else (1.0 if median_len == 0 or len(t.text) <= median_len else 0.5)
+        for t in trajectories
+    ]
+
+env: Environment[None] = Environment(
+    rubric=Rubric([
+        Scorer("exact_match", fn=exact_match, weight=0.8),
+        Scorer("format", fn=format_bonus, weight=0.1),
+        GroupScorer(concise_correct, name="concise_correct", weight=0.1),
+    ]),
+    tasks=tasks,
+    max_turns=1,
+    system_prompt="Solve the math problem step by step and put the final numeric answer in \\boxed{...}.",
+)
 
 client = Grad()
-tasks = client.datasets.from_hf(
-    "openai/gsm8k", subset="main", split="train", prompt="question", answer="answer"
-)
+with client.trainers.create(model="qwen/qwen3-8b", name="rl-math", max_cost_usd=10) as trainer:
+    for step in range(1, 11):
+        groups = env.rollout_groups(trainer, group_size=8, max_tokens=512, temperature=1.0, seed=step * 100)
+        batch = grad.with_advantages(
+            groups,
+            advantages.GroupStd(),
+            skip_zero_var=1e-6,
+            kl=KL(trainer, coef=0.02, weights="base"),
+        )
+        if not batch:
+            continue
+        fb = trainer.forward_backward(batch, loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28))
+        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
+        fb_res, opt_res = fb.result(), opt.result()
+        print(
+            f"step={opt_res.step} reward={grad.mean_reward(groups):.3f} "
+            f"loss={fb_res.loss:.4f} entropy={fb_res.metrics['entropy']:.3f} "
+            f"clip={fb_res.metrics['clip_fraction']:.3f}"
+        )
 
-recipe = GRPORecipe(
-    model="qwen/qwen3-4b",
-    rubric=Rubric([Scorer("correct", fn=validators.NumericMatch(field="answer"))]),
-)
-
-run = client.runs.create(dataset=tasks, name="gsm8k-grpo", recipe=recipe).wait()
-print(run.artifact.id)
+    artifact = trainer.export(name="math-rl").result().artifact
+    assert artifact is not None
+    print(artifact.id)
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
+`grad.with_advantages(...)` drops timed-out or errored trajectories, skips groups whose rewards have zero variance, and attaches exact token-aligned `sampling_logprobs` and `advantages`. Every RL `forward_backward` step reports `kl_sample_train`, `kl_sample_train_v2`, `sample_train_max_diff`, `entropy`, `ratio_mean`, `ratio_max`, and (for clipped losses) `clip_fraction`.
 
-```ts
-import { Grad, Rubric, Scorer, recipes, validators } from "@gradiated/grad";
+## Train a multi-turn tool agent with `ToolsEnvironment`
 
-const grad = new Grad();
-const tasks = await grad.datasets.fromHf("openai/gsm8k", {
-  subset: "main",
-  split: "train",
-  prompt: "question",
-  answer: "answer",
-});
-
-const recipe = recipes.grpo({
-  model: "qwen/qwen3-4b",
-  rubric: new Rubric([
-    new Scorer("correct", { fn: validators.numericMatch({ field: "answer" }) }),
-  ]),
-});
-
-const run = await grad.runs
-  .create({ dataset: tasks, name: "gsm8k-grpo", recipe })
-  .wait();
-console.log(run.artifact.id);
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-Call `client.runs.plan(dataset=tasks, recipe=recipe)` before `create` to see the resolved settings and estimated cost for $0.
-
-For open-ended outputs, mix code checks (`validators.Regex(...)`, or your own Python `Scorer` that parses SQL or compiles TypeScript) with a `Judge` (a frontier model or your own [reward model](/docs/training/recipes/reward-models/) `Artifact`) in the same [`Rubric`](/docs/training/rubrics/).
-
-## Train a multi-turn tool agent with `env=`
-
-Give the model tools and let it call them as many times as it needs. [`environments.Tools`](/docs/training/environments/#tools-from-python-functions) turns plain Python functions into tools; it runs in Gradiated's sandbox, so this is still a fully managed run:
+Give the model Python tools, MCP servers, or a custom stateful environment and let it call them across multiple turns. Tools run on your own machine or CI while `grad` serves token-aligned `continue` sampling and LoRA updates on GPU (matching [`examples/rl_tools_calculator.py`](https://github.com/Gradiated/grad/blob/main/examples/rl_tools_calculator.py)):
 
 ```python
-from grad import Grad, Rubric, Scorer, environments, validators
-from grad.recipes import GRPORecipe
+import ast
+import operator
+from typing import Any
 
-client = Grad()
-tasks = client.datasets.from_hf(
-    "openai/gsm8k", subset="main", split="train", prompt="question", answer="answer"
-)
+import grad
+from grad import Grad, GroupScorer, Rubric, Scorer, Task, ToolsEnvironment, Trajectory, advantages, losses, optim
+
+_BINARY_OPS: dict[type[ast.operator], Any] = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+
+def _safe_eval(node: ast.AST) -> float:
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPS:
+        return float(_BINARY_OPS[type(node.op)](_safe_eval(node.left), _safe_eval(node.right)))
+    raise ValueError(f"Unsupported expression: {type(node).__name__}")
 
 def calculator(expression: str) -> str:
-    """Evaluate an arithmetic expression such as '12 * (3 + 4)' and return the result."""
-    if not set(expression) <= set("0123456789+-*/(). ") or "**" in expression:
-        return "error: use only numbers, spaces and + - * / ( )"
-    return str(eval(expression))
+    """Safely evaluate a basic arithmetic expression (e.g. '12 * 7 + 5')."""
+    value = _safe_eval(ast.parse(expression, mode="eval").body)
+    return str(int(value)) if value.is_integer() else f"{value:.6g}"
 
-env = environments.Tools(
+tasks = [
+    Task(id="c1", prompt="Compute 148 * 37 using the calculator.", expected_output="5476"),
+    Task(id="c2", prompt="Compute (912 - 245) * 6 using the calculator.", expected_output="4002"),
+]
+
+def answer_correct(traj: Trajectory) -> float:
+    return 1.0 if str(traj.expected_output) in traj.text else 0.0
+
+def efficient_turns(trajectories: list[Trajectory]) -> list[float]:
+    best = min((t.turns for t in trajectories if answer_correct(t) == 1.0), default=0)
+    return [1.0 if answer_correct(t) == 1.0 and t.turns <= best else 0.0 for t in trajectories]
+
+env = ToolsEnvironment(
     [calculator],
+    rubric=Rubric([
+        Scorer("correct", fn=answer_correct, weight=0.85),
+        GroupScorer(efficient_turns, name="turn_efficiency", weight=0.15),
+    ]),
     tasks=tasks,
-    rubric=Rubric([Scorer("correct", fn=validators.NumericMatch(field="answer"))]),
-    max_turns=6,
+    max_turns=4,
+    system_prompt="Use the calculator tool for arithmetic, then state the final answer clearly.",
 )
 
-run = client.runs.create(
-    dataset=tasks,
-    name="gsm8k-calculator",
-    recipe=GRPORecipe(model="qwen/qwen3-4b", env=env),
-).wait()
+client = Grad()
+with client.trainers.create(model="qwen/qwen3-8b", name="rl-tools-calc", max_cost_usd=10) as trainer:
+    for step in range(1, 6):
+        groups = env.rollout_groups(trainer, group_size=8, max_tokens=256, temperature=1.0, seed=step * 50)
+        batch = grad.with_advantages(groups, advantages.GroupStd())
+        if not batch:
+            continue
+        fb = trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.28))
+        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
+        fb_res, opt_res = fb.result(), opt.result()
+        print(f"step={opt_res.step} reward={grad.mean_reward(groups):.3f} loss={fb_res.loss:.4f} turns={batch.metrics['mean_turns']:.2f}")
 ```
 
-The same `env=` argument takes any environment:
+The same client-side RL stack supports:
 
-- **Containers and CLI agents:** `environments.Harbor(agent="claude-code")` runs Harbor task folders with Claude Code, Codex, OpenCode, or mini-SWE-agent driving the model. Train in the harness you will deploy in.
-- **Prime Intellect environments:** `environments.from_verifiers("owner/env@version")` runs an Environments Hub package.
-- **Your own state:** a [custom `Environment`](/docs/training/environments/#writing-a-custom-environment) for Postgres, internal APIs, or Compose stacks. To keep those containers on your machines, run `grad env serve` and pass `env=environments.Remote("name")`; see [Run rollouts on your own machines](/docs/training/environments/#run-rollouts-on-your-own-machines).
+- **MCP servers:** attach stdio or Streamable HTTP servers directly via `ToolsEnvironment(mcp=[MCP.stdio(...), MCP.http(...)])` (zero extra dependencies; see [MCP tool binding](/docs/training/environments/#mcp-tool-binding)).
+- **Long-horizon context compaction:** pass `compaction=ContextCompactor(...)` to keep multi-turn trajectories inside the model's context window while preserving exact `TokenSegment` log-probs.
+- **External coding-agent harnesses (Claude Code, Codex, OpenCode, LangGraph):** open `with snap.proxy() as p:` and point `OPENAI_BASE_URL=p.openai_url` or `ANTHROPIC_BASE_URL=p.anthropic_url` at the local capturing proxy — every streamed turn is captured into token-aligned `Trajectory` objects ready for `grad.with_advantages(...)` and `losses.PPO` (see [Live Snapshot proxy](/docs/training/environments/#plug-in-an-existing-agent-snapshotproxy)).
+- **Prime `verifiers.v1` environments:** wrap any `verifiers.v1` environment with `from_verifiers(vf_env)` or run custom `rollout()` / `a_rollout()` loops through `run_verifiers_via_proxy(...)` (see [verifiers v1 adapter](/docs/training/environments/#prime-intellect-verifiers-v1-environments)).
+- **Custom stateful environments:** subclass `Environment[H]` with `setup`, `step`, `evaluate`, `teardown`, and `StatefulScorer` (see [Writing a custom Environment](/docs/training/environments/#writing-a-custom-environment)).
 
-Python tools and scorers are packaged and run in an isolated sandbox; see [Where your code runs](/docs/training/recipes/#where-your-code-runs).
+## Choosing RL losses and parameters
 
-## Parameters you might change
-
-- **`group_size`** _(default `8`)_: how many attempts the model makes at each prompt; they're scored and compared against each other. Raise it to `16` when most prompts score all `0` or all `1`.
-- **`max_turns`**: the turn limit for a multi-turn environment, when you want a different one from the environment's own.
-- **`max_staleness`** _(default `0`)_: let rollouts run up to this many weight versions behind training. `1`–`2` keeps the GPUs busy when container rollouts are slow.
-- **`kl_coef`** _(default `0.0`)_: set `0.01`–`0.05` only if outputs drift away from your starting model's style.
-
-Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#grporecipe).
+- **`loss`:** use `losses.PPO(clip_low=0.2, clip_high=0.28)` as the default, especially whenever rollouts overlap asynchronously with training (`max_snapshots >= 2`). Use `losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0)` for Clip-Higher REINFORCE with an optional non-negative k3 KL penalty, `losses.ImportanceSampling()` for unclipped on-policy PG, `losses.DRO(beta=0.05)` for quadratic log-prob regularization, or `losses.CISPO()` for near-on-policy experiments (`CISPO` can be unstable on stale off-policy rollouts).
+- **`advantage`:** `advantages.GroupStd(min_std=1e-6)` (GRPO default), `advantages.GroupMean()` (Dr. GRPO, removes std-division bias), `advantages.RLOO()` (leave-one-out baseline for smaller groups like `group_size=4`), or any callable `list[float] -> list[float]`.
+- **`group_size`** _(typical: `8`)_: attempts per prompt compared against each other. Raise to `16` when most prompts score all `0` or all `1`.
+- **`kl`:** pass `kl=grad.KL(trainer, coef=0.02, weights="initial")` to `grad.with_advantages(...)` to compute reference log-probs on the same GPU with no second model loaded (`"initial"` is the starting SFT artifact when continuing from SFT; `"base"` is the raw base model).
+- **`lr`:** pass `optim.AdamW(lr="auto", objective="rl")` to resolve each base model's calibrated RL learning rate server-side.
+- **Sampling constraints:** sample RL rollouts with `top_p=1.0` and no `top_k` (`with_advantages` rejects truncated sampling distributions so importance ratios stay exact).
 
 ## When to use RL vs. SFT vs. DPO
 
 - **Use [SFT](/docs/training/recipes/sft/)** first if the model doesn't reliably produce valid JSON, SQL, or tool calls yet, since RL works much better once formatting is solid.
 - **Use [DPO](/docs/training/recipes/dpo/)** when you already have offline `(chosen, rejected)` pairs and don't need the model to explore new solutions.
-- **Use RL (`GRPORecipe`)** when you can grade answers automatically (with code checks, tests, or a `Judge`) and want the model to keep improving beyond your existing examples.
+- **Use RL** when you can grade answers automatically (with code checks, unit tests, or stateful verifiers) and want the model to keep improving beyond your existing examples.
 
 ## Practical tips before scaling up
 
-1. **Check the base model first:** run `client.evals.create(model="qwen/qwen3-4b", tasks=tasks.take(200), rubric=..., samples=4)`. A base model that scores near 0% or near 100% leaves RL nothing to learn from.
-2. **Start with SFT if formatting is shaky:** if the base model outputs broken JSON or tool calls on more than 30% of tries, run a short [SFT](/docs/training/recipes/sft/) job on 200–500 good examples first, then pass `model=sft.artifact`.
-3. **Watch for all-pass or all-fail prompts:** if more than 70% of prompt groups score all `0.0` (too hard) or all `1.0` (too easy), add partial-credit checks to your [`Rubric`](/docs/training/rubrics/), raise `group_size`, or filter your dataset to medium-difficulty prompts.
-4. **Watch for cut-off answers:** if the run's `truncation_rate` metric is above 5%, answers are too long for the generation limit. Raise `max_new_tokens`, or use `thinking="off"` if the task doesn't need long reasoning.
-5. **Starting from logs?** See [Traces to environments](/docs/training/recipes/traces-to-environments/).
+1. **Check the base model first:** run an [agent eval](/docs/training/evaluations/#agent-evaluations-and-ci-gates) with `client.evals.create(env=env, models=[trainer], samples=4)` or `env.rollout_groups(trainer, tasks[:50], group_size=4)`. A base model that scores near 0% or near 100% leaves RL nothing to learn from.
+2. **Start with SFT if formatting is shaky:** if `grad.rollout_metrics(groups)["parse_fail_rate"]` is high, run a short [SFT](/docs/training/recipes/sft/) job on 200–500 clean examples first, then open `client.trainers.create(model=sft.artifact, max_cost_usd=...)`.
+3. **Watch for all-pass or all-fail prompts:** if `batch.metrics["groups_skipped"]` is high (most groups score all `0.0` or all `1.0`), add partial-credit checks to your [`Rubric`](/docs/training/rubrics/), raise `group_size`, or filter tasks to medium difficulty.
+4. **Watch for cut-off answers and entropy collapse:** check `grad.rollout_metrics(groups)["truncation_rate"]` (if above 5%, raise `max_tokens` or pass `thinking="off"`) and watch `fb_res.metrics["entropy"]` and `clip_fraction` each step.
+5. **Test checkpoints interactively:** open any saved trainer checkpoint directly in the Web Console `/playground` (live SSE streaming + A/B compare) or with `client.open_sampler(checkpoint=ckpt.id)`.
 
-## Deploy and call your agent
+## Export and serve your agent
 
-Publish the trained [`Artifact`](/docs/training/artifacts/) as a model version on Gradiated Cloud and call `"your-org/gsm8k-calculator"` through the standard [OpenAI SDK](/docs/openai-sdk/) or [Anthropic SDK](/docs/anthropic-sdk/), or download the LoRA weights to run on your own vLLM or SGLang servers (see [Deploying](/docs/training/deploying/)):
+Call `trainer.export(name="gsm8k-calculator")` to write a versioned `peft_lora` [`Artifact`](/docs/training/artifacts/). Download and serve it on vLLM or SGLang (see [Deploying](/docs/training/deploying/)):
 
-```python
-import os
-from openai import OpenAI
-
-oai = OpenAI(
-    base_url="https://api.gradiated.com/v1",
-    api_key=os.environ["GRADIATED_API_KEY"],
-)
-res = oai.chat.completions.create(
-    model="your-org/gsm8k-calculator",
-    messages=[{"role": "user", "content": "A box holds 12 eggs. How many eggs are in 7 boxes?"}],
-)
-print(res.choices[0].message.content)
+```bash
+grad artifacts download gsm8k-calculator@latest --output ./gsm8k-calculator
+vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules gsm8k-calculator=./gsm8k-calculator
 ```
 
-## Want more control?
-
-Writing a new RL algorithm, a custom advantage estimator, PPO with a value head, or your own loss? See [Custom loops](/docs/training/custom-loops/) and [Advanced objectives](/docs/training/advanced-objectives/). For everything else, `GRPORecipe` takes `loss=`, `advantage=`, and `env=` directly.
+For custom PyTorch objectives, one-step async snapshot overlap, multi-language wire primitives, and On-Policy Distillation / SDFT, see [Custom loops](/docs/training/custom-loops/), [Advanced objectives](/docs/training/advanced-objectives/), and the [runnable cookbook in `examples/`](https://github.com/Gradiated/grad/tree/main/examples).
 
 <DocsNext>
   <a href="/docs/training/recipes/distillation/">

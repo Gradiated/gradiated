@@ -12,7 +12,11 @@ import {
   routerCurve,
   usd,
 } from "../src/components/docs/training/data";
-import type { RecipeKind } from "../src/components/docs/training/data";
+import type {
+  ChatMessage,
+  RecipeKind,
+  TemplateRevision,
+} from "../src/components/docs/training/data";
 import {
   RECIPES,
   recipeSnippet,
@@ -154,6 +158,149 @@ describe("renderMessages, ported from grad's render.ts", () => {
   });
 });
 
+describe("renderMessages on the newer templates", () => {
+  const text = (rendered: ReturnType<typeof renderMessages>) => {
+    if (!rendered.ok) throw new Error(rendered.error);
+    return [
+      rendered.spans.map((span) => span.text).join(""),
+      rendered.spans
+        .filter((span) => span.trained)
+        .map((span) => span.text)
+        .join(""),
+    ];
+  };
+
+  // grad server/trainer/tests/fixtures/render_parity.json, which is checked
+  // against each model's published chat_template.jinja.
+  const twoTurns: ChatMessage[] = [
+    { role: "system", content: "Be brief." },
+    { role: "user", content: "What is 2+2?" },
+    { role: "assistant", content: "<think>add</think>4" },
+    { role: "user", content: "And 3+3?" },
+    { role: "assistant", content: "6", reasoning_content: "add again" },
+  ];
+  it.each([
+    [
+      "qwen3.5@1",
+      "<|im_start|>system\nBe brief.<|im_end|>\n<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n4<|im_end|>\n<|im_start|>user\nAnd 3+3?<|im_end|>\n<|im_start|>assistant\n<think>\nadd again\n</think>\n\n6<|im_end|>\n",
+      "<think>\nadd again\n</think>\n\n6<|im_end|>",
+    ],
+    [
+      "qwen3.6@1",
+      "<|im_start|>system\nBe brief.<|im_end|>\n<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n4<|im_end|>\n<|im_start|>user\nAnd 3+3?<|im_end|>\n<|im_start|>assistant\n<think>\nadd again\n</think>\n\n6<|im_end|>\n",
+      "<think>\nadd again\n</think>\n\n6<|im_end|>",
+    ],
+    [
+      "qwen3.8@1",
+      "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\nBe brief.<|im_end|>\n<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n<think>\nadd\n</think>\n\n4<|im_end|>\n<|im_start|>user\nAnd 3+3?<|im_end|>\n<|im_start|>assistant\n<think>\nadd again\n</think>\n\n6<|im_end|>\n",
+      "<think>\nadd again\n</think>\n\n6<|im_end|>",
+    ],
+    [
+      "gemma4@1",
+      "<bos><|turn>system\n<|think|>\nBe brief.<turn|>\n<|turn>user\nWhat is 2+2?<turn|>\n<|turn>model\n4<turn|>\n<|turn>user\nAnd 3+3?<turn|>\n<|turn>model\n<|channel>thought\nadd again\n<channel|>6<turn|>\n",
+      "<|channel>thought\nadd again\n<channel|>6<turn|>",
+    ],
+    [
+      "gemma4-e@1",
+      "<bos><|turn>system\n<|think|>\nBe brief.<turn|>\n<|turn>user\nWhat is 2+2?<turn|>\n<|turn>model\n4<turn|>\n<|turn>user\nAnd 3+3?<turn|>\n<|turn>model\n<|channel>thought\nadd again\n<channel|>6<turn|>\n",
+      "<|channel>thought\nadd again\n<channel|>6<turn|>",
+    ],
+  ] as Array<[TemplateRevision, string, string]>)(
+    "%s renders like its published template",
+    (template, rendered, trained) => {
+      expect(
+        text(renderMessages("r", twoTurns, { ...defaults, template })),
+      ).toEqual([rendered, trained]);
+    },
+  );
+
+  const toolTurn: ChatMessage[] = [
+    { role: "user", content: "Signups?" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [
+        { id: "c", function: { name: "sql", arguments: { query: "q" } } },
+      ],
+    },
+    { role: "tool", tool_call_id: "c", content: "412" },
+    { role: "assistant", content: "412." },
+  ];
+
+  it("trains a Gemma 4 tool call up to <|tool_response>, not the result", () => {
+    const rendered = renderMessages("r", toolTurn, {
+      ...defaults,
+      train_on: "all_assistant",
+      template: "gemma4@1",
+    });
+    expect(text(rendered)).toEqual([
+      '<bos><|turn>user\nSignups?<turn|>\n<|turn>model\n<|tool_call>call:sql{query:<|"|>q<|"|>}<tool_call|><|tool_response>response:sql{value:<|"|>412<|"|>}<tool_response|>412.<turn|>\n',
+      '<|tool_call>call:sql{query:<|"|>q<|"|>}<tool_call|><|tool_response>412.<turn|>',
+    ]);
+    if (!rendered.ok) throw new Error(rendered.error);
+    // The answer continues the tool call's model turn, so it gets an empty header.
+    expect(
+      rendered.spans
+        .filter((span) => span.kind === "header")
+        .map((span) => [span.message, span.text]),
+    ).toEqual([
+      [0, "<|turn>user\n"],
+      [1, "<|turn>model\n"],
+      [3, ""],
+    ]);
+  });
+
+  it("writes Qwen3.5 tool calls as XML and needs a user message", () => {
+    expect(
+      text(
+        renderMessages("r", toolTurn, { ...defaults, template: "qwen3.5@1" }),
+      )[0],
+    ).toContain(
+      "<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=sql>\n<parameter=query>\nq\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n412\n</tool_response><|im_end|>\n",
+    );
+    expect(
+      renderMessages("r", [{ role: "assistant", content: "hi" }], {
+        ...defaults,
+        template: "qwen3.6@1",
+      }),
+    ).toEqual({ ok: false, error: "Record 'r' has no user message." });
+  });
+
+  it("marks template text no message wrote as a frame", () => {
+    const rendered = renderMessages("r", chat, {
+      ...defaults,
+      template: "qwen3.8@1",
+    });
+    if (!rendered.ok) throw new Error(rendered.error);
+    const frame = rendered.spans.filter((span) => span.kind === "frame");
+    expect(frame.map((span) => span.message)).toEqual([-1, -1, -1]);
+    expect(frame.map((span) => span.text).join("")).toBe(
+      "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.<|im_end|>\n",
+    );
+  });
+
+  it("estimates tokens with the base's chars_per_token, like grad render", () => {
+    const long = "word ".repeat(400);
+    const prose = [
+      { role: "user" as const, content: long },
+      { role: "assistant" as const, content: long },
+    ];
+    const total = (template: TemplateRevision, charsPerToken?: number) => {
+      const rendered = renderMessages("r", prose, {
+        ...defaults,
+        template,
+        charsPerToken,
+      });
+      if (!rendered.ok) throw new Error(rendered.error);
+      return rendered.totalTokens;
+    };
+    expect(total("qwen3@3")).toBe(total("qwen3@3", 4));
+    const dense = total("gemma4@1", 4.5);
+    expect(dense).toBeLessThan(total("gemma4@1") * 0.95);
+    expect(dense).toBeGreaterThan(total("gemma4@1") * 0.85);
+  });
+});
+
 describe("estimatePlan", () => {
   it("matches the planner's arithmetic", () => {
     const plan = estimatePlan({
@@ -222,6 +369,14 @@ describe("recipe snippets", () => {
         if (language === "Python") expect(code).toContain(recipe.className);
         if (language === "CLI")
           expect(code).toContain(`--recipe ${recipe.cli}`);
+      }
+    }
+  });
+
+  it("keeps every trainable base under the 79 GB an 80 GB GPU reports", () => {
+    for (const model of CATALOG) {
+      if (model.recipes.length > 0 && model.gpuGb !== null) {
+        expect(model.gpuGb).toBeLessThanOrEqual(79);
       }
     }
   });

@@ -48,8 +48,8 @@ go get github.com/Gradiated/grad/sdks/go@latest
   <DocsCodeTab label="Rust">
 
 ```bash
-cargo install --locked --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.8 grad-cli
-cargo add grad-sdk --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.8
+cargo install --locked --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.9 grad-cli
+cargo add grad-sdk --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.9
 ```
 
   </DocsCodeTab>
@@ -57,13 +57,13 @@ cargo add grad-sdk --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.8
 
 ```bash
 brew install gradiated/tap/grad   # macOS and Linux
-# or: cargo install --locked --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.8 grad-cli
+# or: cargo install --locked --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.9 grad-cli
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`grad --version` should print `grad 0.2.0-alpha.8` or later. Other ways to install are under [Install and connect](#install-and-connect).
+`grad --version` should print `grad 0.2.0-alpha.9` or later. Other ways to install are under [Install and connect](#install-and-connect).
 
 </DocsStep>
 <DocsStep title="Start a local stack">
@@ -73,6 +73,7 @@ You need Docker with the Compose plugin.
 ```bash
 grad local up --dev-models
 export GRADIATED_PROFILE=local   # the CLI and every SDK now use the local stack
+grad doctor                      # check config perms, server health, models, Docker, GPU/shm & SDK (on main)
 grad models list
 ```
 
@@ -370,7 +371,7 @@ go get github.com/Gradiated/grad/sdks/go@latest
   <DocsCodeTab label="Rust">
 
 ```bash
-cargo add grad-sdk --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.8
+cargo add grad-sdk --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.9
 ```
 
   </DocsCodeTab>
@@ -378,13 +379,13 @@ cargo add grad-sdk --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.8
 
 ```bash
 brew install gradiated/tap/grad   # macOS and Linux
-# or: cargo install --locked --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.8 grad-cli
+# or: cargo install --locked --git https://github.com/Gradiated/grad --tag v0.2.0-alpha.9 grad-cli
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-Until 0.2.0 is out every release is a prerelease: pip, npm, `go get @latest` and Homebrew install the newest one (0.2.0-alpha.8) as they are. crates.io still has 0.2.0-alpha.3, so install the Rust crate and the CLI from the release tag with Cargo. Release binaries of the CLI are on [GitHub Releases](https://github.com/Gradiated/grad/releases). The Rust crate is published as `grad-sdk` and imported as `grad` (`use grad::Client;`). To try unreleased changes, install from the repository instead, for example `pip install "grad-sdk @ git+https://github.com/Gradiated/grad#subdirectory=sdks/python"` or `cargo install --locked --git https://github.com/Gradiated/grad grad-cli`. Building the CLI from `main` with Cargo needs Rust 1.88 or later (`rustup update`).
+Until 0.2.0 is out every release is a prerelease: pip, npm, `go get @latest` and Homebrew install the newest one (0.2.0-alpha.9) as they are. crates.io still has 0.2.0-alpha.3, so install the Rust crate and the CLI from the release tag with Cargo. Release binaries of the CLI are on [GitHub Releases](https://github.com/Gradiated/grad/releases). The Rust crate is published as `grad-sdk` and imported as `grad` (`use grad::Client;`). To try unreleased changes, install from the repository instead, for example `pip install "grad-sdk @ git+https://github.com/Gradiated/grad#subdirectory=sdks/python"` or `cargo install --locked --git https://github.com/Gradiated/grad grad-cli`. Building the CLI from `main` with Cargo needs Rust 1.88 or later (`rustup update`).
 
 Then start a local stack (it needs Docker with the Compose plugin) and point the CLI and SDKs at it:
 
@@ -529,12 +530,12 @@ curl https://api.gradiated.com/v1/chat/completions \
 
 Start with a built-in `Recipe` and its defaults. Learning rate, batch size and schedule are calibrated for each base model, and the dry run prints every resolved value. When you need more control, override a single piece (like the loss function or dataset split).
 
-| Mode                                             | How it works                                                                                                                                                                   | When to use it                                                                                                                                           |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [**Recipes**](/docs/training/recipes/)           | Pick a recipe (`SFTRecipe`, `DPORecipe`, `RouterRecipe`, `DecisionModelRecipe`, `CartridgeRecipe`, `EmbeddingRecipe`, `DistillRecipe`, `RewardModelRecipe`), or run from YAML. | Almost always. You get calibrated defaults, held-out evaluations, automatic checkpoints, and can swap individual pieces without writing a training loop. |
-| [**Custom loops**](/docs/training/custom-loops/) | Coming soon: call `Trainer` directly in Python with built-in losses or your own PyTorch `CustomLoss`.                                                                          | You are building a new algorithm: a custom research loop, multi-trainer setup, replay buffer, or rollout logic a recipe can't express.                   |
+| Mode                                             | How it works                                                                                                                                                                                                                                       | When to use it                                                                                                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [**Recipes**](/docs/training/recipes/)           | Pick a recipe (`SFTRecipe`, `DPORecipe`, `RouterRecipe`, `DecisionModelRecipe`, `CartridgeRecipe`, `EmbeddingRecipe`, `DistillRecipe`, `RewardModelRecipe`), or run from YAML.                                                                     | Almost always. You get calibrated defaults, held-out evaluations, automatic checkpoints, and can swap individual pieces without writing a training loop.      |
+| [**Custom loops**](/docs/training/custom-loops/) | On `main` (after `0.2.0-alpha.9`): drive a GPU `Trainer` op by op with built-in SFT/RL losses (`PPO`, `StableReinforce`, `CISPO`, `DRO`), colocated vLLM sampling, `grad.distillation`, `open_sampler` hot-swap, or your own PyTorch `CustomLoss`. | Interactive RL against [client-side environments](/docs/training/environments/), on-policy/self-distillation, custom objectives, or live checkpoint sampling. |
 
-[RL agents](/docs/training/recipes/rl-agents/) are coming soon. [Distillation](/docs/training/recipes/distillation/) and [reward models](/docs/training/recipes/reward-models/) are recipes too. To train in stages, wait for the first run and pass its artifact to the next recipe: `DPORecipe(model=sft.artifact)`.
+Interactive [RL for agents](/docs/training/recipes/rl-agents/) and [client-side environments](/docs/training/environments/) work today on `grad`'s `main` branch via the `Trainer` API; server-managed `GRPORecipe` and hosted container sandboxes remain coming soon. [Distillation](/docs/training/recipes/distillation/) and [reward models](/docs/training/recipes/reward-models/) are recipes too. To train in stages, wait for the first run and pass its artifact to the next recipe: `DPORecipe(model=sft.artifact)`.
 
 You can export the full resolved config of any run as YAML (`grad runs inspect <run_id> --yaml > recipe.yaml`) to check it into Git.
 

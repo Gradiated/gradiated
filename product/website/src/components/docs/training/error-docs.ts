@@ -6,6 +6,8 @@ export type ErrorArea =
   | "Requests and auth"
   | "Datasets and imports"
   | "Runs and recipes"
+  | "Trainers"
+  | "Media and multimodal"
   | "Checkpoints and artifacts"
   | "Evals and scoring"
   | "Sources and secrets"
@@ -17,6 +19,8 @@ export type ErrorDoc = { area: ErrorArea; means: string; fix?: string };
 const req = "Requests and auth" as const;
 const data = "Datasets and imports" as const;
 const runs = "Runs and recipes" as const;
+const trainers = "Trainers" as const;
+const media = "Media and multimodal" as const;
 const art = "Checkpoints and artifacts" as const;
 const evals = "Evals and scoring" as const;
 const src = "Sources and secrets" as const;
@@ -33,8 +37,14 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   validation_error: {
     area: req,
     means:
-      "A field is missing, has the wrong type or is out of range. `errors[]` names each field with its path.",
-    fix: "Read `errors[]` (the SDKs raise `ValidationError` with `.errors`) and compare with the endpoint in the [API reference](/docs/reference/training-api/).",
+      "A field is missing, has the wrong type or is out of range. `detail` names each one with its path, separated by `; ` (`recipe.epochs: Too small: expected number to be >=1`).",
+    fix: "Fix the fields `detail` names and compare with the endpoint in the [API reference](/docs/reference/training-api/). The SDKs raise `ValidationError` with those fields parsed: `.errors` in Python, `fieldErrors` in TypeScript, `FieldErrors` in Go.",
+  },
+  unknown_field: {
+    area: req,
+    means:
+      "The body has a field the endpoint doesn't take, usually a typo. Request bodies are strict, nested objects included (before 0.2.0-alpha.9, the server dropped such a field, so `adapter: {merge_on_exprot: true}` trained with the default). `detail` names the field's path and the one it most likely meant, `recipe.adapter.merge_on_exprot: unknown field (did you mean 'merge_on_export'?)`, or lists the fields at that level, `(fields here: kind, model, adapter, ...)`. When a body has other problems too, the unknown fields come first.",
+    fix: "Rename the field as the hint says, or drop it; the [API reference](/docs/reference/training-api/) lists each endpoint's fields. Free-form maps (`metadata`, `pricing`, score maps and record contents) take any key. The SDKs raise `ValidationError`, like `validation_error`, and the CLI refuses the same typo in a run file, `split` or `--rubric` file before sending.",
   },
   unauthorized: {
     area: req,
@@ -204,7 +214,9 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   },
   recipe_deferred: {
     area: runs,
-    means: "The recipe isn't in v0 yet (RL and environments are coming soon).",
+    means:
+      "Server-managed `GRPORecipe` runs are coming soon. Interactive RL and client-side environments work today on the [Trainer API](/docs/training/custom-loops/).",
+    fix: "Run RL loops with `client.trainers.create(...)` and client-side `Environment` / `environments.Tools`; see [RL for agents](/docs/training/recipes/rl-agents/).",
   },
   recipe_param_unsupported: {
     area: runs,
@@ -349,15 +361,194 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   queue_limit: {
     area: runs,
     means:
-      "The workspace already has the most queued runs, imports and evals it may (`GRAD_MAX_QUEUED_PER_WORKSPACE`, 500 by default). The SDKs don't retry it.",
+      "The workspace already has the most queued runs, imports, evals and trainers it may (`GRAD_MAX_QUEUED_PER_WORKSPACE`, 500 by default). The SDKs don't retry it.",
     fix: "Wait for queued jobs to start, or cancel some, then create the job again.",
+  },
+
+  /* -- trainers -- */
+  trainer_not_found: {
+    area: trainers,
+    means: "No trainer with this id in the workspace.",
+  },
+  trainer_op_not_found: {
+    area: trainers,
+    means: "No op with this id on this trainer.",
+  },
+  seq_conflict: {
+    area: trainers,
+    means:
+      "The train-lane op's `seq` isn't the trainer's `next_seq`, or a resend of that `seq` carried a different body. `detail` names the expected `seq`.",
+    fix: "Read `trainer.next_seq` and send ops in order. The SDKs assign `seq` automatically and resync after a dropped connection.",
+  },
+  budget_exceeded: {
+    area: trainers,
+    means:
+      "The op's worst-case token cost would pass the trainer's `max_cost_usd` cap.",
+    fix: "Close or export the trainer (`optim_step`, `save_state`, `export`, `render` and `close` still work at the cap), or resume from its checkpoint with a higher `max_cost_usd`.",
+  },
+  datum_too_long: {
+    area: trainers,
+    means:
+      "A token datum or token sample prompt (plus `max_tokens`) exceeds the trainer's `max_seq_len` (`min(model.max_context_tokens, 32768)`).",
+    fix: "Shorten the prompt or lower `max_tokens` to fit `trainer.max_seq_len`.",
+  },
+  invalid_datum: {
+    area: trainers,
+    means:
+      "A datum is missing fields its loss reads (`weights`, `coefficients`, `sampling_logprobs` or `advantages`), has a non-zero weight/coefficient at index 0, has an out-of-vocabulary token id, or is a chat sample prompt exceeding `max_seq_len`.",
+    fix: "Check token-array lengths and index-0 weights, or build RL datums with `Datum.from_sample` / `Datum.from_trajectory` and `grad.with_advantages`.",
+  },
+  sample_too_large: {
+    area: trainers,
+    means:
+      "The `sample` op asks for more than 1,048,576 generated tokens (`prompts × num_samples × max_tokens`).",
+    fix: "Split the prompts across multiple `sample` calls or lower `num_samples` / `max_tokens`.",
+  },
+  sample_only_trainer: {
+    area: trainers,
+    means:
+      'A training or checkpoint-mutation op (`forward_backward`, `optim_step`, `save_state` or `export`) was sent to a `mode: "sample"` trainer.',
+    fix: 'Use `sample`, `forward`, `render` or `snapshot` on a sampler, or open a `mode: "train"` trainer to update weights.',
+  },
+  uncalibrated_model: {
+    area: trainers,
+    means:
+      '`optim_step` asked for `lr: "auto"`, but the base model has no calibrated learning rate for the requested `objective` (`sft`, `rl`, `dpo`).',
+    fix: "Pass an explicit numeric `lr` (check `trainer.calibrated_lrs` to see calibrated objectives for this base model).",
+  },
+  artifact_not_trainable: {
+    area: trainers,
+    means:
+      "The `from_artifact` passed to `POST /v1/trainers` isn't a `peft_lora` artifact whose base model supports trainers.",
+    fix: "Pass a `peft_lora` artifact trained on a supported causal LM base.",
+  },
+  checkpoint_not_resumable: {
+    area: trainers,
+    means:
+      "The `from_checkpoint` passed to `POST /v1/trainers` isn't a trainer saved-state checkpoint.",
+    fix: "Pass a checkpoint returned by `trainer.save_state()`, autosave or parking.",
+  },
+  invalid_weights: {
+    area: trainers,
+    means:
+      'The `weights` selector on `sample` isn\'t valid here (for example, hot-swapping `checkpoint:<id>` or `artifact:<id>` on a `mode: "train"` trainer, or a malformed selector).',
+    fix: 'Open a `mode: "sample"` session (`client.open_sampler(...)`) to hot-swap `checkpoint:<id>`, `artifact:<id>`, `base` or `initial`.',
+  },
+  incompatible_adapter: {
+    area: trainers,
+    means:
+      "The checkpoint or artifact named in `sample(weights=...)` isn't a `peft_lora` or `trainer_state` LoRA adapter.",
+    fix: "Hot-swap only `peft_lora` artifacts or trainer saved-state checkpoints.",
+  },
+  incompatible_base_model: {
+    area: trainers,
+    means:
+      "The checkpoint or artifact named in `sample(weights=...)` was trained on a different base model than the warm sampler session.",
+    fix: "Open a sampler on the matching base model, or swap adapters trained on the same base.",
+  },
+  snapshot_not_found: {
+    area: trainers,
+    means: "No snapshot with this `seq` exists on this trainer.",
+  },
+  snapshot_released: {
+    area: trainers,
+    means:
+      "The snapshot was released explicitly or expired after `snapshot_ttl_s`; queued samples on it fail loudly.",
+    fix: "Take a fresh snapshot with `trainer.snapshot()`.",
+  },
+  too_many_snapshots: {
+    area: trainers,
+    means:
+      "The trainer already holds `max_snapshots` (1–8, default 4) pending or live snapshots; snapshots are never silently evicted.",
+    fix: "Release an unused snapshot (`snap.release()` or `DELETE /v1/trainers/{id}/snapshots/{seq}`), or create the trainer with a higher `max_snapshots`.",
+  },
+  request_key_conflict: {
+    area: trainers,
+    means:
+      "A sample-lane `request_key` was reused on the same snapshot with a different request body.",
+    fix: "Use a fresh `request_key` for each distinct sample request; reuse one only when retrying the identical call.",
+  },
+  op_out_of_order: {
+    area: trainers,
+    means:
+      "Worker protocol: the worker posted an op result out of `seq` order.",
+  },
+  invalid_result: {
+    area: trainers,
+    means:
+      "Worker protocol: the worker posted a malformed or mismatched op result payload.",
+  },
+  missing_checkpoint: {
+    area: trainers,
+    means:
+      'Worker protocol: parking a `mode: "train"` trainer requires a saved `checkpoint_id`.',
+  },
+  wrong_upload_kind: {
+    area: trainers,
+    means:
+      "Worker protocol: a trainer upload ticket only accepts `checkpoint` or `artifact` kinds.",
+  },
+
+  /* -- media and multimodal -- */
+  media_not_found: {
+    area: media,
+    means: "No uploaded media object with this `med_…` id in the workspace.",
+    fix: "Upload the image or WAV audio first with `POST /v1/media` (`client.media.upload(...)` or `grad.Image.upload(...)`).",
+  },
+  unsupported_modality: {
+    area: media,
+    means:
+      "The input carries a modality (image, audio or video) that this base model, recipe or eval target does not support.",
+    fix: "Use a multimodal base model (check `modalities` on `GET /v1/base-models` or [Supported models](/docs/training/models/)) with `SFTRecipe`, the Trainer API, or multimodal evals.",
+  },
+  unsupported_media_type: {
+    area: media,
+    means:
+      "`POST /v1/media` received a `Content-Type` other than `application/json`, `image/png`, `image/jpeg`, `image/webp` or `audio/wav`.",
+    fix: "Send JSON `{kind, mime, data}` or raw bytes with one of the supported image/audio MIME types.",
+  },
+  invalid_media: {
+    area: media,
+    means:
+      "The image or audio payload is corrupt, empty, not valid base64, or not a supported PNG/JPEG/WebP image or RIFF/WAVE audio file (0.05–30 s, 8–96 kHz, 1–2 channels).",
+    fix: "Encode a valid PNG, JPEG, WebP or PCM WAV file (use `grad.Image` / `grad.Audio` or `image_part` / `audio_part`).",
+  },
+  invalid_media_uri: {
+    area: media,
+    means:
+      "An image URL used a remote or local URI scheme (`http://`, `https://`, `file://`), or a dataset/offline-eval record used a Trainer-API-scoped `grad://media/med_…` or `input_audio.media_id` reference.",
+    fix: "Pass inline `data:image/(png|jpeg|webp);base64,…` URIs for datasets and offline evals (zero SSRF: workers never fetch external URLs), or `grad://media/med_…` / `media_id` on Trainer API calls.",
+  },
+  invalid_media_role: {
+    area: media,
+    means:
+      "An image or audio content part appeared inside a `system` or `assistant` message.",
+    fix: "Attach media parts only on `user` or `tool` messages.",
+  },
+  media_too_large: {
+    area: media,
+    means:
+      "An image exceeds 5 MiB, a WAV clip exceeds 10 MiB, or total decoded media in one trainer op exceeds 20 MiB.",
+    fix: "Resize or compress the media, or split the batch across smaller ops.",
+  },
+  too_many_media_items: {
+    area: media,
+    means:
+      "A datum carries more than 8 images, more than 4 audio clips, or more than 8 total media items.",
+    fix: "Keep at most 8 images, 4 audio clips and 8 total media items per example.",
   },
 
   /* -- checkpoints and artifacts -- */
   checkpoint_not_found: {
     area: art,
-    means: "No checkpoint with this id, or it has expired.",
-    fix: "Best and final checkpoints never expire; others are kept 30 days (`checkpoint_ttl_days`). Promote one to keep it.",
+    means: "No checkpoint with this id in the workspace.",
+    fix: "Check the checkpoint id on the run or trainer (`grad runs inspect` / `grad trainers show`).",
+  },
+  checkpoint_expired: {
+    area: art,
+    means:
+      "The checkpoint passed its retention TTL (`ttl_s`, `checkpoint_ttl_s`, or `checkpoint_ttl_days`) and its weights were swept.",
+    fix: "Keep important checkpoints longer with `PATCH /v1/checkpoints/{id}` (`grad checkpoints update ID --permanent`), or promote/export them as artifacts.",
   },
   checkpoint_not_exportable: {
     area: art,
@@ -443,6 +634,58 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     area: evals,
     means: "Scores can only be posted while the eval is `awaiting_scores`.",
   },
+  eval_not_awaiting_outputs: {
+    area: evals,
+    means:
+      'Rollout outputs or `/complete` can only be posted while an agent eval (`mode: "env"`) is `awaiting_outputs`.',
+  },
+  eval_not_client_driven: {
+    area: evals,
+    means:
+      '`POST /v1/evals/{id}/outputs` and `/complete` only apply to client-driven agent evals created with `env` (`mode: "env"`).',
+  },
+  eval_incomplete: {
+    area: evals,
+    means:
+      "`POST /v1/evals/{id}/complete` was called before every `(model, task, sample)` output cell was posted.",
+    fix: "Read `GET /v1/evals/{id}/outputs?fields=key`, post the remaining outputs, then call `/complete` again.",
+  },
+  duplicate_model: {
+    area: evals,
+    means:
+      "The eval's `models` list names the same model or policy label twice.",
+    fix: "Give each evaluated model or policy a unique name.",
+  },
+  invalid_model_label: {
+    area: evals,
+    means:
+      'An agent-eval (`mode: "env"`) policy label contains disallowed characters or exceeds the length limit.',
+    fix: "Use a short label with letters, digits, `.`, `_`, `/`, `@`, `:` or `-`.",
+  },
+  invalid_baseline: {
+    area: evals,
+    means:
+      "Both `baseline` and `baseline_eval` were set on the same eval request.",
+    fix: "Pass either `baseline` (a model in this eval) or `baseline_eval` (a previous completed eval), not both.",
+  },
+  baseline_mismatch: {
+    area: evals,
+    means:
+      "`baseline_eval` does not match the new eval's dataset, version, rubric hash, environment fingerprint, `samples`, `max_turns` or `temperature`.",
+    fix: "Compare against a baseline eval run on the exact same dataset version, rubric, environment version and sampling settings.",
+  },
+  invalid_gate: {
+    area: evals,
+    means:
+      "A regression `gate` was configured without a `baseline` or `baseline_eval`, or its `baseline` isn't in `models`.",
+    fix: "Pass `baseline` (included in `models`) or `baseline_eval` alongside `gate`.",
+  },
+  insufficient_paired_tasks: {
+    area: evals,
+    means:
+      "Regression gating requires at least 30 paired tasks between the candidate and baseline.",
+    fix: "Evaluate on a dataset (or `limit`) with at least 30 tasks before enabling `gate`.",
+  },
   eval_not_cancellable: { area: evals, means: "The eval already finished." },
   eval_not_completed: {
     area: evals,
@@ -486,10 +729,6 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     area: src,
     means:
       "A Phoenix source needs `host`: your Phoenix Cloud space URL or self-hosted Phoenix URL.",
-  },
-  source_host_invalid: {
-    area: src,
-    means: "The source host must be an http(s) URL.",
   },
   source_filter_unsupported: {
     area: src,
@@ -645,6 +884,8 @@ export const AREA_ORDER: ErrorArea[] = [
   "Requests and auth",
   "Datasets and imports",
   "Runs and recipes",
+  "Trainers",
+  "Media and multimodal",
   "Checkpoints and artifacts",
   "Evals and scoring",
   "Sources and secrets",

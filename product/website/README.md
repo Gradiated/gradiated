@@ -197,23 +197,29 @@ version the pages name now, `GRAD` a checkout of tag `vV` and `DOCS` this site's
 3. Here: `node scripts/sync-grad-docs.mjs --grad GRAD`. grad's "Unreleased" changelog
    section is now `V`, so the changelog page drops its Unreleased entry.
 4. Bump the current-release pins from `OLD` to `V`. They are exactly the lines
-   `grep -rn "OLD" src/docs --include=*.mdx | grep -v "after OLD\|After OLD\|OLD shipped"`
+   `grep -rn "OLD" src/docs --include=*.mdx | grep -v "after OLD\|After OLD\|before OLD\|Before OLD\|OLD shipped"`
    prints: the `--tag vOLD` Cargo installs, "grad OLD or later" and "the newest one
    (OLD)" in `training/index.mdx`, the chart's image tags in
-   `training/self-hosting.mdx`, and "grad OLD, the current release" with its
-   changelog link `#vOLD` (`OLD` with its dots replaced by dashes) in
-   `reference/training-api.mdx`. If `cargo search grad-sdk` shows `V`, replace the
+   `training/self-hosting.mdx`, and "grad OLD, the current release" in
+   `reference/training-api.mdx`. That line's changelog link names the release whose Go
+   and Rust signature changes break older code; point it at `V` (`#vX`, `V` with its dots
+   replaced by dashes) only when `V`'s changelog entry has such changes. If `cargo search grad-sdk` shows `V`, replace the
    "crates.io still has ..." sentence and the `--git --tag` installs with
    `cargo install grad-cli` and `cargo add grad-sdk`.
 5. Every "after OLD" note is now released. On each line that
-   `grep -rn "after OLD\|After OLD" src/docs --include=*.mdx` prints, delete the note
-   (not the line) and keep the sentence true without it. If `reference/training-api.mdx`
+   `grep -rn "after OLD\|After OLD" src/docs src/components/docs/training --include=*.mdx --include=*.ts`
+   prints, delete the note (not the line) and keep the sentence true without it: "From
+   the release after OLD, X" becomes "X", and "in the image of the release after OLD"
+   becomes "in the image". Where the sentence goes on to say what happened "before", make
+   it "before V", a history note step 4 skips. `error-docs.ts` holds notes too. If `reference/training-api.mdx`
    reads "the release after OLD, whose breaking ... signatures are under
    [Unreleased](/docs/training/changelog/#unreleased)", it becomes "grad V, the current
    release, whose ... are under [V](/docs/training/changelog/#vX)", where `X` is `V` with
-   its dots replaced by dashes (the anchor `Changelog.tsx` gives each release). Keep the history notes ("the verb OLD shipped", the `0.2.0-alpha.5` ones).
+   its dots replaced by dashes (the anchor `Changelog.tsx` gives each release). Keep the
+   history notes ("the verb OLD shipped", "before OLD", the `0.2.0-alpha.5` ones).
 6. `pnpm --filter gradiated-com test` and `pnpm build`, then
-   `grep -rn "after OLD\|After OLD\|#unreleased" src/docs` must print nothing. Revert
+   `grep -rn "after OLD\|After OLD\|#unreleased" src/docs src/components/docs/training`
+   must print nothing. Revert
    `src/ashby-jobs.generated.ts`, which the build rewrites.
 
 ## Article frontmatter and publication

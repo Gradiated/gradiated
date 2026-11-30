@@ -113,9 +113,43 @@ vllm serve Qwen/Qwen3-4B --enable-lora --max-lora-rank 32 --lora-modules support
 
 On Gradiated Cloud, you'll [publish it](/docs/training/deploying/#host-on-gradiated-cloud) as a model version from the console or the Models API and call `"your-org/support-4b-distilled"` through the OpenAI or Anthropic SDK.
 
-## Want more control?
+## Interactive On-Policy, Prompt, and Self-Distillation (`grad.distillation`)
 
-Custom distillation losses (like Jensen-Shannon / GKD or Skew KL) and Self-Distillation Fine-Tuning (SDFT) are coming soon with [Advanced objectives](/docs/training/advanced-objectives/) and [Custom loops](/docs/training/custom-loops/).
+On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), **`grad.distillation`** (re-exported at top-level `grad`) gives you turnkey Python drivers on the [Trainer API](/docs/training/custom-loops/) for three distillation workflows with zero extra dependencies:
+
+- **`OnPolicyDistiller(student, teacher, mode="reverse_kl" | "forward_kl" | "jsd")`:** samples completions from the student `Trainer`, scores those exact tokens with any `TeacherScorer` (`TrainerTeacher` on the same GPU via `weights="base"|"initial"|"snapshot:<seq>"` or a second `Trainer`, `SnapshotTeacher` via `prompt_logprobs=True`, or `OpenAITeacher` against any same-tokenizer vLLM/SGLang `/v1/completions` server), and trains with per-token KL-shaped RL advantages (optionally blended with external rewards via `reward_weight`).
+- **`PromptDistiller(student, system_prompt=..., teacher_weights="base")`:** the student rolls out without a long system prompt while the teacher scores with `system_prompt` prepended, baking long instructions directly into the LoRA adapter.
+- **`SelfDistiller(student, hint_fn=..., teacher_weights="initial")` (SDFT):** the student rolls out on bare prompts while the teacher scores conditioned on per-prompt hints, demonstrations, or reference solutions returned by `hint_fn(prompt)`.
+
+```python
+from grad import Grad, OnPolicyDistiller, PromptDistiller, SelfDistiller, TrainerTeacher, optim
+
+prompts = [
+    "Explain why TCP uses a three-way handshake in two crisp sentences.",
+    "Summarize the trade-off between B-trees and LSM-trees for write-heavy workloads.",
+]
+long_system_prompt = (
+    "You are a concise principal systems engineer. Always answer in two numbered bullets "
+    "with algorithmic complexity and no preamble."
+)
+hints = {
+    prompts[0]: "Mention SYN/SYN-ACK/ACK sequence synchronization and half-open connections.",
+    prompts[1]: "Mention random vs sequential I/O, compaction write amplification, and bloom filters.",
+}
+
+client = Grad()
+with client.trainers.create(model="qwen/qwen3-8b", name="prompt-distill", max_cost_usd=10) as trainer:
+    # 1. Bake a long system prompt into the LoRA (zero extra GPU memory)
+    distiller = PromptDistiller(trainer, system_prompt=long_system_prompt, teacher_weights="base", mode="reverse_kl")
+    res = distiller.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="rl"))
+    print(f"step={res.optim_step.step} kl={res.metrics['distill_kl_reverse']:.4f} loss={res.metrics['loss']:.4f}")
+
+    # 2. Or Self-Distillation (SDFT) from per-prompt hints:
+    sdft = SelfDistiller(trainer, hint_fn=lambda p: hints.get(str(p), ""), teacher_weights="initial", mode="jsd")
+    sdft.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="rl"))
+```
+
+Lower-level `grad.distillation_advantages(...)` / `distillation_advantages_async(...)` also support `clip_kl`, backward `discount`, `reward_weight`, and `teacher_tokens_fn` / `teacher_messages_fn` across multi-turn trajectories. See [`examples/on_policy_distillation.py`](https://github.com/Gradiated/grad/blob/main/examples/on_policy_distillation.py) for a runnable script with `--dry-run`.
 
 <DocsNext>
   <a href="/docs/training/recipes/cartridges/">

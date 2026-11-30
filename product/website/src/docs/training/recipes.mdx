@@ -22,7 +22,7 @@ A **recipe** is a Python class that wires up a common training workflow (`Router
 | `DistillRecipe`       | [Model distillation](/docs/training/recipes/distillation/)  | Prompts only (`messages` ending in a user turn) + a `teacher` model                                                                                                                               |
 | `RewardModelRecipe`   | [Reward models](/docs/training/recipes/reward-models/)      | `prompt` + `chosen` + `rejected` pairs, and optionally answers with a score (`rubric=`)                                                                                                           |
 
-[RL for agents](/docs/training/recipes/rl-agents/) (`GRPORecipe`) is coming soon.
+Interactive [RL for agents](/docs/training/recipes/rl-agents/) works on `grad`'s `main` branch via the [Trainer API](/docs/training/custom-loops/) and client-side [Environments](/docs/training/environments/); server-managed `GRPORecipe` is coming soon.
 
 Any dataset works as input: a list of plain chat records or a `.jsonl` file (`client.datasets.push(name, records_or_path)`), a Hugging Face dataset (`client.datasets.from_hf(...)`), or traces imported from your observability tool. See [Trajectories](/docs/training/trajectories/).
 
@@ -329,6 +329,8 @@ grad train -f recipe.yaml --dry-run
 grad train -f recipe.yaml --wait
 ```
 
+Every key must be one the recipe takes, nested ones included. The CLI refuses a misspelt key before it sends anything, with the field it most likely meant: `adapter: {merge_on_exprot: true}` fails with `unknown recipe field 'adapter.merge_on_exprot' (did you mean 'adapter.merge_on_export'?)`, and a `split:` block or a `--rubric` file the same way. Before 0.2.0-alpha.9, the typo was dropped and the run trained with the default. The server refuses the same fields from any client with [`422 unknown_field`](/docs/training/errors/). `--set` overrides a nested field with a dotted path: `grad train -f recipe.yaml --set adapter.merge_on_export=true`.
+
 ## Train in stages (`SFT → DPO`)
 
 Every recipe produces a new `Artifact`. SFT and DPO can also start from one: to run DPO on top of SFT, wait for the SFT run, check its eval report, then pass `sft.artifact` as the DPO recipe's `model`:
@@ -414,7 +416,7 @@ grad train --dataset support-preferences --name support-responder --recipe dpo -
   </DocsCodeTab>
 </DocsCodeTabs>
 
-SFT and DPO runs can continue an SFT or DPO LoRA artifact (not a merged export, `merge_on_export=True`). The adapter's rank and alpha carry over. Router, decision model, cartridge, embedding, distillation and reward model runs start from a base model, and their artifacts can't be continued. RL on top of an SFT artifact (`GRPORecipe`) is coming soon; see [RL for agents](/docs/training/recipes/rl-agents/).
+SFT and DPO runs can continue an SFT or DPO LoRA artifact (not a merged export, `merge_on_export=True`). The adapter's rank and alpha carry over. Router, decision model, cartridge, embedding, distillation and reward model runs start from a base model, and their artifacts can't be continued. On `grad`'s `main` branch, you can also continue an SFT or DPO artifact into an interactive RL loop with `client.trainers.create(model=sft.artifact, max_cost_usd=...)`; server-managed `GRPORecipe` is coming soon. See [RL for agents](/docs/training/recipes/rl-agents/).
 
 ## Live metrics and evaluation
 
@@ -464,7 +466,7 @@ Router eval reports include `pareto_summary`: the quality drop against your fall
 
 ## When to write a custom loop
 
-Stick with a `Recipe` as long as a standard train/eval flow works. [Custom loops](/docs/training/custom-loops/) (the `Trainer` API) and custom losses (`losses.CustomLoss`, for example SimPO) are coming soon. They are for building a new algorithm:
+Stick with a `Recipe` as long as a standard train/eval flow works. [Custom loops](/docs/training/custom-loops/) (the `Trainer` API) and custom PyTorch losses (`losses.CustomLoss`, for example SimPO) are live on `grad`'s `main` branch (landing after `0.2.0-alpha.9`). They are for building a new algorithm:
 
 - Multiple trainers updating together in one loop (like a separate actor and critic).
 - Custom rollout setups like replay buffers, tree search, or multi-agent self-play.

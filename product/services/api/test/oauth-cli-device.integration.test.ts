@@ -1054,4 +1054,309 @@ describe("OAuth 2.1 CLI PKCE and RFC 8628 Device Code on PostgreSQL", () => {
       oauthClientId: clientId,
     });
   });
+
+  it("rejects refreshes and device polls for disabled or deleted dynamic OAuth clients and revokes the token family", async () => {
+    const user = await signInNewUser("disabled-client@example.test");
+
+    const registered = await app.request(
+      `${baseUrl}/api/auth/oauth2/register`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Dynamic Training CLI",
+          redirect_uris: [redirectUri],
+          token_endpoint_auth_method: "none",
+          grant_types: ["authorization_code", "refresh_token"],
+          scope: "training offline_access",
+        }),
+      },
+    );
+    expect(registered.status).toBe(201);
+    const { client_id: clientId } = (await registered.json()) as {
+      client_id: string;
+    };
+
+    const startRes = await app.request(
+      `${baseUrl}/api/auth/oauth2/device/code`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          resource: baseUrl,
+          scope: "training offline_access",
+        }),
+      },
+    );
+    expect(startRes.status).toBe(200);
+    const started = (await startRes.json()) as {
+      device_code: string;
+      user_code: string;
+    };
+
+    const approve = await app.request(`${baseUrl}/api/v1/me/oauth-device`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: user.cookie,
+        Origin: consoleUrl,
+      },
+      body: JSON.stringify({
+        user_code: started.user_code,
+        accept: true,
+        workspace_id: user.workspaceId,
+      }),
+    });
+    expect(approve.status).toBe(200);
+
+    const tokenRes = await app.request(`${baseUrl}/api/auth/oauth2/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: OAUTH_DEVICE_CODE_GRANT_TYPE,
+        device_code: started.device_code,
+        client_id: clientId,
+        resource: baseUrl,
+      }),
+    });
+    expect(tokenRes.status).toBe(200);
+    const initial = (await tokenRes.json()) as { refresh_token: string };
+
+    // Refresh works while client is enabled.
+    const activeRefresh = await app.request(
+      `${baseUrl}/api/auth/oauth2/token`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: initial.refresh_token,
+          client_id: clientId,
+          resource: baseUrl,
+        }),
+      },
+    );
+    expect(activeRefresh.status).toBe(200);
+    const rotated = (await activeRefresh.json()) as { refresh_token: string };
+
+    // Disable the dynamic client -> refresh fails and revokes the family.
+    await testDatabase.pool.query(
+      "update oauth_clients set disabled = true where client_id = $1",
+      [clientId],
+    );
+
+    const disabledRefresh = await app.request(
+      `${baseUrl}/api/auth/oauth2/token`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: rotated.refresh_token,
+          client_id: clientId,
+          resource: baseUrl,
+        }),
+      },
+    );
+    expect(disabledRefresh.status).toBe(400);
+    await expect(disabledRefresh.json()).resolves.toMatchObject({
+      error: "invalid_grant",
+      error_description: "The OAuth client is disabled or no longer exists.",
+    });
+
+    // Re-enabling the client must not resurrect the revoked refresh family.
+    await testDatabase.pool.query(
+      "update oauth_clients set disabled = false where client_id = $1",
+      [clientId],
+    );
+
+    const afterReenable = await app.request(
+      `${baseUrl}/api/auth/oauth2/token`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: rotated.refresh_token,
+          client_id: clientId,
+          resource: baseUrl,
+        }),
+      },
+    );
+    expect(afterReenable.status).toBe(400);
+    await expect(afterReenable.json()).resolves.toMatchObject({
+      error: "invalid_grant",
+    });
+
+    // Deleting a dynamic client after approval rejects device polling.
+    const secondStart = (await (
+      await app.request(`${baseUrl}/api/auth/oauth2/device/code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          resource: baseUrl,
+          scope: "training offline_access",
+        }),
+      })
+    ).json()) as { device_code: string; user_code: string };
+
+    await app.request(`${baseUrl}/api/v1/me/oauth-device`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: user.cookie,
+        Origin: consoleUrl,
+      },
+      body: JSON.stringify({
+        user_code: secondStart.user_code,
+        accept: true,
+        workspace_id: user.workspaceId,
+      }),
+    });
+
+    await testDatabase.pool.query(
+      "delete from oauth_clients where client_id = $1",
+      [clientId],
+    );
+
+    const deletedPoll = await app.request(`${baseUrl}/api/auth/oauth2/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: OAUTH_DEVICE_CODE_GRANT_TYPE,
+        device_code: secondStart.device_code,
+        client_id: clientId,
+        resource: baseUrl,
+      }),
+    });
+    expect(deletedPoll.status).toBe(400);
+    await expect(deletedPoll.json()).resolves.toMatchObject({
+      error: "invalid_grant",
+      error_description: "The OAuth client is disabled or no longer exists.",
+    });
+  });
+
+  it("applies and persists requested scope reductions during device refresh rotation", async () => {
+    const user = await signInNewUser("scope-reduce@example.test");
+
+    const startRes = await app.request(
+      `${baseUrl}/api/auth/oauth2/device/code`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: "grad-cli",
+          resource: baseUrl,
+          scope: "training offline_access",
+        }),
+      },
+    );
+    expect(startRes.status).toBe(200);
+    const started = (await startRes.json()) as {
+      device_code: string;
+      user_code: string;
+    };
+
+    const approve = await app.request(`${baseUrl}/api/v1/me/oauth-device`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: user.cookie,
+        Origin: consoleUrl,
+      },
+      body: JSON.stringify({
+        user_code: started.user_code,
+        accept: true,
+        workspace_id: user.workspaceId,
+      }),
+    });
+    expect(approve.status).toBe(200);
+
+    const tokenRes = await app.request(`${baseUrl}/api/auth/oauth2/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: OAUTH_DEVICE_CODE_GRANT_TYPE,
+        device_code: started.device_code,
+        client_id: "grad-cli",
+      }),
+    });
+    expect(tokenRes.status).toBe(200);
+    const initial = (await tokenRes.json()) as {
+      refresh_token: string;
+      scope: string;
+    };
+    expect(initial.scope).toBe("training offline_access");
+
+    // Dropping the resource access scope fails without consuming the refresh token.
+    const dropAccessScope = await app.request(
+      `${baseUrl}/api/auth/oauth2/token`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: initial.refresh_token,
+          client_id: "grad-cli",
+          scope: "offline_access",
+        }),
+      },
+    );
+    expect(dropAccessScope.status).toBe(400);
+    await expect(dropAccessScope.json()).resolves.toMatchObject({
+      error: "invalid_scope",
+    });
+
+    // Narrowing to `training` persists and returns only `training`.
+    const narrowedRes = await app.request(`${baseUrl}/api/auth/oauth2/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: initial.refresh_token,
+        client_id: "grad-cli",
+        scope: "training",
+      }),
+    });
+    expect(narrowedRes.status).toBe(200);
+    const narrowed = (await narrowedRes.json()) as {
+      access_token: string;
+      refresh_token: string;
+      scope: string;
+    };
+    expect(narrowed.scope).toBe("training");
+    expect(narrowed.refresh_token).not.toBe(initial.refresh_token);
+
+    // Attempting to re-expand to `training offline_access` is rejected.
+    const reexpand = await app.request(`${baseUrl}/api/auth/oauth2/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: narrowed.refresh_token,
+        client_id: "grad-cli",
+        scope: "training offline_access",
+      }),
+    });
+    expect(reexpand.status).toBe(400);
+    await expect(reexpand.json()).resolves.toMatchObject({
+      error: "invalid_scope",
+    });
+
+    // Subsequent default refresh retains the reduced `training` scope.
+    const followUpRes = await app.request(`${baseUrl}/api/auth/oauth2/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: narrowed.refresh_token,
+        client_id: "grad-cli",
+      }),
+    });
+    expect(followUpRes.status).toBe(200);
+    const followUp = (await followUpRes.json()) as { scope: string };
+    expect(followUp.scope).toBe("training");
+  });
 });

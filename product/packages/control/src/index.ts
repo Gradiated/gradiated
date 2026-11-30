@@ -276,6 +276,11 @@ export {
 } from "./workspaces/store.js";
 
 export {
+  createOAuthDeviceStore,
+  type OAuthDeviceStore,
+} from "./oauth/store.js";
+
+export {
   DEVICE_CODE_TTL_SECONDS,
   DEVICE_POLL_INTERVAL_INCREMENT_SECONDS,
   DEVICE_POLL_INTERVAL_MAX_SECONDS,

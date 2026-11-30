@@ -30,10 +30,10 @@ Multimodal (image + text) fine-tuning, DeepSeek MoE training and multi-GPU train
 
 Some recipes pick their own backbone, so you don't pass these as `model=` to `SFTRecipe` or `DPORecipe`:
 
-| Model ID                 | Used by               | Notes                                                                                                                                                                                          |
-| ------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gradiated/linden-1`     | `DecisionModelRecipe` | The default decision-model backbone (`Choice`, `Noul`, `Score`). Its weights aren't public, so self-hosted trainers need them in `GRAD_MODEL_PATHS`; otherwise pass `model="qwen/qwen3-0.6b"`. |
-| `baai/bge-small-en-v1.5` | `EmbeddingRecipe`     | Domain search and RAG embeddings; full fine-tuning of a 33M-parameter encoder.                                                                                                                 |
+| Model ID                 | Used by               | Notes                                                                                                                                                                                        |
+| ------------------------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gradiated/linden-1`     | `DecisionModelRecipe` | The default decision-model backbone (`Choice`, `Noul`, `Score`). Self-hosted trainers don't download it, so map its weights in `GRAD_MODEL_PATHS`; otherwise pass `model="qwen/qwen3-0.6b"`. |
+| `baai/bge-small-en-v1.5` | `EmbeddingRecipe`     | Domain search and RAG embeddings; full fine-tuning of a 33M-parameter encoder.                                                                                                               |
 
 ### Querying the live catalog
 

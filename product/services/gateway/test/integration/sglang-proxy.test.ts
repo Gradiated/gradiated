@@ -88,9 +88,9 @@ it("starts public headers and keepalives while upstream HTTP headers remain pend
     const response = await instance.http.stream(instance.path, {
       headers: instance.headers,
       json: instance.body({ stream: true }),
-      timeoutMs: 25_000,
+      timeoutMs: 35_000,
     });
-    expect(performance.now() - before).toBeLessThan(5000);
+    expect(performance.now() - before).toBeLessThan(15_000);
     expect(instance.runtimes[0]!.upstreamResponses).toBe(0);
     const lines = response.lines();
     const first = await lines.next();
@@ -108,7 +108,7 @@ it("starts public headers and keepalives while upstream HTTP headers remain pend
     await gateway.stop();
     await close(source);
   }
-}, 30_000);
+}, 40_000);
 
 it("carries local gateway cancellation through the proxy to the upstream socket", async () => {
   const closed = deferred();

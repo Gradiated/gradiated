@@ -17,7 +17,7 @@ use std::time::Duration;
 const CHAT_COMPLETIONS: &str = "v1/chat/completions";
 const MAX_RESPONSE_TEXT_CHARS: usize = 300;
 const MAX_FINISH_REASON_CHARS: usize = 100;
-const STREAM_ADMISSION_PEEK: Duration = Duration::from_secs(1);
+const STREAM_ADMISSION_PEEK: Duration = Duration::from_secs(10);
 
 impl SglangClient {
     pub(super) async fn complete_chat(
@@ -169,9 +169,7 @@ impl ChatEventStream {
             (Phase::Streaming, false) => {
                 if self.normalizer.identity.is_none() {
                     if let Ok(rejection) = serde_json::from_str::<StreamRejection>(data) {
-                        if rejection.error.code == 503
-                            && rejection.error.kind == "SERVICE_UNAVAILABLE"
-                        {
+                        if let Some(status) = rejection.error.status() {
                             let cartridge_tokens = self.normalizer.models.cartridge_tokens;
                             let usage = rejection
                                 .usage
@@ -179,11 +177,9 @@ impl ChatEventStream {
                                 .transpose()?
                                 .unwrap_or_else(NormalizedUsage::zero);
 
-                            // SGLang reports queue admission rejection inside an HTTP 200 stream.
-                            return Err(RuntimeFailure::rejected(
-                                reqwest::StatusCode::SERVICE_UNAVAILABLE,
-                                usage,
-                            ));
+                            // SGLang can report admission or request rejections (e.g. 503 queue
+                            // overflow or 400 structured-output errors) inside an HTTP 200 stream.
+                            return Err(RuntimeFailure::rejected(status, usage));
                         }
                     }
                 }
@@ -210,8 +206,13 @@ struct StreamRejection {
 #[derive(Deserialize)]
 struct StreamRejectionError {
     code: u16,
-    #[serde(rename = "type")]
-    kind: String,
+}
+
+impl StreamRejectionError {
+    fn status(&self) -> Option<reqwest::StatusCode> {
+        let status = reqwest::StatusCode::from_u16(self.code).ok()?;
+        (status.is_client_error() || status.is_server_error()).then_some(status)
+    }
 }
 
 pub(super) fn normalize_completion(

@@ -40,7 +40,7 @@ use crate::{
 };
 
 const STREAM_CHANNEL_CAPACITY: usize = 8;
-const STREAM_STARTUP_GRACE: Duration = Duration::from_secs(1);
+const STREAM_STARTUP_GRACE: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
 pub struct CompletionService {

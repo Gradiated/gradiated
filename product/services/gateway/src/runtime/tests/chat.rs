@@ -345,6 +345,124 @@ async fn rejects_sglang_queue_abort_before_opening_the_stream() {
 }
 
 #[tokio::test]
+async fn rejects_sglang_structured_output_400_before_opening_the_stream() {
+    let runtime = MockRuntime::builder()
+        .sse(
+            CHAT,
+            &[data(&json!({
+                "error": {
+                    "object": "error",
+                    "message": "Invalid JSON schema for structured output",
+                    "type": "BadRequestError",
+                    "param": null,
+                    "code": 400
+                }
+            }))],
+        )
+        .start()
+        .await;
+    let result = client()
+        .stream(
+            &runtime.renamed_deployment(),
+            streaming_request(),
+            32,
+            deadline(5),
+        )
+        .await;
+    let Err(failure) = result else {
+        panic!("in-stream 400 rejection must fail before returning a stream");
+    };
+
+    assert_eq!(failure.kind(), RuntimeFailureKind::InvalidRequest);
+    assert_eq!(
+        failure.gateway_error(),
+        crate::GatewayError::InvalidRequest { param: None }
+    );
+    assert_eq!(failure.usage(), crate::NormalizedUsage::zero());
+}
+
+#[tokio::test]
+async fn rejects_delayed_first_frame_error_before_opening_the_stream() {
+    use std::{convert::Infallible, time::Duration};
+
+    let error_frame = data(&json!({
+        "error": {
+            "object": "error",
+            "message": "Invalid JSON schema for structured output",
+            "type": "BadRequestError",
+            "param": null,
+            "code": 400
+        }
+    }));
+    let runtime = MockRuntime::builder()
+        .route(
+            CHAT,
+            axum::routing::post(move || {
+                let error_frame = error_frame.clone();
+                async move {
+                    let chunks = futures_util::stream::once(async move {
+                        tokio::time::sleep(Duration::from_millis(1_500)).await;
+                        Ok::<_, Infallible>(error_frame)
+                    });
+                    (
+                        [(header::CONTENT_TYPE, "text/event-stream")],
+                        axum::body::Body::from_stream(chunks),
+                    )
+                }
+            }),
+        )
+        .start()
+        .await;
+    let result = client()
+        .stream(
+            &runtime.renamed_deployment(),
+            streaming_request(),
+            32,
+            deadline(15),
+        )
+        .await;
+    let Err(failure) = result else {
+        panic!("delayed first-frame error must fail before opening the stream");
+    };
+
+    assert_eq!(failure.kind(), RuntimeFailureKind::InvalidRequest);
+}
+
+#[tokio::test]
+async fn rejects_sglang_500_before_opening_the_stream_as_unavailable() {
+    let runtime = MockRuntime::builder()
+        .sse(
+            CHAT,
+            &[data(&json!({
+                "error": {
+                    "message": "internal engine failure",
+                    "type": "InternalServerError",
+                    "code": 500
+                }
+            }))],
+        )
+        .start()
+        .await;
+    let result = client()
+        .stream(
+            &runtime.renamed_deployment(),
+            streaming_request(),
+            32,
+            deadline(5),
+        )
+        .await;
+    let Err(failure) = result else {
+        panic!("in-stream 500 rejection must fail before returning a stream");
+    };
+
+    assert_eq!(failure.kind(), RuntimeFailureKind::Unavailable);
+    assert_eq!(
+        failure.gateway_error(),
+        crate::GatewayError::RuntimeUnavailable
+    );
+}
+
+#[tokio::test]
 async fn admission_peek_is_bounded_and_preserves_a_fragmented_first_event() {
     use futures_util::StreamExt;
     use std::{convert::Infallible, sync::Arc, time::Duration};
@@ -381,12 +499,12 @@ async fn admission_peek_is_bounded_and_preserves_a_fragmented_first_event() {
         .start()
         .await;
     let opened = tokio::time::timeout(
-        Duration::from_secs(2),
+        Duration::from_secs(12),
         client().stream(
             &runtime.renamed_deployment(),
             streaming_request(),
             32,
-            deadline(5),
+            deadline(15),
         ),
     )
     .await;

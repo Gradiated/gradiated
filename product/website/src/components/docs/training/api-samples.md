@@ -1321,39 +1321,6 @@ println!("{} {}", artifact.base_model, artifact.size_bytes);
 grad artifacts inspect support-sft@2026-11-28-1
 ```
 
-## deleteArtifact
-
-```python
-from grad import Grad
-
-client = Grad()
-client.artifacts.delete("support-sft@2026-11-28-1")
-```
-
-```ts
-import { Grad } from "@gradiated/grad";
-
-const grad = new Grad();
-await grad.artifacts.delete("support-sft@2026-11-28-1");
-```
-
-```go
-ctx := context.Background()
-client := grad.NewClient()
-if err := client.Artifacts.Delete(ctx, "support-sft@2026-11-28-1"); err != nil {
-	log.Fatal(err)
-}
-```
-
-```rust
-let client = grad::Client::new();
-client.artifacts().delete("support-sft@2026-11-28-1").await?;
-```
-
-```bash
-grad artifacts delete support-sft@2026-11-28-1
-```
-
 ## getArtifactDownloadUrl
 
 ```python

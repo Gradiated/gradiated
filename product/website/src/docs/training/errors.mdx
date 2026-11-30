@@ -9,11 +9,11 @@ Every error is `application/problem+json`. Match on `code`, which is stable; `ti
 
 ```json
 {
-  "type": "https://gradiated.com/problems/artifact_pinned",
-  "title": "Artifact is pinned",
+  "type": "https://gradiated.com/problems/secret_in_use",
+  "title": "Conflict",
   "status": 409,
-  "code": "artifact_pinned",
-  "detail": "Artifact 'support-sft@3' is pinned by inference:support-v3 (published model version), so it can't be deleted. Unpublish it there first (that removes the pin).",
+  "code": "secret_in_use",
+  "detail": "Secret 'langfuse-prod' is used by source src_3f9c0a1b2c3d4e5f60718293; remove it first.",
   "request_id": "req_6f1c3a0e-5d2b-4b8e-9f43-0a7d2c9e1b55"
 }
 ```

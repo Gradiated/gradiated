@@ -86,10 +86,6 @@
   "promoteCheckpoint": {
     "name": "support-sft-step-400"
   },
-  "pinArtifact": {
-    "holder": "deploy:support-v3",
-    "reason": "serving in prod"
-  },
   "createArtifactImport": {
     "source": {
       "kind": "hf",

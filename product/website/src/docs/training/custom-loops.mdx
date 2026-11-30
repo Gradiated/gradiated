@@ -18,12 +18,12 @@
 
 Start with a managed [recipe](/docs/training/recipes/) when standard SFT, DPO, routing, decision models, cartridges, embeddings, or distillation fits your task. Use the **`Trainer` API** when you need interactive control over the loop: reinforcement learning with [client-side environments](/docs/training/environments/), [on-policy or self-distillation](/docs/training/recipes/distillation/#interactive-on-policy-prompt-and-self-distillation-grad-distillation), custom PyTorch losses (`grad-sdk[torch]`), live token streaming, or decoupled sampling.
 
-Recipes and trainers share the same GPU engine (`grad_trainer/engine.py`), and trainers run on the same PostgreSQL + S3 worker pool as managed runs with no extra infrastructure.
+Recipes and trainers share the same GPU engine (`grad_trainer/engine.py`), and trainers run on the same PostgreSQL + S3 worker pool as managed runs with no extra durable infrastructure (live token-by-token SSE sample streaming uses optional Valkey/Redis Streams via `REDIS_URL` for multi-replica fan-out, falling back to an in-memory stream bus when unset).
 
 ## Mental model
 
 - **`Trainer`** owns a mutable LoRA adapter and AdamW state on one GPU worker. Open it in `with client.trainers.create(model=..., max_cost_usd=...) as trainer:` so it drains queued ops, saves a permanent final checkpoint, and releases the GPU on exit (or aborts pending ops on an exception). `max_cost_usd` is a required hard cap checked before every op.
-- **`trainer.snapshot()`** freezes an immutable copy of the adapter on the worker (`max_snapshots` 1–8, default 4; never silently evicted). Rollouts sample on the concurrent **sample lane** (`snap.sample(...)`) with colocated **`VLLMSampler`** decoding by default on Qwen3, Qwen2, Llama, and Qwen3.5 architectures (~5× end-to-end multi-turn RL speedup and ~10× aggregate sample-lane throughput vs. the HF sampler on an H100).
+- **`trainer.snapshot()`** freezes an immutable copy of the adapter on the worker (`max_snapshots` 1–8, default 4; never silently evicted). Rollouts sample on the concurrent **sample lane** (`snap.sample(...)`) with colocated **`VLLMSampler`** decoding by default on Qwen3, Qwen2, Llama, and Qwen3.5 (`Qwen3_5ForConditionalGeneration`) architectures (~5× end-to-end multi-turn RL speedup and ~10× aggregate sample-lane throughput vs. the HF sampler on an H100).
 - **`SamplingClient` (`mode="sample"`)** opens a sample-only session via `client.open_sampler(...)` with no optimizer or gradient buffers, higher vLLM KV-cache headroom, support for eval-only catalog LLMs (such as `qwen/qwen3-32b`), and instant warm `weights="checkpoint:<id>"` / `"artifact:<id>"` hot-swap across compatible LoRA adapters on the same loaded base model.
 - **`trainer.save_state(...)`** saves resumable weights + optimizer state + step count (with optional `ttl_s` and `metadata`), and **`trainer.export(name=...)`** writes a versioned `peft_lora` [`Artifact`](/docs/training/artifacts/).
 
@@ -63,6 +63,7 @@ Every token `Datum` holds aligned per-token arrays of length `T` up to `trainer.
 - Pass `Record(messages=..., tools=...)` (or dicts with `messages`, `train_on`, `thinking`) directly to `forward_backward`, `forward`, or `render`: the worker renders the model's pinned chat template into aligned tokens and assistant-only `weights`.
 - Build exact training datums from samples without re-tokenizing via `Datum.from_sample(res, sample)` (or `Datum.from_sample_group` / `Datum.from_trajectory` for multimodal and multi-turn trajectories).
 - For multi-turn rollouts, pass `{"continue": {"tokens": ..., "messages": ..., "tools": ..., "thinking": ..., "preserve_thinking": ...}}` to `sample`: the worker appends only the new turn tokens whenever the rendered history matches verbatim, and sets `reset=True` (starting a new `TokenSegment`) whenever a template rewrites prior history (for example Qwen3 or Gemma 4 with thinking off). Each `Sample` carries per-family parsed `message` (`content`, `reasoning_content`, `tool_calls`) and `parsed: bool`.
+- **`max_tokens` clamping:** both `continue` and chat `{"messages": ...}` prompts clamp `max_tokens` automatically to the room left in `max_seq_len` (`min(max_tokens, max_seq_len - len(prompt_tokens))`). A `continue` prompt with no room left returns `finish_reason="context_full"` with no tokens; a `messages` prompt already at or over `max_seq_len` fails with `invalid_datum`; raw `tokens` prompts must satisfy `len(tokens) + max_tokens <= max_seq_len`.
 
 ## Example 1: Multi-turn RL with `PPO`, `KL`, and async overlap
 
@@ -176,7 +177,7 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
 
 ## Example 3: Live streaming, `open_sampler`, and warm adapter hot-swap
 
-Open a decoupled sample-only session (`mode="sample"`) with `client.open_sampler(...)` to stream tokens live over SSE (`sample_stream`), inspect `top_k` / `top_logprobs` / `prompt_logprobs`, and hot-swap any compatible `checkpoint:<id>`, `artifact:<id>`, `"base"`, or `"initial"` weights on the same warm GPU without restarting the session:
+Open a decoupled sample-only session (`mode="sample"`) with `client.open_sampler(...)` to stream tokens live over SSE (`sample_stream` -> `GET /v1/trainers/{id}/ops/{op_id}/stream`, with opaque `<ms>-<seq>` Valkey/Redis stream IDs for `Last-Event-ID` resume and deduplication), inspect `top_k` / `top_logprobs` / `prompt_logprobs`, and hot-swap any compatible `checkpoint:<id>`, `artifact:<id>`, `"base"`, or `"initial"` weights on the same warm GPU without restarting the session (hot-swapping an external adapter trained with `train_multimodal_projector=True` automatically routes to the in-process `HFSampler` in `GRAD_SAMPLER=auto` mode without tearing down the warm vLLM worker):
 
 ```python
 from grad import Grad
@@ -286,10 +287,10 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
 
 ## Example 6: Multimodal Vision & Audio inputs
 
-Models whose `modalities` include `"image"` (`qwen/qwen3.5-*`, `qwen/qwen3.8-27b`, `qwen/qwen3.6-35b-a3b`, `google/gemma-4-*`) or `"audio"` (`google/gemma-4-e2b-it`, `google/gemma-4-e4b-it`) accept inline PNG/JPEG/WebP images (≤ 5 MiB) and RIFF/WAVE audio clips (≤ 10 MiB, 0.05–30 s) in `user`/`tool` messages. Upload media once with `POST /v1/media` (`Image.upload(client, ...)` / `Audio.upload(client, ...)` / `client.media.upload(...)`) to reuse content-addressed `grad://media/med_...` / `media_id` references across turns without resending base64 bytes:
+Models whose `modalities` include `"image"` (`qwen/qwen3.5-*`, `qwen/qwen3.8-27b`, `qwen/qwen3.6-35b-a3b`, `google/gemma-4-*`) or `"audio"` (`google/gemma-4-e2b-it`, `google/gemma-4-e4b-it`) accept inline PNG/JPEG/WebP images (≤ 5 MiB) and RIFF/WAVE audio clips (≤ 10 MiB, 0.05–30 s) in `user`/`tool` messages. Upload media once with `POST /v1/media` (`Image.upload(client, ...)` / `Audio.upload(client, ...)` / `client.media.upload(...)`; calling `.upload(...)` on an already-uploaded ref short-circuits locally) to reuse content-addressed `grad://media/med_...` / `media_id` references across Trainer turns without resending base64 bytes (note that immutable datasets and offline evals require inline `data:` / base64 payloads). Pass `adapter=adapters.LoRA(train_multimodal_projector=True)` to also adapt the vision/audio-to-language projector/merger linear layers while keeping encoder backbones frozen (`GRAD_SAMPLER=auto` automatically falls back to `HFSampler`):
 
 ```python
-from grad import Audio, Grad, Image, Record, losses, optim
+from grad import Audio, Grad, Image, Record, adapters, losses, optim
 
 client = Grad()
 img_ref = Image.upload(client, "checkout.png")   # -> grad://media/med_...
@@ -311,6 +312,7 @@ records = [
 
 with client.trainers.create(
     model="google/gemma-4-e4b-it",
+    adapter=adapters.LoRA(rank=32, train_multimodal_projector=True),
     max_cost_usd=10,
 ) as trainer:
     fb = trainer.forward_backward(records, loss=losses.CrossEntropy())

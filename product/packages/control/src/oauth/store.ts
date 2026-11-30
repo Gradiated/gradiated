@@ -6,6 +6,7 @@ import type { ControlDatabase } from "../db/client.js";
 import {
   OAUTH_DEVICE_CODE_STATUSES,
   oauthAccessTokens,
+  oauthClientResources,
   oauthClients,
   oauthDeviceCodes,
   oauthDeviceRefreshTokens,
@@ -25,6 +26,8 @@ const OAuthClientRecordSchema = z.object({
   disabled: z.boolean().nullable(),
   clientSecret: z.string().nullable(),
   tokenEndpointAuthMethod: z.string().nullable(),
+  scopes: z.array(z.string()).nullable(),
+  resources: z.array(z.string()),
 });
 
 const DeviceCodeInsertSchema = z.object({
@@ -277,12 +280,23 @@ const buildOAuthDeviceStore = (
         disabled: oauthClients.disabled,
         clientSecret: oauthClients.clientSecret,
         tokenEndpointAuthMethod: oauthClients.tokenEndpointAuthMethod,
+        scopes: oauthClients.scopes,
       })
       .from(oauthClients)
       .where(eq(oauthClients.clientId, parsedClientId))
       .limit(1);
 
-    return client ? OAuthClientRecordSchema.parse(client) : undefined;
+    if (!client) return undefined;
+
+    const resourceRows = await database
+      .select({ resourceId: oauthClientResources.resourceId })
+      .from(oauthClientResources)
+      .where(eq(oauthClientResources.clientId, parsedClientId));
+
+    return OAuthClientRecordSchema.parse({
+      ...client,
+      resources: resourceRows.map((row) => row.resourceId),
+    });
   },
 
   async insertDeviceCode(record) {

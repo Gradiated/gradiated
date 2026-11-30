@@ -112,6 +112,8 @@ export interface OAuthPublicClient {
   clientId: string;
   clientName: string;
   isBuiltIn: boolean;
+  scopes: string[] | null;
+  resources: string[];
 }
 
 export interface CreatedDeviceAuthorization {
@@ -252,6 +254,8 @@ export const createOAuthDeviceService = (
           clientId: OAUTH_DEFAULT_CLI_CLIENT_ID,
           clientName: OAUTH_DEFAULT_CLI_CLIENT_NAME,
           isBuiltIn: true,
+          scopes: null,
+          resources: [],
         };
       }
 
@@ -263,6 +267,8 @@ export const createOAuthDeviceService = (
         clientId: client.clientId,
         clientName: client.name?.trim() || client.clientId,
         isBuiltIn: false,
+        scopes: client.scopes,
+        resources: client.resources,
       };
     },
 

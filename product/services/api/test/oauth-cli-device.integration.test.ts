@@ -1053,6 +1053,108 @@ describe("OAuth 2.1 CLI PKCE and RFC 8628 Device Code on PostgreSQL", () => {
       workspaceId: user.workspaceId,
       oauthClientId: clientId,
     });
+
+    // MCP-only client cannot request training resource (explicitly or by omitting resource/scope).
+    const mcpAsTrainingExplicit = await app.request(
+      `${baseUrl}/api/auth/oauth2/device/code`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          resource: baseUrl,
+          scope: "training offline_access",
+        }),
+      },
+    );
+    expect(mcpAsTrainingExplicit.status).toBe(400);
+    await expect(mcpAsTrainingExplicit.json()).resolves.toMatchObject({
+      error: "invalid_target",
+    });
+
+    const mcpAsTrainingDefault = await app.request(
+      `${baseUrl}/api/auth/oauth2/device/code`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: clientId }),
+      },
+    );
+    expect(mcpAsTrainingDefault.status).toBe(400);
+    await expect(mcpAsTrainingDefault.json()).resolves.toMatchObject({
+      error: "invalid_target",
+    });
+
+    // A client whose stored scopes omit offline_access and mcp cannot request them.
+    const trainingOnlyReg = await app.request(
+      `${baseUrl}/api/auth/oauth2/register`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Scoped Training CLI",
+          redirect_uris: [redirectUri],
+          token_endpoint_auth_method: "none",
+          grant_types: ["authorization_code"],
+          scope: "training",
+        }),
+      },
+    );
+    expect(trainingOnlyReg.status).toBe(201);
+    const { client_id: trainingOnlyClientId } =
+      (await trainingOnlyReg.json()) as { client_id: string };
+
+    await testDatabase.pool.query(
+      "update oauth_clients set scopes = $2 where client_id = $1",
+      [trainingOnlyClientId, ["training"]],
+    );
+
+    const trainingAsMcp = await app.request(
+      `${baseUrl}/api/auth/oauth2/device/code`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: trainingOnlyClientId,
+          resource: mcpResource,
+          scope: "mcp",
+        }),
+      },
+    );
+    expect(trainingAsMcp.status).toBe(400);
+    await expect(trainingAsMcp.json()).resolves.toMatchObject({
+      error: "invalid_scope",
+    });
+
+    const extraOfflineScope = await app.request(
+      `${baseUrl}/api/auth/oauth2/device/code`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: trainingOnlyClientId,
+          resource: baseUrl,
+          scope: "training offline_access",
+        }),
+      },
+    );
+    expect(extraOfflineScope.status).toBe(400);
+    await expect(extraOfflineScope.json()).resolves.toMatchObject({
+      error: "invalid_scope",
+    });
+
+    const allowedScopedStart = await app.request(
+      `${baseUrl}/api/auth/oauth2/device/code`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: trainingOnlyClientId,
+          resource: baseUrl,
+        }),
+      },
+    );
+    expect(allowedScopedStart.status).toBe(200);
   });
 
   it("rejects refreshes and device polls for disabled or deleted dynamic OAuth clients and revokes the token family", async () => {

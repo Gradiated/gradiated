@@ -184,6 +184,13 @@ export const registerOAuthTokenExchangeRoutes = (
       );
     }
 
+    if (!client.isBuiltIn && !client.resources.includes(resource)) {
+      return oauthError(
+        "invalid_target",
+        "This client is not registered for the requested resource.",
+      );
+    }
+
     const requestedScopes = parseScopes(params.scope);
     if (hasMixedScopes(requestedScopes)) {
       return oauthError(
@@ -197,10 +204,10 @@ export const registerOAuthTokenExchangeRoutes = (
         ? OAUTH_TRAINING_SCOPE
         : OAUTH_WORKSPACE_SCOPE;
     const allowedScopes = new Set([primaryScope, "offline_access"]);
-    const scopes =
-      requestedScopes.length > 0
-        ? requestedScopes
-        : [primaryScope, "offline_access"];
+    const defaultScopes = client.isBuiltIn
+      ? [primaryScope, "offline_access"]
+      : (client.scopes ?? []).filter((scope) => allowedScopes.has(scope));
+    const scopes = requestedScopes.length > 0 ? requestedScopes : defaultScopes;
 
     if (
       !scopes.includes(primaryScope) ||
@@ -209,6 +216,17 @@ export const registerOAuthTokenExchangeRoutes = (
       return oauthError(
         "invalid_scope",
         `Requested scope is not allowed for resource ${resource}.`,
+      );
+    }
+
+    if (
+      !client.isBuiltIn &&
+      (!client.scopes ||
+        !scopes.every((scope) => client.scopes!.includes(scope)))
+    ) {
+      return oauthError(
+        "invalid_scope",
+        "Requested scope is not registered for this client.",
       );
     }
 

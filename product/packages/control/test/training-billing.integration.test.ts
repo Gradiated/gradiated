@@ -30,7 +30,8 @@ import {
 import { createTestDatabase, type TestDatabase } from "./support/postgres.js";
 
 const INITIAL_PLACEHOLDER = "pv_training_2026_11_27_placeholder";
-const PLACEHOLDER = "pv_training_2026_11_30_placeholder";
+const MULTIMODAL_PLACEHOLDER = "pv_training_2026_11_30_placeholder";
+const PLACEHOLDER = "pv_training_2026_11_30_v2_placeholder";
 const QWEN3_8B_NANO_USD_PER_MTOK = 400_000_000n;
 const MULTIMODAL_TRAIN_PRICES = [
   ["train:qwen/qwen3.5-0.8b", 150_000_000n],
@@ -44,6 +45,13 @@ const MULTIMODAL_TRAIN_PRICES = [
   ["train:google/gemma-4-12b-it", 600_000_000n],
   ["train:google/gemma-4-26b-a4b-it", 900_000_000n],
   ["train:google/gemma-4-31b-it", 1_200_000_000n],
+] as const;
+const ENCODER_TRAIN_PRICES = [
+  ["train:baai/bge-base-en-v1.5", 100_000_000n],
+  ["train:baai/bge-large-en-v1.5", 150_000_000n],
+  ["train:baai/bge-m3", 200_000_000n],
+  ["train:nomic-ai/nomic-embed-text-v1.5", 100_000_000n],
+  ["train:qwen/qwen3-embedding-0.6b", 200_000_000n],
 ] as const;
 
 describe("training billing", () => {
@@ -136,12 +144,15 @@ describe("training billing", () => {
 
       expect(
         list.items.filter((item) => item.sku.startsWith("train:")),
-      ).toHaveLength(19);
+      ).toHaveLength(24);
       const qwen = ["0.6b", "1.7b", "4b", "8b", "14b", "32b"].map((size) =>
         price(`train:qwen/qwen3-${size}`),
       );
       expect(qwen).toEqual([...qwen].sort((a, b) => Number(a! - b!)));
       for (const [sku, expected] of MULTIMODAL_TRAIN_PRICES) {
+        expect(price(sku)).toBe(expected);
+      }
+      for (const [sku, expected] of ENCODER_TRAIN_PRICES) {
         expect(price(sku)).toBe(expected);
       }
 
@@ -161,6 +172,11 @@ describe("training billing", () => {
         (size) => price(`train:google/gemma-4-${size}`),
       );
       expect(gemma4).toEqual([...gemma4].sort((a, b) => Number(a! - b!)));
+
+      const bge = ["small-en-v1.5", "base-en-v1.5", "large-en-v1.5", "m3"].map(
+        (size) => price(`train:baai/bge-${size}`),
+      );
+      expect(bge).toEqual([...bge].sort((a, b) => Number(a! - b!)));
     });
 
     it("prices the default judge and eval targets as inference SKUs", async () => {
@@ -235,6 +251,14 @@ describe("training billing", () => {
           })
         ).id,
       ).toBe(PLACEHOLDER);
+      const multimodal = await later.priceList({
+        product: "training",
+        priceVersion: MULTIMODAL_PLACEHOLDER,
+      });
+      expect(multimodal.id).toBe(MULTIMODAL_PLACEHOLDER);
+      expect(
+        multimodal.items.filter((item) => item.sku.startsWith("train:")),
+      ).toHaveLength(19);
       const initial = await later.priceList({
         product: "training",
         priceVersion: INITIAL_PLACEHOLDER,
@@ -473,6 +497,49 @@ describe("training billing", () => {
         code: "price_mismatch",
         eventId: olderEvent.event_id,
       });
+    });
+
+    it("bills encoder training SKUs on the new version and rejects them on older ones", async () => {
+      const { organizationId, workspaceId } = await customer();
+      const quantity = 1_000_000;
+      const amount = amountForQuantity(BigInt(quantity), 200_000_000n);
+      const currentEvent = usageEvent(workspaceId, {
+        sku: "train:baai/bge-m3",
+        quantity,
+        amount_nano_usd: amount.toString(),
+        price_version: PLACEHOLDER,
+      });
+      const multimodalEvent = usageEvent(workspaceId, {
+        sku: "train:baai/bge-m3",
+        quantity,
+        amount_nano_usd: amount.toString(),
+        price_version: MULTIMODAL_PLACEHOLDER,
+      });
+      const initialEvent = usageEvent(workspaceId, {
+        sku: "train:baai/bge-m3",
+        quantity,
+        amount_nano_usd: amount.toString(),
+        price_version: INITIAL_PLACEHOLDER,
+      });
+
+      expect(await service().ingestUsageEvents([currentEvent])).toEqual({
+        accepted: 1,
+        duplicates: 0,
+      });
+      expect(await ledgerRows(testDatabase.database, organizationId)).toEqual([
+        expect.objectContaining({
+          sourceId: currentEvent.event_id,
+          amount: -200_000_000n,
+        }),
+      ]);
+      for (const olderEvent of [multimodalEvent, initialEvent]) {
+        await expect(
+          billing.ingestUsageEvents([olderEvent]),
+        ).rejects.toMatchObject({
+          code: "price_mismatch",
+          eventId: olderEvent.event_id,
+        });
+      }
     });
 
     it("never accepts inference or eval usage", () => {

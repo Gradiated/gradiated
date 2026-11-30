@@ -158,5 +158,157 @@
   },
   "syncSource": {
     "full": false
+  },
+  "updateCheckpoint": {
+    "ttl_s": 86400,
+    "metadata": {
+      "stage": "eval-pass"
+    }
+  },
+  "postEvalOutputs": {
+    "outputs": [
+      {
+        "model": "qwen/qwen3-8b",
+        "task_index": 0,
+        "task_id": "task-1",
+        "sample_index": 0,
+        "record": {
+          "messages": [
+            {
+              "role": "user",
+              "content": "What is 12 * 7?"
+            }
+          ]
+        },
+        "input": [
+          {
+            "role": "user",
+            "content": "What is 12 * 7?"
+          }
+        ],
+        "output": "84",
+        "scores": {
+          "correct": 1
+        }
+      }
+    ]
+  },
+  "completeEval": {},
+  "uploadMedia": {
+    "kind": "image",
+    "mime": "image/png",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+  },
+  "createTrainer": {
+    "model": "qwen/qwen3-8b",
+    "max_cost_usd": 20,
+    "name": "support-loop"
+  },
+  "closeTrainer": {
+    "abort": false
+  },
+  "trainerForwardBackward": {
+    "seq": 1,
+    "data": [
+      {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Translate 'good morning' to French."
+          },
+          {
+            "role": "assistant",
+            "content": "Bonjour."
+          }
+        ]
+      }
+    ],
+    "loss": {
+      "type": "cross_entropy"
+    }
+  },
+  "trainerForward": {
+    "seq": 2,
+    "data": [
+      {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Translate 'good morning' to French."
+          },
+          {
+            "role": "assistant",
+            "content": "Bonjour."
+          }
+        ]
+      }
+    ],
+    "weights": "current"
+  },
+  "trainerOptimStep": {
+    "seq": 3,
+    "lr": "auto",
+    "objective": "sft"
+  },
+  "trainerSample": {
+    "seq": 4,
+    "prompts": [
+      {
+        "messages": [
+          {
+            "role": "user",
+            "content": "What is 12 * 7?"
+          }
+        ]
+      }
+    ],
+    "max_tokens": 128
+  },
+  "trainerSaveState": {
+    "seq": 5,
+    "name": "step-1",
+    "ttl_s": 86400
+  },
+  "trainerExport": {
+    "seq": 6,
+    "name": "support-loop-lora"
+  },
+  "trainerRender": {
+    "seq": 7,
+    "data": [
+      {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Translate 'good morning' to French."
+          },
+          {
+            "role": "assistant",
+            "content": "Bonjour."
+          }
+        ]
+      }
+    ]
+  },
+  "trainerSnapshot": {
+    "seq": 8
+  },
+  "waitTrainerOps": {
+    "ids": ["op_3f9c0a1b2c3d4e5f60718293"],
+    "wait_s": 30
+  },
+  "sampleTrainerSnapshot": {
+    "prompts": [
+      {
+        "messages": [
+          {
+            "role": "user",
+            "content": "What is 12 * 7?"
+          }
+        ]
+      }
+    ],
+    "max_tokens": 128,
+    "request_key": "ep-1-turn-0"
   }
 }

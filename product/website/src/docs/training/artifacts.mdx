@@ -7,7 +7,7 @@
 
 An **`Artifact`** is a saved, versioned model (`fast-diff-merge@2026-11-26-1`). A training run produces one, and so does [uploading or importing](#upload-or-import-an-artifact) weights you trained elsewhere. Artifacts are never overwritten: every new run or upload writes a new version. Each one is a `.grad.tar.gz` bundle holding the weights, the config needed to serve them, a `manifest.json` (base model repo and revision, recipe, checksums of every file) and, for a trained artifact, the held-out `eval_report.json`.
 
-Every artifact records where it came from in `provenance`: `source` is `run` (with the `run_id`), `upload` (with the `uploader`, the API key that uploaded it) or `import` (with the `uri`, `hf://owner/name@<commit>`).
+Every artifact records where it came from in `provenance`: `source` is `run` (with the `run_id`), `trainer` (with the `trainer_id` from `trainer.export(...)`, on `main` after `0.2.0-alpha.9`), `upload` (with the `uploader`, the API key that uploaded it) or `import` (with the `uri`, `hf://owner/name@<commit>`).
 
 ## What's inside
 
@@ -60,7 +60,9 @@ for ckpt in run.checkpoints():
 art = run.checkpoints()[-1].promote(name="fast-diff-merge")  # save a checkpoint as a versioned Artifact
 ```
 
-The best and final checkpoints never expire. While a run trains it keeps its last 3 checkpoints plus its best, and those expire after 30 days (`checkpoint_ttl_days`) unless you promote one. Each checkpoint remembers the settings it was trained with (base model, chat template, learning rate), so evaluations and exports reuse them automatically. If a run stops early, continue it from its latest checkpoint with `client.runs.resume("run_01J9Z2")`. Checkpoint frequency, retention and selection settings are in the [reference](/docs/reference/training-parameters/#checkpoints-and-evaluation).
+The best and final checkpoints never expire. While a run trains it keeps its last 3 checkpoints plus its best, and those expire after 30 days (`checkpoint_ttl_days`) unless you promote one. Each checkpoint remembers the settings it was trained with (base model, chat template, learning rate), so evaluations and exports reuse them automatically. If a run stops early, continue it from its latest checkpoint with `client.runs.resume("run_01J9Z2")`.
+
+On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), trainer checkpoints also support explicit TTLs (`checkpoint_ttl_s` for autosave/park checkpoints, `save_state(ttl_s=..., metadata=...)`, `300`–`7,776,000` s or `null` for permanent), and any active checkpoint's TTL or user metadata (≤ 16 KiB JSON) can be updated in place with `client.checkpoints.update(ckpt_id, ttl_s=..., metadata=...)`, `PATCH /v1/checkpoints/{id}`, `grad checkpoints update`, or the Web Console. Expired checkpoints return `410 checkpoint_expired` when resumed or updated. When `GRAD_CONSOLE_URL` is set, checkpoints include a `console_url` (`/artifacts?checkpoint=<id>`) alongside a direct "Chat in Playground" link. Checkpoint frequency, retention and selection settings are in the [reference](/docs/reference/training-parameters/#checkpoints-and-evaluation).
 
 ## Upload or import an artifact
 

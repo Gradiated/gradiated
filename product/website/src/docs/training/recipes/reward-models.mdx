@@ -147,7 +147,7 @@ With pairs only, scores rank answers to the same prompt; they are not calibrated
 
 ## Want more control?
 
-Step-by-step Process Reward Models (PRMs) and custom PyTorch losses are coming soon with [Advanced objectives](/docs/training/advanced-objectives/) and [Custom loops](/docs/training/custom-loops/).
+Custom PyTorch losses over `out.logprobs` (`losses.CustomLoss`) work on `grad`'s `main` branch in [Custom loops](/docs/training/custom-loops/). Step-by-step Process Reward Models (PRMs) with custom token-level heads remain coming soon with [Advanced objectives](/docs/training/advanced-objectives/).
 
 <DocsNext>
   <a href="/docs/training/recipes/embeddings/">

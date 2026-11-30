@@ -2511,3 +2511,1107 @@ let job = client.sources().sync("src_3f9c0a1b2c3d4e5f60718293", false).await?;
 ```bash
 grad sources sync src_3f9c0a1b2c3d4e5f60718293 --wait
 ```
+
+## updateCheckpoint
+
+```python
+from grad import Grad
+
+client = Grad()
+checkpoint = client.checkpoints.update(
+    "ckpt_3f9c0a1b2c3d4e5f60718293",
+    ttl_s=86400,
+    metadata={"stage": "eval-pass"},
+)
+print(checkpoint.expires_at)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const checkpoint = await grad.checkpoints.update("ckpt_3f9c0a1b2c3d4e5f60718293", {
+  ttlS: 86400,
+  metadata: { stage: "eval-pass" },
+});
+console.log(checkpoint.expiresAt);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+ttl := 86400
+checkpoint, err := client.Checkpoints.Update(ctx, "ckpt_3f9c0a1b2c3d4e5f60718293", grad.CheckpointUpdate{
+	TTLS:     &ttl,
+	Metadata: map[string]any{"stage": "eval-pass"},
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(checkpoint.ID)
+```
+
+```rust
+let client = grad::Client::new();
+let mut meta = serde_json::Map::new();
+meta.insert("stage".into(), serde_json::json!("eval-pass"));
+let checkpoint = client
+    .checkpoints()
+    .update(
+        "ckpt_3f9c0a1b2c3d4e5f60718293",
+        &grad::CheckpointUpdate {
+            ttl_s: Some(Some(86400)),
+            metadata: Some(meta),
+        },
+    )
+    .await?;
+println!("{}", checkpoint.id);
+```
+
+```bash
+grad checkpoints update ckpt_3f9c0a1b2c3d4e5f60718293 --ttl-s 86400 --metadata '{"stage":"eval-pass"}'
+```
+
+## postEvalOutputs
+
+```python
+from grad import Grad
+
+client = Grad()
+res = client.wire.post_eval_outputs(
+    "eval_3f9c0a1b2c3d4e5f60718293",
+    {
+        "outputs": [
+            {
+                "model": "qwen/qwen3-8b",
+                "task_index": 0,
+                "task_id": "task-1",
+                "sample_index": 0,
+                "record": {"messages": [{"role": "user", "content": "What is 12 * 7?"}]},
+                "input": [{"role": "user", "content": "What is 12 * 7?"}],
+                "output": "84",
+                "scores": {"correct": 1},
+            }
+        ]
+    },
+)
+print(res["accepted"])
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const res = await grad.evals.postOutputs("eval_3f9c0a1b2c3d4e5f60718293", [
+  {
+    model: "qwen/qwen3-8b",
+    taskIndex: 0,
+    taskId: "task-1",
+    sampleIndex: 0,
+    record: { messages: [{ role: "user", content: "What is 12 * 7?" }] },
+    input: [{ role: "user", content: "What is 12 * 7?" }],
+    output: "84",
+    scores: { correct: 1 },
+  },
+]);
+console.log(res.accepted);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+out := "84"
+res, err := client.Evals.PostOutputs(ctx, "eval_3f9c0a1b2c3d4e5f60718293", []grad.ClientEvalOutputInput{
+	{
+		Model:       "qwen/qwen3-8b",
+		TaskIndex:   0,
+		TaskID:      "task-1",
+		SampleIndex: 0,
+		Record:      map[string]any{"messages": []map[string]any{{"role": "user", "content": "What is 12 * 7?"}}},
+		Input:       []map[string]any{{"role": "user", "content": "What is 12 * 7?"}},
+		Output:      &out,
+		Scores:      map[string]float64{"correct": 1},
+	},
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(res.Accepted)
+```
+
+```rust
+let client = grad::Client::new();
+let res = client
+    .evals()
+    .post_outputs(
+        "eval_3f9c0a1b2c3d4e5f60718293",
+        &[grad::ClientEvalOutputInput {
+            model: "qwen/qwen3-8b".into(),
+            task_index: 0,
+            task_id: "task-1".into(),
+            sample_index: 0,
+            record: serde_json::json!({ "messages": [{ "role": "user", "content": "What is 12 * 7?" }] })
+                .as_object()
+                .unwrap()
+                .clone(),
+            input: vec![
+                serde_json::json!({ "role": "user", "content": "What is 12 * 7?" })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ],
+            output: Some("84".into()),
+            expected_output: None,
+            scores: std::collections::BTreeMap::from([("correct".into(), 1.0)]),
+            error: None,
+            trajectory: None,
+            usage: None,
+        }],
+    )
+    .await?;
+println!("{}", res.accepted);
+```
+
+## completeEval
+
+```python
+from grad import Grad
+
+client = Grad()
+ev = client.wire.complete_eval("eval_3f9c0a1b2c3d4e5f60718293", {})
+print(ev["status"])
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const ev = await grad.evals.complete("eval_3f9c0a1b2c3d4e5f60718293");
+console.log(ev.status);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+ev, err := client.Evals.Complete(ctx, "eval_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(ev.Status)
+```
+
+```rust
+let client = grad::Client::new();
+let ev = client.evals().complete("eval_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{:?}", ev.status);
+```
+
+## uploadMedia
+
+```python
+import base64
+from grad import Grad
+
+client = Grad()
+raw = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
+media = client.media.upload(raw, mime="image/png")
+print(media.id)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const media = await grad.media.upload({
+  kind: "image",
+  mime: "image/png",
+  data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+});
+console.log(media.id);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+media, err := client.Media.Upload(ctx, grad.UploadMediaRequest{
+	Kind: grad.MediaKind("image"),
+	Mime: grad.MediaMime("image/png"),
+	Data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(media.ID)
+```
+
+```rust
+let client = grad::Client::new();
+let media = client
+    .media()
+    .upload(&grad::UploadMediaRequest {
+        kind: grad::MediaItemKind::Image,
+        mime: grad::MediaItemMime::ImagePng,
+        data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=".into(),
+    })
+    .await?;
+println!("{}", media.id);
+```
+
+## getMedia
+
+```python
+from grad import Grad
+
+client = Grad()
+media = client.media.get("med_3f9c0a1b2c3d4e5f60718293")
+print(media.mime, media.size_bytes)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const media = await grad.media.get("med_3f9c0a1b2c3d4e5f60718293");
+console.log(media.mime, media.sizeBytes);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+media, err := client.Media.Get(ctx, "med_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(media.Mime, media.SizeBytes)
+```
+
+```rust
+let client = grad::Client::new();
+let media = client.media().get("med_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{:?} {}", media.mime, media.size_bytes);
+```
+
+## createTrainer
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.create(
+    model="qwen/qwen3-8b",
+    max_cost_usd=20,
+    name="support-loop",
+)
+print(trainer.id, trainer.status)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.create({
+  model: "qwen/qwen3-8b",
+  maxCostUsd: 20,
+  name: "support-loop",
+});
+console.log(trainer.id, trainer.status);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Create(ctx, grad.TrainerParams{
+	Model:      "qwen/qwen3-8b",
+	MaxCostUSD: 20,
+	Name:       "support-loop",
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(trainer.ID, trainer.Status)
+```
+
+```rust
+let client = grad::Client::new();
+let mut opts = grad::TrainerOptions::new(20.0);
+opts.name = Some("support-loop".into());
+let session = client.trainers().create("qwen/qwen3-8b", &opts).await?;
+println!("{} {:?}", session.trainer().id, session.trainer().status);
+```
+
+## listTrainers
+
+```python
+from grad import Grad
+
+client = Grad()
+for trainer in client.trainers.list(search="support"):
+    print(trainer.id, trainer.status, trainer.step)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const trainer of grad.trainers.list({ search: "support" })) {
+  console.log(trainer.id, trainer.status, trainer.step);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for trainer, err := range client.Trainers.List(ctx, grad.TrainerListOptions{Search: "support"}) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(trainer.ID, trainer.Status, trainer.Step)
+}
+```
+
+```rust
+let client = grad::Client::new();
+for trainer in client.trainers().list_all(Some("support")).await? {
+    println!("{} {:?} {}", trainer.id, trainer.status, trainer.step);
+}
+```
+
+```bash
+grad trainers list --search support
+```
+
+## getTrainer
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+print(trainer.status, trainer.step, trainer.usage().cost_usd)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+console.log(trainer.status, trainer.step, trainer.usage.costUsd);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(trainer.Status, trainer.Step, trainer.Usage.CostUSD)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().get("trn_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{:?} {} {}", trainer.status, trainer.step, trainer.usage.cost_usd);
+```
+
+```bash
+grad trainers show trn_3f9c0a1b2c3d4e5f60718293
+```
+
+## closeTrainer
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+trainer.close(abort=False)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+await grad.trainers.close("trn_3f9c0a1b2c3d4e5f60718293", { abort: false });
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+if _, err := client.Trainers.Close(ctx, "trn_3f9c0a1b2c3d4e5f60718293", false); err != nil {
+	log.Fatal(err)
+}
+```
+
+```rust
+let client = grad::Client::new();
+client.trainers().close("trn_3f9c0a1b2c3d4e5f60718293", false).await?;
+```
+
+```bash
+grad trainers close trn_3f9c0a1b2c3d4e5f60718293
+```
+
+## trainerForwardBackward
+
+```python
+from grad import Grad, Record, losses
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+out = trainer.forward_backward(
+    [
+        Record(messages=[
+            {"role": "user", "content": "Translate 'good morning' to French."},
+            {"role": "assistant", "content": "Bonjour."},
+        ])
+    ],
+    loss=losses.CrossEntropy(),
+).result()
+print(out.loss)
+```
+
+```ts
+import { Grad, losses } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const out = await trainer.forwardBackward(
+  [
+    {
+      messages: [
+        { role: "user", content: "Translate 'good morning' to French." },
+        { role: "assistant", content: "Bonjour." },
+      ],
+    },
+  ],
+  losses.crossEntropy(),
+);
+console.log(out.loss);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+out, err := trainer.ForwardBackward(ctx, []grad.Datum{
+	{
+		Messages: []grad.Message{
+			{Role: "user", Content: "Translate 'good morning' to French."},
+			{Role: "assistant", Content: "Bonjour."},
+		},
+	},
+}, grad.CrossEntropy{}).Result(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(out.Loss)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let out = trainer
+    .forward_backward(
+        &[grad::Datum::chat(vec![
+            grad::ChatMessage::user("Translate 'good morning' to French."),
+            grad::ChatMessage::assistant("Bonjour."),
+        ])],
+        grad::Loss::CrossEntropy { scale: None },
+    )
+    .await?
+    .result()
+    .await?;
+println!("{}", out.loss);
+```
+
+## trainerForward
+
+```python
+from grad import Grad, Record
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+out = trainer.forward(
+    [
+        Record(messages=[
+            {"role": "user", "content": "Translate 'good morning' to French."},
+            {"role": "assistant", "content": "Bonjour."},
+        ])
+    ],
+    weights="current",
+).result()
+print(out.loss)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const out = await trainer.forward(
+  [
+    {
+      messages: [
+        { role: "user", content: "Translate 'good morning' to French." },
+        { role: "assistant", content: "Bonjour." },
+      ],
+    },
+  ],
+  { weights: "current" },
+);
+console.log(out.loss);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+out, err := trainer.Forward(ctx, []grad.Datum{
+	{
+		Messages: []grad.Message{
+			{Role: "user", Content: "Translate 'good morning' to French."},
+			{Role: "assistant", Content: "Bonjour."},
+		},
+	},
+}, "current").Result(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(out.Loss)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let out = trainer
+    .forward(
+        &[grad::Datum::chat(vec![
+            grad::ChatMessage::user("Translate 'good morning' to French."),
+            grad::ChatMessage::assistant("Bonjour."),
+        ])],
+        "current",
+    )
+    .await?
+    .result()
+    .await?;
+println!("{:?}", out.loss);
+```
+
+## trainerOptimStep
+
+```python
+from grad import Grad, optim
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+step = trainer.optim_step(optim.AdamW(lr="auto", objective="sft")).result()
+print(step.step, step.lr, step.grad_norm)
+```
+
+```ts
+import { Grad, optim } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const step = await trainer.optimStep(optim.adamW({ lr: "auto", objective: "sft" }));
+console.log(step.step, step.lr, step.gradNorm);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+step, err := trainer.OptimStep(ctx, grad.AdamW{AutoLR: true, Objective: "sft"}).Result(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(step.Step, step.LR, step.GradNorm)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let step = trainer.optim_step(grad::AdamW::auto(Some("sft"))).await?.result().await?;
+println!("{} {:?} {:?}", step.step, step.lr, step.grad_norm);
+```
+
+## trainerSample
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+out = trainer.sample(
+    [{"messages": [{"role": "user", "content": "What is 12 * 7?"}]}],
+    max_tokens=128,
+).result()
+print(out.results[0].samples[0].text)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const out = await trainer.sample(
+  [{ messages: [{ role: "user", content: "What is 12 * 7?" }] }],
+  { maxTokens: 128 },
+);
+console.log(out.results[0]?.samples[0]?.text);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+out, err := trainer.Sample(ctx, []grad.Prompt{
+	{Messages: []grad.Message{{Role: "user", Content: "What is 12 * 7?"}}},
+}, grad.SampleOptions{MaxTokens: 128}).Result(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(out.Results[0].Samples[0].Text)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let out = trainer
+    .sample(
+        &[grad::Prompt::chat(vec![grad::ChatMessage::user("What is 12 * 7?")])],
+        &grad::SampleOptions::new(128),
+    )
+    .await?
+    .result()
+    .await?;
+println!("{}", out[0].samples[0].text);
+```
+
+## streamTrainerOp
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+stream = trainer.sample_stream(
+    [{"messages": [{"role": "user", "content": "What is 12 * 7?"}]}],
+    max_tokens=128,
+)
+for delta in stream:
+    print(delta.text, end="", flush=True)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const stream = trainer.sampleStream(
+  [{ messages: [{ role: "user", content: "What is 12 * 7?" }] }],
+  { maxTokens: 128 },
+);
+for await (const delta of stream) {
+  process.stdout.write(delta.text);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+stream := trainer.SampleStream(ctx, []grad.Prompt{
+	{Messages: []grad.Message{{Role: "user", Content: "What is 12 * 7?"}}},
+}, grad.SampleOptions{MaxTokens: 128})
+for delta, err := range stream.Deltas(ctx) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Print(delta.Text)
+}
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let mut stream = trainer
+    .sample_stream(
+        &[grad::Prompt::chat(vec![grad::ChatMessage::user("What is 12 * 7?")])],
+        &grad::SampleOptions::new(128),
+    )
+    .await?;
+while let Some(delta) = stream.next_delta().await? {
+    print!("{}", delta.text);
+}
+```
+
+## trainerSaveState
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+saved = trainer.save_state(name="step-1", ttl_s=86400).result()
+print(saved.checkpoint.id, saved.checkpoint.expires_at)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const saved = await trainer.saveState({ name: "step-1", ttlS: 86400 });
+console.log(saved.checkpoint.id, saved.checkpoint.expiresAt);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+ttl := 86400
+saved, err := trainer.SaveState(ctx, "step-1", grad.SaveStateOptions{TTLS: &ttl}).Result(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(saved.Checkpoint.ID)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let saved = trainer
+    .save_state_with(&grad::SaveStateOptions {
+        name: Some("step-1".into()),
+        ttl_s: Some(86400),
+        metadata: None,
+    })
+    .await?
+    .result()
+    .await?;
+println!("{}", saved.checkpoint.id);
+```
+
+## trainerExport
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+exported = trainer.export(name="support-loop-lora").result()
+assert exported.artifact is not None
+print(exported.artifact.id)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const exported = await trainer.export({ name: "support-loop-lora" });
+console.log(exported.artifact.id);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+exported, err := trainer.Export(ctx, "support-loop-lora").Result(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(exported.Artifact.ID)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let exported = trainer.export(Some("support-loop-lora")).await?.result().await?;
+println!("{}", exported.artifact.id);
+```
+
+## trainerRender
+
+```python
+from grad import Grad, Record
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+rendered = trainer.render([
+    Record(messages=[
+        {"role": "user", "content": "Translate 'good morning' to French."},
+        {"role": "assistant", "content": "Bonjour."},
+    ])
+]).result()
+print(len(rendered.data[0].tokens))
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const rendered = await trainer.render([
+  {
+    messages: [
+      { role: "user", content: "Translate 'good morning' to French." },
+      { role: "assistant", content: "Bonjour." },
+    ],
+  },
+]);
+console.log(rendered.data[0]?.tokens.length);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+rendered, err := trainer.Render(ctx, []grad.Datum{
+	{
+		Messages: []grad.Message{
+			{Role: "user", Content: "Translate 'good morning' to French."},
+			{Role: "assistant", Content: "Bonjour."},
+		},
+	},
+}).Result(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(len(rendered.Data[0].Tokens))
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let rendered = trainer
+    .render(&[grad::Datum::chat(vec![
+        grad::ChatMessage::user("Translate 'good morning' to French."),
+        grad::ChatMessage::assistant("Bonjour."),
+    ])])
+    .await?
+    .result()
+    .await?;
+println!("{}", rendered[0].tokens.len());
+```
+
+## trainerSnapshot
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+with trainer.snapshot() as snap:
+    print(snap.seq)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const snap = trainer.snapshot();
+console.log(await snap.ready());
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+snap := trainer.Snapshot(ctx)
+seq, err := snap.Ready(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(seq)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let snap = trainer.snapshot().await?;
+println!("{}", snap.weights());
+```
+
+## listTrainerSnapshots
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+for snap in trainer.snapshots():
+    print(snap.seq, snap.status, snap.step)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+for (const snap of await trainer.snapshots()) {
+  console.log(snap.seq, snap.status, snap.step);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+snaps, err := trainer.Snapshots(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+for _, snap := range snaps {
+	fmt.Println(snap.Seq, snap.Status, snap.Step)
+}
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+for snap in trainer.snapshots().await? {
+    println!("{} {:?} {:?}", snap.seq, snap.status, snap.step);
+}
+```
+
+## releaseTrainerSnapshot
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+snap = trainer.snapshot()
+snap.release()
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const snap = trainer.snapshot();
+await snap.release();
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+snap := trainer.Snapshot(ctx)
+if _, err := snap.Release(ctx); err != nil {
+	log.Fatal(err)
+}
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let snap = trainer.snapshot().await?;
+snap.release().await?;
+```
+
+## sampleTrainerSnapshot
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+with trainer.snapshot() as snap:
+    out = snap.sample(
+        [{"messages": [{"role": "user", "content": "What is 12 * 7?"}]}],
+        max_tokens=128,
+        request_key="ep-1-turn-0",
+    ).result()
+    print(out.results[0].samples[0].text)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const snap = trainer.snapshot();
+const out = await snap.sample(
+  [{ messages: [{ role: "user", content: "What is 12 * 7?" }] }],
+  { maxTokens: 128, requestKey: "ep-1-turn-0" },
+);
+console.log(out.results[0]?.samples[0]?.text);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+snap := trainer.Snapshot(ctx)
+out, err := snap.Sample(ctx, []grad.Prompt{
+	{Messages: []grad.Message{{Role: "user", Content: "What is 12 * 7?"}}},
+}, grad.SnapshotSampleOptions{
+	SampleOptions: grad.SampleOptions{MaxTokens: 128},
+	RequestKey:    "ep-1-turn-0",
+}).Result(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(out.Results[0].Samples[0].Text)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let snap = trainer.snapshot().await?;
+let mut opts = grad::SnapshotSampleOptions::new(128);
+opts.request_key = Some("ep-1-turn-0".into());
+let out = snap
+    .sample(
+        &[grad::Prompt::chat(vec![grad::ChatMessage::user("What is 12 * 7?")])],
+        &opts,
+    )
+    .await?
+    .result()
+    .await?;
+println!("{}", out[0].samples[0].text);
+```

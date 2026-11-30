@@ -64,6 +64,8 @@ export const API = api as unknown as {
 export const TAG_ORDER = [
   "Datasets",
   "Runs",
+  "Trainers",
+  "Media",
   "Checkpoints",
   "Artifacts",
   "Evals",
@@ -221,6 +223,9 @@ export const enumValues = (schema: Schema): unknown[] | null => {
    a released artifact's id is its name@version. */
 const ID_PREFIX: Record<string, string> = {
   Run: "run",
+  Trainer: "trn",
+  TrainerOp: "op",
+  MediaObject: "med",
   EvalRun: "eval",
   EvalOutput: "evout",
   ArtifactImport: "imp",
@@ -339,6 +344,8 @@ export const example = (
 const PATH_EXAMPLES: Record<string, string> = {
   name: "support-prod",
   holder: "inference:support-v3",
+  op_id: "op_3f9c0a1b2c3d4e5f60718293",
+  seq: "1",
 };
 
 export const pathExample = (op: Operation, param: string): string => {
@@ -347,6 +354,8 @@ export const pathExample = (op: Operation, param: string): string => {
   if (PATH_EXAMPLES[param]) return PATH_EXAMPLES[param];
   const owner: Record<string, string> = {
     Runs: "Run",
+    Trainers: "Trainer",
+    Media: "MediaObject",
     Checkpoints: op.path.startsWith("/v1/runs") ? "Run" : "Checkpoint",
     Artifacts: op.path.startsWith("/v1/artifact-imports")
       ? "ArtifactImport"

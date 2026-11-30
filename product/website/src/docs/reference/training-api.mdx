@@ -9,7 +9,7 @@
 
 The same API runs on `grad local up`, the Helm chart and, soon, Gradiated Cloud. Set `GRADIATED_BASE_URL` to your server (`http://127.0.0.1:18787` for `grad local up`) and `GRADIATED_API_KEY` to a key; every `/v1/*` call sends it as `Authorization: Bearer <key>`. Authentication, scopes, idempotency, pagination and the error format are on the [API overview](/docs/api-reference/#training-api); every error `code` is explained in [Errors](/docs/training/errors/). A running server also serves this spec at `/openapi.json`.
 
-Every sample sends the same values as its curl request, and grad's `scripts/check-docs-snippets.py --compile` type-checks each one against the SDK sources of grad 0.2.0-alpha.9, the current release. The Go and Rust signature changes that break older code are under [0.2.0-alpha.8](/docs/training/changelog/#v0-2-0-alpha-8) in the changelog.
+Every sample sends the same values as its curl request, and grad's `scripts/check-docs-snippets.py --compile` type-checks each one against the SDK sources on grad's `main` branch (the release after 0.2.0-alpha.9, whose additions and breaking notes are under [Unreleased](/docs/training/changelog/#unreleased) in the changelog; earlier Go and Rust signature changes are under [0.2.0-alpha.8](/docs/training/changelog/#v0-2-0-alpha-8)).
 
 <DocsCallout label="Coming soon on Gradiated Cloud">
   `api.gradiated.com` doesn't serve the training API yet. Run your own with

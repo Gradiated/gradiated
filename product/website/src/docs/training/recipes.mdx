@@ -22,7 +22,7 @@ A **recipe** is a Python class that wires up a common training workflow (`Router
 | `DistillRecipe`       | [Model distillation](/docs/training/recipes/distillation/)  | Prompts only (`messages` ending in a user turn) + a `teacher` model                                                                                                                               |
 | `RewardModelRecipe`   | [Reward models](/docs/training/recipes/reward-models/)      | `prompt` + `chosen` + `rejected` pairs, and optionally answers with a score (`rubric=`)                                                                                                           |
 
-[RL for agents](/docs/training/recipes/rl-agents/) (`GRPORecipe`) is coming soon.
+Interactive [RL for agents](/docs/training/recipes/rl-agents/) works on `grad`'s `main` branch via the [Trainer API](/docs/training/custom-loops/) and client-side [Environments](/docs/training/environments/); server-managed `GRPORecipe` is coming soon.
 
 Any dataset works as input: a list of plain chat records or a `.jsonl` file (`client.datasets.push(name, records_or_path)`), a Hugging Face dataset (`client.datasets.from_hf(...)`), or traces imported from your observability tool. See [Trajectories](/docs/training/trajectories/).
 
@@ -416,7 +416,7 @@ grad train --dataset support-preferences --name support-responder --recipe dpo -
   </DocsCodeTab>
 </DocsCodeTabs>
 
-SFT and DPO runs can continue an SFT or DPO LoRA artifact (not a merged export, `merge_on_export=True`). The adapter's rank and alpha carry over. Router, decision model, cartridge, embedding, distillation and reward model runs start from a base model, and their artifacts can't be continued. RL on top of an SFT artifact (`GRPORecipe`) is coming soon; see [RL for agents](/docs/training/recipes/rl-agents/).
+SFT and DPO runs can continue an SFT or DPO LoRA artifact (not a merged export, `merge_on_export=True`). The adapter's rank and alpha carry over. Router, decision model, cartridge, embedding, distillation and reward model runs start from a base model, and their artifacts can't be continued. On `grad`'s `main` branch, you can also continue an SFT or DPO artifact into an interactive RL loop with `client.trainers.create(model=sft.artifact, max_cost_usd=...)`; server-managed `GRPORecipe` is coming soon. See [RL for agents](/docs/training/recipes/rl-agents/).
 
 ## Live metrics and evaluation
 
@@ -466,7 +466,7 @@ Router eval reports include `pareto_summary`: the quality drop against your fall
 
 ## When to write a custom loop
 
-Stick with a `Recipe` as long as a standard train/eval flow works. [Custom loops](/docs/training/custom-loops/) (the `Trainer` API) and custom losses (`losses.CustomLoss`, for example SimPO) are coming soon. They are for building a new algorithm:
+Stick with a `Recipe` as long as a standard train/eval flow works. [Custom loops](/docs/training/custom-loops/) (the `Trainer` API) and custom PyTorch losses (`losses.CustomLoss`, for example SimPO) are live on `grad`'s `main` branch (landing after `0.2.0-alpha.9`). They are for building a new algorithm:
 
 - Multiple trainers updating together in one loop (like a separate actor and critic).
 - Custom rollout setups like replay buffers, tree search, or multi-agent self-play.

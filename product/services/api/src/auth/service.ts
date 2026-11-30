@@ -5,7 +5,13 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP, magicLink, openAPI } from "better-auth/plugins";
 import { v7 as uuidv7 } from "uuid";
 
-import { betterAuthSchema, type ControlDatabase } from "@gradiated/control";
+import {
+  betterAuthSchema,
+  OAUTH_DEVICE_CODE_GRANT_TYPE,
+  OAUTH_TRAINING_SCOPE,
+  OAUTH_WORKSPACE_SCOPE,
+  type ControlDatabase,
+} from "@gradiated/control";
 
 import {
   staffImpersonation,
@@ -103,6 +109,8 @@ export const createAuthService = (
   database: ControlDatabase,
   configuration: AuthConfiguration,
 ): AuthService => {
+  const trainingResource =
+    configuration.oauth.trainingResource ?? configuration.baseUrl;
   const auth = betterAuth({
     appName: "Gradiated",
     basePath: "/api/auth",
@@ -179,17 +187,56 @@ export const createAuthService = (
         storeOTP: "hashed",
       }),
       openAPI({ disableDefaultReference: true }),
-      nativeLoopbackRegistration,
-      mcpOAuthProvider(configuration.oauth),
+      nativeLoopbackRegistration(trainingResource),
+      mcpOAuthProvider({ ...configuration.oauth, trainingResource }),
       trainingJwt(configuration.baseUrl),
     ],
   });
-  const authorizationServerMetadata = oauthProviderAuthServerMetadata(
+  const baseAuthorizationServerMetadata = oauthProviderAuthServerMetadata(
     auth as unknown as OAuthServerApi,
     {
       headers: { "Access-Control-Allow-Origin": "*" },
     },
   );
+  const deviceAuthorizationEndpoint = `${configuration.baseUrl.replace(/\/$/, "")}/api/auth/oauth2/device/code`;
+  const authorizationServerMetadata = async (
+    request: Request,
+  ): Promise<Response> => {
+    const response = await baseAuthorizationServerMetadata(request);
+    if (!response.ok) return response;
+
+    const metadata = (await response.json()) as Record<string, unknown>;
+    const existingGrantTypes = Array.isArray(metadata.grant_types_supported)
+      ? metadata.grant_types_supported.filter(
+          (entry): entry is string => typeof entry === "string",
+        )
+      : [];
+
+    const extended = {
+      ...metadata,
+      device_authorization_endpoint: deviceAuthorizationEndpoint,
+      grant_types_supported: [
+        ...new Set([
+          ...existingGrantTypes,
+          "authorization_code",
+          "refresh_token",
+          OAUTH_DEVICE_CODE_GRANT_TYPE,
+        ]),
+      ],
+      scopes_supported: [
+        OAUTH_WORKSPACE_SCOPE,
+        OAUTH_TRAINING_SCOPE,
+        "offline_access",
+      ],
+    };
+
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    return new Response(JSON.stringify(extended), {
+      status: response.status,
+      headers,
+    });
+  };
 
   return {
     githubAccessToken: async (headers) =>

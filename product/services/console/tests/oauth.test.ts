@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { parseLoginSearch } from "@/lib/login-search";
-import { authorizeUrl, organizationLabel } from "@/lib/oauth";
+import { isOAuthNext, parseLoginSearch } from "@/lib/login-search";
+import {
+  authorizeUrl,
+  formatDeviceUserCode,
+  isOAuthPath,
+  normalizeDeviceUserCode,
+  OAUTH_SCOPE_DESCRIPTIONS,
+  organizationLabel,
+} from "@/lib/oauth";
 
 const API = "https://api.gradiated.com";
 
@@ -34,6 +41,10 @@ describe("parseLoginSearch", () => {
   it.each([
     ["/oauth/login?client_id=abc", { next: "/oauth/login?client_id=abc" }],
     ["/oauth/consent", { next: "/oauth/consent" }],
+    [
+      "/oauth/device?user_code=BCDF-GHJK",
+      { next: "/oauth/device?user_code=BCDF-GHJK" },
+    ],
     ["/playground?model=m&task=t#x", { next: "/playground?model=m&task=t#x" }],
     ["https://evil.example/oauth/login", {}],
     ["//evil.example/oauth/login", {}],
@@ -63,5 +74,29 @@ describe("organizationLabel", () => {
         organizationLabel(organization, organizations),
       ),
     ).toEqual(["Acme (acme)", "Acme (acme-labs)", "Globex"]);
+  });
+});
+
+describe("OAuth device helpers", () => {
+  it("treats /oauth/device as an OAuth path for login redirection", () => {
+    expect(isOAuthPath("/oauth/device")).toBe(true);
+    expect(isOAuthPath("/oauth/device?user_code=BCDF-GHJK")).toBe(true);
+    expect(isOAuthNext({ next: "/oauth/device?user_code=BCDF-GHJK" })).toBe(
+      true,
+    );
+    expect(isOAuthPath("/oauth/unknown")).toBe(false);
+  });
+
+  it("describes training, mcp, and offline_access scopes", () => {
+    expect(OAUTH_SCOPE_DESCRIPTIONS.mcp).toBeTruthy();
+    expect(OAUTH_SCOPE_DESCRIPTIONS.training).toBeTruthy();
+    expect(OAUTH_SCOPE_DESCRIPTIONS.offline_access).toBeTruthy();
+  });
+
+  it("normalizes and formats user codes into XXXX-XXXX", () => {
+    expect(normalizeDeviceUserCode("bcdf - ghjk")).toBe("BCDFGHJK");
+    expect(formatDeviceUserCode("bcdfghjk")).toBe("BCDF-GHJK");
+    expect(formatDeviceUserCode("bcdf-ghjk-extra")).toBe("BCDF-GHJK");
+    expect(formatDeviceUserCode("bcd")).toBe("BCD");
   });
 });

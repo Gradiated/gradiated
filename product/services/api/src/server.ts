@@ -37,6 +37,7 @@ import {
   createDeploymentStatusService,
   createIntegrationService,
   createMemberService,
+  createOAuthDeviceService,
   createOrganizationService,
   createProfilingWriter,
   createTrainingBillingService,
@@ -178,6 +179,7 @@ const auth = createAuthService(database, {
   oauth: {
     consoleUrl: environment.CONSOLE_URL,
     mcpResource: environment.MCP_RESOURCE_URL,
+    trainingResource: environment.BETTER_AUTH_URL,
   },
   github:
     environment.GITHUB_CLIENT_ID && environment.GITHUB_CLIENT_SECRET
@@ -304,6 +306,10 @@ const app = createApp({
   authTestMailbox,
   checkDependencies: createReadinessCheck({ pool, valkey, timeoutMs: 2_000 }),
   consoleUrl: environment.CONSOLE_URL,
+  oauthResources: {
+    mcpResource: environment.MCP_RESOURCE_URL,
+    trainingResource: environment.BETTER_AUTH_URL,
+  },
   metrics,
   sendInvitation,
   sendWaitlistWelcome,
@@ -331,6 +337,7 @@ const app = createApp({
     usage: createUsageService(database, clickhouse),
     waitlist: createWaitlistService(database),
     workspaces: createWorkspaceApiKeyService(database, validateEvaluationModel),
+    oauthDevice: createOAuthDeviceService(database),
     traces: createTraceService(database, contents),
     training,
   },

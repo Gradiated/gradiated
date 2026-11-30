@@ -1879,6 +1879,74 @@
           "member"
         ]
       },
+      "OAuthDeviceInfo": {
+        "type": "object",
+        "properties": {
+          "client_name": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "resource": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-16T12:00:00.000Z"
+          }
+        },
+        "required": [
+          "client_name",
+          "scopes",
+          "resource",
+          "expires_at"
+        ]
+      },
+      "OAuthDeviceDecisionResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "denied"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "OAuthDeviceDecision": {
+        "type": "object",
+        "properties": {
+          "user_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "The user code displayed by the device requesting access."
+          },
+          "accept": {
+            "type": "boolean"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
+            "description": "The workspace granted to the device when accept is true."
+          }
+        },
+        "required": [
+          "user_code",
+          "accept"
+        ],
+        "additionalProperties": false
+      },
       "ImpersonationResult": {
         "type": "object",
         "properties": {
@@ -8312,6 +8380,162 @@
           },
           "401": {
             "description": "No valid human session is present.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/oauth-device": {
+      "get": {
+        "x-gradiated-audience": "console",
+        "operationId": "getOAuthDevice",
+        "summary": "Look up a pending OAuth device authorization",
+        "description": "Returns the client display name, requested scopes, target resource, and expiry for a pending device authorization code.",
+        "tags": [
+          "Session"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The user code displayed by the device requesting access."
+            },
+            "required": true,
+            "description": "The user code displayed by the device requesting access.",
+            "name": "user_code",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pending device authorization request.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevents caching of pending authorization metadata.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthDeviceInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid human session is present.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device code was not found, expired, or already handled.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request query failed validation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "x-gradiated-audience": "console",
+        "operationId": "decideOAuthDevice",
+        "summary": "Approve or deny a pending OAuth device authorization",
+        "description": "Approves a pending device authorization for the chosen workspace, or denies it.",
+        "tags": [
+          "Session"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthDeviceDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The device authorization was approved or denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthDeviceDecisionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid human session is present.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The workspace is archived or its organization is suspended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The device code or workspace was not found, or the code has expired.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The device code has already been resolved.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation.",
             "content": {
               "application/problem+json": {
                 "schema": {

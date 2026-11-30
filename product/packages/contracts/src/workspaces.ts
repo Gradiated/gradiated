@@ -103,6 +103,49 @@ export const OAuthWorkspaceSelectionSchema = z
   })
   .openapi("OAuthWorkspaceSelection");
 
+export const OAuthDeviceQuerySchema = z.object({
+  user_code: z
+    .string()
+    .trim()
+    .min(1)
+    .max(32)
+    .describe("The user code displayed by the device requesting access."),
+});
+
+export const OAuthDeviceInfoSchema = z
+  .object({
+    client_name: z.string(),
+    scopes: z.array(z.string()),
+    resource: z.string(),
+    expires_at: TimestampSchema,
+  })
+  .openapi("OAuthDeviceInfo");
+
+export const OAuthDeviceDecisionSchema = z
+  .strictObject({
+    user_code: z
+      .string()
+      .trim()
+      .min(1)
+      .max(32)
+      .describe("The user code displayed by the device requesting access."),
+    accept: z.boolean(),
+    workspace_id: UuidSchema.optional().describe(
+      "The workspace granted to the device when accept is true.",
+    ),
+  })
+  .refine((input) => !input.accept || input.workspace_id !== undefined, {
+    path: ["workspace_id"],
+    message: "A workspace is required to approve device access.",
+  })
+  .openapi("OAuthDeviceDecision");
+
+export const OAuthDeviceDecisionResponseSchema = z
+  .object({
+    status: z.enum(["approved", "denied"]),
+  })
+  .openapi("OAuthDeviceDecisionResponse");
+
 export const ApiKeyListSchema = z
   .object(pageFields(ApiKeySchema))
   .openapi("ApiKeyList");
@@ -151,6 +194,11 @@ export const WorkspaceListQuerySchema = z.object({
   include_archived: z.enum(["true", "false"]).optional(),
 });
 
+export type OAuthDeviceInfo = z.infer<typeof OAuthDeviceInfoSchema>;
+export type OAuthDeviceDecision = z.infer<typeof OAuthDeviceDecisionSchema>;
+export type OAuthDeviceDecisionResponse = z.infer<
+  typeof OAuthDeviceDecisionResponseSchema
+>;
 export type ApiKey = z.infer<typeof ApiKeySchema>;
 export type CreatedApiKeyResponse = z.infer<typeof CreatedApiKeySchema>;
 export type PlaygroundCredential = z.infer<typeof PlaygroundCredentialSchema>;

@@ -1,4 +1,9 @@
-import { INTERRUPTION_LABEL, PHASE_LABEL, type Tone } from "@/lib/grad/labels";
+import {
+  INTERRUPTION_LABEL,
+  PHASE_LABEL,
+  type RunPhaseKey,
+  type Tone,
+} from "@/lib/grad/labels";
 import type { RunEvent, RunPhase } from "@/lib/grad/types";
 
 export const MAX_CHART_POINTS = 400;
@@ -170,15 +175,21 @@ export const runTimeline = (events: readonly RunEvent[]): TimelineEntry[] => {
         continue;
 
       lastPhase = { attempt: event.attempt, phase: event.phase };
+      const stopping = (event.phase as string) === "stopping";
       entries.push({
         ...base,
-        title: PHASE_LABEL[event.phase],
+        title: PHASE_LABEL[event.phase] ?? event.phase,
         ...(event.gpu
           ? { detail: `${event.gpu.name} · ${event.gpu.memoryGb} GB` }
-          : event.phase === "training" && event.step > 0
-            ? { detail: `From ${stepLabel(event.step)}` }
-            : {}),
-        tone: event.phase === "waiting_for_compute" ? "warning" : "neutral",
+          : stopping && event.message
+            ? { detail: event.message }
+            : event.phase === "training" && event.step > 0
+              ? { detail: `From ${stepLabel(event.step)}` }
+              : {}),
+        tone:
+          event.phase === "waiting_for_compute" || stopping
+            ? "warning"
+            : "neutral",
       });
     }
 
@@ -268,9 +279,13 @@ export const PHASE_STEPS = [
   phases: readonly RunPhase[];
 }[];
 
-export const phaseStepIndex = (phase: RunPhase | null) =>
-  phase === null
-    ? 0
-    : PHASE_STEPS.findIndex((step) =>
-        (step.phases as readonly RunPhase[]).includes(phase),
-      );
+export const phaseStepIndex = (phase: RunPhaseKey | null) => {
+  if (phase === null) return 0;
+  if (phase === "stopping") return PHASE_STEPS.length - 1;
+
+  const index = PHASE_STEPS.findIndex((step) =>
+    (step.phases as readonly RunPhaseKey[]).includes(phase),
+  );
+
+  return index === -1 ? 0 : index;
+};

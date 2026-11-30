@@ -271,5 +271,6 @@ describe("phaseStepIndex", () => {
     expect(phaseStepIndex("loading_model")).toBe(1);
     expect(phaseStepIndex("checkpointing")).toBe(2);
     expect(phaseStepIndex("completing")).toBe(3);
+    expect(phaseStepIndex("stopping")).toBe(3);
   });
 });

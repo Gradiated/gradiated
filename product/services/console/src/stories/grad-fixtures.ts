@@ -19,14 +19,24 @@ const day = (date: string, time = "12:00:00") => `2026-11-${date}T${time}Z`;
 const minutes = (start: string, offset: number) =>
   new Date(Date.parse(start) + offset * 60_000).toISOString();
 
-export const baseModels: TrainableModel[] = [
+// Extra fields required in @gradiated/grad >= 0.2.0-alpha.10 are kept on
+// intermediate bindings so fixtures typecheck cleanly against both alpha.4 and alpha.10.
+const baseModelFixtures = [
   {
     id: "qwen3-8b",
     hfRepo: "Qwen/Qwen3-8B",
-    family: "llm",
-    adapters: ["lora"],
-    recipes: ["sft", "dpo", "distill", "decision", "reward", "cartridge"],
-    defaultFor: ["sft", "dpo", "distill"],
+    family: "llm" as const,
+    modalities: ["text" as const],
+    adapters: ["lora" as const],
+    recipes: [
+      "sft" as const,
+      "dpo" as const,
+      "distill" as const,
+      "decision" as const,
+      "reward" as const,
+      "cartridge" as const,
+    ],
+    defaultFor: ["sft" as const, "dpo" as const, "distill" as const],
     pricePerMillionTokensUsd: 2,
     maxContextTokens: 32_768,
     templateRevision: "qwen3-2026-10",
@@ -36,18 +46,24 @@ export const baseModels: TrainableModel[] = [
   {
     id: "qwen3-1.7b",
     hfRepo: "Qwen/Qwen3-1.7B",
-    family: "llm",
-    adapters: ["lora", "frozen_head"],
+    family: "llm" as const,
+    modalities: ["text" as const],
+    adapters: ["lora" as const, "frozen_head" as const],
     recipes: [
-      "sft",
-      "dpo",
-      "router",
-      "decision",
-      "reward",
-      "cartridge",
-      "distill",
+      "sft" as const,
+      "dpo" as const,
+      "router" as const,
+      "decision" as const,
+      "reward" as const,
+      "cartridge" as const,
+      "distill" as const,
     ],
-    defaultFor: ["router", "decision", "reward", "cartridge"],
+    defaultFor: [
+      "router" as const,
+      "decision" as const,
+      "reward" as const,
+      "cartridge" as const,
+    ],
     pricePerMillionTokensUsd: 0.6,
     maxContextTokens: 32_768,
     templateRevision: "qwen3-2026-10",
@@ -57,10 +73,11 @@ export const baseModels: TrainableModel[] = [
   {
     id: "bge-base-en-v1.5",
     hfRepo: "BAAI/bge-base-en-v1.5",
-    family: "encoder",
-    adapters: ["encoder_full"],
-    recipes: ["embedding"],
-    defaultFor: ["embedding"],
+    family: "encoder" as const,
+    modalities: ["text" as const],
+    adapters: ["encoder_full" as const],
+    recipes: ["embedding" as const],
+    defaultFor: ["embedding" as const],
     pricePerMillionTokensUsd: 0.1,
     maxContextTokens: 512,
     templateRevision: "bge-2026-09",
@@ -68,6 +85,8 @@ export const baseModels: TrainableModel[] = [
     minGpuMemoryGb: 4,
   },
 ];
+
+export const baseModels: TrainableModel[] = baseModelFixtures;
 
 const resolvedConfig = (
   name: string,
@@ -600,34 +619,34 @@ export const runEvents: Record<string, RunEvent[]> = {
 };
 
 export const checkpoints = (run: Run): Checkpoint[] =>
-  (runEvents[run.id] ?? []).flatMap((event) =>
-    event.type === "checkpoint"
-      ? [
-          {
-            id: event.checkpointId,
-            workspaceId,
-            runId: run.id,
-            attempt: event.attempt,
-            step: event.step,
-            evalScore: event.evalScore,
-            format: event.format,
-            sha256: "9f2c".padEnd(64, "0"),
-            sizeBytes: 167_772_160,
-            metadata: {},
-            best: run.status === "completed" && event.step === 400,
-            final: run.status === "completed" && event.step === run.totalSteps,
-            expiresAt:
-              run.status === "completed" &&
-              (event.step === 400 || event.step === run.totalSteps)
-                ? null
-                : day("30"),
-            createdAt: event.timestamp,
-          },
-        ]
-      : [],
-  );
+  (runEvents[run.id] ?? []).flatMap((event) => {
+    if (event.type !== "checkpoint") return [];
+    const row = {
+      id: event.checkpointId,
+      workspaceId,
+      runId: run.id,
+      trainerId: null,
+      attempt: event.attempt,
+      step: event.step,
+      evalScore: event.evalScore,
+      format: event.format,
+      sha256: "9f2c".padEnd(64, "0"),
+      sizeBytes: 167_772_160,
+      metadata: {},
+      best: run.status === "completed" && event.step === 400,
+      final: run.status === "completed" && event.step === run.totalSteps,
+      expiresAt:
+        run.status === "completed" &&
+        (event.step === 400 || event.step === run.totalSteps)
+          ? null
+          : day("30"),
+      createdAt: event.timestamp,
+    };
 
-export const artifact: Artifact = {
+    return [row];
+  });
+
+const artifactFixture = {
   id: "support-dpo@2026-11-24-1",
   workspaceId,
   name: "support-dpo",
@@ -635,20 +654,24 @@ export const artifact: Artifact = {
   runId: completedRun.id,
   checkpointId: "ckpt_prefs_400",
   baseModel: "qwen3-8b",
-  recipeKind: "dpo",
-  format: "peft_lora",
+  recipeKind: "dpo" as const,
+  format: "peft_lora" as const,
   sha256: "4be1d0c3a99f02e6b7c51d8a3f0e6c2b9d8a7f6e5d4c3b2a1908f7e6d5c4b3a2",
   sizeBytes: 167_772_160,
   manifest: {},
   evalReport: completedRun.evalReport,
   provenance: {
-    source: "run",
+    source: "run" as const,
     runId: completedRun.id,
+    trainerId: null,
     uploader: null,
     uri: null,
   },
+  pins: [],
   createdAt: day("24", "15:20:00"),
 };
+
+export const artifact: Artifact = artifactFixture;
 
 export const datasets: Dataset[] = [
   {
@@ -855,19 +878,35 @@ export const imports: ImportJob[] = [
   }),
 ];
 
-export const evals: EvalRun[] = [
+const evalFixtures = [
   {
     id: "ev_01jdx0support",
     workspaceId,
     name: "support-sft-vs-base",
-    status: "completed",
-    mode: "eval",
+    status: "completed" as const,
+    mode: "eval" as const,
     models: ["support-sft@2026-11-24-1", "qwen3-8b", "gpt-4.1-mini"],
     baseline: "gpt-4.1-mini",
-    taskSource: { kind: "dataset", dataset: "support-holdout", version: 1 },
+    baselineEval: null,
+    env: null,
+    gate: null,
+    taskSource: {
+      kind: "dataset" as const,
+      dataset: "support-holdout",
+      version: 1,
+    },
     rubric: [
-      { name: "helpful", kind: "judge", weight: 2, model: "claude-sonnet-4-5" },
-      { name: "non_empty", kind: "validator", validator: "non_empty" },
+      {
+        name: "helpful",
+        kind: "judge" as const,
+        weight: 2,
+        model: "claude-sonnet-4-5",
+      },
+      {
+        name: "non_empty",
+        kind: "validator" as const,
+        validator: "non_empty" as const,
+      },
     ],
     samples: 3,
     temperature: 0.7,
@@ -917,6 +956,8 @@ export const evals: EvalRun[] = [
     totalCostUsd: 6.84,
     scoredDatasetVersion: null,
     error: null,
+    waitingReason: null,
+    lastOutputAt: null,
     createdAt: day("25", "09:00:00"),
     updatedAt: day("25", "09:42:00"),
     completedAt: day("25", "09:42:00"),
@@ -925,13 +966,20 @@ export const evals: EvalRun[] = [
     id: "ev_01jdx6gsm8k",
     workspaceId,
     name: "gsm8k-check",
-    status: "running",
-    mode: "eval",
+    status: "running" as const,
+    mode: "eval" as const,
     models: ["support-sft@2026-11-24-1"],
     baseline: null,
-    taskSource: { kind: "dataset", dataset: "gsm8k-200", version: 1 },
+    baselineEval: null,
+    env: null,
+    gate: null,
+    taskSource: { kind: "dataset" as const, dataset: "gsm8k-200", version: 1 },
     rubric: [
-      { name: "final_number", kind: "validator", validator: "final_number" },
+      {
+        name: "final_number",
+        kind: "validator" as const,
+        validator: "final_number" as const,
+      },
     ],
     samples: 1,
     temperature: 0,
@@ -944,11 +992,15 @@ export const evals: EvalRun[] = [
     totalCostUsd: 0.06,
     scoredDatasetVersion: null,
     error: null,
+    waitingReason: null,
+    lastOutputAt: null,
     createdAt: day("26", "10:20:00"),
     updatedAt: day("26", "10:31:00"),
     completedAt: null,
   },
 ];
+
+export const evals: EvalRun[] = evalFixtures;
 
 export const evalFailures: EvalTaskOutcome[] = [
   {
@@ -1057,6 +1109,7 @@ export const usageSummary = (groupBy: string) => {
     to: "2026-11-27T00:00:00Z",
     cost_usd: 126.6,
     tokens: 88_300_000,
+    sampled_tokens: 1_200_000,
     records: 548,
     by_kind: [
       { kind: "training", cost_usd: 118.8, tokens: 84_600_000, records: 520 },

@@ -3,9 +3,10 @@ import {
   EVAL_STATUS,
   IMPORT_STATUS,
   RUN_STATUS,
+  type EvalStatusKey,
   type Tone,
 } from "@/lib/grad/labels";
-import type { EvalStatus, RunStatus } from "@/lib/grad/types";
+import type { RunStatus } from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 
 const DOT: Record<Tone, string> = {
@@ -42,8 +43,10 @@ export const RunStatusBadge = ({ status }: { status: RunStatus }) => (
   <StatusBadge {...RUN_STATUS[status]} />
 );
 
-export const EvalStatusBadge = ({ status }: { status: EvalStatus }) => (
-  <StatusBadge {...EVAL_STATUS[status]} />
+export const EvalStatusBadge = ({ status }: { status: EvalStatusKey }) => (
+  <StatusBadge
+    {...(EVAL_STATUS[status] ?? { label: status, tone: "neutral" })}
+  />
 );
 
 export const ImportStatusBadge = ({

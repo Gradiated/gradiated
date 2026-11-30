@@ -18,14 +18,18 @@ export const RUN_STATUS: Record<RunStatus, { label: string; tone: Tone }> = {
   stopped_balance: { label: "Stopped: balance", tone: "warning" },
 };
 
-export const EVAL_STATUS: Record<EvalStatus, { label: string; tone: Tone }> = {
-  queued: { label: "Queued", tone: "neutral" },
-  running: { label: "Running", tone: "active" },
-  awaiting_scores: { label: "Awaiting scores", tone: "active" },
-  completed: { label: "Completed", tone: "success" },
-  failed: { label: "Failed", tone: "danger" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
-};
+export type EvalStatusKey = EvalStatus | "awaiting_outputs";
+
+export const EVAL_STATUS: Record<EvalStatusKey, { label: string; tone: Tone }> =
+  {
+    queued: { label: "Queued", tone: "neutral" },
+    running: { label: "Running", tone: "active" },
+    awaiting_outputs: { label: "Awaiting outputs", tone: "active" },
+    awaiting_scores: { label: "Awaiting scores", tone: "active" },
+    completed: { label: "Completed", tone: "success" },
+    failed: { label: "Failed", tone: "danger" },
+    cancelled: { label: "Cancelled", tone: "neutral" },
+  };
 
 export const IMPORT_STATUS = {
   queued: { label: "Queued", tone: "neutral" },
@@ -34,7 +38,9 @@ export const IMPORT_STATUS = {
   failed: { label: "Failed", tone: "danger" },
 } as const satisfies Record<string, { label: string; tone: Tone }>;
 
-export const PHASE_LABEL: Record<RunPhase, string> = {
+export type RunPhaseKey = RunPhase | "stopping";
+
+export const PHASE_LABEL: Record<RunPhaseKey, string> = {
   queued: "Queued",
   waiting_for_compute: "Waiting for compute",
   starting: "Starting",
@@ -44,7 +50,43 @@ export const PHASE_LABEL: Record<RunPhase, string> = {
   checkpointing: "Saving checkpoint",
   uploading: "Uploading artifact",
   completing: "Finishing",
+  stopping: "Stopping",
 };
+
+export const BENCHMARK_LABEL = {
+  gsm8k: "GSM8K",
+  mmlu: "MMLU",
+  mmlu_pro: "MMLU-Pro",
+  arc_challenge: "ARC-Challenge",
+  arc_easy: "ARC-Easy",
+  hellaswag: "HellaSwag",
+  winogrande: "WinoGrande",
+  truthfulqa_mc1: "TruthfulQA MC1",
+  boolq: "BoolQ",
+  openbookqa: "OpenBookQA",
+  commonsense_qa: "CommonsenseQA",
+  math500: "MATH-500",
+  ifeval: "IFEval",
+} as const satisfies Record<string, string>;
+
+export type BenchmarkName = keyof typeof BENCHMARK_LABEL;
+
+export const benchmarkLabel = (name: string): string =>
+  (BENCHMARK_LABEL as Record<string, string>)[name] ?? name;
+
+export const VALIDATOR_LABEL = {
+  json: "JSON",
+  non_empty: "Non-empty",
+  exact_match: "Exact match",
+  final_number: "Final number",
+  choice: "Multiple choice",
+  math_equivalence: "Math equivalence",
+  ifeval: "IFEval",
+} as const satisfies Record<string, string>;
+
+export const validatorLabel = (name: string): string =>
+  (VALIDATOR_LABEL as Record<string, string>)[name] ??
+  name.replaceAll("_", " ");
 
 export const INTERRUPTION_LABEL: Record<InterruptionReason, string> = {
   lease_lost: "Worker lost",

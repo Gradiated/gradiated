@@ -30,9 +30,11 @@ import {
   USAGE_KIND_LABEL,
   USAGE_RANGE_OPTIONS,
   isTimeGroup,
+  isTrainingUsageKind,
+  sampledTokensOf,
   usageRange,
   type UsageGroupBy,
-  type UsageKind,
+  type UsageKindKey,
   type UsageRangeKey,
   type UsageSummary,
 } from "@/lib/grad/usage";
@@ -44,7 +46,7 @@ const chartConfig = {
 
 const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
   if (key === null) return "No recipe";
-  if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKind] ?? key;
+  if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKindKey] ?? key;
   if (groupBy === "recipe") return RECIPE_LABEL[key as RecipeKind] ?? key;
   if (isTimeGroup(groupBy))
     return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -128,7 +130,18 @@ const UsageBody = ({
   groupBy: UsageGroupBy;
   onGroupBy: (groupBy: UsageGroupBy) => void;
 }) => {
-  const training = summary.byKind.find((kind) => kind.kind === "training");
+  const trainingKinds = summary.byKind.filter((kind) =>
+    isTrainingUsageKind(kind.kind),
+  );
+  const trainingCostUsd = trainingKinds.reduce(
+    (sum, kind) => sum + kind.costUsd,
+    0,
+  );
+  const trainingTokens = trainingKinds.reduce(
+    (sum, kind) => sum + kind.tokens,
+    0,
+  );
+  const sampledTokens = sampledTokensOf(summary);
   const data = summary.groups.map((group) => ({
     label: groupLabel(groupBy, group.key),
     cost: group.costUsd,
@@ -139,15 +152,23 @@ const UsageBody = ({
     <div className="space-y-5">
       <StatGrid>
         <Stat label="Total spend" value={formatCost(summary.costUsd)} />
-        <Stat label="Tokens" value={formatTokens(summary.tokens)} />
+        <Stat
+          label="Tokens"
+          value={formatTokens(summary.tokens)}
+          detail={
+            sampledTokens > 0
+              ? `${formatTokens(sampledTokens)} sampled`
+              : undefined
+          }
+        />
         <Stat
           label="Training"
-          value={formatCost(training?.costUsd ?? 0)}
-          detail={`${formatTokens(training?.tokens ?? 0)} tokens`}
+          value={formatCost(trainingCostUsd)}
+          detail={`${formatTokens(trainingTokens)} tokens`}
         />
         <Stat
           label="Evals and labeling"
-          value={formatCost(summary.costUsd - (training?.costUsd ?? 0))}
+          value={formatCost(Math.max(0, summary.costUsd - trainingCostUsd))}
         />
       </StatGrid>
 
@@ -237,17 +258,21 @@ const UsageBody = ({
         <TopTable
           title="Top runs"
           rows={summary.topRuns}
-          link={(id) => ({
-            to: "/training/runs/$runId",
-            params: { runId: id },
-          })}
+          link={(row) =>
+            (row.kind as string) === "trainer"
+              ? null
+              : {
+                  to: "/training/runs/$runId",
+                  params: { runId: row.id },
+                }
+          }
         />
         <TopTable
           title="Top evals and labeling"
           rows={summary.topEvals}
-          link={(id) => ({
+          link={(row) => ({
             to: "/training/evals/$evalId",
-            params: { evalId: id },
+            params: { evalId: row.id },
           })}
         />
       </div>
@@ -263,10 +288,11 @@ const TopTable = ({
   title: string;
   rows: UsageSummary["topRuns"];
   link: (
-    id: string,
+    row: UsageSummary["topRuns"][number],
   ) =>
     | { to: "/training/runs/$runId"; params: { runId: string } }
-    | { to: "/training/evals/$evalId"; params: { evalId: string } };
+    | { to: "/training/evals/$evalId"; params: { evalId: string } }
+    | null;
 }) => (
   <SectionCard title={title} contentClassName="p-0">
     {rows.length ? (
@@ -280,27 +306,35 @@ const TopTable = ({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.id}>
-              <TableCell className="pl-5 font-medium">
-                <Link
-                  {...link(row.id)}
-                  className="underline-offset-4 hover:underline"
-                >
-                  {row.name ?? row.id}
-                </Link>
-              </TableCell>
-              <TableCell className="text-muted-foreground">
-                {USAGE_KIND_LABEL[row.kind]}
-              </TableCell>
-              <TableCell className="text-right tabular-nums text-muted-foreground">
-                {formatTokens(row.tokens)}
-              </TableCell>
-              <TableCell className="pr-5 text-right tabular-nums">
-                {formatCost(row.costUsd)}
-              </TableCell>
-            </TableRow>
-          ))}
+          {rows.map((row) => {
+            const target = link(row);
+
+            return (
+              <TableRow key={row.id}>
+                <TableCell className="pl-5 font-medium">
+                  {target ? (
+                    <Link
+                      {...target}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {row.name ?? row.id}
+                    </Link>
+                  ) : (
+                    <span>{row.name ?? row.id}</span>
+                  )}
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {USAGE_KIND_LABEL[row.kind as UsageKindKey] ?? row.kind}
+                </TableCell>
+                <TableCell className="text-right tabular-nums text-muted-foreground">
+                  {formatTokens(row.tokens)}
+                </TableCell>
+                <TableCell className="pr-5 text-right tabular-nums">
+                  {formatCost(row.costUsd)}
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
     ) : (

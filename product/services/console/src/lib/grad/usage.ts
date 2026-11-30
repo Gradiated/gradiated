@@ -44,12 +44,31 @@ export const usageRange = (key: UsageRangeKey, now: Date) => {
 };
 
 export type UsageKind = models.UsageKind;
+export type UsageKindKey = UsageKind | "trainer";
 export type UsageSummary = models.UsageSummary;
 
-export const USAGE_KIND_LABEL: Record<UsageKind, string> = {
+export const USAGE_KIND_LABEL: Record<UsageKindKey, string> = {
   training: "Training",
+  trainer: "Trainers",
   eval: "Evals",
   scoring: "Scoring",
   labeling: "Labeling",
   teacher: "Teacher answers",
+};
+
+export const isTrainingUsageKind = (kind: string): boolean =>
+  kind === "training" || kind === "trainer";
+
+// Gracefully reads sampled tokens across grad alpha.4..alpha.9 (absent or
+// raw snake_case pass-through) and alpha.10+ (camelCase `sampledTokens`).
+export const sampledTokensOf = (summary: {
+  tokens: number;
+  sampledTokens?: number;
+  sampled_tokens?: number;
+}): number => {
+  const value = summary.sampledTokens ?? summary.sampled_tokens;
+
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : 0;
 };

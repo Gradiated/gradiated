@@ -807,6 +807,76 @@
   max-width: none;
 }
 
+/* Notes from our Library post: a short title and a paragraph each. */
+.gr-model-notes {
+  display: grid;
+  gap: calc(2.2 * var(--u));
+  margin-block: calc(1.3 * var(--u)) calc(1.7 * var(--u));
+}
+
+.gr-model-note .gr-heading {
+  margin-block: 0 calc(0.3 * var(--u));
+}
+
+/* Each note ends with a quiet Read more to its part of the post; it darkens
+   and its arrow grows on hover or focus. */
+.gr-model-note-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-block-start: calc(0.35 * var(--u));
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+/* Zero the space .gr-root gives whatever follows a label. */
+.gr-root .gr-model-note-source > * {
+  margin: 0;
+}
+
+.gr-model-note-source .gr-label {
+  color: inherit;
+}
+
+.gr-model-note-source .gr-arrow {
+  transition: translate var(--dur-fast) var(--ease-response);
+}
+
+.gr-model-note-source,
+.gr-model-note-source .gr-label {
+  transition: color var(--dur-fast) var(--ease-response);
+}
+
+.gr-model-note-source:hover,
+.gr-model-note-source:focus-visible {
+  color: var(--color-text);
+}
+
+.gr-model-note-source:hover .gr-arrow,
+.gr-model-note-source:focus-visible .gr-arrow {
+  translate: 0.15em 0;
+}
+
+.gr-model-note-source:hover .gr-arrow-shaft,
+.gr-model-note-source:focus-visible .gr-arrow-shaft {
+  clip-path: inset(0);
+}
+
+.gr-model-note .gr-body {
+  margin: 0;
+  max-width: none;
+}
+
+/* Passages copied from our Library post. */
+.gr-model-section .gr-model-notes-body {
+  margin-block: 0 1em;
+  max-width: none;
+}
+
+.gr-model-section .gr-model-spec-table + .gr-model-notes-body {
+  margin-block-start: 2rem;
+}
+
 /* What it's good for: a well and a claim per row. The well is the spot
    illustration's seat; empty until the art exists. */
 .gr-model-good {

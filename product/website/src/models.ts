@@ -71,8 +71,15 @@ export type ModelPageData = {
   tabLabel?: string;
   variants?: ModelVariant[];
   goodFor: { title: string; body: string; glyph: GoodForGlyphName }[];
-  /** How we serve the model. Absent for models we don't run ourselves. */
-  hardware?: { summary: string; setup: ModelSpec[] };
+  /** Short notes drawn from our Library post, mostly in its own words. Each
+   *  links to the part of the post it comes from. Bodies may carry
+   *  [text](url) links. */
+  notes?: { title: string; body: string; href: string }[];
+  /** How we serve the model. Absent for models we don't run ourselves.
+   *  Notes are paragraphs from our Library post, copied as written. */
+  hardware?: { summary: string; setup: ModelSpec[]; notes?: string[] };
+  /** The license summary from our Library post, copied as written. */
+  license?: string[];
   vitals: ModelVitals;
   gettingStarted: {
     lede: string;
@@ -177,6 +184,38 @@ export const models: ModelPageData[] = [
         glyph: "scoring",
       },
     ],
+    notes: [
+      {
+        title: "Three months after Kimi K3",
+        body: "Kimi K3 was released in July 2026, and only 3 months later Kimi K3.1 surpasses its capabilities substantially. Moonshot suggests there will be more Kimi K3.1 models to follow, calling it the first in a new series.",
+        href: "/library/kimi-k-3-point-1-pro/#kimi-in-context",
+      },
+      {
+        title: "Built on Kimi K3",
+        body: "It's noteworthy that it isn't built from a new base model, and instead uses Kimi K3 as its base model. Moonshot mentions they managed to do large-scale joint reinforcement learning (RL) across hundreds of domains but provide few other details on how this was achieved.",
+        href: "/library/kimi-k-3-point-1-pro/#technically-of-note",
+      },
+      {
+        title: "Sparse attention for long tasks",
+        body: "One change Moonshot does name is an adjustment to the model's attention architecture. Of the model's 93 layers, 24 of them changed from full attention layers to [DeepSeek's Sparse Attention](https://arxiv.org/abs/2512.02556). This enables more efficient work with long contexts and is especially helpful for long-running agent work where context builds up quickly.",
+        href: "/library/kimi-k-3-point-1-pro/#technically-of-note",
+      },
+      {
+        title: "Benchmarks, with a caveat",
+        body: 'Its strongest public benchmark is [Terminal-Bench](https://www.tbench.ai/), but researchers at [R40](https://r40.org/) ran it on Kimi K3.1 Pro themselves and found that in 23% of its attempts, its reasoning cites "instructions" that are not in the task but that the hidden tests check. In our own experiments, it definitely falls short of the performance promises made by the benchmarks in Moonshot\'s announcement. It does feel like this Kimi model is more "benchmaxxed" than other models.',
+        href: "/library/kimi-k-3-point-1-pro/#kimi-in-action",
+      },
+      {
+        title: "Deliberately impaired cybersecurity",
+        body: "Moonshot expressed a deliberate interest in not advancing the frontier of cyber capabilities. As it noticed the model's capabilities improving, it catalogued the cyber-related data in its training environments and did a targeted removal. Even so, Kimi K3.1 Pro's cyber capabilities are still a large leap forward from Kimi K3.",
+        href: "/library/kimi-k-3-point-1-pro/#technically-of-note",
+      },
+      {
+        title: "A landing page for $0.25",
+        body: "We asked Kimi to make a landing page for a new SaaS product. This cost $0.254 and used 524 kJ, roughly the same amount of energy it takes to boil a 1.5L kettle. Next to Kimi K3, Sonnet and Opus on the same task, Kimi K3.1 Pro comes out on top for a balance of cost, quality, and speed.",
+        href: "/library/kimi-k-3-point-1-pro/#a-practical-frame",
+      },
+    ],
     hardware: {
       summary: "Gradiated serves Kimi K3.1 Pro on NVIDIA 8xB300 servers.",
       setup: [
@@ -185,7 +224,15 @@ export const models: ModelPageData[] = [
         { label: "Parallelism", value: "TP8, for low latency" },
         { label: "Quantization", value: "Experts in MXFP4, attention in BF16" },
       ],
+      notes: [
+        "Open-source inference engines [vLLM](https://recipes.vllm.ai/moonshotai/Kimi-K3.1-Pro) and [SGLang](https://lmsysorg.mintlify.app/cookbook/autoregressive/Moonshotai/Kimi-K3.1-Pro) both support the model, and have a recipe for serving it.",
+        "The hardware you choose needs a minimum 1.56 TB of GPU memory to store the model weights and around 20% more to serve it (1.87 TB). Given it has 4-bit weights you'd also want to use something with FP4 hardware.",
+      ],
     },
+    license: [
+      "Kimi K3.1 Pro is free to use commercially. Selling it as a service past $20M in yearly revenue requires a separate agreement with Moonshot.",
+      'Products with over 100M monthly users or $20M in monthly revenue must display "Kimi K3.1-Pro" in their interface.',
+    ],
     vitals: {
       input: "$1.60",
       cachedInput: "$0.16",

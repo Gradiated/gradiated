@@ -30,9 +30,11 @@ type Section = { id: string; label: string };
 const sectionsFor = (model: ModelPageData): Section[] => [
   { id: "overview", label: "Overview" },
   { id: "good-for", label: "What it’s good for" },
+  ...(model.notes ? [{ id: "notes", label: "Notes" }] : []),
   { id: "pricing", label: "Pricing" },
   { id: "getting-started", label: "Getting started" },
   ...(model.hardware ? [{ id: "hardware", label: "Hardware" }] : []),
+  ...(model.license ? [{ id: "license", label: "License" }] : []),
 ];
 
 /** The section menu. It appears once the reader starts scrolling, and marks
@@ -454,6 +456,40 @@ export const ModelDetailPage = ({
                 </div>
               </section>
 
+              {model.notes ? (
+                <section className="gr-model-section" id="notes">
+                  <h2 className="gr-model-section-title">Notes</h2>
+                  <div className="gr-model-notes">
+                    {model.notes.map((note) => (
+                      <div className="gr-model-note" key={note.title}>
+                        <h3 className="gr-heading">{note.title}</h3>
+                        <p className="gr-body gr-muted">
+                          <InlineLinks text={note.body} />
+                        </p>
+                        <a className="gr-model-note-source" href={note.href}>
+                          <span className="gr-label">
+                            Read more
+                            <span className="gr-visually-hidden">
+                              {" "}
+                              about “{note.title}”
+                            </span>
+                          </span>
+                          <Arrow />
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                  {model.link ? (
+                    <div className="gr-model-cta gr-model-cta--inline">
+                      <ActionLink
+                        href={model.link.href}
+                        label={model.link.label}
+                      />
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+
               <section className="gr-model-section" id="pricing">
                 <h2 className="gr-model-section-title">Pricing</h2>
                 <PriceTable rows={priceRows} />
@@ -489,6 +525,22 @@ export const ModelDetailPage = ({
                       </div>
                     ))}
                   </dl>
+                  {model.hardware.notes?.map((paragraph) => (
+                    <p className="gr-body gr-model-notes-body" key={paragraph}>
+                      <InlineLinks text={paragraph} />
+                    </p>
+                  ))}
+                </section>
+              ) : null}
+
+              {model.license ? (
+                <section className="gr-model-section" id="license">
+                  <h2 className="gr-model-section-title">License</h2>
+                  {model.license.map((paragraph) => (
+                    <p className="gr-body gr-model-notes-body" key={paragraph}>
+                      {paragraph}
+                    </p>
+                  ))}
                 </section>
               ) : null}
             </div>

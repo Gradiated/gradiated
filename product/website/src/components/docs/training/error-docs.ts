@@ -685,8 +685,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   inference_unavailable: {
     area: evals,
     means:
-      "No inference endpoint is configured for evals (501), or it is unreachable (503).",
-    fix: "Self-hosted, set `GRAD_INFERENCE_BASE_URL` (and `GRAD_JUDGE_BASE_URL`); `grad local up --dev-models` starts a CPU endpoint for the test models.",
+      "No inference endpoint is configured for standalone evals (501), or it is unreachable (503).",
+    fix: "On Gradiated Cloud, standalone eval gateway routing is still rolling out (coming soon); use in-run held-out eval reports or `open_sampler` in the meantime. Self-hosted, set `GRAD_INFERENCE_BASE_URL` (and `GRAD_JUDGE_BASE_URL`); `grad local up --dev-models` starts a CPU endpoint for the test models.",
   },
   inference_error: {
     area: evals,

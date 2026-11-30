@@ -127,7 +127,7 @@ const STATIONS: Station[] = [
     id: "serve",
     name: "Serve",
     gives: "version @4",
-    what: "Serve the adapter on vLLM, SGLang, or Gradiated Cloud and log outcomes in your observability tool. A source sync turns them into the next dataset version, and the loop starts again.",
+    what: "Serve the adapter on vLLM or SGLang (one-click Gradiated Cloud publishing is coming soon) and log outcomes in your observability tool. A source sync turns them into the next dataset version, and the loop starts again.",
     cli: "vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules support-sft=./support-sft",
     sdk: {
       Python: "source.sync().wait()  # traces + scores become support-prod@4",

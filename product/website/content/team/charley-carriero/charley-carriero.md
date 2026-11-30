@@ -32,7 +32,7 @@ I started my career as a Data Scientist at a scale-up with no customers where it
 
 I've since worked very happily as a Software Engineer at many start-ups, and often as a mentor and teacher. I do love to build things, but I especially enjoy making it easier for others to build things.
 
-AI has rocked the software boat, and while I was tempted to be precious about that, I do believe it will be a tremendous net positive. Thinking about the core problems like how to build cheap, energy efficient AI systems brought me to Gradiated.
+AI has rocked the software boat, and while I was tempted to be precious about that, I do believe it will be a tremendous net positive. Thinking about problems like how to build cheap, energy efficient AI systems brought me to Gradiated.
 
 Outside of work, you'll find me hopping around visiting family and friends and sewing.
 

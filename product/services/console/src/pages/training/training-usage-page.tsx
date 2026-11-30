@@ -34,7 +34,7 @@ import {
   sampledTokensOf,
   usageRange,
   type UsageGroupBy,
-  type UsageKindKey,
+  type UsageKind,
   type UsageRangeKey,
   type UsageSummary,
 } from "@/lib/grad/usage";
@@ -46,7 +46,7 @@ const chartConfig = {
 
 const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
   if (key === null) return "No recipe";
-  if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKindKey] ?? key;
+  if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKind] ?? key;
   if (groupBy === "recipe") return RECIPE_LABEL[key as RecipeKind] ?? key;
   if (isTimeGroup(groupBy))
     return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -259,7 +259,7 @@ const UsageBody = ({
           title="Top runs"
           rows={summary.topRuns}
           link={(row) =>
-            (row.kind as string) === "trainer"
+            row.kind === "trainer"
               ? null
               : {
                   to: "/training/runs/$runId",
@@ -324,7 +324,7 @@ const TopTable = ({
                   )}
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {USAGE_KIND_LABEL[row.kind as UsageKindKey] ?? row.kind}
+                  {USAGE_KIND_LABEL[row.kind] ?? row.kind}
                 </TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">
                   {formatTokens(row.tokens)}

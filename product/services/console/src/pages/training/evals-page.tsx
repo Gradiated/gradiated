@@ -113,7 +113,7 @@ const EvalsPageBody = () => {
                         <span className="ml-2 text-xs text-muted-foreground">
                           scoring
                         </span>
-                      ) : (evaluation.mode as string) === "env" ? (
+                      ) : evaluation.mode === "env" ? (
                         <span className="ml-2 text-xs text-muted-foreground">
                           env
                         </span>

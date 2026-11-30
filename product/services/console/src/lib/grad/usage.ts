@@ -44,10 +44,9 @@ export const usageRange = (key: UsageRangeKey, now: Date) => {
 };
 
 export type UsageKind = models.UsageKind;
-export type UsageKindKey = UsageKind | "trainer";
 export type UsageSummary = models.UsageSummary;
 
-export const USAGE_KIND_LABEL: Record<UsageKindKey, string> = {
+export const USAGE_KIND_LABEL: Record<UsageKind, string> = {
   training: "Training",
   trainer: "Trainers",
   eval: "Evals",
@@ -59,8 +58,7 @@ export const USAGE_KIND_LABEL: Record<UsageKindKey, string> = {
 export const isTrainingUsageKind = (kind: string): boolean =>
   kind === "training" || kind === "trainer";
 
-// Gracefully reads sampled tokens across grad alpha.4..alpha.9 (absent or
-// raw snake_case pass-through) and alpha.10+ (camelCase `sampledTokens`).
+// Accepts camelCase SDK summaries and raw snake_case wire payloads.
 export const sampledTokensOf = (summary: {
   tokens: number;
   sampledTokens?: number;

@@ -222,7 +222,7 @@ describe("labels", () => {
     expect(isTerminalRun("queued")).toBe(false);
   });
 
-  it("covers all 13 built-in benchmarks, 7 validators, and alpha.10 lifecycle labels", () => {
+  it("covers all 13 built-in benchmarks, 7 validators, and lifecycle labels", () => {
     expect(Object.keys(BENCHMARK_LABEL)).toHaveLength(13);
     expect(benchmarkLabel("gsm8k")).toBe("GSM8K");
     expect(benchmarkLabel("math500")).toBe("MATH-500");
@@ -299,15 +299,15 @@ describe("records", () => {
 });
 
 describe("the new-run form", () => {
-  const modelFixtures = [
+  const models: TrainableModel[] = [
     {
       id: "qwen3-8b",
       hfRepo: null,
-      family: "llm" as const,
-      modalities: ["text" as const],
-      adapters: ["lora" as const],
-      recipes: ["sft" as const, "dpo" as const],
-      defaultFor: ["sft" as const],
+      family: "llm",
+      modalities: ["text"],
+      adapters: ["lora"],
+      recipes: ["sft", "dpo"],
+      defaultFor: ["sft"],
       pricePerMillionTokensUsd: 2,
       maxContextTokens: 32768,
       templateRevision: "r",
@@ -317,11 +317,11 @@ describe("the new-run form", () => {
     {
       id: "bge-base",
       hfRepo: null,
-      family: "encoder" as const,
-      modalities: ["text" as const],
-      adapters: ["encoder_full" as const],
-      recipes: ["embedding" as const],
-      defaultFor: ["embedding" as const],
+      family: "encoder",
+      modalities: ["text"],
+      adapters: ["encoder_full"],
+      recipes: ["embedding"],
+      defaultFor: ["embedding"],
       pricePerMillionTokensUsd: 0.1,
       maxContextTokens: 512,
       templateRevision: "r",
@@ -329,7 +329,6 @@ describe("the new-run form", () => {
       minGpuMemoryGb: 4,
     },
   ];
-  const models: TrainableModel[] = modelFixtures;
 
   it("offers the models that train a recipe", () => {
     expect(modelsForRecipe(models, "dpo").map((model) => model.id)).toEqual([
@@ -462,7 +461,7 @@ describe("usage sampled tokens and trainer kind", () => {
     groups: [],
   };
 
-  it("reads sampledTokens from camelCase (alpha.10+), snake_case pass-through, or defaults to 0", () => {
+  it("reads sampledTokens from camelCase, snake_case pass-through, or defaults to 0", () => {
     expect(sampledTokensOf({ ...baseSummary, sampledTokens: 420_000 })).toBe(
       420_000,
     );
@@ -484,7 +483,7 @@ describe("gradErrorMessage", () => {
   const apiError = (status: number, code: string, message: string) =>
     Object.assign(new Error(message), { status, code });
 
-  it("adds actionable guidance for Phase 8-11 codes without duplicating SDK hints", () => {
+  it("adds actionable guidance for known grad error codes without duplicating SDK hints", () => {
     const expired = apiError(410, "checkpoint_expired", "Checkpoint expired.");
     expect(gradErrorCode(expired)).toBe("checkpoint_expired");
     expect(isCheckpointExpiredError(expired)).toBe(true);
@@ -492,13 +491,13 @@ describe("gradErrorMessage", () => {
       GRAD_ERROR_GUIDANCE.checkpoint_expired,
     );
 
-    const alpha10Expired = apiError(
+    const sdkHintedExpired = apiError(
       410,
       "checkpoint_expired",
       "Checkpoint expired; pass a longer ttlS or call checkpoints.update(id, { ttlS: null }) to keep it permanent.",
     );
-    expect(gradErrorMessage(alpha10Expired, "fallback")).toBe(
-      alpha10Expired.message,
+    expect(gradErrorMessage(sdkHintedExpired, "fallback")).toBe(
+      sdkHintedExpired.message,
     );
 
     expect(

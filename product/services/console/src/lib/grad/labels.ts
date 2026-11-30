@@ -18,18 +18,15 @@ export const RUN_STATUS: Record<RunStatus, { label: string; tone: Tone }> = {
   stopped_balance: { label: "Stopped: balance", tone: "warning" },
 };
 
-export type EvalStatusKey = EvalStatus | "awaiting_outputs";
-
-export const EVAL_STATUS: Record<EvalStatusKey, { label: string; tone: Tone }> =
-  {
-    queued: { label: "Queued", tone: "neutral" },
-    running: { label: "Running", tone: "active" },
-    awaiting_outputs: { label: "Awaiting outputs", tone: "active" },
-    awaiting_scores: { label: "Awaiting scores", tone: "active" },
-    completed: { label: "Completed", tone: "success" },
-    failed: { label: "Failed", tone: "danger" },
-    cancelled: { label: "Cancelled", tone: "neutral" },
-  };
+export const EVAL_STATUS: Record<EvalStatus, { label: string; tone: Tone }> = {
+  queued: { label: "Queued", tone: "neutral" },
+  running: { label: "Running", tone: "active" },
+  awaiting_outputs: { label: "Awaiting outputs", tone: "active" },
+  awaiting_scores: { label: "Awaiting scores", tone: "active" },
+  completed: { label: "Completed", tone: "success" },
+  failed: { label: "Failed", tone: "danger" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+};
 
 export const IMPORT_STATUS = {
   queued: { label: "Queued", tone: "neutral" },
@@ -38,9 +35,7 @@ export const IMPORT_STATUS = {
   failed: { label: "Failed", tone: "danger" },
 } as const satisfies Record<string, { label: string; tone: Tone }>;
 
-export type RunPhaseKey = RunPhase | "stopping";
-
-export const PHASE_LABEL: Record<RunPhaseKey, string> = {
+export const PHASE_LABEL: Record<RunPhase, string> = {
   queued: "Queued",
   waiting_for_compute: "Waiting for compute",
   starting: "Starting",

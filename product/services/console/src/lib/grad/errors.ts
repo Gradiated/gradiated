@@ -1,7 +1,7 @@
 import { errorMessage, httpStatus } from "@/lib/errors";
 
-// Actionable user-facing guidance for grad Phase 8-11 error codes. Kept free
-// of @gradiated/grad runtime imports so it stays safe to import anywhere.
+// Actionable user-facing guidance for grad error codes. Kept free of
+// @gradiated/grad runtime imports so it stays safe to import anywhere.
 export const GRAD_ERROR_GUIDANCE = {
   checkpoint_expired:
     "This checkpoint has expired and is no longer available. Clear its TTL or set a longer retention period to keep checkpoints.",
@@ -29,8 +29,7 @@ const isKnownGradErrorCode = (code: string): code is GradKnownErrorCode =>
 export const isCheckpointExpiredError = (error: unknown): boolean =>
   gradErrorCode(error) === "checkpoint_expired" || httpStatus(error) === 410;
 
-// Hints the alpha.10+ SDK already appends into Error.message for these codes;
-// skip appending our guidance when the SDK message already carries actionable help.
+// Skip appending guidance when the SDK error message already carries actionable help.
 const SDK_HINT_MARKER: Record<GradKnownErrorCode, RegExp> = {
   checkpoint_expired: /ttlS|ttl_s|retention|permanent/i,
   uncalibrated_model: /learning rate|\blr\b/i,

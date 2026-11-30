@@ -1,135 +1,123 @@
 # Supported training models
 
 <DocsLead>
-  See which base models you can fine-tune, what each size is best at, how much
-  GPU memory it needs, and how token-based billing works.
+  Trainable base models, supported modalities and recipes, single-GPU memory
+  requirements, and token-metered usage.
 </DocsLead>
 
-Pass any model ID as a plain lowercase string (such as `"qwen/qwen3-8b"`) to a [`Recipe`](/docs/training/recipes/). You can also pass an SFT or DPO [`Artifact`](/docs/training/artifacts/) to `SFTRecipe` or `DPORecipe` to continue training from an earlier stage (for example, `SFT -> DPO`).
+Pass any catalog model ID as a lowercase string (such as `"qwen/qwen3-8b"`) to a [`Recipe`](/docs/training/recipes/) or [`Trainer`](/docs/training/custom-loops/). To continue training from a previous stage (such as SFT → DPO or SFT → RL), pass a LoRA [`Artifact`](/docs/training/artifacts/) (`"support-sft@latest"`) as `model=`.
 
 ## Trainable base models
 
-These tables mirror the live catalog. `grad models list` is the source of truth, so check it if anything here looks out of date.
+Run `grad models list` (or `grad models get <id>`) for the live catalog on your server. Every trainable base below runs on a single 80 GB GPU (H100 or A100 80 GB) with LoRA rank 32 and gradient checkpointing enabled by default.
 
-Training runs on a single GPU in v0, so every base below is sized for one 80 GB GPU (an H100 or A100 80 GB). The GPU memory column is `min_gpu_memory_gb` in `grad models list`: the peak measured on an H100 for SFT at the recipe defaults (LoRA rank 32, gradient checkpointing on), plus headroom. `runs.plan()` shows what a run needs and refuses one that doesn't fit a single 80 GB GPU (`model_exceeds_gpu_memory`): one that needs more than 79 GB, because an "80 GB" H100 reports 79.6 GB and would never claim it.
+### Qwen3
 
-| Model ID          | Best for                                                           | Adapters        | GPU memory                | Notes                                                                                                                                            |
-| ----------------- | ------------------------------------------------------------------ | --------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `qwen/qwen3-0.6b` | Model routers, fast classifiers, latency-critical SFT              | LoRA            | 8 GB                      | Default backbone for `RouterRecipe`.                                                                                                             |
-| `qwen/qwen3-1.7b` | Lightweight extraction, formatting, high-volume structured outputs | LoRA            | 12 GB                     | Good balance of speed and instruction following.                                                                                                 |
-| `qwen/qwen3-4b`   | Fast assistants, narrow coding and SQL helpers                     | LoRA, Cartridge | 20 GB                     | Smallest model that supports Cartridges; default student for `DistillRecipe`.                                                                    |
-| `qwen/qwen3-8b`   | General SFT, DPO and Cartridges                                    | LoRA, Cartridge | 36 GB                     | Default for SFT, DPO, Cartridge and reward-model runs.                                                                                           |
-| `qwen/qwen3-14b`  | Harder reasoning, multi-step tool use, domain synthesis            | LoRA, Cartridge | 56 GB                     | Largest Qwen3 base that trains on one 80 GB GPU.                                                                                                 |
-| `qwen/qwen3-32b`  | Teacher, judge and eval candidate                                  | none in v0      | 96 GB (not trained in v0) | Peaks at about 77 GiB, too close to 80 GB to promise, so v0 doesn't train it. Use it as an off-policy distillation teacher, judge or eval model. |
+All Qwen3 models support hybrid thinking (`thinking="auto"` by default; see [Chat templates and loss masks](/docs/training/tuning-troubleshooting/#chat-templates-and-loss-masks)).
 
-All Qwen3 models are hybrid thinking models. Recipes render their chat template with `thinking="auto"` by default; see [Chat templates and loss masks](/docs/training/tuning-troubleshooting/#chat-templates-and-loss-masks).
+| Model ID          | Best for                                                          | Adapters        | GPU memory        | Notes                                                                              |
+| ----------------- | ----------------------------------------------------------------- | --------------- | ----------------- | ---------------------------------------------------------------------------------- |
+| `qwen/qwen3-0.6b` | Model routers, fast classifiers, latency-critical SFT             | LoRA            | 8 GB              | Default backbone for `RouterRecipe`.                                               |
+| `qwen/qwen3-1.7b` | Lightweight extraction, formatting, high-volume structured output | LoRA            | 12 GB             | Fast and cheap; supports `merge_on_export=True`.                                   |
+| `qwen/qwen3-4b`   | Fast assistants, narrow coding and SQL helpers                    | LoRA, Cartridge | 20 GB             | Smallest model supporting Cartridges; default `DistillRecipe` student.             |
+| `qwen/qwen3-8b`   | General SFT, DPO, RL, Cartridges, and reward models               | LoRA, Cartridge | 36 GB             | Default for SFT, DPO, Cartridge, and reward-model runs.                            |
+| `qwen/qwen3-14b`  | Multi-step reasoning, tool use, on-policy distillation teacher    | LoRA, Cartridge | 56 GB             | Largest Qwen3 base trainable on one 80 GB GPU.                                     |
+| `qwen/qwen3-32b`  | Off-policy distillation teacher, judge, and eval candidate        | —               | Eval / judge only | Not trainable on a single GPU; use for evals, judges, and off-policy distillation. |
 
 ### Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4
 
-`SFTRecipe`, `DPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, and the [Trainer API](/docs/training/custom-loops/) train these bases with LoRA (rank 32 by default), each on one 80 GB GPU (`distill`, `reward`, and the Trainer API land on `main` after `0.2.0-alpha.9`). They are all Apache-2.0 and none is gated. Router, decision, and Cartridge recipes stay on the Qwen3 bases above and refuse these with `422 recipe_not_supported_for_model`.
+`SFTRecipe`, `DPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, and the [Trainer API](/docs/training/custom-loops/) support these Apache-2.0, ungated bases with LoRA (rank 32 by default). `RouterRecipe`, `DecisionModelRecipe`, and `CartridgeRecipe` stay on Qwen3.
 
-| Model ID                    | Hugging Face repo           | Modalities (on `main`)         | GPU memory                | Context | Notes                                                                                                               |
-| --------------------------- | --------------------------- | ------------------------------ | ------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
-| `qwen/qwen3.5-0.8b`         | `Qwen/Qwen3.5-0.8B`         | text, image                    | 12 GB                     | 262k    | The smallest of the newer bases.                                                                                    |
-| `qwen/qwen3.5-2b`           | `Qwen/Qwen3.5-2B`           | text, image                    | 16 GB                     | 262k    |                                                                                                                     |
-| `qwen/qwen3.5-4b`           | `Qwen/Qwen3.5-4B`           | text, image                    | 28 GB                     | 262k    |                                                                                                                     |
-| `qwen/qwen3.5-9b`           | `Qwen/Qwen3.5-9B`           | text, image                    | 40 GB                     | 262k    |                                                                                                                     |
-| `qwen/qwen3.8-27b`          | `Qwen/Qwen3.8-27B`          | text, image                    | 76 GB                     | 262k    | Needs a whole 80 GB GPU.                                                                                            |
-| `qwen/qwen3.6-35b-a3b`      | `Qwen/Qwen3.6-35B-A3B`      | text, image                    | 76 GB                     | 262k    | Mixture of experts with 3B active parameters; needs a whole 80 GB GPU.                                              |
-| `google/gemma-4-e2b-it`     | `google/gemma-4-E2B-it`     | text, image, audio             | 24 GB                     | 131k    | Supports vision and WAV audio inputs.                                                                               |
-| `google/gemma-4-e4b-it`     | `google/gemma-4-E4B-it`     | text, image, audio             | 32 GB                     | 131k    | Supports vision and WAV audio inputs.                                                                               |
-| `google/gemma-4-12b-it`     | `google/gemma-4-12B-it`     | text, image                    | 48 GB                     | 262k    |                                                                                                                     |
-| `google/gemma-4-26b-a4b-it` | `google/gemma-4-26B-A4B-it` | text, image                    | 68 GB                     | 262k    | Mixture of experts with 4B active parameters.                                                                       |
-| `google/gemma-4-31b-it`     | `google/gemma-4-31B-it`     | text, image (eval/sample-only) | 96 GB (not trained in v0) | 262k    | Peaks at about 74 GiB, too close to 80 GB, so like `qwen/qwen3-32b` it's an eval, judge, and `mode="sample"` model. |
+| Model ID                    | Hugging Face repo           | Modalities         | GPU memory         | Context | Notes                                                 |
+| --------------------------- | --------------------------- | ------------------ | ------------------ | ------- | ----------------------------------------------------- |
+| `qwen/qwen3.5-0.8b`         | `Qwen/Qwen3.5-0.8B`         | text, image        | 12 GB              | 262k    | Smallest multimodal base.                             |
+| `qwen/qwen3.5-2b`           | `Qwen/Qwen3.5-2B`           | text, image        | 16 GB              | 262k    |                                                       |
+| `qwen/qwen3.5-4b`           | `Qwen/Qwen3.5-4B`           | text, image        | 28 GB              | 262k    |                                                       |
+| `qwen/qwen3.5-9b`           | `Qwen/Qwen3.5-9B`           | text, image        | 40 GB              | 262k    |                                                       |
+| `qwen/qwen3.8-27b`          | `Qwen/Qwen3.8-27B`          | text, image        | 76 GB              | 262k    | Requires a dedicated 80 GB GPU.                       |
+| `qwen/qwen3.6-35b-a3b`      | `Qwen/Qwen3.6-35B-A3B`      | text, image        | 76 GB              | 262k    | MoE with 3B active parameters; requires an 80 GB GPU. |
+| `google/gemma-4-e2b-it`     | `google/gemma-4-E2B-it`     | text, image, audio | 24 GB              | 131k    | Supports vision and WAV audio inputs.                 |
+| `google/gemma-4-e4b-it`     | `google/gemma-4-E4B-it`     | text, image, audio | 32 GB              | 131k    | Supports vision and WAV audio inputs.                 |
+| `google/gemma-4-12b-it`     | `google/gemma-4-12B-it`     | text, image        | 48 GB              | 262k    |                                                       |
+| `google/gemma-4-26b-a4b-it` | `google/gemma-4-26B-A4B-it` | text, image        | 68 GB              | 262k    | MoE with 4B active parameters.                        |
+| `google/gemma-4-31b-it`     | `google/gemma-4-31B-it`     | text, image        | Eval / sample only | 262k    | Use for evals, judges, and `mode="sample"` sessions.  |
 
-- **Multimodal vision & audio (on `main` after `0.2.0-alpha.9`):** every model above exposes its supported `modalities` (`["text", "image"]` or `["text", "image", "audio"]`) on `GET /v1/base-models` and `grad models list`. `SFTRecipe`, `DPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, the [Trainer API](/docs/training/custom-loops/#example-6-multimodal-vision-audio-inputs), and [Evals](/docs/training/evaluations/#multimodal-evaluations) accept inline PNG/JPEG/WebP images (≤ 5 MiB) and RIFF/WAVE audio clips (≤ 10 MiB) in `user`/`tool` turns (Trainer API also accepts uploaded `POST /v1/media` `med_...` references; immutable datasets and offline evals require inline `data:` / base64 payloads and reject `grad://media/...` or `input_audio.media_id` with `422 invalid_media_uri`). By default, LoRA adapts the language decoder while keeping vision/audio encoders frozen; pass `adapters.LoRA(train_multimodal_projector=True)` (`--set adapter.train_multimodal_projector=true`) to also adapt the vision/audio-to-language projector/merger linear layers (`visual.merger.*` on Qwen3.5/3.6/3.8, `embed_vision.*`/`embed_audio.*` on Gemma 4) while keeping encoder backbones frozen (automatically falls back from `GRAD_SAMPLER=auto` to `HFSampler`; text-only bases reject it with `422 unsupported_modality`). On-policy `DistillRecipe` and other recipes reject multimodal datasets with `422 unsupported_modality`. On `0.2.0-alpha.9`, these bases train text only.
-- **Templates:** each base renders with its own pinned template (`qwen3.5@1`, `qwen3.6@1`, `qwen3.8@1`, `gemma4@1` for Gemma 4 12B, 26B-A4B and 31B, and `gemma4-e@1` for E2B and E4B), byte for byte as the model's published chat template. A Qwen3.5, 3.6 or 3.8 record needs a user message. [Chat templates and loss masks](/docs/training/tuning-troubleshooting/#chat-templates-and-loss-masks) shows what each one trains.
-- **Imports:** uploading or importing a LoRA trained elsewhere for one of these bases is refused for now (`invalid_artifact`). Adapters grad trains on them download, serve, publish and continue training as usual.
-- **Self-hosted GPU workers:** Qwen3.5-4B trains about twice as fast (9B about a quarter faster) in the GPU trainer image, which ships fla-core's kernels for their linear-attention layers, and `Qwen3_5ForConditionalGeneration` is enabled in `DEFAULT_VLLM_ALLOW_ARCHS` so Qwen3.5 uses the colocated `VLLMSampler` by default on Trainer sessions (falling back to `HFSampler` when `train_multimodal_projector=True`). Triton compiles fla-core kernels on a node's first such run (about 3 minutes; under a minute from the cache, which lives in [`models.cache`](/docs/training/self-hosting/#production-kubernetes-helm)).
-- **Serving on Gradiated:** running these adapters on Gradiated's inference is coming soon; until then, serve them yourself.
+Key behavior for these bases:
 
-DeepSeek MoE training and multi-GPU training are coming soon.
+- **Multimodal vision and audio:** `SFTRecipe`, `DPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, the [Trainer API](/docs/training/custom-loops/#example-6-multimodal-vision-audio-inputs), and [Evaluations](/docs/training/evaluations/#multimodal-evaluations) accept PNG/JPEG/WebP images (≤ 5 MiB) on image-capable models and RIFF/WAVE audio clips (≤ 10 MiB) on audio-capable models (`google/gemma-4-e2b-it` and `google/gemma-4-e4b-it` in the built-in catalog) in `user` and `tool` messages. Datasets and offline evals use inline base64 payloads (`grad.Image` / `grad.Audio`); Trainer API calls also accept uploaded `POST /v1/media` references.
+- **Multimodal projector LoRA:** By default, LoRA adapts only the language decoder while encoders remain frozen. Pass `adapters.LoRA(train_multimodal_projector=True)` (`--set adapter.train_multimodal_projector=true`) to also adapt vision/audio-to-language projector layers while keeping encoder backbones frozen.
+- **Chat templates:** Each family uses its pinned published template (`qwen3.5@1`, `qwen3.6@1`, `qwen3.8@1`, `gemma4@1`, `gemma4-e@1`). Qwen3.5, 3.6, and 3.8 records must include at least one `user` message.
+- **External LoRA imports:** Uploading external LoRAs for Qwen3.5/3.6/3.8 or Gemma 4 is not yet supported (`invalid_artifact`). Adapters trained by `grad` on these bases download, serve, evaluate, and continue training normally.
+
+Multi-GPU training and DeepSeek MoE training are on the roadmap.
 
 ### Recipe-managed backbones
 
-Some recipes pick their own backbone, so you don't pass these as `model=` to `SFTRecipe` or `DPORecipe`:
+These backbones are selected automatically by their recipe:
 
-| Model ID                 | Used by               | Notes                                                                                                                                                                                          |
-| ------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gradiated/linden-1`     | `DecisionModelRecipe` | The default decision-model backbone (`Choice`, `Noul`, `Score`). Its weights aren't public, so self-hosted trainers need them in `GRAD_MODEL_PATHS`; otherwise pass `model="qwen/qwen3-0.6b"`. |
-| `baai/bge-small-en-v1.5` | `EmbeddingRecipe`     | Domain search and RAG embeddings; full fine-tuning of a 33M-parameter encoder.                                                                                                                 |
+| Model ID                 | Used by               | Notes                                                                                                                                             |
+| ------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gradiated/linden-1`     | `DecisionModelRecipe` | Default backbone for `Choice`, `Noul`, and `Score` questions. Self-hosted servers without its weights use `qwen/qwen3-0.6b` or `qwen/qwen3-1.7b`. |
+| `baai/bge-small-en-v1.5` | `EmbeddingRecipe`     | 33M-parameter encoder, full fine-tuning for domain search and RAG.                                                                                |
 
 ### Querying the live catalog
 
-Check the exact list of trainable models and their context limits at any time via the CLI or API:
+Inspect all models or one model's exact capabilities, context limit, modalities, calibrated learning rates, GPU memory, and token price:
 
 ```bash
 grad models list
 grad models list --recipe sft
+grad models get qwen/qwen3-8b
 ```
 
-Or fetch `GET /v1/base-models` on your server: each entry lists its `recipes`, `adapters`, `modalities`, `max_context_tokens`, `hf_repo`, `template_revision`, `min_gpu_memory_gb`, `calibrated_lrs` and `price_per_million_tokens_usd`. `client.models.list()` returns the same list in every SDK.
+In the SDKs, call `client.models.list()` or `client.models.get("qwen/qwen3-8b")`.
 
-<DocsCallout label="Self-hosting custom Hugging Face checkpoints" tone="tip">
-  When [self-hosting](/docs/training/self-hosting/) `grad` in your own VPC, you
-  can register other compatible Hugging Face models, including internal
-  pretrained checkpoints, with the API server's `GRAD_EXTRA_MODELS_JSON`
-  setting. Trainers load weights from Hugging Face, from `GRAD_MODEL_PATHS` (a
-  JSON map of model ID to a local directory or Hugging Face repo), or from your
-  `models.mirror` bucket in air-gapped installs.
+<DocsCallout label="Bringing custom Hugging Face checkpoints" tone="tip">
+  On a [self-hosted](/docs/training/self-hosting/) server, register any
+  compatible Hugging Face model — including private or internal pretrained
+  checkpoints — via `GRAD_EXTRA_MODELS_JSON`, `GRAD_MODEL_PATHS`, or an
+  air-gapped `models.mirror` bucket.
 </DocsCallout>
 
 ## Model retirement
 
-Base models get replaced as better open models ship. When we retire one, you get notice ahead of the retirement date, and nothing you trained stops working without warning:
+When an older base model is scheduled for retirement:
 
-- **Notice:** the retirement date and a named replacement are announced in the changelog and by email.
-- **New runs:** you can start runs on a retiring model until its retirement date. After that, `runs.plan()` rejects the model.
-- **Your artifacts:** trained weights stay downloadable as PEFT adapters for as long as you keep them, so you can always serve them yourself with vLLM or SGLang.
-- **Your next version:** retrain on the replacement with the same recipe and data, then [serve the new artifact](/docs/training/deploying/).
-- **Recipe defaults:** when you leave out `model=`, the run uses the current default, and the dry run says which one. Export the config with `grad runs inspect <run> --yaml` to pin the exact model.
+- **Advance notice:** The retirement date and recommended replacement are announced in the changelog and by email.
+- **New runs:** Runs can launch on a retiring model up to its retirement date; after that, `runs.plan()` rejects it.
+- **Existing artifacts:** Downloaded and stored PEFT adapters remain usable and downloadable indefinitely.
+- **Pinning defaults:** Export any run's resolved config with `grad runs get <run> --yaml` to lock the exact base model ID.
 
 ## Judge and comparison models
 
-[`Judge`](/docs/training/rubrics/) items and [evaluations](/docs/training/evaluations/) call models through the OpenAI-compatible endpoint the server is configured with (`GRAD_INFERENCE_BASE_URL` and `GRAD_JUDGE_BASE_URL` on a [self-hosted](/docs/training/self-hosting/#eval-workers) server's eval workers). Every judge call is priced and billed, so a judge must be one of:
+[`Judge`](/docs/training/rubrics/) rubrics and [evaluations](/docs/training/evaluations/) route calls through the server's configured OpenAI-compatible inference endpoints (`GRAD_INFERENCE_BASE_URL` and `GRAD_JUDGE_BASE_URL` when self-hosting). Any judge or eval candidate must be one of:
 
-- a catalog model, at its catalog price;
-- a judge model the server lists with a price (self-hosted: `GRAD_JUDGE_MODELS_JSON`, such as a frontier model behind your gateway);
-- a chat model `Artifact` from your own workspace, priced at its base model and loaded on your inference endpoint.
+- A catalog model (billed at its catalog rate).
+- An additional judge model configured on the server (`GRAD_JUDGE_MODELS_JSON`, such as a frontier model behind your gateway).
+- A chat `Artifact` from your workspace, served on your inference endpoint.
 
-Anything else is `422 unknown_judge_model`. A model you only compare in an eval follows the same rule.
+Unknown models fail validation with `422 unknown_judge_model`.
 
 ## Usage and billing
 
-Every run and eval records what it processed in a usage ledger as it goes: a row every million tokens or five minutes, at each checkpoint, and when an attempt ends, priced at the catalog's per-million-token rate. A resumed run is billed for the tokens it processes from its checkpoint on, never again for the steps before it.
+Runs, trainers, and evals record token usage incrementally as they execute. Resuming a run from a checkpoint bills only for tokens processed after the checkpoint.
 
-- **Zero-cost pre-flight estimate:** run `grad train --dry-run` or `client.runs.plan(...)` to see `estimated_tokens`, `estimated_cost_usd`, `estimated_duration_s` (on one H100, excluding queueing) and `min_gpu_memory_gb` before you start. The token estimate errs high, by about 15% for English chat, so the run usually costs a little less than planned.
-- **Spend cap:** pass `max_cost_usd=` on any run. It stops cleanly with status `stopped_budget` and saves a checkpoint when the cap is reached; resume it with a higher cap.
-- **Checkpoint retention:** the best and final checkpoints of every run never expire. While a run trains it keeps its last 3 checkpoints plus its best (an older one expires as soon as a newer one registers); those expire after 30 days (`checkpoint_ttl_days`) unless you promote one.
-- **The ledger:** `grad usage` totals this month by kind (training, trainer, eval, scoring, labeling, teacher) with the top runs, trainers and evals — including a `sampled_tokens` breakdown alongside `tokens` for trainer sampling ops (on `main` after `0.2.0-alpha.9`); `grad usage list` (or `client.usage.list()`) lists the billed rows, newest first, with their run, trainer or eval, attempt, tokens and cost. On Gradiated Cloud, eval rows say `billed_by: gateway`: the gateway bills them with your inference usage.
+- **Zero-cost planning:** `grad runs plan` / `client.runs.plan(...)` returns `estimated_tokens`, `estimated_cost_usd`, `estimated_duration_s`, and `min_gpu_memory_gb` before anything starts.
+- **Hard spend cap:** Set `max_cost_usd` on any run or trainer. At the cap, a run stops cleanly (`stopped_budget`) with a saved checkpoint you can resume with a higher cap.
+- **Ledger queries:** `grad usage` summarizes spend by kind (`training`, `trainer`, `eval`, `scoring`, `labeling`, `teacher`), including `sampled_tokens` for trainer sampling; group with `--by day|week|month|model|recipe|kind`, or inspect individual rows with `grad usage list --run <name>`.
 
 ```bash
-grad train --dataset support-sft --name support-sft --recipe sft --dry-run
-grad train --dataset support-sft --name support-sft --recipe sft --wait
-grad usage
+grad runs plan --dataset support-sft --name support-sft --recipe sft
+grad runs create --dataset support-sft --name support-sft --recipe sft --max-cost-usd 20 --wait
+grad usage --by model
 grad usage list --run support-sft
 ```
 
-Estimate a run before you plan it. The arithmetic is the planner's; the token count is yours:
+Estimate token cost before running a plan:
 
 <DocsCostEstimator />
 
-A self-hosted server keeps the same ledger at catalog prices so you can see what each run would have cost; it charges nothing. The catalog prices aren't Cloud's final prices, which may change before training opens there.
-
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  Training on Gradiated Cloud, at a fixed price per million tokens for each base
-  model, isn't open yet. Until it is, run the same code against a [local or
-  self-hosted server](/docs/training/self-hosting/). On Cloud, a run whose
-  workspace runs out of balance will stop with `stopped_balance` and resume
-  after a top-up without raising `max_cost_usd`.
-</DocsCallout>
-
-For per-token rates and service tiers, see [Models and pricing](/docs/models-pricing/).
+Self-hosted servers maintain the same ledger using catalog rates for internal cost visibility without charging. For current Cloud rates, see [Models and pricing](/docs/models-pricing/).
 
 <DocsNext>
   <a href="/docs/training/tuning-troubleshooting/">

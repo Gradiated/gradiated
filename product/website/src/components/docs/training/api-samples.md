@@ -502,7 +502,7 @@ println!("{} {}", view.name, view.record_count);
 ```
 
 ```bash
-grad datasets filter support-prod --score "resolved>=0.8" --view support-good
+grad datasets filter support-prod --score "resolved>=0.8" --name support-good
 ```
 
 ## renderDataset
@@ -741,7 +741,7 @@ println!("{} {}", job.status, job.imported_count);
 ```
 
 ```bash
-grad imports status imp_3f9c0a1b2c3d4e5f60718293
+grad imports get imp_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## planRun
@@ -799,7 +799,7 @@ println!("{plan}"); // steps, tokens, cost and warnings; nothing is billed
 ```
 
 ```bash
-grad train --dataset support-prod --name support-sft --recipe sft --model qwen/qwen3-8b --max-cost-usd 5 --dry-run
+grad runs plan --dataset support-prod --name support-sft --recipe sft --model qwen/qwen3-8b --max-cost-usd 5
 ```
 
 ## createRun
@@ -984,7 +984,7 @@ println!("{} {}", run.status, run.cost_usd);
 ```
 
 ```bash
-grad runs inspect run_3f9c0a1b2c3d4e5f60718293
+grad runs get run_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## listRunMetrics
@@ -1028,7 +1028,7 @@ for point in page.data {
 ```
 
 ```bash
-grad runs logs run_3f9c0a1b2c3d4e5f60718293
+grad runs metrics run_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## listRunEvents
@@ -1236,7 +1236,7 @@ println!("{}", artifact.id);
 ```
 
 ```bash
-grad runs promote ckpt_3f9c0a1b2c3d4e5f60718293 --name support-sft-step-400
+grad checkpoints promote ckpt_3f9c0a1b2c3d4e5f60718293 --name support-sft-step-400
 ```
 
 ## listArtifacts
@@ -1318,7 +1318,7 @@ println!("{} {}", artifact.base_model, artifact.size_bytes);
 ```
 
 ```bash
-grad artifacts inspect support-sft@2026-11-28-1
+grad artifacts get support-sft@2026-11-28-1
 ```
 
 ## getArtifactDownloadUrl
@@ -1494,7 +1494,7 @@ println!("{} {:?}", job.status, job.artifact_id);
 ```
 
 ```bash
-grad artifacts import-status imp_3f9c0a1b2c3d4e5f60718293
+grad artifacts get-import imp_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## listUsage
@@ -1672,7 +1672,7 @@ println!("{}", plan.estimated_cost_usd);
 ```
 
 ```bash
-grad eval --name sft-vs-base --models support-sft@latest,qwen/qwen3-8b --baseline qwen/qwen3-8b --dataset support-prod --rubric rubric.yaml --limit 200 --dry-run
+grad evals plan --name sft-vs-base --models support-sft@latest,qwen/qwen3-8b --baseline qwen/qwen3-8b --dataset support-prod --rubric rubric.yaml --limit 200
 ```
 
 ## createEval
@@ -1765,7 +1765,7 @@ let ev = client.evals().create(&req, &CreateOptions::default()).await?;
 ```
 
 ```bash
-grad eval --name sft-vs-base --models support-sft@latest,qwen/qwen3-8b --baseline qwen/qwen3-8b --dataset support-prod --rubric rubric.yaml --limit 200 --wait
+grad evals create --name sft-vs-base --models support-sft@latest,qwen/qwen3-8b --baseline qwen/qwen3-8b --dataset support-prod --rubric rubric.yaml --limit 200 --wait
 ```
 
 ## listEvals
@@ -1812,7 +1812,7 @@ for ev in client.evals().list_all(&filter).await? {
 ```
 
 ```bash
-grad eval list --status running --search sft-vs-base
+grad evals list --status running --search sft-vs-base
 ```
 
 ## getEval
@@ -1850,7 +1850,7 @@ println!("{} {}", ev.status, ev.total_cost_usd);
 ```
 
 ```bash
-grad eval status eval_3f9c0a1b2c3d4e5f60718293   # or its name: grad eval status sft-vs-base
+grad evals get eval_3f9c0a1b2c3d4e5f60718293   # or its name: grad evals get sft-vs-base
 ```
 
 ## listEvalOutputs
@@ -1993,7 +1993,7 @@ for result in page.data {
 ```
 
 ```bash
-grad eval results eval_3f9c0a1b2c3d4e5f60718293
+grad evals results eval_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## listEvalFailures
@@ -2044,7 +2044,7 @@ for failure in page.data {
 ```
 
 ```bash
-grad eval failures eval_3f9c0a1b2c3d4e5f60718293 --threshold 0.8
+grad evals failures eval_3f9c0a1b2c3d4e5f60718293 --threshold 0.8
 ```
 
 ## cancelEval
@@ -2079,7 +2079,7 @@ let ev = client.evals().cancel("eval_3f9c0a1b2c3d4e5f60718293").await?;
 ```
 
 ```bash
-grad eval cancel eval_3f9c0a1b2c3d4e5f60718293
+grad evals cancel eval_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## setSecret
@@ -2285,7 +2285,7 @@ let source = client.sources().create("support-prod", &provider, Some("*/15 * * *
 ```
 
 ```bash
-grad sources add langfuse --dataset support-prod --secret langfuse --filter environment=production --filter has_feedback=true --schedule "*/15 * * * *"
+grad sources create langfuse --dataset support-prod --secret langfuse --filter environment=production --filter has_feedback=true --schedule "*/15 * * * *"
 ```
 
 ## listSources
@@ -2364,7 +2364,7 @@ println!("{} {:?}", source.status, source.last_synced_at);
 ```
 
 ```bash
-grad sources show src_3f9c0a1b2c3d4e5f60718293
+grad sources get src_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## updateSource
@@ -2887,7 +2887,7 @@ println!("{:?} {} {}", trainer.status, trainer.step, trainer.usage.cost_usd);
 ```
 
 ```bash
-grad trainers show trn_3f9c0a1b2c3d4e5f60718293
+grad trainers get trn_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## closeTrainer

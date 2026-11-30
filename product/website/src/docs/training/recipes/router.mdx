@@ -1,37 +1,24 @@
 # Model router
 
 <DocsLead>
-  Send each request to the cheapest model that still meets your quality bar.
+  Route each prompt to the cheapest candidate model that meets your quality bar.
 </DocsLead>
 
-A model router looks at each incoming prompt and predicts how likely each candidate model is to succeed. At runtime, it picks the cheapest model that still meets your quality bar.
+A model router predicts each candidate model's probability of success for an incoming prompt and picks the cheapest candidate above your calibrated quality threshold, falling back to your strongest model for hard requests.
 
 ## What data you need
 
-All you need to start is a [`Dataset`](/docs/training/trajectories/) of real prompts (`input.messages`):
+Start with ~500 prompts per candidate model (2,000+ for diverse workloads) in a [`Dataset`](/docs/training/trajectories/):
 
-- **How the router compares models:**
-  - **Already logging multiple models?** If your logs include responses from both cheap and strong models (in `metadata.model`), Gradiated trains directly on them.
-  - **Only logging one model so far?** Pass `models=[...]` to `RouterRecipe` (for example, a small and a large Qwen3 model) together with a `Judge` rubric. Gradiated replays your logged prompts against the candidate models in a labeling eval and scores each answer before training. Candidates must be catalog models or artifacts from your workspace that the inference endpoint serves.
-- **How quality is scored:**
-  - **No scores yet?** Pass a [`Judge`](/docs/training/rubrics/) with a plain-English prompt (or a `Rubric` of judges and validators) and Gradiated grades each response for you.
-  - **Already have scores in your logs?** Pass the score name (`rubric="task_success"`) to reuse them directly. You need the name when a record carries more than one score. Python scorer functions in training recipes are [coming soon](/docs/training/recipes/#where-your-code-runs).
-- **Request cost (optional):**
-  - Pass `pricing={"qwen/qwen3-8b": 0.0004, ...}` (USD per request for each candidate), or include `metrics.cost_usd` on your logs. With a `Judge` rubric, the labeling eval records each call's cost at catalog prices.
-  - Without prices, the router maximizes how much traffic it offloads and `cost_savings_pct` is `null`.
-
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  A `Judge` rubric labels your prompts with an eval, and evals aren't live on
-  Gradiated Cloud yet. There, pass the name of a score already on your records
-  (`rubric="task_success"`). Self-hosted, a `Judge` works once the server has an
-  inference endpoint (`GRAD_INFERENCE_BASE_URL`).
-</DocsCallout>
-
-Plan for ~500 examples per candidate model to get started (2,000+ if your prompts cover many different tasks).
+- **Model coverage:**
+  - **Already logging multiple models?** If traces include `metadata.model` and outcome scores for each candidate, `RouterRecipe` trains directly on them.
+  - **Only logging one model?** Pass `models=[...]` and a `Judge` (or `Rubric` of built-in checks). `grad` replays your prompts against the candidates and grades them in a labeling eval before training.
+- **Quality signal:** Pass a [`Judge`](/docs/training/rubrics/), a server-side `Rubric`, or the name of an existing score on your records (`rubric="resolved"`).
+- **Cost weighting (optional):** Pass `pricing={"qwen/qwen3-8b": 0.0004, ...}` (USD per request) or log `metrics.cost_usd` per record. Labeling evals record catalog costs automatically. Without pricing, the router maximizes offload volume.
 
 ## Train the router
 
-By default, `RouterRecipe` fine-tunes `qwen/qwen3-0.6b` on your prompts and scores, holds out 15% of prompts for evaluation (every response to one prompt stays on the same side), and routes to stay within a 2% quality drop of your fallback model (the best-scoring candidate unless you set `fallback=`). Replaying prompts against candidate models and judging the answers is billed as an eval, separately from the run's `max_cost_usd`. Run `client.runs.plan(...)` or `grad train ... --dry-run` first: the estimate is under `labeling`.
+By default, `RouterRecipe` trains a `qwen/qwen3-0.6b` router, holds out 15% of prompts for calibration and evaluation, and chooses a threshold within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -52,7 +39,12 @@ recipe = RouterRecipe(
     ),
 )
 
-run = client.runs.create(dataset=dataset, name="support-router", recipe=recipe).wait()
+run = client.runs.create(
+    dataset=dataset,
+    name="support-router",
+    recipe=recipe,
+    max_cost_usd=20,
+).wait()
 
 print(run.artifact.id)
 print(run.eval_report.pareto_summary)
@@ -77,7 +69,7 @@ const recipe = recipes.router({
 });
 
 const run = await grad.runs
-  .create({ dataset, name: "support-router", recipe })
+  .create({ dataset, name: "support-router", recipe, maxCostUsd: 20 })
   .wait();
 
 console.log(run.artifact.id, run.evalReport?.paretoSummary);
@@ -92,8 +84,9 @@ ctx := context.Background()
 dataset, _ := client.Datasets.Get(ctx, "support-traces")
 
 run, _ := client.Runs.Create(ctx, grad.RunParams{
-	Dataset: dataset,
-	Name:    "support-router",
+	Dataset:    dataset,
+	Name:       "support-router",
+	MaxCostUSD: 20,
 	Recipe: grad.RouterRecipe{
 		Models: []string{"qwen/qwen3-8b", "qwen/qwen3-32b"},
 		Rubric: grad.Judge{
@@ -114,7 +107,7 @@ fmt.Println(run.Artifact.ID, run.EvalReport.ParetoSummary)
 dataset: support-traces
 name: support-router
 recipe: router
-models: [qwen/qwen3-8b, "qwen/qwen3-32b"]
+models: [qwen/qwen3-8b, qwen/qwen3-32b]
 rubric:
   - name: resolved
     kind: judge
@@ -123,31 +116,28 @@ rubric:
 ```
 
 ```bash
-grad train -f support-router.yaml --dry-run   # $0 estimate, including the labeling eval
-grad train -f support-router.yaml --wait
+grad runs plan -f support-router.yaml        # $0 preview, including labeling eval
+grad runs create -f support-router.yaml --max-cost-usd 20 --wait
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-### When to use a router vs. fine-tuning vs. distillation
+## Key parameters
 
-- **Start with a router (`RouterRecipe`)** when a cheap model already handles most of your requests well and you only need a frontier model for the hard ones. It's the fastest way to cut LLM spend without training a new generator.
-- **Use [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/)** when no cheap model is good enough on its own yet and you want to teach a small model to handle the task directly, or use [distillation](/docs/training/recipes/distillation/) to copy a larger model on your prompts.
-- **Combine them** once you have a fine-tuned 8B model by putting it alongside a frontier model in your router. Frontier candidates need responses you already logged and scored (`rubric="<score name>"`): a `Judge` labeling eval can only replay prompts against catalog models and your artifacts.
+| Parameter          | Default                            | When to change it                                                                                                  |
+| ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `models`           | inferred from logs                 | Set explicitly when replaying prompts via a `Judge` labeling eval (catalog models or workspace artifacts).         |
+| `rubric`           | required when >1 score             | Pass a score name (`"resolved"`), a `Judge`, or a `Rubric` of judges/validators.                                   |
+| `max_quality_drop` | `0.02`                             | Maximum acceptable quality drop vs. the fallback model (e.g. `0.01` for stricter SLA, `0.05` for maximum savings). |
+| `pricing`          | from `metrics.cost_usd` or catalog | Override USD-per-request cost per candidate model.                                                                 |
+| `model`            | `"qwen/qwen3-0.6b"`                | Upgrade to `"qwen/qwen3-1.7b"` for subtle routing boundaries.                                                      |
 
-### Parameters you might change
-
-- **`models`:** the candidate models to route between. With a `Judge` rubric, Gradiated replays your prompts against them. If your logs already include scored responses from multiple models in `metadata.model`, you can leave `models` out.
-- **`rubric`:** how quality is measured. Pass a [`Judge`](/docs/training/rubrics/) with a prompt if your logs don't have scores yet, a `Rubric` of judges and validators, or an existing score name (`"task_success"`).
-- **`max_quality_drop`:** how much quality you'll trade for cost savings compared with your fallback model (`0.02`, or 2%, by default). The routing threshold is picked at this operating point on held-out data.
-- **`pricing`:** USD per request for each candidate. It overrides `metrics.cost_usd` from your logs.
-
-Every other setting, including the router backbone (`qwen/qwen3-0.6b`, or `qwen/qwen3-1.7b`), the eval split and the `fallback` model, has a default; see the [training parameters reference](/docs/reference/training-parameters/#routerrecipe).
+See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for all options. Combine a router with [SFT](/docs/training/recipes/sft/) or [distillation](/docs/training/recipes/distillation/) by routing between your fine-tuned small model and a frontier fallback (logged and scored via `rubric="<score>"`).
 
 ## Read the evaluation report
 
-Before deploying, check `run.eval_report`:
+Inspect `run.eval_report` before shipping:
 
 ```json
 {
@@ -166,79 +156,32 @@ Before deploying, check `run.eval_report`:
 }
 ```
 
-- **`cost_savings_pct`:** how much less you'll spend compared to sending every request to your fallback model while staying within `max_quality_drop`.
-- **`quality_drop` and `quality_drop_ci95`:** the estimated quality difference vs. your fallback model, plus a low-to-high range showing how sure we are. Look at the high end of that range: if it's larger than the drop you're okay with, add more examples to your dataset before shipping.
-- **`ece`:** how closely the router's predicted success rates match what actually happened on held-out examples (aim for under `0.05`).
-- **`routes_any_traffic`:** `false` when no threshold met your quality bar, so the router sends everything to the fallback model. Add data or loosen `max_quality_drop` before you ship it.
+- **`cost_savings_pct`:** Expected spend reduction compared to sending all traffic to `fallback_model`.
+- **`quality_drop_ci95`:** 95% confidence interval on quality drop. If the upper bound exceeds your tolerance, collect more training traces.
+- **`ece`:** Expected calibration error on held-out prompts (target `< 0.05`).
+- **`routes_any_traffic`:** If `false`, no threshold satisfied `max_quality_drop`; add data or loosen `max_quality_drop`.
 
 <DocsRouterFrontier />
 
 ## Use the router
 
-The artifact is a `router_bundle`: a LoRA adapter for the backbone, a small scoring head and `router_config.json` with the candidates, prices, calibrated threshold and fallback. Download it and route requests in your own service with `transformers` and `peft`; the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle) has the full reference loader. Save its code blocks from [Opening a bundle](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#opening-a-bundle), [Router and decision backbones](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router-and-decision-backbones) and `router_bundle`, in that order, as `router_bundle.py`:
+The run exports a `router_bundle` containing the backbone LoRA, scoring head, and `router_config.json` (candidates, prices, calibrated threshold, fallback). Download and load it in your service using the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle):
 
 ```bash
 grad artifacts download support-router@latest --output ./support-router
 ```
 
 ```python
-from router_bundle import Router  # the reference loader from the artifact formats spec
+from router_bundle import Router  # reference loader from docs/ARTIFACT_FORMATS.md
 
 router = Router("./support-router")
 messages = [{"role": "user", "content": "Where is invoice #9941?"}]
 
-model = router.route(messages)  # e.g. "qwen/qwen3-8b"; call it with your own provider client
+model = router.route(messages)         # e.g. "qwen/qwen3-8b"
 print(router.probabilities(messages))  # calibrated success probability per candidate
 ```
 
-The router picks the first candidate in `route_order` (cheapest first) whose probability clears `threshold`, and the fallback model otherwise.
-
-To retrain on live outcomes, record whether each routed request worked (ticket resolved, thumbs up) in your observability tool and [sync it](/docs/training/trajectories/#send-feedback-from-production) into the router's dataset.
-
-### Host it on Gradiated Cloud
-
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  Hosted deployments aren't live yet. Until they are, download the router bundle
-  and route requests in your own service as shown above.
-</DocsCallout>
-
-On Gradiated Cloud, you'll [publish it](/docs/training/deploying/#host-on-gradiated-cloud) as a model version from the console or the Models API (with a `fallback` model) and call it by name through the [OpenAI SDK](/docs/openai-sdk/) or [Anthropic SDK](/docs/anthropic-sdk/): the gateway routes each request to the chosen model.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-import os
-from openai import OpenAI
-
-oai = OpenAI(base_url="https://api.gradiated.com/v1", api_key=os.environ["GRADIATED_API_KEY"])
-reply = oai.chat.completions.create(
-    model="your-org/support-router",
-    messages=[{"role": "user", "content": "Where is invoice #9941?"}],
-)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="cURL">
-
-```bash
-curl https://api.gradiated.com/v1/chat/completions \
-  -H "Authorization: Bearer $GRADIATED_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "your-org/support-router",
-    "messages": [{"role": "user", "content": "Where is invoice #9941?"}]
-  }'
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-See [Deploying](/docs/training/deploying/) for updates and rollbacks.
-
-## Want more control?
-
-Custom routing logic and custom losses are coming soon with [Custom loops](/docs/training/custom-loops/).
+Log routed outcomes back to your observability provider and connect a [source](/docs/training/trajectories/#send-feedback-from-production) to keep the router calibrated as traffic evolves. See [Deploying](/docs/training/deploying/) for hosting options.
 
 <DocsNext>
   <a href="/docs/training/recipes/decision-model/">

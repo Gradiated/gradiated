@@ -89,12 +89,12 @@ workers:
         operator: Exists
         effect: NoSchedule
 
-# Optional: scale GPU workers to zero between runs with KEDA
-keda:
-  enabled: true
-  trigger: metrics-api
-  workers:
-    train: { minReplicaCount: 0, maxReplicaCount: 4 }
+# Optional (requires KEDA CRDs): scale GPU workers to zero between runs
+# keda:
+#   enabled: true
+#   trigger: metrics-api
+#   workers:
+#     train: { minReplicaCount: 0, maxReplicaCount: 4 }
 
 ingress:
   enabled: true

@@ -479,14 +479,6 @@ export const ModelDetailPage = ({
                       </div>
                     ))}
                   </div>
-                  {model.link ? (
-                    <div className="gr-model-cta gr-model-cta--inline">
-                      <ActionLink
-                        href={model.link.href}
-                        label={model.link.label}
-                      />
-                    </div>
-                  ) : null}
                 </section>
               ) : null}
 

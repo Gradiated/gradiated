@@ -146,8 +146,8 @@ export const models: ModelPageData[] = [
       "Kimi K3.1 Pro is a general purpose model that was trained to excel at agentic work, coding, financial and legal research, and 3D (including CAD) creations. This version of Kimi uses a more efficient attention mechanism, improving its ability to excel at long, multi-step tasks.",
     ],
     link: {
-      href: "/library/kimi-k-3-point-1-pro/",
-      label: "Read our notes on Kimi K3.1 Pro",
+      href: "https://huggingface.co/moonshotai/Kimi-K3.1-Pro",
+      label: "Read the model card",
     },
     tabLabel: "K3.1 Pro",
     variants: [

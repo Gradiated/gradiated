@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, Suspense, lazy, useEffect, useRef } from "react";
 import type { ReactElement } from "react";
 import {
   BrowserRouter,
@@ -12,6 +12,7 @@ import { pinToAnchor } from "./pin-to-anchor";
 import { jobs } from "./careers";
 import { handbookPages } from "./handbook";
 import { models } from "./models";
+import { paperMeta } from "./papers/meta";
 import { ModelsPage } from "./pages/ModelsPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { SystemPage } from "./pages/SystemPage";
@@ -106,7 +107,13 @@ const Shelled = ({ children }: { children: ReactElement }): ReactElement => (
   <RailShell>{children}</RailShell>
 );
 
-export const AppRoutes = (): ReactElement => (
+const LazyPapersRouteView = lazy(() => import("./pages/PapersRoutes"));
+
+export const AppRoutes = ({
+  renderPapers,
+}: {
+  renderPapers?: (slug?: string) => ReactElement;
+} = {}): ReactElement => (
   <Routes>
     {articles.map((article) => (
       <Route
@@ -282,6 +289,33 @@ export const AppRoutes = (): ReactElement => (
     <Route
       element={
         <Shelled>
+          <Suspense fallback={null}>
+            {renderPapers ? renderPapers() : <LazyPapersRouteView />}
+          </Suspense>
+        </Shelled>
+      }
+      path="/papers/"
+    />
+    {paperMeta.map((paper) => (
+      <Route
+        element={
+          <Shelled>
+            <Suspense fallback={null}>
+              {renderPapers ? (
+                renderPapers(paper.slug)
+              ) : (
+                <LazyPapersRouteView slug={paper.slug} />
+              )}
+            </Suspense>
+          </Shelled>
+        }
+        key={paper.slug}
+        path={`/papers/${paper.slug}/`}
+      />
+    ))}
+    <Route
+      element={
+        <Shelled>
           <StylePage />
         </Shelled>
       }
@@ -298,10 +332,14 @@ export const AppRoutes = (): ReactElement => (
   </Routes>
 );
 
-export const App = (): ReactElement => (
+export const App = ({
+  renderPapers,
+}: {
+  renderPapers?: (slug?: string) => ReactElement;
+} = {}): ReactElement => (
   <BrowserRouter>
     <RouteScrollRestoration />
     <PageMetadata />
-    <AppRoutes />
+    <AppRoutes renderPapers={renderPapers} />
   </BrowserRouter>
 );

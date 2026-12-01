@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { StaticRouter } from "react-router-dom";
 
 import { AppRoutes } from "./App";
+import { PapersRouteView } from "./pages/PapersRoutes";
 import {
   formatPageTitle,
   getAllPagePaths,
@@ -14,7 +15,7 @@ export const renderPage = (pathname: string): string =>
   renderToString(
     <StrictMode>
       <StaticRouter location={pathname}>
-        <AppRoutes />
+        <AppRoutes renderPapers={(slug) => <PapersRouteView slug={slug} />} />
       </StaticRouter>
     </StrictMode>,
   );

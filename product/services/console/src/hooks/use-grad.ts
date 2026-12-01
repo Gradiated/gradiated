@@ -1,4 +1,8 @@
-import { ConflictError, newIdempotencyKey } from "@gradiated/grad";
+import {
+  ConflictError,
+  NotFoundError,
+  newIdempotencyKey,
+} from "@gradiated/grad";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -26,7 +30,7 @@ import {
 
 export { gradKeys };
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
-import type { PlanRunRequest } from "@/lib/grad/types";
+import type { ImportJob, PlanRunRequest } from "@/lib/grad/types";
 import { sha256Hex, uploadHeaders, uploadTarget } from "@/lib/grad/upload";
 import type { UsageGroupBy } from "@/lib/grad/usage";
 
@@ -183,6 +187,24 @@ export const useDataset = (name: string) => {
   });
 };
 
+export const useDatasetLookup = (name: string | undefined) => {
+  const { workspaceId, session } = useGrad();
+
+  return useQuery({
+    queryKey: [...gradKeys.datasets(workspaceId), "lookup", name],
+    queryFn: async ({ signal }) => {
+      if (!name) return null;
+      try {
+        return await requireSession(session).getDataset(name, { signal });
+      } catch (error) {
+        if (error instanceof NotFoundError) return null;
+        throw error;
+      }
+    },
+    enabled: Boolean(session && name),
+  });
+};
+
 export const useDatasetRecords = (
   name: string,
   version: number | undefined,
@@ -228,7 +250,7 @@ export const useSources = () => {
   });
 };
 
-export const useImports = () => {
+export const useImports = (enabled = true) => {
   const { workspaceId, session } = useGrad();
 
   return useQuery({
@@ -236,7 +258,44 @@ export const useImports = () => {
     queryFn: async ({ signal }) =>
       (await requireSession(session).listImports({ limit: 200 }, { signal }))
         .data,
-    enabled: Boolean(session),
+    enabled: Boolean(session) && enabled,
+    refetchInterval: (query) =>
+      query.state.data?.some(
+        (job) => job.status === "queued" || job.status === "running",
+      )
+        ? ACTIVE_POLL_MS / 2
+        : false,
+  });
+};
+
+export const usePaperImports = (
+  datasetNames: readonly string[],
+  enabled = true,
+) => {
+  const { workspaceId, session } = useGrad();
+  const namesKey = datasetNames.join(",");
+
+  return useQuery({
+    queryKey: [...gradKeys.imports(workspaceId), "paper", namesKey],
+    queryFn: async ({ signal }) => {
+      const api = requireSession(session);
+      const targets = new Set(datasetNames);
+      const matched: ImportJob[] = [];
+      let cursor: string | undefined;
+      for (let pageIndex = 0; pageIndex < 50; pageIndex += 1) {
+        const page = await api.listImports(
+          { limit: 200, ...(cursor ? { cursor } : {}) },
+          { signal },
+        );
+        for (const job of page.data) {
+          if (targets.has(job.dataset)) matched.push(job);
+        }
+        if (!page.nextCursor) break;
+        cursor = page.nextCursor;
+      }
+      return matched;
+    },
+    enabled: Boolean(session) && enabled && datasetNames.length > 0,
     refetchInterval: (query) =>
       query.state.data?.some(
         (job) => job.status === "queued" || job.status === "running",
@@ -450,6 +509,63 @@ export const useImportFile = () => {
       return api.createDatasetImport(
         dataset,
         { source: { kind: "upload", uploadId: ticket.uploadId } },
+        { idempotencyKey: newIdempotencyKey() },
+      );
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.datasets(workspaceId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.imports(workspaceId),
+      });
+    },
+  });
+};
+
+export const useImportHuggingFace = () => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: async ({
+      dataset,
+      repo,
+      config,
+      split,
+      revision,
+      limit,
+    }: {
+      dataset: string;
+      repo: string;
+      config?: string | undefined;
+      split?: string | undefined;
+      revision?: string | undefined;
+      limit?: number | undefined;
+    }) => {
+      const api = requireSession(session);
+
+      try {
+        await api.createDataset({
+          name: dataset,
+          metadata: { source: `hf:${repo}` },
+        });
+      } catch (error) {
+        if (!(error instanceof ConflictError)) throw error;
+      }
+
+      return api.createDatasetImport(
+        dataset,
+        {
+          source: {
+            kind: "hf",
+            repo,
+            ...(config ? { config } : {}),
+            ...(split ? { split } : {}),
+            ...(revision ? { revision } : {}),
+            ...(limit !== undefined ? { limit } : {}),
+          },
+        },
         { idempotencyKey: newIdempotencyKey() },
       );
     },

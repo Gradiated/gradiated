@@ -4,6 +4,7 @@ vi.mock("../src/articles", () => ({ articles: [] }));
 vi.mock("../src/careers", () => ({ jobs: [] }));
 vi.mock("../src/handbook", () => ({ handbookPages: [] }));
 vi.mock("../src/models", () => ({ models: [] }));
+vi.mock("../src/papers", () => ({ papers: [] }));
 
 import {
   getAllPagePaths,

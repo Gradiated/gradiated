@@ -25,7 +25,6 @@ DESMOND_TEST(runtime_is_ready_until_consecutive_health_failures_reach_threshold)
   health.check();
   CHECK(health.state() == RuntimeState::ready);
 
-  // A success before reaching the threshold resets the consecutive failure streak.
   runtime.respond_with(200);
   health.check();
   CHECK(health.state() == RuntimeState::ready);

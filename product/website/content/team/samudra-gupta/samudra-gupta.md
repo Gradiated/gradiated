@@ -43,7 +43,7 @@ I love art, photography, architecture, music and food. Call me a hopeless romant
 
 ## Things I've done
 
-I have no accolades. But I'm really proud of my role in the rebuilding of [People's Archive of Rural India](https://ruralindiaarchive.org).
+I have no accolades. But I'm really proud of my role in the rebuilding of [People's Archive of Rural India](https://ruralindiaonline.org).
 
 ## Design Help
 

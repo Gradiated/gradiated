@@ -297,5 +297,12 @@ describe("papers pages SSR", () => {
     expect(altCli).toContain(`--model ${altModel}`);
     expect(altCli).toContain("--name dpo-qwen3-4b");
     expect(altCli).not.toContain("--name dpo-qwen3-8b");
+
+    const altPrompt = buildAgentPrompt(dpoPaper, altModel);
+    expect(altPrompt).toContain("grad datasets import hf");
+    expect(altPrompt).toContain("grad artifacts download dpo-qwen3-4b@latest");
+    const launchBlock = altPrompt.match(/```bash\n([\s\S]*?)\n```/)?.[1] ?? "";
+    expect(launchBlock).toMatch(/^grad train /);
+    expect(launchBlock).not.toContain("grad datasets import hf");
   });
 });

@@ -315,10 +315,6 @@ export const findLatestPaperImport = (
 export const isImportActive = (job: ImportJob | undefined): boolean =>
   job?.status === "queued" || job?.status === "running";
 
-/**
- * Verifies that a completed import job came from the exact Hugging Face repo,
- * config, split, and row limit specified by the paper reproduction link.
- */
 export const doesImportMatchPaper = (
   job: ImportJob | undefined,
   paper: PaperReproContext,
@@ -333,11 +329,6 @@ export const doesImportMatchPaper = (
   );
 };
 
-/**
- * A dataset is launch-ready for a paper reproduction only once no import is in
- * flight, the dataset has a populated version > 0, and the latest completed
- * import matching the paper's exact HF provenance produced that current version.
- */
 export const isPaperDatasetReady = (
   dataset: Dataset | undefined,
   latestImport: ImportJob | undefined,
@@ -358,11 +349,6 @@ export const isPaperDatasetReady = (
   );
 };
 
-/**
- * Whether launching or estimating a paper reproduction must stay blocked
- * because the pinned Hugging Face dataset is not yet provenance-verified or
- * the form currently targets a different dataset.
- */
 export const isPaperLaunchBlocked = (
   paper: PaperReproContext | null,
   verifiedDataset: Dataset | undefined,

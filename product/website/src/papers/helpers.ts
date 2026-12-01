@@ -80,11 +80,6 @@ const modelSlugSuffix = (modelId: string): string => {
     .replace(/^-+|-+$/g, "");
 };
 
-/**
- * Derives a distinct run name when the reader switches away from the paper's
- * default model so CLI runs, Console runs, and `NAME@latest` artifacts stay
- * cleanly separated per model.
- */
 export const runNameForModel = (
   paper: PaperGuide,
   selectedModel?: string,
@@ -98,10 +93,6 @@ export const runNameForModel = (
   return candidate.slice(0, 64).replace(/-+$/, "");
 };
 
-/**
- * Replaces the model and run name flags in a paper's one-click CLI command
- * when the reader picks a different single-GPU base model in the launch rail.
- */
 export const cliCommandForModel = (
   paper: PaperGuide,
   selectedModel?: string,
@@ -116,10 +107,6 @@ export const cliCommandForModel = (
     .replace(`--name ${paper.oneClick.runName}`, `--name ${targetRunName}`);
 };
 
-/**
- * Builds the real Console One-Click URL for managed single-GPU papers.
- * Returns null for non-one-click papers so no broken deploy CTA can be rendered.
- */
 export const buildOneClickConsoleUrl = (
   paper: PaperGuide,
   selectedModel?: string,
@@ -160,10 +147,6 @@ export const buildOneClickConsoleUrl = (
   return `${consoleBaseUrl.replace(/\/+$/, "")}/training/runs/new?${params.toString()}`;
 };
 
-/**
- * Concise, realistic coding-agent prompt referencing only real `grad` CLI and
- * SDK commands so Claude Code or Codex can reproduce the paper cleanly.
- */
 export const buildAgentPrompt = (
   paper: PaperGuide,
   selectedModel?: string,
@@ -171,28 +154,35 @@ export const buildAgentPrompt = (
   const oc = paper.oneClick;
   if (oc) {
     const model = selectedModel || oc.model;
-    const command = cliCommandForModel(paper, model);
+    const runName = runNameForModel(paper, model) ?? oc.runName;
+    const segments = cliCommandForModel(paper, model)
+      .split("&&")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const importSegment = segments.find((part) =>
+      part.startsWith("grad datasets import "),
+    );
     const trainSegment =
-      command
-        .split("&&")
-        .map((part) => part.trim())
-        .find((part) => part.startsWith("grad train ")) ??
-      `grad train --dataset ${oc.datasetName} --name ${oc.runName} --recipe ${oc.recipe} --model ${model}`;
+      segments.find((part) => part.startsWith("grad train ")) ??
+      `grad train --dataset ${oc.datasetName} --name ${runName} --recipe ${oc.recipe} --model ${model}`;
     const dryRunCommand = `${trainSegment
       .replace(/\s+--wait\b/g, "")
       .replace(/\s+--max-cost-usd\s+\S+/g, "")} --dry-run --json`;
+    const importStep = importSegment
+      ? `2. Import the public dataset once (\`${importSegment}\`), then run a dry-run plan first (\`${dryRunCommand}\`) and fix any warnings.`
+      : `2. Import the public dataset \`${oc.hfDataset}\` into \`${oc.datasetName}\`, then run a dry-run plan first (\`${dryRunCommand}\`) and fix any warnings.`;
     return [
       `Reproduce "${paper.shortTitle}" (${paper.authors}, ${paper.year}; arXiv:${paper.arxivId}) using grad.`,
       `Paper guide: https://gradiated.com/papers/${paper.slug}/`,
       "",
       "Steps:",
       `1. Verify grad CLI auth and target profile (\`grad config show\`).`,
-      `2. Import the public dataset \`${oc.hfDataset}\` into \`${oc.datasetName}\`, then run a dry-run plan first (\`${dryRunCommand}\`) and fix any warnings.`,
+      importStep,
       `3. Launch the single-GPU run with a $${oc.maxCostUsd} spend cap:`,
       "```bash",
-      command,
+      trainSegment,
       "```",
-      `4. Inspect the held-out eval_report (\`grad runs get <run_id> --json\`) and download the artifact (\`grad artifacts download ${oc.runName}@latest\`).`,
+      `4. Inspect the held-out eval_report (\`grad runs get <run_id> --json\`) and download the artifact (\`grad artifacts download ${runName}@latest\`).`,
     ].join("\n");
   }
 

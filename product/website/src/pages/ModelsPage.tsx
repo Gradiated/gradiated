@@ -18,15 +18,6 @@ import type { Story } from "../components/design";
 import { models } from "../models";
 import "../styles/index.css";
 
-/**
- * The model listing: /models/.
- *
- * Laid out as the Library is, with the Library's own pieces: the masthead
- * with its grid/list toggle, the same cards and the same list rows. Each
- * model's live gradient stands in for a poster, its one-liner is the
- * standfirst, and its maker sits where a piece's date would.
- */
-
 const stories: Story[] = models.map((model) => ({
   date: [model.maker, ...(model.variants ?? []).map((v) => `+ ${v.label}`)]
     .filter(Boolean)

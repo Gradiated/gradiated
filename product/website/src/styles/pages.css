@@ -6437,9 +6437,7 @@ a.gr-read-author-name:focus-visible {
   }
 }
 
-/* -- the model listing -----------------------------------------------------
-   /models/ is laid out with the Library's own pieces (masthead, StoryRow,
-   StoryList); only the model artwork and the request line live here.      */
+/* -- model artwork and the request line ---------------------------------- */
 
 /* the detail page's art well: the mark sits centred, not corner-parked —
    the well is a portrait of the model, not a card awaiting a caption */

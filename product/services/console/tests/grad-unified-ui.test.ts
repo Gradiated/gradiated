@@ -43,7 +43,7 @@ import {
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
 import { Dialog } from "@/components/ui/dialog";
-import { hasBusyTrainerInPages } from "@/hooks/use-grad";
+import { fetchAllSecrets, hasBusyTrainerInPages } from "@/hooks/use-grad";
 import {
   environmentByoRolloutSnippet,
   environmentDescription,
@@ -683,6 +683,32 @@ describe("training settings: secrets, whoami probe, and readiness", () => {
     );
     expect(legacyCapsHtml).toContain("Ready");
     expect(legacyCapsHtml).not.toContain("Deployment mode");
+    expect(legacyCapsHtml).not.toContain("Could not verify workspace identity");
+
+    const errorCapsHtml = renderToStaticMarkup(
+      createElement(ConnectionCapabilitiesCard, {
+        baseURL: "https://api.gradiated.com",
+        whoami: null,
+        whoamiError: new Error("Unauthorized (401)"),
+        health: { ok: true, detail: "Ready" },
+      }),
+    );
+    expect(errorCapsHtml).toContain("Could not verify workspace identity");
+    expect(errorCapsHtml).toContain("Unauthorized (401)");
+  });
+
+  it("loads every cursor page of workspace secrets in fetchAllSecrets", async () => {
+    const pages = [
+      { data: [secrets[0]!], nextCursor: "cursor_page_2" },
+      { data: [secrets[1]!], nextCursor: null },
+    ];
+    const cursors: Array<string | undefined> = [];
+    const loaded = await fetchAllSecrets(async ({ cursor }) => {
+      cursors.push(cursor);
+      return pages[cursors.length - 1]!;
+    });
+    expect(cursors).toEqual([undefined, "cursor_page_2"]);
+    expect(loaded.map((s) => s.name)).toEqual(secrets.map((s) => s.name));
   });
 });
 

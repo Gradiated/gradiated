@@ -36,6 +36,7 @@ import type {
   CloseTrainerRequest,
   ImportJob,
   PlanRunRequest,
+  Secret,
   SetSecretRequest,
   Trainer,
   UpdateCheckpointRequest,
@@ -400,14 +401,41 @@ export const useDownloadEnvironmentBundle = () => {
   });
 };
 
+/** Iterates through all cursor pages of `listSecrets` so workspaces with >200 secrets are never truncated. */
+export const fetchAllSecrets = async (
+  listSecrets: (
+    params: { limit: number; cursor?: string },
+    opts?: { signal?: AbortSignal },
+  ) => Promise<{ data: Secret[]; nextCursor?: string | null | undefined }>,
+  signal?: AbortSignal,
+): Promise<Secret[]> => {
+  const all: Secret[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await listSecrets(
+      { limit: 200, ...(cursor ? { cursor } : {}) },
+      signal ? { signal } : undefined,
+    );
+    all.push(...page.data);
+    const next = page.nextCursor ?? undefined;
+    if (!next || seenCursors.has(next)) break;
+    seenCursors.add(next);
+    cursor = next;
+  }
+  return all;
+};
+
 export const useSecrets = () => {
   const { workspaceId, session } = useGrad();
 
   return useQuery({
     queryKey: gradKeys.secrets(workspaceId),
-    queryFn: async ({ signal }) =>
-      (await requireSession(session).listSecrets({ limit: 200 }, { signal }))
-        .data,
+    queryFn: ({ signal }) =>
+      fetchAllSecrets(
+        (params, opts) => requireSession(session).listSecrets(params, opts),
+        signal,
+      ),
     enabled: Boolean(session),
     retry: false,
   });

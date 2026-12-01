@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   Info,
   KeyRound,
   LoaderCircle,
@@ -119,6 +120,7 @@ const TrainingSettingsBody = () => {
           baseURL={session?.baseURL}
           whoami={whoami.data ?? null}
           whoamiLoading={whoami.isPending}
+          whoamiError={whoami.isError ? whoami.error : null}
           health={health.data ?? null}
           healthLoading={health.isPending}
           refreshing={whoami.isFetching || health.isFetching}
@@ -354,6 +356,7 @@ export const ConnectionCapabilitiesCard = ({
   baseURL,
   whoami,
   whoamiLoading,
+  whoamiError,
   health,
   healthLoading,
   refreshing,
@@ -362,6 +365,7 @@ export const ConnectionCapabilitiesCard = ({
   baseURL?: string | undefined;
   whoami: WhoamiResponse | null;
   whoamiLoading?: boolean;
+  whoamiError?: unknown;
   health: HealthReadyStatus | null;
   healthLoading?: boolean;
   refreshing?: boolean;
@@ -392,6 +396,19 @@ export const ConnectionCapabilitiesCard = ({
         ) : null
       }
     >
+      {!whoamiLoading && whoamiError ? (
+        <div
+          role="alert"
+          className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+        >
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            Could not verify workspace identity and capabilities:{" "}
+            {gradErrorMessage(whoamiError, "Request failed.")}
+          </span>
+        </div>
+      ) : null}
+
       <DetailList
         items={[
           {

@@ -186,7 +186,7 @@ export const models: ModelPageData[] = [
       },
       {
         title: "Financial work",
-        body: "Kimi K3.1 Pro can take financial work from start to finish: building financial models, doing investment research and managing business operations.",
+        body: "Kimi K3.1 Pro was built to take financial work from start to finish: it builds financial models, does investment research and manages business operations.",
         glyph: "scoring",
       },
     ],
@@ -207,7 +207,7 @@ export const models: ModelPageData[] = [
         href: "/library/kimi-k-3-point-1-pro/#technically-of-note",
       },
       {
-        title: "Benchmarks, with a caveat",
+        title: "Benchmarks in context",
         body: 'Its strongest public benchmark is [Terminal-Bench](https://www.tbench.ai/), but researchers at [R40](https://r40.org/) ran it on Kimi K3.1 Pro themselves and found that in 23% of its attempts, its reasoning cites "instructions" that are not in the task but that the hidden tests check. In our own experiments, it definitely falls short of the performance promises made by the benchmarks in Moonshot\'s announcement. It does feel like this Kimi model is more "benchmaxxed" than other models.',
         href: "/library/kimi-k-3-point-1-pro/#kimi-in-action",
       },
@@ -217,7 +217,7 @@ export const models: ModelPageData[] = [
         href: "/library/kimi-k-3-point-1-pro/#technically-of-note",
       },
       {
-        title: "A landing page for $0.25",
+        title: "A look at cost",
         body: "We asked Kimi to make a landing page for a new SaaS product. This cost $0.254 and used 524 kJ, roughly the same amount of energy it takes to boil a 1.5L kettle. Next to Kimi K3, Sonnet and Opus on the same task, Kimi K3.1 Pro comes out on top for a balance of cost, quality, and speed.",
         href: "/library/kimi-k-3-point-1-pro/#a-practical-frame",
       },

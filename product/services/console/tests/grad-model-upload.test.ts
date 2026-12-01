@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "@/api/client";
+import { ApiError, api } from "@/api/client";
 import {
   DeployUnavailableError,
   createGradSession,
@@ -85,6 +85,7 @@ const sampleWeights = () =>
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("packUstarTar", () => {
@@ -864,22 +865,22 @@ describe("uploadAdapterViaGrad", () => {
           { status: 202 },
         );
       }
-      if (
-        url === "/api/v1/workspaces/ws_1/tasks/support-triage/versions" &&
-        method === "POST"
-      ) {
-        return Response.json(
-          {
-            id: "ver_wire",
-            name: "v1",
-            qualification: { outcome: "passed" },
-          },
-          { status: 201 },
-        );
-      }
-
       throw new Error(`Unexpected request: ${method} ${url}`);
     };
+
+    const postPublish = vi.spyOn(api, "POST").mockImplementation(async () => {
+      const published = {
+        id: "ver_wire",
+        name: "v1",
+        qualification: { outcome: "passed" as const },
+      };
+
+      return {
+        data: published,
+        error: undefined,
+        response: Response.json(published, { status: 201 }),
+      } as Awaited<ReturnType<typeof api.POST>>;
+    });
 
     vi.stubGlobal("fetch", mockFetch);
     const session = createGradSession({
@@ -928,7 +929,6 @@ describe("uploadAdapterViaGrad", () => {
       `PUT ${STORAGE_URL}`,
       `GET ${GRAD_API}/v1/base-models`,
       `POST ${GRAD_API}/v1/artifact-imports`,
-      "POST /api/v1/workspaces/ws_1/tasks/support-triage/versions",
     ]);
     expect(calls[0]?.auth).toBe("Bearer jwt-token");
     expect(calls[0]?.body).toMatchObject({
@@ -942,10 +942,20 @@ describe("uploadAdapterViaGrad", () => {
       format: "peft_lora",
       name: "support-triage",
     });
-    expect(calls[4]?.body).toEqual({
-      artifact: "support-triage@2026-11-30-1",
-      name: "v1",
-    });
+    expect(postPublish).toHaveBeenCalledWith(
+      "/api/v1/workspaces/{workspace_id}/tasks/{task}/versions",
+      {
+        params: {
+          path: { workspace_id: "ws_1", task: "support-triage" },
+        },
+        body: {
+          artifact: "support-triage@2026-11-30-1",
+          name: "v1",
+        },
+        headers: { "Idempotency-Key": "idem-wire" },
+        signal: null,
+      },
+    );
   });
 });
 

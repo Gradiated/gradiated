@@ -2,8 +2,8 @@ import { Grad } from "@gradiated/grad";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { ApiError } from "@/api/client";
-import type { paths } from "@/api/schema";
+import { ApiError, api, requireData } from "@/api/client";
+import type { components } from "@/api/schema";
 import { authorizedFetch, type TokenSource } from "@/lib/grad/authorized-fetch";
 
 const PRODUCT_API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -93,34 +93,12 @@ export const createGradSession = ({
   };
 };
 
-type PublishTaskVersionOperation =
-  paths["/api/v1/workspaces/{workspace_id}/tasks/{task}/versions"]["post"];
-type PublishTaskVersionPath = PublishTaskVersionOperation["parameters"]["path"];
-type PublishTaskVersionBody = NonNullable<
-  PublishTaskVersionOperation["requestBody"]
->["content"]["application/json"];
-type PublishedTaskVersionResponse =
-  PublishTaskVersionOperation["responses"][201]["content"]["application/json"];
-type QualificationOutcome =
-  PublishedTaskVersionResponse["qualification"]["outcome"];
-
-const qualificationOutcomes: readonly [
-  QualificationOutcome,
-  ...QualificationOutcome[],
-] = ["passed", "rejected", "pending"];
-
-const publishedVersionSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  qualification: z
-    .object({
-      outcome: z.enum(qualificationOutcomes),
-      detail: z.string().optional(),
-    })
-    .optional(),
-});
-
-export type PublishedVersion = z.infer<typeof publishedVersionSchema>;
+export type PublishedVersion = Pick<
+  components["schemas"]["PublishedTaskVersion"],
+  "id" | "name"
+> & {
+  qualification?: components["schemas"]["PublishedTaskVersion"]["qualification"];
+};
 
 export class DeployUnavailableError extends Error {
   constructor() {
@@ -150,32 +128,23 @@ export const publishArtifactVersion = async ({
   idempotencyKey: string;
   signal?: AbortSignal;
 }): Promise<PublishedVersion> => {
-  const path: PublishTaskVersionPath = {
-    workspace_id: workspaceId,
-    task: model,
-  };
-  const body: PublishTaskVersionBody = {
-    artifact: artifactId,
-    ...(version ? { name: version } : {}),
-  };
-  const response = await fetch(
-    productUrl(
-      `/api/v1/workspaces/${encodeURIComponent(path.workspace_id)}/tasks/${encodeURIComponent(path.task)}/versions`,
-    ),
-    {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(body),
-      ...(signal ? { signal } : {}),
-    },
-  );
+  try {
+    return await requireData(
+      api.POST("/api/v1/workspaces/{workspace_id}/tasks/{task}/versions", {
+        params: { path: { workspace_id: workspaceId, task: model } },
+        body: {
+          artifact: artifactId,
+          ...(version ? { name: version } : {}),
+        },
+        headers: { "Idempotency-Key": idempotencyKey },
+        signal: signal ?? null,
+      }),
+    );
+  } catch (error) {
+    if (error instanceof ApiError && UNAVAILABLE_STATUSES.has(error.status)) {
+      throw new DeployUnavailableError();
+    }
 
-  if (UNAVAILABLE_STATUSES.has(response.status))
-    throw new DeployUnavailableError();
-
-  return publishedVersionSchema.parse(await productJson(response));
+    throw error;
+  }
 };

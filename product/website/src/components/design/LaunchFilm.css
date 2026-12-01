@@ -1,0 +1,100 @@
+/* The launch film: the whole first screen beside the rail, edge to edge,
+   letterboxed rather than cropped. The ground is the film's own (sampled
+   from its frame), so the letterbox disappears into the picture. */
+.gr-film {
+  --film-ground: #010101;
+
+  /* Pinned under the page; .gr-film-cover slides up over it. */
+  position: sticky;
+  top: 0;
+  z-index: 0;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--film-ground);
+}
+
+/* The film sits inside the screen rather than filling it: at most 64% of
+   the height (and 80% of the width on a narrow screen), centred. */
+.gr-film-video {
+  position: absolute;
+  inset: 0;
+  width: min(64svh, 80%);
+  height: min(64svh, 80%);
+  margin: auto;
+  object-fit: contain;
+  /* Feathered edges: the film's ground is not perfectly flat, and a hard
+     edge would show its frame against the page. */
+  mask-image:
+    linear-gradient(to right, transparent, #000 14%, #000 86%, transparent),
+    linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+  mask-composite: intersect;
+}
+
+/* The way down for anyone who would rather not wait. */
+.gr-film-cue {
+  position: absolute;
+  inset-block-end: calc(2 * var(--u));
+  inset-inline-start: 50%;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3.5rem;
+  translate: -50% 0;
+  border: 0;
+  background: transparent;
+  color: rgb(255 255 255 / 0.6);
+  cursor: pointer;
+  transition: color var(--dur-base) var(--ease-response);
+}
+
+/* The site's pixel arrow, turned down, whole, and falling: it drops a few
+   pixels and fades, then starts again, like something pointing the way. */
+.gr-film-cue .gr-arrow {
+  --arrow-pixel: 3px;
+
+  margin: 0;
+  rotate: 90deg;
+  animation: gr-film-fall 1.8s var(--ease-response, ease-out) infinite;
+}
+
+.gr-film-cue .gr-arrow-shaft {
+  clip-path: inset(0);
+}
+
+@keyframes gr-film-fall {
+  0% {
+    translate: 0 -6px;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  70% {
+    translate: 0 6px;
+    opacity: 1;
+  }
+  100% {
+    translate: 0 10px;
+    opacity: 0;
+  }
+}
+
+.gr-film-cue:hover,
+.gr-film-cue:focus-visible {
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-film-cue .gr-arrow {
+    animation: none;
+  }
+}
+
+/* The piece, as a sheet over the film: opaque, above it, and with a soft
+   shadow on its leading edge so it reads as passing over, not cutting in. */
+.gr-film-cover {
+  position: relative;
+  z-index: 1;
+  background: var(--color-substrate);
+  box-shadow: 0 -24px 48px rgb(0 0 0 / 0.35);
+}

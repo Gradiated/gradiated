@@ -52,6 +52,7 @@ export { StoryCard, StoryList, StoryRow } from "./Story";
 export type { Story, StoryCover, StoryArt } from "./Story";
 export { Logo } from "./Logo";
 export { Nav } from "./Nav";
+export { LaunchFilm } from "./LaunchFilm";
 export { Reading } from "./Reading";
 export { Reveal } from "./Reveal";
 export { SectionFab } from "./SectionFab";

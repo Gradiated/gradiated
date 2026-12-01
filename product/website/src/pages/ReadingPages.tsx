@@ -1,7 +1,9 @@
+import { useRef } from "react";
 import type { ComponentType, ReactElement } from "react";
 import {
   Band,
   Footer,
+  LaunchFilm,
   Module,
   Nav,
   Reading,
@@ -25,6 +27,7 @@ export const ArticleReadingPage = ({
 }: {
   article: Article;
 }): ReactElement => {
+  const sheet = useRef<HTMLDivElement>(null);
   const Content = articleContent[`../${article.file}`]?.default;
   if (!Content) throw new Error(`Missing article component: ${article.file}`);
 
@@ -40,9 +43,8 @@ export const ArticleReadingPage = ({
     );
   }
 
-  return (
-    <Substrate>
-      <Nav />
+  const page = (
+    <>
       <Band>
         <Module className="gr-module--top" index={0}>
           <Reading
@@ -79,6 +81,28 @@ export const ArticleReadingPage = ({
       <Band>
         <Footer index={1} />
       </Band>
+    </>
+  );
+
+  /* With a film, the piece is a sheet that slides up over it: the film stays
+     pinned underneath and the text covers it as the reader scrolls. */
+  return (
+    <Substrate>
+      <Nav />
+      {article.film ? (
+        <>
+          <LaunchFilm
+            cover={sheet}
+            poster={article.film.poster}
+            src={article.film.src}
+          />
+          <div className="gr-film-cover" ref={sheet}>
+            {page}
+          </div>
+        </>
+      ) : (
+        page
+      )}
     </Substrate>
   );
 };

@@ -32,6 +32,18 @@ const schema = z
       .string()
       .regex(/^\/(?!\/)[^\s]+$/)
       .default("/brand/png/gradiated-mark-dark-1024.png"),
+    /* A film that opens the piece: it fills the first screen, plays once,
+       hands over to the text, then loops for anyone who scrolls back up. */
+    film: z
+      .object({
+        src: z.string().regex(/^\/(?!\/)[^\s]+$/),
+        poster: z
+          .string()
+          .regex(/^\/(?!\/)[^\s]+$/)
+          .optional(),
+      })
+      .strict()
+      .optional(),
     links: z
       .array(
         z

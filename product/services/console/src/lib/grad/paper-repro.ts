@@ -402,6 +402,15 @@ export const distinctReproDatasetName = (baseName: string): string => {
   return `${trimmed}${suffix}`;
 };
 
+export const paperImportTargetName = (
+  targetDatasetName: string | undefined,
+  fallbackDatasetName: string | undefined,
+  provenanceMismatch: boolean,
+): string | undefined =>
+  provenanceMismatch && fallbackDatasetName
+    ? fallbackDatasetName
+    : targetDatasetName;
+
 export const resolvePaperDatasetTarget = (
   canonicalName: string | undefined,
   canonicalDataset: Dataset | undefined,

@@ -11,6 +11,7 @@ import {
   isPaperDatasetReady,
   isPaperLaunchBlocked,
   paperCliCommand,
+  paperImportTargetName,
   paperReproFromSearch,
   parseNewRunSearch,
   resolvePaperDatasetTarget,
@@ -250,6 +251,27 @@ describe("paper reproduction search parsing and prefill", () => {
     expect(distinctReproDatasetName("ultrafeedback-dpo")).toBe(
       "ultrafeedback-dpo-repro",
     );
+    expect(
+      paperImportTargetName(
+        "ultrafeedback-dpo",
+        "ultrafeedback-dpo-repro",
+        false,
+      ),
+    ).toBe("ultrafeedback-dpo");
+    expect(
+      paperImportTargetName(
+        "ultrafeedback-dpo",
+        "ultrafeedback-dpo-repro",
+        true,
+      ),
+    ).toBe("ultrafeedback-dpo-repro");
+    expect(
+      paperImportTargetName(
+        "ultrafeedback-dpo-repro",
+        "ultrafeedback-dpo-repro",
+        true,
+      ),
+    ).toBe("ultrafeedback-dpo-repro");
   });
 
   it("verifies import provenance, version alignment, and active import state before declaring ready", () => {

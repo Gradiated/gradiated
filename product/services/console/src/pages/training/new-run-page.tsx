@@ -65,6 +65,7 @@ import {
   initialRunFormFromSearch,
   isPaperDatasetReady,
   isPaperLaunchBlocked,
+  paperImportTargetName,
   paperReproFromSearch,
   resolvePaperDatasetTarget,
   type NewRunSearch,
@@ -137,6 +138,7 @@ interface Planned {
 const PaperReproductionCard = ({
   paper,
   targetDatasetName,
+  fallbackDatasetName,
   selectedDatasetName,
   existingDataset,
   activeImport,
@@ -156,6 +158,7 @@ const PaperReproductionCard = ({
 }: {
   paper: PaperReproContext;
   targetDatasetName: string | undefined;
+  fallbackDatasetName: string | undefined;
   selectedDatasetName: string | undefined;
   existingDataset: Dataset | undefined;
   activeImport: ImportJob | undefined;
@@ -181,10 +184,11 @@ const PaperReproductionCard = ({
     !activeImport &&
     !datasetReady,
   );
-  const importTargetName =
-    provenanceMismatch && targetDatasetName
-      ? distinctReproDatasetName(targetDatasetName)
-      : targetDatasetName;
+  const importTargetName = paperImportTargetName(
+    targetDatasetName,
+    fallbackDatasetName,
+    provenanceMismatch,
+  );
   const cliCommand = useMemo(
     () => hfImportCliCommand(paper, importTargetName),
     [paper, importTargetName],
@@ -702,6 +706,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
           <PaperReproductionCard
             paper={paperRepro}
             targetDatasetName={activeDatasetName}
+            fallbackDatasetName={fallbackDatasetName}
             selectedDatasetName={values.dataset}
             existingDataset={existingPaperDataset}
             activeImport={activePaperImport}

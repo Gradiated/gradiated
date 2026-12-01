@@ -548,8 +548,12 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
           <div className="gr-paper-rail-fact">
             <dt className="gr-label">Hardware</dt>
             <dd>
-              {activeModelOption?.compute ?? oc.gpuLabel} (≥{oc.minGpuMemoryGb}
-              GB)
+              {activeModelOption?.compute ?? oc.gpuLabel}
+              {activeModelOption?.minGpuMemoryGb !== undefined
+                ? ` (≥${activeModelOption.minGpuMemoryGb}GB)`
+                : selectedModel === oc.model
+                  ? ` (≥${oc.minGpuMemoryGb}GB)`
+                  : ""}
             </dd>
           </div>
           <div className="gr-paper-rail-fact">

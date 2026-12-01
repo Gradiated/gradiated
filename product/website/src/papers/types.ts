@@ -58,6 +58,7 @@ export type PaperModelOption = {
   id: string;
   label: string;
   compute: string;
+  minGpuMemoryGb?: number;
   duration: string;
   estCost: string;
   singleGpu: boolean;

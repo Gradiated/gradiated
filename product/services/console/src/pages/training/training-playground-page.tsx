@@ -45,15 +45,20 @@ import {
   buildPythonSnippet,
   canShareWarmSession,
   clampPlaygroundMaxTokens,
+  formatPlaygroundTargetLabel,
   isHotSwappedTarget,
   isSessionActive,
+  isTrainerPending,
+  isTrainerReadyForSample,
   PLAYGROUND_EXAMPLES,
   resolveSampleOp,
   resolveTargetBaseModel,
+  resolveTurnTargetLabel,
   runSharedCompareTurn,
   submitSampleWithResync,
   targetWeights,
   uploadAttachment,
+  waitForTrainerReady,
   type ChatTurn,
   type CheckpointOption,
   type PlaygroundAttachment,
@@ -71,25 +76,54 @@ import type {
 } from "@/lib/grad/types";
 import { ConsolePage } from "@/pages/console-page";
 
-const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    if (signal?.aborted) {
-      resolve();
-      return;
+const createLinkedAbort = (
+  signals: Array<AbortSignal | undefined>,
+): { signal: AbortSignal | undefined; cleanup: () => void } => {
+  const active = signals.filter((s): s is AbortSignal => Boolean(s));
+  if (active.length === 0) return { signal: undefined, cleanup: () => {} };
+  if (active.length === 1) return { signal: active[0], cleanup: () => {} };
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  for (const s of active) {
+    if (s.aborted) {
+      ctrl.abort();
+      return { signal: ctrl.signal, cleanup: () => {} };
     }
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
+    s.addEventListener("abort", onAbort, { once: true });
+  }
+  return {
+    signal: ctrl.signal,
+    cleanup: () => {
+      for (const s of active) {
+        s.removeEventListener("abort", onAbort);
+      }
+    },
+  };
+};
+
+const raceWithAbort = <T,>(
+  promise: Promise<T>,
+  signal?: AbortSignal,
+): Promise<T | null> => {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.resolve(null);
+  return new Promise<T | null>((resolve, reject) => {
+    const onAbort = () => resolve(null);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
       },
-      { once: true },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
     );
   });
+};
 
-const targetLabel = (t: PlaygroundTarget): string =>
-  t.id ? `${t.kind}: ${t.id}` : t.kind;
+const targetLabel = formatPlaygroundTargetLabel;
 
 export const TrainingPlaygroundPage = () => {
   const { workspaceId } = useProductContext();
@@ -162,6 +196,7 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
     A: Promise<Trainer | null> | null;
     B: Promise<Trainer | null> | null;
   }>({ A: null, B: null });
+  const slotErrorRef = useRef<{ A: unknown; B: unknown }>({ A: null, B: null });
   const slotRef = useRef<{ A: PlaygroundSlotState; B: PlaygroundSlotState }>({
     A: slotA,
     B: slotB,
@@ -307,29 +342,37 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
   );
 
   const pollUntilReady = useCallback(
-    async (key: "A" | "B", initial: Trainer, gen: number): Promise<Trainer> => {
-      if (!session) return initial;
-      let current = initial;
-      const signal = abortRef.current?.signal;
-      for (let i = 0; i < 300; i++) {
-        if (signal?.aborted || genRef.current[key] !== gen) return current;
-        if (
-          current.status === "ready" ||
-          current.status === "failed" ||
-          current.status === "closed"
-        ) {
-          return current;
-        }
-        await sleep(pollMs, signal);
-        if (signal?.aborted || genRef.current[key] !== gen) return current;
-        current = await session.grad.api.getTrainer(current.id, { signal });
-        if (signal?.aborted || genRef.current[key] !== gen) return current;
-        seqRef.current[key] = current.nextSeq;
-        setSlot(key, (s) =>
-          s.trainer?.id === current.id ? { ...s, trainer: current } : s,
-        );
+    async (
+      key: "A" | "B",
+      initial: Trainer,
+      gen: number,
+      turnSignal?: AbortSignal,
+    ): Promise<Trainer | null> => {
+      if (!session) return null;
+      const { signal, cleanup } = createLinkedAbort([
+        abortRef.current?.signal,
+        turnSignal,
+      ]);
+      try {
+        return await waitForTrainerReady({
+          initial,
+          getTrainer: (id, opts) => session.grad.api.getTrainer(id, opts),
+          pollMs,
+          signal,
+          isStale: () =>
+            Boolean(
+              abortRef.current?.signal.aborted || genRef.current[key] !== gen,
+            ),
+          onUpdate: (current) => {
+            seqRef.current[key] = current.nextSeq;
+            setSlot(key, (s) =>
+              s.trainer?.id === current.id ? { ...s, trainer: current } : s,
+            );
+          },
+        });
+      } finally {
+        cleanup();
       }
-      return current;
     },
     [pollMs, session, setSlot],
   );
@@ -343,14 +386,17 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
       const state = slotRef.current[key];
       const target = state.target;
       if (!target.id.trim()) {
+        const err = new Error("Select a checkpoint, artifact, or model first.");
+        slotErrorRef.current[key] = err;
         setSlot(key, (s) => ({
           ...s,
-          error: new Error("Select a checkpoint, artifact, or model first."),
+          error: err,
         }));
         return null;
       }
 
       const gen = genRef.current[key];
+      slotErrorRef.current[key] = null;
       const run = (async (): Promise<Trainer | null> => {
         setSlot(key, (s) => ({
           ...s,
@@ -387,7 +433,17 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
           setSlot(key, (s) => ({ ...s, trainer: created }));
 
           const ready = await pollUntilReady(key, created, gen);
-          if (abortRef.current?.signal.aborted || genRef.current[key] !== gen) {
+          if (
+            !ready ||
+            abortRef.current?.signal.aborted ||
+            genRef.current[key] !== gen
+          ) {
+            if (
+              !abortRef.current?.signal.aborted &&
+              genRef.current[key] === gen
+            ) {
+              setSlot(key, (s) => ({ ...s, starting: false }));
+            }
             return null;
           }
           setSlot(key, (s) =>
@@ -395,10 +451,18 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
               ? { ...s, trainer: ready, starting: false }
               : { ...s, starting: false },
           );
-          if (ready.status === "failed") {
+          if (!isTrainerReadyForSample(ready)) {
+            const err = new Error(
+              ready.status === "failed"
+                ? (ready.error ?? "Session failed while loading.")
+                : ready.status === "closed"
+                  ? "Session closed before becoming ready."
+                  : `Session is not ready yet (status: ${ready.status}).`,
+            );
+            slotErrorRef.current[key] = err;
             setSlot(key, (s) => ({
               ...s,
-              error: new Error(ready.error ?? "Session failed while loading."),
+              error: err,
             }));
             return null;
           }
@@ -408,6 +472,7 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
             !abortRef.current?.signal.aborted &&
             genRef.current[key] === gen
           ) {
+            slotErrorRef.current[key] = error;
             setSlot(key, (s) => ({ ...s, starting: false, error }));
           }
           return null;
@@ -646,16 +711,26 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
     (slotB.hotSwapped || isHotSwappedTarget(slotB.target, slotB.trainer));
 
   const ensureTrainerReady = useCallback(
-    async (ownerKey: "A" | "B", gen: number): Promise<Trainer | null> => {
+    async (
+      ownerKey: "A" | "B",
+      gen: number,
+      turnSignal?: AbortSignal,
+    ): Promise<Trainer | null> => {
       let trainer = slotRef.current[ownerKey].trainer;
       if (
         !trainer ||
         trainer.status === "closed" ||
         trainer.status === "failed"
       ) {
-        trainer = await startSession(ownerKey);
-      } else if (trainer.status === "queued" || trainer.status === "loading") {
-        trainer = await pollUntilReady(ownerKey, trainer, gen);
+        trainer = await raceWithAbort(startSession(ownerKey), turnSignal);
+      } else if (startingRef.current[ownerKey]) {
+        trainer = await raceWithAbort(
+          startingRef.current[ownerKey],
+          turnSignal,
+        );
+      } else if (isTrainerPending(trainer)) {
+        slotErrorRef.current[ownerKey] = null;
+        trainer = await pollUntilReady(ownerKey, trainer, gen, turnSignal);
       }
       return trainer;
     },
@@ -840,7 +915,7 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
         );
 
       try {
-        const trainer = await ensureTrainerReady(key, gen);
+        const trainer = await ensureTrainerReady(key, gen, signal);
         if (
           signal.aborted ||
           abortRef.current?.signal.aborted ||
@@ -848,15 +923,13 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
         ) {
           return;
         }
-        if (
-          !trainer ||
-          trainer.status === "failed" ||
-          trainer.status === "closed"
-        ) {
+        if (!trainer || !isTrainerReadyForSample(trainer)) {
           setErrReply(
             gradErrorMessage(
-              slotRef.current[key].error,
-              "Session unavailable.",
+              slotErrorRef.current[key] ?? slotRef.current[key].error,
+              trainer?.status === "failed"
+                ? (trainer.error ?? "Session failed while loading.")
+                : "Session unavailable.",
             ),
           );
           return;
@@ -971,11 +1044,17 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
       };
     }
 
+    const targetLabels: Partial<Record<"A" | "B", string>> = {
+      A: targetLabel(slotRef.current.A.target),
+      ...(compare ? { B: targetLabel(slotRef.current.B.target) } : {}),
+    };
+
     const newTurn: ChatTurn = {
       id: turnId,
       userText: text,
       attachments: [...attachments],
       userContent,
+      targetLabels,
       replies: initialReplies,
     };
 
@@ -1020,7 +1099,7 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
           );
 
         try {
-          const trainer = await ensureTrainerReady("A", genA);
+          const trainer = await ensureTrainerReady("A", genA, turnCtrl.signal);
           if (
             turnCtrl.signal.aborted ||
             abortRef.current?.signal.aborted ||
@@ -1028,14 +1107,12 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
           ) {
             return;
           }
-          if (
-            !trainer ||
-            trainer.status === "failed" ||
-            trainer.status === "closed"
-          ) {
+          if (!trainer || !isTrainerReadyForSample(trainer)) {
             const msg = gradErrorMessage(
-              slotRef.current.A.error,
-              "Session unavailable.",
+              slotErrorRef.current.A ?? slotRef.current.A.error,
+              trainer?.status === "failed"
+                ? (trainer.error ?? "Session failed while loading.")
+                : "Session unavailable.",
             );
             setSharedErr("A", msg);
             setSharedErr("B", msg);
@@ -1096,6 +1173,19 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
               abortRef.current?.signal,
             );
           }
+        } catch (error) {
+          if (
+            abortRef.current?.signal.aborted ||
+            genRef.current.A !== genA ||
+            turnCtrl.signal.aborted
+          ) {
+            return;
+          }
+          const msg = gradErrorMessage(error, "Sample request failed.");
+          slotErrorRef.current.A = error;
+          setSharedErr("A", msg);
+          setSharedErr("B", msg);
+          setSlotA((s) => ({ ...s, error }));
         } finally {
           if (!abortRef.current?.signal.aborted) {
             setSlotA((s) => ({ ...s, sending: false }));
@@ -1556,14 +1646,22 @@ const TrainingPlaygroundBody = ({ pollMs = 400 }: { pollMs?: number }) => {
                     {turn.replies.A ? (
                       <ReplyCard
                         label={turn.replies.B ? "Target A" : undefined}
-                        targetSummary={targetLabel(slotA.target)}
+                        targetSummary={resolveTurnTargetLabel(
+                          turn,
+                          "A",
+                          slotA.target,
+                        )}
                         reply={turn.replies.A}
                       />
                     ) : null}
                     {turn.replies.B ? (
                       <ReplyCard
                         label="Target B"
-                        targetSummary={targetLabel(slotB.target)}
+                        targetSummary={resolveTurnTargetLabel(
+                          turn,
+                          "B",
+                          slotB.target,
+                        )}
                         reply={turn.replies.B}
                       />
                     ) : null}

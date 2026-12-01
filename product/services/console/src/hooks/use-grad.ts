@@ -108,7 +108,9 @@ export const useRuns = () => {
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(session),
     refetchInterval: (query) =>
-      query.state.data?.pages[0]?.data.some((run) => !isTerminalRun(run.status))
+      query.state.data?.pages.some((page) =>
+        page.data.some((run) => !isTerminalRun(run.status)),
+      )
         ? ACTIVE_POLL_MS
         : false,
   });
@@ -178,6 +180,14 @@ export const useArtifacts = (q?: string) => {
   });
 };
 
+/** True when any loaded trainers page contains a busy (`queued`, `loading`, or `ready`) trainer. */
+export const hasBusyTrainerInPages = (
+  pages: ReadonlyArray<{ data: readonly Trainer[] }> | undefined,
+): boolean =>
+  Boolean(
+    pages?.some((page) => page.data.some((trainer) => isBusyTrainer(trainer))),
+  );
+
 export const useTrainers = () => {
   const { workspaceId, session } = useGrad();
 
@@ -192,7 +202,7 @@ export const useTrainers = () => {
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(session),
     refetchInterval: (query) =>
-      query.state.data?.pages[0]?.data.some((trainer) => isBusyTrainer(trainer))
+      hasBusyTrainerInPages(query.state.data?.pages)
         ? ACTIVE_POLL_MS / 2
         : false,
   });
@@ -297,6 +307,19 @@ export const useReleaseTrainerSnapshot = (trainerId: string) => {
   });
 };
 
+export const useCheckpoint = (id: string, enabled = true) => {
+  const { workspaceId, session } = useGrad();
+
+  return useQuery({
+    queryKey: gradKeys.checkpoint(workspaceId, id),
+    queryFn: ({ signal }) =>
+      requireSession(session).getCheckpoint(id, { signal }),
+    enabled: Boolean(session && id && enabled),
+    staleTime: 0,
+    retry: false,
+  });
+};
+
 export const useUpdateCheckpoint = () => {
   const { workspaceId, session, queryClient } = useGrad();
 
@@ -309,7 +332,11 @@ export const useUpdateCheckpoint = () => {
       checkpointId: string;
       body: UpdateCheckpointRequest;
     }) => requireSession(session).updateCheckpoint(checkpointId, body),
-    onSuccess: async () => {
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(
+        gradKeys.checkpoint(workspaceId, updated.id),
+        updated,
+      );
       await queryClient.invalidateQueries({
         queryKey: gradKeys.trainers(workspaceId),
       });
@@ -614,8 +641,8 @@ export const useEvals = () => {
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(session),
     refetchInterval: (query) =>
-      query.state.data?.pages[0]?.data.some(
-        (evaluation) => !isTerminalEval(evaluation.status),
+      query.state.data?.pages.some((page) =>
+        page.data.some((evaluation) => !isTerminalEval(evaluation.status)),
       )
         ? ACTIVE_POLL_MS
         : false,

@@ -34,6 +34,7 @@ vi.hoisted(() => {
 });
 
 import { TRAINING_ITEMS } from "@/components/app-sidebar";
+import { CheckpointEditorBody } from "@/components/training/checkpoint-editor-dialog";
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { PlanSummary } from "@/components/training/plan-summary";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
@@ -41,6 +42,8 @@ import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
+import { Dialog } from "@/components/ui/dialog";
+import { hasBusyTrainerInPages } from "@/hooks/use-grad";
 import {
   environmentByoRolloutSnippet,
   environmentDescription,
@@ -53,6 +56,7 @@ import {
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
 import {
   countHiddenSampleSessions,
+  mergePaginatedUnifiedRuns,
   mergeUnifiedRuns,
   parseRunsSearch,
 } from "@/lib/grad/runs-unified";
@@ -75,6 +79,10 @@ import {
   validateMetadataJson,
 } from "@/lib/grad/trainers";
 import type { EvalReport, PlanRunResponse, TrainerOp } from "@/lib/grad/types";
+import {
+  RunsFeedContent,
+  RunsPartialFailureBanner,
+} from "@/pages/training/runs-page";
 import {
   ConnectionCapabilitiesCard,
   WorkspaceSecretsSection,
@@ -219,6 +227,183 @@ describe("unified runs filtering, sorting, and Paused ($0/hr) copy", () => {
     expect(note).toBe(TRAINER_PAUSED_TOOLTIP);
     expect(note).not.toMatch(/\bParked\b/i);
   });
+
+  it("holds back older items from feed B behind unfetched newer items from feed A until feed A advances", () => {
+    const runAt = (id: string, createdAt: string) => ({
+      ...runningRun,
+      id,
+      createdAt,
+    });
+    const trainerAt = (id: string, createdAt: string) => ({
+      ...readyTrainer,
+      id,
+      createdAt,
+    });
+
+    const page1Runs = [
+      runAt("run_100", "2026-11-26T12:00:00Z"),
+      runAt("run_090", "2026-11-26T11:00:00Z"),
+      runAt("run_080", "2026-11-26T10:00:00Z"),
+    ];
+    const allTrainers = [
+      trainerAt("trn_095", "2026-11-26T11:30:00Z"),
+      trainerAt("trn_050", "2026-11-26T07:00:00Z"),
+      trainerAt("trn_040", "2026-11-26T06:00:00Z"),
+    ];
+
+    // Feed A (runs) still has a next page; older trainers (050, 040) must be held back
+    // behind the 10:00Z watermark so unfetched newer runs aren't skipped past them.
+    const beforeAdvance = mergePaginatedUnifiedRuns({
+      runs: page1Runs,
+      trainers: allTrainers,
+      kind: "all",
+      showSamples: false,
+      runsHasNextPage: true,
+      trainersHasNextPage: false,
+    });
+    expect(beforeAdvance.items.map((item) => item.id)).toEqual([
+      "run_100",
+      "trn_095",
+      "run_090",
+      "run_080",
+    ]);
+    expect(beforeAdvance.heldBackCount).toBe(2);
+    expect(beforeAdvance.advanceFeeds).toEqual({
+      runs: true,
+      trainers: false,
+    });
+
+    // After feed A fetches page 2 (07:30Z, 05:00Z) and completes, global ordering is exact.
+    const afterAdvance = mergePaginatedUnifiedRuns({
+      runs: [
+        ...page1Runs,
+        runAt("run_070", "2026-11-26T07:30:00Z"),
+        runAt("run_030", "2026-11-26T05:00:00Z"),
+      ],
+      trainers: allTrainers,
+      kind: "all",
+      showSamples: false,
+      runsHasNextPage: false,
+      trainersHasNextPage: false,
+    });
+    expect(afterAdvance.items.map((item) => item.id)).toEqual([
+      "run_100",
+      "trn_095",
+      "run_090",
+      "run_080",
+      "run_070",
+      "trn_050",
+      "trn_040",
+      "run_030",
+    ]);
+    expect(afterAdvance.heldBackCount).toBe(0);
+    expect(afterAdvance.watermarkMs).toBeNull();
+  });
+
+  it("advances only the feed sitting at the newest watermark when both feeds are paginated", () => {
+    const runAt = (id: string, createdAt: string) => ({
+      ...runningRun,
+      id,
+      createdAt,
+    });
+    const trainerAt = (id: string, createdAt: string) => ({
+      ...readyTrainer,
+      id,
+      createdAt,
+    });
+
+    const merged = mergePaginatedUnifiedRuns({
+      runs: [
+        runAt("run_100", "2026-11-26T12:00:00Z"),
+        runAt("run_080", "2026-11-26T10:00:00Z"),
+      ],
+      trainers: [
+        trainerAt("trn_095", "2026-11-26T11:30:00Z"),
+        trainerAt("trn_050", "2026-11-26T07:00:00Z"),
+      ],
+      kind: "all",
+      showSamples: false,
+      runsHasNextPage: true,
+      trainersHasNextPage: true,
+    });
+
+    expect(merged.items.map((item) => item.id)).toEqual([
+      "run_100",
+      "trn_095",
+      "run_080",
+    ]);
+    expect(merged.heldBackCount).toBe(1);
+    expect(merged.advanceFeeds).toEqual({ runs: true, trainers: false });
+  });
+
+  it("surfaces partial feed failures instead of misleading empty state in All view", () => {
+    const managedFailedEmpty = renderToStaticMarkup(
+      createElement(RunsFeedContent, {
+        kind: "all",
+        items: [],
+        loading: false,
+        managedFailed: true,
+        interactiveFailed: false,
+        retrying: false,
+        onRetryManaged: () => {},
+        onRetryInteractive: () => {},
+        hiddenSamples: 0,
+        showSamples: false,
+        hasMore: false,
+        loadingMore: false,
+        onLoadMore: () => {},
+      }),
+    );
+    expect(managedFailedEmpty).toContain("managed runs");
+    expect(managedFailedEmpty).not.toContain("No runs yet");
+
+    const interactiveFailedEmpty = renderToStaticMarkup(
+      createElement(RunsFeedContent, {
+        kind: "all",
+        items: [],
+        loading: false,
+        managedFailed: false,
+        interactiveFailed: true,
+        retrying: false,
+        onRetryManaged: () => {},
+        onRetryInteractive: () => {},
+        hiddenSamples: 0,
+        showSamples: false,
+        hasMore: false,
+        loadingMore: false,
+        onLoadMore: () => {},
+      }),
+    );
+    expect(interactiveFailedEmpty).toContain("interactive runs");
+    expect(interactiveFailedEmpty).not.toContain("No runs yet");
+
+    const partialBanner = renderToStaticMarkup(
+      createElement(RunsPartialFailureBanner, {
+        failedFeed: "managed",
+        retrying: false,
+        onRetry: () => {},
+      }),
+    );
+    expect(partialBanner).toContain("Failed to load managed runs");
+    expect(partialBanner).toContain("Showing interactive runs only");
+    expect(partialBanner).toContain("Retry");
+  });
+
+  it("polls trainers whenever any loaded page contains a busy trainer", () => {
+    expect(
+      hasBusyTrainerInPages([
+        { data: [pausedTrainer, sampleTrainer] },
+        { data: [readyTrainer] },
+      ]),
+    ).toBe(true);
+    expect(
+      hasBusyTrainerInPages([
+        { data: [pausedTrainer] },
+        { data: [sampleTrainer] },
+      ]),
+    ).toBe(false);
+    expect(hasBusyTrainerInPages(undefined)).toBe(false);
+  });
 });
 
 describe("interactive run detail helpers and views", () => {
@@ -284,6 +469,70 @@ describe("interactive run detail helpers and views", () => {
     expect(opsHtml).toContain("Edit TTL");
     expect(opsHtml).toContain("Chat in Playground");
     expect(opsHtml).toContain("forward_backward");
+  });
+
+  it("requires hydrated checkpoint data in CheckpointEditorBody before enabling edits", () => {
+    const renderBody = (props: Parameters<typeof CheckpointEditorBody>[0]) =>
+      renderToStaticMarkup(
+        createElement(
+          Dialog,
+          { open: true },
+          createElement(CheckpointEditorBody, props),
+        ),
+      );
+
+    const loadingHtml = renderBody({
+      checkpointId: "ckpt_abc",
+      loading: true,
+      saving: false,
+      onSave: async () => {},
+      onCancel: () => {},
+    });
+    expect(loadingHtml).toContain("Loading checkpoint details");
+    expect(loadingHtml).not.toContain("currently permanent");
+    expect(loadingHtml).toContain("disabled");
+
+    const errorHtml = renderBody({
+      checkpointId: "ckpt_abc",
+      loading: false,
+      loadError: new Error("Network failure"),
+      onRetryLoad: () => {},
+      saving: false,
+      onSave: async () => {},
+      onCancel: () => {},
+    });
+    expect(errorHtml).toContain("Network failure");
+    expect(errorHtml).toContain("Retry");
+    expect(errorHtml).not.toContain("currently permanent");
+    expect(errorHtml).not.toContain("checkpoint-metadata-json");
+
+    const expiredHtml = renderBody({
+      checkpointId: "ckpt_abc",
+      loading: false,
+      loadError: Object.assign(new Error("Checkpoint expired."), {
+        status: 410,
+        code: "checkpoint_expired",
+      }),
+      onRetryLoad: () => {},
+      saving: false,
+      onSave: async () => {},
+      onCancel: () => {},
+    });
+    expect(expiredHtml).toContain("no longer available");
+    expect(expiredHtml).not.toContain("Retry");
+
+    const hydratedHtml = renderBody({
+      checkpointId: "ckpt_abc",
+      loading: false,
+      expiresAt: "2026-11-27T10:45:00Z",
+      metadata: { tag: "eval-best", step: 48 },
+      saving: false,
+      onSave: async () => {},
+      onCancel: () => {},
+    });
+    expect(hydratedHtml).toContain("currently expires");
+    expect(hydratedHtml).toContain("eval-best");
+    expect(hydratedHtml).not.toContain("currently permanent");
   });
 });
 

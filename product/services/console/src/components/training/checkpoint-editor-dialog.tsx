@@ -1,4 +1,4 @@
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -13,8 +13,9 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useUpdateCheckpoint } from "@/hooks/use-grad";
+import { useCheckpoint, useUpdateCheckpoint } from "@/hooks/use-grad";
 import { gradErrorMessage, isCheckpointExpiredError } from "@/lib/grad/errors";
 import { formatBytes, formatDateTime } from "@/lib/grad/format";
 import {
@@ -48,50 +49,62 @@ const TTL_OPTIONS: readonly { value: TtlChoice; label: string }[] = [
   { value: "permanent", label: "Permanent" },
 ];
 
-export const CheckpointEditorDialog = ({
-  open,
-  checkpointId,
-  expiresAt,
-  metadata,
-  onSaved,
-  onOpenChange,
-}: {
-  open: boolean;
+export interface CheckpointEditorBodyProps {
   checkpointId: string;
+  loading: boolean;
+  loadError?: unknown;
+  retrying?: boolean;
+  onRetryLoad?: () => void;
   expiresAt?: string | null | undefined;
   metadata?: Record<string, unknown> | undefined;
-  onSaved: (checkpoint: Checkpoint) => void;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  const update = useUpdateCheckpoint();
+  saving: boolean;
+  onSave: (body: UpdateCheckpointRequest) => Promise<void>;
+  onCancel: () => void;
+}
+
+export const CheckpointEditorBody = ({
+  checkpointId,
+  loading,
+  loadError,
+  retrying = false,
+  onRetryLoad,
+  expiresAt,
+  metadata,
+  saving,
+  onSave,
+  onCancel,
+}: CheckpointEditorBodyProps) => {
+  const hydrated = !loading && !loadError && metadata !== undefined;
   const initialJson = useMemo(
-    () => JSON.stringify(metadata ?? {}, null, 2),
-    [metadata],
+    () => (hydrated ? JSON.stringify(metadata ?? {}, null, 2) : ""),
+    [hydrated, metadata],
   );
   const [ttlChoice, setTtlChoice] = useState<TtlChoice>("keep");
   const [customSeconds, setCustomSeconds] = useState("86400");
   const [metaText, setMetaText] = useState(initialJson);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [expired, setExpired] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [expiredOnSave, setExpiredOnSave] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
     setTtlChoice("keep");
     setCustomSeconds("86400");
     setMetaText(initialJson);
-    setErrorMessage(null);
-    setExpired(false);
-  }, [open, checkpointId, initialJson]);
+    setSaveError(null);
+    setExpiredOnSave(false);
+  }, [checkpointId, initialJson]);
 
+  const loadExpired = loadError ? isCheckpointExpiredError(loadError) : false;
+  const expired = expiredOnSave || loadExpired;
   const metaCheck = useMemo(() => validateMetadataJson(metaText), [metaText]);
   const customCheck = useMemo(
     () => (ttlChoice === "custom" ? parseCustomTtl(customSeconds) : null),
     [ttlChoice, customSeconds],
   );
-  const metaChanged = metaText.trim() !== initialJson.trim();
+  const metaChanged = hydrated && metaText.trim() !== initialJson.trim();
   const hasChange = ttlChoice !== "keep" || metaChanged;
   const canSave =
-    !update.isPending &&
+    hydrated &&
+    !saving &&
     !expired &&
     hasChange &&
     metaCheck.ok &&
@@ -109,40 +122,73 @@ export const CheckpointEditorDialog = ({
     }
     if (metaChanged) body.metadata = metaCheck.value;
 
-    setErrorMessage(null);
+    setSaveError(null);
     try {
-      const updated = await update.mutateAsync({ checkpointId, body });
-      toast.success("Checkpoint updated");
-      onSaved(updated);
-      onOpenChange(false);
+      await onSave(body);
     } catch (error) {
-      if (isCheckpointExpiredError(error)) setExpired(true);
-      setErrorMessage(gradErrorMessage(error, "Could not update checkpoint."));
+      if (isCheckpointExpiredError(error)) setExpiredOnSave(true);
+      setSaveError(gradErrorMessage(error, "Could not update checkpoint."));
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Edit checkpoint retention &amp; metadata</DialogTitle>
-          <DialogDescription>
-            <code className="font-mono text-xs">{checkpointId}</code>
-            {expiresAt ? (
-              <span> · currently expires {formatDateTime(expiresAt)}</span>
-            ) : (
-              <span> · currently permanent</span>
-            )}
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle>Edit checkpoint retention &amp; metadata</DialogTitle>
+        <DialogDescription>
+          <code className="font-mono text-xs">{checkpointId}</code>
+          {loading ? (
+            <span> · loading retention &amp; metadata…</span>
+          ) : loadError ? null : expiresAt ? (
+            <span> · currently expires {formatDateTime(expiresAt)}</span>
+          ) : (
+            <span> · currently permanent</span>
+          )}
+        </DialogDescription>
+      </DialogHeader>
 
+      {loading ? (
+        <div
+          role="status"
+          aria-label="Loading checkpoint details"
+          className="space-y-3 py-2"
+        >
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-28 w-full" />
+        </div>
+      ) : loadError ? (
+        <div
+          role="alert"
+          className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-3 text-xs text-destructive"
+        >
+          <p>
+            {gradErrorMessage(loadError, "Could not load checkpoint details.")}
+          </p>
+          {!loadExpired && onRetryLoad ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={retrying}
+              onClick={onRetryLoad}
+            >
+              {retrying ? (
+                <LoaderCircle className="animate-spin" />
+              ) : (
+                <RefreshCw />
+              )}
+              Retry
+            </Button>
+          ) : null}
+        </div>
+      ) : (
         <div className="space-y-4">
-          {errorMessage ? (
+          {saveError ? (
             <div
               role="alert"
               className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
             >
-              {errorMessage}
+              {saveError}
             </div>
           ) : null}
 
@@ -217,22 +263,69 @@ export const CheckpointEditorDialog = ({
             </div>
           </Field>
         </div>
+      )}
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <Button type="button" disabled={!canSave} onClick={() => void save()}>
-            {update.isPending ? (
-              <LoaderCircle className="animate-spin" />
-            ) : null}
-            Save changes
-          </Button>
-        </DialogFooter>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" disabled={!canSave} onClick={() => void save()}>
+          {saving ? <LoaderCircle className="animate-spin" /> : null}
+          Save changes
+        </Button>
+      </DialogFooter>
+    </>
+  );
+};
+
+export const CheckpointEditorDialog = ({
+  open,
+  checkpointId,
+  expiresAt,
+  metadata,
+  onSaved,
+  onOpenChange,
+}: {
+  open: boolean;
+  checkpointId: string;
+  expiresAt?: string | null | undefined;
+  metadata?: Record<string, unknown> | undefined;
+  onSaved: (checkpoint: Checkpoint) => void;
+  onOpenChange: (open: boolean) => void;
+}) => {
+  // Always hydrate the current server checkpoint before editing so missing or
+  // stale caller props never overwrite existing retention TTL or metadata.
+  const checkpoint = useCheckpoint(checkpointId, open);
+  const update = useUpdateCheckpoint();
+
+  const resolvedExpiresAt = checkpoint.data
+    ? checkpoint.data.expiresAt
+    : expiresAt;
+  const resolvedMetadata = checkpoint.data
+    ? checkpoint.data.metadata
+    : metadata;
+  const loading = checkpoint.isPending;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <CheckpointEditorBody
+          checkpointId={checkpointId}
+          loading={loading}
+          loadError={checkpoint.isError ? checkpoint.error : undefined}
+          retrying={checkpoint.isFetching}
+          onRetryLoad={() => void checkpoint.refetch()}
+          expiresAt={resolvedExpiresAt}
+          metadata={resolvedMetadata}
+          saving={update.isPending}
+          onSave={async (body) => {
+            const updated = await update.mutateAsync({ checkpointId, body });
+            toast.success("Checkpoint updated");
+            onSaved(updated);
+            onOpenChange(false);
+          }}
+          onCancel={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

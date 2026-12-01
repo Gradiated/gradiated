@@ -6,6 +6,7 @@ import {
   emptyPlaygroundSlot,
   ReplyCard,
   TargetSlotCard,
+  TokenInspector,
 } from "@/components/training/playground-views";
 import {
   buildMessages,
@@ -14,15 +15,20 @@ import {
   clampPlaygroundMaxTokens,
   decodeSampleTokens,
   decodeTensor,
+  formatPlaygroundTargetLabel,
   isHotSwappedTarget,
+  isTrainerPending,
+  isTrainerReadyForSample,
   resolveSampleOp,
   resolveTargetBaseModel,
+  resolveTurnTargetLabel,
   runSharedCompareTurn,
   splitThinking,
   submitSampleWithResync,
   targetWeights,
   uploadAttachment,
   validateAttachment,
+  waitForTrainerReady,
   type ChatTurn,
   type PlaygroundSession,
   type SlotReply,
@@ -415,7 +421,35 @@ describe("Playground warm LoRA hot-swap, single-GPU Compare A/B, multimodal, and
       parsed: true,
     });
     expect(tokens).toHaveLength(2);
+    // Without exact server tokenTexts, never fabricate text boundaries from sample.text.
+    expect(tokens[0]).toMatchObject({
+      index: 0,
+      tokenId: 10,
+      text: "#10",
+      hasText: false,
+    });
+    expect(tokens[1]).toMatchObject({
+      index: 1,
+      tokenId: 20,
+      text: "#20",
+      hasText: false,
+    });
     expect(tokens[0]?.topLogprobs).toHaveLength(2);
+    expect(tokens[0]?.topLogprobs[0]?.text).toBeUndefined();
+
+    const exactTokens = decodeSampleTokens({
+      tokens: { dtype: "int32", b64: encodeInt32([10, 20]) },
+      logprobs: { dtype: "float32", b64: encodeFloat32([-0.05, -0.7]) },
+      topLogprobs: [[{ tokenId: 10, logprob: -0.05 }]],
+      tokenTexts: ["Hello", " world"],
+      text: "Hello world",
+      finishReason: "stop",
+      message: { role: "assistant", content: "Hello world" },
+      parsed: true,
+    } as TrainerSample);
+    expect(exactTokens[0]).toMatchObject({ text: "Hello", hasText: true });
+    expect(exactTokens[0]?.topLogprobs[0]?.text).toBe("Hello");
+    expect(exactTokens[1]).toMatchObject({ text: " world", hasText: true });
 
     expect(splitThinking("<think>step 1</think>Answer")).toEqual({
       thinking: "step 1",
@@ -507,7 +541,8 @@ describe("Playground warm LoRA hot-swap, single-GPU Compare A/B, multimodal, and
             {
               index: 0,
               tokenId: 42,
-              text: "42",
+              text: "#42",
+              hasText: false,
               logprob: -0.02,
               prob: 0.98,
               topLogprobs: [],
@@ -519,5 +554,131 @@ describe("Playground warm LoRA hot-swap, single-GPU Compare A/B, multimodal, and
     expect(replyHtml).toContain("42");
     expect(replyHtml).toContain("Reasoning");
     expect(replyHtml).toContain("Inspect logprobs");
+
+    const inspectorHtml = renderToStaticMarkup(
+      createElement(TokenInspector, {
+        tokens: [
+          {
+            index: 0,
+            tokenId: 42,
+            text: "#42",
+            hasText: false,
+            logprob: -0.02,
+            prob: 0.98,
+            topLogprobs: [],
+          },
+        ],
+      }),
+    );
+    expect(inspectorHtml).toContain("#42");
+    expect(inspectorHtml).toContain("Showing exact token IDs and logprobs");
+  });
+
+  it("preserves each turn's snapshotted target label even after the active slot switches targets", () => {
+    const turn: ChatTurn = {
+      id: "turn_1",
+      userText: "Hi",
+      attachments: [],
+      userContent: "Hi",
+      targetLabels: {
+        A: formatPlaygroundTargetLabel({ kind: "model", id: "qwen3-8b" }),
+        B: formatPlaygroundTargetLabel({ kind: "artifact", id: artifact.id }),
+      },
+      replies: {},
+    };
+
+    const switchedA = { kind: "checkpoint" as const, id: "ckpt_later" };
+    const switchedB = { kind: "model" as const, id: "llama3-70b" };
+    expect(resolveTurnTargetLabel(turn, "A", switchedA)).toBe(
+      "model: qwen3-8b",
+    );
+    expect(resolveTurnTargetLabel(turn, "B", switchedB)).toBe(
+      `artifact: ${artifact.id}`,
+    );
+
+    const legacyTurn: ChatTurn = {
+      id: "turn_legacy",
+      userText: "Hi",
+      attachments: [],
+      userContent: "Hi",
+      replies: {},
+    };
+    expect(resolveTurnTargetLabel(legacyTurn, "A", switchedA)).toBe(
+      "checkpoint: ckpt_later",
+    );
+  });
+
+  it("waitForTrainerReady keeps polling past 300 iterations until ready, respects abort, and throws on timeout instead of returning queued", async () => {
+    expect(isTrainerPending({ ...readyTrainer, status: "queued" })).toBe(true);
+    expect(isTrainerPending({ ...readyTrainer, status: "loading" })).toBe(true);
+    expect(isTrainerPending({ ...readyTrainer, status: "ready" })).toBe(false);
+    expect(isTrainerReadyForSample({ ...readyTrainer, status: "ready" })).toBe(
+      true,
+    );
+    expect(isTrainerReadyForSample({ ...readyTrainer, status: "parked" })).toBe(
+      true,
+    );
+    expect(isTrainerReadyForSample({ ...readyTrainer, status: "queued" })).toBe(
+      false,
+    );
+    expect(
+      isTrainerReadyForSample({ ...readyTrainer, status: "loading" }),
+    ).toBe(false);
+
+    // 1. Long queue (> 300 polls, e.g. 350 polls = 140s) eventually transitions queued -> loading -> ready
+    let nowMs = 0;
+    let pollCount = 0;
+    const updates: string[] = [];
+    const queuedInitial = { ...readyTrainer, status: "queued" as const };
+    const result = await waitForTrainerReady({
+      initial: queuedInitial,
+      pollMs: 400,
+      now: () => nowMs,
+      sleep: async (ms) => {
+        nowMs += ms;
+      },
+      getTrainer: async () => {
+        pollCount += 1;
+        if (pollCount < 320) return { ...readyTrainer, status: "queued" };
+        if (pollCount < 350) return { ...readyTrainer, status: "loading" };
+        return { ...readyTrainer, status: "ready", nextSeq: 7 };
+      },
+      onUpdate: (t) => updates.push(t.status),
+    });
+    expect(pollCount).toBe(350);
+    expect(result?.status).toBe("ready");
+    expect(result?.nextSeq).toBe(7);
+    expect(updates.at(-1)).toBe("ready");
+
+    // 2. Abort signal cancels cleanly and returns null (never returns queued trainer)
+    const ctrl = new AbortController();
+    let abortPolls = 0;
+    const abortedResult = await waitForTrainerReady({
+      initial: queuedInitial,
+      pollMs: 400,
+      signal: ctrl.signal,
+      sleep: async () => {
+        abortPolls += 1;
+        if (abortPolls === 2) ctrl.abort();
+      },
+      getTrainer: async () => ({ ...readyTrainer, status: "queued" }),
+    });
+    expect(abortedResult).toBeNull();
+    expect(abortPolls).toBe(2);
+
+    // 3. Exhausting maxWaitMs while still queued/loading throws a clear timeout error
+    let timeoutNow = 0;
+    await expect(
+      waitForTrainerReady({
+        initial: queuedInitial,
+        pollMs: 400,
+        maxWaitMs: 1_000,
+        now: () => timeoutNow,
+        sleep: async (ms) => {
+          timeoutNow += ms;
+        },
+        getTrainer: async () => ({ ...readyTrainer, status: "loading" }),
+      }),
+    ).rejects.toThrow(/Timed out waiting for GPU allocation.*loading/);
   });
 });

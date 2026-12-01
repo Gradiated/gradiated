@@ -1,5 +1,5 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { FlaskConical, Plus } from "lucide-react";
+import { AlertTriangle, FlaskConical, Plus, RefreshCw } from "lucide-react";
 import { useMemo } from "react";
 
 import {
@@ -29,7 +29,7 @@ import { formatCost, formatCount, formatDateTime } from "@/lib/grad/format";
 import { isTerminalRun, PHASE_LABEL, RECIPE_LABEL } from "@/lib/grad/labels";
 import {
   countHiddenSampleSessions,
-  mergeUnifiedRuns,
+  mergePaginatedUnifiedRuns,
   type RunsKindFilter,
   type UnifiedRunItem,
 } from "@/lib/grad/runs-unified";
@@ -80,27 +80,34 @@ const RunsPageBody = () => {
     () => countHiddenSampleSessions(trainerRows, kind, showSamples),
     [trainerRows, kind, showSamples],
   );
-  const items = useMemo(
+  const merged = useMemo(
     () =>
-      mergeUnifiedRuns({
+      mergePaginatedUnifiedRuns({
         runs: managedRows,
         trainers: trainerRows,
         kind,
         showSamples,
+        runsHasNextPage: Boolean(runs.hasNextPage),
+        trainersHasNextPage: Boolean(trainers.hasNextPage),
       }),
-    [managedRows, trainerRows, kind, showSamples],
+    [
+      managedRows,
+      trainerRows,
+      kind,
+      showSamples,
+      runs.hasNextPage,
+      trainers.hasNextPage,
+    ],
   );
+  const { items, heldBackCount, advanceFeeds } = merged;
 
   const loading =
     (kind !== "interactive" && runs.isPending) ||
     (kind !== "managed" && trainers.isPending);
-  const bothFailed =
-    (kind === "all" && runs.isError && trainers.isError) ||
-    (kind === "managed" && runs.isError) ||
-    (kind === "interactive" && trainers.isError);
+  const managedFailed = kind !== "interactive" && runs.isError;
+  const interactiveFailed = kind !== "managed" && trainers.isError;
   const hasMore =
-    (kind !== "interactive" && runs.hasNextPage) ||
-    (kind !== "managed" && trainers.hasNextPage);
+    advanceFeeds.runs || advanceFeeds.trainers || heldBackCount > 0;
   const loadingMore = runs.isFetchingNextPage || trainers.isFetchingNextPage;
 
   const setKind = (next: RunsKindFilter) => {
@@ -126,10 +133,10 @@ const RunsPageBody = () => {
   };
 
   const loadMore = () => {
-    if (kind !== "interactive" && runs.hasNextPage) {
+    if (advanceFeeds.runs && runs.hasNextPage) {
       void runs.fetchNextPage();
     }
-    if (kind !== "managed" && trainers.hasNextPage) {
+    if (advanceFeeds.trainers && trainers.hasNextPage) {
       void trainers.fetchNextPage();
     }
   };
@@ -187,52 +194,182 @@ const RunsPageBody = () => {
           ) : null}
         </div>
 
-        {bothFailed ? (
-          <LoadFailed
-            subject="training runs"
-            retrying={runs.isFetching || trainers.isFetching}
-            onRetry={() => {
-              if (kind !== "interactive") void runs.refetch();
-              if (kind !== "managed") void trainers.refetch();
-            }}
-            className="rounded-xl border bg-card"
-          />
-        ) : !loading && !items.length ? (
-          <EmptyState
-            icon={<FlaskConical />}
-            title={
-              kind === "interactive"
-                ? "No interactive runs yet"
-                : kind === "managed"
-                  ? "No managed runs yet"
-                  : "No runs yet"
-            }
-            description={
-              kind === "interactive"
-                ? hiddenSamples > 0 && !showSamples
-                  ? `${formatCount(hiddenSamples)} ephemeral sample session${hiddenSamples === 1 ? " is" : "s are"} hidden. Toggle Sample sessions to view them.`
-                  : "Start an interactive training loop with client.trainers.create(...) or open the Playground."
-                : "Pick a dataset and a recipe, review the cost estimate, then start a run."
-            }
-            action={kind === "interactive" ? undefined : <NewRunButton />}
-          />
-        ) : (
-          <TableCard
-            label="Runs"
-            busy={loading}
-            footer={
-              <LoadMore
-                hasMore={hasMore}
-                loading={loadingMore}
-                onLoad={loadMore}
-              />
-            }
-          >
-            <UnifiedRunsTable items={items} loading={loading} />
-          </TableCard>
-        )}
+        <RunsFeedContent
+          kind={kind}
+          items={items}
+          loading={loading}
+          managedFailed={managedFailed}
+          interactiveFailed={interactiveFailed}
+          retrying={runs.isFetching || trainers.isFetching}
+          onRetryManaged={() => {
+            void runs.refetch();
+          }}
+          onRetryInteractive={() => {
+            void trainers.refetch();
+          }}
+          hiddenSamples={hiddenSamples}
+          showSamples={showSamples}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          onLoadMore={loadMore}
+        />
       </div>
     </ConsolePage>
+  );
+};
+
+export interface RunsFeedContentProps {
+  kind: RunsKindFilter;
+  items: readonly UnifiedRunItem[];
+  loading: boolean;
+  managedFailed: boolean;
+  interactiveFailed: boolean;
+  retrying: boolean;
+  onRetryManaged: () => void;
+  onRetryInteractive: () => void;
+  hiddenSamples: number;
+  showSamples: boolean;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+}
+
+export const RunsPartialFailureBanner = ({
+  failedFeed,
+  retrying,
+  onRetry,
+}: {
+  failedFeed: "managed" | "interactive";
+  retrying: boolean;
+  onRetry: () => void;
+}) => (
+  <div
+    role="alert"
+    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs text-amber-800 dark:text-amber-300"
+  >
+    <div className="flex items-center gap-2">
+      <AlertTriangle className="size-4 shrink-0" />
+      <span>
+        Failed to load{" "}
+        {failedFeed === "managed" ? "managed runs" : "interactive runs"}.
+        Showing {failedFeed === "managed" ? "interactive" : "managed"} runs
+        only.
+      </span>
+    </div>
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      disabled={retrying}
+      onClick={onRetry}
+    >
+      <RefreshCw className={cn("size-3", retrying && "animate-spin")} />
+      {retrying ? "Retrying…" : "Retry"}
+    </Button>
+  </div>
+);
+
+export const RunsFeedContent = ({
+  kind,
+  items,
+  loading,
+  managedFailed,
+  interactiveFailed,
+  retrying,
+  onRetryManaged,
+  onRetryInteractive,
+  hiddenSamples,
+  showSamples,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+}: RunsFeedContentProps) => {
+  const allFailed =
+    (kind === "all" && managedFailed && interactiveFailed) ||
+    (kind === "managed" && managedFailed) ||
+    (kind === "interactive" && interactiveFailed);
+  const partialFailed = !allFailed && (managedFailed || interactiveFailed);
+
+  const retryFailed = () => {
+    if (managedFailed) onRetryManaged();
+    if (interactiveFailed) onRetryInteractive();
+  };
+
+  if (allFailed) {
+    return (
+      <LoadFailed
+        subject={
+          kind === "managed"
+            ? "managed runs"
+            : kind === "interactive"
+              ? "interactive runs"
+              : "training runs"
+        }
+        retrying={retrying}
+        onRetry={retryFailed}
+        className="rounded-xl border bg-card"
+      />
+    );
+  }
+
+  if (partialFailed && !loading && items.length === 0) {
+    return (
+      <LoadFailed
+        subject={managedFailed ? "managed runs" : "interactive runs"}
+        retrying={retrying}
+        onRetry={retryFailed}
+        className="rounded-xl border bg-card"
+      />
+    );
+  }
+
+  if (!loading && items.length === 0) {
+    return (
+      <EmptyState
+        icon={<FlaskConical />}
+        title={
+          kind === "interactive"
+            ? "No interactive runs yet"
+            : kind === "managed"
+              ? "No managed runs yet"
+              : "No runs yet"
+        }
+        description={
+          kind === "interactive"
+            ? hiddenSamples > 0 && !showSamples
+              ? `${formatCount(hiddenSamples)} ephemeral sample session${hiddenSamples === 1 ? " is" : "s are"} hidden. Toggle Sample sessions to view them.`
+              : "Start an interactive training loop with client.trainers.create(...) or open the Playground."
+            : "Pick a dataset and a recipe, review the cost estimate, then start a run."
+        }
+        action={kind === "interactive" ? undefined : <NewRunButton />}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {partialFailed ? (
+        <RunsPartialFailureBanner
+          failedFeed={managedFailed ? "managed" : "interactive"}
+          retrying={retrying}
+          onRetry={retryFailed}
+        />
+      ) : null}
+
+      <TableCard
+        label="Runs"
+        busy={loading}
+        footer={
+          <LoadMore
+            hasMore={hasMore}
+            loading={loadingMore}
+            onLoad={onLoadMore}
+          />
+        }
+      >
+        <UnifiedRunsTable items={items} loading={loading} />
+      </TableCard>
+    </div>
   );
 };
 

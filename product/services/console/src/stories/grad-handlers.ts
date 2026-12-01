@@ -238,6 +238,25 @@ export const gradHandlers = ({
 
       return found ? json(found) : problem(404, "not_found", "Op not found");
     }),
+    http.get(`${API}/checkpoints/:id`, ({ params }) =>
+      json({
+        id: String(params.id),
+        workspaceId: "00000000-0000-4000-8000-000000000002",
+        runId: null,
+        trainerId: readyTrainer.id,
+        attempt: 1,
+        step: 48,
+        evalScore: null,
+        format: "peft_lora",
+        sha256: "9f2c".padEnd(64, "0"),
+        sizeBytes: 167_772_160,
+        metadata: { tag: "eval-best" },
+        best: false,
+        final: false,
+        expiresAt: "2026-11-27T10:45:00Z",
+        createdAt: "2026-11-26T10:45:00Z",
+      }),
+    ),
     http.patch(`${API}/checkpoints/:id`, ({ params }) =>
       json({
         id: String(params.id),

@@ -417,12 +417,19 @@ export const TokenInspector = ({
 
   if (tokens.length === 0) return null;
   const active = tokens[selectedIndex] ?? tokens[0];
+  const showingIdsOnly = tokens.every((tok) => !tok.hasText);
 
   return (
     <div
       className="mt-3 space-y-3 rounded-lg border bg-muted/30 p-3"
       aria-label="Token logprobs inspector"
     >
+      {showingIdsOnly ? (
+        <p className="text-[11px] text-muted-foreground">
+          Showing exact token IDs and logprobs (per-token decoded strings were
+          not returned by the server).
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-1 font-mono text-xs leading-relaxed">
         {tokens.map((tok) => (
           <button
@@ -436,7 +443,7 @@ export const TokenInspector = ({
               active?.index === tok.index && "ring-2 ring-ring",
             )}
           >
-            {formatTokenDisplay(tok.text)}
+            {tok.hasText ? formatTokenDisplay(tok.text) : tok.text}
           </button>
         ))}
       </div>
@@ -447,7 +454,7 @@ export const TokenInspector = ({
             <span className="font-medium">
               Token #{active.index + 1}:{" "}
               <code className="rounded bg-muted px-1.5 py-0.5 font-mono">
-                {JSON.stringify(active.text)}
+                {active.hasText ? JSON.stringify(active.text) : active.text}
               </code>
             </span>
             <span className="font-mono text-muted-foreground tabular-nums">

@@ -67,6 +67,8 @@ export interface TokenEntry {
   index: number;
   tokenId: number;
   text: string;
+  /** True when `text` came from exact server-provided per-token decoded strings; false when displaying `#<tokenId>`. */
+  hasText: boolean;
   logprob: number;
   prob: number;
   topLogprobs: TopLogprobEntry[];
@@ -90,8 +92,23 @@ export interface ChatTurn {
   userText: string;
   attachments: PlaygroundAttachment[];
   userContent: string | Array<Record<string, unknown>>;
+  /** Snapshotted display labels for each slot at the moment the turn was submitted. */
+  targetLabels?: Partial<Record<"A" | "B", string>> | undefined;
   replies: Partial<Record<"A" | "B", SlotReply>>;
 }
+
+/** Formats a Playground target as a display label (e.g. `checkpoint: ckpt_123`). */
+export const formatPlaygroundTargetLabel = (
+  target: PlaygroundTarget,
+): string => (target.id ? `${target.kind}: ${target.id}` : target.kind);
+
+/** Resolves the target label for a historical turn reply, preferring the snapshotted label. */
+export const resolveTurnTargetLabel = (
+  turn: Pick<ChatTurn, "targetLabels">,
+  slot: "A" | "B",
+  fallbackTarget: PlaygroundTarget,
+): string =>
+  turn.targetLabels?.[slot] ?? formatPlaygroundTargetLabel(fallbackTarget);
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
@@ -287,34 +304,6 @@ export const splitThinking = (
   };
 };
 
-const segmentTextForTokens = (
-  text: string,
-  count: number,
-  tokenIds: Int32Array,
-): string[] => {
-  if (count <= 0) return [];
-  if (!text)
-    return Array.from({ length: count }, (_, i) => `#${tokenIds[i] ?? 0}`);
-  const units = text.match(/\s*\S+|\s+/g);
-  if (units && units.length === count) return units;
-
-  const out: string[] = [];
-  let pos = 0;
-  for (let i = 0; i < count; i++) {
-    const remaining = count - i;
-    const left = text.length - pos;
-    if (left <= 0) {
-      out.push(`#${tokenIds[i] ?? 0}`);
-      continue;
-    }
-    const take =
-      i === count - 1 ? left : Math.max(1, Math.round(left / remaining));
-    out.push(text.slice(pos, pos + take));
-    pos += take;
-  }
-  return out;
-};
-
 /** Browser-safe little-endian base64 tensor decoder (int32 / float32). */
 export const decodeTensor = (tensor: Tensor): Int32Array | Float32Array => {
   const bin = atob(tensor.b64);
@@ -340,7 +329,10 @@ type SampleWithOptionalTexts = TrainerSample & {
   topLogprobs?: Array<Array<TopLogprob & { text?: string }>>;
 };
 
-/** Decodes a TrainerSample's int32 tokens, float32 logprobs, and optional topLogprobs into inspector entries. */
+/**
+ * Decodes a TrainerSample's int32 tokens, float32 logprobs, and optional topLogprobs into inspector entries.
+ * Never fabricates token-to-text boundaries: when exact `tokenTexts` are absent, each entry displays `#<tokenId>`.
+ */
 export const decodeSampleTokens = (sample: TrainerSample): TokenEntry[] => {
   if (!sample.tokens?.b64 || !sample.logprobs?.b64) return [];
   let ids: Int32Array;
@@ -355,10 +347,10 @@ export const decodeSampleTokens = (sample: TrainerSample): TokenEntry[] => {
   if (n === 0) return [];
 
   const ext = sample as SampleWithOptionalTexts;
-  const labels =
+  const exactTexts =
     Array.isArray(ext.tokenTexts) && ext.tokenTexts.length >= n
       ? ext.tokenTexts
-      : segmentTextForTokens(sample.text, n, ids);
+      : null;
 
   const out: TokenEntry[] = [];
   for (let i = 0; i < n; i++) {
@@ -370,18 +362,24 @@ export const decodeSampleTokens = (sample: TrainerSample): TokenEntry[] => {
     const rawAlts = (ext.topLogprobs?.[i] ?? []) as Array<
       TopLogprob & { text?: string }
     >;
+    const exactLabel = exactTexts ? exactTexts[i] : undefined;
     const topLogprobs: TopLogprobEntry[] = rawAlts.map((alt) => ({
       tokenId: alt.tokenId,
       logprob: alt.logprob,
       prob: Number.isFinite(alt.logprob)
         ? Math.min(1, Math.max(0, Math.exp(alt.logprob)))
         : 0,
-      text: alt.text ?? (alt.tokenId === tokenId ? labels[i] : undefined),
+      text:
+        alt.text ??
+        (exactLabel !== undefined && alt.tokenId === tokenId
+          ? exactLabel
+          : undefined),
     }));
     out.push({
       index: i,
       tokenId,
-      text: labels[i] ?? `#${tokenId}`,
+      text: exactLabel ?? `#${tokenId}`,
+      hasText: exactLabel !== undefined,
       logprob,
       prob,
       topLogprobs,
@@ -475,6 +473,106 @@ export const isSessionActive = (
   Boolean(
     trainer && trainer.status !== "closed" && trainer.status !== "failed",
   );
+
+/** True while a trainer is still waiting on GPU allocation or model loading. */
+export const isTrainerPending = (
+  trainer: Pick<Trainer, "status"> | null | undefined,
+): boolean =>
+  Boolean(
+    trainer && (trainer.status === "queued" || trainer.status === "loading"),
+  );
+
+/** True when a trainer is ready to accept sample ops (including parked, which resumes on demand). */
+export const isTrainerReadyForSample = (
+  trainer: Pick<Trainer, "status"> | null | undefined,
+): boolean =>
+  Boolean(
+    trainer && (trainer.status === "ready" || trainer.status === "parked"),
+  );
+
+export const DEFAULT_TRAINER_READY_POLL_MS = 400;
+/** Generous 30-minute ceiling for queued/loading GPU allocation before surfacing a timeout error. */
+export const DEFAULT_TRAINER_READY_TIMEOUT_MS = 30 * 60 * 1000;
+
+export const sleepWithAbort = (
+  ms: number,
+  signal?: AbortSignal,
+): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal?.aborted || ms <= 0) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+
+export interface WaitForTrainerReadyOptions {
+  initial: Trainer;
+  getTrainer: (id: string, opts?: { signal?: AbortSignal }) => Promise<Trainer>;
+  pollMs?: number | undefined;
+  /** Wall-clock timeout in ms (defaults to 30 minutes; `null` polls until ready, terminal, or aborted). */
+  maxWaitMs?: number | null | undefined;
+  signal?: AbortSignal | undefined;
+  isStale?: (() => boolean) | undefined;
+  onUpdate?: ((trainer: Trainer) => void) | undefined;
+  now?: (() => number) | undefined;
+  sleep?: ((ms: number, signal?: AbortSignal) => Promise<void>) | undefined;
+}
+
+/**
+ * Polls `getTrainer` while a trainer is `queued` or `loading` until it reaches a ready or
+ * terminal state (`ready`, `parked`, `failed`, `closed`).
+ *
+ * Returns `null` when aborted or stale, and throws a user-facing timeout Error if `maxWaitMs`
+ * elapses while the trainer is still `queued` or `loading` so callers never send `trainerSample`
+ * to an unready session.
+ */
+export const waitForTrainerReady = async ({
+  initial,
+  getTrainer,
+  pollMs = DEFAULT_TRAINER_READY_POLL_MS,
+  maxWaitMs = DEFAULT_TRAINER_READY_TIMEOUT_MS,
+  signal,
+  isStale,
+  onUpdate,
+  now = Date.now,
+  sleep = sleepWithAbort,
+}: WaitForTrainerReadyOptions): Promise<Trainer | null> => {
+  let current = initial;
+  const startedAt = now();
+
+  while (isTrainerPending(current)) {
+    if (signal?.aborted || isStale?.()) return null;
+
+    if (maxWaitMs != null) {
+      const elapsed = now() - startedAt;
+      if (elapsed >= maxWaitMs) {
+        throw new Error(
+          `Timed out waiting for GPU allocation while session stayed ${current.status}. Try again or check Runs for queue status.`,
+        );
+      }
+      await sleep(Math.min(pollMs, maxWaitMs - elapsed), signal);
+    } else {
+      await sleep(pollMs, signal);
+    }
+
+    if (signal?.aborted || isStale?.()) return null;
+
+    current = await getTrainer(current.id, signal ? { signal } : undefined);
+    if (signal?.aborted || isStale?.()) return null;
+    onUpdate?.(current);
+  }
+
+  return current;
+};
 
 /**
  * Clamps `maxTokens` below the trainer's `maxSeqLen` when known so small-context

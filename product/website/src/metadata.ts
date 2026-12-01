@@ -120,14 +120,14 @@ const pageMetadata: Record<string, PageMetadataContent> = {
   "/papers/": {
     title: "Paper library",
     description:
-      "Reproduce foundational post-training, alignment, distillation, and RL papers with minimal grad implementations and single-GPU Console recipes.",
+      "Post-training papers, explained and implemented with grad. Read the math, copy the code, or launch a run.",
   },
   ...Object.fromEntries(
     paperMeta.map((paper) => [
       `/papers/${paper.slug}/`,
       {
         title: `${paper.shortTitle} (${paper.year})`,
-        description: `${paper.oneLiner} Implemented in ${paper.linesOfCode} lines of grad (${paper.computeTier}).`,
+        description: `${paper.oneLiner} Explained and implemented with grad.`,
       },
     ]),
   ),

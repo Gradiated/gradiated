@@ -269,7 +269,7 @@ const llmsText = [
   "",
   "## Paper library",
   "",
-  `- [Paper library](${absoluteUrl("/papers/")}): Foundational post-training and RL papers implemented with grad.`,
+  `- [Paper library](${absoluteUrl("/papers/")}): Post-training papers, explained and implemented with grad.`,
   ...paperPages.map(
     ({ metadata, path }) =>
       `- [${metadata.title}](${absoluteUrl(canonicalPath(path))}): ${metadata.description}`,

@@ -1,3 +1,4 @@
+import { Boxes } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Link } from "react-router-dom";
@@ -14,19 +15,49 @@ import {
   Substrate,
   Tabs,
 } from "../components/design";
+import type { CodeLanguage } from "../components/design/CodeBlock";
 import { useRailBack } from "../components/design/RailShell";
+import { PaperBenchmarkCharts } from "../components/PaperBenchmarkChart";
 import { RichMathText } from "../components/RichMathText";
 import { papers, paperCategories } from "../papers";
 import {
   buildAgentPrompt,
   buildOneClickConsoleUrl,
   cliCommandForModel,
-  computeLibraryStats,
   filterPapers,
   singleGpuModelsFor,
 } from "../papers/helpers";
-import type { PaperCategory, PaperGuide } from "../papers/types";
+import {
+  paperModelDisplayName,
+  paperModelIcon,
+  paperModelNote,
+  paperModelSelectLabel,
+} from "../papers/model-display";
+import type {
+  PaperCategory,
+  PaperGuide,
+  PaperModelOption,
+} from "../papers/types";
 import "../styles/index.css";
+
+const ExternalArrowIcon = (): ReactElement => (
+  <svg
+    aria-hidden="true"
+    className="gr-paper-ext-icon"
+    fill="none"
+    height="12"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth="1.75"
+    viewBox="0 0 12 12"
+    width="12"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path d="M3.5 8.5L8.5 3.5" />
+    <path d="M4.25 3.5H8.5V7.75" />
+  </svg>
+);
 
 const useCopyText = (): {
   copied: boolean;
@@ -44,6 +75,7 @@ const useCopyText = (): {
 
   const copy = (text: string): void => {
     if (typeof navigator === "undefined" || !navigator.clipboard) return;
+
     void navigator.clipboard
       .writeText(text)
       .then(() => {
@@ -84,54 +116,75 @@ const InlineCopyButton = ({
   );
 };
 
-const nonOneClickReason = (paper: PaperGuide): string => {
-  if (paper.computeTier === "Research reference") {
-    return "Research reference — documented for architecture and algorithm comparison; no managed one-click recipe.";
-  }
-  if (paper.computeTier === "1× GPU · Managed CLI") {
-    return "Runs as a single-GPU managed recipe via the grad CLI or Python SDK (requires paper-specific CLI flags or a local context file beyond Console's one-click form).";
-  }
-  if (paper.computeTier === "1× GPU · Sandbox + Trainer") {
-    return "Runs with a 1× GPU sandbox and interactive Trainer loop — no managed one-click recipe.";
-  }
-  return "Runs as an interactive 1× GPU Trainer loop — no managed one-click recipe.";
+const PaperModelCell = ({
+  model,
+}: {
+  model: PaperModelOption;
+}): ReactElement => {
+  const icon = paperModelIcon(model.id);
+  const displayName = paperModelDisplayName(model.id);
+  const note = paperModelNote(model.id, model.label);
+
+  return (
+    <div className="gr-paper-model-cell">
+      {icon ? (
+        <img
+          alt=""
+          aria-hidden="true"
+          className="gr-paper-model-icon"
+          height={16}
+          src={icon}
+          width={16}
+        />
+      ) : (
+        <Boxes
+          aria-hidden="true"
+          className="gr-paper-model-icon gr-paper-model-icon--fallback"
+          size={16}
+        />
+      )}
+      <div className="gr-paper-model-text">
+        <span className="gr-paper-model-name-row">
+          <strong className="gr-paper-model-name">{displayName}</strong>
+          {note ? <span className="gr-paper-model-note">{note}</span> : null}
+        </span>
+        <span className="gr-paper-code-file">{model.id}</span>
+      </div>
+    </div>
+  );
 };
 
 export const PapersIndexPage = ({
+  initialView = "list",
   items = papers,
 }: {
+  initialView?: "list" | "grid";
   items?: readonly PaperGuide[];
 }): ReactElement => {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<PaperCategory | "All">("All");
-  const [oneClickOnly, setOneClickOnly] = useState(false);
-  const [view, setView] = useState<"list" | "grid">("list");
+  const [view, setView] = useState<"list" | "grid">(initialView);
   const searchId = useId();
-
-  const stats = useMemo(() => computeLibraryStats(items), [items]);
 
   const categoryCounts = useMemo(() => {
     const counts = new Map<PaperCategory, number>();
     for (const cat of paperCategories) counts.set(cat, 0);
     for (const paper of items) {
-      if (oneClickOnly && paper.oneClick === null) continue;
       counts.set(paper.category, (counts.get(paper.category) ?? 0) + 1);
     }
     return counts;
-  }, [items, oneClickOnly]);
+  }, [items]);
 
   const visible = useMemo(
-    () => filterPapers(items, { category, oneClickOnly, query }),
-    [items, category, oneClickOnly, query],
+    () => filterPapers(items, { category, query }),
+    [items, category, query],
   );
 
-  const hasActiveFilter =
-    query.trim().length > 0 || category !== "All" || oneClickOnly;
+  const hasActiveFilter = query.trim().length > 0 || category !== "All";
 
   const resetFilters = (): void => {
     setQuery("");
     setCategory("All");
-    setOneClickOnly(false);
   };
 
   return (
@@ -165,7 +218,7 @@ export const PapersIndexPage = ({
                     <span>Index</span>
                   </button>
                   <button
-                    aria-label="Show as editorial grid"
+                    aria-label="Show as card grid"
                     aria-pressed={view === "grid"}
                     className="gr-papers-view-btn"
                     onClick={() => setView("grid")}
@@ -179,27 +232,10 @@ export const PapersIndexPage = ({
             </div>
 
             <p className="gr-lede gr-muted gr-papers-lede">
-              Foundational post-training, alignment, and inference papers
-              translated into minimal{" "}
-              <code className="gr-code-inline">grad</code> implementations —
-              with single-GPU one-click Console launches wherever a managed
-              recipe fits honestly.
+              Post-training papers, explained and implemented with{" "}
+              <code className="gr-code-inline">grad</code>. Read the math, copy
+              the code, or launch a run.
             </p>
-
-            <dl className="gr-papers-stats">
-              <div className="gr-papers-stat">
-                <dt className="gr-label">Papers</dt>
-                <dd>{stats.total}</dd>
-              </div>
-              <div className="gr-papers-stat">
-                <dt className="gr-label">One-click 1× GPU</dt>
-                <dd>{stats.oneClickCount}</dd>
-              </div>
-              <div className="gr-papers-stat">
-                <dt className="gr-label">Median grad LoC</dt>
-                <dd>{stats.medianLoc}</dd>
-              </div>
-            </dl>
           </header>
 
           <section aria-label="Filter papers" className="gr-papers-toolbar">
@@ -213,7 +249,7 @@ export const PapersIndexPage = ({
                   className="gr-input gr-papers-search"
                   id={searchId}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search papers, authors, arXiv ID, or recipe…"
+                  placeholder="Search papers, authors, arXiv ID, or topic…"
                   type="search"
                   value={query}
                 />
@@ -228,19 +264,6 @@ export const PapersIndexPage = ({
                   </button>
                 ) : null}
               </div>
-
-              <button
-                aria-pressed={oneClickOnly}
-                className="gr-papers-toggle"
-                onClick={() => setOneClickOnly((prev) => !prev)}
-                type="button"
-              >
-                <span aria-hidden className="gr-papers-dot" />
-                <span>One-click 1× GPU only</span>
-                <span className="gr-papers-toggle-count">
-                  {stats.oneClickCount}
-                </span>
-              </button>
             </div>
 
             <div
@@ -255,12 +278,11 @@ export const PapersIndexPage = ({
                 type="button"
               >
                 <span>All</span>
-                <span className="gr-papers-cat-count">
-                  {oneClickOnly ? stats.oneClickCount : stats.total}
-                </span>
+                <span className="gr-papers-cat-count">{items.length}</span>
               </button>
               {paperCategories.map((cat) => {
                 const count = categoryCounts.get(cat) ?? 0;
+
                 return (
                   <button
                     aria-pressed={category === cat}
@@ -293,8 +315,7 @@ export const PapersIndexPage = ({
             <div className="gr-papers-empty">
               <p className="gr-heading">No matching papers</p>
               <p className="gr-body gr-muted">
-                Try broadening the search term, switching categories, or turning
-                off the one-click 1× GPU filter.
+                Try a different search term or clear the category filter.
               </p>
               <button
                 className="gr-button gr-button--sm"
@@ -306,16 +327,14 @@ export const PapersIndexPage = ({
             </div>
           ) : view === "list" ? (
             <div
+              aria-label="Paper index"
               className="gr-papers-index"
               role="region"
-              aria-label="Paper index"
             >
-              <div className="gr-papers-index-head" aria-hidden>
-                <span className="gr-label">Year / arXiv</span>
+              <div aria-hidden="true" className="gr-papers-index-head">
+                <span className="gr-label">Year</span>
                 <span className="gr-label">Paper</span>
-                <span className="gr-label">Category / Fit</span>
-                <span className="gr-label">grad LoC</span>
-                <span className="gr-label">Compute tier</span>
+                <span className="gr-label">Category</span>
               </div>
 
               {visible.map((paper) => {
@@ -326,18 +345,20 @@ export const PapersIndexPage = ({
                     <div className="gr-papers-col-id">
                       <span className="gr-papers-year">{paper.year}</span>
                       <a
+                        aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
                         className="gr-papers-arxiv"
                         href={paper.arxivUrl}
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         target="_blank"
                       >
-                        {paper.arxivId}
+                        <span>arXiv</span>
+                        <ExternalArrowIcon />
                       </a>
                     </div>
 
                     <div className="gr-papers-col-paper">
                       <Link
-                        className="gr-papers-title-link"
+                        className="gr-papers-title-link gr-papers-stretched-link"
                         to={`/papers/${paper.slug}/`}
                       >
                         {paper.shortTitle}
@@ -348,39 +369,13 @@ export const PapersIndexPage = ({
                       <span className="gr-papers-authors">{paper.authors}</span>
                     </div>
 
-                    <div className="gr-papers-col-meta">
+                    <div className="gr-papers-col-category">
                       <span className="gr-papers-category-label">
                         {paper.category}
                       </span>
-                      <span className="gr-papers-smoothness">
-                        {paper.smoothness.rating}
-                      </span>
-                    </div>
-
-                    <div className="gr-papers-col-loc">
-                      <span className="gr-papers-loc-grad">
-                        {paper.linesOfCode} LoC
-                      </span>
-                      <span className="gr-papers-loc-base">
-                        vs. {paper.typicalBaselineLoc}
-                      </span>
-                    </div>
-
-                    <div className="gr-papers-col-tier">
-                      <span
-                        className={`gr-papers-tier${
-                          paper.oneClick ? " gr-papers-tier--oneclick" : ""
-                        }`}
-                      >
-                        {paper.oneClick ? (
-                          <span aria-hidden className="gr-papers-dot" />
-                        ) : null}
-                        <span>{paper.computeTier}</span>
-                      </span>
-
                       {launchUrl ? (
                         <a className="gr-papers-launch-link" href={launchUrl}>
-                          Launch 1× GPU
+                          Launch
                           <Arrow />
                         </a>
                       ) : null}
@@ -396,18 +391,28 @@ export const PapersIndexPage = ({
 
                 return (
                   <article className="gr-papers-card" key={paper.slug}>
-                    <div>
+                    <div className="gr-papers-card-main">
                       <div className="gr-papers-card-top">
-                        <span>
-                          {paper.year} · {paper.arxivId}
+                        <span className="gr-papers-card-meta">
+                          <span>{paper.year}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{paper.category}</span>
                         </span>
-                        <span>{paper.smoothness.rating}</span>
+                        <a
+                          aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
+                          className="gr-papers-arxiv"
+                          href={paper.arxivUrl}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                        >
+                          <span>arXiv</span>
+                          <ExternalArrowIcon />
+                        </a>
                       </div>
 
                       <div className="gr-papers-card-body">
-                        <span className="gr-label">{paper.category}</span>
                         <Link
-                          className="gr-papers-card-title"
+                          className="gr-papers-card-title gr-papers-stretched-link"
                           to={`/papers/${paper.slug}/`}
                         >
                           {paper.shortTitle}
@@ -419,35 +424,13 @@ export const PapersIndexPage = ({
                     </div>
 
                     <div className="gr-papers-card-foot">
-                      <div className="gr-papers-card-metrics">
-                        <span>
-                          <strong>{paper.linesOfCode} LoC</strong> vs.{" "}
-                          {paper.typicalBaselineLoc}
-                        </span>
-                        <span
-                          className={`gr-papers-tier${
-                            paper.oneClick ? " gr-papers-tier--oneclick" : ""
-                          }`}
-                        >
-                          {paper.oneClick ? (
-                            <span aria-hidden className="gr-papers-dot" />
-                          ) : null}
-                          <span>{paper.computeTier}</span>
-                        </span>
-                      </div>
-
-                      <div className="gr-papers-card-actions">
-                        <Link className="gr-link" to={`/papers/${paper.slug}/`}>
-                          Read guide
+                      <span className="gr-papers-authors">{paper.authors}</span>
+                      {launchUrl ? (
+                        <a className="gr-papers-launch-link" href={launchUrl}>
+                          Launch
                           <Arrow />
-                        </Link>
-                        {launchUrl ? (
-                          <a className="gr-papers-launch-link" href={launchUrl}>
-                            Launch 1× GPU
-                            <Arrow />
-                          </a>
-                        ) : null}
-                      </div>
+                        </a>
+                      ) : null}
                     </div>
                   </article>
                 );
@@ -476,10 +459,13 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
 
   const modelChoices = useMemo(() => {
     if (!paper.oneClick) return singleGpuModels;
+
     const hasDefault = singleGpuModels.some(
       (model) => model.id === paper.oneClick?.model,
     );
+
     if (hasDefault) return singleGpuModels;
+
     return [
       {
         id: paper.oneClick.model,
@@ -514,18 +500,10 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
       .join(" · ");
 
     return (
-      <aside aria-label="Reproduce paper" className="gr-paper-rail">
-        <div className="gr-paper-rail-head">
-          <span className="gr-papers-tier gr-papers-tier--oneclick">
-            <span aria-hidden className="gr-papers-dot" />
-            <span>One-click 1× GPU</span>
-          </span>
-          <span className="gr-paper-rail-gpu">{oc.gpuLabel}</span>
-        </div>
-
+      <aside aria-label="Launch run" className="gr-paper-rail">
         <div className="gr-field">
           <label className="gr-label" htmlFor={modelSelectId}>
-            Single-GPU base model
+            Base model
           </label>
           <select
             className="gr-select"
@@ -535,7 +513,7 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
           >
             {modelChoices.map((option) => (
               <option key={option.id} value={option.id}>
-                {option.label} ({option.id})
+                {paperModelSelectLabel(option.id, option.label)}
               </option>
             ))}
           </select>
@@ -551,17 +529,6 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
             <dd>{datasetSummary}</dd>
           </div>
           <div className="gr-paper-rail-fact">
-            <dt className="gr-label">Hardware</dt>
-            <dd>
-              {activeModelOption?.compute ?? oc.gpuLabel}
-              {activeModelOption?.minGpuMemoryGb !== undefined
-                ? ` (≥${activeModelOption.minGpuMemoryGb}GB)`
-                : selectedModel === oc.model
-                  ? ` (≥${oc.minGpuMemoryGb}GB)`
-                  : ""}
-            </dd>
-          </div>
-          <div className="gr-paper-rail-fact">
             <dt className="gr-label">Estimate</dt>
             <dd>
               {activeModelOption
@@ -575,70 +542,24 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
           </div>
         </dl>
 
-        {oc.recipeNote ? (
-          <p className="gr-paper-rail-note">
-            <RichMathText inline text={oc.recipeNote} />
-          </p>
-        ) : null}
-
         {consoleUrl ? (
           <a className="gr-button gr-paper-rail-cta" href={consoleUrl}>
-            Reproduce in Console
+            Launch
             <Arrow />
           </a>
         ) : null}
 
         <div className="gr-paper-rail-block">
           <div className="gr-paper-rail-block-head">
-            <span className="gr-label">Run via grad CLI</span>
-            <InlineCopyButton label="Copy CLI" text={cliCommand} />
+            <span className="gr-label">Run with grad</span>
+            <InlineCopyButton label="Copy" text={cliCommand} />
           </div>
           <pre className="gr-paper-cli">
             <code>{cliCommand}</code>
           </pre>
         </div>
 
-        <div className="gr-paper-rail-block">
-          <div className="gr-paper-rail-actions">
-            <InlineCopyButton
-              className="gr-button gr-button--sm gr-paper-secondary-btn"
-              copiedLabel="Copied agent prompt"
-              label="Copy agent prompt"
-              text={agentPrompt}
-            />
-          </div>
-        </div>
-      </aside>
-    );
-  }
-
-  return (
-    <aside aria-label="Reproduction details" className="gr-paper-rail">
-      <div className="gr-paper-rail-head">
-        <span className="gr-papers-tier">{paper.computeTier}</span>
-        <span className="gr-paper-rail-gpu">{paper.entrypoint}</span>
-      </div>
-
-      <p className="gr-paper-rail-notice">{nonOneClickReason(paper)}</p>
-
-      <div className="gr-paper-rail-block">
-        <div className="gr-paper-rail-block-head">
-          <span className="gr-label">Run locally / via grad</span>
-          <InlineCopyButton label="Copy command" text={paper.cliQuickstart} />
-        </div>
-        <pre className="gr-paper-cli">
-          <code>{paper.cliQuickstart}</code>
-        </pre>
-      </div>
-
-      <div className="gr-paper-rail-block">
         <div className="gr-paper-rail-actions">
-          <InlineCopyButton
-            className="gr-button gr-button--sm gr-paper-secondary-btn"
-            copiedLabel="Copied script"
-            label="Copy script"
-            text={paper.code}
-          />
           <InlineCopyButton
             className="gr-button gr-button--sm gr-paper-secondary-btn"
             copiedLabel="Copied agent prompt"
@@ -646,23 +567,36 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
             text={agentPrompt}
           />
         </div>
+      </aside>
+    );
+  }
+
+  return (
+    <aside aria-label="Run with grad" className="gr-paper-rail">
+      <div className="gr-paper-rail-block gr-paper-rail-block--flush">
+        <div className="gr-paper-rail-block-head">
+          <span className="gr-label">Run with grad</span>
+          <InlineCopyButton label="Copy" text={paper.cliQuickstart} />
+        </div>
+        <pre className="gr-paper-cli">
+          <code>{paper.cliQuickstart}</code>
+        </pre>
       </div>
 
-      {paper.primitives.length > 0 ? (
-        <div className="gr-paper-rail-block">
-          <span className="gr-label">grad primitives used</span>
-          <ul className="gr-paper-rail-primitives">
-            {paper.primitives.map((primitive) => (
-              <li key={primitive.href}>
-                <a className="gr-link" href={primitive.href}>
-                  {primitive.label}
-                  <Arrow />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <div className="gr-paper-rail-actions">
+        <InlineCopyButton
+          className="gr-button gr-button--sm gr-paper-secondary-btn"
+          copiedLabel="Copied script"
+          label="Copy script"
+          text={paper.code}
+        />
+        <InlineCopyButton
+          className="gr-button gr-button--sm gr-paper-secondary-btn"
+          copiedLabel="Copied agent prompt"
+          label="Copy agent prompt"
+          text={agentPrompt}
+        />
+      </div>
     </aside>
   );
 };
@@ -676,40 +610,66 @@ export const PaperDetailPage = ({
 }): ReactElement => {
   useRailBack({ href: "/papers/", label: "Papers" });
 
-  const codeTabLabel = paper.codeLanguage === "bash" ? "CLI" : "Python";
-  const codeTabs = useMemo(
-    () => [codeTabLabel, "Dry-run plan", "BibTeX"],
-    [codeTabLabel],
-  );
-  const [activeCodeTab, setActiveCodeTab] = useState<string>(codeTabLabel);
-  const [focusedStep, setFocusedStep] = useState<number | null>(null);
+  const codeTabs = useMemo(() => {
+    const tabs: string[] = ["Python"];
+    if (paper.tsCode) tabs.push("TypeScript");
+    tabs.push("CLI");
+    return tabs;
+  }, [paper.tsCode]);
+
+  const [activeCodeTab, setActiveCodeTab] = useState<string>("Python");
 
   useEffect(() => {
-    setActiveCodeTab(paper.codeLanguage === "bash" ? "CLI" : "Python");
-    setFocusedStep(null);
-  }, [paper.slug, paper.codeLanguage]);
+    setActiveCodeTab("Python");
+  }, [paper.slug]);
 
-  const activeSnippet = useMemo(() => {
-    if (activeCodeTab === "Dry-run plan") {
+  const activeSnippet = useMemo((): {
+    code: string;
+    filename: string;
+    language: CodeLanguage;
+  } => {
+    if (activeCodeTab === "TypeScript" && paper.tsCode) {
       return {
-        code: paper.dryRunOutput,
-        filename: "dry-run output",
-        language: "plain" as const,
+        code: paper.tsCode,
+        filename: "train.ts",
+        language: "typescript",
       };
     }
-    if (activeCodeTab === "BibTeX") {
+
+    if (activeCodeTab === "CLI") {
       return {
-        code: paper.bibtex,
-        filename: `${paper.slug}.bib`,
-        language: "plain" as const,
+        code: paper.cliQuickstart,
+        filename: "shell",
+        language: "bash",
       };
     }
+
     return {
       code: paper.code,
       filename: paper.codeLabel,
       language: paper.codeLanguage,
     };
   }, [activeCodeTab, paper]);
+
+  const paperLookup = useMemo(
+    () => new Map(items.map((entry) => [entry.slug, entry])),
+    [items],
+  );
+
+  const resolvedRelated = useMemo(
+    () =>
+      paper.relatedPapers
+        .map((rel) => {
+          const target = paperLookup.get(rel.slug);
+
+          return target ? { note: rel.note, target } : null;
+        })
+        .filter(
+          (entry): entry is { note: string; target: PaperGuide } =>
+            entry !== null,
+        ),
+    [paper.relatedPapers, paperLookup],
+  );
 
   const currentIndex = items.findIndex((entry) => entry.slug === paper.slug);
   const prevPaper = currentIndex > 0 ? items[currentIndex - 1] : null;
@@ -727,35 +687,23 @@ export const PaperDetailPage = ({
           <header className="gr-paper-head">
             <div className="gr-paper-kicker">
               <span className="gr-label">{paper.category}</span>
-              <span aria-hidden className="gr-paper-kicker-sep">
+              <span aria-hidden="true" className="gr-paper-kicker-sep">
                 /
               </span>
               <span className="gr-label">{paper.year}</span>
-              <span aria-hidden className="gr-paper-kicker-sep">
+              <span aria-hidden="true" className="gr-paper-kicker-sep">
                 /
               </span>
               <a
+                aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
                 className="gr-link gr-paper-arxiv-link"
                 href={paper.arxivUrl}
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 target="_blank"
               >
-                arXiv:{paper.arxivId}
-                <Arrow />
+                <span>arXiv</span>
+                <ExternalArrowIcon />
               </a>
-              <span aria-hidden className="gr-paper-kicker-sep">
-                /
-              </span>
-              <span
-                className={`gr-papers-tier${
-                  paper.oneClick ? " gr-papers-tier--oneclick" : ""
-                }`}
-              >
-                {paper.oneClick ? (
-                  <span aria-hidden className="gr-papers-dot" />
-                ) : null}
-                <span>{paper.computeTier}</span>
-              </span>
             </div>
 
             <h1 className="gr-paper-title">{paper.shortTitle}</h1>
@@ -769,41 +717,6 @@ export const PaperDetailPage = ({
             <p className="gr-lede gr-paper-lede">
               <RichMathText inline text={paper.oneLiner} />
             </p>
-
-            <dl className="gr-paper-specs">
-              <div className="gr-paper-spec">
-                <dt className="gr-label">Lines of grad</dt>
-                <dd>
-                  {paper.linesOfCode} LoC
-                  <span className="gr-paper-spec-sub">
-                    vs. {paper.typicalBaselineLoc} baseline
-                  </span>
-                </dd>
-              </div>
-              <div className="gr-paper-spec">
-                <dt className="gr-label">Execution mode</dt>
-                <dd>
-                  {paper.mode}
-                  <span className="gr-paper-spec-sub">{paper.entrypoint}</span>
-                </dd>
-              </div>
-              <div className="gr-paper-spec">
-                <dt className="gr-label">Compute tier</dt>
-                <dd>
-                  {paper.computeTier}
-                  <span className="gr-paper-spec-sub">
-                    {paper.oneClick ? paper.oneClick.gpuLabel : "Self-managed"}
-                  </span>
-                </dd>
-              </div>
-              <div className="gr-paper-spec">
-                <dt className="gr-label">Implementation fit</dt>
-                <dd>
-                  {paper.smoothness.rating}
-                  <span className="gr-paper-spec-sub">grad primitives</span>
-                </dd>
-              </div>
-            </dl>
           </header>
 
           <div className="gr-paper-layout">
@@ -824,13 +737,13 @@ export const PaperDetailPage = ({
                 <p className="gr-paper-prose">
                   <RichMathText text={paper.whyGrad} />
                 </p>
+              </section>
 
-                <div className="gr-paper-smoothness-note">
-                  <span className="gr-badge">{paper.smoothness.rating}</span>
-                  <p>
-                    <RichMathText text={paper.smoothness.verdict} />
-                  </p>
-                </div>
+              <section className="gr-paper-section" id="when-to-use">
+                <h2 className="gr-paper-section-title">When to use</h2>
+                <p className="gr-paper-prose">
+                  <RichMathText text={paper.whenToUse} />
+                </p>
               </section>
 
               <section className="gr-paper-section" id="walkthrough">
@@ -838,78 +751,35 @@ export const PaperDetailPage = ({
                   Step-by-step walkthrough
                 </h2>
 
-                {paper.walkthrough.length > 1 ? (
-                  <div
-                    aria-label="Walkthrough step selector"
-                    className="gr-paper-walk-bar"
-                    role="group"
-                  >
-                    <button
-                      aria-pressed={focusedStep === null}
-                      className="gr-paper-walk-pill"
-                      onClick={() => setFocusedStep(null)}
-                      type="button"
-                    >
-                      All ({paper.walkthrough.length})
-                    </button>
-                    {paper.walkthrough.map((step, index) => (
-                      <button
-                        aria-pressed={focusedStep === index}
-                        className="gr-paper-walk-pill"
-                        key={step.title}
-                        onClick={() => setFocusedStep(index)}
-                        type="button"
-                      >
-                        {String(index + 1).padStart(2, "0")}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-
                 <ol className="gr-paper-steps">
-                  {paper.walkthrough.map((step, index) => {
-                    if (focusedStep !== null && focusedStep !== index) {
-                      return null;
-                    }
-                    return (
-                      <li
-                        className={`gr-paper-step${
-                          focusedStep === index ? " gr-paper-step--active" : ""
-                        }`}
-                        key={step.title}
-                      >
-                        <span className="gr-paper-step-num">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-                        <div className="gr-paper-step-body">
-                          <h3 className="gr-paper-step-title">
-                            <RichMathText inline text={step.title} />
-                          </h3>
-                          <p className="gr-paper-prose">
-                            <RichMathText text={step.explanation} />
-                          </p>
-                          <div className="gr-paper-step-call">
-                            <code>{step.gradCall}</code>
-                            <InlineCopyButton
-                              label="Copy"
-                              text={step.gradCall}
-                            />
-                          </div>
+                  {paper.walkthrough.map((step, index) => (
+                    <li className="gr-paper-step" key={step.title}>
+                      <span className="gr-paper-step-num">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <div className="gr-paper-step-body">
+                        <h3 className="gr-paper-step-title">
+                          <RichMathText inline text={step.title} />
+                        </h3>
+                        <p className="gr-paper-prose">
+                          <RichMathText text={step.explanation} />
+                        </p>
+                        <div className="gr-paper-step-call">
+                          <code>{step.gradCall}</code>
+                          <InlineCopyButton label="Copy" text={step.gradCall} />
                         </div>
-                      </li>
-                    );
-                  })}
+                      </div>
+                    </li>
+                  ))}
                 </ol>
               </section>
 
               <section className="gr-paper-section" id="implementation">
-                <h2 className="gr-paper-section-title">
-                  Complete implementation
-                </h2>
+                <h2 className="gr-paper-section-title">Implementation</h2>
 
                 <div className="gr-paper-code-head">
                   <Tabs
-                    label="Implementation view"
+                    label="Implementation language"
                     onChange={setActiveCodeTab}
                     options={codeTabs}
                     quiet
@@ -930,40 +800,14 @@ export const PaperDetailPage = ({
                 />
               </section>
 
-              {paper.benchmarks.length > 0 ? (
+              {paper.benchmarkCharts.length > 0 ? (
                 <section className="gr-paper-section" id="benchmarks">
                   <h2 className="gr-paper-section-title">Benchmarks</h2>
                   <p className="gr-paper-prose">
-                    Paper-reported figures come from the original publication’s
-                    model scale and training budget; template setup describes
-                    what this single-GPU{" "}
-                    <code className="gr-code-inline">grad</code> configuration
-                    evaluates.
+                    Reported results from the original paper compared against
+                    its baseline.
                   </p>
-                  <div className="gr-table-wrap gr-paper-table-scroll">
-                    <table className="gr-paper-table">
-                      <thead>
-                        <tr>
-                          <th>Benchmark</th>
-                          <th>Paper-reported</th>
-                          <th>Template setup</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {paper.benchmarks.map((row) => (
-                          <tr key={row.benchmark}>
-                            <td>
-                              <strong>{row.benchmark}</strong>
-                            </td>
-                            <td data-mono>{row.paperReported}</td>
-                            <td data-muted>
-                              <RichMathText inline text={row.templateSetup} />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <PaperBenchmarkCharts charts={paper.benchmarkCharts} />
                 </section>
               ) : null}
 
@@ -979,7 +823,6 @@ export const PaperDetailPage = ({
                         <thead>
                           <tr>
                             <th>Model</th>
-                            <th>Compute</th>
                             <th>Duration</th>
                             <th>Est. cost</th>
                           </tr>
@@ -988,12 +831,8 @@ export const PaperDetailPage = ({
                           {paper.models.map((model) => (
                             <tr key={model.id}>
                               <td>
-                                <strong>{model.label}</strong>{" "}
-                                <span className="gr-paper-code-file">
-                                  {model.id}
-                                </span>
+                                <PaperModelCell model={model} />
                               </td>
-                              <td data-mono>{model.compute}</td>
                               <td data-mono>{model.duration}</td>
                               <td data-mono>{model.estCost}</td>
                             </tr>
@@ -1019,7 +858,19 @@ export const PaperDetailPage = ({
                               <td>
                                 <strong>{dataset.label}</strong>
                               </td>
-                              <td data-mono>{dataset.source}</td>
+                              <td>
+                                <a
+                                  className="gr-paper-source-link"
+                                  href={dataset.sourceUrl}
+                                  rel="noopener noreferrer"
+                                  target="_blank"
+                                >
+                                  <span>
+                                    {dataset.sourceLabel ?? "Hugging Face"}
+                                  </span>
+                                  <ExternalArrowIcon />
+                                </a>
+                              </td>
                               <td data-mono>{dataset.examples}</td>
                             </tr>
                           ))}
@@ -1037,6 +888,33 @@ export const PaperDetailPage = ({
                     {paper.gotchas.map((gotcha) => (
                       <li key={gotcha}>
                         <RichMathText text={gotcha} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+
+              {resolvedRelated.length > 0 ? (
+                <section className="gr-paper-section" id="related-papers">
+                  <h2 className="gr-paper-section-title">Related papers</h2>
+                  <ul className="gr-paper-related-list">
+                    {resolvedRelated.map(({ note, target }) => (
+                      <li className="gr-paper-related-item" key={target.slug}>
+                        <div className="gr-paper-related-head">
+                          <Link
+                            className="gr-link"
+                            to={`/papers/${target.slug}/`}
+                          >
+                            {target.shortTitle}
+                            <Arrow />
+                          </Link>
+                          <span className="gr-paper-code-file">
+                            {target.year} · {target.category}
+                          </span>
+                        </div>
+                        <p className="gr-paper-prose">
+                          <RichMathText inline text={note} />
+                        </p>
                       </li>
                     ))}
                   </ul>

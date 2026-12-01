@@ -25,7 +25,7 @@ export const IndexGrid: WebsitePageStory = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const gridButton = await canvas.findByRole("button", {
-      name: "Show as editorial grid",
+      name: "Show as card grid",
     });
 
     await userEvent.click(gridButton);
@@ -33,15 +33,15 @@ export const IndexGrid: WebsitePageStory = {
   },
 };
 
-export const IndexFilteredOneClick: WebsitePageStory = {
+export const IndexFilteredCategory: WebsitePageStory = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const toggle = await canvas.findByRole("button", {
-      name: /One-click 1× GPU only/,
+    const categoryButton = await canvas.findByRole("button", {
+      name: /RL & Reasoning/,
     });
 
-    await userEvent.click(toggle);
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(categoryButton);
+    await expect(categoryButton).toHaveAttribute("aria-pressed", "true");
   },
 };
 

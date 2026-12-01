@@ -8,7 +8,7 @@ import type {
 
 export type PaperFilterState = {
   category: PaperCategory | "All";
-  oneClickOnly: boolean;
+  oneClickOnly?: boolean;
   query: string;
 };
 
@@ -203,7 +203,7 @@ export const buildAgentPrompt = (
 
 export const filterPapers = (
   list: readonly PaperGuide[],
-  { category, oneClickOnly, query }: PaperFilterState,
+  { category, oneClickOnly = false, query }: PaperFilterState,
 ): PaperGuide[] => {
   const needle = query.trim().toLowerCase();
 

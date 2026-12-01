@@ -164,6 +164,7 @@ describe("papers helpers", () => {
     expect(oneClickPrompt).toContain("grad datasets import hf");
     expect(oneClickPrompt).toContain("grad runs get");
     expect(oneClickPrompt).toContain("--model qwen/qwen3-4b");
+    expect(oneClickPrompt).toContain("--beta 0.1 --dry-run --json");
 
     const customPrompt = buildAgentPrompt(trainerPaper);
     expect(customPrompt).toContain(trainerPaper.cliQuickstart);

@@ -142,13 +142,22 @@ export const buildAgentPrompt = (
   if (oc) {
     const model = selectedModel || oc.model;
     const command = cliCommandForModel(paper, model);
+    const trainSegment =
+      command
+        .split("&&")
+        .map((part) => part.trim())
+        .find((part) => part.startsWith("grad train ")) ??
+      `grad train --dataset ${oc.datasetName} --name ${oc.runName} --recipe ${oc.recipe} --model ${model}`;
+    const dryRunCommand = `${trainSegment
+      .replace(/\s+--wait\b/g, "")
+      .replace(/\s+--max-cost-usd\s+\S+/g, "")} --dry-run --json`;
     return [
       `Reproduce "${paper.shortTitle}" (${paper.authors}, ${paper.year}; arXiv:${paper.arxivId}) using grad.`,
       `Paper guide: https://gradiated.com/papers/${paper.slug}/`,
       "",
       "Steps:",
       `1. Verify grad CLI auth and target profile (\`grad config show\`).`,
-      `2. Import the public dataset \`${oc.hfDataset}\` into \`${oc.datasetName}\`, then run a dry-run plan first (\`grad train --dataset ${oc.datasetName} --name ${oc.runName} --recipe ${oc.recipe} --model ${model} --dry-run --json\`) and fix any warnings.`,
+      `2. Import the public dataset \`${oc.hfDataset}\` into \`${oc.datasetName}\`, then run a dry-run plan first (\`${dryRunCommand}\`) and fix any warnings.`,
       `3. Launch the single-GPU run with a $${oc.maxCostUsd} spend cap:`,
       "```bash",
       command,

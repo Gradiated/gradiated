@@ -255,22 +255,47 @@ export const useImports = (enabled = true) => {
 
   return useQuery({
     queryKey: gradKeys.imports(workspaceId),
+    queryFn: async ({ signal }) =>
+      (await requireSession(session).listImports({ limit: 200 }, { signal }))
+        .data,
+    enabled: Boolean(session) && enabled,
+    refetchInterval: (query) =>
+      query.state.data?.some(
+        (job) => job.status === "queued" || job.status === "running",
+      )
+        ? ACTIVE_POLL_MS / 2
+        : false,
+  });
+};
+
+export const usePaperImports = (
+  datasetNames: readonly string[],
+  enabled = true,
+) => {
+  const { workspaceId, session } = useGrad();
+  const namesKey = datasetNames.join(",");
+
+  return useQuery({
+    queryKey: [...gradKeys.imports(workspaceId), "paper", namesKey],
     queryFn: async ({ signal }) => {
       const api = requireSession(session);
-      const all: ImportJob[] = [];
+      const targets = new Set(datasetNames);
+      const matched: ImportJob[] = [];
       let cursor: string | undefined;
       for (let pageIndex = 0; pageIndex < 50; pageIndex += 1) {
         const page = await api.listImports(
           { limit: 200, ...(cursor ? { cursor } : {}) },
           { signal },
         );
-        all.push(...page.data);
+        for (const job of page.data) {
+          if (targets.has(job.dataset)) matched.push(job);
+        }
         if (!page.nextCursor) break;
         cursor = page.nextCursor;
       }
-      return all;
+      return matched;
     },
-    enabled: Boolean(session) && enabled,
+    enabled: Boolean(session) && enabled && datasetNames.length > 0,
     refetchInterval: (query) =>
       query.state.data?.some(
         (job) => job.status === "queued" || job.status === "running",

@@ -50,7 +50,7 @@ import {
   useDatasetLookup,
   useDatasets,
   useImportHuggingFace,
-  useImports,
+  usePaperImports,
   usePlanRun,
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
@@ -503,7 +503,14 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   const datasets = useDatasets();
   const canonicalDatasetLookup = useDatasetLookup(canonicalDatasetName);
   const fallbackDatasetLookup = useDatasetLookup(fallbackDatasetName);
-  const imports = useImports(Boolean(paperRepro));
+  const paperImportTargets = useMemo(
+    () =>
+      [canonicalDatasetName, fallbackDatasetName].filter(
+        (name): name is string => Boolean(name),
+      ),
+    [canonicalDatasetName, fallbackDatasetName],
+  );
+  const imports = usePaperImports(paperImportTargets, Boolean(paperRepro));
   const importHf = useImportHuggingFace();
   const models = useBaseModels();
   const planRun = usePlanRun();

@@ -20,12 +20,15 @@ import {
   parseNewRunSearch,
   type PaperReproContext,
 } from "@/lib/grad/paper-repro";
+import { nextPath, POST_TRAINING_JOURNEY } from "@/lib/login-search";
 import { ConsolePage } from "@/pages/console-page";
 
 const PaperTrainingGatedFallback = ({
   paper,
+  from,
 }: {
   paper: PaperReproContext;
+  from: string | undefined;
 }) => {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -82,7 +85,13 @@ const PaperTrainingGatedFallback = ({
 
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
             <Button asChild>
-              <Link to="/onboarding" search={{ journey: "post-training" }}>
+              <Link
+                to="/onboarding"
+                search={{
+                  journey: POST_TRAINING_JOURNEY,
+                  ...(from ? { from } : {}),
+                }}
+              >
                 Request managed training access
                 <ArrowRight />
               </Link>
@@ -149,7 +158,14 @@ export const TrainingGate = ({ children }: { children: ReactNode }) => {
           Object.fromEntries(new URLSearchParams(location.searchStr)),
         ),
       );
-      if (paper) return <PaperTrainingGatedFallback paper={paper} />;
+      if (paper) {
+        return (
+          <PaperTrainingGatedFallback
+            paper={paper}
+            from={nextPath(location.href)}
+          />
+        );
+      }
     }
     return <Navigate to="/" replace />;
   }

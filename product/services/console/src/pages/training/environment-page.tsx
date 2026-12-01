@@ -3,6 +3,7 @@ import { Download, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 
 import { CodeSnippet } from "@/components/code-snippet";
+import { Timestamp } from "@/components/timestamp";
 import {
   BackLink,
   DetailList,
@@ -31,7 +32,7 @@ import {
   formatTaskTimeout,
   resolveEnvironmentRef,
 } from "@/lib/grad/environments";
-import { formatBytes, formatCount, formatDateTime } from "@/lib/grad/format";
+import { formatBytes, formatCount } from "@/lib/grad/format";
 import { ENVIRONMENT_FORMAT_LABEL } from "@/lib/grad/labels";
 import type { Environment } from "@/lib/grad/types";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -110,7 +111,9 @@ const EnvironmentDetail = ({ env }: { env: Environment }) => {
             {formatCount(env.taskCount)} task{env.taskCount === 1 ? "" : "s"}
           </span>
           <span aria-hidden="true">·</span>
-          <span>Updated {formatDateTime(updated)}</span>
+          <span>
+            Updated <Timestamp value={updated} />
+          </span>
           {desc ? (
             <>
               <span aria-hidden="true">·</span>
@@ -255,7 +258,7 @@ const EnvironmentDetail = ({ env }: { env: Environment }) => {
                 },
                 {
                   label: "Created",
-                  value: formatDateTime(env.createdAt),
+                  value: <Timestamp value={env.createdAt} />,
                 },
               ]}
             />

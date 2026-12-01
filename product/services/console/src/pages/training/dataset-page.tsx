@@ -1,16 +1,16 @@
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearch,
-} from "@tanstack/react-router";
-import { FlaskConical, Upload } from "lucide-react";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { FlaskConical, Plus, Terminal } from "lucide-react";
 import { useState } from "react";
 
 import { OptionTabs } from "@/components/option-select";
-import { ImportFileDialog } from "@/components/training/import-file-dialog";
+import { Timestamp } from "@/components/timestamp";
+import {
+  PushDatasetDialog,
+  StartRunDialog,
+} from "@/components/training/cli-command-dialogs";
 import { RecordsPreview } from "@/components/training/records-preview";
 import {
+  AddSourceDialog,
   ImportsTable,
   SourcesTable,
 } from "@/components/training/sources-table";
@@ -28,7 +28,7 @@ import {
 import { TabsContent } from "@/components/ui/tabs";
 import { useDataset, useImports, useSources } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
-import { formatCount, formatDateTime } from "@/lib/grad/format";
+import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
 import type { Dataset, ImportJob } from "@/lib/grad/types";
 import { canManageOrganization } from "@/lib/roles";
@@ -102,7 +102,9 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const { selectedOrganization } = useProductContext();
   const sources = useSources();
   const imports = useImports();
-  const [importOpen, setImportOpen] = useState(false);
+  const [pushOpen, setPushOpen] = useState(false);
+  const [trainOpen, setTrainOpen] = useState(false);
+  const [addSourceOpen, setAddSourceOpen] = useState(false);
   const tab = search.tab ?? "records";
   const version = search.version ?? dataset.version;
   const benchmarkName = benchmarkNameOf(dataset.metadata);
@@ -127,26 +129,20 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
       title={dataset.name}
       width="wide"
       back={back}
-      description={`${benchmarkName ? `${benchmarkName} benchmark · ` : ""}Version ${dataset.version} · ${formatCount(dataset.recordCount)} records · updated ${formatDateTime(dataset.updatedAt)}`}
+      description={benchmarkName ? `${benchmarkName} benchmark` : undefined}
       actions={
         <>
-          <Button variant="outline" onClick={() => setImportOpen(true)}>
-            <Upload />
-            Import file
+          <Button variant="outline" onClick={() => setPushOpen(true)}>
+            <Terminal />
+            Push records
           </Button>
-          {dataset.version === 0 ? (
-            <Button disabled>
-              <FlaskConical />
-              Train on this dataset
-            </Button>
-          ) : (
-            <Button asChild>
-              <Link to="/training/runs/new" search={{ dataset: dataset.name }}>
-                <FlaskConical />
-                Train on this dataset
-              </Link>
-            </Button>
-          )}
+          <Button
+            disabled={dataset.version === 0}
+            onClick={() => setTrainOpen(true)}
+          >
+            <FlaskConical />
+            Train on this dataset
+          </Button>
         </>
       }
     >
@@ -158,8 +154,8 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         <TabsContent value="records">
           {dataset.version === 0 ? (
             <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
-              No records yet. Import a file or sync a source to create the first
-              version.
+              No records yet. Push a file with the CLI or sync a source to
+              create the first version.
             </p>
           ) : (
             <RecordsPreview
@@ -186,13 +182,25 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
             <SourcesTable
               sources={ownSources}
               canSync={canManageOrganization(selectedOrganization)}
+              onAddSource={() => setAddSourceOpen(true)}
             />
           ) : (
-            <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
-              No sources feed this dataset. Connect Langfuse, LangSmith,
-              Braintrust, PostHog, Phoenix or Gradiated traces with{" "}
-              <code className="font-mono text-xs">grad sources add</code>.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
+              <p className="text-sm text-muted-foreground">
+                No sources feed this dataset yet. Connect Langfuse, PostHog,
+                LangSmith, Braintrust, or Arize Phoenix to sync traces
+                automatically.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAddSourceOpen(true)}
+              >
+                <Plus />
+                Add source
+              </Button>
+            </div>
           )}
         </TabsContent>
 
@@ -209,12 +217,24 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         </TabsContent>
       </OptionTabs>
 
-      {importOpen ? (
-        <ImportFileDialog
-          dataset={dataset.name}
-          open={importOpen}
-          onOpenChange={setImportOpen}
+      {pushOpen ? (
+        <PushDatasetDialog
+          datasetName={dataset.name}
+          open={pushOpen}
+          onOpenChange={setPushOpen}
         />
+      ) : null}
+
+      {trainOpen ? (
+        <StartRunDialog
+          dataset={dataset.name}
+          open={trainOpen}
+          onOpenChange={setTrainOpen}
+        />
+      ) : null}
+
+      {addSourceOpen ? (
+        <AddSourceDialog open={addSourceOpen} onOpenChange={setAddSourceOpen} />
       ) : null}
     </ConsolePage>
   );
@@ -268,7 +288,7 @@ const VersionsTable = ({
                 <TableCell className="text-muted-foreground">
                   {job
                     ? job.source.kind === "upload"
-                      ? "File upload"
+                      ? "CLI / file push"
                       : "Import or sync"
                     : "—"}
                 </TableCell>
@@ -276,7 +296,7 @@ const VersionsTable = ({
                   {job ? formatCount(job.importedCount) : "—"}
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {job ? formatDateTime(job.updatedAt) : "—"}
+                  <Timestamp value={job?.updatedAt} />
                 </TableCell>
                 <TableCell className="pr-5 text-right">
                   <Button

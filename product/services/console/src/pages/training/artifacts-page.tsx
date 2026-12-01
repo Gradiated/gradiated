@@ -1,8 +1,9 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { MessagesSquare, Package, Pencil, Search, X } from "lucide-react";
+import { MessagesSquare, Package, Search, X } from "lucide-react";
 import { useState } from "react";
 
-import { CheckpointEditorDialog } from "@/components/training/checkpoint-editor-dialog";
+import { ModelLabel } from "@/components/model-label";
+import { Timestamp } from "@/components/timestamp";
 import {
   DetailList,
   EmptyState,
@@ -24,9 +25,9 @@ import {
 } from "@/components/ui/table";
 import { useArtifacts } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
-import { formatBytes, formatDateTime } from "@/lib/grad/format";
+import { formatBytes } from "@/lib/grad/format";
 import { FORMAT_LABEL, RECIPE_LABEL } from "@/lib/grad/labels";
-import type { Artifact, Checkpoint } from "@/lib/grad/types";
+import type { Artifact } from "@/lib/grad/types";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
 export const ArtifactsPage = () => {
@@ -40,18 +41,12 @@ const ArtifactsPageBody = () => {
   const search = useSearch({ from: "/_training/training/artifacts" });
   const checkpointParam = search.checkpoint ?? "";
   const [query, setQuery] = useState("");
-  const [editingCheckpoint, setEditingCheckpoint] = useState(false);
-  const [updatedCheckpoint, setUpdatedCheckpoint] = useState<Checkpoint | null>(
-    null,
-  );
 
   const artifacts = useArtifacts(query);
   const rows = artifacts.data?.pages.flatMap((page) => page.data) ?? [];
   const matchingArtifact = checkpointParam
     ? rows.find((artifact) => artifact.checkpointId === checkpointParam)
     : undefined;
-  const shownCheckpoint =
-    updatedCheckpoint?.id === checkpointParam ? updatedCheckpoint : null;
 
   return (
     <ConsolePage
@@ -67,15 +62,6 @@ const ArtifactsPageBody = () => {
             description={checkpointParam}
             actions={
               <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setEditingCheckpoint(true)}
-                >
-                  <Pencil />
-                  Edit TTL / Metadata
-                </Button>
                 <Button asChild size="sm">
                   <Link
                     to="/training/playground"
@@ -111,16 +97,6 @@ const ArtifactsPageBody = () => {
                     <code className="font-mono text-xs">{checkpointParam}</code>
                   ),
                 },
-                ...(shownCheckpoint
-                  ? [
-                      {
-                        label: "Expires",
-                        value: shownCheckpoint.expiresAt
-                          ? formatDateTime(shownCheckpoint.expiresAt)
-                          : "Never (permanent)",
-                      },
-                    ]
-                  : []),
                 ...(matchingArtifact
                   ? [
                       {
@@ -188,17 +164,6 @@ const ArtifactsPageBody = () => {
           </TableCard>
         )}
       </div>
-
-      {editingCheckpoint && checkpointParam ? (
-        <CheckpointEditorDialog
-          open
-          checkpointId={checkpointParam}
-          expiresAt={shownCheckpoint?.expiresAt}
-          metadata={shownCheckpoint?.metadata}
-          onSaved={(checkpoint) => setUpdatedCheckpoint(checkpoint)}
-          onOpenChange={setEditingCheckpoint}
-        />
-      ) : null}
     </ConsolePage>
   );
 };
@@ -256,8 +221,11 @@ export const ArtifactsTable = ({
                 {FORMAT_LABEL[artifact.format] ?? artifact.format}
               </Badge>
             </TableCell>
-            <TableCell className="max-w-52 truncate font-mono text-xs text-muted-foreground">
-              {artifact.baseModel}
+            <TableCell className="max-w-52">
+              <ModelLabel
+                id={artifact.baseModel}
+                className="text-sm text-foreground"
+              />
             </TableCell>
             <TableCell className="text-xs text-muted-foreground">
               <ProvenanceCell artifact={artifact} />
@@ -266,7 +234,7 @@ export const ArtifactsTable = ({
               {formatBytes(artifact.sizeBytes)}
             </TableCell>
             <TableCell className="text-muted-foreground">
-              {formatDateTime(artifact.createdAt)}
+              <Timestamp value={artifact.createdAt} />
             </TableCell>
             <TableCell
               className="pr-5 text-right"

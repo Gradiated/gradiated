@@ -1,5 +1,7 @@
 import type { Meta } from "@storybook/react-vite";
 
+import { gradStoryHandlers } from "@/stories/grad-handlers";
+import { settle } from "@/stories/grad-story";
 import { Page, pageMeta, type PageStory } from "@/stories/page-story";
 import { acmeAdmin, acmeMember, handlersFor } from "@/stories/handlers";
 
@@ -12,6 +14,11 @@ export default meta;
 export const Workspace: PageStory = {
   args: { path: "/settings/workspace" },
   parameters: { nameField: "Workspace name" },
+};
+export const WorkspaceTraining: PageStory = {
+  args: { path: "/settings/workspace/training" },
+  parameters: { msw: gradStoryHandlers() },
+  play: async ({ canvasElement }) => settle(canvasElement),
 };
 export const Organization: PageStory = {
   args: { path: "/settings/organization" },

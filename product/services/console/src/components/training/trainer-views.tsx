@@ -1,6 +1,7 @@
-import { MessagesSquare, Pencil, Trash2 } from "lucide-react";
+import { MessagesSquare, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { Timestamp } from "@/components/timestamp";
 import {
   SnapshotStatusBadge,
   TrainerOpStatusBadge,
@@ -20,12 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  formatCount,
-  formatDateTime,
-  formatTime,
-  formatTokens,
-} from "@/lib/grad/format";
+import { formatCount, formatTime, formatTokens } from "@/lib/grad/format";
 import {
   formatComputeMs,
   formatDurationMs,
@@ -103,12 +99,10 @@ export const TrainerSnapshotsCard = ({
                     <SnapshotStatusBadge status={snapshot.status} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {formatDateTime(snapshot.createdAt)}
+                    <Timestamp value={snapshot.createdAt} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {snapshot.lastSampleAt
-                      ? formatDateTime(snapshot.lastSampleAt)
-                      : "Never"}
+                    <Timestamp value={snapshot.lastSampleAt} fallback="Never" />
                   </TableCell>
                   <TableCell className="pr-5 text-right">
                     {!ended && snapshot.status !== "released" && onRelease ? (
@@ -144,7 +138,6 @@ export const TrainerOpsTable = ({
   loadingMore,
   onLoadMore,
   onRetry,
-  onEditCheckpoint,
   renderPlaygroundLink,
 }: {
   ops: readonly TrainerOp[];
@@ -154,11 +147,6 @@ export const TrainerOpsTable = ({
   loadingMore?: boolean;
   onLoadMore?: () => void;
   onRetry?: () => void;
-  onEditCheckpoint?: (checkpoint: {
-    id: string;
-    expiresAt?: string | null | undefined;
-    metadata?: Record<string, unknown> | undefined;
-  }) => void;
   renderPlaygroundLink?: (checkpointId: string) => ReactNode;
 }) => (
   <SectionCard
@@ -250,24 +238,6 @@ export const TrainerOpsTable = ({
                         </span>
                         {savedCkpt ? (
                           <span className="inline-flex items-center gap-1.5">
-                            {onEditCheckpoint ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-7 px-2 text-xs"
-                                onClick={() =>
-                                  onEditCheckpoint({
-                                    id: savedCkpt.id,
-                                    expiresAt: savedCkpt.expiresAt,
-                                    metadata: savedCkpt.metadata,
-                                  })
-                                }
-                              >
-                                <Pencil className="size-3" />
-                                Edit TTL
-                              </Button>
-                            ) : null}
                             {renderPlaygroundLink ? (
                               renderPlaygroundLink(savedCkpt.id)
                             ) : (

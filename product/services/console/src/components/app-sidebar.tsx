@@ -7,7 +7,6 @@ import {
   ChartNoAxesCombined,
   Check,
   ChevronsUpDown,
-  CircleDollarSign,
   Database,
   FlaskConical,
   FlaskRound,
@@ -20,7 +19,6 @@ import {
   Plus,
   Settings,
   ShieldCheck,
-  SlidersHorizontal,
   WalletCards,
   type LucideIcon,
 } from "lucide-react";
@@ -88,13 +86,11 @@ export const TRAINING_ITEMS: NavGroup["items"] = [
   { to: "/training/evals", label: "Evals", icon: ChartColumn },
   { to: "/training/artifacts", label: "Artifacts", icon: Package },
   { to: "/training/playground", label: "Playground", icon: MessagesSquare },
-  { to: "/training/usage", label: "Usage", icon: CircleDollarSign },
-  { to: "/training/settings", label: "Settings", icon: SlidersHorizontal },
 ];
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Research",
+    label: "Training",
     items: [{ to: "/tasks", label: "Training", icon: FlaskConical }],
   },
   {
@@ -109,6 +105,15 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+export const sidebarNavGroups = (gradTraining: boolean): NavGroup[] =>
+  gradTraining
+    ? NAV_GROUPS.map((group) =>
+        group.label === "Training"
+          ? { ...group, items: TRAINING_ITEMS }
+          : group,
+      )
+    : NAV_GROUPS;
 
 export const AppSidebar = ({
   user,
@@ -130,13 +135,7 @@ export const AppSidebar = ({
   const { isMobile } = useSidebar();
   const matchRoute = useMatchRoute();
   const gradTraining = useTrainingAvailable() === true;
-  const groups = gradTraining
-    ? NAV_GROUPS.map((group) =>
-        group.label === "Research"
-          ? { ...group, items: [...group.items, ...TRAINING_ITEMS] }
-          : group,
-      )
-    : NAV_GROUPS;
+  const groups = sidebarNavGroups(gradTraining);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const { organizationCreated, workspaceCreated } = useScopeCreation();
   const selectedWorkspace = workspaces.find(

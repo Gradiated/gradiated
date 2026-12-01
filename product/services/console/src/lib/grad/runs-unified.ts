@@ -4,7 +4,6 @@ export type RunsKindFilter = "all" | "managed" | "interactive";
 
 export interface RunsSearch {
   kind?: "managed" | "interactive" | undefined;
-  samples?: "1" | undefined;
 }
 
 export const parseRunsSearch = (
@@ -14,14 +13,9 @@ export const parseRunsSearch = (
     search.kind === "managed" || search.kind === "interactive"
       ? search.kind
       : undefined;
-  const samples =
-    search.samples === "1" || search.samples === 1 || search.samples === true
-      ? "1"
-      : undefined;
 
   return {
     ...(kind ? { kind } : {}),
-    ...(samples ? { samples } : {}),
   };
 };
 

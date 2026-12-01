@@ -3,6 +3,7 @@ import { Boxes, Search } from "lucide-react";
 import { useState } from "react";
 
 import { CodeSnippet } from "@/components/code-snippet";
+import { Timestamp } from "@/components/timestamp";
 import {
   EmptyState,
   LoadMore,
@@ -29,7 +30,7 @@ import {
   environmentQuickStartSnippet,
   environmentUpdatedAt,
 } from "@/lib/grad/environments";
-import { formatBytes, formatCount, formatDateTime } from "@/lib/grad/format";
+import { formatBytes, formatCount } from "@/lib/grad/format";
 import { ENVIRONMENT_FORMAT_LABEL } from "@/lib/grad/labels";
 import type { Environment } from "@/lib/grad/types";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -205,7 +206,7 @@ export const EnvironmentsTable = ({
                 {formatBytes(env.bundleBytes)}
               </TableCell>
               <TableCell className="pr-5 text-right text-muted-foreground">
-                {formatDateTime(updated)}
+                <Timestamp value={updated} />
               </TableCell>
             </TableRow>
           );

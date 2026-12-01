@@ -2,6 +2,7 @@ import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { OptionSelect } from "@/components/option-select";
+import { Timestamp } from "@/components/timestamp";
 import { EvalSummaryTable } from "@/components/training/eval-summary-table";
 import { EvalStatusBadge } from "@/components/training/status-badge";
 import {
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { useEval, useEvalFailures } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
-import { formatCost, formatCount, formatDateTime } from "@/lib/grad/format";
+import { formatCost, formatCount } from "@/lib/grad/format";
 import { isTerminalEval, validatorLabel } from "@/lib/grad/labels";
 import { recordPreview } from "@/lib/grad/records";
 import type { EvalRun } from "@/lib/grad/types";
@@ -98,7 +99,9 @@ const EvalDetail = ({ evaluation }: { evaluation: EvalRun }) => {
           <span aria-hidden="true">·</span>
           <span>{formatCost(evaluation.totalCostUsd)}</span>
           <span aria-hidden="true">·</span>
-          <span>Created {formatDateTime(evaluation.createdAt)}</span>
+          <span>
+            Created <Timestamp value={evaluation.createdAt} />
+          </span>
         </span>
       }
     >

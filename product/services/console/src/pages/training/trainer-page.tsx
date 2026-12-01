@@ -7,18 +7,25 @@ import {
   Info,
   LoaderCircle,
   MessagesSquare,
-  Pencil,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { CheckpointEditorDialog } from "@/components/training/checkpoint-editor-dialog";
+import { ModelLabel } from "@/components/model-label";
+import { Timestamp } from "@/components/timestamp";
+import { CopyIdChip } from "@/components/training/cli-command-dialogs";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
 import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
-import { BackLink, Stat, StatGrid } from "@/components/training/training-ui";
+import {
+  BackLink,
+  DetailList,
+  SectionCard,
+  Stat,
+  StatGrid,
+} from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -40,12 +47,7 @@ import {
   useTrainerSnapshots,
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
-import {
-  formatCost,
-  formatCount,
-  formatDateTime,
-  formatTokens,
-} from "@/lib/grad/format";
+import { formatCost, formatCount, formatTokens } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
 import {
   adapterLabel,
@@ -128,9 +130,7 @@ const TrainerDetail = ({
   const snapshots = useTrainerSnapshots(trainer.id, trainer);
   const close = useCloseTrainer(trainer.id);
   const releaseSnapshot = useReleaseTrainerSnapshot(trainer.id);
-  const { state: idCopyState, copy: copyId } = useCopyToClipboard();
   const { state: ckptCopyState, copy: copyCkpt } = useCopyToClipboard();
-  const copiedId = idCopyState === "copied";
   const copiedCkpt = ckptCopyState === "copied";
 
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
@@ -138,11 +138,6 @@ const TrainerDetail = ({
   const [releasingSnapshot, setReleasingSnapshot] = useState<Snapshot | null>(
     null,
   );
-  const [editingCheckpoint, setEditingCheckpoint] = useState<{
-    id: string;
-    expiresAt?: string | null | undefined;
-    metadata?: Record<string, unknown> | undefined;
-  } | null>(null);
 
   const ended = isEndedTrainer(trainer);
   const mode = trainer.mode ?? "train";
@@ -167,67 +162,20 @@ const TrainerDetail = ({
       width="wide"
       back={back}
       description={
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <TrainerStatusBadge status={trainer.status} />
-          <Badge variant={mode === "sample" ? "secondary" : "outline"}>
-            {mode === "sample" ? "Sample" : "Interactive"}
-          </Badge>
           {trainer.closing && !ended ? (
             <Badge variant="outline" className="text-amber-700">
               Closing
             </Badge>
           ) : null}
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={() => void copyId(trainer.id)}
-            className="inline-flex items-center gap-1 font-mono text-xs hover:text-foreground"
-            title="Copy session id"
-          >
-            {trainer.id}
-            {copiedId ? (
-              <Check className="size-3 text-[#5b6f19]" />
-            ) : (
-              <Copy className="size-3" />
-            )}
-          </button>
-          <span aria-hidden="true">·</span>
-          <span>{adapterLabel(trainer)}</span>
-          <code className="font-mono text-xs">{trainer.model}</code>
-          {trainer.fromArtifact ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>
-                from{" "}
-                <code className="font-mono text-xs">
-                  {trainer.fromArtifact}
-                </code>
-              </span>
-            </>
-          ) : null}
-          {trainer.fromCheckpoint ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>
-                resumed from{" "}
-                <code className="font-mono text-xs">
-                  {trainer.fromCheckpoint}
-                </code>
-              </span>
-            </>
-          ) : null}
-          <span aria-hidden="true">·</span>
-          <span>Created {formatDateTime(trainer.createdAt)}</span>
-          {trainer.closedAt ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>Closed {formatDateTime(trainer.closedAt)}</span>
-            </>
-          ) : null}
+          <ModelLabel id={trainer.model} className="text-sm text-foreground" />
+          <Timestamp value={trainer.createdAt} />
         </span>
       }
       actions={
-        <>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <CopyIdChip id={trainer.id} label="Copy session ID" />
           {trainer.lastCheckpoint ? (
             <Button asChild variant="outline">
               <Link
@@ -252,7 +200,7 @@ const TrainerDetail = ({
               Stop session
             </Button>
           ) : null}
-        </>
+        </div>
       }
     >
       <div className="space-y-5">
@@ -373,11 +321,6 @@ const TrainerDetail = ({
                 style={{ width: `${Math.round(spendRatio * 100)}%` }}
               />
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">
-              Max seq len {formatCount(trainer.maxSeqLen)} · Idle pause{" "}
-              {formatTtl(trainer.idleTimeoutS)} · Snapshot TTL{" "}
-              {formatTtl(trainer.snapshotTtlS)}
-            </p>
           </div>
 
           <div className="rounded-xl border bg-card p-5 shadow-xs">
@@ -404,19 +347,6 @@ const TrainerDetail = ({
                   </Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setEditingCheckpoint({
-                        id: trainer.lastCheckpoint ?? "",
-                      })
-                    }
-                  >
-                    <Pencil />
-                    Edit TTL / Metadata
-                  </Button>
                   <Button asChild variant="outline" size="sm">
                     <Link
                       to="/training/playground"
@@ -438,6 +368,70 @@ const TrainerDetail = ({
           </div>
         </div>
 
+        <SectionCard title="Configuration">
+          <DetailList
+            items={[
+              {
+                label: "Base model",
+                value: <ModelLabel id={trainer.model} />,
+              },
+              { label: "Adapter", value: adapterLabel(trainer) },
+              {
+                label: "Mode",
+                value: mode === "sample" ? "Sample" : "Interactive",
+              },
+              {
+                label: "Max sequence length",
+                value: (
+                  <span className="tabular-nums">
+                    {formatCount(trainer.maxSeqLen)}
+                  </span>
+                ),
+              },
+              {
+                label: "Idle pause",
+                value: formatTtl(trainer.idleTimeoutS),
+              },
+              {
+                label: "Snapshot TTL",
+                value: formatTtl(trainer.snapshotTtlS),
+              },
+              ...(trainer.fromArtifact
+                ? [
+                    {
+                      label: "Initialized from artifact",
+                      value: (
+                        <code className="font-mono text-xs">
+                          {trainer.fromArtifact}
+                        </code>
+                      ),
+                    },
+                  ]
+                : []),
+              ...(trainer.fromCheckpoint
+                ? [
+                    {
+                      label: "Resumed from checkpoint",
+                      value: (
+                        <code className="font-mono text-xs">
+                          {trainer.fromCheckpoint}
+                        </code>
+                      ),
+                    },
+                  ]
+                : []),
+              ...(trainer.closedAt
+                ? [
+                    {
+                      label: "Closed",
+                      value: <Timestamp value={trainer.closedAt} />,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </SectionCard>
+
         <TrainerSnapshotsCard
           trainer={trainer}
           snapshots={snapshots.data ?? []}
@@ -455,7 +449,6 @@ const TrainerDetail = ({
           loadingMore={ops.isFetchingNextPage}
           onLoadMore={() => void ops.fetchNextPage()}
           onRetry={() => void ops.refetch()}
-          onEditCheckpoint={(ckpt) => setEditingCheckpoint(ckpt)}
           renderPlaygroundLink={(checkpointId) => (
             <Button
               asChild
@@ -579,22 +572,6 @@ const TrainerDetail = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {editingCheckpoint ? (
-        <CheckpointEditorDialog
-          open
-          checkpointId={editingCheckpoint.id}
-          expiresAt={editingCheckpoint.expiresAt}
-          metadata={editingCheckpoint.metadata}
-          onSaved={() => {
-            void ops.refetch();
-            onRefresh();
-          }}
-          onOpenChange={(open) => {
-            if (!open) setEditingCheckpoint(null);
-          }}
-        />
-      ) : null}
     </ConsolePage>
   );
 };

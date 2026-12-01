@@ -1,6 +1,8 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChartColumn } from "lucide-react";
 
+import { resolvedModelDisplayName } from "@/components/model-label";
+import { Timestamp } from "@/components/timestamp";
 import { EvalStatusBadge } from "@/components/training/status-badge";
 import {
   EmptyState,
@@ -19,7 +21,7 @@ import {
 import { useEvals } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { bestModel } from "@/lib/grad/evals";
-import { formatCost, formatDateTime } from "@/lib/grad/format";
+import { formatCost } from "@/lib/grad/format";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
 export const EvalsPage = () => {
@@ -128,15 +130,17 @@ const EvalsPageBody = () => {
                         v{evaluation.taskSource.version}
                       </span>
                     </TableCell>
-                    <TableCell className="max-w-56 truncate font-mono text-xs text-muted-foreground">
-                      {evaluation.models.join(", ")}
+                    <TableCell className="max-w-56 truncate text-xs text-muted-foreground">
+                      {evaluation.models
+                        .map((m) => resolvedModelDisplayName(m))
+                        .join(", ")}
                     </TableCell>
                     <TableCell className="tabular-nums">
                       {best ? (
                         <>
                           {best.overall.toFixed(3)}{" "}
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {best.model}
+                          <span className="text-xs text-muted-foreground">
+                            {resolvedModelDisplayName(best.model)}
                           </span>
                         </>
                       ) : (
@@ -147,7 +151,7 @@ const EvalsPageBody = () => {
                       {formatCost(evaluation.totalCostUsd)}
                     </TableCell>
                     <TableCell className="pr-5 text-muted-foreground">
-                      {formatDateTime(evaluation.createdAt)}
+                      <Timestamp value={evaluation.createdAt} />
                     </TableCell>
                   </TableRow>
                 );

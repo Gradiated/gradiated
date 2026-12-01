@@ -325,10 +325,9 @@ const trainingPlaygroundRoute = createRoute({
 const trainingSettingsRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/settings",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/training-settings-page"),
-    "TrainingSettingsPage",
-  ),
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/workspace/training" });
+  },
 });
 
 const trainingDatasetsRoute = createRoute({
@@ -381,10 +380,9 @@ const trainingEvalRoute = createRoute({
 const trainingUsageRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/usage",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/training-usage-page"),
-    "TrainingUsagePage",
-  ),
+  beforeLoad: () => {
+    throw redirect({ to: "/usage", search: { tab: "training" } });
+  },
 });
 
 const billingRoute = createRoute({
@@ -396,6 +394,11 @@ const billingRoute = createRoute({
 const usageRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/usage",
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(search.tab === "inference" || search.tab === "training"
+      ? { tab: search.tab }
+      : {}),
+  }),
   component: lazyRouteComponent(
     () => import("@/pages/usage-page"),
     "UsagePage",
@@ -445,6 +448,15 @@ const workspacePrivacySettingsRoute = createRoute({
   component: lazyRouteComponent(
     () => import("@/pages/settings/workspace-privacy-settings-page"),
     "WorkspacePrivacySettingsPage",
+  ),
+});
+
+const workspaceTrainingSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "workspace/training",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/training-settings-page"),
+    "WorkspaceTrainingSettingsPage",
   ),
 });
 
@@ -529,6 +541,7 @@ const routeTree = rootRoute.addChildren([
     settingsIndexRoute,
     workspaceSettingsRoute,
     workspacePrivacySettingsRoute,
+    workspaceTrainingSettingsRoute,
     organizationSettingsRoute,
     membersSettingsRoute,
   ]),

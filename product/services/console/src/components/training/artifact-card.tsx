@@ -2,12 +2,14 @@ import { Link } from "@tanstack/react-router";
 import { Download, LoaderCircle, MessagesSquare, Rocket } from "lucide-react";
 import { useState } from "react";
 
+import { ModelLabel } from "@/components/model-label";
+import { Timestamp } from "@/components/timestamp";
 import { DeployDialog } from "@/components/training/deploy-dialog";
 import { DetailList, SectionCard } from "@/components/training/training-ui";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDownloadArtifact } from "@/hooks/use-grad";
-import { formatBytes, formatDateTime } from "@/lib/grad/format";
+import { formatBytes } from "@/lib/grad/format";
 import { DEPLOYABLE_FORMATS, FORMAT_LABEL } from "@/lib/grad/labels";
 import type { Artifact } from "@/lib/grad/types";
 
@@ -96,9 +98,12 @@ export const ArtifactCard = ({
               ? (FORMAT_LABEL[artifact.format] ?? artifact.format)
               : "—",
           },
-          { label: "Base model", value: artifact.baseModel },
+          {
+            label: "Base model",
+            value: <ModelLabel id={artifact.baseModel} />,
+          },
           { label: "Size", value: formatBytes(artifact.sizeBytes) },
-          { label: "Created", value: formatDateTime(artifact.createdAt) },
+          { label: "Created", value: <Timestamp value={artifact.createdAt} /> },
           {
             label: "SHA-256",
             value: (

@@ -3,6 +3,7 @@ import { ChartNoAxesCombined, LoaderCircle, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
+import { resolvedModelDisplayName } from "@/components/model-label";
 import { OptionSelect } from "@/components/option-select";
 import { SectionCard, Stat, StatGrid } from "@/components/training/training-ui";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,7 @@ import {
   type UsageRangeKey,
   type UsageSummary,
 } from "@/lib/grad/usage";
-import { ConsolePage, LoadFailed } from "@/pages/console-page";
+import { LoadFailed } from "@/pages/console-page";
 
 const chartConfig = {
   cost: { label: "Cost", color: "#171714" },
@@ -48,6 +49,7 @@ const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
   if (key === null) return "No recipe";
   if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKind] ?? key;
   if (groupBy === "recipe") return RECIPE_LABEL[key as RecipeKind] ?? key;
+  if (groupBy === "model") return resolvedModelDisplayName(key);
   if (isTimeGroup(groupBy))
     return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-US", {
       month: "short",
@@ -58,7 +60,7 @@ const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
   return key;
 };
 
-export const TrainingUsagePage = () => {
+export const TrainingUsagePanel = () => {
   const { workspaceId } = useProductContext();
 
   return <TrainingUsageBody key={workspaceId} />;
@@ -71,15 +73,14 @@ const TrainingUsageBody = () => {
   const usage = useUsageSummary(range, groupBy);
 
   return (
-    <ConsolePage
-      page="training"
-      title="Training usage"
-      description="Spend on training runs, evals, scoring and labeling in this workspace."
-      width="wide"
-      actions={
-        <>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Spend on training runs, evals, scoring and labeling in this workspace.
+        </p>
+        <div className="flex items-center gap-2">
           <OptionSelect
-            label="Usage time range"
+            label="Training usage time range"
             value={rangeKey}
             options={USAGE_RANGE_OPTIONS}
             onValueChange={setRangeKey}
@@ -88,17 +89,17 @@ const TrainingUsageBody = () => {
           <Button
             variant="outline"
             size="icon"
-            aria-label="Refresh usage"
+            aria-label="Refresh training usage"
             onClick={() => void usage.refetch()}
           >
             <RefreshCw className={usage.isFetching ? "animate-spin" : ""} />
           </Button>
-        </>
-      }
-    >
+        </div>
+      </div>
+
       {usage.isError ? (
         <LoadFailed
-          subject="usage"
+          subject="training usage"
           retrying={usage.isFetching}
           onRetry={() => void usage.refetch()}
           className="min-h-80 rounded-xl border bg-card"
@@ -117,7 +118,7 @@ const TrainingUsageBody = () => {
           onGroupBy={setGroupBy}
         />
       )}
-    </ConsolePage>
+    </div>
   );
 };
 

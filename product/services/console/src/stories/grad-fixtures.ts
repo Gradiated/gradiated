@@ -694,49 +694,172 @@ export const datasets: Dataset[] = [
   },
 ];
 
-export const records: DatasetRecord[] = [
-  [
-    "How do I reset my password?",
-    "Open Settings → Security and choose Reset password. We email you a link that works for 30 minutes.",
-    { resolved: 1, csat: 5 },
-  ],
-  [
-    "Can I change the billing email on my invoices?",
-    "Yes. An admin can change it under Billing → Invoices and billing details.",
-    { resolved: 1 },
-  ],
-  [
-    "The export to CSV times out for large projects.",
-    "Exports over 100k rows run in the background; you get an email with a download link when it is ready.",
-    { resolved: 1, csat: 4 },
-  ],
-  [
-    "Why was I charged twice this month?",
-    "I'm sorry about that. One charge is a pending authorization that drops off within 3 business days.",
-    { resolved: 0 },
-  ],
-  [
-    "Is there an API rate limit?",
-    "Yes: 600 requests per minute per key. Responses include X-RateLimit-Remaining.",
-    { resolved: 1 },
-  ],
-  [
-    "How do I invite a teammate?",
-    "Go to Settings → Members and choose Invite. They join with the Member role by default.",
-    { resolved: 1, csat: 5 },
-  ],
-].map(([question, answer, scores], index) => ({
-  id: `rec_${String(index + 1).padStart(4, "0")}`,
-  sessionId: `sess_${index + 1}`,
+export const agenticTrajectoryRecord: DatasetRecord = {
+  id: "rec_0001",
+  sessionId: "sess_billing_4821",
   messages: [
-    { role: "system", content: "You are Acme's support assistant." },
-    { role: "user", content: question as string },
-    { role: "assistant", content: answer as string },
-  ],
-  scores: scores as Record<string, number>,
-  metadata: { model: "gpt-4.1-mini" },
-  timestamp: day("25", `0${index}:15:00`),
-}));
+    {
+      role: "system",
+      content:
+        "You are Acme's support agent. Verify billing state with tools before issuing refunds.",
+    },
+    {
+      role: "user",
+      content:
+        "I was charged twice for our Pro workspace this month (inv_9041 and inv_9042). Can you refund the duplicate charge?",
+    },
+    {
+      role: "assistant",
+      content: null,
+      reasoning:
+        "Look up the customer's active subscription and recent invoices first to confirm whether both charges settled or one is a pending authorization.",
+      tool_calls: [
+        {
+          id: "call_sub_1",
+          type: "function",
+          function: {
+            name: "lookup_subscription",
+            arguments: JSON.stringify({ workspace_id: "ws_acme_prod" }),
+          },
+        },
+        {
+          id: "call_inv_2",
+          type: "function",
+          function: {
+            name: "list_invoices",
+            arguments: JSON.stringify({
+              workspace_id: "ws_acme_prod",
+              limit: 3,
+            }),
+          },
+        },
+      ],
+    },
+    {
+      role: "tool",
+      tool_call_id: "call_sub_1",
+      name: "lookup_subscription",
+      content: JSON.stringify({
+        plan: "pro_monthly",
+        seats: 12,
+        amount_usd: 240,
+        status: "active",
+      }),
+    },
+    {
+      role: "tool",
+      tool_call_id: "call_inv_2",
+      name: "list_invoices",
+      content: JSON.stringify([
+        {
+          id: "inv_9042",
+          status: "paid",
+          amount_usd: 240,
+          created_at: "2026-11-24T10:02:14Z",
+          duplicate_of: "inv_9041",
+        },
+        {
+          id: "inv_9041",
+          status: "paid",
+          amount_usd: 240,
+          created_at: "2026-11-24T10:01:58Z",
+        },
+      ]),
+    },
+    {
+      role: "assistant",
+      content: null,
+      reasoning:
+        "Both inv_9041 and inv_9042 are marked paid for $240 within 16 seconds, and inv_9042 is flagged as a duplicate. Issue a full refund for inv_9042 now.",
+      tool_calls: [
+        {
+          id: "call_ref_3",
+          type: "function",
+          function: {
+            name: "issue_refund",
+            arguments: JSON.stringify({
+              invoice_id: "inv_9042",
+              amount_usd: 240,
+              reason: "duplicate_charge",
+            }),
+          },
+        },
+      ],
+    },
+    {
+      role: "tool",
+      tool_call_id: "call_ref_3",
+      name: "issue_refund",
+      content: JSON.stringify({
+        refund_id: "re_01jdx9042",
+        status: "succeeded",
+        amount_usd: 240,
+        eta_business_days: 5,
+      }),
+    },
+    {
+      role: "assistant",
+      content:
+        "Confirmed — **inv_9042** was a duplicate `$240.00` charge alongside **inv_9041**. I have issued a full refund (`re_01jdx9042`); it will return to your card within **3–5 business days**.",
+    },
+  ] as unknown as DatasetRecord["messages"],
+  scores: { resolved: 1, csat: 5, tool_accuracy: 1 },
+  metadata: { model: "qwen3-8b" },
+  timestamp: day("25", "00:15:00"),
+};
+
+export const preferencePairRecord: DatasetRecord = {
+  id: "rec_0002",
+  sessionId: "sess_pref_9102",
+  prompt: "The export to CSV times out for our 250k-row workspace.",
+  chosen:
+    "Exports over 100k rows run asynchronously in the background. Start it from **Reports → Export → Background CSV**, and we will email a signed download link as soon as the job finishes (usually ~2 minutes for 250k rows).",
+  rejected:
+    "Try refreshing the browser page and clicking Export again, or split your date filter into smaller ranges manually.",
+  scores: { preference: 1, helpfulness: 4.8 },
+  metadata: { model: "qwen3-8b" },
+  timestamp: day("25", "01:15:00"),
+};
+
+export const records: DatasetRecord[] = [
+  agenticTrajectoryRecord,
+  preferencePairRecord,
+  ...(
+    [
+      [
+        "How do I reset my password?",
+        "Open Settings → Security and choose Reset password. We email you a link that works for 30 minutes.",
+        { resolved: 1, csat: 5 },
+      ],
+      [
+        "Can I change the billing email on my invoices?",
+        "Yes. An admin can change it under Billing → Invoices and billing details.",
+        { resolved: 1 },
+      ],
+      [
+        "Is there an API rate limit?",
+        "Yes: 600 requests per minute per key. Responses include X-RateLimit-Remaining.",
+        { resolved: 1 },
+      ],
+      [
+        "How do I invite a teammate?",
+        "Go to Settings → Members and choose Invite. They join with the Member role by default.",
+        { resolved: 1, csat: 5 },
+      ],
+    ] as const
+  ).map(([question, answer, scores], index) => ({
+    id: `rec_${String(index + 3).padStart(4, "0")}`,
+    sessionId: `sess_${index + 3}`,
+    messages: [
+      { role: "system" as const, content: "You are Acme's support assistant." },
+      { role: "user" as const, content: question },
+      { role: "assistant" as const, content: answer },
+    ],
+    scores: { ...scores },
+    metadata: { model: "qwen3-8b" },
+    timestamp: day("25", `0${index + 2}:15:00`),
+  })),
+];
 
 const sourceLimits = {
   sampleRate: 1,

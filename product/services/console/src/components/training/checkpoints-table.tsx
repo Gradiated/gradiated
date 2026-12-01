@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
 
+import { Timestamp } from "@/components/timestamp";
 import { SectionCard, SkeletonRows } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatMetric } from "@/lib/grad/eval-report";
-import { formatBytes, formatCount, formatDateTime } from "@/lib/grad/format";
+import { formatBytes, formatCount } from "@/lib/grad/format";
 import { FORMAT_LABEL } from "@/lib/grad/labels";
 import type { Checkpoint } from "@/lib/grad/types";
 
@@ -96,9 +97,7 @@ export const CheckpointsTable = ({
                           : "pr-5 text-muted-foreground"
                       }
                     >
-                      {checkpoint.expiresAt
-                        ? formatDateTime(checkpoint.expiresAt)
-                        : "Kept"}
+                      <Timestamp value={checkpoint.expiresAt} fallback="Kept" />
                     </TableCell>
                     {hasPlaygroundActions ? (
                       <TableCell className="pr-5 text-right">

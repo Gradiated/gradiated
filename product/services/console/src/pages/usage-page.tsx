@@ -1,6 +1,6 @@
 import { modelDisplayName } from "@gradiated/contracts/model-catalog";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowRight,
   ChartNoAxesCombined,
@@ -10,7 +10,7 @@ import {
   Sigma,
   Zap,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -22,6 +22,7 @@ import {
 } from "recharts";
 
 import { usageQuery } from "@/api/queries";
+import { OptionSelect, OptionTabs } from "@/components/option-select";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -36,12 +37,13 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { TabsContent } from "@/components/ui/tabs";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatNanoUsd, formatUsd } from "@/lib/format";
+import { useTrainingAvailable } from "@/lib/grad/config";
 import { NANO_USD_PER_USD } from "@/lib/money";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import { compactNumber, utcDayLabel } from "@/pages/chart-format";
-import { OptionSelect } from "@/components/option-select";
 import { SegmentedControl } from "@/pages/segmented-control";
 import {
   RANGE_OPTIONS,
@@ -49,6 +51,19 @@ import {
   usageDateRange,
   type RangeKey,
 } from "@/pages/usage-series";
+
+const LazyTrainingUsagePanel = lazy(() =>
+  import("@/pages/training/training-usage-page").then((mod) => ({
+    default: mod.TrainingUsagePanel,
+  })),
+);
+
+const USAGE_TABS = [
+  { value: "inference", label: "Inference" },
+  { value: "training", label: "Training" },
+] as const;
+
+type UsageTab = (typeof USAGE_TABS)[number]["value"];
 
 const METRIC_OPTIONS = [
   { value: "cost", label: "Cost" },
@@ -70,12 +85,27 @@ const modelChartConfig = {
 
 export const UsagePage = () => {
   const context = useProductContext();
+  const navigate = useNavigate();
+  const search = useSearch({ from: "/usage" });
+  const gradTraining = useTrainingAvailable() === true;
+  const activeTab: UsageTab =
+    gradTraining && search.tab === "training" ? "training" : "inference";
+
   const [rangeKey, setRangeKey] = useState<RangeKey>("30d");
   const [metric, setMetric] = useState<ChartMetric>("cost");
   const range = useMemo(() => usageDateRange(rangeKey, new Date()), [rangeKey]);
-  const usage = useQuery(
-    usageQuery(context.organizationId, context.workspaceId, range),
-  );
+  const usage = useQuery({
+    ...usageQuery(context.organizationId, context.workspaceId, range),
+    enabled: activeTab === "inference",
+  });
+
+  const setTab = (next: UsageTab) => {
+    void navigate({
+      to: "/usage",
+      search: next === "training" ? { tab: "training" } : {},
+      replace: true,
+    });
+  };
 
   const chartData = useMemo(
     () => dailyUsageSeries(usage.data?.daily ?? [], range),
@@ -89,6 +119,228 @@ export const UsagePage = () => {
     ? (Number(usage.data?.succeeded_count ?? 0) / requestCount) * 100
     : 0;
 
+  const inferenceContent = usage.isError ? (
+    <LoadFailed
+      subject="usage"
+      retrying={usage.isFetching}
+      onRetry={() => void usage.refetch()}
+      className="min-h-80 rounded-xl border bg-card"
+    />
+  ) : (
+    <>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
+        <Card className="overflow-hidden shadow-sm">
+          <CardHeader className="flex-row items-start justify-between gap-4 border-b p-5">
+            <div>
+              <CardTitle className="text-base">Activity over time</CardTitle>
+              <CardDescription className="mt-1">
+                Daily totals for the selected period.
+              </CardDescription>
+            </div>
+            <SegmentedControl
+              value={metric}
+              onChange={setMetric}
+              options={METRIC_OPTIONS}
+            />
+          </CardHeader>
+          <CardContent className="p-5">
+            {usage.isLoading ? (
+              <div className="grid h-[330px] place-items-center">
+                <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : (
+              <ChartContainer config={chartConfig} className="h-[330px] w-full">
+                <AreaChart
+                  data={chartData}
+                  margin={{ left: 4, right: 8, top: 12 }}
+                >
+                  <defs>
+                    <linearGradient id="usage-area" x1="0" y1="0" x2="0" y2="1">
+                      <stop
+                        offset="5%"
+                        stopColor={`var(--color-${metric})`}
+                        stopOpacity={0.28}
+                      />
+                      <stop
+                        offset="95%"
+                        stopColor={`var(--color-${metric})`}
+                        stopOpacity={0.02}
+                      />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    axisLine={false}
+                    tickLine={false}
+                    minTickGap={32}
+                    tickFormatter={utcDayLabel}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    width={52}
+                    tickFormatter={(value: number) =>
+                      metric === "cost"
+                        ? formatUsd(value)
+                        : compactNumber(value)
+                    }
+                  />
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        labelFormatter={(label) => utcDayLabel(String(label))}
+                        valueFormatter={(value) =>
+                          metric === "cost"
+                            ? formatUsd(Number(value))
+                            : Number(value).toLocaleString()
+                        }
+                      />
+                    }
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey={metric}
+                    stroke={`var(--color-${metric})`}
+                    strokeWidth={2}
+                    fill="url(#usage-area)"
+                    activeDot={{ r: 4 }}
+                  />
+                </AreaChart>
+              </ChartContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="divide-y shadow-sm">
+          <SummaryMetric
+            icon={<CircleDollarSign />}
+            label="Total spend"
+            value={formatNanoUsd(usage.data?.charge ?? "0")}
+          />
+          <SummaryMetric
+            icon={<Sigma />}
+            label="Total tokens"
+            value={compactNumber(totalTokens.toString())}
+            detail={`${compactNumber(usage.data?.input_tokens ?? "0")} input · ${compactNumber(usage.data?.output_tokens ?? "0")} output`}
+          />
+          <SummaryMetric
+            icon={<Zap />}
+            label="Requests"
+            value={requestCount.toLocaleString()}
+            detail={
+              requestCount
+                ? `${successRate.toFixed(1)}% succeeded`
+                : "No requests in this period"
+            }
+          />
+        </Card>
+      </div>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,.65fr)]">
+        <Card className="shadow-sm">
+          <CardHeader className="flex-row items-start justify-between gap-4 border-b p-5">
+            <div>
+              <CardTitle className="text-base">Spend by model</CardTitle>
+              <CardDescription className="mt-1">
+                Model share for this period.
+              </CardDescription>
+            </div>
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/logs">
+                View logs <ArrowRight />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent className="p-5">
+            {usage.data?.models.length ? (
+              <ChartContainer
+                config={modelChartConfig}
+                className="h-[260px] w-full"
+              >
+                <BarChart
+                  data={usage.data.models.map((model) => ({
+                    model: modelDisplayName(model.model_id),
+                    cost: Number(model.charge) / Number(NANO_USD_PER_USD),
+                  }))}
+                  layout="vertical"
+                  margin={{ left: 16, right: 24 }}
+                >
+                  <CartesianGrid horizontal={false} />
+                  <XAxis
+                    type="number"
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(value) => formatUsd(Number(value))}
+                  />
+                  <YAxis
+                    dataKey="model"
+                    type="category"
+                    axisLine={false}
+                    tickLine={false}
+                    width={130}
+                    tickFormatter={(value: string) =>
+                      value.length > 20 ? `${value.slice(0, 19)}…` : value
+                    }
+                  />
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        hideLabel
+                        valueFormatter={(value) => formatUsd(Number(value))}
+                      />
+                    }
+                  />
+                  <Bar
+                    dataKey="cost"
+                    fill="var(--color-cost)"
+                    radius={[0, 4, 4, 0]}
+                  />
+                </BarChart>
+              </ChartContainer>
+            ) : (
+              <EmptyUsage />
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-sm">
+          <CardHeader className="border-b p-5">
+            <CardTitle className="text-base">Token distribution</CardTitle>
+            <CardDescription>Input and output share.</CardDescription>
+          </CardHeader>
+          <CardContent className="p-5">
+            {totalTokens > 0n ? (
+              <div className="space-y-6">
+                <div className="flex h-3 overflow-hidden rounded-full bg-muted">
+                  <span
+                    className="bg-primary"
+                    style={{
+                      width: `${(Number(usage.data?.input_tokens ?? 0) / Number(totalTokens)) * 100}%`,
+                    }}
+                  />
+                  <span className="flex-1 bg-[#b6cf5a]" />
+                </div>
+                <TokenRow
+                  label="Input"
+                  value={usage.data?.input_tokens ?? "0"}
+                  color="bg-primary"
+                />
+                <TokenRow
+                  label="Output"
+                  value={usage.data?.output_tokens ?? "0"}
+                  color="bg-[#b6cf5a]"
+                />
+              </div>
+            ) : (
+              <EmptyUsage />
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  );
+
   return (
     <ConsolePage
       page="usage"
@@ -96,258 +348,51 @@ export const UsagePage = () => {
       description="Review spend and model activity for the selected workspace."
       width="wide"
       actions={
-        <>
-          <OptionSelect
-            label="Usage time range"
-            value={rangeKey}
-            options={RANGE_OPTIONS}
-            onValueChange={setRangeKey}
-            className="min-w-36 bg-card"
-          />
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Refresh usage"
-            onClick={() => void usage.refetch()}
-          >
-            <RefreshCw className={usage.isFetching ? "animate-spin" : ""} />
-          </Button>
-        </>
+        activeTab === "inference" ? (
+          <>
+            <OptionSelect
+              label="Usage time range"
+              value={rangeKey}
+              options={RANGE_OPTIONS}
+              onValueChange={setRangeKey}
+              className="min-w-36 bg-card"
+            />
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Refresh usage"
+              onClick={() => void usage.refetch()}
+            >
+              <RefreshCw className={usage.isFetching ? "animate-spin" : ""} />
+            </Button>
+          </>
+        ) : undefined
       }
     >
-      {usage.isError ? (
-        <LoadFailed
-          subject="usage"
-          retrying={usage.isFetching}
-          onRetry={() => void usage.refetch()}
-          className="min-h-80 rounded-xl border bg-card"
-        />
+      {gradTraining ? (
+        <OptionTabs
+          value={activeTab}
+          options={USAGE_TABS}
+          onValueChange={setTab}
+        >
+          <TabsContent value="inference">{inferenceContent}</TabsContent>
+          <TabsContent value="training">
+            <Suspense
+              fallback={
+                <div className="grid min-h-80 place-items-center rounded-xl border bg-card">
+                  <LoaderCircle
+                    aria-label="Loading training usage"
+                    className="size-5 animate-spin text-muted-foreground"
+                  />
+                </div>
+              }
+            >
+              <LazyTrainingUsagePanel />
+            </Suspense>
+          </TabsContent>
+        </OptionTabs>
       ) : (
-        <>
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
-            <Card className="overflow-hidden shadow-sm">
-              <CardHeader className="flex-row items-start justify-between gap-4 border-b p-5">
-                <div>
-                  <CardTitle className="text-base">
-                    Activity over time
-                  </CardTitle>
-                  <CardDescription className="mt-1">
-                    Daily totals for the selected period.
-                  </CardDescription>
-                </div>
-                <SegmentedControl
-                  value={metric}
-                  onChange={setMetric}
-                  options={METRIC_OPTIONS}
-                />
-              </CardHeader>
-              <CardContent className="p-5">
-                {usage.isLoading ? (
-                  <div className="grid h-[330px] place-items-center">
-                    <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-                  </div>
-                ) : (
-                  <ChartContainer
-                    config={chartConfig}
-                    className="h-[330px] w-full"
-                  >
-                    <AreaChart
-                      data={chartData}
-                      margin={{ left: 4, right: 8, top: 12 }}
-                    >
-                      <defs>
-                        <linearGradient
-                          id="usage-area"
-                          x1="0"
-                          y1="0"
-                          x2="0"
-                          y2="1"
-                        >
-                          <stop
-                            offset="5%"
-                            stopColor={`var(--color-${metric})`}
-                            stopOpacity={0.28}
-                          />
-                          <stop
-                            offset="95%"
-                            stopColor={`var(--color-${metric})`}
-                            stopOpacity={0.02}
-                          />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid vertical={false} />
-                      <XAxis
-                        dataKey="date"
-                        axisLine={false}
-                        tickLine={false}
-                        minTickGap={32}
-                        tickFormatter={utcDayLabel}
-                      />
-                      <YAxis
-                        axisLine={false}
-                        tickLine={false}
-                        width={52}
-                        tickFormatter={(value: number) =>
-                          metric === "cost"
-                            ? formatUsd(value)
-                            : compactNumber(value)
-                        }
-                      />
-                      <ChartTooltip
-                        content={
-                          <ChartTooltipContent
-                            labelFormatter={(label) =>
-                              utcDayLabel(String(label))
-                            }
-                            valueFormatter={(value) =>
-                              metric === "cost"
-                                ? formatUsd(Number(value))
-                                : Number(value).toLocaleString()
-                            }
-                          />
-                        }
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey={metric}
-                        stroke={`var(--color-${metric})`}
-                        strokeWidth={2}
-                        fill="url(#usage-area)"
-                        activeDot={{ r: 4 }}
-                      />
-                    </AreaChart>
-                  </ChartContainer>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="divide-y shadow-sm">
-              <SummaryMetric
-                icon={<CircleDollarSign />}
-                label="Total spend"
-                value={formatNanoUsd(usage.data?.charge ?? "0")}
-              />
-              <SummaryMetric
-                icon={<Sigma />}
-                label="Total tokens"
-                value={compactNumber(totalTokens.toString())}
-                detail={`${compactNumber(usage.data?.input_tokens ?? "0")} input · ${compactNumber(usage.data?.output_tokens ?? "0")} output`}
-              />
-              <SummaryMetric
-                icon={<Zap />}
-                label="Requests"
-                value={requestCount.toLocaleString()}
-                detail={
-                  requestCount
-                    ? `${successRate.toFixed(1)}% succeeded`
-                    : "No requests in this period"
-                }
-              />
-            </Card>
-          </div>
-
-          <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,.65fr)]">
-            <Card className="shadow-sm">
-              <CardHeader className="flex-row items-start justify-between gap-4 border-b p-5">
-                <div>
-                  <CardTitle className="text-base">Spend by model</CardTitle>
-                  <CardDescription className="mt-1">
-                    Model share for this period.
-                  </CardDescription>
-                </div>
-                <Button asChild variant="ghost" size="sm">
-                  <Link to="/logs">
-                    View logs <ArrowRight />
-                  </Link>
-                </Button>
-              </CardHeader>
-              <CardContent className="p-5">
-                {usage.data?.models.length ? (
-                  <ChartContainer
-                    config={modelChartConfig}
-                    className="h-[260px] w-full"
-                  >
-                    <BarChart
-                      data={usage.data.models.map((model) => ({
-                        model: modelDisplayName(model.model_id),
-                        cost: Number(model.charge) / Number(NANO_USD_PER_USD),
-                      }))}
-                      layout="vertical"
-                      margin={{ left: 16, right: 24 }}
-                    >
-                      <CartesianGrid horizontal={false} />
-                      <XAxis
-                        type="number"
-                        axisLine={false}
-                        tickLine={false}
-                        tickFormatter={(value) => formatUsd(Number(value))}
-                      />
-                      <YAxis
-                        dataKey="model"
-                        type="category"
-                        axisLine={false}
-                        tickLine={false}
-                        width={130}
-                        tickFormatter={(value: string) =>
-                          value.length > 20 ? `${value.slice(0, 19)}…` : value
-                        }
-                      />
-                      <ChartTooltip
-                        content={
-                          <ChartTooltipContent
-                            hideLabel
-                            valueFormatter={(value) => formatUsd(Number(value))}
-                          />
-                        }
-                      />
-                      <Bar
-                        dataKey="cost"
-                        fill="var(--color-cost)"
-                        radius={[0, 4, 4, 0]}
-                      />
-                    </BarChart>
-                  </ChartContainer>
-                ) : (
-                  <EmptyUsage />
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-sm">
-              <CardHeader className="border-b p-5">
-                <CardTitle className="text-base">Token distribution</CardTitle>
-                <CardDescription>Input and output share.</CardDescription>
-              </CardHeader>
-              <CardContent className="p-5">
-                {totalTokens > 0n ? (
-                  <div className="space-y-6">
-                    <div className="flex h-3 overflow-hidden rounded-full bg-muted">
-                      <span
-                        className="bg-primary"
-                        style={{
-                          width: `${(Number(usage.data?.input_tokens ?? 0) / Number(totalTokens)) * 100}%`,
-                        }}
-                      />
-                      <span className="flex-1 bg-[#b6cf5a]" />
-                    </div>
-                    <TokenRow
-                      label="Input"
-                      value={usage.data?.input_tokens ?? "0"}
-                      color="bg-primary"
-                    />
-                    <TokenRow
-                      label="Output"
-                      value={usage.data?.output_tokens ?? "0"}
-                      color="bg-[#b6cf5a]"
-                    />
-                  </div>
-                ) : (
-                  <EmptyUsage />
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        </>
+        inferenceContent
       )}
     </ConsolePage>
   );

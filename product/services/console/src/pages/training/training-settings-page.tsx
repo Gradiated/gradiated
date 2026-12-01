@@ -1,3 +1,4 @@
+import { Navigate } from "@tanstack/react-router";
 import {
   AlertCircle,
   Info,
@@ -11,6 +12,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { Timestamp } from "@/components/timestamp";
 import { StatusBadge } from "@/components/training/status-badge";
 import {
   DetailList,
@@ -48,23 +50,28 @@ import {
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { httpStatus } from "@/lib/errors";
+import { useTrainingAvailable } from "@/lib/grad/config";
 import { gradErrorMessage, isSecretsUnavailableError } from "@/lib/grad/errors";
-import { formatDateTime } from "@/lib/grad/format";
 import {
   parseAllowedHosts,
   SECRET_NAME_PATTERN,
   type HealthReadyStatus,
 } from "@/lib/grad/settings";
 import type { Secret, WhoamiResponse } from "@/lib/grad/types";
-import { ConsolePage, LoadFailed } from "@/pages/console-page";
+import { LoadFailed } from "@/pages/console-page";
+import { SettingsHeader } from "@/pages/settings/settings-layout";
 
-export const TrainingSettingsPage = () => {
+export const WorkspaceTrainingSettingsPage = () => {
+  const available = useTrainingAvailable();
   const { workspaceId } = useProductContext();
 
-  return <TrainingSettingsBody key={workspaceId} />;
+  if (available === "loading") return null;
+  if (!available) return <Navigate to="/settings/workspace" replace />;
+
+  return <WorkspaceTrainingSettingsBody key={workspaceId} />;
 };
 
-const TrainingSettingsBody = () => {
+const WorkspaceTrainingSettingsBody = () => {
   const { session } = useGrad();
   const secrets = useSecrets();
   const setSecret = useSetSecret();
@@ -92,12 +99,11 @@ const TrainingSettingsBody = () => {
   };
 
   return (
-    <ConsolePage
-      page="training"
-      title="Settings"
-      description="Manage encrypted workspace secrets for data sources and imports, and inspect training server connection capabilities."
-      width="wide"
-    >
+    <section aria-label="Workspace training settings">
+      <SettingsHeader
+        title="Training"
+        description="Manage encrypted workspace secrets for data sources and imports, and inspect training server connection capabilities."
+      />
       <div className="space-y-5">
         <WorkspaceSecretsSection
           secrets={secrets.data ?? []}
@@ -197,7 +203,7 @@ const TrainingSettingsBody = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </ConsolePage>
+    </section>
   );
 };
 
@@ -313,7 +319,7 @@ export const WorkspaceSecretsSection = ({
                   )}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
-                  {formatDateTime(secret.updatedAt)}
+                  <Timestamp value={secret.updatedAt} />
                 </TableCell>
                 <TableCell className="pr-5 text-right">
                   <span className="inline-flex items-center gap-1.5">

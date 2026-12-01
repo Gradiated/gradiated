@@ -33,16 +33,26 @@ vi.hoisted(() => {
   }
 });
 
-import { TRAINING_ITEMS } from "@/components/app-sidebar";
-import { CheckpointEditorBody } from "@/components/training/checkpoint-editor-dialog";
+import { sidebarNavGroups, TRAINING_ITEMS } from "@/components/app-sidebar";
+import { ModelLabel, resolvedModelDisplayName } from "@/components/model-label";
+import {
+  formatTimestamp,
+  formatTimestampTooltip,
+  Timestamp,
+} from "@/components/timestamp";
+import {
+  pushDatasetSnippet,
+  startRunSnippet,
+} from "@/components/training/cli-command-dialogs";
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { PlanSummary } from "@/components/training/plan-summary";
+import { RecordInspectorPanel } from "@/components/training/records-preview";
+import { SOURCE_INTEGRATIONS } from "@/components/training/sources-table";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
 import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
-import { Dialog } from "@/components/ui/dialog";
 import { fetchAllSecrets, hasBusyTrainerInPages } from "@/hooks/use-grad";
 import {
   environmentByoRolloutSnippet,
@@ -53,7 +63,9 @@ import {
   formatTaskTimeout,
   resolveEnvironmentRef,
 } from "@/lib/grad/environments";
+import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
+import { recordStats, recordToTraceView } from "@/lib/grad/records";
 import {
   countHiddenSampleSessions,
   mergePaginatedUnifiedRuns,
@@ -79,6 +91,7 @@ import {
   validateMetadataJson,
 } from "@/lib/grad/trainers";
 import type { EvalReport, PlanRunResponse, TrainerOp } from "@/lib/grad/types";
+import { settingsNavGroups } from "@/pages/settings/settings-layout";
 import {
   RunsFeedContent,
   RunsPartialFailureBanner,
@@ -89,10 +102,12 @@ import {
 } from "@/pages/training/training-settings-page";
 import { createConsoleRouter } from "@/router";
 import {
+  agenticTrajectoryRecord,
   completedRun,
   environments,
   pausedTrainer,
   plan,
+  preferencePairRecord,
   readyTrainer,
   runningRun,
   sampleTrainer,
@@ -103,8 +118,8 @@ import {
   whoamiFixture,
 } from "@/stories/grad-fixtures";
 
-describe("sidebar navigation and legacy redirect", () => {
-  it("lists Training items in workflow order without separate Trainers or Health tabs", () => {
+describe("sidebar navigation, unified settings/usage, and redirects", () => {
+  it("renames Research to Training and replaces /tasks with the 6 grad items when enabled", () => {
     expect(TRAINING_ITEMS.map((item) => [item.label, item.to])).toEqual([
       ["Datasets", "/training/datasets"],
       ["Environments", "/training/environments"],
@@ -112,9 +127,25 @@ describe("sidebar navigation and legacy redirect", () => {
       ["Evals", "/training/evals"],
       ["Artifacts", "/training/artifacts"],
       ["Playground", "/training/playground"],
-      ["Usage", "/training/usage"],
-      ["Settings", "/training/settings"],
     ]);
+
+    const gradGroups = sidebarNavGroups(true);
+    expect(gradGroups.map((g) => g.label)).toEqual(["Training", "Inference"]);
+    expect(gradGroups[0]!.items.map((item) => item.to)).toEqual([
+      "/training/datasets",
+      "/training/environments",
+      "/training/runs",
+      "/training/evals",
+      "/training/artifacts",
+      "/training/playground",
+    ]);
+    expect(gradGroups[0]!.items.some((item) => item.to === "/tasks")).toBe(
+      false,
+    );
+
+    const legacyGroups = sidebarNavGroups(false);
+    expect(legacyGroups.map((g) => g.label)).toEqual(["Training", "Inference"]);
+    expect(legacyGroups[0]!.items.map((item) => item.to)).toEqual(["/tasks"]);
 
     const runsItem = TRAINING_ITEMS.find(
       (item) => item.to === "/training/runs",
@@ -125,40 +156,60 @@ describe("sidebar navigation and legacy redirect", () => {
     ]);
   });
 
-  it("redirects /training/trainers to /training/runs?kind=interactive", () => {
+  it("includes Workspace Training in Settings nav only when grad training is enabled", () => {
+    const withGrad = settingsNavGroups(true)[0]!.links.map((l) => l.to);
+    expect(withGrad).toEqual([
+      "/settings/workspace",
+      "/settings/workspace/privacy",
+      "/settings/workspace/training",
+    ]);
+
+    const withoutGrad = settingsNavGroups(false)[0]!.links.map((l) => l.to);
+    expect(withoutGrad).toEqual([
+      "/settings/workspace",
+      "/settings/workspace/privacy",
+    ]);
+  });
+
+  it("redirects /training/trainers, /training/settings, and /training/usage to unified routes", () => {
     const history = createMemoryHistory({
       initialEntries: ["/training/trainers"],
     });
     const router = createConsoleRouter(history);
-    const route = router.routesByPath["/training/trainers"];
-    expect(route).toBeDefined();
-    expect(route.options.beforeLoad).toBeTypeOf("function");
 
-    let thrown: unknown;
-    try {
-      (route.options.beforeLoad as () => void)();
-    } catch (err) {
-      thrown = err;
-    }
+    const readRedirect = (path: string) => {
+      const route =
+        router.routesByPath[path as keyof typeof router.routesByPath];
+      expect(route).toBeDefined();
+      let thrown: unknown;
+      try {
+        (route.options.beforeLoad as () => void)();
+      } catch (err) {
+        thrown = err;
+      }
+      return thrown;
+    };
 
-    expect(thrown).toMatchObject({
-      options: {
-        to: "/training/runs",
-        search: { kind: "interactive" },
-      },
+    expect(readRedirect("/training/trainers")).toMatchObject({
+      options: { to: "/training/runs", search: { kind: "interactive" } },
+    });
+    expect(readRedirect("/training/settings")).toMatchObject({
+      options: { to: "/settings/workspace/training" },
+    });
+    expect(readRedirect("/training/usage")).toMatchObject({
+      options: { to: "/usage", search: { tab: "training" } },
     });
   });
 });
 
 describe("unified runs filtering, sorting, and Paused ($0/hr) copy", () => {
-  it("validates ?kind and ?samples query params", () => {
+  it("validates ?kind query param", () => {
     expect(parseRunsSearch({})).toEqual({});
     expect(parseRunsSearch({ kind: "managed" })).toEqual({ kind: "managed" });
-    expect(parseRunsSearch({ kind: "interactive", samples: "1" })).toEqual({
+    expect(parseRunsSearch({ kind: "interactive" })).toEqual({
       kind: "interactive",
-      samples: "1",
     });
-    expect(parseRunsSearch({ kind: "invalid", samples: "0" })).toEqual({});
+    expect(parseRunsSearch({ kind: "invalid" })).toEqual({});
   });
 
   it("merges managed and interactive runs chronologically and hides sample sessions by default", () => {
@@ -347,8 +398,6 @@ describe("unified runs filtering, sorting, and Paused ($0/hr) copy", () => {
         retrying: false,
         onRetryManaged: () => {},
         onRetryInteractive: () => {},
-        hiddenSamples: 0,
-        showSamples: false,
         hasMore: false,
         loadingMore: false,
         onLoadMore: () => {},
@@ -367,8 +416,6 @@ describe("unified runs filtering, sorting, and Paused ($0/hr) copy", () => {
         retrying: false,
         onRetryManaged: () => {},
         onRetryInteractive: () => {},
-        hiddenSamples: 0,
-        showSamples: false,
         hasMore: false,
         loadingMore: false,
         onLoadMore: () => {},
@@ -462,77 +509,88 @@ describe("interactive run detail helpers and views", () => {
       createElement(TrainerOpsTable, {
         ops: trainerOps,
         loading: false,
-        onEditCheckpoint: () => {},
       }),
     );
     expect(opsHtml).toContain("save_state");
-    expect(opsHtml).toContain("Edit TTL");
+    expect(opsHtml).not.toContain("Edit TTL");
     expect(opsHtml).toContain("Chat in Playground");
     expect(opsHtml).toContain("forward_backward");
   });
 
-  it("requires hydrated checkpoint data in CheckpointEditorBody before enabling edits", () => {
-    const renderBody = (props: Parameters<typeof CheckpointEditorBody>[0]) =>
-      renderToStaticMarkup(
-        createElement(
-          Dialog,
-          { open: true },
-          createElement(CheckpointEditorBody, props),
-        ),
-      );
+  it("formats timestamps, cron schedules, model labels, trajectory viewer, and CLI snippets", () => {
+    const now = new Date("2026-11-28T12:00:00Z");
+    expect(formatTimestamp("2026-11-26T06:00:00Z", now)).toBe("Nov 26, 06:00");
+    expect(formatTimestamp("2026-11-28T11:45:00Z", now)).toBe("15m ago");
+    expect(formatTimestampTooltip("2026-11-26T06:00:00Z")).toContain(
+      "2026-11-26T06:00:00.000Z",
+    );
+    const tsHtml = renderToStaticMarkup(
+      createElement(Timestamp, { value: "2026-11-26T06:00:00Z", now }),
+    );
+    expect(tsHtml).toContain("Nov 26, 06:00");
+    expect(tsHtml).toContain("2026-11-26T06:00:00.000Z");
+    expect(tsHtml).not.toContain(">Nov 26, 06:00 UTC<");
 
-    const loadingHtml = renderBody({
-      checkpointId: "ckpt_abc",
-      loading: true,
-      saving: false,
-      onSave: async () => {},
-      onCancel: () => {},
-    });
-    expect(loadingHtml).toContain("Loading checkpoint details");
-    expect(loadingHtml).not.toContain("currently permanent");
-    expect(loadingHtml).toContain("disabled");
+    expect(formatCronSchedule("0 */6 * * *").label).toBe("Every 6 hours");
+    expect(formatCronSchedule("*/30 * * * *").label).toBe("Every 30 min");
+    expect(formatCronSchedule("0 0 * * *").label).toBe("Daily at 00:00");
+    expect(formatCronSchedule("15 4 1,15 * *").label).toBe("15 4 1,15 * *");
 
-    const errorHtml = renderBody({
-      checkpointId: "ckpt_abc",
-      loading: false,
-      loadError: new Error("Network failure"),
-      onRetryLoad: () => {},
-      saving: false,
-      onSave: async () => {},
-      onCancel: () => {},
-    });
-    expect(errorHtml).toContain("Network failure");
-    expect(errorHtml).toContain("Retry");
-    expect(errorHtml).not.toContain("currently permanent");
-    expect(errorHtml).not.toContain("checkpoint-metadata-json");
+    expect(resolvedModelDisplayName("qwen3-8b")).toBe("Qwen3 8B");
+    expect(resolvedModelDisplayName("qwen3-1.7b")).toBe("Qwen3 1.7B");
+    const modelHtml = renderToStaticMarkup(
+      createElement(ModelLabel, { id: "qwen3-8b" }),
+    );
+    expect(modelHtml).toContain("/model-providers/qwen.svg");
+    expect(modelHtml).toContain("Qwen3 8B");
 
-    const expiredHtml = renderBody({
-      checkpointId: "ckpt_abc",
-      loading: false,
-      loadError: Object.assign(new Error("Checkpoint expired."), {
-        status: 410,
-        code: "checkpoint_expired",
-      }),
-      onRetryLoad: () => {},
-      saving: false,
-      onSave: async () => {},
-      onCancel: () => {},
+    const agenticTrace = recordToTraceView(agenticTrajectoryRecord);
+    expect(agenticTrace.kind).toBe("trace");
+    expect(recordStats(agenticTrajectoryRecord)).toMatchObject({
+      kind: "trace",
+      toolCalls: 3,
+      hasReasoning: true,
     });
-    expect(expiredHtml).toContain("no longer available");
-    expect(expiredHtml).not.toContain("Retry");
+    const traceHtml = renderToStaticMarkup(
+      createElement(RecordInspectorPanel, { record: agenticTrajectoryRecord }),
+    );
+    expect(traceHtml).toContain("Lookup subscription");
+    expect(traceHtml).toContain("Issue refund");
+    expect(traceHtml).toContain("Thought");
+    expect(traceHtml).toContain("Raw JSON");
 
-    const hydratedHtml = renderBody({
-      checkpointId: "ckpt_abc",
-      loading: false,
-      expiresAt: "2026-11-27T10:45:00Z",
-      metadata: { tag: "eval-best", step: 48 },
-      saving: false,
-      onSave: async () => {},
-      onCancel: () => {},
-    });
-    expect(hydratedHtml).toContain("currently expires");
-    expect(hydratedHtml).toContain("eval-best");
-    expect(hydratedHtml).not.toContain("currently permanent");
+    const prefHtml = renderToStaticMarkup(
+      createElement(RecordInspectorPanel, { record: preferencePairRecord }),
+    );
+    expect(prefHtml).toContain("Chosen");
+    expect(prefHtml).toContain("Rejected");
+
+    expect(SOURCE_INTEGRATIONS.map((i) => [i.name, i.docsUrl])).toEqual([
+      ["Langfuse", "https://gradiated.com/docs/training/integrations/langfuse"],
+      ["PostHog", "https://gradiated.com/docs/training/integrations/posthog"],
+      [
+        "LangSmith",
+        "https://gradiated.com/docs/training/integrations/langsmith",
+      ],
+      [
+        "Braintrust",
+        "https://gradiated.com/docs/training/integrations/braintrust",
+      ],
+      [
+        "Arize Phoenix",
+        "https://gradiated.com/docs/training/integrations/phoenix",
+      ],
+    ]);
+
+    expect(pushDatasetSnippet("cli", "support-traces").code).toContain(
+      "grad datasets push support-traces ./records.jsonl",
+    );
+    expect(
+      startRunSnippet("cli", { dataset: "support-traces" }).code,
+    ).toContain("grad runs create");
+    expect(startRunSnippet("python-interactive").code).toContain(
+      "client.trainers.create(",
+    );
   });
 });
 

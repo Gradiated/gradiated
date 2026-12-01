@@ -1,7 +1,14 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  MessagesSquare,
+  Wrench,
+} from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { OptionSelect } from "@/components/option-select";
+import { TraceView } from "@/components/report/trace-view";
 import {
   LoadMore,
   SkeletonRows,
@@ -18,9 +25,122 @@ import {
 } from "@/components/ui/table";
 import { useDatasetRecords } from "@/hooks/use-grad";
 import { formatCount } from "@/lib/grad/format";
-import { recordPreview, recordScores } from "@/lib/grad/records";
+import {
+  recordPreview,
+  recordScores,
+  recordStats,
+  recordToTraceView,
+} from "@/lib/grad/records";
 import type { DatasetRecord } from "@/lib/grad/types";
+import { cn } from "@/lib/utils";
 import { LoadFailed } from "@/pages/console-page";
+
+export const RecordInspectorPanel = ({
+  record,
+  defaultView = "trace",
+}: {
+  record: DatasetRecord;
+  defaultView?: "trace" | "json";
+}) => {
+  const [viewMode, setViewMode] = useState<"trace" | "json">(defaultView);
+  const trace = recordToTraceView(record);
+  const hasMessages =
+    trace.kind === "preference"
+      ? trace.chosen.length > 0 || trace.rejected.length > 0
+      : trace.messages.length > 0;
+  const activeMode = hasMessages ? viewMode : "json";
+  const modelMeta =
+    typeof record.metadata?.model === "string" ? record.metadata.model : null;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {record.id ? (
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+              {record.id}
+            </code>
+          ) : null}
+          {record.sessionId ? (
+            <span>
+              Session{" "}
+              <code className="font-mono text-[11px]">{record.sessionId}</code>
+            </span>
+          ) : null}
+          {modelMeta ? (
+            <span className="font-mono text-[11px]">{modelMeta}</span>
+          ) : null}
+        </div>
+        {hasMessages ? (
+          <div
+            role="tablist"
+            aria-label="Record view mode"
+            className="inline-flex rounded-md border bg-card p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMode === "trace"}
+              onClick={() => setViewMode("trace")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition-colors",
+                activeMode === "trace"
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <MessagesSquare className="size-3" />
+              Trajectory
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMode === "json"}
+              onClick={() => setViewMode("json")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium transition-colors",
+                activeMode === "json"
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Code2 className="size-3" />
+              Raw JSON
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {activeMode === "json" ? (
+        <pre className="max-h-96 overflow-auto rounded-lg border bg-card p-3 font-mono text-xs leading-5 whitespace-pre-wrap">
+          {JSON.stringify(record, null, 2)}
+        </pre>
+      ) : trace.kind === "preference" ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-2 rounded-xl border bg-card/70 p-4">
+            <Badge
+              variant="secondary"
+              className="border-[#7a9a1f]/40 bg-[#7a9a1f]/10 font-medium text-[#5b6f19]"
+            >
+              Chosen
+            </Badge>
+            <TraceView messages={trace.chosen} />
+          </div>
+          <div className="space-y-2 rounded-xl border bg-card/70 p-4">
+            <Badge variant="outline" className="font-medium">
+              Rejected
+            </Badge>
+            <TraceView messages={trace.rejected} />
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border bg-card/70 p-4">
+          <TraceView messages={trace.messages} />
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const RecordsTable = ({
   records,
@@ -45,6 +165,7 @@ export const RecordsTable = ({
         {loading ? <SkeletonRows columns={4} /> : null}
         {records.map((record, index) => {
           const preview = recordPreview(record);
+          const stats = recordStats(record);
           const expanded = open === index;
 
           return (
@@ -63,6 +184,28 @@ export const RecordsTable = ({
                 </TableCell>
                 <TableCell className="max-w-md py-3 whitespace-normal">
                   <p className="line-clamp-3 text-sm">{preview.input || "—"}</p>
+                  {stats.toolCalls > 0 || stats.kind === "preference" ? (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {stats.toolCalls > 0 ? (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 font-normal text-muted-foreground"
+                        >
+                          <Wrench className="size-2.5" />
+                          {stats.toolCalls} tool call
+                          {stats.toolCalls === 1 ? "" : "s"}
+                        </Badge>
+                      ) : null}
+                      {stats.kind === "preference" ? (
+                        <Badge
+                          variant="outline"
+                          className="font-normal text-muted-foreground"
+                        >
+                          Preference pair
+                        </Badge>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </TableCell>
                 <TableCell className="max-w-md py-3 whitespace-normal">
                   <p className="line-clamp-3 text-sm text-muted-foreground">
@@ -86,9 +229,7 @@ export const RecordsTable = ({
               {expanded ? (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={4} className="bg-muted/30 px-5 py-4">
-                    <pre className="max-h-96 overflow-auto font-mono text-xs leading-5 whitespace-pre-wrap">
-                      {JSON.stringify(record, null, 2)}
-                    </pre>
+                    <RecordInspectorPanel record={record} />
                   </TableCell>
                 </TableRow>
               ) : null}
@@ -118,10 +259,10 @@ export const RecordsPreview = ({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground tabular-nums">
           {total === undefined
             ? "Loading records…"
-            : `${formatCount(total)} records in version ${version}`}
+            : `${formatCount(total)} ${total === 1 ? "record" : "records"}`}
         </p>
         <OptionSelect
           label="Dataset version"

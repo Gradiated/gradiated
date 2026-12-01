@@ -1,5 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 
+import { ModelLabel } from "@/components/model-label";
 import { ArtifactCard } from "@/components/training/artifact-card";
 import {
   BackLink,
@@ -65,7 +66,18 @@ const ArtifactDetail = ({ artifact }: { artifact: Artifact }) => {
     <ConsolePage
       page="training"
       title={`${artifact.name}@${artifact.version}`}
-      description={`${FORMAT_LABEL[artifact.format] ?? artifact.format} · ${RECIPE_LABEL[artifact.recipeKind] ?? artifact.recipeKind} · ${artifact.baseModel}`}
+      description={
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>{FORMAT_LABEL[artifact.format] ?? artifact.format}</span>
+          <span>
+            {RECIPE_LABEL[artifact.recipeKind] ?? artifact.recipeKind}
+          </span>
+          <ModelLabel
+            id={artifact.baseModel}
+            className="text-sm text-foreground"
+          />
+        </span>
+      }
       width="wide"
       back={back}
     >

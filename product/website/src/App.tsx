@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, Suspense, lazy, useEffect, useRef } from "react";
 import type { ReactElement } from "react";
 import {
   BrowserRouter,
@@ -12,10 +12,9 @@ import { pinToAnchor } from "./pin-to-anchor";
 import { jobs } from "./careers";
 import { handbookPages } from "./handbook";
 import { models } from "./models";
-import { papers } from "./papers";
+import { paperMeta } from "./papers/meta";
 import { ModelsPage } from "./pages/ModelsPage";
 import { LibraryPage } from "./pages/LibraryPage";
-import { PaperDetailPage, PapersIndexPage } from "./pages/PapersPages";
 import { SystemPage } from "./pages/SystemPage";
 import { RailShell } from "./components/design/RailShell";
 import { PageMetadata } from "./components/PageMetadata";
@@ -108,7 +107,13 @@ const Shelled = ({ children }: { children: ReactElement }): ReactElement => (
   <RailShell>{children}</RailShell>
 );
 
-export const AppRoutes = (): ReactElement => (
+const LazyPapersRouteView = lazy(() => import("./pages/PapersRoutes"));
+
+export const AppRoutes = ({
+  renderPapers,
+}: {
+  renderPapers?: (slug?: string) => ReactElement;
+} = {}): ReactElement => (
   <Routes>
     {articles.map((article) => (
       <Route
@@ -284,16 +289,28 @@ export const AppRoutes = (): ReactElement => (
     <Route
       element={
         <Shelled>
-          <PapersIndexPage />
+          {renderPapers ? (
+            renderPapers()
+          ) : (
+            <Suspense fallback={null}>
+              <LazyPapersRouteView />
+            </Suspense>
+          )}
         </Shelled>
       }
       path="/papers/"
     />
-    {papers.map((paper) => (
+    {paperMeta.map((paper) => (
       <Route
         element={
           <Shelled>
-            <PaperDetailPage paper={paper} />
+            {renderPapers ? (
+              renderPapers(paper.slug)
+            ) : (
+              <Suspense fallback={null}>
+                <LazyPapersRouteView slug={paper.slug} />
+              </Suspense>
+            )}
           </Shelled>
         }
         key={paper.slug}

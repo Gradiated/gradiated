@@ -1,4 +1,4 @@
-import { Navigate } from "@tanstack/react-router";
+import { Navigate, useLocation } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { analytics, setAnalyticsScope } from "@/lib/analytics";
@@ -6,6 +6,7 @@ import { analytics, setAnalyticsScope } from "@/lib/analytics";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { useProductContext } from "@/hooks/use-product-context";
+import { nextPath } from "@/lib/login-search";
 import { organizationToOnboard } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +32,7 @@ export const ConsolePage = ({
   width?: keyof typeof WIDTH_CLASS;
   children: ReactNode;
 }) => {
+  const location = useLocation();
   const context = useProductContext();
   const { user, organizationId, workspaceId, workspaces } = context;
   const isDefault =
@@ -43,7 +45,15 @@ export const ConsolePage = ({
     setAnalyticsScope(user.id, organizationId, workspaceId, isDefault);
   }, [user?.id, organizationId, workspaceId, isDefault]);
 
-  if (organizationToOnboard(user)) return <Navigate to="/onboarding" />;
+  if (organizationToOnboard(user)) {
+    const next = nextPath(location.href);
+    return (
+      <Navigate
+        to="/onboarding"
+        search={next && next !== "/" && next !== "/api-keys" ? { next } : {}}
+      />
+    );
+  }
 
   return (
     <AppShell

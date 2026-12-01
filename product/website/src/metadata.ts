@@ -1,7 +1,7 @@
 import { jobs } from "./careers";
 import { handbookPages } from "./handbook";
 import { models } from "./models";
-import { papers } from "./papers";
+import { paperMeta } from "./papers/meta";
 import { articles, authorOf } from "./articles";
 import { ogImageFor } from "./og-pages";
 import { team } from "./team";
@@ -123,7 +123,7 @@ const pageMetadata: Record<string, PageMetadataContent> = {
       "Reproduce foundational post-training, alignment, distillation, and RL papers with minimal grad implementations and single-GPU Console recipes.",
   },
   ...Object.fromEntries(
-    papers.map((paper) => [
+    paperMeta.map((paper) => [
       `/papers/${paper.slug}/`,
       {
         title: `${paper.shortTitle} (${paper.year})`,

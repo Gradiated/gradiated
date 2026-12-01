@@ -114,10 +114,31 @@ describe("post-training onboarding journey", () => {
       expect(loginSearchFor({ pathname: href, search: {}, href })).toEqual({});
   });
 
-  it("signs in to the requested page and onboards a new account", () => {
+  it("preserves safe onboarding next paths and drops unsafe ones", () => {
+    const paperNext =
+      "/training/runs/new?paper=dpo&recipe=dpo&model=qwen%2Fqwen3-8b&hf_limit=4000";
+    expect(parseOnboardingSearch({ next: paperNext })).toEqual({
+      next: paperNext,
+    });
+    expect(parseOnboardingSearch({ next: "https://evil.example/foo" })).toEqual(
+      {},
+    );
+    expect(parseOnboardingSearch({ next: "/onboarding?next=/foo" })).toEqual(
+      {},
+    );
+    expect(
+      loginSearchFor({
+        pathname: "/onboarding",
+        search: { next: paperNext },
+        href: `/onboarding?next=${encodeURIComponent(paperNext)}`,
+      }),
+    ).toEqual({ next: paperNext });
+  });
+
+  it("signs in to the requested page and preserves next through new-account onboarding", () => {
     expect(signInCallbacks({ next: "/tasks/abc?tab=1" }, origin)).toEqual({
       callbackURL: `${origin}/tasks/abc?tab=1`,
-      newUserCallbackURL: `${origin}/onboarding`,
+      newUserCallbackURL: `${origin}/onboarding?next=%2Ftasks%2Fabc%3Ftab%3D1`,
       errorCallbackURL: `${origin}/login?next=%2Ftasks%2Fabc%3Ftab%3D1`,
     });
   });

@@ -17,8 +17,10 @@ import {
   cliCommandForModel,
   computeLibraryStats,
   filterPapers,
+  isModelCompatibleWithRecipe,
   singleGpuModelsFor,
 } from "../src/papers/helpers";
+import { paperMeta } from "../src/papers/meta";
 
 const dpoPaper = paperBySlug("dpo")!;
 const s1Paper = paperBySlug("s1")!;
@@ -54,9 +56,15 @@ describe("papers catalog invariants", () => {
         expect(paper.computeTier).toBe("One-click 1× GPU");
         expect(paper.oneClick.minGpuMemoryGb).toBeLessThanOrEqual(80);
         expect(paper.oneClick.maxCostUsd).toBeGreaterThan(0);
-        expect(singleGpuModelsFor(paper).length).toBeGreaterThan(0);
+        const selectable = singleGpuModelsFor(paper);
+        expect(selectable.length).toBeGreaterThan(0);
+        expect(selectable.some((m) => m.id === paper.oneClick!.model)).toBe(
+          true,
+        );
         expect(
-          singleGpuModelsFor(paper).some((m) => m.id === paper.oneClick!.model),
+          selectable.every((m) =>
+            isModelCompatibleWithRecipe(m.id, paper.oneClick!.recipe),
+          ),
         ).toBe(true);
 
         // If the published one-click CLI caps HF import rows, hfLimit must match.
@@ -68,6 +76,25 @@ describe("papers catalog invariants", () => {
         expect(paper.computeTier).not.toBe("One-click 1× GPU");
       }
     }
+
+    // SetFit's embedding launch selector must exclude decision-only gradiated/linden-1.
+    expect(
+      singleGpuModelsFor(setfitPaper).some(
+        (m) => m.id === "gradiated/linden-1",
+      ),
+    ).toBe(false);
+
+    // Lightweight metadata manifest must stay in exact lockstep with the full catalog.
+    expect(paperMeta).toEqual(
+      papers.map((p) => ({
+        slug: p.slug,
+        shortTitle: p.shortTitle,
+        year: p.year,
+        oneLiner: p.oneLiner,
+        linesOfCode: p.linesOfCode,
+        computeTier: p.computeTier,
+      })),
+    );
   });
 });
 

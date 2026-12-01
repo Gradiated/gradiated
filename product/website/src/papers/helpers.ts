@@ -1,5 +1,10 @@
 import { CONSOLE_BASE_URL } from "../urls";
-import type { PaperCategory, PaperGuide, PaperModelOption } from "./types";
+import type {
+  ManagedRecipeKind,
+  PaperCategory,
+  PaperGuide,
+  PaperModelOption,
+} from "./types";
 
 export type PaperFilterState = {
   category: PaperCategory | "All";
@@ -7,8 +12,63 @@ export type PaperFilterState = {
   query: string;
 };
 
+/* Mirrors single-GPU trainable recipe support in grad's server/api/src/catalog.ts
+   so the launch selector never advertises a model that the recipe rejects. */
+const LLM_SFT_DPO_REWARD_DISTILL = new Set<string>([
+  "qwen/qwen3-0.6b",
+  "qwen/qwen3-1.7b",
+  "qwen/qwen3-4b",
+  "qwen/qwen3-8b",
+  "qwen/qwen3-14b",
+  "qwen/qwen3.5-0.8b",
+  "qwen/qwen3.5-2b",
+  "qwen/qwen3.5-4b",
+  "qwen/qwen3.5-9b",
+  "qwen/qwen3.8-27b",
+  "qwen/qwen3.6-35b-a3b",
+  "google/gemma-4-e2b-it",
+  "google/gemma-4-e4b-it",
+  "google/gemma-4-12b-it",
+  "google/gemma-4-26b-a4b-it",
+]);
+
+const RECIPE_COMPATIBLE_MODELS: Record<
+  ManagedRecipeKind,
+  ReadonlySet<string>
+> = {
+  sft: LLM_SFT_DPO_REWARD_DISTILL,
+  dpo: LLM_SFT_DPO_REWARD_DISTILL,
+  reward: LLM_SFT_DPO_REWARD_DISTILL,
+  distill: LLM_SFT_DPO_REWARD_DISTILL,
+  router: new Set(["qwen/qwen3-0.6b", "qwen/qwen3-1.7b"]),
+  decision: new Set([
+    "gradiated/linden-1",
+    "qwen/qwen3-0.6b",
+    "qwen/qwen3-1.7b",
+  ]),
+  cartridge: new Set(["qwen/qwen3-4b", "qwen/qwen3-8b", "qwen/qwen3-14b"]),
+  embedding: new Set([
+    "baai/bge-small-en-v1.5",
+    "baai/bge-base-en-v1.5",
+    "baai/bge-large-en-v1.5",
+    "baai/bge-m3",
+    "nomic-ai/nomic-embed-text-v1.5",
+    "qwen/qwen3-embedding-0.6b",
+  ]),
+};
+
+export const isModelCompatibleWithRecipe = (
+  modelId: string,
+  recipe: ManagedRecipeKind,
+): boolean => RECIPE_COMPATIBLE_MODELS[recipe].has(modelId);
+
 export const singleGpuModelsFor = (paper: PaperGuide): PaperModelOption[] =>
-  paper.models.filter((model) => model.singleGpu);
+  paper.models.filter(
+    (model) =>
+      model.singleGpu &&
+      (!paper.oneClick ||
+        isModelCompatibleWithRecipe(model.id, paper.oneClick.recipe)),
+  );
 
 /**
  * Replaces the model flag in a paper's one-click CLI command when the reader

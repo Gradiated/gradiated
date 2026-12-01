@@ -1,5 +1,8 @@
 @import "tailwindcss/theme.css";
 
+/* KaTeX math typesetting for MDX docs/articles and the paper library. */
+@import "katex/dist/katex.min.css";
+
 /* The brand palette and its Tailwind registration compile in the SAME CSS root
    as the utilities layer, and BEFORE it: Tailwind generates utilities at the
    point utilities.css is imported, so a theme declared after that point
@@ -138,6 +141,45 @@
 .docs-code-block .hljs-strong,
 .docs-code-block .hljs-section {
   font-weight: 600;
+}
+
+/* KaTeX math typesetting — theme-aligned contrast and safe mobile scrolling. */
+.katex {
+  font-size: 1.02em;
+  color: inherit;
+}
+
+.katex-display {
+  display: block;
+  margin-block: 1.15em;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius, 6px);
+  background: color-mix(in srgb, var(--color-text, currentColor) 4%, transparent);
+  border: 1px solid var(--color-rule, rgba(128, 128, 128, 0.22));
+  color: var(--color-text, inherit);
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.katex-display > .katex {
+  display: block;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.gr-math-display {
+  display: block;
+  max-width: 100%;
+}
+
+.gr-math-display .katex-display {
+  margin-block: 0.9rem;
+}
+
+.gr-math-inline .katex {
+  color: var(--color-text, inherit);
 }
 
 /* Keep the editorial copy visible in iPhone Safari grid layouts. */

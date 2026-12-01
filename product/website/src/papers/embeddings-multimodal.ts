@@ -15,13 +15,13 @@ export const embeddingsMultimodalPapers: PaperGuide[] = [
     story:
       "Production retrieval stacks pay massive RAM bills storing full 768d–1024d vectors for millions of passages, or juggle separate coarse and fine encoders. Matryoshka Representation Learning trains a single encoder whose leading 64d or 128d slice does fast vector-DB search while its full vector (or downstream token vectors) handles fine-grained reranking.",
     insight:
-      "Sum contrastive InfoNCE loss simultaneously across nested prefix dimensions [64, 128, 256, 512, 768] — independently L2-normalizing each slice — while training with task-specific query_prefix and doc_prefix strings.",
+      "Sum contrastive InfoNCE loss simultaneously across nested prefix dimensions $m \\in \\{64, 128, 256, 512, 768\\}$ — independently $\\ell_2$-normalizing each slice: $$\\mathcal{L}_{\\text{MRL}} = \\sum_{m \\in \\mathcal{M}} \\mathcal{L}_{\\text{InfoNCE}}\\!\\left(\\frac{q_{1:m}}{\\|q_{1:m}\\|_2},\\; \\frac{d^+_{1:m}}{\\|d^+_{1:m}\\|_2}\\right)$$ while training with task-specific `query_prefix` and `doc_prefix` strings.",
     whyGrad:
-      "EmbeddingRecipe now ships built-in nomic-ai/nomic-embed-text-v1.5 (8 GB, 8,192 ctx, native mean pooling) with native matryoshka_dims, query_prefix/doc_prefix, max_seq_len, and MRR checkpoint selection — zero custom PyTorch loop required.",
+      "`EmbeddingRecipe` now ships built-in `nomic-ai/nomic-embed-text-v1.5` (8 GB, 8,192 ctx, native mean pooling) with native `matryoshka_dims`, `query_prefix`/`doc_prefix`, `max_seq_len`, and MRR checkpoint selection — zero custom PyTorch loop required.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "One-click managed EmbeddingRecipe with native matryoshka_dims=[64,128,256,512,768], query/doc prefixes, and MRR checkpoint selection.",
+        "One-click managed `EmbeddingRecipe` with native `matryoshka_dims=[64,128,256,512,768]`, query/doc prefixes, and MRR checkpoint selection.",
     },
     computeTier: "1× GPU · Managed CLI",
     oneClick: null,
@@ -48,7 +48,7 @@ export const embeddingsMultimodalPapers: PaperGuide[] = [
       },
     ],
     gotchas: [
-      "Always L2-normalize each truncated Matryoshka slice (vec[:128] / norm(vec[:128])) independently at query time.",
+      "Always $\\ell_2$-normalize each truncated Matryoshka slice ($v_{1:m} / \\|v_{1:m}\\|_2$) independently at query time.",
       "Need ColBERT late-interaction MaxSim reranking too? Load the downloaded encoder_safetensors hidden states in transformers for token-level MaxSim on your top-50 candidates.",
     ],
     linesOfCode: 22,
@@ -182,13 +182,13 @@ Estimate  ~12 min · ~$0.75 · warnings: 0`,
     story:
       "Most open embedding models cap out at 512 tokens and English-only corpora, forcing brittle chunking on technical docs and international traffic. BGE-M3 unified multilingual coverage across 100+ languages with an 8,192-token context window and multi-stage hard-negative curriculum training.",
     insight:
-      "Start with full-encoder contrastive InfoNCE on baai/bge-m3 (native CLS pooling, 8,192-token window, multi-granularity Matryoshka dims), then run continued encoder training directly from your stage-1 encoder_safetensors artifact on mined hard negatives.",
+      "Start with full-encoder contrastive InfoNCE on `baai/bge-m3` (native CLS pooling, 8,192-token window, multi-granularity Matryoshka dims), then run continued encoder training directly from your stage-1 `encoder_safetensors` artifact on mined hard negatives.",
     whyGrad:
-      "baai/bge-m3 (16 GB, CLS, 8192 ctx) is now a first-class built-in encoder in grad with Cloud SKUs, MRR checkpoint selection, matryoshka_dims, and continued training directly from encoder_safetensors artifacts — zero FlagEmbedding boilerplate.",
+      "`baai/bge-m3` (16 GB, CLS, 8192 ctx) is now a first-class built-in encoder in `grad` with Cloud SKUs, MRR checkpoint selection, `matryoshka_dims`, and continued training directly from `encoder_safetensors` artifacts — zero `FlagEmbedding` boilerplate.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "One-click managed EmbeddingRecipe on built-in baai/bge-m3 with native CLS pooling, 8,192-token context, Matryoshka dims, and continued encoder_safetensors training.",
+        "One-click managed `EmbeddingRecipe` on built-in `baai/bge-m3` with native CLS pooling, 8,192-token context, Matryoshka dims, and continued `encoder_safetensors` training.",
     },
     computeTier: "1× GPU · Managed CLI",
     oneClick: null,
@@ -351,15 +351,15 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
     oneLiner:
       "Rival much larger LLMs on text classification from just 8 labeled examples per class by fine-tuning a compact encoder with contrastive pairs, then fitting a logistic head in milliseconds.",
     story:
-      "When you only have 8–16 labeled examples per class, standard fine-tuning overfits immediately and few-shot LLM prompting burns 100× more latency and dollars per request. SetFit turns N labeled examples into N×(N-1)/2 contrastive same/different-class pairs to adapt a tiny encoder, then fits a convex classifier head on CPU in milliseconds.",
+      "When you only have 8–16 labeled examples per class, standard fine-tuning overfits immediately and few-shot LLM prompting burns 100× more latency and dollars per request. SetFit turns $N$ labeled examples into $\\binom{N}{2} = \\frac{N(N-1)}{2}$ contrastive same/different-class pairs to adapt a tiny encoder, then fits a convex classifier head on CPU in milliseconds.",
     insight:
-      "Stage 1 generates grad.Triplet(query, positive, negatives) pairs from your few-shot labels and adapts baai/bge-base-en-v1.5 with managed EmbeddingRecipe (InfoNCE); Stage 2 embeds the few-shot texts with the downloaded encoder and fits a regularized scikit-learn LogisticRegression head.",
+      "Stage 1 generates `grad.Triplet(query, positive, negatives)` pairs from your few-shot labels and adapts `baai/bge-base-en-v1.5` with managed `EmbeddingRecipe` (InfoNCE); Stage 2 embeds the few-shot texts with the downloaded encoder and fits a regularized `scikit-learn` `LogisticRegression` head.",
     whyGrad:
-      "Managed EmbeddingRecipe trains Stage 1 on built-in baai/bge-base-en-v1.5 (4 GB, CLS pooling) in minutes with MRR selection, and exports a SentenceTransformer-ready encoder_safetensors bundle — or use DecisionModelRecipe on gradiated/linden-1 when you want end-to-end calibrated classification without a separate head.",
+      "Managed `EmbeddingRecipe` trains Stage 1 on built-in `baai/bge-base-en-v1.5` (4 GB, CLS pooling) in minutes with MRR selection, and exports a `SentenceTransformer`-ready `encoder_safetensors` bundle — or use `DecisionModelRecipe` on `gradiated/linden-1` when you want end-to-end calibrated classification without a separate head.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Managed EmbeddingRecipe handles Stage 1 contrastive encoder fine-tuning on baai/bge-base-en-v1.5 once few-shot Triplet pairs are pushed; Stage 2 is a 4-line LogisticRegression fit.",
+        "Managed `EmbeddingRecipe` handles Stage 1 contrastive encoder fine-tuning on `baai/bge-base-en-v1.5` once few-shot `Triplet` pairs are pushed; Stage 2 is a 4-line `LogisticRegression` fit.",
     },
     computeTier: "1× GPU · Managed CLI",
     oneClick: null,
@@ -525,13 +525,13 @@ Estimate  ~5 min · ~$0.30 · warnings: 0`,
     story:
       "Ask any out-of-the-box LLM 'How confident are you (0–100%)?' and it answers '95%' whether it is right 95% of the time or 40% of the time. SaySelf trains models to emit calibrated verbalized confidence + brief uncertainty rationales using a strictly proper Brier reward — turning the LLM itself into an honest abstention gate.",
     insight:
-      "Parse each rollout's predicted confidence p in [0, 1] and answer correctness y in {0, 1}, and assign the strictly proper Brier reward R = 1 - (p - y)^2 (maximized uniquely when p equals the true probability of correctness) inside group-relative RL.",
+      "Parse each rollout's predicted confidence $p \\in [0, 1]$ and answer correctness $y \\in \\{0, 1\\}$, and assign the strictly proper Brier reward $$R(p, y) = 1 - (p - y)^2$$ (maximized uniquely when $p$ equals the true probability of correctness) inside group-relative RL.",
     whyGrad:
-      "A 6-line Scorer computes the strictly proper Brier reward inside Environment, grad.with_advantages(..., kl=KL(...)) builds group-normalized advantages with reference KL control, and losses.StableReinforce() trains on 1× GPU in 28 lines.",
+      "A 6-line `Scorer` computes the strictly proper Brier reward inside `Environment`, `grad.with_advantages(..., kl=KL(...))` builds group-normalized advantages with reference KL control, and `losses.StableReinforce()` trains on 1× GPU in 28 lines.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "Strictly proper Brier Scorer + Environment + StableReinforce turns confidence calibration into a clean 28-line Trainer loop.",
+        "Strictly proper Brier `Scorer` + `Environment` + `StableReinforce` turns confidence calibration into a clean 28-line `Trainer` loop.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -539,13 +539,13 @@ Estimate  ~5 min · ~$0.30 · warnings: 0`,
       {
         title: "Write a strictly proper Brier Scorer",
         explanation:
-          "Parse Confidence: p in [0, 1], verify answer correctness y in {0, 1}, and return 1 - (p - y)^2 (or -0.5 for missing confidence tags).",
+          "Parse `Confidence:` $p \\in [0, 1]$, verify answer correctness $y \\in \\{0, 1\\}$, and return $1 - (p - y)^2$ (or $-0.5$ for missing confidence tags).",
         gradCall: 'Rubric([Scorer("brier", fn=brier_reward)])',
       },
       {
         title: "Sample groups and shape advantages with reference KL",
         explanation:
-          "Roll out G=8 completions per question via env.rollout_groups(trainer, ...) and pass kl=KL(trainer, coef=0.02, weights='base') to keep QA accuracy sharp.",
+          "Roll out $G=8$ completions per question via `env.rollout_groups(trainer, ...)` and pass `kl=KL(trainer, coef=0.02, weights='base')` to keep QA accuracy sharp.",
         gradCall:
           'grad.with_advantages(groups, advantages.GroupStd(), kl=KL(trainer, coef=0.02, weights="base"))',
       },
@@ -692,13 +692,13 @@ Exported  sayself-calibrated-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.75)`,
     story:
       "Multimodal fine-tuning normally relies on giant SFT datasets that overfit brittle bounding-box phrasing. Visual-RFT showed that applying group-relative RL directly to VLMs with verifiable Intersection-over-Union (IoU) and format rewards outperforms SFT by +10–24 points in few-shot object detection and UI grounding.",
     insight:
-      "Upload each image once via client.media.upload() (content-addressed by SHA-256), pass media_obj.to_content_part() inside multimodal Task messages, sample G=8 reasoning + bounding-box rollouts per image, grade each rollout with verifiable IoU + JSON format reward, and update the VLM LoRA + multimodal projector with StableReinforce.",
+      "Upload each image once via `client.media.upload()` (content-addressed by SHA-256), pass `media_obj.to_content_part()` inside multimodal `Task` messages, sample $G=8$ reasoning + bounding-box rollouts per image, grade each rollout with verifiable $\\text{IoU} = \\frac{|B \\cap B^*|}{|B \\cup B^*|}$ plus JSON format reward, and update the VLM LoRA + multimodal projector with `StableReinforce`.",
     whyGrad:
-      "client.media.upload() returns a MediaObject with .to_content_part() (for chats/Tasks) and .to_media_item() (for raw token Datums), and adapters.LoRA(rank=32, train_multimodal_projector=True) trains directly on built-in single-GPU VLMs like qwen/qwen3.5-4b (28 GB) and google/gemma-4-e4b-it (32 GB).",
+      "`client.media.upload()` returns a `MediaObject` with `.to_content_part()` (for chats/`Task`s) and `.to_media_item()` (for raw token `Datum`s), and `adapters.LoRA(rank=32, train_multimodal_projector=True)` trains directly on built-in single-GPU VLMs like `qwen/qwen3.5-4b` (28 GB) and `google/gemma-4-e4b-it` (32 GB).",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "Content-addressed MediaObject uploads + built-in Qwen3.5 / Gemma 4 VLM trainers make multimodal RL identical to text RL in 33 lines.",
+        "Content-addressed `MediaObject` uploads + built-in Qwen3.5 / Gemma 4 VLM trainers make multimodal RL identical to text RL in 33 lines.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -726,8 +726,8 @@ Exported  sayself-calibrated-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.75)`,
       },
     ],
     gotchas: [
-      "Keep a small format reward (0.1 for valid JSON [x1, y1, x2, y2]) so early rollouts have non-zero group variance before IoU climbs.",
-      "Always upload repeated images once via client.media.upload() instead of re-sending base64 bytes on every rollout — media_id refs keep network payloads tiny across group_size=8.",
+      "Keep a small format reward (`0.1` for valid JSON `[x1, y1, x2, y2]`) so early rollouts have non-zero group variance before IoU climbs.",
+      "Always upload repeated images once via `client.media.upload()` instead of re-sending base64 bytes on every rollout — `media_id` refs keep network payloads tiny across `group_size=8`.",
     ],
     linesOfCode: 33,
     typicalBaselineLoc: "~1,900 LOC custom VLM processor + distributed GRPO",

@@ -16,13 +16,13 @@ export const agentsToolsPapers: PaperGuide[] = [
     story:
       "Classic RAG runs retrieval once before generation and hopes the top-k passages cover every hop of a complex question. When teams first tried multi-turn search RL, policy gradients backpropagated straight through retrieved Wikipedia text — causing models to hallucinate fake documents and collapse within dozens of steps. Search-R1 showed outcome-only RL learns sharp multi-hop search strategies as long as retrieved tokens never enter the policy loss.",
     insight:
-      "Put the search engine inside the multi-turn rollout loop as a callable tool, mask every retrieved observation token to weight 0.0 so policy gradients update only query formulation and final synthesis, and compact verbose earlier tool outputs before long multi-hop traces exceed context.",
+      "Put the search engine inside the multi-turn rollout loop as a callable tool, mask every retrieved observation token to weight $0.0$ so policy gradients update only query formulation and final synthesis, and compact verbose earlier tool outputs before long multi-hop traces exceed context.",
     whyGrad:
-      "ToolsEnvironment with MCP.http() connects your live retrieval service with zero custom protocol glue, ContextCompactor keeps multi-hop tool histories within budget, and every tool/observation turn is automatically masked to weight 0.0 in Datum.from_trajectory().",
+      "`ToolsEnvironment` with `MCP.http()` connects your live retrieval service with zero custom protocol glue, `ContextCompactor` keeps multi-hop tool histories within budget, and every tool/observation turn is automatically masked to weight `0.0` in `Datum.from_trajectory()`.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "ToolsEnvironment + MCP.http() + ContextCompactor handle multi-hop tool calling, observation masking, and context compaction out of the box.",
+        "`ToolsEnvironment` + `MCP.http()` + `ContextCompactor` handle multi-hop tool calling, observation masking, and context compaction out of the box.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -181,13 +181,13 @@ Budget    max_cost_usd=$12.00 · total_steps=80 · est. ~42 min (~$3.35)`,
     story:
       "Naive two-turn self-correction RL suffers an infamous reward hack: if you reward improvement from Turn 1 to Turn 2, the policy intentionally flunks Turn 1 just to harvest the self-correction bonus on Turn 2. SCoRe stops sandbagging cold by decoupling KL regularization per turn.",
     insight:
-      "Pin Turn 1 tightly to the initial policy (beta_t1 = 0.20) while giving Turn 2 freedom to adapt (beta_t2 = 0.01), and shape reward as r2 + alpha * (r2 - r1) so Turn 2 genuinely repairs real Turn-1 slips.",
+      "Pin Turn 1 tightly to the initial policy ($\\beta_1 = 0.20$) while giving Turn 2 freedom to adapt ($\\beta_2 = 0.01$), and shape the two-turn reward as $$R = r_2 + \\alpha (r_2 - r_1)$$ so Turn 2 genuinely repairs real Turn-1 slips instead of sandbagging Turn 1.",
     whyGrad:
-      "Snapshot.sample({'continue': {'tokens': ..., 'messages': [...]}}) extends Turn 1 into Turn 2 with exact token continuity, trainer.forward(..., weights='initial') scores reference logprobs across both turns at once, and a 15-line losses.CustomLoss applies beta_t1 vs. beta_t2 across the exact Turn-1 boundary index.",
+      "`Snapshot.sample({'continue': {'tokens': ..., 'messages': [...]}})` extends Turn 1 into Turn 2 with exact token continuity, `trainer.forward(..., weights='initial')` scores reference logprobs across both turns at once, and a 15-line `losses.CustomLoss` applies $\\beta_1$ vs. $\\beta_2$ across the exact Turn-1 boundary index.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Multi-turn {'continue': ...} sampling + weights='initial' forward pass + losses.CustomLoss make per-turn KL penalties crystal clear.",
+        "Multi-turn `{'continue': ...}` sampling + `weights='initial'` forward pass + `losses.CustomLoss` make per-turn KL penalties crystal clear.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -203,7 +203,7 @@ Budget    max_cost_usd=$12.00 · total_steps=80 · est. ~42 min (~$3.35)`,
       {
         title: "Grade both turns locally and shape progress reward",
         explanation:
-          "Evaluate r1 and r2 with validators.MathEquivalence() and center r2 + 2.0 * (r2 - r1) per prompt group using advantages.GroupMean().",
+          "Evaluate $r_1$ and $r_2$ with `validators.MathEquivalence()` and center $r_2 + 2.0\\,(r_2 - r_1)$ per prompt group using `advantages.GroupMean()`.",
         gradCall: "reward = r2 + 2.0 * (r2 - r1)",
       },
       {
@@ -366,13 +366,13 @@ Budget    max_cost_usd=$12.00 · total_steps=80 · est. ~38 min (~$3.05)`,
     story:
       "Even 'zero-SFT' RL runs still depend on tens of thousands of curated human math or coding questions. Absolute Zero threw away the training dataset completely — letting a single model invent its own curriculum of verifiable Python programs and solve them to surpass models trained on curated human datasets.",
     insight:
-      "Split one policy into a Proposer (invents deterministic Python puzzles, rewarded with learnability 1 - |2p - 1| peaking at 50% solver pass rate) and a Solver (predicts exact outputs, binary reward), then normalize advantages separately per role (TRR++).",
+      "Split one policy into a Proposer (invents deterministic Python puzzles, rewarded with learnability $$r_{\\text{propose}}(p) = 1 - |2p - 1|$$ peaking at $50\\%$ solver pass rate $p = 0.5$) and a Solver (predicts exact outputs, binary reward), then normalize advantages separately per role (TRR++).",
     whyGrad:
-      "grad.sandboxes (DockerProvider locally or RemoteSandboxProvider on grad-sandboxd) executes every untrusted model-generated program inside a zero-network container, while one Trainer.snapshot() serves both Proposer and Solver and built-in losses.CISPO() updates both roles in one step.",
+      "`grad.sandboxes` (`DockerProvider` locally or `RemoteSandboxProvider` on `grad-sandboxd`) executes every untrusted model-generated program inside a zero-network container, while one `Trainer.snapshot()` serves both Proposer and Solver and built-in `losses.CISPO()` updates both roles in one step.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Isolated grad.sandboxes + one shared Trainer.snapshot() + built-in losses.CISPO() run zero-data self-play safely on 1× GPU.",
+        "Isolated `grad.sandboxes` + one shared `Trainer.snapshot()` + built-in `losses.CISPO()` run zero-data self-play safely on 1× GPU.",
     },
     computeTier: "1× GPU · Sandbox + Trainer",
     oneClick: null,
@@ -388,7 +388,7 @@ Budget    max_cost_usd=$12.00 · total_steps=80 · est. ~38 min (~$3.05)`,
       {
         title: "Roll out Proposer + G=8 Solver attempts from one Snapshot",
         explanation:
-          "Reward each valid proposal with learnability 1 - |2p - 1| peaking at 50% solver pass rate and add mid-difficulty puzzles to task_buffer.",
+          "Reward each valid proposal with learnability $1 - |2p - 1|$ peaking at $50\\%$ solver pass rate and add mid-difficulty puzzles to `task_buffer`.",
         gradCall:
           "snap.sample(solver_prompts, num_samples=8, max_tokens=512, temperature=1.0).result()",
       },
@@ -536,15 +536,15 @@ Budget    max_cost_usd=$15.00 · total_steps=100 · est. ~45 min (~$3.60)`,
     oneLiner:
       "Make multi-turn agent RL far more sample-efficient by separating utterance-level credit assignment from token-level policy updates across isolated sandbox episodes.",
     story:
-      "Flat on-policy PPO throws away every expensive multi-turn episode after one update and struggles to assign credit across long container sessions. ArCHer separates timescales: estimate value and advantage at the *utterance/turn* level across a replay buffer, then broadcast turn-level advantages down to the token-level actor.",
+      "Flat on-policy PPO throws away every expensive multi-turn episode after one update and struggles to assign credit across long container sessions. ArCHer separates timescales: estimate value and advantage at the utterance/turn level across a replay buffer, then broadcast turn-level advantages down to the token-level actor.",
     insight:
-      "Run multi-turn coding/interactive episodes inside SandboxEnvironment (or HarborEnvironment / HarnessEnvironment), assign discounted per-turn utterance advantages across each trajectory's TokenSegments using a replay baseline, and update the actor with clipped CISPO while evaluating checkpoints remotely via grad envs push + grad evals create --environment.",
+      "Run multi-turn coding/interactive episodes inside `SandboxEnvironment` (or `HarborEnvironment` / `HarnessEnvironment`), assign discounted per-turn utterance advantages $A_t = G_t - V(t)$ across each trajectory's `TokenSegment`s using a replay baseline, and update the actor with clipped CISPO while evaluating checkpoints remotely via `grad envs push` + `grad evals create --environment`.",
     whyGrad:
-      "SandboxEnvironment and HarborEnvironment isolate every rollout inside Docker or remote grad-sandboxd containers, traj.segments exposes clean per-turn token segments for hierarchical turn-level advantage assignment, and client.environments.push() + grad evals create --environment verify the trained agent remotely.",
+      "`SandboxEnvironment` and `HarborEnvironment` isolate every rollout inside Docker or remote `grad-sandboxd` containers, `traj.segments` exposes clean per-turn token segments for hierarchical turn-level advantage assignment, and `client.environments.push()` + `grad evals create --environment` verify the trained agent remotely.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Server-side custom (q, v) critic heads are Wave 2; today, SandboxEnvironment + traj.segments + a lightweight turn-level replay baseline run hierarchical multi-turn RL cleanly on 1× GPU with remote Harbor/sandbox evaluation.",
+        "Server-side custom $(Q, V)$ critic heads are Wave 2; today, `SandboxEnvironment` + `traj.segments` + a lightweight turn-level replay baseline run hierarchical multi-turn RL cleanly on 1× GPU with remote Harbor/sandbox evaluation.",
     },
     computeTier: "1× GPU · Sandbox + Trainer",
     oneClick: null,
@@ -714,13 +714,13 @@ Budget    max_cost_usd=$10.00 · total_steps=40 · est. ~30 min (~$2.40)`,
     story:
       "Hiring humans to annotate thousands of tool-use dialogues breaks every time an API changes. Toolformer showed an LLM can bootstrap its own tool dataset from plain Wikipedia text by keeping only those self-proposed API calls whose executed result genuinely reduces cross-entropy on the rest of the sentence.",
     insight:
-      "Score continuation tokens under three prefixes — no call (L_none), empty call (L_empty), and executed call (L_result) — keep insertions where min(L_none, L_empty) - L_result > tau, and run SFT with tool-return tokens masked to weight 0.0.",
+      "Score continuation tokens under three prefixes — no call ($\\mathcal{L}_{\\text{none}}$), empty call ($\\mathcal{L}_{\\text{empty}}$), and executed call ($\\mathcal{L}_{\\text{result}}$) — keep only insertions that genuinely reduce future cross-entropy: $$\\min(\\mathcal{L}_{\\text{none}},\\, \\mathcal{L}_{\\text{empty}}) - \\mathcal{L}_{\\text{result}} > \\tau$$ and run SFT with tool-return tokens masked to weight `0.0`.",
     whyGrad:
-      "client.open_sampler() (SamplingClient) handles both tool-proposal sampling and batched three-prefix forward() logprob scoring on the same base model, while Trainer + losses.CrossEntropy() trains on masked Datums where externally returned tool results carry weight 0.0.",
+      "`client.open_sampler()` (`SamplingClient`) handles both tool-proposal sampling and batched three-prefix `forward()` logprob scoring on the same base model, while `Trainer` + `losses.CrossEntropy()` trains on masked `Datum`s where externally returned tool results carry weight `0.0`.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "SamplingClient.sample() + SamplingClient.forward() + masked losses.CrossEntropy() implement exact Toolformer self-filtering with zero custom loss math.",
+        "`SamplingClient.sample()` + `SamplingClient.forward()` + masked `losses.CrossEntropy()` implement exact Toolformer self-filtering with zero custom loss math.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -736,7 +736,7 @@ Budget    max_cost_usd=$10.00 · total_steps=40 · est. ~30 min (~$2.40)`,
         title:
           "Filter by exact future-token NLL reduction via sampler.forward()",
         explanation:
-          "Score the continuation slice under no-call, empty-call, and executed-call prefixes; retain only insertions where min(L_none, L_empty) - L_result > 0.15.",
+          "Score the continuation slice under no-call, empty-call, and executed-call prefixes; retain only insertions where $\\min(\\mathcal{L}_{\\text{none}},\\, \\mathcal{L}_{\\text{empty}}) - \\mathcal{L}_{\\text{result}} > 0.15$.",
         gradCall:
           "sampler.forward([d_none, d_empty, d_result]).result().logprobs",
       },
@@ -883,13 +883,13 @@ Budget    max_cost_usd=$10.00 combined · est. ~22 min (~$1.75)`,
     story:
       "Supervised math datasets eventually saturate and teach narrow pattern matching. SPIRAL showed that playing zero-sum multi-turn games against yourself — where every win by Player 0 is a loss by Player 1 — creates an automatically escalating opponent curriculum that transfers surprisingly strongly to general math and logic benchmarks.",
     insight:
-      "Run self-play episodes where the live snapshot plays Player 0 against itself (or a frozen historical opponent policy via SamplingClient.policy()), track separate EMA baselines b_0 and b_1 per seat (Role-Conditioned Advantage Estimation, RAE) so first-mover advantage doesn't skew gradients, and update the shared policy with trust-region regularized DRO.",
+      "Run self-play episodes where the live snapshot plays Player 0 against itself (or a frozen historical opponent policy via `SamplingClient.policy()`), track separate EMA baselines $b_0$ and $b_1$ per seat (Role-Conditioned Advantage Estimation, RAE: $A_p = r_p - b_p$) so first-mover advantage doesn't skew gradients, and update the shared policy with trust-region regularized DRO.",
     whyGrad:
-      "One trainer.snapshot() plays both seats (or pairs with SamplingClient.policy() for a historical opponent pool), opponent moves stay masked out of Datum.from_sample(), and built-in losses.DRO(beta=0.05) adds smooth quadratic trust-region regularization to stop cyclic self-play forgetting.",
+      "One `trainer.snapshot()` plays both seats (or pairs with `SamplingClient.policy()` for a historical opponent pool), opponent moves stay masked out of `Datum.from_sample()`, and built-in `losses.DRO(beta=0.05)` adds smooth quadratic trust-region regularization to stop cyclic self-play forgetting.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Self-play multi-agent episodes need zero external coordinator — one Trainer snapshot + EMA per-seat RAE baselines + built-in losses.DRO(beta=0.05) run on 1× GPU.",
+        "Self-play multi-agent episodes need zero external coordinator — one `Trainer` snapshot + EMA per-seat RAE baselines + built-in `losses.DRO(beta=0.05)` run on 1× GPU.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -911,7 +911,7 @@ Budget    max_cost_usd=$10.00 combined · est. ~22 min (~$1.75)`,
       {
         title: "Update both seats with built-in losses.DRO(beta=0.05)",
         explanation:
-          "Direct Reward Optimization adds quadratic (logprob - sampling_logprob)^2 regularization to stabilize self-play against policy cycling.",
+          "Direct Reward Optimization adds quadratic $(\\log \\pi_\\theta - \\log \\pi_{\\text{old}})^2$ regularization to stabilize self-play against policy cycling.",
         gradCall:
           "trainer.forward_backward(datums, loss=losses.DRO(beta=0.05), temperature=1.0)",
       },

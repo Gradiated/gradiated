@@ -23,6 +23,14 @@ All built-in RL losses (`PPO`, `StableReinforce`, `ImportanceSampling`, `CISPO`,
 | **Reference-KL RL (REINFORCE++)** | Per-token KL shaping against `"base"` or `"initial"` weights on the same GPU.   | `grad.with_advantages(groups, kl=grad.KL(trainer, coef=0.02, weights="base"))` + `losses.StableReinforce()`        |
 | **GSPO (`CustomLoss`)**           | MoE models or long trajectories where token-level importance ratios diverge.    | Sequence-level geometric mean ratio via `GSPOLoss(losses.CustomLoss)` over `out.logprobs`                          |
 
+Under the hood, every group-relative RL recipe shares the same clipped surrogate over importance ratio $r_t(\theta) = \frac{\pi_\theta(y_t \mid x, y_{<t})}{\pi_{\text{old}}(y_t \mid x, y_{<t})}$ and group advantage $A_i$:
+
+$$
+\mathcal{L}_{\text{clip}}(\theta) = -\mathbb{E}\!\left[\min\!\left(r_t(\theta) A_i,\; \operatorname{clip}\!\left(r_t(\theta),\, 1 - \varepsilon_{\text{low}},\, 1 + \varepsilon_{\text{high}}\right) A_i\right)\right]
+$$
+
+For **GSPO**, `GSPOLoss` replaces per-token $r_t$ with the sequence-level geometric mean $s_i(\theta) = \exp\!\left(\frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \log r_{i,t}(\theta)\right)$. For reference-free **SimPO**, `SimPOLoss` replaces reference KL with length-normalized log-probability margin $-\log\sigma\!\left(\frac{\beta}{|y_w|}\log\pi_\theta(y_w \mid x) - \frac{\beta}{|y_l|}\log\pi_\theta(y_l \mid x) - \gamma\right)$.
+
 <DocsCodeTabs>
   <DocsCodeTab label="Async 1-step overlap">
 
@@ -128,7 +136,11 @@ class SimPOLoss(losses.CustomLoss):
 
 ## Interactive distillation & Self-Distillation (SDFT)
 
-Use `grad.distillation` (`OnPolicyDistiller`, `PromptDistiller`, `SelfDistiller`) to train with reverse KL, forward KL, or Jensen-Shannon divergence (`mode="reverse_kl" | "forward_kl" | "jsd"`) without extra GPU memory when using the same base model as teacher, paired with `optim.AdamW(lr="auto", objective="distill")` (or `"rl"`):
+Use `grad.distillation` (`OnPolicyDistiller`, `PromptDistiller`, `SelfDistiller`) to train with reverse KL, forward KL, or Jensen-Shannon divergence (`mode="reverse_kl" | "forward_kl" | "jsd"`) without extra GPU memory when using the same base model as teacher, paired with `optim.AdamW(lr="auto", objective="distill")` (or `"rl"`). On student rollouts $y \sim \pi_\theta(\cdot \mid x)$, reverse-KL distillation shapes each token's advantage against the teacher $\pi_T$ (or hinted initial weights $\pi_{\text{init}}(\cdot \mid x, c)$ in SDFT):
+
+$$
+A_t = \log \pi_T(y_t \mid x, y_{<t}) - \log \pi_\theta(y_t \mid x, y_{<t})
+$$
 
 ```python
 from grad import Grad, OnPolicyDistiller, PromptDistiller, SelfDistiller, TrainerTeacher, optim

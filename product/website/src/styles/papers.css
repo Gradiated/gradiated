@@ -643,6 +643,23 @@
   max-width: 64ch;
 }
 
+.gr-root .gr-paper-prose .gr-code-inline,
+.gr-root .gr-paper-insight .gr-code-inline,
+.gr-root .gr-paper-smoothness-note .gr-code-inline,
+.gr-root .gr-paper-gotchas .gr-code-inline,
+.gr-root .gr-paper-rail-note .gr-code-inline,
+.gr-root .gr-paper-table .gr-code-inline {
+  color: var(--color-text);
+  font-size: 0.86em;
+  padding: 0.08em 0.34em;
+  overflow-wrap: anywhere;
+}
+
+.gr-paper-insight .gr-math-display .katex-display {
+  background: var(--color-module);
+  margin-block: 0.65rem;
+}
+
 .gr-paper-insight {
   margin: 0;
   padding: calc(0.85 * var(--u)) calc(1 * var(--u));

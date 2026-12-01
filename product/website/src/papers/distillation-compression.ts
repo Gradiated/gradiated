@@ -15,13 +15,13 @@ export const distillationCompressionPapers: PaperGuide[] = [
     story:
       "Fine-tuning a model on a new domain with offline SFT almost always degrades its existing general skills because cross-entropy forces the model onto somebody else's exact wording. SDFT solves continual learning with a disarmingly simple twist: let the base model teach itself on-policy using the golden answer as an in-context hint.",
     insight:
-      "Sample completions on-policy from the student seeing only the bare question. Then score those exact student completion tokens under the model's frozen initial weights seeing (question + golden demonstration), and apply per-token reverse-KL distillation advantages.",
+      "Sample completions $y \\sim \\pi_\\theta(\\cdot \\mid x)$ on-policy from the student seeing only the bare question $x$. Score those exact completion tokens under the model's frozen initial weights conditioned on the hint $c$, and apply per-token reverse-KL distillation advantages: $$A_t = \\log \\pi_{\\text{init}}(y_t \\mid x, c, y_{<t}) - \\log \\pi_\\theta(y_t \\mid x, y_{<t})$$",
     whyGrad:
-      "grad.SelfDistiller wraps TrainerTeacher(trainer, weights='initial') so the teacher shares the student's GPU with zero extra VRAM, handles per-prompt hint_fn rendering and prefix caching, and updates the student with calibrated optim.AdamW(lr='auto', objective='distill').",
+      "`grad.SelfDistiller` wraps `TrainerTeacher(trainer, weights='initial')` so the teacher shares the student's GPU with zero extra VRAM, handles per-prompt `hint_fn` rendering and prefix caching, and updates the student with calibrated `optim.AdamW(lr='auto', objective='distill')`.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "SelfDistiller + teacher_weights='initial' turns SDFT into a 26-line single-GPU loop with zero separate teacher deployment.",
+        "`SelfDistiller` + `teacher_weights='initial'` turns SDFT into a 26-line single-GPU loop with zero separate teacher deployment.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -56,8 +56,8 @@ export const distillationCompressionPapers: PaperGuide[] = [
       },
     ],
     gotchas: [
-      "Keep teacher_weights='initial' (or pin a periodic trainer.snapshot()) — using weights='current' turns the teacher into a moving target every step.",
-      "Always sample with top_p=1.0 and temperature in (0, 2] so student sampling log-probs remain exact and untruncated.",
+      "Keep `teacher_weights='initial'` (or pin a periodic `trainer.snapshot()`) — using `weights='current'` turns the teacher into a moving target every step.",
+      "Always sample with `top_p=1.0` and temperature $T \\in (0, 2]$ so student sampling log-probs remain exact and untruncated.",
     ],
     linesOfCode: 26,
     typicalBaselineLoc: "~1,100 LOC distributed self-distillation stack",
@@ -198,13 +198,13 @@ Promoted  sdft-continual-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.
     story:
       "Prepending a 25k-token API manual or legal dossier to every request burns massive KV-cache RAM and prefill compute on every single call. Cartridges showed you can train a tiny 256-token prefix offline via self-study distillation — shrinking KV memory up to 38× while leaving the base model 100% frozen.",
     insight:
-      "Freeze all LLM weights and optimize only the prepended prefix tokens (adapters.PrefixKV) using top-k KL distillation against the same model reading the full corpus in context.",
+      "Freeze all LLM weights and optimize only the prepended prefix tokens (`adapters.PrefixKV`) using top-$k$ KL distillation against the same model reading the full corpus $C$ in context: $$\\min_{P} \\; \\mathbb{E}_{x, y}\\!\\left[D_{\\text{KL}}^{(\\text{top-}k)}\\!\\left(\\pi_{\\text{base}}(\\cdot \\mid C, x, y_{<t}) \\;\\|\\; \\pi_{\\text{base}}(\\cdot \\mid P, x, y_{<t})\\right)\\right]$$",
     whyGrad:
-      "CartridgeRecipe is a first-class managed recipe in grad: pass Context.from_file(...) plus unlabeled user prompts, inspect the $0 plan via client.runs.plan(...), and export a verified cartridge artifact with kl_reduction eval metrics.",
+      "`CartridgeRecipe` is a first-class managed recipe in `grad`: pass `Context.from_file(...)` plus unlabeled user prompts, inspect the $0 plan via `client.runs.plan(...)`, and export a verified cartridge artifact with `kl_reduction` eval metrics.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "One-click managed CartridgeRecipe with calibrated lr='auto' (1e-2 on qwen/qwen3-8b), TopKKLDistill, and automatic kl_reduction evaluation.",
+        "One-click managed `CartridgeRecipe` with calibrated `lr='auto'` ($10^{-2}$ on `qwen/qwen3-8b`), `TopKKLDistill`, and automatic `kl_reduction` evaluation.",
     },
     computeTier: "1× GPU · Managed CLI",
     oneClick: null,
@@ -238,8 +238,8 @@ Promoted  sdft-continual-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.
       },
     ],
     gotchas: [
-      "Prefix parameters require ~100× higher learning rate (~1e-2) than LoRA — leave lr='auto' so grad uses the catalog's calibrated cartridge LR.",
-      "Context + prompt + max_new_tokens must fit inside the base model's 32,768-token window; bump num_tokens to 512–1024 for denser corpora.",
+      "Prefix parameters require $\\sim 100\\times$ higher learning rate ($\\approx 10^{-2}$) than LoRA — leave `lr='auto'` so `grad` uses the catalog's calibrated cartridge LR.",
+      "Context + prompt + `max_new_tokens` must fit inside the base model's 32,768-token window; bump `num_tokens` to `512–1024` for denser corpora.",
     ],
     linesOfCode: 16,
     typicalBaselineLoc: "~900 LOC custom attention & KV-cache hooks",
@@ -369,13 +369,13 @@ Estimate  ~14 min · ~$1.40 (includes teacher context prefill) · warnings: 0`,
     story:
       "Classic distillation fine-tunes a small student on static completions generated by a big teacher — but at inference time, the student conditions on its own earlier tokens and immediately drifts off distribution. GKD fixes exposure bias by sampling rollouts from the student and minimizing Jensen-Shannon divergence (JSD) against the teacher.",
     insight:
-      "Sample completions on-policy from the student, score those exact tokens under a larger same-tokenizer teacher, and optimize JSD advantages that smoothly balance mode-covering (forward KL) and mode-seeking (reverse KL) behavior.",
+      "Sample completions $y \\sim \\pi_S(\\cdot \\mid x)$ on-policy from the student, score those exact tokens under a larger same-tokenizer teacher $\\pi_T$, and optimize Jensen-Shannon divergence advantages: $$D_{\\text{JS}}(\\pi_T \\;\\|\\; \\pi_S) = \\tfrac{1}{2} D_{\\text{KL}}(\\pi_T \\;\\|\\; M) + \\tfrac{1}{2} D_{\\text{KL}}(\\pi_S \\;\\|\\; M), \\quad M = \\tfrac{1}{2}(\\pi_T + \\pi_S)$$ balancing mode-covering (forward KL) and mode-seeking (reverse KL) behavior.",
     whyGrad:
-      "OnPolicyDistiller(..., mode='jsd') supports TrainerTeacher, SnapshotTeacher, and OpenAITeacher (for a remote 32B vLLM/SGLang teacher) in 26 lines, while DistillRecipe offers managed on-policy top-k KL when a 14B teacher fits on the same GPU.",
+      "`OnPolicyDistiller(..., mode='jsd')` supports `TrainerTeacher`, `SnapshotTeacher`, and `OpenAITeacher` (for a remote 32B vLLM/SGLang teacher) in 26 lines, while `DistillRecipe` offers managed on-policy top-$k$ KL when a 14B teacher fits on the same GPU.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "OnPolicyDistiller(mode='jsd') + OpenAITeacher runs exact on-policy JSD distillation from a 32B teacher into a 4B student on 1× GPU.",
+        "`OnPolicyDistiller(mode='jsd')` + `OpenAITeacher` runs exact on-policy JSD distillation from a 32B teacher into a 4B student on 1× GPU.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -535,13 +535,13 @@ Exported  gkd-4b-from-32b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.35
     story:
       "A 4B student simply does not have enough capacity to match every mode of a larger teacher's distribution. Standard forward KL punishes the student for missing any teacher mode, forcing it to spread thin probability everywhere and hallucinate. MiniLLM flips the direction to reverse KL with a variance-reducing baseline so the student focuses cleanly on high-probability teacher responses.",
     insight:
-      "Sample y ~ pi_student(x), score exact token log-probs under the teacher, and apply per-token reverse-KL policy-gradient advantages A_t = (log p_teacher - log p_student) - b with batch-mean baseline centering.",
+      "Sample $y \\sim \\pi_S(\\cdot \\mid x)$, score exact token log-probs under the teacher $\\pi_T$, and apply per-token reverse-KL policy-gradient advantages with batch-mean baseline centering: $$A_t = \\left(\\log \\pi_T(y_t \\mid x, y_{<t}) - \\log \\pi_S(y_t \\mid x, y_{<t})\\right) - b$$",
     whyGrad:
-      "OnPolicyDistiller(..., mode='reverse_kl', center_baseline=True) paired with SnapshotTeacher on a decoupled SamplingClient implements MiniLLM's exact reverse-KL policy gradient in 25 lines — with no custom teacher server required.",
+      "`OnPolicyDistiller(..., mode='reverse_kl', center_baseline=True)` paired with `SnapshotTeacher` on a decoupled `SamplingClient` implements MiniLLM's exact reverse-KL policy gradient in 25 lines — with no custom teacher server required.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "OnPolicyDistiller(mode='reverse_kl', center_baseline=True) + SnapshotTeacher gives exact MiniLLM variance-reduced reverse KL out of the box.",
+        "`OnPolicyDistiller(mode='reverse_kl', center_baseline=True)` + `SnapshotTeacher` gives exact MiniLLM variance-reduced reverse KL out of the box.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -705,13 +705,13 @@ Exported  minillm-4b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.30)`,
     story:
       "Pure on-policy distillation (GKD / MiniLLM) is slow because generating fresh rollouts every single step dominates GPU wall-clock time, while unclipped forward KL explodes when student probabilities are tiny. DistiLLM pairs a bounded skew-mixture divergence with an adaptive replay buffer that reuses recent trajectories across steps.",
     insight:
-      "Generate fresh student rollouts every other step, cache the resulting teacher-scored datums in a bounded deque, and update on replayed batches with clipped PPO importance sampling so slightly stale rollouts remain stable.",
+      "Generate fresh student rollouts every other step, cache the resulting teacher-scored datums in a bounded `deque`, and update on replayed batches with clipped PPO importance sampling so slightly stale rollouts remain stable.",
     whyGrad:
-      "OnPolicyDistiller.prepare_datums() computes bounded JSD or clipped forward-KL advantages cleanly into a reusable Batch of Datums, and losses.PPO(clip_low=0.2, clip_high=0.2) guards off-policy replay updates in 29 lines.",
+      "`OnPolicyDistiller.prepare_datums()` computes bounded JSD or clipped forward-KL advantages cleanly into a reusable `Batch` of `Datum`s, and `losses.PPO(clip_low=0.2, clip_high=0.2)` guards off-policy replay updates in 29 lines.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "OnPolicyDistiller(mode='jsd', loss=losses.PPO()) + a standard Python deque cuts rollout & teacher scoring calls in half.",
+        "`OnPolicyDistiller(mode='jsd', loss=losses.PPO())` + a standard Python `deque` cuts rollout & teacher scoring calls in half.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -864,13 +864,13 @@ Exported  distillm-4b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.90)`,
     story:
       "Autoregressive perplexity-based prompt compressors are slow and drop critical context that appears later in a document. LLMLingua-2 reframed prompt compression as distilled compression learned from frontier-model outputs — cutting downstream prompt tokens 2×–5× at a fraction of the latency.",
     insight:
-      "The original paper attaches a token-level binary keep/drop head to a bidirectional encoder (XLM-RoBERTa). Because grad's v0 Trainer trains causal LoRAs rather than custom token-classification encoder heads, you can achieve the same latency/cost win in grad today by baking a long prompt-compression instruction (or the long system prompt itself!) into qwen/qwen3-0.6b using PromptDistiller.",
+      "The original paper attaches a token-level binary keep/drop head to a bidirectional encoder (XLM-RoBERTa). Because `grad`'s v0 `Trainer` trains causal LoRAs rather than custom token-classification encoder heads, you can achieve the same latency/cost win in `grad` today by baking a long prompt-compression instruction (or the long system prompt itself!) into `qwen/qwen3-0.6b` using `PromptDistiller`.",
     whyGrad:
-      "PromptDistiller(student, system_prompt=..., teacher_weights='base', teacher_mix_ratio=0.25) distills a long instruction or compression rubric straight into a 0.6B LoRA on one GPU with zero extra teacher deployment — while keeping the exact bidirectional token-classifier architecture documented as a research reference.",
+      "`PromptDistiller(student, system_prompt=..., teacher_weights='base', teacher_mix_ratio=0.25)` distills a long instruction or compression rubric straight into a 0.6B LoRA on one GPU with zero extra teacher deployment — while keeping the exact bidirectional token-classifier architecture documented as a research reference.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Token-level encoder keep/drop heads require custom PyTorch outside grad v0; PromptDistiller on qwen/qwen3-0.6b provides the live grad equivalent for prompt compression.",
+        "Token-level encoder keep/drop heads require custom PyTorch outside `grad` v0; `PromptDistiller` on `qwen/qwen3-0.6b` provides the live `grad` equivalent for prompt compression.",
     },
     computeTier: "Research reference",
     oneClick: null,

@@ -409,41 +409,20 @@
     0 100dvh;
 }
 
-.gr-model-back {
-  display: inline-block;
-  color: var(--color-text-muted);
-  text-decoration: none;
-  margin-block-end: calc(1.2 * var(--u));
-  transition: color var(--dur-fast) var(--ease-response);
-}
-
-.gr-model-back:hover {
-  color: var(--color-text);
-}
-
 .gr-model-layout {
   position: relative;
   display: grid;
-  grid-template-columns: calc(9 * var(--u)) minmax(0, 44rem);
+  grid-template-columns: calc(12 * var(--u)) minmax(0, 44rem);
   justify-content: space-between;
-  gap: calc(2 * var(--u));
+  column-gap: calc(2 * var(--u));
 }
 
-/* The whole left column is ONE sticky block, exactly a viewport tall:
-   identity at its head, the section nav at its foot, and the space between
-   them is the viewport's own — held to the very end of the page rather
-   than collapsing as the column runs out. */
 .gr-model-left {
-  position: sticky;
-  top: calc(1.5 * var(--u));
-  height: calc(100dvh - 3 * var(--u));
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  align-self: start;
 }
 
-/* The art well, and the facts under it. */
+/* The art well. */
 .gr-model-art {
   position: relative;
   overflow: hidden;
@@ -459,38 +438,196 @@
   object-fit: contain;
 }
 
-/* Floats along like the library detail's contents under its artwork. */
-
-.gr-model-facts {
-  margin: 0;
+/* The sidebar's spec sheet: label/value rows ruled like the tables. */
+.gr-model-sheet {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(0.25 * var(--u));
-}
-
-.gr-model-fact dt,
-.gr-model-fact dd {
-  margin: 0;
-}
-
-.gr-model-fact {
-  display: grid;
-  grid-template-columns: 1fr auto;
   gap: var(--u);
-  align-items: baseline;
 }
 
-.gr-model-fact dd {
+.gr-root .gr-model-sheet-title {
+  margin: 0 0 calc(0.25 * var(--u));
+}
+
+.gr-model-sheet-rows {
   margin: 0;
+  display: grid;
+}
+
+.gr-model-sheet-row {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(0.6 * var(--u));
+  align-items: baseline;
+  padding-block: calc(0.28 * var(--u));
+  border-block-end: 1px solid var(--color-rule);
+  font-family: var(--font-body);
+  font-size: var(--text-ui);
+}
+
+.gr-model-sheet-row dt {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.gr-model-sheet-row dd {
+  margin: 0;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The size meter: four squares, filled to the model's level. */
+.gr-model-size dd {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.35 * var(--u));
+}
+
+.gr-model-size-meter {
+  position: relative;
+  display: inline-flex;
+  padding-block: 4px;
+}
+
+.gr-model-size-steps {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.gr-model-size-meter:focus-visible {
+  outline: 1px solid var(--color-text);
+  outline-offset: 3px;
+}
+
+/* The meter's tooltip lists the whole scale, this model's step at full
+   strength. It is flush right so it stays inside the sidebar. */
+.gr-model-size-tip {
+  position: absolute;
+  display: grid;
+  gap: 5px;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 2;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--color-text);
+  color: var(--color-inverse);
+  font-family: var(--font-body);
+  font-size: var(--text-fine);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 3px;
+  transition:
+    opacity var(--dur-fast) var(--ease-response),
+    translate var(--dur-fast) var(--ease-response);
+}
+
+.gr-model-size-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.55;
+}
+
+.gr-model-size-key--this {
+  opacity: 1;
+}
+
+.gr-model-size-tip .gr-model-size-step {
+  border-color: var(--color-inverse);
+}
+
+.gr-model-size-tip .gr-model-size-step--on {
+  background: var(--color-inverse);
+}
+
+.gr-model-size-meter:hover .gr-model-size-tip,
+.gr-model-size-meter:focus-visible .gr-model-size-tip {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.gr-model-size-step {
+  width: 0.6em;
+  height: 0.6em;
+  border: 1px solid var(--color-text);
+  opacity: 0.35;
+}
+
+.gr-model-size-step--on {
+  background: var(--color-text);
+  opacity: 1;
+}
+
+/* Action links as ruled rows, label left and chevron right. */
+.gr-model-cta {
+  display: grid;
+  max-width: 26rem;
+  margin-block-start: calc(2 * var(--u));
+  border-block-start: 1px solid var(--color-rule);
+}
+
+.gr-model-cta-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5em;
+  padding-block: calc(0.45 * var(--u));
+  border-block-end: 1px solid var(--color-rule);
   font-family: var(--font-body);
   font-size: 1rem;
-  text-align: right;
+  font-weight: 500;
+  color: var(--color-text);
+  text-decoration: none;
+  transition: color var(--dur-fast) var(--ease-response);
+}
+
+/* The same links inside a section, between the lede and the code. */
+.gr-model-cta--inline {
+  margin-block: 0 calc(1.2 * var(--u));
+}
+
+.gr-model-cta-link--quiet {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.gr-model-cta-link--quiet:hover {
+  color: var(--color-text);
+}
+
+.gr-model-cta-link:hover .gr-arrow {
+  translate: 0.15em 0;
+}
+
+.gr-model-cta-link:hover .gr-arrow-shaft {
+  clip-path: inset(0);
+}
+
+.gr-model-variants {
+  margin-block-end: calc(0.9 * var(--u));
+}
+
+.gr-model-variants .gr-tabs {
+  width: max-content;
+  border-block-end: 1px solid var(--color-rule);
+  margin-block-end: calc(0.4 * var(--u));
+}
+
+/* The Hardware section's setup table. */
+.gr-model-specs.gr-model-spec-table {
+  margin-block-start: calc(1.2 * var(--u));
+  border-block-start: 1px solid var(--color-rule);
+}
+
+.gr-model-spec-table .gr-model-spec {
+  padding-block: calc(0.3 * var(--u));
 }
 
 .gr-model-intro {
   max-width: 40rem;
-  /* Fills the rest of the first fold, so the sections begin past the white
-     plate and land where the body band used to begin. */
+  /* Fills the first fold, so the sections start below the white plate. */
   box-sizing: border-box;
   min-height: calc(100dvh - 7.2 * var(--u));
   padding-block-end: calc(2 * var(--u));
@@ -525,52 +662,26 @@
   max-width: 60ch;
 }
 
-/* The id as a shell line — a prompt, the string, one thing to do with it. */
-.gr-model-id-row {
-  display: flex;
-  align-items: stretch;
-  gap: calc(0.4 * var(--u));
-  margin-block-start: var(--u);
+/* Links inside running copy: the text's own colour, underlined. */
+.gr-model-inline-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
 }
 
-.gr-model-id {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(0.4 * var(--u));
-  padding: calc(0.35 * var(--u)) calc(0.6 * var(--u));
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius);
-  font-family: var(--font-code);
-  font-size: var(--text-ui);
-}
-
-.gr-model-copy-inline {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border: 0;
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  transition: color var(--dur-fast) var(--ease-response);
-}
-
-.gr-model-copy-inline:hover {
-  color: var(--color-text);
-}
-
-.gr-model-copy:hover {
-  background: color-mix(in srgb, var(--color-text) 12%, var(--color-overlay));
+.gr-model-inline-link:hover {
+  text-decoration-thickness: 2px;
 }
 
 /* -- the body: rail and sections ------------------------------------------ */
 
-/* The rail knows where the reader is; the marker square says so. It sits
-   at the sticky block's foot and holds back until the reader starts past
-   the first fold — then its entries arrive one after another, sliding in
-   from the left. Leaving plays no stagger: the exits is one piece. */
+/* The section menu, sticky beside the sections. Its entries slide in one
+   after another once the reader scrolls; the square marks the current one. */
 .gr-model-rail {
-  padding-block-start: var(--u);
+  position: sticky;
+  top: calc(1.5 * var(--u));
+  align-self: start;
   pointer-events: none;
 }
 
@@ -609,6 +720,14 @@
 
 .gr-model-rail--shown li:nth-child(6) {
   transition-delay: 300ms;
+}
+
+.gr-model-rail--shown li:nth-child(7) {
+  transition-delay: 360ms;
+}
+
+.gr-model-rail--shown li:nth-child(8) {
+  transition-delay: 420ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -685,7 +804,77 @@
 
 .gr-model-section .gr-model-section-lede {
   margin-block: 0 2rem;
-  max-width: 48ch;
+  max-width: none;
+}
+
+/* Notes from our Library post: a short title and a paragraph each. */
+.gr-model-notes {
+  display: grid;
+  gap: calc(2.2 * var(--u));
+  margin-block: calc(1.3 * var(--u)) calc(1.7 * var(--u));
+}
+
+.gr-model-note .gr-heading {
+  margin-block: 0 calc(0.3 * var(--u));
+}
+
+/* Each note ends with a quiet Read more to its part of the post; it darkens
+   and its arrow grows on hover or focus. */
+.gr-model-note-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-block-start: calc(0.35 * var(--u));
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+/* Zero the space .gr-root gives whatever follows a label. */
+.gr-root .gr-model-note-source > * {
+  margin: 0;
+}
+
+.gr-model-note-source .gr-label {
+  color: inherit;
+}
+
+.gr-model-note-source .gr-arrow {
+  transition: translate var(--dur-fast) var(--ease-response);
+}
+
+.gr-model-note-source,
+.gr-model-note-source .gr-label {
+  transition: color var(--dur-fast) var(--ease-response);
+}
+
+.gr-model-note-source:hover,
+.gr-model-note-source:focus-visible {
+  color: var(--color-text);
+}
+
+.gr-model-note-source:hover .gr-arrow,
+.gr-model-note-source:focus-visible .gr-arrow {
+  translate: 0.15em 0;
+}
+
+.gr-model-note-source:hover .gr-arrow-shaft,
+.gr-model-note-source:focus-visible .gr-arrow-shaft {
+  clip-path: inset(0);
+}
+
+.gr-model-note .gr-body {
+  margin: 0;
+  max-width: none;
+}
+
+/* Passages copied from our Library post. */
+.gr-model-section .gr-model-notes-body {
+  margin-block: 0 1em;
+  max-width: none;
+}
+
+.gr-model-section .gr-model-spec-table + .gr-model-notes-body {
+  margin-block-start: 2rem;
 }
 
 /* What it's good for: a well and a claim per row. The well is the spot
@@ -699,13 +888,12 @@
 
 .gr-model-good-row {
   display: grid;
-  grid-template-columns: calc(3.6 * var(--u)) minmax(0, 1fr);
+  grid-template-columns: calc(4.5 * var(--u)) minmax(0, 1fr);
   gap: calc(0.9 * var(--u));
   align-items: start;
 }
 
-/* A fixed square. Sized from the row's height, the column was measured
-   before the text wrapped, so narrow columns slid the tile over the title. */
+/* A fixed square, so every row's words start in the same column. */
 .gr-model-good-art {
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -790,128 +978,48 @@
   max-width: 54ch;
 }
 
-/* Benchmarks: name, bar, score; the note under the bar in the code voice.
-   The bars share a 0-100 track; a metric whose scale would mislead has no
-   bar at all. The ramp runs water to fired clay — the brand's own scale. */
-.gr-model-bench {
-  display: grid;
-  gap: calc(0.8 * var(--u));
+/* The price table, ruled like the Hardware table. It scrolls sideways on
+   a phone rather than squeezing. */
+.gr-model-price {
+  overflow-x: auto;
+  margin-block-start: calc(1.2 * var(--u));
 }
 
-.gr-model-bench-row {
-  display: grid;
-  grid-template-columns: minmax(8rem, 11rem) 1fr minmax(3.5rem, auto);
-  align-items: center;
-  column-gap: var(--u);
-  row-gap: calc(0.25 * var(--u));
+.gr-model-price table {
+  width: 100%;
+  border-collapse: collapse;
+  border-block-start: 1px solid var(--color-rule);
 }
 
-/* A link, because the name is the citation: the row's figure comes from
-   the page it points at. */
-.gr-model-bench-name {
+.gr-model-price th,
+.gr-model-price td {
+  padding: calc(0.3 * var(--u)) calc(0.6 * var(--u)) calc(0.3 * var(--u)) 0;
+  border-block-end: 1px solid var(--color-rule);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.gr-model-price th:last-child,
+.gr-model-price td:last-child {
+  padding-inline-end: 0;
+  text-align: right;
+}
+
+.gr-model-price thead th {
   font-family: var(--font-caps);
   font-size: var(--text-caps);
   font-weight: var(--weight-caps);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   color: var(--color-text-muted);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  text-underline-offset: 0.2em;
-  transition: color var(--dur-fast) var(--ease-response);
 }
 
-.gr-model-bench-name:hover {
+.gr-model-price tbody th,
+.gr-model-price td {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 400;
   color: var(--color-text);
-}
-
-.gr-model-bench-track {
-  height: calc(0.4 * var(--u));
-  border-radius: var(--radius);
-  background: var(--color-overlay);
-  overflow: hidden;
-}
-
-/* Drawn on arrival: zero until the section reaches the reader, then each
-   bar grows to its score, one beat after the last. */
-.gr-model-bench-bar {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  width: 0;
-  /* the model's own colour, deep into light — the same direction the
-     card tints run */
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--model-brand, var(--color-grove-500)) 70%, #1c1a17),
-    var(--model-brand, var(--color-grove-500)) 55%,
-    color-mix(in srgb, var(--model-brand, var(--color-grove-500)) 55%, white)
-  );
-  transition: width var(--dur-media) var(--ease-media);
-}
-
-.gr-model-bench--seen .gr-model-bench-bar {
-  width: var(--bench-bar, 0%);
-}
-
-.gr-model-bench--seen .gr-model-bench-row:nth-child(2) .gr-model-bench-bar {
-  transition-delay: 90ms;
-}
-
-.gr-model-bench--seen .gr-model-bench-row:nth-child(3) .gr-model-bench-bar {
-  transition-delay: 180ms;
-}
-
-.gr-model-bench--seen .gr-model-bench-row:nth-child(4) .gr-model-bench-bar {
-  transition-delay: 270ms;
-}
-
-.gr-model-bench--seen .gr-model-bench-row:nth-child(5) .gr-model-bench-bar {
-  transition-delay: 360ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gr-model-bench-bar {
-    transition: none;
-    width: var(--bench-bar, 0%);
-  }
-}
-
-.gr-model-bench-score {
-  font-family: var(--font-code);
-  font-size: var(--text-ui);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.gr-model-bench-note {
-  grid-column: 2;
-  font-family: var(--font-code);
-  font-size: var(--text-fine);
-  color: var(--color-text-muted);
-}
-
-/* The vitals: the four numbers a developer checks first, as cards on the
-   overlay so they stand off the band. */
-.gr-model-vitals {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(0.6 * var(--u));
-  margin: 0 0 calc(1.2 * var(--u));
-}
-
-.gr-model-vital {
-  background: var(--color-overlay);
-  border-radius: var(--radius);
-  padding: calc(0.7 * var(--u)) calc(0.8 * var(--u));
-}
-
-.gr-model-vital dd {
-  margin: calc(0.5 * var(--u)) 0 0;
-  font-family: var(--font-title);
-  font-size: var(--text-heading);
-  font-weight: var(--weight-heading);
-  letter-spacing: var(--tracking-heading);
 }
 
 /* The spec rows: label left, value right, one rule per row. */
@@ -961,38 +1069,10 @@
   margin-block-end: calc(0.5 * var(--u));
 }
 
-.gr-model-mark {
-  aspect-ratio: 1 / 1;
-  background: var(--color-overlay);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius);
-  display: grid;
-  place-items: center;
-  font-family: var(--font-code);
-  font-size: var(--text-ui);
-  color: var(--color-text-muted);
-}
-
-.gr-model-mark img {
-  width: 46%;
-  height: 46%;
-  object-fit: contain;
-}
-
-.gr-model-mark--small {
-  width: calc(3.2 * var(--u));
-  font-size: var(--text-fine);
-}
-
 @media (max-width: 900px) {
   /* The facts stay a sheet; the art well caps its own size. */
   .gr-model-art {
     width: calc(7 * var(--u));
-  }
-
-  /* The back link clears the floating nav instead of sitting under it. */
-  .gr-model-back {
-    margin-block-start: calc(var(--nav-h) + 0.5 * var(--u));
   }
 
   /* The rail has no column of its own on a phone — it becomes a row of
@@ -1029,7 +1109,6 @@
      pieces become items of the one-column grid, and order does the rest. */
   .gr-model-left,
   .gr-model-side,
-  .gr-model-main,
   .gr-model-intro {
     display: contents;
   }
@@ -1049,14 +1128,17 @@
     margin: 0;
   }
 
-  .gr-model-facts {
-    order: -2;
+  .gr-model-variants {
+    order: -3;
   }
 
   .gr-model-overview,
-  .gr-model-id-row {
+  .gr-model-cta {
+    order: -2;
+  }
+
+  .gr-model-sheet {
     order: -1;
-    margin-block-start: 0;
   }
 
   .gr-model-sections {
@@ -1096,27 +1178,22 @@
     margin: 0;
   }
 
-  /* the air above the metadata moved below it */
-  .gr-model-facts {
-    padding-block-end: calc(1.6 * var(--u));
-  }
-
   .gr-model-overview {
     padding-block-end: calc(0.5 * var(--u));
   }
 
-  .gr-model-id-row {
+  .gr-model-cta {
     margin: 0;
     padding-block-end: calc(2 * var(--u));
+  }
+
+  .gr-model-sheet {
+    padding-block: calc(1.5 * var(--u)) 0;
   }
 }
 
 @media (max-width: 620px) {
   /* the pricing boxes stack */
-  .gr-model-vitals {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   /* each good-for item stacks: tile, then its words */
   .gr-model-good-row {
     grid-template-columns: minmax(0, 1fr);
@@ -1129,20 +1206,6 @@
     height: calc(3.2 * var(--u));
     width: calc(3.2 * var(--u));
     align-self: start;
-  }
-
-  .gr-model-bench-row {
-    grid-template-columns: 1fr auto;
-  }
-
-  .gr-model-bench-track {
-    grid-column: 1 / -1;
-    order: 1;
-  }
-
-  .gr-model-bench-note {
-    grid-column: 1 / -1;
-    order: 2;
   }
 
   /* the KV rows stack, label tight over value: the row's own gap is
@@ -6511,6 +6574,35 @@ a.gr-read-author-name:focus-visible {
   /* any mark becomes a white overlay, whatever its source colours */
   filter: brightness(0) invert(1);
   opacity: 0.95;
+}
+
+/* A model's other variants ("+ Cyber"), beside its name on the card. */
+.gr-models-card-variant {
+  display: inline-block;
+  margin-inline-start: calc(var(--u) / 2);
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 3px;
+  color: #fff;
+  font-family: var(--font-caps);
+  font-size: var(--text-caps);
+  font-weight: var(--weight-caps);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: 0.25em;
+}
+
+/* Our own models: the Gradiated mark, white like the other makers' marks. */
+.gr-model-art-mark--logo {
+  color: #fff;
+  filter: none;
+}
+
+.gr-model-art-mark--logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 /* no mark: the model's initial, semibold, cut into a filled white square */

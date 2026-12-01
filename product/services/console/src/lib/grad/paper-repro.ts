@@ -411,6 +411,19 @@ export const paperImportTargetName = (
     ? fallbackDatasetName
     : targetDatasetName;
 
+export const isPaperProvenanceReady = (
+  paper: PaperReproContext | null,
+  canonicalSuccess: boolean,
+  fallbackSuccess: boolean,
+  importsSuccess: boolean,
+  provenanceError: unknown,
+): boolean => {
+  if (!paper?.hfDataset || !paper.datasetName) return true;
+  return (
+    canonicalSuccess && fallbackSuccess && importsSuccess && !provenanceError
+  );
+};
+
 export const resolvePaperDatasetTarget = (
   canonicalName: string | undefined,
   canonicalDataset: Dataset | undefined,

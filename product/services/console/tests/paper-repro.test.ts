@@ -10,6 +10,7 @@ import {
   isImportActive,
   isPaperDatasetReady,
   isPaperLaunchBlocked,
+  isPaperProvenanceReady,
   paperCliCommand,
   paperImportTargetName,
   paperReproFromSearch,
@@ -450,6 +451,15 @@ describe("paper reproduction search parsing and prefill", () => {
         "unrelated-workspace-dataset",
       ),
     ).toBe(true);
+
+    expect(isPaperProvenanceReady(null, false, false, false, null)).toBe(true);
+    expect(isPaperProvenanceReady(paper, true, true, true, null)).toBe(true);
+    expect(isPaperProvenanceReady(paper, false, true, true, null)).toBe(false);
+    expect(isPaperProvenanceReady(paper, true, false, true, null)).toBe(false);
+    expect(isPaperProvenanceReady(paper, true, true, false, null)).toBe(false);
+    expect(
+      isPaperProvenanceReady(paper, true, true, true, new Error("boom")),
+    ).toBe(false);
 
     const fallbackDataset: Dataset = {
       ...populatedDataset,

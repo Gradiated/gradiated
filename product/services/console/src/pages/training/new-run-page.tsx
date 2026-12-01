@@ -65,6 +65,7 @@ import {
   initialRunFormFromSearch,
   isPaperDatasetReady,
   isPaperLaunchBlocked,
+  isPaperProvenanceReady,
   paperImportTargetName,
   paperReproFromSearch,
   resolvePaperDatasetTarget,
@@ -145,6 +146,7 @@ const PaperReproductionCard = ({
   latestImport,
   datasetReady,
   datasetsLoading,
+  provenanceError,
   importing,
   importError,
   planned,
@@ -165,6 +167,7 @@ const PaperReproductionCard = ({
   latestImport: ImportJob | undefined;
   datasetReady: boolean;
   datasetsLoading: boolean;
+  provenanceError: unknown;
   importing: boolean;
   importError: unknown;
   planned: Planned | null;
@@ -302,6 +305,24 @@ const PaperReproductionCard = ({
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />
             Checking workspace datasets…
+          </div>
+        ) : provenanceError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p role="alert" className="text-sm text-destructive">
+              {errorMessage(
+                provenanceError,
+                "Could not verify existing workspace datasets before importing.",
+              )}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRefreshDatasets}
+            >
+              <RefreshCw />
+              Retry check
+            </Button>
           </div>
         ) : activeImport ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -572,11 +593,38 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
     () => findActivePaperImport(importJobs, activeDatasetName),
     [importJobs, activeDatasetName],
   );
-  const paperDatasetReady = isPaperDatasetReady(
-    existingPaperDataset,
-    importJobs,
-    paperRepro ?? undefined,
+  const provenanceError =
+    paperRepro?.hfDataset && canonicalDatasetName
+      ? (canonicalDatasetLookup.error ??
+        fallbackDatasetLookup.error ??
+        imports.error ??
+        null)
+      : null;
+  const provenanceReady = isPaperProvenanceReady(
+    paperRepro,
+    canonicalDatasetLookup.isSuccess,
+    fallbackDatasetLookup.isSuccess,
+    imports.isSuccess,
+    provenanceError,
   );
+  const provenanceLoading = Boolean(
+    paperRepro?.hfDataset &&
+    canonicalDatasetName &&
+    (canonicalDatasetLookup.isPending ||
+      fallbackDatasetLookup.isPending ||
+      imports.isPending ||
+      (Boolean(provenanceError) &&
+        (canonicalDatasetLookup.isFetching ||
+          fallbackDatasetLookup.isFetching ||
+          imports.isFetching))),
+  );
+  const paperDatasetReady =
+    provenanceReady &&
+    isPaperDatasetReady(
+      existingPaperDataset,
+      importJobs,
+      paperRepro ?? undefined,
+    );
 
   const refetchedImportId = useRef<string | null>(null);
   useEffect(() => {
@@ -677,7 +725,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   };
 
   const triggerPaperHfImport = (datasetName: string) => {
-    if (!paperRepro?.hfDataset) return;
+    if (!paperRepro?.hfDataset || !provenanceReady) return;
     setSelectedImportTarget(datasetName);
     if (form.getValues("dataset") !== datasetName) {
       form.setValue("dataset", datasetName, { shouldValidate: true });
@@ -712,11 +760,8 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
             activeImport={activePaperImport}
             latestImport={latestPaperImport}
             datasetReady={paperDatasetReady}
-            datasetsLoading={
-              canonicalDatasetLookup.isPending ||
-              fallbackDatasetLookup.isPending ||
-              imports.isPending
-            }
+            datasetsLoading={provenanceLoading}
+            provenanceError={provenanceError}
             importing={importHf.isPending}
             importError={importHf.error}
             planned={planned}

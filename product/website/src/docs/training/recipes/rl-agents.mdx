@@ -87,7 +87,13 @@ with client.trainers.create(model="qwen/qwen3-8b", name="rl-math", max_cost_usd=
     print(artifact.id)
 ```
 
-`grad.with_advantages(...)` drops errored trajectories, skips zero-variance groups, and attaches token-aligned `sampling_logprobs` and `advantages`. Every RL `forward_backward` returns diagnostics: `kl_sample_train`, `kl_sample_train_v2`, `sample_train_max_diff`, `entropy`, `ratio_mean`, `ratio_max`, and `clip_fraction`.
+`grad.with_advantages(...)` drops errored trajectories, skips zero-variance groups, and attaches token-aligned `sampling_logprobs` and `advantages`. For each prompt group of $G$ rollouts, `advantages.GroupStd()` normalizes rewards into
+
+$$
+A_i = \frac{r_i - \operatorname{mean}(r)}{\max(\operatorname{std}(r), \sigma_{\min})}
+$$
+
+and `losses.StableReinforce` optimizes the clipped importance-sampled objective with asymmetric Clip-Higher bounds ($\varepsilon_{\text{low}} = 0.20$, $\varepsilon_{\text{high}} = 0.28$) by default (`losses.PPO()` defaults to symmetric $0.20 / 0.20$ and reaches $0.20 / 0.28$ when passed `clip_low=0.2, clip_high=0.28`). Every RL `forward_backward` returns diagnostics: `kl_sample_train`, `kl_sample_train_v2`, `sample_train_max_diff`, `entropy`, `ratio_mean`, `ratio_max`, and `clip_fraction`.
 
 ## Multi-turn tool agents with `ToolsEnvironment`
 

@@ -15,6 +15,7 @@ import {
   Tabs,
 } from "../components/design";
 import { useRailBack } from "../components/design/RailShell";
+import { RichMathText } from "../components/RichMathText";
 import { papers, paperCategories } from "../papers";
 import {
   buildAgentPrompt,
@@ -341,7 +342,9 @@ export const PapersIndexPage = ({
                       >
                         {paper.shortTitle}
                       </Link>
-                      <p className="gr-papers-oneliner">{paper.oneLiner}</p>
+                      <p className="gr-papers-oneliner">
+                        <RichMathText inline text={paper.oneLiner} />
+                      </p>
                       <span className="gr-papers-authors">{paper.authors}</span>
                     </div>
 
@@ -409,7 +412,9 @@ export const PapersIndexPage = ({
                         >
                           {paper.shortTitle}
                         </Link>
-                        <p className="gr-papers-oneliner">{paper.oneLiner}</p>
+                        <p className="gr-papers-oneliner">
+                          <RichMathText inline text={paper.oneLiner} />
+                        </p>
                       </div>
                     </div>
 
@@ -571,7 +576,9 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
         </dl>
 
         {oc.recipeNote ? (
-          <p className="gr-paper-rail-note">{oc.recipeNote}</p>
+          <p className="gr-paper-rail-note">
+            <RichMathText inline text={oc.recipeNote} />
+          </p>
         ) : null}
 
         {consoleUrl ? (
@@ -759,7 +766,9 @@ export const PaperDetailPage = ({
 
             <p className="gr-paper-authors">{paper.authors}</p>
 
-            <p className="gr-lede gr-paper-lede">{paper.oneLiner}</p>
+            <p className="gr-lede gr-paper-lede">
+              <RichMathText inline text={paper.oneLiner} />
+            </p>
 
             <dl className="gr-paper-specs">
               <div className="gr-paper-spec">
@@ -801,18 +810,26 @@ export const PaperDetailPage = ({
             <div className="gr-paper-main">
               <section className="gr-paper-section" id="why-it-mattered">
                 <h2 className="gr-paper-section-title">Why it mattered</h2>
-                <p className="gr-paper-prose">{paper.story}</p>
+                <p className="gr-paper-prose">
+                  <RichMathText text={paper.story} />
+                </p>
 
                 <blockquote className="gr-paper-insight">
                   <span className="gr-label">Core insight</span>
-                  <p>{paper.insight}</p>
+                  <p>
+                    <RichMathText text={paper.insight} />
+                  </p>
                 </blockquote>
 
-                <p className="gr-paper-prose">{paper.whyGrad}</p>
+                <p className="gr-paper-prose">
+                  <RichMathText text={paper.whyGrad} />
+                </p>
 
                 <div className="gr-paper-smoothness-note">
                   <span className="gr-badge">{paper.smoothness.rating}</span>
-                  <p>{paper.smoothness.verdict}</p>
+                  <p>
+                    <RichMathText text={paper.smoothness.verdict} />
+                  </p>
                 </div>
               </section>
 
@@ -865,8 +882,12 @@ export const PaperDetailPage = ({
                           {String(index + 1).padStart(2, "0")}
                         </span>
                         <div className="gr-paper-step-body">
-                          <h3 className="gr-paper-step-title">{step.title}</h3>
-                          <p className="gr-paper-prose">{step.explanation}</p>
+                          <h3 className="gr-paper-step-title">
+                            <RichMathText inline text={step.title} />
+                          </h3>
+                          <p className="gr-paper-prose">
+                            <RichMathText text={step.explanation} />
+                          </p>
                           <div className="gr-paper-step-call">
                             <code>{step.gradCall}</code>
                             <InlineCopyButton
@@ -935,7 +956,9 @@ export const PaperDetailPage = ({
                               <strong>{row.benchmark}</strong>
                             </td>
                             <td data-mono>{row.paperReported}</td>
-                            <td data-muted>{row.templateSetup}</td>
+                            <td data-muted>
+                              <RichMathText inline text={row.templateSetup} />
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -1012,7 +1035,9 @@ export const PaperDetailPage = ({
                   <h2 className="gr-paper-section-title">Practical gotchas</h2>
                   <ul className="gr-paper-gotchas">
                     {paper.gotchas.map((gotcha) => (
-                      <li key={gotcha}>{gotcha}</li>
+                      <li key={gotcha}>
+                        <RichMathText text={gotcha} />
+                      </li>
                     ))}
                   </ul>
                 </section>

@@ -95,7 +95,11 @@ grad runs create --dataset sql-preferences --name sql-verifier --recipe reward-m
 
 ## Use your reward model
 
-The run exports a `reward_bundle` (backbone LoRA + `reward_head.safetensors` + `reward_config.json`). Each score is `sigmoid(head(h))` over the final hidden state of the conversation:
+The run exports a `reward_bundle` (backbone LoRA + `reward_head.safetensors` + `reward_config.json`). Each scalar score is $\sigma(w^\top h + b) \in (0, 1)$ over the final hidden state $h$ of the conversation, trained with Bradley-Terry pairwise preference loss over $(y_w, y_l)$ (plus optional pointwise BCE when `rubric=` is set):
+
+$$
+\mathcal{L}_{\text{BT}}(\theta) = -\mathbb{E}_{(x, y_w, y_l)}\!\left[\log \sigma\!\left(r_\theta(x, y_w) - r_\theta(x, y_l)\right)\right]
+$$
 
 ```python
 import json

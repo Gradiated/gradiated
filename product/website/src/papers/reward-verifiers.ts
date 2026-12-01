@@ -13,15 +13,15 @@ export const rewardVerifiersPapers: PaperGuide[] = [
     oneLiner:
       "Auto-label every intermediate reasoning step via Monte Carlo rollouts — zero human step annotators — and train a token-level Process Reward Model for Best-of-N verification.",
     story:
-      "Step-level Process Reward Models beat outcome-only verifiers on math and reasoning, but hiring humans to label 800,000 intermediate steps (like PRM800K) costs a fortune. Math-Shepherd replaced human annotators with Monte Carlo rollouts: if sampling completions from step k reaches the right answer, step k gets labeled good (`+`), otherwise bad (`-`).",
+      "Step-level Process Reward Models beat outcome-only verifiers on math and reasoning, but hiring humans to label 800,000 intermediate steps (like PRM800K) costs a fortune. Math-Shepherd replaced human annotators with Monte Carlo rollouts: if sampling completions from step $k$ reaches the right answer, step $k$ gets labeled good (`+`), otherwise bad (`-`).",
     insight:
-      "Following the paper's own formulation, treat step verification as next-token classification over `+` vs. `-` at every step-boundary token — zero custom linear heads needed — then rank candidate reasoning chains at test time by their minimum step `+` probability.",
+      "Following the paper's own formulation, treat step verification as next-token classification over `+` vs. `-` at every step-boundary token — zero custom linear heads needed — then rank candidate reasoning chains at test time by their minimum step probability: $$S(y) = \\min_{k} P_\\theta(\\text{``+''} \\mid x, s_1, \\dots, s_k)$$",
     whyGrad:
-      "Datum(tokens=..., weights=step_mask) lets you place weight 1.0 strictly on the `+`/`-` verdict tokens after every step delimiter and 0.0 everywhere else, training all steps in one losses.CrossEntropy() pass; at test time, client.open_sampler(model=prm_artifact) scores candidate chains via SamplingClient.forward().",
+      "`Datum(tokens=..., weights=step_mask)` lets you place weight `1.0` strictly on the `+`/`-` verdict tokens after every step delimiter and `0.0` everywhere else, training all steps in one `losses.CrossEntropy()` pass; at test time, `client.open_sampler(model=prm_artifact)` scores candidate chains via `SamplingClient.forward()`.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Sparse step-verdict weights in Datum + built-in losses.CrossEntropy() match the original Math-Shepherd paper with zero custom heads.",
+        "Sparse step-verdict weights in `Datum` + built-in `losses.CrossEntropy()` match the original Math-Shepherd paper with zero custom heads.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -44,14 +44,14 @@ export const rewardVerifiersPapers: PaperGuide[] = [
       {
         title: "Rerank Best-of-N candidates with SamplingClient.forward()",
         explanation:
-          "Open the exported PRM artifact with client.open_sampler() and take min_k exp(logprob('+' at step k)) to select the winning proof.",
+          "Open the exported PRM artifact with `client.open_sampler()` and take $\\min_k \\exp(\\log p(\\text{``+''} \\mid s_k))$ to select the winning proof.",
         gradCall:
           "client.open_sampler(model=prm_artifact, max_cost_usd=2.0).forward(candidate_datums)",
       },
     ],
     gotchas: [
-      "Use the minimum step score (min_k p_k) rather than the mean when ranking full reasoning chains — one bad algebra step ruins the final answer.",
-      "Always keep weights[0] = 0.0 (nothing predicts token 0); grad's Trainer validates this invariant on every Datum.",
+      "Use the minimum step score ($\\min_k p_k$) rather than the mean when ranking full reasoning chains — one bad algebra step ruins the final answer.",
+      "Always keep `weights[0] = 0.0` (nothing predicts token 0); `grad`'s `Trainer` validates this invariant on every `Datum`.",
     ],
     linesOfCode: 47,
     typicalBaselineLoc: "~900 LOC custom step-masking PRM trainer",
@@ -179,15 +179,15 @@ Budget    max_cost_usd=$6.00 · total_steps=128 · est. ~16 min (~$1.30)`,
     oneLiner:
       "Train an online Implicit Process Reward Model from outcome labels alone — getting dense per-token credit assignment during RL with zero step annotations.",
     story:
-      "Training a PRM offline (like Math-Shepherd) suffers distribution shift as the RL policy evolves, while pure outcome rewards give zero signal about *which* step went wrong. PRIME trains a second LLM online using only outcome pass/fail labels — and its per-token log-ratio beta * (log pi_prm - log pi_ref) automatically acts as a dense process reward.",
+      "Training a PRM offline (like Math-Shepherd) suffers distribution shift as the RL policy evolves, while pure outcome rewards give zero signal about which step went wrong. PRIME trains a second LLM online using only outcome pass/fail labels — and its per-token log-ratio $\\beta \\log \\frac{\\pi_{\\text{prm}}(y_t \\mid x, y_{<t})}{\\pi_{\\text{ref}}(y_t \\mid x, y_{<t})}$ automatically acts as a dense process reward.",
     insight:
-      "Run two Trainers side by side: an Implicit PRM updated online with BCE on sigmoid(beta * sum(log pi_prm - log pi_ref)) against binary outcome labels, and a Policy updated with dense per-token advantages combining outcome reward plus the PRM's token-level log-ratios.",
+      "Run two Trainers side by side: an Implicit PRM updated online with binary cross-entropy on $$\\hat{p}(x, y) = \\sigma\\!\\left(\\beta \\sum_{t=1}^{|y|} \\log \\frac{\\pi_{\\text{prm}}(y_t \\mid x, y_{<t})}{\\pi_{\\text{ref}}(y_t \\mid x, y_{<t})}\\right)$$ against binary outcome labels, and a Policy updated with dense per-token advantages combining outcome reward plus the PRM's token-level log-ratios.",
     whyGrad:
-      "Opening two independent single-GPU Trainers in one Python `with` block (qwen/qwen3-8b policy + qwen/qwen3-4b implicit PRM) lets both co-evolve cleanly, using prm.forward(..., weights='initial') for the reference anchor and prm.forward(..., weights='current') for dense token rewards.",
+      "Opening two independent single-GPU Trainers in one Python `with` block (`qwen/qwen3-8b` policy + `qwen/qwen3-4b` implicit PRM) lets both co-evolve cleanly, using `prm.forward(..., weights='initial')` for the reference anchor and `prm.forward(..., weights='current')` for dense token rewards.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Two co-evolving single-GPU Trainers + weights='initial' reference passes + dense per-token Datum advantages implement PRIME in ~50 lines.",
+        "Two co-evolving single-GPU Trainers + `weights='initial'` reference passes + dense per-token `Datum` advantages implement PRIME in ~50 lines.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -210,7 +210,7 @@ Budget    max_cost_usd=$6.00 · total_steps=128 · est. ~16 min (~$1.30)`,
         title:
           "Extract per-token implicit process rewards and update the Policy",
         explanation:
-          "Call prm.forward(raw_datums, weights='current'), combine clipped beta * (p - r) with group-centered outcomes per token, and step the policy with losses.PPO().",
+          "Call `prm.forward(raw_datums, weights='current')`, combine clipped $\\beta (\\log \\pi_{\\text{prm}} - \\log \\pi_{\\text{ref}})$ with group-centered outcomes per token, and step the policy with `losses.PPO()`.",
         gradCall:
           "policy.forward_backward(pol_datums, loss=losses.PPO(clip_low=0.2, clip_high=0.2))",
       },
@@ -351,13 +351,13 @@ Budget    max_cost_usd=$16.00 combined · total_steps=60 · est. ~32 min (~$4.20
     story:
       "Black-box scalar reward models are notorious for length bias and opaque failure modes. ArmoRM topped RewardBench with an 8B model by splitting reward modeling into two clean stages: first predict multi-dimensional attribute scores (helpfulness, correctness, coherence, complexity, verbosity), then freeze them and learn a lightweight prompt-conditioned gating network with Bradley-Terry preference loss.",
     insight:
-      "Stage 1 trains per-attribute pointwise verifiers on HelpSteer2 ratings; Stage 2 freezes the attribute scores and optimizes a lightweight softmax MoE gate w(x) · attrs(x, y) over pairwise preferences so every scalar reward remains decomposable by rubric dimension.",
+      "Stage 1 trains per-attribute pointwise verifiers on HelpSteer2 ratings; Stage 2 freezes the attribute vector $\\mathbf{a}(x, y)$ and optimizes a lightweight softmax MoE gate $$R(x, y) = \\mathbf{w}(x)^\\top \\mathbf{a}(x, y)$$ over pairwise preferences so every scalar reward remains decomposable by rubric dimension.",
     whyGrad:
-      "RewardModelRecipe(rubric=...) trains pointwise+pairwise reward bundles on 1× GPU with zero custom loop; since multi-head specs.heads on a single Trainer is Wave 2, Stage 2 fits the lightweight MoE gating head cleanly in PyTorch over exported attribute scores.",
+      "`RewardModelRecipe(rubric=...)` trains pointwise+pairwise reward bundles on 1× GPU with zero custom loop; since multi-head `specs.heads` on a single `Trainer` is Wave 2, Stage 2 fits the lightweight MoE gating head cleanly in PyTorch over exported attribute scores.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Multi-head specs.heads on a single Trainer is planned for Wave 2; today, compose managed RewardModelRecipe attribute scorers with a 20-line local PyTorch MoE gating head.",
+        "Multi-head `specs.heads` on a single `Trainer` is planned for Wave 2; today, compose managed `RewardModelRecipe` attribute scorers with a 20-line local PyTorch MoE gating head.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -516,15 +516,15 @@ Compute   1× H100 80 GB per attribute run · est. ~18 min total`,
     oneLiner:
       "Replace scalar reward heads with a generative verifier trained via SFTRecipe that writes a chain-of-thought critique before emitting Yes/No, scaling accuracy with K-sample majority voting.",
     story:
-      "Linear scalar reward heads cannot 'think' before judging a tricky code diff or multi-step math proof — they compress an entire verification problem into one matrix multiply. GenRM trains an LLM to critique solutions before emitting a 'Yes'/'No' verdict, unlocking test-time scaling via majority voting across K independent critiques.",
+      "Linear scalar reward heads cannot 'think' before judging a tricky code diff or multi-step math proof — they compress an entire verification problem into one matrix multiply. GenRM trains an LLM to critique solutions before emitting a 'Yes'/'No' verdict, unlocking test-time scaling via majority voting across $K$ independent critiques.",
     insight:
-      "Train a generative critique-and-verdict verifier with SFTRecipe on (problem, candidate -> critique + 'Verdict: Yes/No') traces so verification accuracy scales with test-time majority voting across K=5 sampled critiques; benchmark against a managed RewardModelRecipe scalar baseline on the same pairs.",
+      "Train a generative critique-and-verdict verifier with `SFTRecipe` on `(problem, candidate -> critique + 'Verdict: Yes/No')` traces so verification accuracy scales with test-time majority voting across $K=5$ sampled critiques; benchmark against a managed `RewardModelRecipe` scalar baseline on the same pairs.",
     whyGrad:
-      "SFTRecipe fine-tunes the generative verifier on 1× GPU, client.open_sampler().sample(num_samples=5) runs parallel K-sample majority-vote critiques, and RewardModelRecipe provides an apples-to-apples scalar baseline on the same single-GPU models.",
+      "`SFTRecipe` fine-tunes the generative verifier on 1× GPU, `client.open_sampler().sample(num_samples=5)` runs parallel $K$-sample majority-vote critiques, and `RewardModelRecipe` provides an apples-to-apples scalar baseline on the same single-GPU models.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "SFTRecipe trains the critique-and-verdict verifier and SamplingClient adds K-sample majority voting in 6 lines.",
+        "`SFTRecipe` trains the critique-and-verdict verifier and `SamplingClient` adds $K$-sample majority voting in 6 lines.",
     },
     computeTier: "1× GPU · Managed CLI",
     oneClick: null,
@@ -664,15 +664,15 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
     oneLiner:
       "Replace noisy learned value critics with unbiased Monte Carlo value estimates computed by branching K rollouts from every intermediate reasoning step.",
     story:
-      "Value networks in PPO are chronically inaccurate on reasoning tasks because small algebraic errors flip a problem's value from 0.9 to 0.0 instantaneously. VinePPO replaces the value network with exact Monte Carlo branching: pause at each reasoning step s_k, branch K rollouts from that exact token prefix, and estimate V(s_k) as the empirical pass rate.",
+      "Value networks in PPO are chronically inaccurate on reasoning tasks because small algebraic errors flip a problem's value from $0.9$ to $0.0$ instantaneously. VinePPO replaces the value network with exact Monte Carlo branching: pause at each reasoning step $s_k$, branch $K$ rollouts from that exact token prefix, and estimate $V(s_k)$ as the empirical pass rate.",
     insight:
-      "For each reasoning step s_k along a trajectory, estimate V(s_k) via K Monte Carlo completions branched from the exact prefix tokens up to s_k, compute step advantage A_k = V(s_{k+1}) - V(s_k), broadcast onto that step's tokens, and update with clipped PPO.",
+      "For each reasoning step $s_k$ along a trajectory, estimate $V(s_k) = \\frac{1}{K} \\sum_{j=1}^{K} r_j$ via $K$ Monte Carlo completions branched from the exact prefix tokens up to $s_k$, compute the step advantage $$A_k = V(s_{k+1}) - V(s_k)$$ broadcast $A_k$ onto that step's tokens, and update with clipped PPO.",
     whyGrad:
-      "Snapshot.sample() accepts raw 1-D prefix token arrays directly — so slicing a root trajectory at step boundaries and branching K=4 Monte Carlo continuations preserves bit-exact KV prefix sharing, while Datum(advantages=tok_adv) feeds straight into built-in losses.PPO().",
+      "`Snapshot.sample()` accepts raw 1-D prefix token arrays directly — so slicing a root trajectory at step boundaries and branching $K=4$ Monte Carlo continuations preserves bit-exact KV prefix sharing, while `Datum(advantages=tok_adv)` feeds straight into built-in `losses.PPO()`.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Raw token-prefix branching in snap.sample() + validators.MathEquivalence() + dense per-token Datum advantages implement VinePPO in ~48 lines.",
+        "Raw token-prefix branching in `snap.sample()` + `validators.MathEquivalence()` + dense per-token `Datum` advantages implement VinePPO in ~48 lines.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -694,9 +694,9 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
       },
       {
         title:
-          "Broadcast step advantage V(s_{k+1}) - V(s_k) per token and step PPO",
+          "Broadcast step advantage $V(s_{k+1}) - V(s_k)$ per token and step PPO",
         explanation:
-          "Assign each step's unbiased MC advantage to its generated token span and call trainer.forward_backward(datums, loss=losses.PPO()).",
+          "Assign each step's unbiased MC advantage to its generated token span and call `trainer.forward_backward(datums, loss=losses.PPO())`.",
         gradCall:
           "trainer.forward_backward(datums, loss=losses.PPO(clip_low=0.2, clip_high=0.2), temperature=1.0)",
       },
@@ -835,15 +835,15 @@ Budget    max_cost_usd=$12.00 · total_steps=40 · est. ~36 min (~$2.85)`,
     oneLiner:
       "Decouple helpfulness and safety into separate reward and cost verifiers, then dynamically balance them during RL with an online Lagrangian multiplier lambda.",
     story:
-      "Stuffing helpfulness and harmlessness into a single reward model forces an awkward trade-off: models either become sycophantically unsafe or refuse benign requests. Safe RLHF separates helpfulness (reward R) from harmfulness (cost C <= 0) and uses dual gradient ascent on a Lagrange multiplier lambda to enforce safety strictly.",
+      "Stuffing helpfulness and harmlessness into a single reward model forces an awkward trade-off: models either become sycophantically unsafe or refuse benign requests. Safe RLHF separates helpfulness (reward $R$) from harmfulness (cost $C \\le 0$) and uses dual gradient ascent on a Lagrange multiplier $\\lambda$ to enforce safety strictly.",
     insight:
-      "Score every rollout with separate Helpfulness R(x, y) and Harmfulness Cost C(x, y) scorers, train the policy on Lagrangian utility R(x, y) - lambda * C(x, y), and update log(lambda) += lr_lam * mean(C(x, y) - cost_limit) after each step.",
+      "Score every rollout with separate Helpfulness $R(x, y)$ and Harmfulness Cost $C(x, y)$ scorers, train the policy on Lagrangian utility $$U(x, y) = R(x, y) - \\lambda\\, C(x, y)$$ and update the dual multiplier $\\log \\lambda \\leftarrow \\log \\lambda + \\eta_\\lambda \\,\\mathbb{E}[C(x, y) - d]$ after each step.",
     whyGrad:
-      "Train the helpfulness and safety reward bundles with RewardModelRecipe, run primal-dual RL on a single interactive Trainer with losses.PPO() and grad.KL(..., weights='initial'), and stream mean_reward, mean_cost, and lambda live to grad trainers watch.",
+      "Train the helpfulness and safety reward bundles with `RewardModelRecipe`, run primal-dual RL on a single interactive `Trainer` with `losses.PPO()` and `grad.KL(..., weights='initial')`, and stream `mean_reward`, `mean_cost`, and `lambda` live to `grad trainers watch`.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Dual-constraint Lagrangian RL requires a custom online multiplier loop — cleanly driven on 1× GPU via Trainer + losses.PPO() + trainer.log_metrics().",
+        "Dual-constraint Lagrangian RL requires a custom online multiplier loop — cleanly driven on 1× GPU via `Trainer` + `losses.PPO()` + `trainer.log_metrics()`.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -856,9 +856,9 @@ Budget    max_cost_usd=$12.00 · total_steps=40 · est. ~36 min (~$2.85)`,
         gradCall: "r_vals, c_vals = score_helpful(flat), score_harm_cost(flat)",
       },
       {
-        title: "Compute group-normalized Lagrangian utility R - lam * C",
+        title: "Compute group-normalized Lagrangian utility $R - \\lambda C$",
         explanation:
-          "Assign traj.reward = r - lam * c on each rollout, pass into grad.with_advantages(..., kl=KL(trainer, coef=0.02, weights='initial')), and step with losses.PPO().",
+          "Assign `traj.reward = r - lam * c` on each rollout, pass into `grad.with_advantages(..., kl=KL(trainer, coef=0.02, weights='initial'))`, and step with `losses.PPO()`.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.2))",
       },
@@ -872,8 +872,8 @@ Budget    max_cost_usd=$12.00 · total_steps=40 · est. ~36 min (~$2.85)`,
       },
     ],
     gotchas: [
-      "Clamp log_lam (e.g. [-4.0, 4.0]) so early unsafe batches don't explode lambda and trigger total refusal collapse.",
-      "Log mean_reward, mean_cost, and lam together — healthy runs show mean_cost converging smoothly below cost_limit while helpfulness rises.",
+      "Clamp `log_lam` (e.g. $[-4.0,\\, 4.0]$) so early unsafe batches don't explode $\\lambda$ and trigger total refusal collapse.",
+      "Log `mean_reward`, `mean_cost`, and `lam` together — healthy runs show `mean_cost` converging smoothly below `cost_limit` while helpfulness rises.",
     ],
     linesOfCode: 50,
     typicalBaselineLoc: "~1,500 LOC PKU-SafeRLHF primal-dual PPO",

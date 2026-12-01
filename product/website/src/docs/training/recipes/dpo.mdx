@@ -7,6 +7,12 @@
 
 Use **`DPORecipe`** after [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) when your model already follows your format but still exhibits specific failure modes (truncated code, verbose preambles, or wrong tool arguments).
 
+Given paired completions $(y_w, y_l)$ for a prompt $x$ and a frozen reference policy $\pi_{\text{ref}}$ (automatically set to the starting base model or SFT artifact), DPO directly optimizes the pairwise logistic preference loss:
+
+$$
+\mathcal{L}_{\text{DPO}}(\theta) = -\mathbb{E}_{(x, y_w, y_l)}\!\left[\log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]
+$$
+
 ## What data you need
 
 - **Volume:** 300–1,000 preference pairs for targeted fixes; 2,000+ for broad style alignment.

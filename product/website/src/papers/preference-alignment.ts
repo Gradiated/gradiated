@@ -15,13 +15,13 @@ export const preferenceAlignmentPapers: PaperGuide[] = [
     story:
       "Before DPO, aligning a model to human preferences meant training a separate reward model and wrestling with a fragile 4-model PPO cluster. Rafailov et al. proved that the KL-constrained RLHF objective has a closed-form optimal policy, letting you optimize preferences directly with log-probability ratios.",
     insight:
-      "Define the implicit reward r(x, y) = beta * (log pi(y|x) - log pi_ref(y|x)) and minimize -log sigmoid(r(x, y_w) - r(x, y_l)) over paired responses.",
+      "Define the implicit reward $r(x, y) = \\beta \\log \\frac{\\pi_\\theta(y \\mid x)}{\\pi_{\\text{ref}}(y \\mid x)}$ and minimize the pairwise logistic loss $$\\mathcal{L}_{\\text{DPO}}(\\theta) = -\\log \\sigma\\!\\left(\\beta \\log \\frac{\\pi_\\theta(y_w \\mid x)}{\\pi_{\\text{ref}}(y_w \\mid x)} - \\beta \\log \\frac{\\pi_\\theta(y_l \\mid x)}{\\pi_{\\text{ref}}(y_l \\mid x)}\\right)$$ over paired responses $(y_w, y_l)$.",
     whyGrad:
-      "DPORecipe is a first-class managed single-GPU recipe: it imports Hugging Face preference datasets directly, keeps chosen/rejected pairs atomic across train/eval splits with splits.ByGroup(), uses the starting weights (base model or prior SFT artifact) as the frozen reference automatically, and reports held-out preference accuracy.",
+      "`DPORecipe` is a first-class managed single-GPU recipe: it imports Hugging Face preference datasets directly, keeps chosen/rejected pairs atomic across train/eval splits with `splits.ByGroup()`, uses the starting weights (base model or prior SFT artifact) as the frozen reference automatically, and reports held-out preference accuracy.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "Zero training-loop code required via managed DPORecipe — one click or one CLI command runs end to end on 1× GPU.",
+        "Zero training-loop code required via managed `DPORecipe` — one click or one CLI command runs end to end on 1× GPU.",
     },
     computeTier: "One-click 1× GPU",
     oneClick: {
@@ -57,7 +57,7 @@ export const preferenceAlignmentPapers: PaperGuide[] = [
       {
         title: "Preview resolved defaults and cost for $0",
         explanation:
-          "client.runs.plan() verifies pair formatting, calibrated DPO learning rate, and estimated cost before launching a GPU.",
+          "`client.runs.plan()` verifies pair formatting, calibrated DPO learning rate, and estimated cost before launching a GPU.",
         gradCall:
           "client.runs.plan(dataset=prefs, name='dpo-qwen3-8b', recipe=DPORecipe(...))",
       },
@@ -70,9 +70,9 @@ export const preferenceAlignmentPapers: PaperGuide[] = [
       },
     ],
     gotchas: [
-      "Keep DPO learning rates 5–10× lower than SFT — leave lr='auto' (calibrated per model) or pass lr_scale=0.5 if formatting starts to drift.",
-      "When running on top of an SFT model, pass the SFT Artifact directly to DPORecipe(model=sft.artifact) so the SFT weights serve as the reference.",
-      "Always inspect run.eval_report — if margin climbs while both chosen and rejected logprobs fall, raise beta (0.2–0.3) or cut lr_scale.",
+      "Keep DPO learning rates 5–10× lower than SFT — leave `lr='auto'` (calibrated per model) or pass `lr_scale=0.5` if formatting starts to drift.",
+      "When running on top of an SFT model, pass the SFT Artifact directly to `DPORecipe(model=sft.artifact)` so the SFT weights serve as the reference.",
+      "Always inspect `run.eval_report` — if margin climbs while both chosen and rejected logprobs fall, raise $\\beta$ ($0.2\\text{–}0.3$) or cut `lr_scale`.",
     ],
     linesOfCode: 19,
     typicalBaselineLoc: "~500 LOC TRL DPOTrainer + ref model wrapper",
@@ -180,13 +180,13 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
     story:
       "DPO still needs a frozen reference pass to score every pair (doubling forward compute), and its summed log-probability reward favors verbose responses over concise ones. SimPO noticed that average per-token log-probability aligns directly with length-normalized generation and needs no reference model at all.",
     insight:
-      "Replace DPO's reference log-ratio with r_SimPO(x, y) = (beta / |y|) * sum log pi(y_t | x, y_<t) and enforce a target margin gamma: -log sigmoid(r(y_w) - r(y_l) - gamma).",
+      "Replace DPO's reference log-ratio with a length-normalized average log-probability reward $r_{\\text{SimPO}}(x, y) = \\frac{\\beta}{|y|} \\sum_{t=1}^{|y|} \\log \\pi_\\theta(y_t \\mid x, y_{<t})$ and enforce a target margin $\\gamma$: $$\\mathcal{L}_{\\text{SimPO}}(\\theta) = -\\log \\sigma\\!\\left(r_{\\text{SimPO}}(x, y_w) - r_{\\text{SimPO}}(x, y_l) - \\gamma\\right)$$",
     whyGrad:
-      "Zero reference forward calls — pair chosen and rejected chats at indices (2k, 2k+1) inside a 10-line losses.CustomLoss using grad.masked_mean() and let the Trainer render chat templates and masks automatically.",
+      "Zero reference forward calls — pair chosen and rejected chats at indices $(2k, 2k+1)$ inside a 10-line `losses.CustomLoss` using `grad.masked_mean()` and let the `Trainer` render chat templates and masks automatically.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "Reference-free SimPO is 10 lines of PyTorch in losses.CustomLoss with automatic chat rendering and exact token gradients.",
+        "Reference-free SimPO is 10 lines of PyTorch in `losses.CustomLoss` with automatic chat rendering and exact token gradients.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -200,7 +200,7 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
       {
         title: "Compute length-normalized logprobs with margin gamma",
         explanation:
-          "Subclass losses.CustomLoss, average logprobs with grad.masked_mean(out.logprobs[i], out.mask(i)), and apply -F.logsigmoid(beta * diff - gamma).",
+          "Subclass `losses.CustomLoss`, average logprobs with `grad.masked_mean(out.logprobs[i], out.mask(i))`, and apply `-F.logsigmoid(beta * diff - gamma)`.",
         gradCall:
           "trainer.forward_backward(chats, loss=SimPOLoss(beta=2.0, gamma=0.5))",
       },
@@ -212,8 +212,8 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
       },
     ],
     gotchas: [
-      "SimPO uses a MUCH larger beta (2.0–2.5) than DPO (0.1) because logprobs are averaged per token instead of summed.",
-      "Tune gamma_ratio = gamma / beta between 0.3 and 0.6; too large a gamma causes degenerate repetition.",
+      "SimPO uses a much larger $\\beta$ ($2.0\\text{–}2.5$) than DPO ($0.1$) because logprobs are averaged per token instead of summed.",
+      "Tune the margin ratio $\\gamma / \\beta \\in [0.3, 0.6]$; too large a $\\gamma$ causes degenerate repetition.",
     ],
     linesOfCode: 40,
     typicalBaselineLoc: "~450 LOC forked DPOTrainer",
@@ -330,15 +330,15 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~8 min (~$0.65)`,
     oneLiner:
       "Collapse SFT and preference alignment into a single stage by adding a log-odds ratio penalty directly onto standard cross-entropy loss.",
     story:
-      "Standard alignment runs two separate stages — SFT first, then DPO with a reference copy — because plain SFT accidentally boosts the probability of *rejected* completions alongside chosen ones. ORPO eliminates the SFT-then-DPO split by attaching an odds-ratio term directly to SFT.",
+      "Standard alignment runs two separate stages — SFT first, then DPO with a reference copy — because plain SFT accidentally boosts the probability of rejected completions alongside chosen ones. ORPO eliminates the SFT-then-DPO split by attaching an odds-ratio term directly to SFT.",
     insight:
-      "Combine standard NLL on chosen responses with -lambda * log sigmoid(log(odds_w / odds_l)), where log odds = avg_logp - log(1 - exp(avg_logp)). One pass teaches both instruction format and preference separation.",
+      "Combine standard SFT negative log-likelihood on chosen responses with a log-odds preference penalty: $$\\mathcal{L}_{\\text{ORPO}}(\\theta) = \\mathcal{L}_{\\text{SFT}}(y_w) - \\lambda \\log \\sigma\\!\\left(\\log \\frac{\\operatorname{odds}_\\theta(y_w \\mid x)}{\\operatorname{odds}_\\theta(y_l \\mid x)}\\right)$$ where $\\log \\operatorname{odds}_\\theta(y \\mid x) = \\bar{\\ell}_\\theta(y) - \\log(1 - e^{\\bar{\\ell}_\\theta(y)})$. One pass teaches both instruction format and preference separation.",
     whyGrad:
-      "One 12-line losses.CustomLoss fuses SFT NLL and log-odds preference alignment in a single reference-free GPU pass on 1× H100.",
+      "One 12-line `losses.CustomLoss` fuses SFT NLL and log-odds preference alignment in a single reference-free GPU pass on 1× H100.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "12 lines of PyTorch in losses.CustomLoss — no reference model and no two-stage checkpoint handoff.",
+        "12 lines of PyTorch in `losses.CustomLoss` — no reference model and no two-stage checkpoint handoff.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -352,7 +352,7 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~8 min (~$0.65)`,
       {
         title: "Convert probabilities to numerically stable log-odds",
         explanation:
-          "Clamp exp(avg_lp) strictly below 1 - 1e-6 before taking log(p / (1 - p)) so gradients never hit NaN.",
+          "Clamp $\\exp(\\bar{\\ell})$ strictly below $1 - 10^{-6}$ before taking $\\log(p / (1 - p))$ so gradients never hit NaN.",
         gradCall: "avg_lp - torch.log1p(-avg_lp.exp().clamp(max=1.0 - 1e-6))",
       },
       {
@@ -363,8 +363,8 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~8 min (~$0.65)`,
       },
     ],
     gotchas: [
-      "Clamp exp(avg_lp) strictly below 1.0 - 1e-6 to avoid NaN gradients inside log1p(-p) on very confident sequences.",
-      "Start with lam=0.1; values above 0.5 can under-train the SFT language modeling objective.",
+      "Clamp $\\exp(\\bar{\\ell})$ strictly below $1 - 10^{-6}$ to avoid NaN gradients inside `log1p(-p)` on very confident sequences.",
+      "Start with $\\lambda = 0.1$; values above $0.5$ can under-train the SFT language modeling objective.",
     ],
     linesOfCode: 43,
     typicalBaselineLoc: "~500 LOC ORPOTrainer",
@@ -485,13 +485,13 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~9 min (~$0.70)`,
     story:
       "Most production apps don't have side-by-side (chosen, rejected) pairs — they have millions of single thumbs-up / thumbs-down clicks or pass/fail checks. KTO draws on Kahneman & Tversky's prospect theory to align directly on unpaired binary feedback, even when classes are heavily imbalanced.",
     insight:
-      "Compute each example's KL-shifted reward r = beta * sum(log pi - log pi_ref) against the detached batch mean KL baseline z_0, then apply asymmetric loss-aversion weights (lambda_D for desirable, lambda_U for undesirable) inside 1 - sigmoid(sign * (r - z_0)).",
+      "Compute each example's KL-shifted reward $r_\\theta(x, y) = \\beta \\log \\frac{\\pi_\\theta(y \\mid x)}{\\pi_{\\text{ref}}(y \\mid x)}$ against the detached batch mean KL baseline $z_0$, then apply asymmetric loss-aversion weights ($\\lambda_D$ for desirable, $\\lambda_U$ for undesirable): $$\\mathcal{L}_{\\text{KTO}}(\\theta) = \\lambda_y \\left(1 - \\sigma\\!\\left(s_y \\left(r_\\theta(x, y) - z_0\\right)\\right)\\right), \\quad s_y \\in \\{+1, -1\\}$$",
     whyGrad:
-      "trainer.render() + trainer.forward(datums, weights='initial') scores frozen reference logprobs on the exact same GPU lease with zero extra deployment, and a 13-line losses.CustomLoss computes the detached z_0 baseline and asymmetric KTO loss.",
+      "`trainer.render()` + `trainer.forward(datums, weights='initial')` scores frozen reference logprobs on the exact same GPU lease with zero extra deployment, and a 13-line `losses.CustomLoss` computes the detached $z_0$ baseline and asymmetric KTO loss.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Unpaired binary-labeled chats + weights='initial' reference pass + losses.CustomLoss require zero pair matching.",
+        "Unpaired binary-labeled chats + `weights='initial'` reference pass + `losses.CustomLoss` require zero pair matching.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -506,7 +506,7 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~9 min (~$0.70)`,
       {
         title: "Compute detached KL baseline z_0 and prospect-theoretic loss",
         explanation:
-          "Detaching z_0 prevents gradients from gaming the KL baseline while asymmetric lam_d / lam_u handles class imbalance.",
+          "Detaching $z_0$ prevents gradients from gaming the KL baseline while asymmetric $\\lambda_D / \\lambda_U$ handles class imbalance.",
         gradCall:
           "trainer.forward_backward(datums, loss=KTOLoss(ref_lps, labels, beta=0.1))",
       },
@@ -518,8 +518,8 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~9 min (~$0.70)`,
       },
     ],
     gotchas: [
-      "Always .detach() z_0 (the mean batch KL baseline) — backpropagating through z_0 destabilizes training.",
-      "Set lam_d / lam_u inversely proportional to class counts (aiming for n_D * lam_d ≈ 1.33 * n_U * lam_u per the paper).",
+      "Always `.detach()` $z_0$ (the mean batch KL baseline) — backpropagating through $z_0$ destabilizes training.",
+      "Set $\\lambda_D / \\lambda_U$ inversely proportional to class counts (aiming for $n_D \\lambda_D \\approx 1.33\\, n_U \\lambda_U$ per the paper).",
     ],
     linesOfCode: 51,
     typicalBaselineLoc: "~700 LOC TRL KTOTrainer",
@@ -651,13 +651,13 @@ Budget    max_cost_usd=$6.00 · total_steps=64 · est. ~11 min (~$0.88)`,
     story:
       "DeepMind showed a subtle pathology in DPO: whenever preference data is near-deterministic (annotators always pick A over B), DPO drives the log-probability gap toward infinity, completely ignoring KL regularization and overfitting the dataset. IPO replaces the Bradley-Terry logsigmoid with a bounded quadratic objective.",
     insight:
-      "Minimize ((log_ratio_w - log_ratio_l) - 1 / (2 * tau))^2 — once the log-ratio margin reaches 1/(2*tau), the gradient drops cleanly to zero instead of pushing probabilities to extreme values.",
+      "Regress the pairwise log-ratio margin directly to a finite target $\\frac{1}{2\\tau}$: $$\\mathcal{L}_{\\text{IPO}}(\\theta) = \\left(\\log \\frac{\\pi_\\theta(y_w \\mid x)}{\\pi_{\\text{ref}}(y_w \\mid x)} - \\log \\frac{\\pi_\\theta(y_l \\mid x)}{\\pi_{\\text{ref}}(y_l \\mid x)} - \\frac{1}{2\\tau}\\right)^2$$ Once the log-ratio margin reaches $\\frac{1}{2\\tau}$, the gradient drops cleanly to zero instead of pushing probabilities to extreme values.",
     whyGrad:
-      "trainer.forward(datums, weights='initial') gives exact reference logprobs with zero extra GPU, and swapping DPO's logsigmoid for the bounded IPO quadratic target is a 10-line losses.CustomLoss.",
+      "`trainer.forward(datums, weights='initial')` gives exact reference logprobs with zero extra GPU, and swapping DPO's logsigmoid for the bounded IPO quadratic target is a 10-line `losses.CustomLoss`.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "10-line CustomLoss + weights='initial' reference pass reproduces exact IPO on 1× GPU.",
+        "10-line `CustomLoss` + `weights='initial'` reference pass reproduces exact IPO on 1× GPU.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -665,14 +665,14 @@ Budget    max_cost_usd=$6.00 · total_steps=64 · est. ~11 min (~$0.88)`,
       {
         title: "Render preference pairs and cache initial reference logprobs",
         explanation:
-          "Interleave chosen and rejected chats at (2k, 2k+1) and call trainer.forward(datums, weights='initial') on the same trainer.",
+          "Interleave chosen and rejected chats at $(2k, 2k+1)$ and call `trainer.forward(datums, weights='initial')` on the same trainer.",
         gradCall:
           "ref_lps = trainer.forward(datums, weights='initial').result().logprobs",
       },
       {
-        title: "Regress the log-ratio margin toward 1 / (2 * tau)",
+        title: "Regress the log-ratio margin toward $1 / (2\\tau)$",
         explanation:
-          "Compute rw - rl against ref_lps and minimize ((rw - rl) - 0.5 / tau) ** 2 inside losses.CustomLoss.",
+          "Compute $r_w - r_l$ against `ref_lps` and minimize $((r_w - r_l) - \\frac{1}{2\\tau})^2$ inside `losses.CustomLoss`.",
         gradCall:
           "trainer.forward_backward(datums, loss=IPOLoss(ref_lps, tau=0.1))",
       },
@@ -685,7 +685,7 @@ Budget    max_cost_usd=$6.00 · total_steps=64 · est. ~11 min (~$0.88)`,
     ],
     gotchas: [
       "IPO is especially strong on small, high-agreement domain preference sets (500–3,000 pairs) where DPO overfits after 1 epoch.",
-      "Typical tau values sit around 0.1–0.25 (giving a target log-ratio margin of 2.0–5.0).",
+      "Typical $\\tau$ values sit around $0.1\\text{–}0.25$ (giving a target log-ratio margin of $2.0\\text{–}5.0$).",
     ],
     linesOfCode: 41,
     typicalBaselineLoc: "~450 LOC TRL DPOTrainer config",
@@ -804,13 +804,13 @@ Budget    max_cost_usd=$6.00 · total_steps=62 · est. ~11 min (~$0.88)`,
     story:
       "Offline DPO trains on static completions generated by an older model, so the policy wastes capacity penalizing mistakes it no longer makes while never seeing its own new failure modes. Online DPO bridges DPO and RLHF: sample 2 fresh responses from the current policy, score them online with a deterministic verifier or reward model, and run DPO on the live winner/loser pair.",
     insight:
-      "Alternate trainer.snapshot().sample(prompts, num_samples=2), grade both live completions (skipping ties), score reference logprobs with trainer.forward(..., weights='initial'), and take an exact DPO gradient step via losses.CustomLoss.",
+      "Alternate `trainer.snapshot().sample(prompts, num_samples=2)`, grade both live completions (skipping ties), score reference logprobs with `trainer.forward(..., weights='initial')`, and take an exact DPO gradient step via `losses.CustomLoss`.",
     whyGrad:
-      "trainer.snapshot().sample(num_samples=2) generates live on-policy pairs with exact token IDs, validators.IFEval() grades instruction-following constraints locally with zero external APIs, and trainer.forward(..., weights='initial') scores the frozen reference on the same GPU.",
+      "`trainer.snapshot().sample(num_samples=2)` generates live on-policy pairs with exact token IDs, `validators.IFEval()` grades instruction-following constraints locally with zero external APIs, and `trainer.forward(..., weights='initial')` scores the frozen reference on the same GPU.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Snapshot sampling + zero-dep validators.IFEval() + weights='initial' reference scoring run full Online DPO on a single GPU.",
+        "Snapshot sampling + zero-dep `validators.IFEval()` + `weights='initial'` reference scoring run full Online DPO on a single GPU.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -833,14 +833,14 @@ Budget    max_cost_usd=$6.00 · total_steps=62 · est. ~11 min (~$0.88)`,
       {
         title: "Score initial reference logprobs and apply DPO loss",
         explanation:
-          "Call trainer.forward(datums, weights='initial') and step with OnlineDPOLoss(losses.CustomLoss) on the same GPU.",
+          "Call `trainer.forward(datums, weights='initial')` and step with `OnlineDPOLoss(losses.CustomLoss)` on the same GPU.",
         gradCall:
           "trainer.forward_backward(datums, loss=OnlineDPOLoss(ref_lps, beta=0.1))",
       },
     ],
     gotchas: [
-      "Always skip tied pairs (|s_a - s_b| < 0.05) so noisy rankings don't inject zero-margin noise.",
-      "Online DPO converges in far fewer steps than offline DPO — evaluate periodically with grad evals create to catch over-optimization early.",
+      "Always skip tied pairs ($|s_a - s_b| < 0.05$) so noisy rankings don't inject zero-margin noise.",
+      "Online DPO converges in far fewer steps than offline DPO — evaluate periodically with `grad evals create` to catch over-optimization early.",
     ],
     linesOfCode: 51,
     typicalBaselineLoc: "~1,100 LOC OnlineDPOTrainer + vLLM sampler",
@@ -977,13 +977,13 @@ Budget    max_cost_usd=$10.00 · total_steps=40 · est. ~22 min (~$1.75)`,
     story:
       "Once SFT converges on a fixed human dataset, you normally have to collect brand-new preference annotations to push quality higher. SPIN turns the SFT dataset itself into an adversarial self-play game: the model generates synthetic answers, and the next iteration learns to distinguish real human answers from its own previous generations.",
     insight:
-      "At round t, freeze pi_{t-1} as the opponent/reference, sample y_hat ~ pi_{t-1}(x) as 'rejected' against gold human y as 'chosen', and minimize the SPIN logistic loss -log sigmoid(beta * (log(pi_t/pi_{t-1})(y) - log(pi_t/pi_{t-1})(y_hat))).",
+      "At round $t$, freeze $\\pi_{\\theta_{t-1}}$ as the opponent/reference, sample $\\hat{y} \\sim \\pi_{\\theta_{t-1}}(\\cdot \\mid x)$ as rejected against gold human $y$ as chosen, and minimize the SPIN logistic loss: $$\\mathcal{L}_{\\text{SPIN}}(\\theta_t) = -\\log \\sigma\\!\\left(\\beta \\left(\\log \\frac{\\pi_{\\theta_t}(y \\mid x)}{\\pi_{\\theta_{t-1}}(y \\mid x)} - \\log \\frac{\\pi_{\\theta_t}(\\hat{y} \\mid x)}{\\pi_{\\theta_{t-1}}(\\hat{y} \\mid x)}\\right)\\right)$$",
     whyGrad:
-      "trainer.forward(datums, weights=opponent) accepts a live Snapshot directly — so one pinned `with trainer.snapshot() as opponent:` serves as BOTH the round-t synthetic generator and the exact round-t reference model on a single GPU.",
+      "`trainer.forward(datums, weights=opponent)` accepts a live `Snapshot` directly — so one pinned `with trainer.snapshot() as opponent:` serves as both the round-$t$ synthetic generator and the exact round-$t$ reference model on a single GPU.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "Passing Snapshot directly to trainer.forward(..., weights=opponent) implements exact multi-round SPIN on 1× GPU with zero extra deployments.",
+        "Passing `Snapshot` directly to `trainer.forward(..., weights=opponent)` implements exact multi-round SPIN on 1× GPU with zero extra deployments.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -1012,7 +1012,7 @@ Budget    max_cost_usd=$10.00 · total_steps=40 · est. ~22 min (~$1.75)`,
     ],
     gotchas: [
       "Stop after 2–3 self-play rounds — once the policy closely matches the human distribution, extra rounds overfit stylistic quirks.",
-      "Warm-start from an SFT artifact (model='my-sft@latest') rather than a raw base model so round-0 generations aren't trivial to separate.",
+      "Warm-start from an SFT artifact (`model='my-sft@latest'`) rather than a raw base model so round-0 generations aren't trivial to separate.",
     ],
     linesOfCode: 45,
     typicalBaselineLoc: "~800 LOC multi-round SPIN pipeline",

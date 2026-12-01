@@ -15,13 +15,13 @@ export const routingSteeringTtsPapers: PaperGuide[] = [
     story:
       "Most production apps send 100% of requests — from trivial JSON formatting to multi-file refactors — to their priciest frontier model because nobody trusts hand-coded heuristics. RouteLLM showed that public preference battles (Chatbot Arena) are enough to train a compact router that slashes API spend 2×–3.6× while holding 95%+ of frontier quality.",
     insight:
-      "Train a small backbone (qwen/qwen3-0.6b) to predict each candidate model's calibrated probability of succeeding on a prompt, pick the cost-quality threshold on a session-isolated held-out split, and fall back to the strongest candidate whenever predicted quality drops below your SLA.",
+      "Train a small backbone (`qwen/qwen3-0.6b`) to predict each candidate model's calibrated success probability $\\hat{p}_m(x)$, choose the cheapest candidate above your calibrated SLA threshold $$m^*(x) = \\arg\\min_{m:\\; \\hat{p}_m(x) \\ge \\tau} c_m$$ on a session-isolated held-out split, and fall back to the strongest candidate whenever predicted quality drops below your SLA.",
     whyGrad:
-      "RouterRecipe is a first-class managed recipe in grad: it defaults to qwen/qwen3-0.6b (8 GB), splits by session_id, calibrates the Pareto threshold for max_quality_drop=0.02, reports 95% bootstrap confidence intervals in run.eval_report.pareto_summary, and exports a standalone router_bundle.",
+      "`RouterRecipe` is a first-class managed recipe in `grad`: it defaults to `qwen/qwen3-0.6b` (8 GB), splits by `session_id`, calibrates the Pareto threshold for `max_quality_drop=0.02`, reports 95% bootstrap confidence intervals in `run.eval_report.pareto_summary`, and exports a standalone `router_bundle`.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Managed RouterRecipe trains, calibrates, validates ECE and 95% CI quality drop, and exports a ready-to-serve router_bundle once preference battles are converted to scored records.",
+        "Managed `RouterRecipe` trains, calibrates, validates ECE and 95% CI quality drop, and exports a ready-to-serve `router_bundle` once preference battles are converted to scored records.",
     },
     computeTier: "1× GPU · Managed CLI",
     oneClick: null,
@@ -159,13 +159,13 @@ Estimate  ~6 min · ~$0.45 · warnings: 0`,
     story:
       "After o1 showed smooth test-time scaling curves, teams assumed reproducing it required massive RL clusters. s1 surprised everyone by matching o1-preview on competition math with just 1,000 curated SFT traces and a 10-line decoding trick called budget forcing.",
     insight:
-      "Fine-tune with SFTRecipe on 1,000 hard, diverse reasoning traces (simplescaling/s1K-1.1) with thinking='on', then intercept premature </think> stops at test time and inject 'Wait' via a SamplingClient continuation loop to force self-verification.",
+      "Fine-tune with `SFTRecipe` on 1,000 hard, diverse reasoning traces (`simplescaling/s1K-1.1`) with `thinking='on'`, then intercept premature `</think>` stops at test time and inject `'Wait'` via a `SamplingClient` continuation loop to force self-verification.",
     whyGrad:
-      "Managed SFTRecipe trains on all 1,000 s1K-1.1 traces in ~12 minutes on 1× H100, and client.trainers.open_sampler(model=run.artifact) runs deterministic Wait-token budget forcing with stop=['</think>'] directly against your trained artifact.",
+      "Managed `SFTRecipe` trains on all 1,000 `s1K-1.1` traces in ~12 minutes on 1× H100, and `client.trainers.open_sampler(model=run.artifact)` runs deterministic Wait-token budget forcing with `stop=['</think>']` directly against your trained artifact.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Format s1K-1.1's question, thinking trajectory, and solution into <think>-wrapped messages, run managed SFTRecipe on 1× H100, then apply Wait-token budget forcing via SamplingClient.",
+        "Format `s1K-1.1`'s question, thinking trajectory, and solution into `<think>`-wrapped messages, run managed `SFTRecipe` on 1× H100, then apply Wait-token budget forcing via `SamplingClient`.",
     },
     computeTier: "1× GPU · Managed CLI",
     oneClick: null,
@@ -337,13 +337,13 @@ Estimate  ~12 min · ~$0.95 · warnings: 0`,
     story:
       "Earlier EAGLE draft heads hit a scaling ceiling because regressing top-layer hidden states via MSE lost low-level token detail and drifted during multi-step speculative rollouts. EAGLE-3 drops feature MSE completely, fuses three depths of target features, and trains with direct top-k logit distillation.",
     insight:
-      "The full EAGLE-3 paper attaches a custom 1-layer multi-depth fusion head onto frozen target hidden states — a specialized architecture not yet shipped as a built-in grad adapter. In grad today, you can apply EAGLE-3's core training-time top-k logit distillation insight directly to train a matched-tokenizer qwen/qwen3-0.6b speculative draft model for qwen/qwen3-14b via DistillRecipe.",
+      "The full EAGLE-3 paper attaches a custom 1-layer multi-depth fusion head onto frozen target hidden states — a specialized architecture not yet shipped as a built-in `grad` adapter. In `grad` today, you can apply EAGLE-3's core training-time top-$k$ logit distillation insight directly to train a matched-tokenizer `qwen/qwen3-0.6b` speculative draft model for `qwen/qwen3-14b` via `DistillRecipe`.",
     whyGrad:
-      "DistillRecipe(model='qwen/qwen3-0.6b', teacher='qwen/qwen3-14b', rollout=OnPolicy(), loss=losses.TopKKLDistill(top_k=32)) trains a domain-aligned, matched-tokenizer speculative draft LoRA on one GPU that drops straight into vLLM's --speculative-model flag.",
+      "`DistillRecipe(model='qwen/qwen3-0.6b', teacher='qwen/qwen3-14b', rollout=OnPolicy(), loss=losses.TopKKLDistill(top_k=32))` trains a domain-aligned, matched-tokenizer speculative draft LoRA on one GPU that drops straight into vLLM's `--speculative-model` flag.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Custom multi-layer hidden-state fusion heads require a custom PyTorch trainer outside grad v0; DistillRecipe trains a same-tokenizer 0.6B speculative draft model natively.",
+        "Custom multi-layer hidden-state fusion heads require a custom PyTorch trainer outside `grad` v0; `DistillRecipe` trains a same-tokenizer 0.6B speculative draft model natively.",
     },
     computeTier: "Research reference",
     oneClick: null,
@@ -482,13 +482,13 @@ Estimate  ~16 min · ~$1.60 · warnings: 0`,
     story:
       "Traditional speculative decoding forces you to maintain a matched draft model with an identical tokenizer and synchronized KV cache. Medusa removes the draft model completely by bolting K tiny heads directly onto the target LLM's last hidden state.",
     insight:
-      "Freeze the backbone (Medusa-1) and attach K parallel heads predicting tokens t+k+1 with exponentially decayed cross-entropy weight 0.8^k — trained on self-distilled completions from the exact target model so acceptance stays high.",
+      "Freeze the backbone (Medusa-1) and attach $K$ parallel heads predicting future tokens $y_{t+k+1}$ with exponentially decayed cross-entropy weights: $$\\mathcal{L}_{\\text{Medusa-1}} = \\sum_{k=1}^{K} \\lambda_k \\,\\mathcal{L}_{\\text{CE}}^{(k)}, \\quad \\lambda_k = 0.8^k$$ trained on self-distilled completions from the exact target model so acceptance stays high.",
     whyGrad:
-      "Custom multi-horizon vocabulary heads (grad.heads) are deferred past grad v0, so Medusa-1 head fitting runs in PyTorch over frozen base weights — while grad's decoupled SamplingClient generates the exact self-distilled target corpus and versioned Dataset needed to maximize Medusa acceptance.",
+      "Custom multi-horizon vocabulary heads (`grad.heads`) are deferred past `grad` v0, so Medusa-1 head fitting runs in PyTorch over frozen base weights — while `grad`'s decoupled `SamplingClient` generates the exact self-distilled target corpus and versioned `Dataset` needed to maximize Medusa acceptance.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Research reference: grad generates the exact self-distilled target rollouts via SamplingClient; custom multi-horizon LM heads train in standalone PyTorch.",
+        "Research reference: `grad` generates the exact self-distilled target rollouts via `SamplingClient`; custom multi-horizon LM heads train in standalone PyTorch.",
     },
     computeTier: "Research reference",
     oneClick: null,
@@ -517,7 +517,7 @@ Estimate  ~16 min · ~$1.60 · warnings: 0`,
     ],
     gotchas: [
       "Always self-distill training replies from the exact target checkpoint — off-distribution text severely lowers tree-attention acceptance.",
-      "Double-check the shift offset in your PyTorch head loop: the native LM head predicts t+1, so Medusa head k1 predicts t+2 (shift=2).",
+      "Double-check the shift offset in your PyTorch head loop: the native LM head predicts $t+1$, so Medusa head $k_1$ predicts $t+2$ (`shift=2`).",
     ],
     linesOfCode: 24,
     typicalBaselineLoc: "~1,100 LOC custom HF model subclass + Medusa trainer",
@@ -631,13 +631,13 @@ Estimate  1× H100 · ~10 min · ~$0.80 (feed directly into PyTorch Medusa-1 hea
     story:
       "Adjusting a model's honesty or sycophancy normally means collecting thousands of preference pairs and running hours of RLHF. RepE showed that high-level concepts sit along clean linear directions inside middle transformer layers — extractable from a handful of contrastive pairs.",
     insight:
-      "Exact RepE injects mean-difference activation vectors alpha * v_l into middle residual layers via PyTorch forward hooks (not exposed in grad v0). In grad today, you can achieve the same lightweight behavioral steering with zero preference labels by using PromptDistiller to bake a concise honesty directive into a rank-8 LoRA, then verifying truthfulness lift on the built-in truthfulqa_mc1 benchmark.",
+      "Exact RepE injects mean-difference activation vectors $h_\\ell \\leftarrow h_\\ell + \\alpha\\, v_\\ell$ into middle residual layers via PyTorch forward hooks (not exposed in `grad` v0). In `grad` today, you can achieve the same lightweight behavioral steering with zero preference labels by using `PromptDistiller` to bake a concise honesty directive into a rank-8 LoRA, then verifying truthfulness lift on the built-in `truthfulqa_mc1` benchmark.",
     whyGrad:
-      "PromptDistiller(trainer, system_prompt=..., teacher_weights='base') + client.datasets.from_benchmark('truthfulqa_mc1') + SamplingClient.policy() lets you steer and quantitatively audit truthfulness on one GPU in minutes.",
+      "`PromptDistiller(trainer, system_prompt=..., teacher_weights='base')` + `client.datasets.from_benchmark('truthfulqa_mc1')` + `SamplingClient.policy()` lets you steer and quantitatively audit truthfulness on one GPU in minutes.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Research reference for activation-hook steering; PromptDistiller + rank-8 LoRA delivers zero-label behavioral steering natively in grad today.",
+        "Research reference for activation-hook steering; `PromptDistiller` + rank-8 LoRA delivers zero-label behavioral steering natively in `grad` today.",
     },
     computeTier: "Research reference",
     oneClick: null,
@@ -666,7 +666,7 @@ Estimate  1× H100 · ~10 min · ~$0.80 (feed directly into PyTorch Medusa-1 hea
     ],
     gotchas: [
       "Keep the steering LoRA rank small (rank=8) and stop after ~30–50 steps so general fluency stays untouched.",
-      "If you need literal zero-gradient residual-stream vector addition (h_l + alpha * v_l), attach PyTorch forward hooks to middle layers (40%–60% depth) on a local Hugging Face checkout.",
+      "If you need literal zero-gradient residual-stream vector addition ($h_\\ell + \\alpha\\, v_\\ell$), attach PyTorch forward hooks to middle layers (40%–60% depth) on a local Hugging Face checkout.",
     ],
     linesOfCode: 27,
     typicalBaselineLoc: "~700 LOC custom forward-hook + PCA extractor",
@@ -787,13 +787,13 @@ Eval      honesty-lift · truthfulqa_mc1 (200 tasks) · 1× H100 · ~$0.55`,
     story:
       "Long-context reasoning RL hits two painful bottlenecks: models quickly learn to pad simple questions into rambling 8k-token essays, and long-tail rollouts force off-policy staleness across async workers. Kimi k1.5 solved overthinking with a smooth group-normalized length reward paired with clipped off-policy RL updates.",
     insight:
-      "Compute Kimi's group-relative length penalty inside a GroupScorer (rewarding the shortest correct proofs highest while softly penalizing verbose failures), shape advantages with advantages.GroupMean() + KL(trainer, coef=0.01), and step with built-in losses.CISPO().",
+      "Compute Kimi's group-relative length penalty inside a `GroupScorer` using normalized length $\\lambda_i = 0.5 - \\frac{|y_i| - L_{\\min}}{L_{\\max} - L_{\\min}}$ (rewarding the shortest correct proofs highest while softly penalizing verbose failures), shape advantages with `advantages.GroupMean()` + `KL(trainer, coef=0.01)`, and step with built-in `losses.CISPO()`.",
     whyGrad:
-      "grad's GroupScorer, advantages.GroupMean(), KL reference shaping, and built-in losses.CISPO(clip_low=0.2, clip_high=0.2) compose in 37 lines — while trainer.log_metrics() streams length and reward curves straight to grad trainers watch.",
+      "`grad`'s `GroupScorer`, `advantages.GroupMean()`, `KL` reference shaping, and built-in `losses.CISPO(clip_low=0.2, clip_high=0.2)` compose in 37 lines — while `trainer.log_metrics()` streams length and reward curves straight to `grad trainers watch`.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "GroupScorer + grad.with_advantages(GroupMean, kl=KL(...)) + built-in losses.CISPO() implement Kimi k1.5's length-penalized RL cleanly on 1× GPU.",
+        "`GroupScorer` + `grad.with_advantages(GroupMean, kl=KL(...))` + built-in `losses.CISPO()` implement Kimi k1.5's length-penalized RL cleanly on 1× GPU.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -801,7 +801,7 @@ Eval      honesty-lift · truthfulqa_mc1 (200 tasks) · 1× H100 · ~$0.55`,
       {
         title: "Implement Kimi's group-relative length reward as a GroupScorer",
         explanation:
-          "Compare each rollout's token length against min/max length in the same prompt group so concise correct answers earn up to 1 + 0.5*coef.",
+          "Compare each rollout's token length against $\\min/\\max$ length in the same prompt group so concise correct answers earn up to $1 + 0.5\\,\\text{coef}$.",
         gradCall:
           'GroupScorer(kimi_length_group_scorer, name="kimi_len_reward")',
       },

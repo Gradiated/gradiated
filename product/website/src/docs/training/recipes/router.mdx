@@ -4,7 +4,11 @@
   Route each prompt to the cheapest candidate model that meets your quality bar.
 </DocsLead>
 
-A model router predicts each candidate model's probability of success for an incoming prompt and picks the cheapest candidate above your calibrated quality threshold, falling back to your strongest model for hard requests.
+A model router predicts each candidate model's calibrated probability of success $\hat{p}_m(x)$ for an incoming prompt $x$ and picks the cheapest candidate above your calibrated quality threshold $\tau$, falling back to your strongest model $m_{\text{fallback}}$ when no cheaper candidate qualifies:
+
+$$
+m^*(x) = \arg\min_{m:\; \hat{p}_m(x) \ge \tau} c_m \quad \text{(else } m_{\text{fallback}}\text{)}
+$$
 
 ## What data you need
 

@@ -13,15 +13,15 @@ export const peftMergingSafetyPapers: PaperGuide[] = [
     oneLiner:
       "Decouple weight magnitude from low-rank directional updates to close the accuracy gap between LoRA and full fine-tuning with zero inference overhead.",
     story:
-      "Standard LoRA forces weight magnitude and direction to move together inside one low-rank subspace — whereas full fine-tuning freely rotates direction while barely changing magnitude. DoRA decomposes weights into a learned column-magnitude vector m and a unit-normalized directional matrix (W0 + BA), routinely beating LoRA at lower ranks.",
+      "Standard LoRA forces weight magnitude and direction to move together inside one low-rank subspace — whereas full fine-tuning freely rotates direction while barely changing magnitude. DoRA decomposes weights into a learned column-magnitude vector $m$ and a unit-normalized directional matrix $(W_0 + BA)$, routinely beating LoRA at lower ranks.",
     insight:
-      "Parameterize W' = m * (W0 + BA) / ||W0 + BA||_c with column-norm detached during backprop, then fold W' back into standalone linear layers at export for zero serving overhead. While grad v0 trains standard LoRA rather than DoRA natively, it mirrors the same zero-overhead merged-export workflow with adapters.LoRA(rank=32, merge_on_export=True) — and lets you upload externally trained DoRA-merged weights via client.artifacts.upload(..., format='merged_safetensors') for unified evaluation.",
+      "Parameterize the adapted weight matrix as $$W' = m \\odot \\frac{W_0 + BA}{\\|W_0 + BA\\|_c}$$ with the column norm $\\|\\cdot\\|_c$ detached during backprop, then fold $W'$ back into standalone linear layers at export for zero serving overhead. While `grad` v0 trains standard LoRA rather than DoRA natively, it mirrors the same zero-overhead merged-export workflow with `adapters.LoRA(rank=32, merge_on_export=True)` — and lets you upload externally trained DoRA-merged weights via `client.artifacts.upload(..., format='merged_safetensors')` for unified evaluation.",
     whyGrad:
-      "Use SFTRecipe with adapters.LoRA(rank=32, alpha=32, merge_on_export=True) for calibrated single-GPU PEFT baselines on grad, and import any standalone DoRA-merged checkpoint via client.artifacts.upload() to benchmark head-to-head on pinned commonsense evals.",
+      "Use `SFTRecipe` with `adapters.LoRA(rank=32, alpha=32, merge_on_export=True)` for calibrated single-GPU PEFT baselines on `grad`, and import any standalone DoRA-merged checkpoint via `client.artifacts.upload()` to benchmark head-to-head on pinned commonsense evals.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Research reference: native DoRA magnitude decomposition runs in PEFT/PyTorch outside grad v0; grad runs the matched merged-LoRA baseline and evaluates imported DoRA checkpoints head-to-head.",
+        "Research reference: native DoRA magnitude decomposition runs in PEFT/PyTorch outside `grad` v0; `grad` runs the matched merged-LoRA baseline and evaluates imported DoRA checkpoints head-to-head.",
     },
     computeTier: "Research reference",
     oneClick: null,
@@ -177,15 +177,15 @@ Estimate  ~22 min · ~$1.85 · warnings: 0`,
     oneLiner:
       "Analyze muP width-scaling of LoRA learning rates — using lr_B = 16× lr_A in custom PyTorch optimizers or calibrated per-width auto LRs on grad.",
     story:
-      "Nearly every LoRA script hands one unscaled learning rate to both A and B regardless of model width. Using maximal-update parameterization (muP), Hayou et al. proved that sharing a naive LR makes LoRA feature learning asymptotically inefficient as width grows — and setting eta_B = 16 * eta_A accelerates convergence at zero extra FLOPs.",
+      "Nearly every LoRA script hands one unscaled learning rate to both $A$ and $B$ regardless of model width. Using maximal-update parameterization ($\\mu\\text{P}$), Hayou et al. proved that sharing a naive LR makes LoRA feature learning asymptotically inefficient as width grows — and setting $\\eta_B = 16\\,\\eta_A$ accelerates convergence at zero extra FLOPs.",
     insight:
-      "Per-parameter optimizer groups (optim.ParamGroup) are deferred past grad v0, so exact asymmetric lora_A vs. lora_B learning rates require a local PyTorch optimizer. In grad today, the catalog applies width-calibrated learning rates per model (optim.AdamW(lr='auto', objective='sft')) and lets you schedule exact per-step cosine decay and log convergence curves via trainer.log_metrics().",
+      "Per-parameter optimizer groups (`optim.ParamGroup`) are deferred past `grad` v0, so exact asymmetric `lora_A` vs. `lora_B` learning rates ($\\eta_B = \\lambda\\,\\eta_A$) require a local PyTorch optimizer. In `grad` today, the catalog applies width-calibrated learning rates per model (`optim.AdamW(lr='auto', objective='sft')`) and lets you schedule exact per-step cosine decay and log convergence curves via `trainer.log_metrics()`.",
     whyGrad:
-      "Interactive Trainer lets you run custom per-step cosine schedules over calibrated LoRA learning rates, checkpoint intermediate states with trainer.save_state(), and compare convergence speed directly in grad trainers watch.",
+      "Interactive `Trainer` lets you run custom per-step cosine schedules over calibrated LoRA learning rates, checkpoint intermediate states with `trainer.save_state()`, and compare convergence speed directly in `grad trainers watch`.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Research reference: per-matrix param_groups (lora_A vs. lora_B) are deferred past grad v0; grad exposes calibrated per-width LRs and custom step-level cosine scheduling on Trainer.",
+        "Research reference: per-matrix `param_groups` (`lora_A` vs. `lora_B`) are deferred past `grad` v0; `grad` exposes calibrated per-width LRs and custom step-level cosine scheduling on `Trainer`.",
     },
     computeTier: "Research reference",
     oneClick: null,
@@ -212,7 +212,7 @@ Estimate  ~22 min · ~$1.85 · warnings: 0`,
       },
     ],
     gotchas: [
-      "If implementing exact LoRA+ locally in PyTorch/PEFT, lower eta_A by 2×–4× compared to vanilla LoRA before multiplying eta_B by 16×, and keep grad_clip=1.0 during warmup.",
+      "If implementing exact LoRA+ locally in PyTorch/PEFT, lower $\\eta_A$ by $2\\times\\text{–}4\\times$ compared to vanilla LoRA before multiplying $\\eta_B$ by $16\\times$, and keep `grad_clip=1.0` during warmup.",
       "In grad, optim.ParamGroup raises NotAvailableInV0Error — use lr_scale on SFTRecipe or step-level lr floats on Trainer to sweep learning-rate scaling cleanly.",
     ],
     linesOfCode: 27,
@@ -332,13 +332,13 @@ Promoted  lora-cosine-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.15)
     story:
       "Even LoRA modifies millions of parameters across dozens of projection matrices. Drawing on mechanistic interpretability, LoReFT freezes every single weight and intervenes directly on tiny rank-4 subspaces of intermediate hidden states — producing sub-2 MB adapters that rival or beat LoRA.",
     insight:
-      "LoReFT applies Phi(h) = h + R^T(Wh + b - Rh) with orthonormal R across middle layers at prefix/suffix token positions. Residual-stream activation hooks are not a built-in grad v0 adapter (grad LLMs train adapters.LoRA or adapters.PrefixKV), so in grad today you can compare ultra-compact rank-4 LoRA (adapters.LoRA(rank=4, alpha=32)) or zero-weight-change CartridgeRecipe (adapters.PrefixKV) for tiny hot-swappable adapters.",
+      "LoReFT applies a low-rank subspace intervention $$\\Phi(h) = h + R^\\top (Wh + b - Rh)$$ with orthonormal $R$ across middle layers at prefix/suffix token positions. Residual-stream activation hooks are not a built-in `grad` v0 adapter (`grad` LLMs train `adapters.LoRA` or `adapters.PrefixKV`), so in `grad` today you can compare ultra-compact rank-4 LoRA (`adapters.LoRA(rank=4, alpha=32)`) or zero-weight-change `CartridgeRecipe` (`adapters.PrefixKV`) for tiny hot-swappable adapters.",
     whyGrad:
-      "grad's adapters.LoRA(rank=4, alpha=32) exports a tiny ~10 MB PEFT adapter that hot-swaps cleanly on shared vLLM/SGLang base weights, while CartridgeRecipe freezes 100% of weights for prefix-only adaptation.",
+      "`grad`'s `adapters.LoRA(rank=4, alpha=32)` exports a tiny ~10 MB PEFT adapter that hot-swaps cleanly on shared vLLM/SGLang base weights, while `CartridgeRecipe` freezes 100% of weights for prefix-only adaptation.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Research reference: pyvene residual-stream interventions run outside grad v0; adapters.LoRA(rank=4) and CartridgeRecipe(PrefixKV) provide grad's ultra-compact adapters.",
+        "Research reference: `pyvene` residual-stream interventions run outside `grad` v0; `adapters.LoRA(rank=4)` and `CartridgeRecipe(PrefixKV)` provide `grad`'s ultra-compact adapters.",
     },
     computeTier: "Research reference",
     oneClick: null,
@@ -477,13 +477,13 @@ Exported  compact-r4-commonsense-8b@2026-12-01-1 (peft_lora · ~11 MB · ~$1.10)
     story:
       "Naive parameter averaging across specialist checkpoints routinely drops 10–30 points because 80%+ of fine-tuning deltas are tiny noise and opposing signs cancel each other out. TIES-Merging trims small deltas, elects a consensus sign per parameter, and averages only agreeing values.",
     insight:
-      "Take specialist LoRA safetensors sharing one base model, Trim each tensor to its top density% by magnitude, Elect the consensus sign by total magnitude across specialists, and Disjoint-Merge only matching-sign entries.",
+      "Take specialist LoRA `safetensors` sharing one base model, Trim each task vector $\\tau_t$ to its top $k\\%$ entries by magnitude, Elect the consensus sign $\\gamma_m = \\operatorname{sgn}\\!\\left(\\sum_t \\hat{\\tau}_t\\right)$ by total magnitude across specialists, and Disjoint-Merge only matching-sign entries.",
     whyGrad:
-      "Server-side grad.mergers is deferred past v0, so this script runs exact TIES-Merging locally in 15 lines of PyTorch over standard peft_lora artifacts downloaded via client.artifacts.download(), uploads the merged adapter back via client.artifacts.upload(), and benchmarks it with client.evals.create() — zero training GPUs.",
+      "Server-side `grad.mergers` is deferred past v0, so this script runs exact TIES-Merging locally in 15 lines of PyTorch over standard `peft_lora` artifacts downloaded via `client.artifacts.download()`, uploads the merged adapter back via `client.artifacts.upload()`, and benchmarks it with `client.evals.create()` — zero training GPUs.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Exact TIES-Merging runs locally on CPU over downloaded grad peft_lora safetensors, then uploads right back into grad for pinned benchmark evaluation.",
+        "Exact TIES-Merging runs locally on CPU over downloaded `grad` `peft_lora` safetensors, then uploads right back into `grad` for pinned benchmark evaluation.",
     },
     computeTier: "Research reference",
     oneClick: null,
@@ -627,13 +627,13 @@ Eval      ties-d40-gsm8k · gsm8k-200 · baseline=qwen/qwen3-8b`,
     story:
       "Naive gradient-ascent unlearning either collapses the model into gibberish or only hides surface phrasing while leaving latent knowledge intact. RMU targets internal layer-7 activations directly: push forget-set representations toward a fixed random direction while keeping retain-set representations locked to the frozen base model.",
     insight:
-      "Exact RMU minimizes MSE(h_7(forget), c * u_rand) + alpha * MSE(h_7(retain), h_7_ref(retain)) on internal layer-7 activations, which grad's v0 Trainer does not expose over the wire (Trainer exposes token log-probs). In grad today, you can run a bounded log-prob forget + retain-KL CustomLoss anchored to weights='initial' — or use NPO (the next guide) for exact, collapse-free log-prob unlearning.",
+      "Exact RMU minimizes representation MSE on internal layer-7 activations: $$\\mathcal{L}_{\\text{RMU}} = \\|h_7(x_{\\text{forget}}) - c\\, u_{\\text{rand}}\\|_2^2 + \\alpha\\, \\|h_7(x_{\\text{retain}}) - h_7^{\\text{ref}}(x_{\\text{retain}})\\|_2^2$$ which `grad`'s v0 `Trainer` does not expose over the wire (`Trainer` exposes token log-probs). In `grad` today, you can run a bounded log-prob forget + retain-KL `CustomLoss` anchored to `weights='initial'` — or use NPO (the next guide) for exact, collapse-free log-prob unlearning.",
     whyGrad:
-      "trainer.forward(retain_datums, weights='initial') + losses.CustomLoss() lets you combine forget-set log-prob suppression with exact retain-set anchoring on one GPU in 30 lines, then audit general capability retention on pinned mmlu.",
+      "`trainer.forward(retain_datums, weights='initial')` + `losses.CustomLoss()` lets you combine forget-set log-prob suppression with exact retain-set anchoring on one GPU in 30 lines, then audit general capability retention on pinned `mmlu`.",
     smoothness: {
       rating: "Custom head / loop",
       verdict:
-        "Research reference: internal layer-7 activation MSE requires local PyTorch hooks outside grad v0; grad runs token-logprob forget + initial-weight retain anchoring via CustomLoss.",
+        "Research reference: internal layer-7 activation MSE requires local PyTorch hooks outside `grad` v0; `grad` runs token-logprob forget + initial-weight retain anchoring via `CustomLoss`.",
     },
     computeTier: "Research reference",
     oneClick: null,
@@ -660,7 +660,7 @@ Eval      ties-d40-gsm8k · gsm8k-200 · baseline=qwen/qwen3-8b`,
       },
     ],
     gotchas: [
-      "For exact layer-7 hidden-state RMU (MSE against c * u_rand at layer 7), run the upstream centerforaisafety/wmdp script directly in PyTorch.",
+      "For exact layer-7 hidden-state RMU (MSE against $c\\, u_{\\text{rand}}$ at layer 7), run the upstream `centerforaisafety/wmdp` script directly in PyTorch.",
       "Unlearning converges fast (~100–150 steps); over-training erodes retain fluency even with a strong retain anchor.",
     ],
     linesOfCode: 32,
@@ -802,13 +802,13 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
     story:
       "Plain gradient ascent drives log-probabilities toward negative infinity even after a model has already forgotten a target fact — wrecking general language fluency within one epoch. NPO keeps only DPO's rejected branch so gradients self-dampen exponentially once a forget example drops below the reference policy.",
     insight:
-      "Minimize -(2 / beta) * log sigmoid(-beta * sum((log pi - log pi_ref) * mask)) on forget examples alongside standard retain NLL (-masked_mean(log pi, mask)) — running 100% exactly over token log-probs.",
+      "Minimize the self-dampening negative preference objective on forget examples alongside standard retain NLL: $$\\mathcal{L}_{\\text{NPO}}(\\theta) = -\\frac{2}{\\beta} \\log \\sigma\\!\\left(-\\beta \\log \\frac{\\pi_\\theta(y_f \\mid x_f)}{\\pi_{\\text{ref}}(y_f \\mid x_f)}\\right) + \\lambda_{\\text{ret}}\\, \\mathcal{L}_{\\text{NLL}}(x_r, y_r)$$ running 100% exactly over token log-probs.",
     whyGrad:
-      "trainer.forward(forget_datums, weights='initial') gives exact reference log-probs with zero second GPU, and a 12-line losses.CustomLoss computes the exact self-dampening NPO + retain NLL gradient with grad.masked_mean().",
+      "`trainer.forward(forget_datums, weights='initial')` gives exact reference log-probs with zero second GPU, and a 12-line `losses.CustomLoss` computes the exact self-dampening NPO + retain NLL gradient with `grad.masked_mean()`.",
     smoothness: {
       rating: "Clean",
       verdict:
-        "Exact NPO runs natively on grad's interactive Trainer via weights='initial' reference scoring and a 12-line losses.CustomLoss.",
+        "Exact NPO runs natively on `grad`'s interactive `Trainer` via `weights='initial'` reference scoring and a 12-line `losses.CustomLoss`.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -829,7 +829,7 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
       {
         title: "Step with exact NPO + retain NLL in losses.CustomLoss",
         explanation:
-          "Compute -(2/beta) * logsigmoid(-beta * delta) on forget datums plus retain NLL via grad.masked_mean(), and log metrics live.",
+          "Compute $-\\frac{2}{\\beta} \\log \\sigma(-\\beta\\,\\Delta)$ on forget datums plus retain NLL via `grad.masked_mean()`, and log metrics live.",
         gradCall:
           "trainer.forward_backward(f_datums + r_datums, loss=NPOLoss(ref_lps, beta=0.1))",
       },

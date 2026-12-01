@@ -45,7 +45,7 @@ export const RunPage = () => {
   return <RunPageBody key={`${workspaceId}:${runId}`} runId={runId} />;
 };
 
-const back = <BackLink to="/training/runs">Training runs</BackLink>;
+const back = <BackLink to="/training/runs">Runs</BackLink>;
 
 const RunPageBody = ({ runId }: { runId: string }) => {
   const run = useRun(runId);

@@ -3,9 +3,18 @@ import {
   EVAL_STATUS,
   IMPORT_STATUS,
   RUN_STATUS,
+  SNAPSHOT_STATUS,
+  TRAINER_OP_STATUS,
+  TRAINER_STATUS,
   type Tone,
 } from "@/lib/grad/labels";
-import type { EvalStatus, RunStatus } from "@/lib/grad/types";
+import type {
+  EvalStatus,
+  RunStatus,
+  SnapshotStatus,
+  TrainerOpStatus,
+  TrainerStatus,
+} from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 
 const DOT: Record<Tone, string> = {
@@ -19,14 +28,17 @@ const DOT: Record<Tone, string> = {
 export const StatusBadge = ({
   label,
   tone,
+  title,
   className,
 }: {
   label: string;
   tone: Tone;
+  title?: string;
   className?: string;
 }) => (
   <Badge
     variant="outline"
+    title={title}
     className={cn(
       "gap-1.5 bg-card font-normal",
       tone === "danger" && "border-destructive/30 text-destructive",
@@ -43,7 +55,9 @@ export const RunStatusBadge = ({ status }: { status: RunStatus }) => (
 );
 
 export const EvalStatusBadge = ({ status }: { status: EvalStatus }) => (
-  <StatusBadge {...EVAL_STATUS[status]} />
+  <StatusBadge
+    {...(EVAL_STATUS[status] ?? { label: status, tone: "neutral" })}
+  />
 );
 
 export const ImportStatusBadge = ({
@@ -51,6 +65,28 @@ export const ImportStatusBadge = ({
 }: {
   status: keyof typeof IMPORT_STATUS;
 }) => <StatusBadge {...IMPORT_STATUS[status]} />;
+
+export const TrainerStatusBadge = ({ status }: { status: TrainerStatus }) => (
+  <StatusBadge
+    {...(TRAINER_STATUS[status] ?? { label: status, tone: "neutral" })}
+  />
+);
+
+export const TrainerOpStatusBadge = ({
+  status,
+}: {
+  status: TrainerOpStatus;
+}) => (
+  <StatusBadge
+    {...(TRAINER_OP_STATUS[status] ?? { label: status, tone: "neutral" })}
+  />
+);
+
+export const SnapshotStatusBadge = ({ status }: { status: SnapshotStatus }) => (
+  <StatusBadge
+    {...(SNAPSHOT_STATUS[status] ?? { label: status, tone: "neutral" })}
+  />
+);
 
 export const toneText: Record<Tone, string> = {
   neutral: "text-muted-foreground",

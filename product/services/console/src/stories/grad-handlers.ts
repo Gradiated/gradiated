@@ -6,15 +6,22 @@ import {
   baseModels,
   checkpoints,
   datasets,
+  environments,
   evalFailures,
   evals,
   imports,
   plan,
+  readyTrainer,
   records,
   runEvents,
   runs,
+  secrets,
   sources,
+  trainerOps,
+  trainers,
+  trainerSnapshots,
   usageSummary,
+  whoamiFixture,
 } from "@/stories/grad-fixtures";
 import { handlers } from "@/stories/handlers";
 
@@ -81,6 +88,7 @@ const eventStream = (
 
 export interface GradStoryOptions {
   runs?: readonly Run[];
+  trainers?: typeof trainers;
   datasets?: typeof datasets;
   evals?: typeof evals;
   deploy?: "unavailable" | "published";
@@ -90,6 +98,7 @@ export interface GradStoryOptions {
 
 export const gradHandlers = ({
   runs: runRows = runs,
+  trainers: trainerRows = trainers,
   datasets: datasetRows = datasets,
   evals: evalRows = evals,
   deploy = "unavailable",
@@ -176,6 +185,11 @@ export const gradHandlers = ({
         : json(plan),
     ),
     http.post(`${API}/runs`, () => json(runRows[0])),
+    http.get(`${API}/artifacts`, async () => {
+      if (loading) await delay("infinite");
+
+      return page([artifact]);
+    }),
     http.get(`${API}/artifacts/:id/download-url`, () =>
       json({
         url: "https://storage.example.com/artifact.grad.tar.gz",
@@ -186,6 +200,117 @@ export const gradHandlers = ({
       }),
     ),
     http.get(`${API}/artifacts/:id`, () => json(artifact)),
+    http.get(`${API}/trainers`, async () => {
+      if (loading) await delay("infinite");
+
+      return page(trainerRows);
+    }),
+    http.get(`${API}/trainers/:id`, ({ params }) => {
+      const found = trainerRows.find((trainer) => trainer.id === params.id);
+
+      return found
+        ? json(found)
+        : problem(404, "not_found", "Trainer not found");
+    }),
+    http.post(`${API}/trainers`, () =>
+      json({ ...readyTrainer, mode: "sample", status: "ready" }),
+    ),
+    http.post(`${API}/trainers/:id/close`, ({ params }) => {
+      const found = trainerRows.find((trainer) => trainer.id === params.id);
+
+      return found
+        ? json({ ...found, status: "closed", closing: true })
+        : problem(404, "not_found", "Trainer not found");
+    }),
+    http.get(`${API}/trainers/:id/snapshots`, () =>
+      json({ data: trainerSnapshots }),
+    ),
+    http.delete(`${API}/trainers/:id/snapshots/:seq`, ({ params }) =>
+      json({
+        ...trainerSnapshots[0],
+        seq: Number(params.seq),
+        status: "released",
+      }),
+    ),
+    http.get(`${API}/trainers/:id/ops`, () => page(trainerOps)),
+    http.get(`${API}/trainers/:id/ops/:opId`, ({ params }) => {
+      const found = trainerOps.find((op) => op.id === params.opId);
+
+      return found ? json(found) : problem(404, "not_found", "Op not found");
+    }),
+    http.patch(`${API}/checkpoints/:id`, ({ params }) =>
+      json({
+        id: String(params.id),
+        workspaceId: "00000000-0000-4000-8000-000000000002",
+        runId: null,
+        trainerId: readyTrainer.id,
+        attempt: 1,
+        step: 48,
+        evalScore: null,
+        format: "peft_lora",
+        sha256: "9f2c".padEnd(64, "0"),
+        sizeBytes: 167_772_160,
+        metadata: {},
+        best: false,
+        final: false,
+        expiresAt: null,
+        createdAt: "2026-11-26T10:45:00Z",
+      }),
+    ),
+    http.post(`${API}/media`, () =>
+      json({
+        id: "med_0123456789abcdef01234567",
+        kind: "image",
+        mime: "image/png",
+        sizeBytes: 128,
+        sha256: "a".repeat(64),
+        createdAt: "2026-11-26T11:00:00Z",
+      }),
+    ),
+    http.get(`${API}/environments`, async () => {
+      if (loading) await delay("infinite");
+
+      return page(environments);
+    }),
+    http.get(`${API}/environments/:id`, ({ params }) => {
+      const ref = decodeURIComponent(String(params.id));
+      const found = environments.find(
+        (env) =>
+          env.id === ref ||
+          `${env.name}@${env.version}` === ref ||
+          `${env.name}@latest` === ref ||
+          env.name === ref,
+      );
+
+      return found
+        ? json({
+            ...found,
+            bundleUrl: "https://storage.example.com/env.tar.gz",
+          })
+        : problem(404, "not_found", "Environment not found");
+    }),
+    http.get(`${API}/secrets`, () => page(secrets)),
+    http.post(`${API}/secrets`, async ({ request }) => {
+      const body = (await request.json().catch(() => ({}))) as {
+        name?: string;
+        allowed_hosts?: string[];
+      };
+      return json({
+        name: body.name ?? "new_secret",
+        workspaceId: "00000000-0000-4000-8000-000000000002",
+        allowedHosts: body.allowed_hosts ?? [],
+        createdAt: "2026-11-26T12:00:00Z",
+        updatedAt: "2026-11-26T12:00:00Z",
+      });
+    }),
+    http.delete(
+      `${API}/secrets/:name`,
+      () => new HttpResponse(null, { status: 204 }),
+    ),
+    http.get(`${API}/whoami`, () => json(whoamiFixture)),
+    http.get("/grad-api/health/ready", () =>
+      HttpResponse.json({ status: "ok" }),
+    ),
     http.get(`${API}/base-models`, () => json({ data: baseModels })),
     http.get(`${API}/datasets`, async () => {
       if (loading) await delay("infinite");

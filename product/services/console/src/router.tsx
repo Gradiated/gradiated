@@ -14,6 +14,7 @@ import { BillingPage } from "@/pages/billing-page";
 import { parseLoginSearch } from "@/lib/login-search";
 import { parseOnboardingSearch } from "@/lib/engineer-onboarding";
 import { parseNewRunSearch } from "@/lib/grad/paper-repro";
+import { parseRunsSearch } from "@/lib/grad/runs-unified";
 import { LoginPage } from "@/pages/login-page";
 import { ModelsPage } from "@/pages/models-page";
 import { OnboardingPage } from "@/pages/onboarding-page";
@@ -209,6 +210,7 @@ const trainingIndexRoute = createRoute({
 const trainingRunsRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/runs",
+  validateSearch: parseRunsSearch,
   component: lazyRouteComponent(
     () => import("@/pages/training/runs-page"),
     "RunsPage",
@@ -231,6 +233,101 @@ const trainingRunRoute = createRoute({
   component: lazyRouteComponent(
     () => import("@/pages/training/run-page"),
     "RunPage",
+  ),
+});
+
+const trainingTrainersRedirectRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/trainers",
+  beforeLoad: () => {
+    throw redirect({
+      to: "/training/runs",
+      search: { kind: "interactive" },
+    });
+  },
+});
+
+const trainingTrainerRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/trainers/$trainerId",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/trainer-page"),
+    "TrainerPage",
+  ),
+});
+
+const trainingEnvironmentsRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/environments",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/environments-page"),
+    "EnvironmentsPage",
+  ),
+});
+
+const trainingEnvironmentRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/environments/$name",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/environment-page"),
+    "EnvironmentPage",
+  ),
+});
+
+const trainingArtifactsRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/artifacts",
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.checkpoint === "string" && search.checkpoint
+      ? { checkpoint: search.checkpoint }
+      : {}),
+  }),
+  component: lazyRouteComponent(
+    () => import("@/pages/training/artifacts-page"),
+    "ArtifactsPage",
+  ),
+});
+
+const trainingArtifactRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/artifacts/$artifactId",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/artifact-page"),
+    "ArtifactPage",
+  ),
+});
+
+const trainingPlaygroundRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/playground",
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.checkpoint === "string" && search.checkpoint
+      ? { checkpoint: search.checkpoint }
+      : {}),
+    ...(typeof search.artifact === "string" && search.artifact
+      ? { artifact: search.artifact }
+      : {}),
+    ...(typeof search.model === "string" && search.model
+      ? { model: search.model }
+      : {}),
+    ...(search.compare === true ||
+    search.compare === "true" ||
+    search.compare === "1"
+      ? { compare: true }
+      : {}),
+  }),
+  component: lazyRouteComponent(
+    () => import("@/pages/training/training-playground-page"),
+    "TrainingPlaygroundPage",
+  ),
+});
+
+const trainingSettingsRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/settings",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/training-settings-page"),
+    "TrainingSettingsPage",
   ),
 });
 
@@ -408,14 +505,22 @@ const routeTree = rootRoute.addChildren([
   sharedReportRoute,
   trainingRoute.addChildren([
     trainingIndexRoute,
+    trainingDatasetsRoute,
+    trainingDatasetRoute,
+    trainingEnvironmentsRoute,
+    trainingEnvironmentRoute,
     trainingRunsRoute,
     trainingNewRunRoute,
     trainingRunRoute,
-    trainingDatasetsRoute,
-    trainingDatasetRoute,
+    trainingTrainersRedirectRoute,
+    trainingTrainerRoute,
     trainingEvalsRoute,
     trainingEvalRoute,
+    trainingArtifactsRoute,
+    trainingArtifactRoute,
+    trainingPlaygroundRoute,
     trainingUsageRoute,
+    trainingSettingsRoute,
   ]),
   billingRoute,
   usageRoute,

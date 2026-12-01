@@ -4,7 +4,9 @@ import { userEvent, within } from "storybook/test";
 import {
   completedRun,
   failedRun,
+  pausedTrainer,
   queuedRun,
+  readyTrainer,
   runningRun,
   stoppedRun,
 } from "@/stories/grad-fixtures";
@@ -25,9 +27,21 @@ const runPath = (id: string) => `/training/runs/${id}`;
 
 export const Runs: PageStory = { args: { path: "/training/runs" } };
 
+export const InteractiveRuns: PageStory = {
+  args: { path: "/training/runs?kind=interactive" },
+};
+
+export const InteractiveRunDetail: PageStory = {
+  args: { path: `/training/trainers/${readyTrainer.id}` },
+};
+
+export const PausedInteractiveRun: PageStory = {
+  args: { path: `/training/trainers/${pausedTrainer.id}` },
+};
+
 export const Empty: PageStory = {
   args: { path: "/training/runs" },
-  parameters: { msw: gradStoryHandlers({ runs: [] }) },
+  parameters: { msw: gradStoryHandlers({ runs: [], trainers: [] }) },
 };
 
 export const Loading: PageStory = {

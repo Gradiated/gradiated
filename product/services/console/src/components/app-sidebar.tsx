@@ -1,6 +1,7 @@
 import NiceModal from "@ebay/nice-modal-react";
 import { Link, useMatchRoute, type LinkProps } from "@tanstack/react-router";
 import {
+  Boxes,
   Building2,
   ChartColumn,
   ChartNoAxesCombined,
@@ -14,11 +15,13 @@ import {
   LogOut,
   Logs,
   MessagesSquare,
+  Package,
   PackageOpen,
   Plus,
-  WalletCards,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
+  WalletCards,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -69,14 +72,24 @@ interface NavGroup {
     to: NonNullable<LinkProps["to"]>;
     label: string;
     icon: LucideIcon;
+    activeRoutes?: readonly NonNullable<LinkProps["to"]>[];
   }[];
 }
 
-const TRAINING_ITEMS: NavGroup["items"] = [
-  { to: "/training/runs", label: "Training runs", icon: FlaskRound },
+export const TRAINING_ITEMS: NavGroup["items"] = [
   { to: "/training/datasets", label: "Datasets", icon: Database },
+  { to: "/training/environments", label: "Environments", icon: Boxes },
+  {
+    to: "/training/runs",
+    label: "Runs",
+    icon: FlaskRound,
+    activeRoutes: ["/training/runs", "/training/trainers"],
+  },
   { to: "/training/evals", label: "Evals", icon: ChartColumn },
-  { to: "/training/usage", label: "Training usage", icon: CircleDollarSign },
+  { to: "/training/artifacts", label: "Artifacts", icon: Package },
+  { to: "/training/playground", label: "Playground", icon: MessagesSquare },
+  { to: "/training/usage", label: "Usage", icon: CircleDollarSign },
+  { to: "/training/settings", label: "Settings", icon: SlidersHorizontal },
 ];
 
 const NAV_GROUPS: NavGroup[] = [
@@ -337,20 +350,23 @@ const NavSection = ({
       <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu>
-          {group.items.map(({ to, label, icon: Icon }) => (
-            <SidebarMenuItem key={label}>
-              <SidebarMenuButton
-                asChild
-                isActive={Boolean(matchRoute({ to, fuzzy: true }))}
-                tooltip={label}
-              >
-                <Link to={to}>
-                  <Icon />
-                  <span>{label}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
+          {group.items.map(({ to, label, icon: Icon, activeRoutes }) => {
+            const routes = activeRoutes ?? [to];
+            const isActive = routes.some((routeTo) =>
+              Boolean(matchRoute({ to: routeTo, fuzzy: true })),
+            );
+
+            return (
+              <SidebarMenuItem key={to}>
+                <SidebarMenuButton asChild isActive={isActive} tooltip={label}>
+                  <Link to={to}>
+                    <Icon />
+                    <span>{label}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            );
+          })}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

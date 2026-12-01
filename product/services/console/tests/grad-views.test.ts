@@ -3,9 +3,19 @@ import { describe, expect, it } from "vitest";
 
 import {
   evalReportRows,
+  extractRouterDiagnostics,
+  extractRouterPlanSummary,
   formatMetric,
   selectionMetric,
 } from "@/lib/grad/eval-report";
+import {
+  GRAD_ERROR_GUIDANCE,
+  gradErrorCode,
+  gradErrorMessage,
+  isCheckpointExpiredError,
+  isSecretsUnavailableError,
+  isSeqConflictError,
+} from "@/lib/grad/errors";
 import {
   bestModel,
   deltaTone,
@@ -20,11 +30,18 @@ import {
   shortId,
 } from "@/lib/grad/format";
 import {
+  BENCHMARK_LABEL,
+  EVAL_STATUS,
   INTERRUPTION_LABEL,
   PHASE_LABEL,
   RUN_STATUS,
+  TRAINER_PAUSED_TOOLTIP,
+  TRAINER_STATUS,
+  VALIDATOR_LABEL,
+  benchmarkLabel,
   canResumeRun,
   isTerminalRun,
+  validatorLabel,
 } from "@/lib/grad/labels";
 import { recordPreview, recordScores } from "@/lib/grad/records";
 import {
@@ -38,6 +55,7 @@ import {
 import type {
   EvalModelSummary,
   EvalReport,
+  PlanRunResponse,
   TrainableModel,
 } from "@/lib/grad/types";
 import {
@@ -46,7 +64,12 @@ import {
   uploadHeaders,
   uploadTarget,
 } from "@/lib/grad/upload";
-import { usageRange } from "@/lib/grad/usage";
+import {
+  USAGE_KIND_LABEL,
+  isTrainingUsageKind,
+  sampledTokensOf,
+  usageRange,
+} from "@/lib/grad/usage";
 
 const report = (patch: Partial<EvalReport>): EvalReport => ({
   metricName: "eval_loss",
@@ -266,6 +289,7 @@ describe("the new-run form", () => {
       id: "qwen3-8b",
       hfRepo: null,
       family: "llm",
+      modalities: ["text"],
       adapters: ["lora"],
       recipes: ["sft", "dpo"],
       defaultFor: ["sft"],
@@ -279,6 +303,7 @@ describe("the new-run form", () => {
       id: "bge-base",
       hfRepo: null,
       family: "encoder",
+      modalities: ["text"],
       adapters: ["encoder_full"],
       recipes: ["embedding"],
       defaultFor: ["embedding"],
@@ -404,5 +429,331 @@ describe("usageRange", () => {
       from: "2026-10-29",
       to: "2026-11-27",
     });
+  });
+});
+
+describe("alpha.11 labels, benchmarks, validators, and paused copy", () => {
+  it("covers all 13 built-in benchmarks, 7 validators, and lifecycle labels", () => {
+    expect(Object.keys(BENCHMARK_LABEL)).toHaveLength(13);
+    expect(benchmarkLabel("gsm8k")).toBe("GSM8K");
+    expect(benchmarkLabel("math500")).toBe("MATH-500");
+    expect(benchmarkLabel("ifeval")).toBe("IFEval");
+    expect(benchmarkLabel("commonsense_qa")).toBe("CommonsenseQA");
+    expect(benchmarkLabel("truthfulqa_mc1")).toBe("TruthfulQA MC1");
+    expect(benchmarkLabel("custom_bench")).toBe("custom_bench");
+
+    expect(Object.keys(VALIDATOR_LABEL)).toHaveLength(7);
+    expect(validatorLabel("math_equivalence")).toBe("Math equivalence");
+    expect(validatorLabel("ifeval")).toBe("IFEval");
+    expect(validatorLabel("custom_check")).toBe("custom check");
+
+    expect(EVAL_STATUS.awaiting_outputs).toEqual({
+      label: "Awaiting outputs",
+      tone: "active",
+    });
+    expect(PHASE_LABEL.stopping).toBe("Stopping");
+    expect(USAGE_KIND_LABEL.trainer).toBe("Interactive");
+    expect(TRAINER_STATUS.parked).toEqual({
+      label: "Paused ($0/hr)",
+      tone: "neutral",
+      title: TRAINER_PAUSED_TOOLTIP,
+    });
+  });
+});
+
+describe("usage sampled tokens and trainer kind", () => {
+  const baseSummary = {
+    from: "2026-11-01T00:00:00Z",
+    to: "2026-11-27T00:00:00Z",
+    costUsd: 10,
+    tokens: 5_000_000,
+    records: 12,
+    byKind: [],
+    topRuns: [],
+    topEvals: [],
+    groupBy: "day" as const,
+    groups: [],
+  };
+
+  it("reads sampledTokens from camelCase, snake_case pass-through, or defaults to 0", () => {
+    expect(sampledTokensOf({ ...baseSummary, sampledTokens: 420_000 })).toBe(
+      420_000,
+    );
+    expect(sampledTokensOf({ ...baseSummary, sampled_tokens: 150_000 })).toBe(
+      150_000,
+    );
+    expect(sampledTokensOf(baseSummary)).toBe(0);
+    expect(sampledTokensOf({ ...baseSummary, sampledTokens: 0 })).toBe(0);
+  });
+
+  it("treats both training runs and trainers as training spend", () => {
+    expect(isTrainingUsageKind("training")).toBe(true);
+    expect(isTrainingUsageKind("trainer")).toBe(true);
+    expect(isTrainingUsageKind("eval")).toBe(false);
+  });
+});
+
+describe("gradErrorMessage", () => {
+  const apiError = (status: number, code: string, message: string) =>
+    Object.assign(new Error(message), { status, code });
+
+  it("adds actionable guidance for known grad error codes without duplicating SDK hints", () => {
+    const expired = apiError(410, "checkpoint_expired", "Checkpoint expired.");
+    expect(gradErrorCode(expired)).toBe("checkpoint_expired");
+    expect(isCheckpointExpiredError(expired)).toBe(true);
+    expect(gradErrorMessage(expired, "fallback")).toContain(
+      GRAD_ERROR_GUIDANCE.checkpoint_expired,
+    );
+
+    const sdkHintedExpired = apiError(
+      410,
+      "checkpoint_expired",
+      "Checkpoint expired; pass a longer ttlS or call checkpoints.update(id, { ttlS: null }) to keep it permanent.",
+    );
+    expect(gradErrorMessage(sdkHintedExpired, "fallback")).toBe(
+      sdkHintedExpired.message,
+    );
+
+    expect(
+      gradErrorMessage(
+        apiError(422, "uncalibrated_model", "Model has no calibrated default."),
+        "fallback",
+      ),
+    ).toContain(GRAD_ERROR_GUIDANCE.uncalibrated_model);
+
+    expect(
+      gradErrorMessage(
+        apiError(422, "unsupported_modality", "Images are not supported."),
+        "fallback",
+      ),
+    ).toContain(GRAD_ERROR_GUIDANCE.unsupported_modality);
+
+    expect(
+      gradErrorMessage(
+        apiError(422, "sample_only_trainer", "Session is sample-only."),
+        "fallback",
+      ),
+    ).toContain(GRAD_ERROR_GUIDANCE.sample_only_trainer);
+
+    expect(isSeqConflictError(apiError(409, "seq_conflict", "stale seq"))).toBe(
+      true,
+    );
+    expect(
+      isSecretsUnavailableError(
+        apiError(501, "secrets_unavailable", "Secrets disabled"),
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps inference_unavailable guidance Cloud-safe and strips self-hosted env hints", () => {
+    const bare = apiError(501, "inference_unavailable", "");
+    const bareMsg = gradErrorMessage(bare, "fallback");
+    expect(bareMsg).toBe(GRAD_ERROR_GUIDANCE.inference_unavailable);
+    expect(bareMsg).not.toMatch(
+      /GRAD_INFERENCE_BASE_URL|GRAD_JUDGE_BASE_URL|grad local up/i,
+    );
+
+    const leaky = apiError(
+      501,
+      "inference_unavailable",
+      "Set GRAD_INFERENCE_BASE_URL or run grad local up.",
+    );
+    const sanitized = gradErrorMessage(leaky, "fallback");
+    expect(sanitized).toBe(GRAD_ERROR_GUIDANCE.inference_unavailable);
+    expect(sanitized).not.toContain("GRAD_INFERENCE_BASE_URL");
+    expect(sanitized).not.toContain("grad local up");
+
+    const cloudSafeDetail = apiError(
+      501,
+      "inference_unavailable",
+      "Server-side inference evals are not enabled for this workspace.",
+    );
+    expect(gradErrorMessage(cloudSafeDetail, "fallback")).toBe(
+      cloudSafeDetail.message,
+    );
+  });
+
+  it("falls back to generic error messages for other errors", () => {
+    expect(gradErrorMessage(new Error("boom"), "fallback")).toBe("boom");
+    expect(gradErrorMessage(null, "fallback")).toBe("fallback");
+    expect(isCheckpointExpiredError(new Error("boom"))).toBe(false);
+  });
+});
+
+describe("rich router eval_report diagnostics and plan router_summary", () => {
+  it("extracts additive PR #29 router diagnostics from snake_case and remains backwards-compatible", () => {
+    expect(extractRouterDiagnostics(report({ evalLoss: 0.3 }))).toBeNull();
+
+    const rich = report({
+      evalLoss: 0.3012,
+      selection_eval_loss: 0.289,
+      heldout_eval_loss: 0.3012,
+      fallbackModel: "gpt-4.1-mini",
+      paretoSummary: {
+        targetMaxDrop: 0.02,
+        routedQuality: 0.818,
+        qualityDrop: 0.012,
+        qualityDropCi95: [0.004, 0.021],
+        offloadRate: 0.64,
+        costSavingsPct: 0.52,
+        ece: 0.031,
+        threshold: null,
+        temperature: 1,
+        policy: "utility",
+        lambda: 18.5,
+      },
+      candidate_breakdown: {
+        "qwen3-8b": {
+          routed_share: 0.64,
+          routed_count: 192,
+          mean_quality: 0.79,
+          routed_quality: 0.81,
+          mean_cost_usd: 0.0004,
+          ece: 0.024,
+        },
+      },
+      baselines: {
+        fallback: { quality: 0.83, mean_cost_usd: 0.002 },
+        router: {
+          quality: 0.818,
+          mean_cost_usd: 0.00096,
+          quality_drop: 0.012,
+          offload_rate: 0.64,
+          cost_savings_pct: 0.52,
+        },
+        oracle: {
+          quality: 0.86,
+          mean_cost_usd: 0.00072,
+          quality_drop: -0.03,
+          offload_rate: 0.78,
+          cost_savings_pct: 0.64,
+        },
+      },
+      pareto_curve: [
+        {
+          policy: "utility",
+          lambda: 18.5,
+          threshold: null,
+          routed_quality: 0.818,
+          quality_drop: 0.012,
+          offload_rate: 0.64,
+          cost_savings_pct: 0.52,
+        },
+      ],
+      truncation_stats: {
+        max_seq_len: 2048,
+        truncation_side: "left",
+        total_prompts: 624,
+        truncated_prompts: 18,
+        truncated_pct: 0.0288,
+        token_length_p50: 410,
+        token_length_p95: 1620,
+        token_length_max: 2490,
+      },
+    });
+
+    const diag = extractRouterDiagnostics(rich);
+    expect(diag).not.toBeNull();
+    expect(diag?.policy).toBe("utility");
+    expect(diag?.lambda).toBe(18.5);
+    expect(diag?.selectionEvalLoss).toBe(0.289);
+    expect(diag?.heldoutEvalLoss).toBe(0.3012);
+    expect(diag?.candidateBreakdown).toHaveLength(1);
+    expect(diag?.candidateBreakdown[0]?.routedShare).toBe(0.64);
+    expect(diag?.baselines?.oracle?.costSavingsPct).toBe(0.64);
+    expect(diag?.paretoCurve).toHaveLength(1);
+    expect(diag?.truncationStats?.truncatedPrompts).toBe(18);
+
+    const rows = evalReportRows("router", rich);
+    expect(rows).toContainEqual({
+      label: "Routing policy",
+      value: "Utility (λ = 18.5)",
+    });
+    expect(rows).toContainEqual({
+      label: "Selection eval loss",
+      value: "0.289",
+    });
+    expect(rows).toContainEqual({
+      label: "Held-out eval loss",
+      value: "0.3012",
+    });
+  });
+
+  it("extracts additive PR #31 router_summary from PlanRunResponse", () => {
+    const basePlan = {
+      datasetVersion: 1,
+      usableRecords: 1000,
+      totalRecords: 1000,
+      estimatedSteps: 100,
+      estimatedTokens: 1_000_000,
+      estimatedCostUsd: 2,
+      estimatedDurationS: 120,
+      minGpuMemoryGb: 16,
+      pricePerMillionTokens: 2,
+      trainedTokenFraction: 0.5,
+      labeling: null,
+      teacher: null,
+      costBreakdown: { trainUsd: 2, evalUsd: 0, teacherUsd: 0 },
+      warnings: [],
+      resolvedConfig: {} as PlanRunResponse["resolvedConfig"],
+    } satisfies PlanRunResponse;
+
+    expect(extractRouterPlanSummary(basePlan)).toBeNull();
+
+    const withSummary = {
+      ...basePlan,
+      router_summary: {
+        sampled: true,
+        total_groups: 400,
+        complete_groups: 360,
+        partial_groups: 40,
+        fallback_model: "gpt-4.1-mini",
+        missing_fallback_groups: 5,
+        missing_cost_records: 12,
+        all_candidates_priced: true,
+        per_model: {
+          "qwen3-8b": {
+            records: 390,
+            groups: 390,
+            mean_score: 0.78,
+            missing_cost_records: 4,
+          },
+        },
+        split_counts: {
+          train_groups: 280,
+          selection_groups: 60,
+          heldout_groups: 60,
+        },
+        session_skew: {
+          unique_sessions: 45,
+          top_session_share: 0.14,
+          max_session_records: 56,
+        },
+        estimated_prompt_tokens: {
+          p50: 320,
+          p95: 1450,
+          max: 2400,
+          estimated_truncated_groups: 9,
+          max_seq_len: 2048,
+          truncation_side: "left",
+          estimation_method: "chars_div_4",
+        },
+      },
+    } as unknown as PlanRunResponse;
+
+    const summary = extractRouterPlanSummary(withSummary);
+    expect(summary).not.toBeNull();
+    expect(summary?.sampled).toBe(true);
+    expect(summary?.completeGroups).toBe(360);
+    expect(summary?.partialGroups).toBe(40);
+    expect(summary?.missingFallbackGroups).toBe(5);
+    expect(summary?.allCandidatesPriced).toBe(true);
+    expect(summary?.splitCounts).toEqual({
+      trainGroups: 280,
+      selectionGroups: 60,
+      heldoutGroups: 60,
+    });
+    expect(summary?.sessionSkew?.uniqueSessions).toBe(45);
+    expect(summary?.estimatedPromptTokens?.estimatedTruncatedGroups).toBe(9);
   });
 });

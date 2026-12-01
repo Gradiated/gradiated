@@ -1,14 +1,23 @@
 import { CircleAlert } from "lucide-react";
 
 import { DetailList, Stat, StatGrid } from "@/components/training/training-ui";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { extractRouterPlanSummary, formatShare } from "@/lib/grad/eval-report";
 import {
   formatCost,
   formatCount,
   formatDuration,
   formatTokens,
 } from "@/lib/grad/format";
-import { formatShare } from "@/lib/grad/eval-report";
-import type { PlanRunResponse } from "@/lib/grad/types";
+import type { PlanRunResponse, RouterPlanSummary } from "@/lib/grad/types";
 
 export const PlanSummary = ({ plan }: { plan: PlanRunResponse }) => {
   const config = plan.resolvedConfig;
@@ -16,6 +25,7 @@ export const PlanSummary = ({ plan }: { plan: PlanRunResponse }) => {
     config.adapter.kind === "lora"
       ? `LoRA rank ${config.adapter.rank ?? "default"}`
       : config.adapter.kind.replaceAll("_", " ");
+  const routerSummary = extractRouterPlanSummary(plan);
 
   return (
     <div className="space-y-5" aria-label="Plan" role="group">
@@ -84,6 +94,8 @@ export const PlanSummary = ({ plan }: { plan: PlanRunResponse }) => {
         ]}
       />
 
+      {routerSummary ? <RouterPlanHealth summary={routerSummary} /> : null}
+
       {plan.warnings.length ? (
         <ul className="space-y-2" aria-label="Plan warnings">
           {plan.warnings.map((warning) => (
@@ -93,6 +105,126 @@ export const PlanSummary = ({ plan }: { plan: PlanRunResponse }) => {
             </li>
           ))}
         </ul>
+      ) : null}
+    </div>
+  );
+};
+
+const RouterPlanHealth = ({ summary }: { summary: RouterPlanSummary }) => {
+  const perModelEntries = Object.entries(summary.perModel);
+  const tokens = summary.estimatedPromptTokens;
+
+  return (
+    <div
+      className="space-y-4 rounded-xl border bg-muted/20 p-4"
+      aria-label="Router data health"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Router data health</h3>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {summary.sampled ? (
+            <Badge variant="outline" className="text-xs font-normal">
+              Sampled estimate
+            </Badge>
+          ) : null}
+          <Badge
+            variant={summary.allCandidatesPriced ? "secondary" : "outline"}
+            className="text-xs font-normal"
+          >
+            {summary.allCandidatesPriced
+              ? "All candidates priced"
+              : "Unpriced candidates"}
+          </Badge>
+        </div>
+      </div>
+
+      <DetailList
+        items={[
+          {
+            label: "Prompt groups",
+            value: `${formatCount(summary.completeGroups)} complete · ${formatCount(summary.partialGroups)} partial (${formatCount(summary.totalGroups)} total)`,
+          },
+          {
+            label: "Fallback coverage",
+            value: summary.fallbackModel
+              ? `${summary.fallbackModel} · ${formatCount(summary.missingFallbackGroups)} missing`
+              : `${formatCount(summary.missingFallbackGroups)} missing fallback`,
+          },
+          {
+            label: "Pricing coverage",
+            value: summary.allCandidatesPriced
+              ? summary.missingCostRecords > 0
+                ? `All candidates priced (${formatCount(summary.missingCostRecords)} records without cost)`
+                : "All candidates priced"
+              : `Incomplete (${formatCount(summary.missingCostRecords)} records missing cost)`,
+          },
+          {
+            label: "Router splits",
+            value: `${formatCount(summary.splitCounts.trainGroups)} train · ${formatCount(summary.splitCounts.selectionGroups)} selection · ${formatCount(summary.splitCounts.heldoutGroups)} held-out`,
+          },
+          ...(summary.sessionSkew
+            ? [
+                {
+                  label: "Session skew",
+                  value: `${formatCount(summary.sessionSkew.uniqueSessions)} sessions · top share ${formatShare(summary.sessionSkew.topSessionShare)} (${formatCount(summary.sessionSkew.maxSessionRecords)} max records)`,
+                },
+              ]
+            : []),
+          ...(tokens
+            ? [
+                {
+                  label: "Estimated prompt tokens",
+                  value: `p50 ${formatCount(Math.round(tokens.p50))} · p95 ${formatCount(Math.round(tokens.p95))} · max ${formatCount(tokens.max)}${tokens.estimatedTruncatedGroups > 0 ? ` (${formatCount(tokens.estimatedTruncatedGroups)} est. truncated > ${formatCount(tokens.maxSeqLen)})` : ""}`,
+                },
+              ]
+            : []),
+        ]}
+      />
+
+      {perModelEntries.length > 0 ? (
+        <div className="overflow-x-auto rounded-lg border bg-card">
+          <Table>
+            <TableHeader className="bg-muted/40">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-4">Model</TableHead>
+                <TableHead className="text-right">Groups</TableHead>
+                <TableHead className="text-right">Records</TableHead>
+                <TableHead className="text-right">Mean score</TableHead>
+                <TableHead className="pr-4 text-right">Missing cost</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {perModelEntries.map(([model, info]) => (
+                <TableRow key={model}>
+                  <TableCell className="pl-4 font-mono text-xs">
+                    <span className="inline-flex items-center gap-1.5">
+                      {model}
+                      {summary.fallbackModel === model ? (
+                        <Badge variant="secondary" className="text-[10px]">
+                          fallback
+                        </Badge>
+                      ) : null}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCount(info.groups)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCount(info.records)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {info.meanScore === null
+                      ? "—"
+                      : formatShare(info.meanScore)}
+                  </TableCell>
+                  <TableCell className="pr-4 text-right tabular-nums text-muted-foreground">
+                    {formatCount(info.missingCostRecords)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       ) : null}
     </div>
   );

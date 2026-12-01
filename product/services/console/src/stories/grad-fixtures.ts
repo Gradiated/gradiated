@@ -3,6 +3,7 @@ import type {
   Checkpoint,
   Dataset,
   DatasetRecord,
+  Environment,
   EvalRun,
   EvalTaskOutcome,
   ImportJob,
@@ -10,8 +11,13 @@ import type {
   ResolvedRunConfig,
   Run,
   RunEvent,
+  Secret,
+  Snapshot,
   Source,
   TrainableModel,
+  Trainer,
+  TrainerOp,
+  WhoamiResponse,
 } from "@/lib/grad/types";
 
 const workspaceId = "00000000-0000-4000-8000-000000000002";
@@ -24,6 +30,7 @@ export const baseModels: TrainableModel[] = [
     id: "qwen3-8b",
     hfRepo: "Qwen/Qwen3-8B",
     family: "llm",
+    modalities: ["text"],
     adapters: ["lora"],
     recipes: ["sft", "dpo", "distill", "decision", "reward", "cartridge"],
     defaultFor: ["sft", "dpo", "distill"],
@@ -37,6 +44,7 @@ export const baseModels: TrainableModel[] = [
     id: "qwen3-1.7b",
     hfRepo: "Qwen/Qwen3-1.7B",
     family: "llm",
+    modalities: ["text"],
     adapters: ["lora", "frozen_head"],
     recipes: [
       "sft",
@@ -58,6 +66,7 @@ export const baseModels: TrainableModel[] = [
     id: "bge-base-en-v1.5",
     hfRepo: "BAAI/bge-base-en-v1.5",
     family: "encoder",
+    modalities: ["text"],
     adapters: ["encoder_full"],
     recipes: ["embedding"],
     defaultFor: ["embedding"],
@@ -607,6 +616,7 @@ export const checkpoints = (run: Run): Checkpoint[] =>
             id: event.checkpointId,
             workspaceId,
             runId: run.id,
+            trainerId: null,
             attempt: event.attempt,
             step: event.step,
             evalScore: event.evalScore,
@@ -644,6 +654,7 @@ export const artifact: Artifact = {
   provenance: {
     source: "run",
     runId: completedRun.id,
+    trainerId: null,
     uploader: null,
     uri: null,
   },
@@ -864,6 +875,11 @@ export const evals: EvalRun[] = [
     mode: "eval",
     models: ["support-sft@2026-11-24-1", "qwen3-8b", "gpt-4.1-mini"],
     baseline: "gpt-4.1-mini",
+    baselineEval: null,
+    env: null,
+    gate: null,
+    waitingReason: null,
+    lastOutputAt: day("25", "09:41:00"),
     taskSource: { kind: "dataset", dataset: "support-holdout", version: 1 },
     rubric: [
       { name: "helpful", kind: "judge", weight: 2, model: "claude-sonnet-4-5" },
@@ -929,6 +945,11 @@ export const evals: EvalRun[] = [
     mode: "eval",
     models: ["support-sft@2026-11-24-1"],
     baseline: null,
+    baselineEval: null,
+    env: null,
+    gate: null,
+    waitingReason: null,
+    lastOutputAt: day("26", "10:30:00"),
     taskSource: { kind: "dataset", dataset: "gsm8k-200", version: 1 },
     rubric: [
       { name: "final_number", kind: "validator", validator: "final_number" },
@@ -1057,6 +1078,7 @@ export const usageSummary = (groupBy: string) => {
     to: "2026-11-27T00:00:00Z",
     cost_usd: 126.6,
     tokens: 88_300_000,
+    sampled_tokens: 420_000,
     records: 548,
     by_kind: [
       { kind: "training", cost_usd: 118.8, tokens: 84_600_000, records: 520 },
@@ -1105,4 +1127,230 @@ export const usageSummary = (groupBy: string) => {
     group_by: groupBy,
     groups,
   };
+};
+
+export const readyTrainer: Trainer = {
+  id: "trn_0123456789abcdef01234567",
+  name: "rl-math-grpo",
+  model: "qwen3-8b",
+  modalities: ["text"],
+  mode: "train",
+  adapter: { kind: "lora", rank: 32, alpha: 64 },
+  status: "ready",
+  step: 48,
+  totalSteps: 200,
+  nextSeq: 121,
+  pendingOps: 2,
+  closing: false,
+  maxSnapshots: 4,
+  snapshotTtlS: 900,
+  checkpointTtlS: 86_400,
+  sampleQueue: { queued: 3, running: 2 },
+  utilization: { trainS: 412.5, sampleS: 228.0, readyS: 780.0 },
+  usage: {
+    tokens: 3_420_000,
+    costUsd: 6.84,
+    promptTokens: 2_100_000,
+    sampledTokens: 610_000,
+  },
+  maxCostUsd: 25,
+  reservedCostUsd: 0.42,
+  pricePerMillionTokens: 2,
+  calibratedLrs: { sft: 0.0002, rl: 0.00005 },
+  idleTimeoutS: 300,
+  maxSeqLen: 16_384,
+  tokenizer: { repo: "Qwen/Qwen3-8B", revision: "main" },
+  templateRevision: "qwen3-2026-10",
+  stopTokenIds: [151645],
+  queueMessage: null,
+  fromArtifact: null,
+  fromCheckpoint: null,
+  lastCheckpoint: "ckpt_0123456789abcdef01234567",
+  error: null,
+  createdAt: day("26", "10:15:00"),
+  closedAt: null,
+};
+
+export const pausedTrainer: Trainer = {
+  ...readyTrainer,
+  id: "trn_abcdef0123456789abcdef01",
+  name: "coding-agent-loop",
+  status: "parked",
+  step: 12,
+  totalSteps: null,
+  nextSeq: 30,
+  pendingOps: 0,
+  sampleQueue: { queued: 0, running: 0 },
+  reservedCostUsd: 0,
+  usage: { tokens: 850_000, costUsd: 1.7, sampledTokens: 120_000 },
+  lastCheckpoint: "ckpt_abcdef0123456789abcdef01",
+  createdAt: day("25", "18:40:00"),
+};
+
+export const sampleTrainer: Trainer = {
+  ...readyTrainer,
+  id: "trn_555555555555555555555555",
+  name: "playground-a",
+  mode: "sample",
+  status: "closed",
+  step: 0,
+  totalSteps: null,
+  nextSeq: 6,
+  pendingOps: 0,
+  sampleQueue: { queued: 0, running: 0 },
+  reservedCostUsd: 0,
+  usage: { tokens: 14_200, costUsd: 0.03, sampledTokens: 2_400 },
+  maxCostUsd: 1,
+  lastCheckpoint: null,
+  createdAt: day("26", "11:05:00"),
+  closedAt: day("26", "11:18:00"),
+};
+
+export const trainers: Trainer[] = [readyTrainer, pausedTrainer, sampleTrainer];
+
+export const trainerSnapshots: Snapshot[] = [
+  {
+    trainerId: readyTrainer.id,
+    seq: 118,
+    step: 48,
+    status: "live",
+    createdAt: day("26", "10:42:00"),
+    lastSampleAt: day("26", "10:49:00"),
+    releasedAt: null,
+  },
+  {
+    trainerId: readyTrainer.id,
+    seq: 90,
+    step: 36,
+    status: "released",
+    createdAt: day("26", "10:25:00"),
+    lastSampleAt: day("26", "10:35:00"),
+    releasedAt: day("26", "10:43:00"),
+  },
+];
+
+export const trainerOps: TrainerOp[] = [
+  {
+    id: "op_0123456789abcdef01234567",
+    trainerId: readyTrainer.id,
+    seq: 120,
+    lane: "train",
+    snapshotSeq: null,
+    requestKey: null,
+    type: "save_state",
+    status: "done",
+    result: {
+      type: "save_state",
+      checkpoint: {
+        id: "ckpt_0123456789abcdef01234567",
+        step: 48,
+        expiresAt: day("27", "10:45:00"),
+        metadata: { tag: "eval-best" },
+      },
+    },
+    resultUrl: null,
+    error: null,
+    usage: { tokens: 0, costUsd: 0 },
+    computeMs: 840,
+    createdAt: day("26", "10:45:00"),
+    startedAt: day("26", "10:45:00"),
+    finishedAt: day("26", "10:45:01"),
+  },
+  {
+    id: "op_0123456789abcdef01234568",
+    trainerId: readyTrainer.id,
+    seq: 119,
+    lane: "train",
+    snapshotSeq: null,
+    requestKey: null,
+    type: "forward_backward",
+    status: "done",
+    result: {
+      type: "forward_backward",
+      loss: 0.412,
+      lossSum: 3375.1,
+      weightSum: 8192,
+      metrics: {
+        tokens: 16_384,
+        trainedTokens: 8_192,
+        tokenAccuracy: 0.81,
+        klSampleTrain: 0.012,
+        entropy: 0.64,
+        clipFraction: 0.08,
+      },
+    },
+    resultUrl: null,
+    error: null,
+    usage: { tokens: 16_384, costUsd: 0.032 },
+    computeMs: 1_240,
+    createdAt: day("26", "10:44:00"),
+    startedAt: day("26", "10:44:00"),
+    finishedAt: day("26", "10:44:02"),
+  },
+];
+
+export const environments: Environment[] = [
+  {
+    id: "env_0123456789abcdef01234567",
+    workspaceId,
+    name: "support-triage-tasks",
+    version: "2026-11-26-1",
+    format: "harbor",
+    bundleSha256: "7a4f".padEnd(64, "0"),
+    bundleBytes: 4_820_000,
+    taskCount: 24,
+    tasksMeta: [
+      {
+        name: "refund-escalation",
+        instructionSummary:
+          "Resolve a multi-turn billing dispute using the workspace support tools.",
+        timeoutS: 180,
+        cpus: 2,
+        memoryMb: 4096,
+        requiresCompose: false,
+      },
+      {
+        name: "webhook-replay",
+        instructionSummary:
+          "Diagnose failed webhook retries and replay missing events safely.",
+        timeoutS: 300,
+        cpus: 4,
+        memoryMb: 8192,
+        requiresCompose: true,
+      },
+    ],
+    defaultSpec: {
+      description: "Customer support tool-use task suite",
+      max_turns: 8,
+    },
+    requiresCompose: true,
+    createdAt: day("26", "09:10:00"),
+  },
+];
+
+export const secrets: Secret[] = [
+  {
+    name: "langfuse_prod",
+    workspaceId,
+    allowedHosts: ["cloud.langfuse.com"],
+    createdAt: day("15", "08:00:00"),
+    updatedAt: day("24", "14:20:00"),
+  },
+  {
+    name: "hf_private_token",
+    workspaceId,
+    allowedHosts: ["huggingface.co"],
+    createdAt: day("18", "10:00:00"),
+    updatedAt: day("18", "10:00:00"),
+  },
+];
+
+export const whoamiFixture: WhoamiResponse = {
+  workspaceId,
+  workspaceName: "Acme Production",
+  authKind: "session",
+  deploymentMode: "cloud",
+  capabilities: {
+    inferenceEvals: true,
+  },
 };

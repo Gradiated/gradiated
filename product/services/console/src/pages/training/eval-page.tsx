@@ -24,7 +24,7 @@ import {
 import { useEval, useEvalFailures } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatCost, formatCount, formatDateTime } from "@/lib/grad/format";
-import { isTerminalEval } from "@/lib/grad/labels";
+import { isTerminalEval, validatorLabel } from "@/lib/grad/labels";
 import { recordPreview } from "@/lib/grad/records";
 import type { EvalRun } from "@/lib/grad/types";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -162,7 +162,10 @@ const EvalDetail = ({ evaluation }: { evaluation: EvalRun }) => {
               {evaluation.rubric.map((item) => (
                 <li key={item.name}>
                   <Badge variant="secondary" className="font-normal">
-                    {item.name} · {item.kind}
+                    {item.name} ·{" "}
+                    {item.kind === "validator" && item.validator
+                      ? validatorLabel(item.validator)
+                      : item.kind}
                     {item.weight !== undefined ? ` · ×${item.weight}` : ""}
                   </Badge>
                 </li>

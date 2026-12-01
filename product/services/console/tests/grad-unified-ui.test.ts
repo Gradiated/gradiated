@@ -1,0 +1,620 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.hoisted(() => {
+  const loc = {
+    origin: "https://console.test",
+    href: "https://console.test/",
+    pathname: "/",
+    search: "",
+    hash: "",
+    host: "console.test",
+    hostname: "console.test",
+    protocol: "https:",
+  };
+  if (typeof globalThis.location === "undefined") {
+    Object.defineProperty(globalThis, "location", {
+      value: loc,
+      configurable: true,
+    });
+  }
+  if (typeof globalThis.window === "undefined") {
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        location: loc,
+        document: { cookie: "" },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+      configurable: true,
+    });
+  }
+});
+
+import { TRAINING_ITEMS } from "@/components/app-sidebar";
+import { EvalReportCard } from "@/components/training/eval-report-card";
+import { PlanSummary } from "@/components/training/plan-summary";
+import { TrainerStatusBadge } from "@/components/training/status-badge";
+import {
+  TrainerOpsTable,
+  TrainerSnapshotsCard,
+} from "@/components/training/trainer-views";
+import {
+  environmentByoRolloutSnippet,
+  environmentDescription,
+  environmentDisplayRef,
+  environmentQuickStartSnippet,
+  formatTaskMemory,
+  formatTaskTimeout,
+  resolveEnvironmentRef,
+} from "@/lib/grad/environments";
+import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
+import {
+  countHiddenSampleSessions,
+  mergeUnifiedRuns,
+  parseRunsSearch,
+} from "@/lib/grad/runs-unified";
+import {
+  parseAllowedHosts,
+  parseWhoamiResponse,
+  probeHealthReady,
+  probeWhoami,
+} from "@/lib/grad/settings";
+import {
+  adapterLabel,
+  busyFraction,
+  formatComputeMs,
+  formatSecs,
+  isBusyTrainer,
+  isEndedTrainer,
+  opOutcome,
+  parseCustomTtl,
+  trainerStatusNote,
+  validateMetadataJson,
+} from "@/lib/grad/trainers";
+import type { EvalReport, PlanRunResponse, TrainerOp } from "@/lib/grad/types";
+import {
+  ConnectionCapabilitiesCard,
+  WorkspaceSecretsSection,
+} from "@/pages/training/training-settings-page";
+import { createConsoleRouter } from "@/router";
+import {
+  completedRun,
+  environments,
+  pausedTrainer,
+  plan,
+  readyTrainer,
+  runningRun,
+  sampleTrainer,
+  secrets,
+  trainerOps,
+  trainers,
+  trainerSnapshots,
+  whoamiFixture,
+} from "@/stories/grad-fixtures";
+
+describe("sidebar navigation and legacy redirect", () => {
+  it("lists Training items in workflow order without separate Trainers or Health tabs", () => {
+    expect(TRAINING_ITEMS.map((item) => [item.label, item.to])).toEqual([
+      ["Datasets", "/training/datasets"],
+      ["Environments", "/training/environments"],
+      ["Runs", "/training/runs"],
+      ["Evals", "/training/evals"],
+      ["Artifacts", "/training/artifacts"],
+      ["Playground", "/training/playground"],
+      ["Usage", "/training/usage"],
+      ["Settings", "/training/settings"],
+    ]);
+
+    const runsItem = TRAINING_ITEMS.find(
+      (item) => item.to === "/training/runs",
+    );
+    expect(runsItem?.activeRoutes).toEqual([
+      "/training/runs",
+      "/training/trainers",
+    ]);
+  });
+
+  it("redirects /training/trainers to /training/runs?kind=interactive", () => {
+    const history = createMemoryHistory({
+      initialEntries: ["/training/trainers"],
+    });
+    const router = createConsoleRouter(history);
+    const route = router.routesByPath["/training/trainers"];
+    expect(route).toBeDefined();
+    expect(route.options.beforeLoad).toBeTypeOf("function");
+
+    let thrown: unknown;
+    try {
+      (route.options.beforeLoad as () => void)();
+    } catch (err) {
+      thrown = err;
+    }
+
+    expect(thrown).toMatchObject({
+      options: {
+        to: "/training/runs",
+        search: { kind: "interactive" },
+      },
+    });
+  });
+});
+
+describe("unified runs filtering, sorting, and Paused ($0/hr) copy", () => {
+  it("validates ?kind and ?samples query params", () => {
+    expect(parseRunsSearch({})).toEqual({});
+    expect(parseRunsSearch({ kind: "managed" })).toEqual({ kind: "managed" });
+    expect(parseRunsSearch({ kind: "interactive", samples: "1" })).toEqual({
+      kind: "interactive",
+      samples: "1",
+    });
+    expect(parseRunsSearch({ kind: "invalid", samples: "0" })).toEqual({});
+  });
+
+  it("merges managed and interactive runs chronologically and hides sample sessions by default", () => {
+    const allDefault = mergeUnifiedRuns({
+      runs: [completedRun, runningRun],
+      trainers,
+      kind: "all",
+      showSamples: false,
+    });
+
+    expect(allDefault.some((item) => item.id === sampleTrainer.id)).toBe(false);
+    expect(allDefault.some((item) => item.id === readyTrainer.id)).toBe(true);
+    expect(allDefault.some((item) => item.id === pausedTrainer.id)).toBe(true);
+    expect(allDefault.some((item) => item.id === runningRun.id)).toBe(true);
+
+    // Chronological descending by createdAt
+    for (let i = 1; i < allDefault.length; i += 1) {
+      expect(Date.parse(allDefault[i - 1]!.createdAt)).toBeGreaterThanOrEqual(
+        Date.parse(allDefault[i]!.createdAt),
+      );
+    }
+
+    expect(countHiddenSampleSessions(trainers, "all", false)).toBe(1);
+    expect(countHiddenSampleSessions(trainers, "all", true)).toBe(0);
+    expect(countHiddenSampleSessions(trainers, "managed", false)).toBe(0);
+
+    const allWithSamples = mergeUnifiedRuns({
+      runs: [completedRun, runningRun],
+      trainers,
+      kind: "all",
+      showSamples: true,
+    });
+    expect(allWithSamples.some((item) => item.id === sampleTrainer.id)).toBe(
+      true,
+    );
+
+    const managedOnly = mergeUnifiedRuns({
+      runs: [completedRun, runningRun],
+      trainers,
+      kind: "managed",
+      showSamples: true,
+    });
+    expect(managedOnly.every((item) => item.kind === "managed")).toBe(true);
+
+    const interactiveOnly = mergeUnifiedRuns({
+      runs: [completedRun, runningRun],
+      trainers,
+      kind: "interactive",
+      showSamples: false,
+    });
+    expect(interactiveOnly.map((item) => item.id)).toEqual([
+      readyTrainer.id,
+      pausedTrainer.id,
+    ]);
+  });
+
+  it("renders Paused ($0/hr) badge and tooltip for parked status without stale Parked copy", () => {
+    const html = renderToStaticMarkup(
+      createElement(TrainerStatusBadge, { status: "parked" }),
+    );
+    expect(html).toContain("Paused ($0/hr)");
+    expect(html).toContain(TRAINER_PAUSED_TOOLTIP);
+    expect(html).not.toMatch(/\bParked\b/i);
+
+    const note = trainerStatusNote(pausedTrainer);
+    expect(note).toBe(TRAINER_PAUSED_TOOLTIP);
+    expect(note).not.toMatch(/\bParked\b/i);
+  });
+});
+
+describe("interactive run detail helpers and views", () => {
+  it("computes trainer utilization, status helpers, TTL/metadata validation, and op outcomes", () => {
+    expect(busyFraction(readyTrainer.utilization)).toBeCloseTo(
+      (412.5 + 228) / 780,
+    );
+    expect(busyFraction({ trainS: 0, sampleS: 0, readyS: 0 })).toBeNull();
+    expect(isBusyTrainer(readyTrainer)).toBe(true);
+    expect(isBusyTrainer(pausedTrainer)).toBe(false);
+    expect(isEndedTrainer(sampleTrainer)).toBe(true);
+    expect(adapterLabel(readyTrainer)).toBe("LoRA r32 α64");
+    expect(formatSecs(412.5)).toBe("6m 53s");
+    expect(formatComputeMs(840)).toBe("840ms");
+
+    expect(parseCustomTtl("300")).toEqual({ ok: true, seconds: 300 });
+    expect(parseCustomTtl("100").ok).toBe(false);
+    expect(validateMetadataJson('{"tag":"best"}').ok).toBe(true);
+    expect(validateMetadataJson("[1,2]").ok).toBe(false);
+
+    expect(opOutcome(trainerOps[0]!)).toContain(
+      "checkpoint ckpt_0123456789abcdef01234567",
+    );
+    expect(opOutcome(trainerOps[1]!)).toContain("loss 0.412");
+
+    const renderOp: TrainerOp = {
+      ...trainerOps[0]!,
+      type: "render",
+      result: {
+        type: "render",
+        data: [
+          {
+            tokens: { dtype: "int32", b64: "" },
+            weights: { dtype: "float32", b64: "" },
+            truncated: false,
+          },
+        ],
+      },
+    };
+    expect(opOutcome(renderOp)).toBe("1 rendered datum");
+  });
+
+  it("renders TrainerSnapshotsCard and TrainerOpsTable with actions", () => {
+    const snapshotsHtml = renderToStaticMarkup(
+      createElement(TrainerSnapshotsCard, {
+        trainer: readyTrainer,
+        snapshots: trainerSnapshots,
+        loading: false,
+        onRelease: () => {},
+      }),
+    );
+    expect(snapshotsHtml).toContain("@118");
+    expect(snapshotsHtml).toContain("Release");
+
+    const opsHtml = renderToStaticMarkup(
+      createElement(TrainerOpsTable, {
+        ops: trainerOps,
+        loading: false,
+        onEditCheckpoint: () => {},
+      }),
+    );
+    expect(opsHtml).toContain("save_state");
+    expect(opsHtml).toContain("Edit TTL");
+    expect(opsHtml).toContain("Chat in Playground");
+    expect(opsHtml).toContain("forward_backward");
+  });
+});
+
+describe("environments helpers", () => {
+  it("resolves refs and emits clean grad envs / grad proxy snippets with no sandboxd or Firecracker", () => {
+    expect(resolveEnvironmentRef("my-env")).toBe("my-env@latest");
+    expect(resolveEnvironmentRef("my-env@2026-11-26-1")).toBe(
+      "my-env@2026-11-26-1",
+    );
+    expect(resolveEnvironmentRef("env_0123456789abcdef01234567")).toBe(
+      "env_0123456789abcdef01234567",
+    );
+
+    const env = environments[0]!;
+    expect(environmentDisplayRef(env)).toBe(
+      "support-triage-tasks@2026-11-26-1",
+    );
+    expect(environmentDescription(env)).toBe(
+      "Customer support tool-use task suite",
+    );
+    expect(formatTaskTimeout(180)).toBe("3m");
+    expect(formatTaskMemory(4096)).toBe("4 GiB");
+
+    const quick = environmentQuickStartSnippet(environmentDisplayRef(env));
+    const byo = environmentByoRolloutSnippet(env.name, env.version);
+    expect(quick).toContain("grad envs");
+    expect(byo).toContain("grad proxy");
+    expect(`${quick}\n${byo}`).not.toMatch(/sandboxd|firecracker/i);
+  });
+});
+
+describe("training settings: secrets, whoami probe, and readiness", () => {
+  it("parses allowed hosts and whoami payloads and omits whoami cleanly on 404", async () => {
+    expect(
+      parseAllowedHosts("cloud.langfuse.com, api.wandb.ai\ncloud.langfuse.com"),
+    ).toEqual(["cloud.langfuse.com", "api.wandb.ai"]);
+
+    expect(
+      parseWhoamiResponse({
+        workspace_id: "ws_123",
+        workspace_name: "Prod",
+        auth_kind: "session",
+        deployment_mode: "cloud",
+        capabilities: { inference_evals: false },
+      }),
+    ).toEqual({
+      workspaceId: "ws_123",
+      workspaceName: "Prod",
+      authKind: "session",
+      deploymentMode: "cloud",
+      capabilities: { inferenceEvals: false },
+    });
+
+    const fetch404 = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(null, { status: 404 }));
+    await expect(
+      probeWhoami("https://grad.example.com", fetch404),
+    ).resolves.toBeNull();
+
+    const fetch200 = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          workspace_id: "ws_123",
+          workspace_name: "Prod",
+          auth_kind: "api_key",
+          deployment_mode: "cloud",
+          capabilities: { inference_evals: true },
+        }),
+        { status: 200 },
+      ),
+    );
+    await expect(
+      probeWhoami("https://grad.example.com", fetch200),
+    ).resolves.toMatchObject({
+      workspaceId: "ws_123",
+      deploymentMode: "cloud",
+      capabilities: { inferenceEvals: true },
+    });
+
+    const fetchReady = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      );
+    await expect(
+      probeHealthReady("https://grad.example.com", fetchReady),
+    ).resolves.toEqual({ ok: true, detail: "Ready" });
+  });
+
+  it("renders WorkspaceSecretsSection (normal, 403, 501) and ConnectionCapabilitiesCard", () => {
+    const listHtml = renderToStaticMarkup(
+      createElement(WorkspaceSecretsSection, {
+        secrets,
+        loading: false,
+        error: null,
+        forbidden: false,
+        unavailable: false,
+        onAdd: () => {},
+        onEdit: () => {},
+        onDelete: () => {},
+      }),
+    );
+    expect(listHtml).toContain("langfuse_prod");
+    expect(listHtml).toContain("cloud.langfuse.com");
+    expect(listHtml).toContain("hf_private_token");
+
+    const forbiddenHtml = renderToStaticMarkup(
+      createElement(WorkspaceSecretsSection, {
+        secrets: [],
+        loading: false,
+        error: new Error("Forbidden"),
+        forbidden: true,
+        unavailable: false,
+      }),
+    );
+    expect(forbiddenHtml).toContain("secrets:read");
+
+    const unavailableHtml = renderToStaticMarkup(
+      createElement(WorkspaceSecretsSection, {
+        secrets: [],
+        loading: false,
+        error: new Error("Not implemented"),
+        forbidden: false,
+        unavailable: true,
+      }),
+    );
+    expect(unavailableHtml).toContain("secrets_unavailable");
+
+    const capsHtml = renderToStaticMarkup(
+      createElement(ConnectionCapabilitiesCard, {
+        baseURL: "https://api.gradiated.com",
+        whoami: whoamiFixture,
+        health: { ok: true, detail: "Ready" },
+      }),
+    );
+    expect(capsHtml).toContain(whoamiFixture.workspaceId);
+    expect(capsHtml).toContain("Cloud");
+    expect(capsHtml).toContain("Inference evals");
+    expect(capsHtml).toContain("Ready");
+
+    const legacyCapsHtml = renderToStaticMarkup(
+      createElement(ConnectionCapabilitiesCard, {
+        baseURL: "https://api.gradiated.com",
+        whoami: null,
+        health: { ok: true, detail: "Ready" },
+      }),
+    );
+    expect(legacyCapsHtml).toContain("Ready");
+    expect(legacyCapsHtml).not.toContain("Deployment mode");
+  });
+});
+
+describe("rich router EvalReportCard and PlanSummary rendering", () => {
+  it("renders all additive PR #29 router diagnostics and stays compatible with legacy reports", () => {
+    const richReport: EvalReport = {
+      metricName: "eval_loss",
+      selectedStep: 400,
+      bestStep: 400,
+      finalStep: 500,
+      trainRecords: 800,
+      evalRecords: 200,
+      warnings: [],
+      evalLoss: 0.29,
+      selection_eval_loss: 0.27,
+      heldout_eval_loss: 0.29,
+      candidates: ["qwen3-8b", "gpt-4.1-mini"],
+      fallbackModel: "gpt-4.1-mini",
+      fallbackQuality: 0.85,
+      routesAnyTraffic: true,
+      paretoSummary: {
+        targetMaxDrop: 0.02,
+        routedQuality: 0.84,
+        qualityDrop: 0.01,
+        qualityDropCi95: [0.002, 0.018],
+        offloadRate: 0.6,
+        costSavingsPct: 0.48,
+        ece: 0.025,
+        threshold: null,
+        temperature: 1,
+        policy: "utility",
+        lambda: 12.5,
+      },
+      candidate_breakdown: {
+        "qwen3-8b": {
+          routed_share: 0.6,
+          routed_count: 120,
+          mean_quality: 0.8,
+          routed_quality: 0.83,
+          mean_cost_usd: 0.0004,
+          ece: 0.022,
+        },
+        "gpt-4.1-mini": {
+          routed_share: 0.4,
+          routed_count: 80,
+          mean_quality: 0.85,
+          routed_quality: 0.855,
+          mean_cost_usd: 0.002,
+          ece: 0.018,
+        },
+      },
+      baselines: {
+        fallback: { quality: 0.85, mean_cost_usd: 0.002 },
+        router: {
+          quality: 0.84,
+          mean_cost_usd: 0.00104,
+          quality_drop: 0.01,
+          offload_rate: 0.6,
+          cost_savings_pct: 0.48,
+        },
+        oracle: {
+          quality: 0.87,
+          mean_cost_usd: 0.0008,
+          quality_drop: -0.02,
+          offload_rate: 0.75,
+          cost_savings_pct: 0.6,
+        },
+      },
+      pareto_curve: [
+        {
+          policy: "utility",
+          lambda: 12.5,
+          threshold: null,
+          routed_quality: 0.84,
+          quality_drop: 0.01,
+          offload_rate: 0.6,
+          cost_savings_pct: 0.48,
+        },
+      ],
+      truncation_stats: {
+        max_seq_len: 2048,
+        truncation_side: "left",
+        total_prompts: 200,
+        truncated_prompts: 6,
+        truncated_pct: 0.03,
+        token_length_p50: 380,
+        token_length_p95: 1510,
+        token_length_max: 2300,
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      createElement(EvalReportCard, {
+        kind: "router",
+        report: richReport,
+        checkpointEvals: [],
+      }),
+    );
+
+    expect(html).toContain("Utility (λ = 12.5)");
+    expect(html).toContain("Selection eval loss");
+    expect(html).toContain("Held-out eval loss");
+    expect(html).toContain("Baselines comparison");
+    expect(html).toContain("Trained router");
+    expect(html).toContain("Oracle");
+    expect(html).toContain("Candidate breakdown");
+    expect(html).toContain("Pareto frontier");
+    expect(html).toContain("Prompt truncation");
+    expect(html).toContain("2,048 tokens (left-truncated)");
+
+    const legacyHtml = renderToStaticMarkup(
+      createElement(EvalReportCard, {
+        kind: "router",
+        report: {
+          metricName: "eval_loss",
+          selectedStep: 100,
+          bestStep: 100,
+          finalStep: 100,
+          trainRecords: 100,
+          evalRecords: 20,
+          warnings: [],
+          evalLoss: 0.35,
+          fallbackModel: "gpt-4.1-mini",
+        },
+        checkpointEvals: [],
+      }),
+    );
+    expect(legacyHtml).toContain("Eval report");
+    expect(legacyHtml).not.toContain("Candidate breakdown");
+  });
+
+  it("renders optional PR #31 router_summary in PlanSummary", () => {
+    const routerPlan = {
+      ...plan,
+      router_summary: {
+        sampled: false,
+        total_groups: 500,
+        complete_groups: 480,
+        partial_groups: 20,
+        fallback_model: "gpt-4.1-mini",
+        missing_fallback_groups: 4,
+        missing_cost_records: 0,
+        all_candidates_priced: true,
+        per_model: {
+          "qwen3-8b": {
+            records: 495,
+            groups: 495,
+            mean_score: 0.81,
+            missing_cost_records: 0,
+          },
+        },
+        split_counts: {
+          train_groups: 360,
+          selection_groups: 60,
+          heldout_groups: 60,
+        },
+        session_skew: {
+          unique_sessions: 90,
+          top_session_share: 0.08,
+          max_session_records: 40,
+        },
+        estimated_prompt_tokens: {
+          p50: 250,
+          p95: 1200,
+          max: 1980,
+          estimated_truncated_groups: 2,
+          max_seq_len: 2048,
+          truncation_side: "left",
+          estimation_method: "chars_div_4",
+        },
+      },
+    } as unknown as PlanRunResponse;
+
+    const html = renderToStaticMarkup(
+      createElement(PlanSummary, { plan: routerPlan }),
+    );
+    expect(html).toContain("Router data health");
+    expect(html).toContain("480 complete · 20 partial (500 total)");
+    expect(html).toContain("All candidates priced");
+    expect(html).toContain("360 train · 60 selection · 60 held-out");
+    expect(html).toContain("90 sessions");
+    expect(html).toContain("p50 250");
+  });
+});

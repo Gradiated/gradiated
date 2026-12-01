@@ -23,9 +23,10 @@ import { papers, paperCategories } from "../papers";
 import {
   buildAgentPrompt,
   buildOneClickConsoleUrl,
-  cliCommandForModel,
+  buildPaperRunSteps,
   filterPapers,
   singleGpuModelsFor,
+  type PaperRunStep,
 } from "../papers/helpers";
 import {
   paperModelDisplayName,
@@ -447,6 +448,38 @@ export const PapersIndexPage = ({
   );
 };
 
+const PaperRunStepsList = ({
+  steps,
+}: {
+  steps: readonly PaperRunStep[];
+}): ReactElement => (
+  <ol className="gr-paper-rail-steps">
+    {steps.map((step, index) => (
+      <li className="gr-paper-rail-step" key={step.title}>
+        <div className="gr-paper-rail-block-head">
+          <span className="gr-paper-rail-step-title">
+            <span className="gr-paper-rail-step-num">{index + 1}.</span>
+            <span>{step.title}</span>
+          </span>
+          <InlineCopyButton label="Copy" text={step.command} />
+        </div>
+        {step.note && step.linkLabel && step.href ? (
+          <p className="gr-paper-rail-note">
+            {step.note}{" "}
+            <a className="gr-link" href={step.href}>
+              {step.linkLabel}
+            </a>{" "}
+            from below, then run:
+          </p>
+        ) : null}
+        <pre className="gr-paper-cli">
+          <code>{step.command}</code>
+        </pre>
+      </li>
+    ))}
+  </ol>
+);
+
 const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
   const singleGpuModels = useMemo(() => singleGpuModelsFor(paper), [paper]);
   const modelSelectId = useId();
@@ -486,11 +519,14 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
     () => buildAgentPrompt(paper, selectedModel),
     [paper, selectedModel],
   );
+  const runSteps = useMemo(
+    () => buildPaperRunSteps(paper, selectedModel),
+    [paper, selectedModel],
+  );
 
   if (paper.oneClick) {
     const oc = paper.oneClick;
     const consoleUrl = buildOneClickConsoleUrl(paper, selectedModel);
-    const cliCommand = cliCommandForModel(paper, selectedModel);
     const datasetSummary = [
       oc.hfDataset,
       oc.hfConfig ? `config=${oc.hfConfig}` : null,
@@ -550,13 +586,8 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
         ) : null}
 
         <div className="gr-paper-rail-block">
-          <div className="gr-paper-rail-block-head">
-            <span className="gr-label">Run with grad</span>
-            <InlineCopyButton label="Copy" text={cliCommand} />
-          </div>
-          <pre className="gr-paper-cli">
-            <code>{cliCommand}</code>
-          </pre>
+          <span className="gr-label">Run with grad</span>
+          <PaperRunStepsList steps={runSteps} />
         </div>
 
         <div className="gr-paper-rail-actions">
@@ -574,22 +605,11 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
   return (
     <aside aria-label="Run with grad" className="gr-paper-rail">
       <div className="gr-paper-rail-block gr-paper-rail-block--flush">
-        <div className="gr-paper-rail-block-head">
-          <span className="gr-label">Run with grad</span>
-          <InlineCopyButton label="Copy" text={paper.cliQuickstart} />
-        </div>
-        <pre className="gr-paper-cli">
-          <code>{paper.cliQuickstart}</code>
-        </pre>
+        <span className="gr-label">Run with grad</span>
+        <PaperRunStepsList steps={runSteps} />
       </div>
 
       <div className="gr-paper-rail-actions">
-        <InlineCopyButton
-          className="gr-button gr-button--sm gr-paper-secondary-btn"
-          copiedLabel="Copied script"
-          label="Copy script"
-          text={paper.code}
-        />
         <InlineCopyButton
           className="gr-button gr-button--sm gr-paper-secondary-btn"
           copiedLabel="Copied agent prompt"

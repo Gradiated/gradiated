@@ -16,6 +16,7 @@ import { paperBySlug, papers } from "../src/papers";
 import {
   buildAgentPrompt,
   buildOneClickConsoleUrl,
+  buildPaperRunSteps,
   cliCommandForModel,
   computeLibraryStats,
   filterPapers,
@@ -297,6 +298,67 @@ describe("papers helpers", () => {
     expect(cliCommandForModel(trainerPaper)).toBe(trainerPaper.cliQuickstart);
   });
 
+  it("builds clear install, login, and run steps for every paper without duplicate setup commands", () => {
+    const dpoSteps = buildPaperRunSteps(dpoPaper, "qwen/qwen3-4b");
+    expect(dpoSteps.map((step) => step.title)).toEqual([
+      "Install grad",
+      "Log in",
+      "Run",
+    ]);
+    expect(dpoSteps[0].command).toBe("brew install gradiated/tap/grad");
+    expect(dpoSteps[1].command).toBe("grad login");
+    expect(dpoSteps[2].command).toContain("--model qwen/qwen3-4b");
+    expect(dpoSteps[2].note).toBeUndefined();
+
+    const cartridgesSteps = buildPaperRunSteps(managedCliPaper);
+    expect(cartridgesSteps.map((step) => step.title)).toEqual([
+      "Install grad",
+      "Log in",
+      "Run",
+    ]);
+    expect(cartridgesSteps[0].command).toBe("brew install gradiated/tap/grad");
+    expect(cartridgesSteps[2].command).not.toContain("grad login");
+    expect(cartridgesSteps[2].command).toContain("grad train");
+
+    const grpoSteps = buildPaperRunSteps(trainerPaper);
+    expect(grpoSteps.map((step) => step.title)).toEqual([
+      "Install grad",
+      "Log in",
+      "Run",
+      "Watch live",
+    ]);
+    expect(grpoSteps[0].command).toBe(
+      "brew install gradiated/tap/grad\npip install grad-sdk",
+    );
+    expect(grpoSteps[1].command).toBe("grad login");
+    expect(grpoSteps[2].command).toBe("python train.py");
+    expect(grpoSteps[2].href).toBe("#implementation");
+    expect(grpoSteps[3].command).toBe("grad trainers watch grpo-gsm8k");
+
+    for (const paper of papers) {
+      const steps = buildPaperRunSteps(paper);
+      expect(steps.length, `${paper.slug} steps`).toBeGreaterThanOrEqual(3);
+      expect(steps[0].title).toBe("Install grad");
+      expect(steps[0].command).toContain("brew install gradiated/tap/grad");
+      expect(steps[1].title).toBe("Log in");
+      expect(steps[1].command).toBe("grad login");
+      expect(steps[2].title).toBe("Run");
+      expect(
+        steps[2].command.trim().length,
+        `${paper.slug} run cmd`,
+      ).toBeGreaterThan(0);
+      expect(steps[2].command, `${paper.slug} no login in run`).not.toMatch(
+        /^\s*grad login\b/m,
+      );
+      expect(steps[2].command, `${paper.slug} no pip in run`).not.toMatch(
+        /^\s*pip install\b/m,
+      );
+      expect(steps[2].command, `${paper.slug} no watch in run`).not.toMatch(
+        /^\s*grad (?:trainers|runs) watch\b/m,
+      );
+    }
+  });
+
   it("generates honest coding-agent prompts referencing real grad commands", () => {
     const oneClickPrompt = buildAgentPrompt(dpoPaper, "qwen/qwen3-4b");
     expect(oneClickPrompt).toContain(dpoPaper.arxivId);
@@ -473,10 +535,13 @@ describe("papers pages SSR", () => {
       expect(html).not.toContain(">BibTeX</button>");
       expect(html).not.toContain("<th>Compute</th>");
       expect(html).toContain("Run with grad");
+      expect(html).toContain("Install grad");
+      expect(html).toContain("Log in");
+      expect(html).toContain("brew install gradiated/tap/grad");
       expect(html).toContain("When to use");
       expect(html).toContain("Related papers");
       expect(html).toContain("gr-paper-bench-svg");
-      expect(html).toContain("Copy script");
+      expect(html).not.toContain("Copy script");
       expect(html).toContain("Copy agent prompt");
       if (paper.code.includes("trainers.create")) {
         expect(html).not.toContain("grad runs watch");

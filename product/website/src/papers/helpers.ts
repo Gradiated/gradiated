@@ -91,6 +91,166 @@ export const runNameForModel = (
   return candidate.slice(0, 64).replace(/-+$/, "");
 };
 
+export type PaperRunStep = {
+  command: string;
+  href?: string;
+  linkLabel?: string;
+  note?: string;
+  title: string;
+};
+
+const INSTALL_CLI_CMD = "brew install gradiated/tap/grad";
+
+const joinShellCommands = (script: string): string[] => {
+  const blocks: string[] = [];
+  let current: string[] = [];
+  let continuing = false;
+
+  const flush = (): void => {
+    if (current.length > 0) {
+      blocks.push(current.join("\n").trim());
+      current = [];
+    }
+  };
+
+  for (const rawLine of script.split("\n")) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      if (!continuing) flush();
+      continue;
+    }
+
+    if (continuing) {
+      current.push(rawLine);
+      continuing = trimmed.endsWith("\\");
+      continue;
+    }
+
+    if (trimmed.startsWith("#")) {
+      const hasCommand = current.some((line) => !line.trim().startsWith("#"));
+      if (hasCommand) flush();
+      current.push(rawLine);
+      continue;
+    }
+
+    current.push(rawLine);
+    continuing = trimmed.endsWith("\\");
+  }
+
+  flush();
+  return blocks.filter(Boolean);
+};
+
+const stripStepNumberComment = (line: string): string =>
+  line.replace(/^(\s*#\s*)\d+\.\s+/, "$1");
+
+const isSetupOnlyCommand = (line: string): boolean => {
+  const trimmed = line.trim();
+  return (
+    /^pip\s+install\b/.test(trimmed) ||
+    /^grad\s+login\b/.test(trimmed) ||
+    /^brew\s+install\b/.test(trimmed)
+  );
+};
+
+const isWatchCommand = (line: string): boolean =>
+  /^grad\s+(?:trainers|runs)\s+watch\b/.test(line.trim());
+
+export const buildPaperRunSteps = (
+  paper: PaperGuide,
+  selectedModel?: string,
+): PaperRunStep[] => {
+  if (paper.oneClick) {
+    return [
+      { title: "Install grad", command: INSTALL_CLI_CMD },
+      { title: "Log in", command: "grad login" },
+      { title: "Run", command: cliCommandForModel(paper, selectedModel) },
+    ];
+  }
+
+  const needsPython = /^\s*python\b/m.test(paper.cliQuickstart);
+  const needsTorch =
+    needsPython &&
+    (/grad-sdk\[torch\]/.test(paper.cliQuickstart) ||
+      /^\s*(?:import|from)\s+torch\b/m.test(paper.code));
+
+  const installCommand = needsPython
+    ? `${INSTALL_CLI_CMD}\n${needsTorch ? "pip install 'grad-sdk[torch]'" : "pip install grad-sdk"}`
+    : INSTALL_CLI_CMD;
+
+  const runBlocks: string[] = [];
+  const watchCommands: string[] = [];
+
+  for (const block of joinShellCommands(paper.cliQuickstart)) {
+    const lines = block.split("\n");
+    const kept: string[] = [];
+    let pendingComments: string[] = [];
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const trimmed = line.trim();
+
+      if (trimmed.startsWith("#")) {
+        pendingComments.push(stripStepNumberComment(line));
+        continue;
+      }
+
+      const cmdLines = [line];
+      while (
+        cmdLines[cmdLines.length - 1].trim().endsWith("\\") &&
+        i + 1 < lines.length
+      ) {
+        i += 1;
+        cmdLines.push(lines[i]);
+      }
+
+      if (isSetupOnlyCommand(line)) {
+        pendingComments = [];
+        continue;
+      }
+
+      if (isWatchCommand(line)) {
+        watchCommands.push(cmdLines.join("\n").trim());
+        pendingComments = [];
+        continue;
+      }
+
+      kept.push(...pendingComments, ...cmdLines);
+      pendingComments = [];
+    }
+
+    const cleaned = kept.join("\n").trim();
+    if (cleaned) runBlocks.push(cleaned);
+  }
+
+  const runCommand =
+    runBlocks.join("\n\n").trim() ||
+    (needsPython ? `python ${paper.codeLabel}` : paper.cliQuickstart.trim());
+
+  const steps: PaperRunStep[] = [
+    { title: "Install grad", command: installCommand },
+    { title: "Log in", command: "grad login" },
+    needsPython
+      ? {
+          title: "Run",
+          note: "Save",
+          linkLabel: paper.codeLabel,
+          href: "#implementation",
+          command: runCommand,
+        }
+      : { title: "Run", command: runCommand },
+  ];
+
+  if (watchCommands.length > 0) {
+    steps.push({
+      title: "Watch live",
+      command: watchCommands.join("\n"),
+    });
+  }
+
+  return steps;
+};
+
 export const cliCommandForModel = (
   paper: PaperGuide,
   selectedModel?: string,

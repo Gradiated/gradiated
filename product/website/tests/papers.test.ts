@@ -57,7 +57,6 @@ describe("papers catalog invariants", () => {
     for (const paper of papers) {
       expect(paper.cliQuickstart).not.toContain("grad run ");
       expect(paper.cliQuickstart).not.toContain("grad init ");
-      // `grad trainers` was folded into unified `grad runs` in v0.2.0-alpha.12.
       expect(paper.cliQuickstart).not.toContain("grad trainers");
       expect(paper.whyGrad).not.toContain("grad trainers");
       for (const step of paper.walkthrough) {

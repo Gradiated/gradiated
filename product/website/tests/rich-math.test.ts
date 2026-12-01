@@ -57,7 +57,9 @@ describe("RichMathText", () => {
       }),
     );
 
-    expect(html).toContain('<code class="gr-code-inline">grad.with_advantages()</code>');
+    expect(html).toContain(
+      '<code class="gr-code-inline">grad.with_advantages()</code>',
+    );
     expect(html).toContain('class="gr-math-inline"');
     expect(html).toContain('class="gr-math-display"');
     expect(html).toContain('class="katex-display"');
@@ -88,7 +90,9 @@ describe("RichMathText", () => {
     ];
 
     for (const sample of currencyCases) {
-      const html = renderToString(createElement(RichMathText, { text: sample }));
+      const html = renderToString(
+        createElement(RichMathText, { text: sample }),
+      );
       expect(html, sample).not.toContain('class="katex"');
       expect(html, sample).not.toContain("katex-error");
     }
@@ -158,7 +162,9 @@ describe("50-paper library KaTeX rendering", () => {
       ),
     );
     expect(grpoHtml).toContain('class="katex-display"');
-    expect(grpoHtml).toContain('<code class="gr-code-inline">Environment.rollout_groups()</code>');
+    expect(grpoHtml).toContain(
+      '<code class="gr-code-inline">Environment.rollout_groups()</code>',
+    );
   });
 });
 

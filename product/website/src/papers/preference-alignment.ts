@@ -31,6 +31,7 @@ export const preferenceAlignmentPapers: PaperGuide[] = [
       minGpuMemoryGb: 36,
       hfDataset: "HuggingFaceH4/ultrafeedback_binarized",
       hfSplit: "train_prefs",
+      hfRevision: "3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
       hfLimit: 4000,
       datasetName: "ultrafeedback-dpo",
       runName: "dpo-qwen3-8b",
@@ -38,7 +39,7 @@ export const preferenceAlignmentPapers: PaperGuide[] = [
       estMinutes: 12,
       estUsd: 1.2,
       cliCommand:
-        "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --limit 4000 --name ultrafeedback-dpo && grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait",
+        "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --revision 3949bf5f8c17c394422ccfab0c31ea9c20bdeb85 --limit 4000 --name ultrafeedback-dpo && grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait",
       recipeParams: {
         beta: 0.1,
       },
@@ -125,6 +126,7 @@ client = Grad()
 prefs = client.datasets.from_hf(
     "HuggingFaceH4/ultrafeedback_binarized",
     split="train_prefs",
+    revision="3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
     limit=4000,
     name="ultrafeedback-dpo",
 )
@@ -138,7 +140,7 @@ print(client.runs.plan(dataset=prefs, name="dpo-qwen3-8b", recipe=recipe))
 run = client.runs.create(dataset=prefs, name="dpo-qwen3-8b", recipe=recipe, max_cost_usd=5.0).wait()
 print(run.artifact.ref, run.eval_report)`,
     cliQuickstart: `grad login
-grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --limit 4000 --name ultrafeedback-dpo
+grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --revision 3949bf5f8c17c394422ccfab0c31ea9c20bdeb85 --limit 4000 --name ultrafeedback-dpo
 grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait
 grad artifacts download dpo-qwen3-8b@latest --output ./dpo-qwen3-8b`,
     dryRunOutput: `Plan      dpo-qwen3-8b · recipe=dpo · model=qwen/qwen3-8b · LoRA r=32 (36 GB · 1× H100)

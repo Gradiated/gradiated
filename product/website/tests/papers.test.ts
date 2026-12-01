@@ -67,6 +67,10 @@ describe("papers catalog invariants", () => {
         if (limitMatch) {
           expect(paper.oneClick.hfLimit).toBe(Number(limitMatch[1]));
         }
+        expect(paper.oneClick.hfRevision).toMatch(/^[0-9a-f]{40}$/);
+        expect(paper.oneClick.cliCommand).toContain(
+          `--revision ${paper.oneClick.hfRevision}`,
+        );
       } else {
         expect(paper.computeTier).not.toBe("One-click 1× GPU");
       }
@@ -117,6 +121,9 @@ describe("papers helpers", () => {
     );
     expect(parsed.searchParams.get("hf_split")).toBe(
       dpoPaper.oneClick!.hfSplit,
+    );
+    expect(parsed.searchParams.get("hf_revision")).toBe(
+      dpoPaper.oneClick!.hfRevision,
     );
     expect(parsed.searchParams.get("hf_limit")).toBe("4000");
     expect(parsed.searchParams.get("beta")).toBe("0.1");

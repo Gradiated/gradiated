@@ -21,6 +21,7 @@ export interface NewRunSearch {
   hf_dataset?: string;
   hf_config?: string;
   hf_split?: string;
+  hf_revision?: string;
   hf_limit?: string;
   dataset_name?: string;
   run_name?: string;
@@ -45,6 +46,7 @@ export interface PaperReproContext {
   hfDataset?: string;
   hfConfig?: string;
   hfSplit?: string;
+  hfRevision?: string;
   hfLimit?: number;
   datasetName?: string;
   runName?: string;
@@ -66,6 +68,7 @@ const VALID_POOLS = new Set<EmbeddingPoolKind>(["mean", "cls"]);
 
 const ARXIV_ID_PATTERN = /^[a-z0-9.-]+(?:\/[a-z0-9.-]+)?$/i;
 const SLUG_PATTERN = /^[a-z0-9-]+$/i;
+const REVISION_PATTERN = /^[a-z0-9._/-]+$/i;
 
 const cleanString = (value: unknown, maxLength = 200): string | undefined => {
   if (typeof value !== "string") return undefined;
@@ -141,6 +144,11 @@ export const parseNewRunSearch = (
   const hf_dataset = cleanString(search.hf_dataset, 160);
   const hf_config = cleanString(search.hf_config, 120);
   const hf_split = cleanString(search.hf_split, 80);
+  const hfRevisionRaw = cleanString(search.hf_revision, 80);
+  const hf_revision =
+    hfRevisionRaw && REVISION_PATTERN.test(hfRevisionRaw)
+      ? hfRevisionRaw
+      : undefined;
   const hf_limit = cleanPositiveInt(search.hf_limit);
   const dataset_name = cleanDatasetOrRunName(search.dataset_name);
   const run_name = cleanDatasetOrRunName(search.run_name);
@@ -171,6 +179,7 @@ export const parseNewRunSearch = (
     ...(hf_dataset ? { hf_dataset } : {}),
     ...(hf_config ? { hf_config } : {}),
     ...(hf_split ? { hf_split } : {}),
+    ...(hf_revision ? { hf_revision } : {}),
     ...(hf_limit ? { hf_limit } : {}),
     ...(dataset_name ? { dataset_name } : {}),
     ...(run_name ? { run_name } : {}),
@@ -205,6 +214,7 @@ export const paperReproFromSearch = (
     ...(search.hf_dataset ? { hfDataset: search.hf_dataset } : {}),
     ...(search.hf_config ? { hfConfig: search.hf_config } : {}),
     ...(search.hf_split ? { hfSplit: search.hf_split } : {}),
+    ...(search.hf_revision ? { hfRevision: search.hf_revision } : {}),
     ...(search.hf_limit ? { hfLimit: Number(search.hf_limit) } : {}),
     ...(search.dataset_name ? { datasetName: search.dataset_name } : {}),
     ...(search.run_name ? { runName: search.run_name } : {}),
@@ -258,6 +268,7 @@ export const hfImportCliCommand = (
   const parts = ["grad datasets import hf", shellArg(paper.hfDataset)];
   if (paper.hfConfig) parts.push("--config", shellArg(paper.hfConfig));
   if (paper.hfSplit) parts.push("--split", shellArg(paper.hfSplit));
+  if (paper.hfRevision) parts.push("--revision", shellArg(paper.hfRevision));
   if (paper.hfLimit !== undefined) parts.push("--limit", String(paper.hfLimit));
   if (targetName) parts.push("--name", shellArg(targetName));
   return parts.join(" ");
@@ -335,6 +346,7 @@ export const doesImportMatchPaper = (
     job.source.repo === paper.hfDataset &&
     (job.source.config ?? undefined) === paper.hfConfig &&
     (job.source.split ?? undefined) === paper.hfSplit &&
+    (job.source.revision ?? undefined) === paper.hfRevision &&
     (job.source.limit ?? undefined) === paper.hfLimit
   );
 };

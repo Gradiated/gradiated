@@ -508,12 +508,14 @@ export const useImportHuggingFace = () => {
       repo,
       config,
       split,
+      revision,
       limit,
     }: {
       dataset: string;
       repo: string;
       config?: string | undefined;
       split?: string | undefined;
+      revision?: string | undefined;
       limit?: number | undefined;
     }) => {
       const api = requireSession(session);
@@ -535,6 +537,7 @@ export const useImportHuggingFace = () => {
             repo,
             ...(config ? { config } : {}),
             ...(split ? { split } : {}),
+            ...(revision ? { revision } : {}),
             ...(limit !== undefined ? { limit } : {}),
           },
         },

@@ -35,6 +35,7 @@ export type PaperOneClickConfig = {
   hfDataset: string;
   hfConfig?: string;
   hfSplit?: string;
+  hfRevision?: string;
   hfLimit?: number;
   datasetName: string;
   runName: string;

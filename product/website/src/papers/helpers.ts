@@ -130,6 +130,7 @@ export const buildOneClickConsoleUrl = (
 
   if (oc.hfConfig) params.set("hf_config", oc.hfConfig);
   if (oc.hfSplit) params.set("hf_split", oc.hfSplit);
+  if (oc.hfRevision) params.set("hf_revision", oc.hfRevision);
   if (oc.hfLimit !== undefined) params.set("hf_limit", String(oc.hfLimit));
 
   const rp = oc.recipeParams;

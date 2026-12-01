@@ -259,10 +259,14 @@ describe("paper reproduction search parsing and prefill", () => {
         recipe: "dpo",
         hf_dataset: "HuggingFaceH4/ultrafeedback_binarized",
         hf_split: "train_prefs",
+        hf_revision: "3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
         hf_limit: "4000",
         dataset_name: "ultrafeedback-dpo",
       }),
     )!;
+    expect(hfImportCliCommand(paper)).toContain(
+      "--revision 3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
+    );
 
     const emptyDataset: Dataset = {
       id: "ds_empty",
@@ -290,6 +294,7 @@ describe("paper reproduction search parsing and prefill", () => {
         kind: "hf",
         repo: "HuggingFaceH4/ultrafeedback_binarized",
         split: "train_prefs",
+        revision: "3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
         limit: 4000,
       },
       connector: "auto",
@@ -318,6 +323,16 @@ describe("paper reproduction search parsing and prefill", () => {
         repo: "HuggingFaceH4/ultrafeedback_binarized",
         split: "train_prefs",
         limit: 100,
+      },
+    };
+    const wrongRevisionImport: ImportJob = {
+      ...matchingCompletedImport,
+      id: "imp_wrong_revision",
+      source: {
+        kind: "hf",
+        repo: "HuggingFaceH4/ultrafeedback_binarized",
+        split: "train_prefs",
+        limit: 4000,
       },
     };
     const wrongSourceImport: ImportJob = {
@@ -349,6 +364,7 @@ describe("paper reproduction search parsing and prefill", () => {
     expect(isImportActive(matchingCompletedImport)).toBe(false);
     expect(doesImportMatchPaper(matchingCompletedImport, paper)).toBe(true);
     expect(doesImportMatchPaper(wrongLimitImport, paper)).toBe(false);
+    expect(doesImportMatchPaper(wrongRevisionImport, paper)).toBe(false);
     expect(doesImportMatchPaper(wrongSourceImport, paper)).toBe(false);
 
     const laterFailedImport: ImportJob = {

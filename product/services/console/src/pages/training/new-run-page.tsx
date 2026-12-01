@@ -97,6 +97,7 @@ export const NewRunPage = () => {
     search.paper ?? "",
     search.dataset ?? "",
     search.dataset_name ?? "",
+    search.hf_revision ?? "",
     search.hf_limit ?? "",
     search.recipe ?? "",
     search.model ?? "",
@@ -215,6 +216,7 @@ const PaperReproductionCard = ({
     paper.hfDataset,
     paper.hfConfig ? `config=${paper.hfConfig}` : null,
     paper.hfSplit ? `split=${paper.hfSplit}` : null,
+    paper.hfRevision ? `rev=${paper.hfRevision.slice(0, 7)}` : null,
     paper.hfLimit !== undefined ? `limit=${formatCount(paper.hfLimit)}` : null,
   ]
     .filter(Boolean)
@@ -674,6 +676,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
       repo: paperRepro.hfDataset,
       config: paperRepro.hfConfig,
       split: paperRepro.hfSplit,
+      revision: paperRepro.hfRevision,
       limit: paperRepro.hfLimit,
     });
   };

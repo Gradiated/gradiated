@@ -11,23 +11,37 @@ using desmond::testing::closed_port;
 using desmond::testing::local_url;
 using desmond::testing::RecordingServer;
 
-DESMOND_TEST(runtime_is_ready_only_while_the_health_endpoint_succeeds) {
+DESMOND_TEST(runtime_is_ready_until_consecutive_health_failures_reach_threshold) {
   RecordingServer runtime;
   std::ostringstream log;
   desmond::RuntimeHealth health({.url = local_url(runtime.port(), "/health")}, log);
 
   health.check();
-  const auto healthy = health.state();
+  CHECK(health.state() == RuntimeState::ready);
+
   runtime.respond_with(503);
   health.check();
+  CHECK(health.state() == RuntimeState::ready);
+  health.check();
+  CHECK(health.state() == RuntimeState::ready);
 
-  CHECK(healthy == RuntimeState::ready);
+  // A success before reaching the threshold resets the consecutive failure streak.
+  runtime.respond_with(200);
+  health.check();
+  CHECK(health.state() == RuntimeState::ready);
+
+  runtime.respond_with(503);
+  health.check();
+  CHECK(health.state() == RuntimeState::ready);
+  health.check();
+  CHECK(health.state() == RuntimeState::ready);
+  health.check();
   CHECK(health.state() == RuntimeState::unready);
 }
 
 DESMOND_TEST(ingress_readiness_requires_an_authenticated_allocation_route) {
   RecordingServer ingress;
-  ingress.respond_in_sequence({404, 200, 404});
+  ingress.respond_in_sequence({404, 200, 404, 404, 404});
   std::ostringstream log;
   desmond::RuntimeHealth health({.url = local_url(ingress.port(), "/alloc/test/health"),
                                  .authorization = "Bearer synthetic-runtime-token"},
@@ -37,9 +51,13 @@ DESMOND_TEST(ingress_readiness_requires_an_authenticated_allocation_route) {
   health.check();
   CHECK(health.state() == RuntimeState::ready);
   health.check();
+  CHECK(health.state() == RuntimeState::ready);
+  health.check();
+  CHECK(health.state() == RuntimeState::ready);
+  health.check();
   CHECK(health.state() == RuntimeState::unready);
   const auto requests = ingress.log().requests();
-  CHECK(requests.size() == 3);
+  CHECK(requests.size() == 5);
   CHECK(requests[0].authorization == "Bearer synthetic-runtime-token");
   CHECK(log.str().find("synthetic-runtime-token") == std::string::npos);
 }

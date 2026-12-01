@@ -6,7 +6,7 @@
   Docker sandboxes, and Harbor benchmarks to RL training loops and CI gates.
 </DocsLead>
 
-Every environment and eval workflow in `grad` executes **locally on your own machine or CI runner** — your code, database fixtures, and API keys stay local while only model turns and finished trajectories cross the wire:
+BYO evals, rollout proxy sessions, and client-driven environment rollouts execute **locally on your own machine or CI runner** — your agent code, database fixtures, and provider API keys stay local (datasets and versioned Harbor bundles are only uploaded if you opt into `upload_dataset`, `client.datasets.push(...)`, or `grad envs push`):
 
 - **5-minute local BYO evals, rollout proxy & GEPA (`RolloutProxy`, `createRolloutProxy`, `grad proxy`, `optimize_prompt`):** Keep your existing agent or test harness unchanged in **TypeScript**, **Python**, or any language via CLI. Pass frontier BYOK traffic straight through at 0% markup with automatic key redaction, compare personal-subscription CLIs (Claude Code / Codex CLI) in proxy-optional mode, optimize system prompts automatically via `prompt_overrides` + GEPA, and graduate captured trajectories into SFT, DPO, or GRPO datasets.
 - **In-process Python environments & local Docker / Harbor sandboxes (`Environment`, `ToolsEnvironment`, `SandboxEnvironment`, `HarnessEnvironment`, `HarborEnvironment`):** Run multi-turn Python tools, MCP servers, and air-gapped local Docker containers (`DockerProvider` / `DockerSandbox`) for interactive RL (`env.rollout_groups(trainer, ...)`) and agent evals (`client.evals.create(env=...)`), sharing versioned task bundles through the `/v1/environments` registry (`grad envs` / `client.environments.load(...)`).

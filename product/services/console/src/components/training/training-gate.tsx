@@ -136,8 +136,7 @@ const PaperTrainingGatedFallback = ({
 };
 
 // Off (or still loading flags): nothing renders, so no token is minted and
-// nothing calls grad. Off sends ordinary direct URLs home, while paper
-// reproduction deep links render an explicit early-access & CLI fallback.
+// nothing calls grad.
 export const TrainingGate = ({ children }: { children: ReactNode }) => {
   const available = useTrainingAvailable();
   const location = useLocation();

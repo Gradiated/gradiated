@@ -40,7 +40,7 @@ describe("papers catalog invariants", () => {
     expect(slugs.size).toBe(50);
 
     const oneClickPapers = papers.filter((p) => p.oneClick !== null);
-    expect(oneClickPapers.map((p) => p.slug).sort()).toEqual(["dpo", "genrm"]);
+    expect(oneClickPapers.map((p) => p.slug)).toEqual(["dpo"]);
 
     for (const paper of papers) {
       expect(paper.cliQuickstart).not.toContain("grad run ");
@@ -63,7 +63,6 @@ describe("papers catalog invariants", () => {
           ),
         ).toBe(true);
 
-        // If the published one-click CLI caps HF import rows, hfLimit must match.
         const limitMatch = paper.oneClick.cliCommand.match(/--limit\s+(\d+)/);
         if (limitMatch) {
           expect(paper.oneClick.hfLimit).toBe(Number(limitMatch[1]));
@@ -73,7 +72,6 @@ describe("papers catalog invariants", () => {
       }
     }
 
-    // Recipe compatibility guard excludes decision-only models from embedding recipes.
     expect(isModelCompatibleWithRecipe("gradiated/linden-1", "embedding")).toBe(
       false,
     );
@@ -81,7 +79,6 @@ describe("papers catalog invariants", () => {
       true,
     );
 
-    // Lightweight metadata manifest must stay in exact lockstep with the full catalog.
     expect(paperMeta).toEqual(
       papers.map((p) => ({
         slug: p.slug,
@@ -132,19 +129,20 @@ describe("papers helpers", () => {
     );
     expect(parsed.searchParams.get("gpu")).toBe(dpoPaper.oneClick!.gpuLabel);
 
-    const genrmUrl = new URL(
+    const defaultUrl = new URL(
       buildOneClickConsoleUrl(
-        genrmPaper,
+        dpoPaper,
         undefined,
         "https://console.gradiated.com",
       )!,
     );
-    expect(genrmUrl.searchParams.get("recipe")).toBe("reward");
-    expect(genrmUrl.searchParams.get("run_name")).toBe(
-      genrmPaper.oneClick!.runName,
+    expect(defaultUrl.searchParams.get("recipe")).toBe("dpo");
+    expect(defaultUrl.searchParams.get("run_name")).toBe(
+      dpoPaper.oneClick!.runName,
     );
-    expect(genrmUrl.searchParams.get("hf_limit")).toBe("4000");
+    expect(defaultUrl.searchParams.get("hf_limit")).toBe("4000");
 
+    expect(buildOneClickConsoleUrl(genrmPaper)).toBeNull();
     expect(buildOneClickConsoleUrl(s1Paper)).toBeNull();
     expect(buildOneClickConsoleUrl(setfitPaper)).toBeNull();
     expect(buildOneClickConsoleUrl(managedCliPaper)).toBeNull();
@@ -178,7 +176,7 @@ describe("papers helpers", () => {
       oneClickOnly: true,
       query: "",
     });
-    expect(oneClickFiltered.length).toBe(2);
+    expect(oneClickFiltered.length).toBe(1);
     expect(oneClickFiltered.every((p) => p.oneClick !== null)).toBe(true);
 
     const rlFiltered = filterPapers(papers, {
@@ -201,7 +199,7 @@ describe("papers helpers", () => {
   it("computes library stats and single-GPU model filters", () => {
     const stats = computeLibraryStats(papers);
     expect(stats.total).toBe(50);
-    expect(stats.oneClickCount).toBe(2);
+    expect(stats.oneClickCount).toBe(1);
     expect(stats.medianLoc).toBeGreaterThan(0);
 
     const singleGpu = singleGpuModelsFor(dpoPaper);
@@ -226,7 +224,7 @@ describe("papers pages SSR", () => {
     expect(html).toContain(dpoPaper.shortTitle);
     expect(html).toContain(trainerPaper.shortTitle);
     expect(html).toContain(referencePaper.shortTitle);
-    expect((html.match(/Launch 1× GPU/g) ?? []).length).toBe(2);
+    expect((html.match(/Launch 1× GPU/g) ?? []).length).toBe(1);
   });
 
   it("renders a one-click paper detail page with single-GPU selector and Console CTA", () => {
@@ -250,9 +248,9 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain('value="qwen/qwen3-32b"');
   });
 
-  it("never renders a one-click deploy button on any of the 48 non-one-click paper pages", () => {
+  it("never renders a one-click deploy button on any of the 49 non-one-click paper pages", () => {
     const nonOneClick = papers.filter((p) => p.oneClick === null);
-    expect(nonOneClick.length).toBe(48);
+    expect(nonOneClick.length).toBe(49);
 
     for (const paper of nonOneClick) {
       const html = renderToString(

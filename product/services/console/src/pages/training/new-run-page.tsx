@@ -66,6 +66,7 @@ import {
   isPaperDatasetReady,
   isPaperLaunchBlocked,
   paperReproFromSearch,
+  resolvePaperDatasetTarget,
   type NewRunSearch,
   type PaperReproContext,
 } from "@/lib/grad/paper-repro";
@@ -490,11 +491,16 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
     candidates: useId(),
     rubric: useId(),
   };
-  const [activeDatasetName, setActiveDatasetName] = useState<
+  const [selectedImportTarget, setSelectedImportTarget] = useState<
     string | undefined
-  >(paperRepro?.datasetName);
+  >(undefined);
+  const canonicalDatasetName = paperRepro?.datasetName;
+  const fallbackDatasetName = canonicalDatasetName
+    ? distinctReproDatasetName(canonicalDatasetName)
+    : undefined;
   const datasets = useDatasets();
-  const paperDatasetLookup = useDatasetLookup(activeDatasetName);
+  const canonicalDatasetLookup = useDatasetLookup(canonicalDatasetName);
+  const fallbackDatasetLookup = useDatasetLookup(fallbackDatasetName);
   const imports = useImports(Boolean(paperRepro));
   const importHf = useImportHuggingFace();
   const models = useBaseModels();
@@ -507,7 +513,34 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   });
   const values = useWatch({ control: form.control });
   const kind = values.kind ?? "sft";
-  const existingPaperDataset = paperDatasetLookup.data ?? undefined;
+  const importJobs = imports.data ?? [];
+  const resolvedTarget = useMemo(() => {
+    if (selectedImportTarget) {
+      const dataset =
+        selectedImportTarget === fallbackDatasetName
+          ? (fallbackDatasetLookup.data ?? undefined)
+          : (canonicalDatasetLookup.data ?? undefined);
+      return { datasetName: selectedImportTarget, dataset };
+    }
+    return resolvePaperDatasetTarget(
+      canonicalDatasetName,
+      canonicalDatasetLookup.data ?? undefined,
+      fallbackDatasetName,
+      fallbackDatasetLookup.data ?? undefined,
+      importJobs,
+      paperRepro ?? undefined,
+    );
+  }, [
+    selectedImportTarget,
+    canonicalDatasetName,
+    canonicalDatasetLookup.data,
+    fallbackDatasetName,
+    fallbackDatasetLookup.data,
+    importJobs,
+    paperRepro,
+  ]);
+  const activeDatasetName = resolvedTarget.datasetName;
+  const existingPaperDataset = resolvedTarget.dataset;
   const datasetRows = useMemo(() => {
     const pages = datasets.data?.pages.flatMap((page) => page.data) ?? [];
     if (
@@ -518,7 +551,6 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
     }
     return pages;
   }, [datasets.data, existingPaperDataset]);
-  const importJobs = imports.data ?? [];
   const latestPaperImport = useMemo(
     () => findLatestPaperImport(importJobs, activeDatasetName),
     [importJobs, activeDatasetName],
@@ -540,10 +572,16 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
       refetchedImportId.current !== latestPaperImport.id
     ) {
       refetchedImportId.current = latestPaperImport.id;
-      void paperDatasetLookup.refetch();
+      void canonicalDatasetLookup.refetch();
+      void fallbackDatasetLookup.refetch();
       void datasets.refetch();
     }
-  }, [latestPaperImport, paperDatasetLookup, datasets]);
+  }, [
+    latestPaperImport,
+    canonicalDatasetLookup,
+    fallbackDatasetLookup,
+    datasets,
+  ]);
 
   useEffect(() => {
     if (!paperDatasetReady || !existingPaperDataset) return;
@@ -627,7 +665,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
 
   const triggerPaperHfImport = (datasetName: string) => {
     if (!paperRepro?.hfDataset) return;
-    setActiveDatasetName(datasetName);
+    setSelectedImportTarget(datasetName);
     if (form.getValues("dataset") !== datasetName) {
       form.setValue("dataset", datasetName, { shouldValidate: true });
     }
@@ -659,7 +697,11 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
             activeImport={activePaperImport}
             latestImport={latestPaperImport}
             datasetReady={paperDatasetReady}
-            datasetsLoading={paperDatasetLookup.isPending || imports.isPending}
+            datasetsLoading={
+              canonicalDatasetLookup.isPending ||
+              fallbackDatasetLookup.isPending ||
+              imports.isPending
+            }
             importing={importHf.isPending}
             importError={importHf.error}
             planned={planned}
@@ -674,7 +716,8 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
               })
             }
             onRefreshDatasets={() => {
-              void paperDatasetLookup.refetch();
+              void canonicalDatasetLookup.refetch();
+              void fallbackDatasetLookup.refetch();
               void datasets.refetch();
               void imports.refetch();
             }}

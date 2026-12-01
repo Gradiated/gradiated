@@ -12,8 +12,6 @@ export type PaperFilterState = {
   query: string;
 };
 
-/* Mirrors single-GPU trainable recipe support in grad's server/api/src/catalog.ts
-   so the launch selector never advertises a model that the recipe rejects. */
 const LLM_SFT_DPO_REWARD_DISTILL = new Set<string>([
   "qwen/qwen3-0.6b",
   "qwen/qwen3-1.7b",

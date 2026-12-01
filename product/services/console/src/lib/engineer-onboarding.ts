@@ -20,7 +20,6 @@ export interface OnboardingSearch {
   organization?: string;
   /** The console page that opened onboarding, for its way back. */
   from?: string;
-  /** The console deep link (e.g. paper reproduction URL) to resume after onboarding. */
   next?: string;
 }
 
@@ -86,7 +85,6 @@ export const signInCallbacks = (search: LoginSearch, consoleOrigin: string) => {
       ? search.next
       : undefined;
   const postTraining = !required && search.journey === POST_TRAINING_JOURNEY;
-  // A new account still goes through onboarding, preserving any console deep link.
   const returnTo = required || postTraining ? undefined : search.next;
   const newUserOnboardingPath = returnTo
     ? `/onboarding?${new URLSearchParams({ next: returnTo }).toString()}`

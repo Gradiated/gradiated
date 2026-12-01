@@ -9,9 +9,6 @@ export type PaperMeta = {
   computeTier: PaperComputeTier;
 };
 
-/* Lightweight metadata manifest so src/metadata.ts stays synchronous without
-   pulling the ~350 KB full paper catalog into non-paper client routes.
-   papers.test.ts asserts this list stays in exact lockstep with src/papers. */
 export const paperMeta: readonly PaperMeta[] = [
   {
     slug: "grpo",
@@ -234,9 +231,9 @@ export const paperMeta: readonly PaperMeta[] = [
     shortTitle: "GenRM",
     year: 2024,
     oneLiner:
-      "Train a reward verifier on 1× GPU — start with managed RewardModelRecipe, or scale verification accuracy at test time by sampling K chain-of-thought critiques with SamplingClient.",
+      "Replace scalar reward heads with a generative verifier trained via SFTRecipe that writes a chain-of-thought critique before emitting Yes/No, scaling accuracy with K-sample majority voting.",
     linesOfCode: 26,
-    computeTier: "One-click 1× GPU",
+    computeTier: "1× GPU · Managed CLI",
   },
   {
     slug: "vineppo",

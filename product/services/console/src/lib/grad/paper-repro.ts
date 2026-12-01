@@ -389,3 +389,28 @@ export const distinctReproDatasetName = (baseName: string): string => {
   const trimmed = baseName.slice(0, maxBase).replace(/[-._]+$/, "") || "paper";
   return `${trimmed}${suffix}`;
 };
+
+export const resolvePaperDatasetTarget = (
+  canonicalName: string | undefined,
+  canonicalDataset: Dataset | undefined,
+  fallbackName: string | undefined,
+  fallbackDataset: Dataset | undefined,
+  imports: readonly ImportJob[],
+  paper: PaperReproContext | undefined,
+): { datasetName: string | undefined; dataset: Dataset | undefined } => {
+  if (
+    canonicalName &&
+    (isPaperDatasetReady(canonicalDataset, imports, paper) ||
+      findActivePaperImport(imports, canonicalName))
+  ) {
+    return { datasetName: canonicalName, dataset: canonicalDataset };
+  }
+  if (
+    fallbackName &&
+    (isPaperDatasetReady(fallbackDataset, imports, paper) ||
+      findActivePaperImport(imports, fallbackName))
+  ) {
+    return { datasetName: fallbackName, dataset: fallbackDataset };
+  }
+  return { datasetName: canonicalName, dataset: canonicalDataset };
+};

@@ -13,6 +13,7 @@ import {
   paperCliCommand,
   paperReproFromSearch,
   parseNewRunSearch,
+  resolvePaperDatasetTarget,
 } from "@/lib/grad/paper-repro";
 import { DEFAULT_MODEL, runFormSchema, runRequest } from "@/lib/grad/run-form";
 import type { Dataset, ImportJob } from "@/lib/grad/types";
@@ -411,5 +412,29 @@ describe("paper reproduction search parsing and prefill", () => {
         "unrelated-workspace-dataset",
       ),
     ).toBe(true);
+
+    const fallbackDataset: Dataset = {
+      ...populatedDataset,
+      id: "ds_repro",
+      name: "ultrafeedback-dpo-repro",
+    };
+    const fallbackImport: ImportJob = {
+      ...matchingCompletedImport,
+      id: "imp_repro_done",
+      dataset: "ultrafeedback-dpo-repro",
+    };
+    expect(
+      resolvePaperDatasetTarget(
+        "ultrafeedback-dpo",
+        populatedDataset,
+        "ultrafeedback-dpo-repro",
+        fallbackDataset,
+        [wrongSourceImport, fallbackImport],
+        paper,
+      ),
+    ).toEqual({
+      datasetName: "ultrafeedback-dpo-repro",
+      dataset: fallbackDataset,
+    });
   });
 });

@@ -514,50 +514,25 @@ Compute   1× H100 80 GB per attribute run · est. ~18 min total`,
     arxivUrl: "https://arxiv.org/abs/2408.15240",
     category: "Reward Models & Verifiers",
     oneLiner:
-      "Train a reward verifier on 1× GPU — start with managed RewardModelRecipe, or scale verification accuracy at test time by sampling K chain-of-thought critiques with SamplingClient.",
+      "Replace scalar reward heads with a generative verifier trained via SFTRecipe that writes a chain-of-thought critique before emitting Yes/No, scaling accuracy with K-sample majority voting.",
     story:
       "Linear scalar reward heads cannot 'think' before judging a tricky code diff or multi-step math proof — they compress an entire verification problem into one matrix multiply. GenRM trains an LLM to critique solutions before emitting a 'Yes'/'No' verdict, unlocking test-time scaling via majority voting across K independent critiques.",
     insight:
-      "Compare two complementary 1× GPU verifier paths: a fast single-pass Bradley-Terry reward model via managed RewardModelRecipe, or a generative critique-and-verdict model fine-tuned with SFTRecipe whose accuracy scales with test-time majority voting across K=5 sampled critiques.",
+      "Train a generative critique-and-verdict verifier with SFTRecipe on (problem, candidate -> critique + 'Verdict: Yes/No') traces so verification accuracy scales with test-time majority voting across K=5 sampled critiques; benchmark against a managed RewardModelRecipe scalar baseline on the same pairs.",
     whyGrad:
-      "RewardModelRecipe runs a 1× GPU preference verifier in one click on UltraFeedback, while SFTRecipe + client.open_sampler().sample(num_samples=5) adds generative chain-of-thought critique voting using the exact same single-GPU catalog models.",
+      "SFTRecipe fine-tunes the generative verifier on 1× GPU, client.open_sampler().sample(num_samples=5) runs parallel K-sample majority-vote critiques, and RewardModelRecipe provides an apples-to-apples scalar baseline on the same single-GPU models.",
     smoothness: {
       rating: "Effortless",
       verdict:
-        "One-click managed RewardModelRecipe trains a 1× GPU verifier out of the box, and SamplingClient adds K-sample generative critique voting in 6 lines.",
+        "SFTRecipe trains the critique-and-verdict verifier and SamplingClient adds K-sample majority voting in 6 lines.",
     },
-    computeTier: "One-click 1× GPU",
-    oneClick: {
-      recipe: "reward",
-      model: "qwen/qwen3-8b",
-      gpuLabel: "1× H100 80 GB",
-      minGpuMemoryGb: 36,
-      hfDataset: "HuggingFaceH4/ultrafeedback_binarized",
-      hfSplit: "train_prefs",
-      hfLimit: 4000,
-      datasetName: "ultrafeedback-rm",
-      runName: "genrm-verifier-8b",
-      maxCostUsd: 5.0,
-      estMinutes: 12,
-      estUsd: 1.2,
-      cliCommand:
-        "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --limit 4000 --name ultrafeedback-rm && grad train --dataset ultrafeedback-rm --name genrm-verifier-8b --recipe reward-model --model qwen/qwen3-8b --max-cost-usd 5 --wait",
-      recipeNote:
-        "One-click runs managed RewardModelRecipe (Bradley-Terry scalar verifier) on UltraFeedback pairs as a 1× GPU verifier baseline; pair with SFTRecipe + SamplingClient(num_samples=5) for full generative chain-of-thought majority-vote verification (GenRM-CoT).",
-    },
+    computeTier: "1× GPU · Managed CLI",
+    oneClick: null,
     walkthrough: [
       {
-        title: "Import preference pairs and train a 1× GPU verifier",
+        title: "Prepare critique-and-verdict traces for SFTRecipe",
         explanation:
-          "RewardModelRecipe trains a Bradley-Terry scoring head + LoRA adapter on 4,000 UltraFeedback pairs and selects the best held-out preference accuracy checkpoint.",
-        gradCall:
-          "client.runs.create(dataset=prefs, name='genrm-verifier-8b', recipe=RewardModelRecipe(model='qwen/qwen3-8b')).wait()",
-      },
-      {
-        title:
-          "Optional GenRM-CoT path: train critique + verdict via SFTRecipe",
-        explanation:
-          "Format (problem, candidate -> critique + 'Verdict: Yes/No') traces and run SFTRecipe(model='qwen/qwen3-8b', merge_on_export=True).",
+          "Format (problem, candidate -> critique + 'Verdict: Yes/No') traces balanced 50/50 across correct and incorrect solutions, then run SFTRecipe(model='qwen/qwen3-8b', merge_on_export=True).",
         gradCall:
           "client.runs.create(dataset=critiques, name='math-genrm-cot', recipe=SFTRecipe(model='qwen/qwen3-8b')).wait()",
       },
@@ -568,6 +543,13 @@ Compute   1× H100 80 GB per attribute run · est. ~18 min total`,
           "Open the generative verifier with client.open_sampler() and sample num_samples=5 independent critiques at temperature=0.7.",
         gradCall:
           "sampler.sample(verify_prompt, num_samples=5, max_tokens=256, temperature=0.7).result()",
+      },
+      {
+        title: "Compare against a scalar Bradley-Terry baseline",
+        explanation:
+          "Optionally train RewardModelRecipe on UltraFeedback preference pairs to measure how much K-sample generative critique voting improves over a single-pass scalar head.",
+        gradCall:
+          "client.runs.create(dataset=prefs, name='rm-baseline-8b', recipe=RewardModelRecipe(model='qwen/qwen3-8b')).wait()",
       },
     ],
     gotchas: [
@@ -601,7 +583,7 @@ Compute   1× H100 80 GB per attribute run · est. ~18 min total`,
         id: "HuggingFaceH4/ultrafeedback_binarized",
         label: "UltraFeedback Binarized",
         source: "Hugging Face (public)",
-        examples: "61,135 preference pairs (one-click RM)",
+        examples: "61,135 preference pairs (scalar baseline)",
       },
       {
         id: "hendrycks/competition_math",

@@ -30,7 +30,7 @@ import {
 
 export { gradKeys };
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
-import type { PlanRunRequest } from "@/lib/grad/types";
+import type { ImportJob, PlanRunRequest } from "@/lib/grad/types";
 import { sha256Hex, uploadHeaders, uploadTarget } from "@/lib/grad/upload";
 import type { UsageGroupBy } from "@/lib/grad/usage";
 
@@ -255,9 +255,21 @@ export const useImports = (enabled = true) => {
 
   return useQuery({
     queryKey: gradKeys.imports(workspaceId),
-    queryFn: async ({ signal }) =>
-      (await requireSession(session).listImports({ limit: 200 }, { signal }))
-        .data,
+    queryFn: async ({ signal }) => {
+      const api = requireSession(session);
+      const all: ImportJob[] = [];
+      let cursor: string | undefined;
+      for (let pageIndex = 0; pageIndex < 50; pageIndex += 1) {
+        const page = await api.listImports(
+          { limit: 200, ...(cursor ? { cursor } : {}) },
+          { signal },
+        );
+        all.push(...page.data);
+        if (!page.nextCursor) break;
+        cursor = page.nextCursor;
+      }
+      return all;
+    },
     enabled: Boolean(session) && enabled,
     refetchInterval: (query) =>
       query.state.data?.some(

@@ -90,7 +90,11 @@ export const UploadModelDialog = ({
   const trainingAvailable = useTrainingAvailable();
   const useGradUpload = trainingAvailable === true;
   const completedTransfer = useRef<{ input: string; id: string } | null>(null);
-  const pendingImport = useRef<{ input: string; jobId: string } | null>(null);
+  const pendingImport = useRef<{
+    input: string;
+    jobId?: string;
+    idempotencyKey?: string;
+  } | null>(null);
   const completedArtifact = useRef<{
     input: string;
     artifactId: string;
@@ -390,11 +394,14 @@ export const UploadModelDialog = ({
             completedArtifact.current?.input === artifactInputKey
               ? completedArtifact.current.artifactId
               : undefined;
-          const existingImportJobId =
+          const matchingPendingImport =
             !existingArtifactId &&
             pendingImport.current?.input === artifactInputKey
-              ? pendingImport.current.jobId
+              ? pendingImport.current
               : undefined;
+          const existingImportJobId = matchingPendingImport?.jobId;
+          const existingImportIdempotencyKey =
+            matchingPendingImport?.idempotencyKey;
           setProgress(
             existingArtifactId
               ? MODEL_UPLOAD_STAGE_LABEL.publishing
@@ -419,13 +426,39 @@ export const UploadModelDialog = ({
               : {}),
             config,
             weights,
+            ...(existingImportIdempotencyKey
+              ? { existingImportIdempotencyKey }
+              : {}),
             ...(existingImportJobId ? { existingImportJobId } : {}),
             ...(existingArtifactId ? { existingArtifactId } : {}),
             onStage: (stage) => setProgress(MODEL_UPLOAD_STAGE_LABEL[stage]),
+            onImportIdempotencyKeyChange: (key) => {
+              const current =
+                pendingImport.current?.input === artifactInputKey
+                  ? pendingImport.current
+                  : undefined;
+              const next = {
+                input: artifactInputKey,
+                ...(current?.jobId ? { jobId: current.jobId } : {}),
+                ...(key ? { idempotencyKey: key } : {}),
+              };
+              pendingImport.current =
+                next.jobId || next.idempotencyKey ? next : null;
+            },
             onImportJobChange: (jobId) => {
-              pendingImport.current = jobId
-                ? { input: artifactInputKey, jobId }
-                : null;
+              const current =
+                pendingImport.current?.input === artifactInputKey
+                  ? pendingImport.current
+                  : undefined;
+              const next = {
+                input: artifactInputKey,
+                ...(jobId ? { jobId } : {}),
+                ...(current?.idempotencyKey
+                  ? { idempotencyKey: current.idempotencyKey }
+                  : {}),
+              };
+              pendingImport.current =
+                next.jobId || next.idempotencyKey ? next : null;
             },
             onArtifactImported: (artifactId) => {
               pendingImport.current = null;

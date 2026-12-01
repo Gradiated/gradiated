@@ -1,5 +1,5 @@
 import type { PublishedVersion } from "@/api/grad";
-import { errorMessage, httpStatus } from "@/lib/errors";
+import { errorMessage, httpStatus, isClientError } from "@/lib/errors";
 import type { TrainableModel } from "@/lib/grad/types";
 import { sha256Hex, uploadHeaders, uploadTarget } from "@/lib/grad/upload";
 
@@ -248,9 +248,11 @@ export interface UploadAdapterViaGradInput {
   adapterBaseModel?: string;
   config: Blob;
   weights: Blob;
+  existingImportIdempotencyKey?: string;
   existingImportJobId?: string;
   existingArtifactId?: string;
   onStage?: (stage: ModelUploadStage) => void;
+  onImportIdempotencyKeyChange?: (key: string | null) => void;
   onImportJobChange?: (importJobId: string | null) => void;
   onArtifactImported?: (artifactId: string) => void;
   signal?: AbortSignal;
@@ -390,18 +392,35 @@ export const uploadAdapterViaGrad = async (
       }
 
       const baseModel = resolveGradBaseModel(gradBaseModels, candidates);
-      job = await client.createArtifactImport(
-        {
-          source: { kind: "upload", uploadId: ticket.uploadId },
-          baseModel,
-          format: "peft_lora",
-          name: gradArtifactName(input.taskName),
-        },
-        {
-          idempotencyKey: idempotencyKey(),
-          ...(input.signal ? { signal: input.signal } : {}),
-        },
-      );
+      const importIdempotencyKey =
+        input.existingImportIdempotencyKey ?? idempotencyKey();
+      input.onImportIdempotencyKeyChange?.(importIdempotencyKey);
+
+      try {
+        job = await client.createArtifactImport(
+          {
+            source: { kind: "upload", uploadId: ticket.uploadId },
+            baseModel,
+            format: "peft_lora",
+            name: gradArtifactName(input.taskName),
+          },
+          {
+            idempotencyKey: importIdempotencyKey,
+            ...(input.signal ? { signal: input.signal } : {}),
+          },
+        );
+      } catch (error) {
+        if (
+          isClientError(error) &&
+          httpStatus(error) !== 408 &&
+          httpStatus(error) !== 429
+        ) {
+          input.onImportIdempotencyKeyChange?.(null);
+        }
+        throw error;
+      }
+
+      input.onImportIdempotencyKeyChange?.(null);
       if (job.status !== "completed" && job.status !== "failed") {
         input.onImportJobChange?.(job.id);
       }

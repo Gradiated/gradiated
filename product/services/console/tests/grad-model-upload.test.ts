@@ -673,6 +673,114 @@ describe("uploadAdapterViaGrad", () => {
     expect(result.artifactId).toBe("support-triage@2026-11-30-2");
   });
 
+  it("reuses the import idempotency key after an ambiguous createArtifactImport failure and clears it on success or definitive 4xx", async () => {
+    let persistedKey: string | null = null;
+    let importCalls = 0;
+    let keySeq = 0;
+    const seenKeys: (string | undefined)[] = [];
+    const client = makeClient({
+      createArtifactImport: vi.fn(async (_body, options) => {
+        importCalls += 1;
+        seenKeys.push(options?.idempotencyKey);
+        if (importCalls === 1) {
+          throw new Error("Connection reset before response");
+        }
+        return {
+          id: "imp_replayed",
+          status: "completed" as const,
+          artifactId: "support-triage@2026-11-30-1",
+          error: null,
+          errorCode: null,
+        };
+      }),
+    });
+    const publishVersion = vi.fn(async () => ({
+      id: "ver_1",
+      name: "v1",
+      qualification: { outcome: "passed" as const },
+    }));
+
+    await expect(
+      uploadAdapterViaGrad(
+        {
+          workspaceId: "ws_1",
+          taskName: "support-triage",
+          versionName: "v1",
+          baseModelId: "Qwen/Qwen3-8B",
+          config: sampleConfig(),
+          weights: sampleWeights(),
+          onImportIdempotencyKeyChange: (key) => {
+            persistedKey = key;
+          },
+        },
+        {
+          client,
+          publishVersion,
+          fetch: vi.fn(async () => new Response(null, { status: 200 })),
+          idempotencyKey: () => `idem-${++keySeq}`,
+        },
+      ),
+    ).rejects.toThrow("Connection reset before response");
+
+    expect(persistedKey).toBe("idem-1");
+
+    const retried = await uploadAdapterViaGrad(
+      {
+        workspaceId: "ws_1",
+        taskName: "support-triage",
+        versionName: "v1",
+        baseModelId: "Qwen/Qwen3-8B",
+        config: sampleConfig(),
+        weights: sampleWeights(),
+        ...(persistedKey ? { existingImportIdempotencyKey: persistedKey } : {}),
+        onImportIdempotencyKeyChange: (key) => {
+          persistedKey = key;
+        },
+      },
+      {
+        client,
+        publishVersion,
+        fetch: vi.fn(async () => new Response(null, { status: 200 })),
+        idempotencyKey: () => `idem-${++keySeq}`,
+      },
+    );
+
+    expect(seenKeys).toEqual(["idem-1", "idem-1"]);
+    expect(persistedKey).toBeNull();
+    expect(retried.artifactId).toBe("support-triage@2026-11-30-1");
+
+    const clientErrorKeys: (string | null)[] = [];
+    const rejectingClient = makeClient({
+      createArtifactImport: vi.fn(async () => {
+        throw new ApiError(422, {
+          code: "unsupported_base_model",
+          detail: "Base model is not supported.",
+        });
+      }),
+    });
+
+    await expect(
+      uploadAdapterViaGrad(
+        {
+          workspaceId: "ws_1",
+          taskName: "support-triage",
+          versionName: "v1",
+          baseModelId: "Qwen/Qwen3-8B",
+          config: sampleConfig(),
+          weights: sampleWeights(),
+          onImportIdempotencyKeyChange: (key) => clientErrorKeys.push(key),
+        },
+        {
+          client: rejectingClient,
+          publishVersion,
+          fetch: vi.fn(async () => new Response(null, { status: 200 })),
+          idempotencyKey: () => `idem-${++keySeq}`,
+        },
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(clientErrorKeys).toEqual(["idem-3", null]);
+  });
+
   it("stops polling immediately when aborted via AbortSignal", async () => {
     const controller = new AbortController();
     const client = makeClient({

@@ -11,9 +11,11 @@ Use the Internal AI Gateway to call **Gemini**, **Anthropic**, and **OpenAI** mo
 
 ## Connection details
 
-- **Base URL:** `http://internal-ai-gateway.tail186117.ts.net:8317` (or `INTERNAL_AI_GATEWAY_BASE_URL` from `.env`).
-- **API key:** `INTERNAL_AI_GATEWAY_API_KEY` in `.env` (populated via `gradctl env build` from `gradiated/dev/env`). Never print, log, or commit the key.
-- **Auth header:** `Authorization: Bearer <INTERNAL_AI_GATEWAY_API_KEY>`
+- **Inference Base URL (`tcp:8317`):** `http://internal-ai-gateway.tail186117.ts.net:8317` (or `INTERNAL_AI_GATEWAY_BASE_URL` from `.env`). Reachable by `autogroup:member`, `tag:dev-machine`, and `tag:dev-training`; management routes are blocked here (`403`).
+- **Inference API key:** `INTERNAL_AI_GATEWAY_API_KEY` in `.env` (populated via `gradctl env build` from `gradiated/dev/env`). Never print, log, or commit the key.
+- **Admin Base URL (`tcp:8318`, members only):** `http://internal-ai-gateway.tail186117.ts.net:8318` (or `INTERNAL_AI_GATEWAY_ADMIN_BASE_URL` from `.env`). Reachable **only** from `autogroup:member` machines on the tailnet; used to manage subscriptions/auth files and OAuth logins (`/v0/management/*`, `/v8/management/*`).
+- **Admin API key:** `INTERNAL_AI_GATEWAY_MANAGEMENT_KEY` in `.env` (populated via `gradctl env build` from `gradiated/dev/env`). Pass via `Authorization: Bearer <INTERNAL_AI_GATEWAY_MANAGEMENT_KEY>` (or `X-Management-Key`). Never print, log, or commit the key.
+- **Auth header:** `Authorization: Bearer <INTERNAL_AI_GATEWAY_API_KEY>` (inference) or `Authorization: Bearer <INTERNAL_AI_GATEWAY_MANAGEMENT_KEY>` (admin).
 - **Network requirement:** Connected to the Gradiated tailnet (`gradctl tailnet status`).
 
 ## Supported providers and endpoints

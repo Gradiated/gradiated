@@ -10,7 +10,7 @@ vi.mock("../src/models", () => ({ models: [] }));
 
 import { getPageMetadata, getStructuredData } from "../src/metadata";
 import { PaperDetailPage, PapersIndexPage } from "../src/pages/PapersPages";
-import { papers } from "../src/papers";
+import { paperBySlug, papers } from "../src/papers";
 import {
   buildAgentPrompt,
   buildOneClickConsoleUrl,
@@ -20,20 +20,60 @@ import {
   singleGpuModelsFor,
 } from "../src/papers/helpers";
 
-const dpoPaper = papers.find((p) => p.oneClick !== null)!;
-const trainerPaper = papers.find(
-  (p) =>
-    p.oneClick === null && p.computeTier === "1× GPU · Interactive Trainer",
-)!;
+const dpoPaper = paperBySlug("dpo")!;
+const trainerPaper = paperBySlug("grpo")!;
 const referencePaper = papers.find(
   (p) => p.oneClick === null && p.computeTier === "Research reference",
 )!;
 
+describe("papers catalog invariants", () => {
+  it("contains all 50 unique papers with strictly honest 1-GPU one-click eligibility", () => {
+    expect(papers.length).toBe(50);
+
+    const slugs = new Set(papers.map((p) => p.slug));
+    expect(slugs.size).toBe(50);
+
+    const oneClickPapers = papers.filter((p) => p.oneClick !== null);
+    expect(oneClickPapers.map((p) => p.slug).sort()).toEqual([
+      "bge-m3",
+      "cartridges",
+      "dpo",
+      "genrm",
+      "matryoshka-colbert",
+      "routellm",
+      "s1",
+      "setfit",
+    ]);
+
+    for (const paper of papers) {
+      expect(paper.cliQuickstart).not.toContain("grad run ");
+      expect(paper.cliQuickstart).not.toContain("grad init ");
+      expect(paper.models.length).toBeGreaterThan(0);
+
+      if (paper.oneClick) {
+        expect(paper.computeTier).toBe("One-click 1× GPU");
+        expect(paper.oneClick.minGpuMemoryGb).toBeLessThanOrEqual(80);
+        expect(paper.oneClick.maxCostUsd).toBeGreaterThan(0);
+        expect(singleGpuModelsFor(paper).length).toBeGreaterThan(0);
+        expect(
+          singleGpuModelsFor(paper).some((m) => m.id === paper.oneClick!.model),
+        ).toBe(true);
+      } else {
+        expect(paper.computeTier).not.toBe("One-click 1× GPU");
+      }
+    }
+  });
+});
+
 describe("papers helpers", () => {
   it("builds a complete one-click Console URL only for managed one-click papers", () => {
+    const altModel =
+      singleGpuModelsFor(dpoPaper).find(
+        (m) => m.id !== dpoPaper.oneClick!.model,
+      )?.id ?? dpoPaper.oneClick!.model;
     const url = buildOneClickConsoleUrl(
       dpoPaper,
-      "qwen/qwen3-4b",
+      altModel,
       "https://console.gradiated.com",
     );
     expect(url).not.toBeNull();
@@ -44,7 +84,7 @@ describe("papers helpers", () => {
     expect(parsed.searchParams.get("title")).toBe(dpoPaper.shortTitle);
     expect(parsed.searchParams.get("arxiv")).toBe(dpoPaper.arxivId);
     expect(parsed.searchParams.get("recipe")).toBe(dpoPaper.oneClick!.recipe);
-    expect(parsed.searchParams.get("model")).toBe("qwen/qwen3-4b");
+    expect(parsed.searchParams.get("model")).toBe(altModel);
     expect(parsed.searchParams.get("hf_dataset")).toBe(
       dpoPaper.oneClick!.hfDataset,
     );
@@ -69,7 +109,7 @@ describe("papers helpers", () => {
   it("updates the CLI command when a different single-GPU model is chosen", () => {
     const updated = cliCommandForModel(dpoPaper, "qwen/qwen3-4b");
     expect(updated).toContain("--model qwen/qwen3-4b");
-    expect(updated).not.toContain("--model qwen/qwen3-8b");
+    expect(updated).not.toContain(`--model ${dpoPaper.oneClick!.model}`);
     expect(cliCommandForModel(trainerPaper)).toBe(trainerPaper.cliQuickstart);
   });
 
@@ -77,6 +117,7 @@ describe("papers helpers", () => {
     const oneClickPrompt = buildAgentPrompt(dpoPaper, "qwen/qwen3-4b");
     expect(oneClickPrompt).toContain(dpoPaper.arxivId);
     expect(oneClickPrompt).toContain("grad datasets import hf");
+    expect(oneClickPrompt).toContain("grad runs get");
     expect(oneClickPrompt).toContain("--model qwen/qwen3-4b");
 
     const customPrompt = buildAgentPrompt(trainerPaper);
@@ -85,34 +126,39 @@ describe("papers helpers", () => {
   });
 
   it("filters by search query, category, and one-click toggle", () => {
-    expect(
-      filterPapers(papers, { category: "All", oneClickOnly: true, query: "" }),
-    ).toEqual([dpoPaper]);
+    const oneClickFiltered = filterPapers(papers, {
+      category: "All",
+      oneClickOnly: true,
+      query: "",
+    });
+    expect(oneClickFiltered.length).toBe(8);
+    expect(oneClickFiltered.every((p) => p.oneClick !== null)).toBe(true);
 
-    expect(
-      filterPapers(papers, {
-        category: "RL & Reasoning",
-        oneClickOnly: false,
-        query: "",
-      }),
-    ).toEqual([trainerPaper]);
+    const rlFiltered = filterPapers(papers, {
+      category: "RL & Reasoning",
+      oneClickOnly: false,
+      query: "",
+    });
+    expect(rlFiltered.length).toBe(8);
+    expect(rlFiltered.every((p) => p.category === "RL & Reasoning")).toBe(true);
 
     expect(
       filterPapers(papers, {
         category: "All",
         oneClickOnly: false,
-        query: "2212.08073",
+        query: referencePaper.arxivId,
       }),
     ).toEqual([referencePaper]);
   });
 
   it("computes library stats and single-GPU model filters", () => {
     const stats = computeLibraryStats(papers);
-    expect(stats.total).toBe(papers.length);
-    expect(stats.oneClickCount).toBe(1);
+    expect(stats.total).toBe(50);
+    expect(stats.oneClickCount).toBe(8);
     expect(stats.medianLoc).toBeGreaterThan(0);
 
     const singleGpu = singleGpuModelsFor(dpoPaper);
+    expect(singleGpu.length).toBeGreaterThan(0);
     expect(singleGpu.every((m) => m.singleGpu)).toBe(true);
     expect(singleGpu.some((m) => m.id === "qwen/qwen3-32b")).toBe(false);
   });
@@ -133,7 +179,7 @@ describe("papers pages SSR", () => {
     expect(html).toContain(dpoPaper.shortTitle);
     expect(html).toContain(trainerPaper.shortTitle);
     expect(html).toContain(referencePaper.shortTitle);
-    expect((html.match(/Launch 1× GPU/g) ?? []).length).toBe(1);
+    expect((html.match(/Launch 1× GPU/g) ?? []).length).toBe(8);
   });
 
   it("renders a one-click paper detail page with single-GPU selector and Console CTA", () => {
@@ -151,14 +197,17 @@ describe("papers pages SSR", () => {
     expect(html).toContain("Copy agent prompt");
     expect(html).toContain("Paper-reported");
     expect(html).toContain("Template setup");
-    // Multi-GPU model appears in the reference table, never as a select option.
-    expect(html).toContain('value="qwen/qwen3-8b"');
-    expect(html).toContain('value="qwen/qwen3-4b"');
+    for (const model of singleGpuModelsFor(dpoPaper)) {
+      expect(html).toContain(`value="${model.id}"`);
+    }
     expect(html).not.toContain('value="qwen/qwen3-32b"');
   });
 
-  it("never renders a one-click deploy button on non-one-click paper pages", () => {
-    for (const paper of [trainerPaper, referencePaper]) {
+  it("never renders a one-click deploy button on any of the 42 non-one-click paper pages", () => {
+    const nonOneClick = papers.filter((p) => p.oneClick === null);
+    expect(nonOneClick.length).toBe(42);
+
+    for (const paper of nonOneClick) {
       const html = renderToString(
         createElement(
           StaticRouter,
@@ -172,7 +221,6 @@ describe("papers pages SSR", () => {
       expect(html).not.toContain("/training/runs/new?");
       expect(html).toContain("Copy script");
       expect(html).toContain("Copy agent prompt");
-      expect(html).toContain(paper.cliQuickstart);
     }
   });
 

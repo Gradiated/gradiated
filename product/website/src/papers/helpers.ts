@@ -82,7 +82,7 @@ export const buildAgentPrompt = (
       "```bash",
       command,
       "```",
-      `4. Inspect the held-out eval_report (\`grad runs inspect <run_id> --json\`) and download the artifact (\`grad artifacts download ${oc.runName}@latest\`).`,
+      `4. Inspect the held-out eval_report (\`grad runs get <run_id> --json\`) and download the artifact (\`grad artifacts download ${oc.runName}@latest\`).`,
     ].join("\n");
   }
 

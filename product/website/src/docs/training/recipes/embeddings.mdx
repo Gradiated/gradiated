@@ -1,11 +1,24 @@
 # Embeddings
 
 <DocsLead>
-  Fine-tune a fast, compact embedding encoder on your own docs, code, and domain
-  terminology.
+  Fine-tune a fast, compact or long-context embedding encoder on your own docs,
+  code, and domain terminology.
 </DocsLead>
 
-Off-the-shelf embedding models struggle with internal acronyms, product names, and custom schemas. **`EmbeddingRecipe`** full-fine-tunes a compact 33M-parameter encoder (`baai/bge-small-en-v1.5` by default) on your query/document pairs and reports held-out `recall_at_10` before and after training.
+Off-the-shelf embedding models struggle with internal acronyms, product names, and custom schemas. **`EmbeddingRecipe`** full-fine-tunes a built-in encoder (`baai/bge-small-en-v1.5` by default, or any of six catalog encoders up to 32k context) on your query/document pairs, selects the best checkpoint by held-out **`mrr`**, and reports `mrr`, `ndcg_at_10`, and `recall_at_1/5/10` before and after training.
+
+## Supported encoders
+
+| Model ID                         | Context | Default pooling | GPU memory | Best for                                             |
+| -------------------------------- | ------- | --------------- | ---------- | ---------------------------------------------------- |
+| `baai/bge-small-en-v1.5`         | 512     | `cls`           | 4 GB       | Fast 33M default for short English search/RAG.       |
+| `baai/bge-base-en-v1.5`          | 512     | `cls`           | 4 GB       | Stronger English retrieval at low latency.           |
+| `baai/bge-large-en-v1.5`         | 512     | `cls`           | 8 GB       | Highest-accuracy 512-token English encoder.          |
+| `baai/bge-m3`                    | 8,192   | `cls`           | 16 GB      | Multilingual and long-document retrieval.            |
+| `nomic-ai/nomic-embed-text-v1.5` | 8,192   | `mean`          | 8 GB       | Long-context Matryoshka embeddings with prefixes.    |
+| `qwen/qwen3-embedding-0.6b`      | 32,768  | `last_token`    | 16 GB      | Code, long docs, and instruction-prefixed retrieval. |
+
+To continue fine-tuning from a previous embedding run on fresh hard negatives, pass its `encoder_safetensors` artifact ref (for example `model="docs-embedder@latest"`) to `EmbeddingRecipe`.
 
 ## What data you need
 
@@ -37,7 +50,7 @@ dataset = client.datasets.push("docs-retrieval-triplets", [
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad
+from grad import Grad, pooling
 from grad.recipes import EmbeddingRecipe
 
 client = Grad()
@@ -46,7 +59,15 @@ dataset = client.datasets.get("docs-retrieval-triplets")
 run = client.runs.create(
     dataset=dataset,
     name="docs-embedder",
-    recipe=EmbeddingRecipe(),
+    recipe=EmbeddingRecipe(
+        model="nomic-ai/nomic-embed-text-v1.5",
+        pool=pooling.Mean(),              # defaults to the encoder's native catalog pooling
+        temp=0.05,
+        matryoshka_dims=[128, 256, 512, 768],
+        query_prefix="search_query: ",
+        doc_prefix="search_document: ",
+        max_seq_len=2048,
+    ),
     max_cost_usd=5,
 ).wait()
 
@@ -66,7 +87,14 @@ const run = await grad.runs
   .create({
     dataset,
     name: "docs-embedder",
-    recipe: recipes.embedding(),
+    recipe: recipes.embedding({
+      model: "nomic-ai/nomic-embed-text-v1.5",
+      temp: 0.05,
+      matryoshkaDims: [128, 256, 512, 768],
+      queryPrefix: "search_query: ",
+      docPrefix: "search_document: ",
+      maxSeqLen: 2048,
+    }),
     maxCostUsd: 5,
   })
   .wait();
@@ -78,8 +106,20 @@ console.log(run.artifact.id, run.evalReport);
   <DocsCodeTab label="CLI">
 
 ```bash
-grad runs plan --dataset docs-retrieval-triplets --name docs-embedder --recipe embedding
-grad runs create --dataset docs-retrieval-triplets --name docs-embedder --recipe embedding --max-cost-usd 5 --wait
+grad runs plan \
+  --dataset docs-retrieval-triplets --name docs-embedder --recipe embedding \
+  --model nomic-ai/nomic-embed-text-v1.5 --pool mean --temp 0.05
+
+grad runs create \
+  --dataset docs-retrieval-triplets --name docs-embedder --recipe embedding \
+  --model nomic-ai/nomic-embed-text-v1.5 --pool mean --temp 0.05 \
+  --max-cost-usd 5 --wait
+
+# Continue training an existing encoder artifact on new hard negatives
+grad runs create \
+  --dataset docs-retrieval-v2 --name docs-embedder --recipe embedding \
+  --model docs-embedder@latest --max-cost-usd 5 --wait
+
 grad artifacts download docs-embedder@latest --output ./docs-embedder
 ```
 
@@ -88,13 +128,17 @@ grad artifacts download docs-embedder@latest --output ./docs-embedder
 
 ## Key parameters
 
-| Parameter | Default                     | When to change it                                                                                 |
-| --------- | --------------------------- | ------------------------------------------------------------------------------------------------- |
-| `model`   | `"baai/bge-small-en-v1.5"`  | Run `grad models list --recipe embedding` to see available encoders on your server.               |
-| `loss`    | `losses.InfoNCE(temp=0.05)` | Lower `temp` (e.g. `0.03`) to sharpen separation when hard negatives are very close to positives. |
-| `pool`    | `pooling.Mean()`            | Switch to `pooling.CLS()` if your chosen encoder uses CLS pooling.                                |
+| Parameter         | Default                          | When to change it                                                                                                           |
+| ----------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `model`           | `"baai/bge-small-en-v1.5"`       | Pick any catalog encoder (`grad models list --recipe embedding`) or an existing `encoder_safetensors` artifact (`name@v`).  |
+| `pool`            | Encoder's native catalog pooling | Override with `pooling.Mean()`, `pooling.CLS()`, or `pooling.LastToken()` (CLI: `--pool mean\|cls\|last_token`).            |
+| `temp` / `loss`   | `losses.InfoNCE(temp=0.05)`      | Lower `--temp` / `temp` (e.g. `0.03`) to sharpen separation when hard negatives are very close to positives.                |
+| `matryoshka_dims` | none                             | Train nested prefix dimensions (1–16 ints in `16–8192`, e.g. `[64, 128, 256, 512]`) so vectors truncate cleanly at serving. |
+| `query_prefix`    | none                             | Prepended to every query before tokenization (e.g. `"search_query: "` for Nomic or BGE/Qwen retrieval instructions).        |
+| `doc_prefix`      | none                             | Prepended to every positive and negative document before tokenization (e.g. `"search_document: "`).                         |
+| `max_seq_len`     | Encoder context limit            | Cap token length per text (`16–32768`, up to the encoder's context window) to trade memory and speed on long documents.     |
 
-The run exports the checkpoint with the highest held-out `recall_at_10`. See the [training parameters reference](/docs/reference/training-parameters/#embeddingrecipe) for every option.
+The run exports the checkpoint with the highest held-out **`mrr`** (`select="best"`, the default) and also logs `ndcg_at_10` and `recall_at_1/5/10`. See the [training parameters reference](/docs/reference/training-parameters/#embeddingrecipe) for every option.
 
 ## Download and embed
 

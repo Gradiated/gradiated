@@ -1,10 +1,46 @@
 # Observability
 
 <DocsLead>
-  Monitor a self-hosted `grad` deployment with Prometheus metrics, a prebuilt
-  Grafana dashboard, warning-level alerts, structured JSON logs, and
-  OpenTelemetry traces.
+  Monitor interactive Trainers live from the CLI and Web UI, and observe a
+  self-hosted `grad` deployment with Prometheus metrics, Grafana dashboards,
+  alerts, JSON logs, and OpenTelemetry traces.
 </DocsLead>
+
+## Interactive trainer observability
+
+Track custom RL and distillation loops with the same live visibility as managed recipes — without wiring an external dashboard first.
+
+### Log custom RL metrics and step progress
+
+Pass `total_steps=` when opening or resuming a `Trainer` so the Web UI and TUI render progress bars, and report per-step client metrics (such as `mean_reward`, `mean_turns`, or `pass_rate`) via `trainer.log_metrics(step, metrics)` (`POST /v1/trainers/{id}/metrics`). Finite scalar entries in `Batch.metrics` from `grad.with_advantages(...)` are also forwarded automatically on `forward_backward`:
+
+```python
+with client.trainers.create(model="qwen/qwen3-8b", name="grpo-math", total_steps=100, max_cost_usd=25) as trainer:
+    for step in range(1, 101):
+        groups = env.rollout_groups(trainer, batch, group_size=8)
+        data = grad.with_advantages(groups)
+        trainer.forward_backward(data, loss=losses.PPO())
+        trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
+        trainer.log_metrics(step, {"mean_reward": grad.mean_reward(groups)})
+```
+
+### Live Web UI (`/runs` and `/trainers/{id}`)
+
+- **Unified `/runs` view:** Active and finished interactive `mode="train"` trainers appear inline alongside managed runs with live status, progress, and step metrics (toggle sample-only sessions when needed).
+- **Live `/trainers/{id}` detail page:** Displays a live phase bar (sampling queue, active ops, parking/closing state), built-in op metric charts plus your custom `log_metrics` RL charts, and a **Recent Samples** tab alongside the **Ops** history.
+
+### CLI watch TUI and snapshot management
+
+Attach a live terminal dashboard to any trainer (or pass `--plain` / `GRAD_NO_TUI=1` for line output in CI), and inspect or release live sampling snapshots:
+
+```bash
+grad trainers watch grpo-math               # live TUI: phase, sample queue, metrics & ops
+grad trainers snapshots list grpo-math      # list pending and live snapshots
+grad trainers snapshots release grpo-math 128
+grad trainers snapshots release grpo-math --all
+```
+
+## Platform telemetry (Prometheus & Grafana)
 
 `grad-server` and `grad-trainer` export Prometheus metrics (`grad_*`) and structured JSON logs out of the box. Enable them in Kubernetes via Helm values or locally with `grad local up --observability`. For the full auto-generated metric and label reference, see [`docs/METRICS.md`](https://github.com/Gradiated/grad/blob/main/docs/METRICS.md).
 

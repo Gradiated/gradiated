@@ -152,13 +152,14 @@ math, err := client.Datasets.FromHF(ctx, "openai/gsm8k", grad.HFOptions{
 
 ```bash
 grad datasets import hf openai/gsm8k --config main --split train \
-  --column prompt=question --column answer=answer
+  --column prompt=question --column answer=answer \
+  --metadata-column subject=topic --keep-extra-metadata
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`answer` populates `expected_output` and `completion` populates the target assistant turn. Pass `limit=N` to cap rows. For private or gated repos, store your token once (`grad secrets set hf-token`) and pass `secret=client.secrets.get("hf-token")` (`--secret hf-token`).
+`answer` populates `expected_output` and `completion` populates the target assistant turn. Preserve extra Hugging Face columns in `record.metadata` with repeatable `--metadata-column KEY=COLUMN` mappings or `--keep-extra-metadata` (useful for benchmark metadata and custom scorers). Pass `limit=N` to cap rows. For private or gated repos, store your token once (`grad secrets set hf-token`) and pass `secret=client.secrets.get("hf-token")` (`--secret hf-token`).
 
 ## Push trajectories with metadata
 

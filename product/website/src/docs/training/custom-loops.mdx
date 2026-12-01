@@ -7,14 +7,14 @@
 
 Start with a managed [recipe](/docs/training/recipes/) when standard SFT, DPO, routing, decision models, cartridges, embeddings, or distillation fits your task. Use the **`Trainer` API** when you want direct control over each step: multi-turn RL with [client-side environments](/docs/training/environments/), [on-policy or self-distillation](/docs/training/recipes/distillation/#interactive-on-policy-prompt-and-self-distillation-grad-distillation), custom PyTorch losses (`grad-sdk[torch]`), live token streaming, or warm sample-only sessions.
 
-Inspect and manage open sessions from the CLI anytime with `grad trainers list`, `grad trainers get <id>`, and `grad trainers close <id>` (or `client.trainers.close(...)`).
+Inspect, watch, and manage open sessions from the CLI anytime with `grad trainers list`, `grad trainers get <id>`, `grad trainers watch <id>` (live TUI), `grad trainers snapshots list|release <id>`, and `grad trainers close <id>` (or `client.trainers.close(...)`).
 
 ## Core primitives
 
-- **`Trainer`** owns a mutable LoRA adapter and AdamW state on one GPU worker. Open it as a context manager (`with client.trainers.create(model=..., max_cost_usd=...) as trainer:`) so it drains pending ops, saves a permanent final checkpoint, and releases the GPU on exit. `max_cost_usd` is a required hard cap checked before every op.
+- **`Trainer`** owns a mutable LoRA adapter and AdamW state on one GPU worker. Open it as a context manager (`with client.trainers.create(model=..., max_cost_usd=..., total_steps=...) as trainer:`) so it drains pending ops, saves a permanent final checkpoint, and releases the GPU on exit. `max_cost_usd` is a required hard cap checked before every op; `total_steps` optionally powers progress bars in the Web UI and `grad trainers watch`, and `trainer.log_metrics(step, metrics)` reports custom RL metrics live.
 - **`trainer.snapshot()`** freezes an immutable copy of the current adapter on the worker (`max_snapshots` 1–8, default 4). Rollouts sample concurrently on the sample lane (`snap.sample(...)`) using fast colocated vLLM decoding by default.
-- **`SamplingClient` (`client.open_sampler(...)`)** opens a sample-only session (`mode="sample"`) with no optimizer or gradient overhead, support for eval-only bases (such as `qwen/qwen3-32b`), and ~200 ms warm adapter hot-swapping via `weights="checkpoint:<id>"` or `"artifact:<id>"`.
-- **`trainer.save_state(...)`** saves resumable weights, AdamW moments, and step count (with optional `ttl_s` and `metadata`). **`trainer.export(name=...)`** publishes a versioned, immutable `peft_lora` [`Artifact`](/docs/training/artifacts/).
+- **`SamplingClient` (`client.open_sampler(...)`)** opens a sample-only session (`mode="sample"`) with no optimizer or gradient overhead, support for eval-only bases (such as `qwen/qwen3-32b`), ~200 ms warm adapter hot-swapping via `weights="checkpoint:<id>"` or `"artifact:<id>"`, and `sampler.policy(weights=...)` to plug directly into `env.rollout_groups(...)` or `client.evals.create(env=...)`.
+- **`trainer.save_state(...)`** saves resumable weights, AdamW moments, and step count as a bound `Checkpoint` (supporting `.update(...)` and `.promote(name=...)`). **`trainer.export(name=...)`** publishes a versioned, immutable `peft_lora` [`Artifact`](/docs/training/artifacts/).
 
 ### Futures and pipelining
 
@@ -215,11 +215,13 @@ with client.trainers.create(
     ckpt = trainer.save_state(name="primes-step-1", ttl_s=604800, metadata={"stage": "warmup"})
     sft_art = trainer.export(name="primes-sft")
 
-# Promote checkpoint to permanent once verified
-client.checkpoints.update(ckpt.result().checkpoint.id, ttl_s=None, metadata={"stage": "verified"})
+# Promote checkpoint to permanent once verified (bound Checkpoint methods)
+saved = ckpt.result().checkpoint
+saved.update(ttl_s=None, metadata={"stage": "verified"})
+# Or publish directly to an Artifact: artifact = saved.promote(name="primes-sft")
 
 # Resume exact weights + AdamW state + step count
-with client.trainers.resume(ckpt, max_cost_usd=10) as resumed:
+with client.trainers.resume(saved, max_cost_usd=10) as resumed:
     print(resumed.step)
 
 # Or start a fresh RL stage from exported weights
@@ -270,14 +272,14 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
 
 ## Example 6: Multimodal Vision & Audio inputs
 
-Multimodal bases (`qwen/qwen3.5-*`, `qwen/qwen3.8-27b`, `qwen/qwen3.6-35b-a3b`, `google/gemma-4-*`) accept PNG/JPEG/WebP images (≤ 5 MiB) and RIFF/WAVE audio clips (≤ 10 MiB, 0.05–30 s) in `user` and `tool` messages. Upload once with `Image.upload(client, ...)` or `Audio.upload(client, ...)` to reuse content-addressed `grad://media/...` references across turns without re-sending base64 bytes. Pass `adapters.LoRA(train_multimodal_projector=True)` to adapt vision/audio projector layers while keeping encoders frozen:
+Multimodal bases (`qwen/qwen3.5-*`, `qwen/qwen3.8-27b`, `qwen/qwen3.6-35b-a3b`, `google/gemma-4-*`) accept PNG/JPEG/WebP images (≤ 5 MiB) and RIFF/WAVE audio clips (≤ 10 MiB, 0.05–30 s) in `user` and `tool` messages. Upload once with `client.media.upload(...)` (returns a `MediaObject` with `.to_content_part()` and `.to_media_item()`, or use `Image.upload(client, ...)` / `Audio.upload(client, ...)`) to reuse content-addressed `grad://media/...` references across turns without re-sending base64 bytes. Pass `adapters.LoRA(train_multimodal_projector=True)` to adapt vision/audio projector layers while keeping encoders frozen:
 
 ```python
-from grad import Audio, Grad, Image, Record, adapters, losses, optim
+from grad import Grad, Record, adapters, losses, optim
 
 client = Grad()
-img_ref = Image.upload(client, "checkout.png")
-wav_ref = Audio.upload(client, "voice_note.wav")
+img_ref = client.media.upload("checkout.png")   # MediaObject (.uri, .to_content_part(), .to_media_item())
+wav_ref = client.media.upload("voice_note.wav")
 
 records = [
     Record(messages=[
@@ -305,7 +307,7 @@ with client.trainers.create(
 
 ## Multi-language wire parity (TypeScript, Go, Rust)
 
-Every wire-level trainer operation — `create`, `resume`, `open_sampler`, `forward_backward`, `forward`, `optim_step` (with `lr="auto"`), `sample`, `sample_stream`, `snapshot`, `continue` prompts, `save_state`, `export`, `render`, `close`, and `media.upload` — ships with full parity in **TypeScript, Go, and Rust**. (In-process helpers like `Environment`, `grad.distillation`, and `losses.CustomLoss` are Python-only.)
+Every wire-level trainer operation — `create`, `resume`, `open_sampler`, `forward_backward`, `forward`, `optim_step` (with `lr="auto"` for `"sft"`, `"rl"`, `"dpo"`, and `"distill"`), `sample`, `sample_stream`, `snapshot`, `continue` prompts, `save_state`, `export`, `render`, `close`, `media.upload`, and OAuth 2.1 auto-refresh from `grad login` — ships with full parity in **TypeScript, Go, and Rust**. (In-process helpers like `Environment`, `grad.distillation`, and `losses.CustomLoss` are Python-only.)
 
 ```ts
 import { Grad } from "@gradiated/grad";

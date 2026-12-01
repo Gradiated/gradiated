@@ -128,7 +128,7 @@ class SimPOLoss(losses.CustomLoss):
 
 ## Interactive distillation & Self-Distillation (SDFT)
 
-Use `grad.distillation` (`OnPolicyDistiller`, `PromptDistiller`, `SelfDistiller`) to train with reverse KL, forward KL, or Jensen-Shannon divergence (`mode="reverse_kl" | "forward_kl" | "jsd"`) without extra GPU memory when using the same base model as teacher:
+Use `grad.distillation` (`OnPolicyDistiller`, `PromptDistiller`, `SelfDistiller`) to train with reverse KL, forward KL, or Jensen-Shannon divergence (`mode="reverse_kl" | "forward_kl" | "jsd"`) without extra GPU memory when using the same base model as teacher, paired with `optim.AdamW(lr="auto", objective="distill")` (or `"rl"`):
 
 ```python
 from grad import Grad, OnPolicyDistiller, PromptDistiller, SelfDistiller, TrainerTeacher, optim
@@ -146,7 +146,7 @@ client = Grad()
 with client.trainers.create(model="qwen/qwen3-8b", name="sdft-demo", max_cost_usd=10) as trainer:
     # Self-Distillation (SDFT): teacher sees the hint in context, student sees only the prompt
     sdft = SelfDistiller(trainer, hint_fn=lambda p: hints.get(str(p), ""), teacher_weights="initial", mode="jsd")
-    res = sdft.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="rl"))
+    res = sdft.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="distill"))
     print(f"step={res.optim_step.step} kl={res.metrics['distill_kl_reverse']:.4f} loss={res.metrics['loss']:.4f}")
 
     # Or cross-model on-policy distillation against a second teacher Trainer or OpenAITeacher:

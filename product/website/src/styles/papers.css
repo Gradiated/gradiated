@@ -656,7 +656,6 @@
 }
 
 .gr-paper-insight .gr-math-display .katex-display {
-  background: var(--color-module);
   margin-block: 0.65rem;
 }
 

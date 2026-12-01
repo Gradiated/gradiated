@@ -51,7 +51,7 @@ All built-in validators run on the server and return a score in `[0, 1]`:
 - **`validators.MathEquivalence()`** — extracts math answers (`\boxed{...}`, fractions, radicals, intervals, tuples) and verifies equivalence against `expected_output`. Used by `math500`.
 - **`validators.IFEval()`** — verifies all 25 Google IFEval instruction constraints and returns `satisfied / total`. Used by `ifeval`.
 
-You can pass validators directly to `Rubric([validators.JSON()])` or invoke them locally in tests (`validators.JSON()('{"ok": true}') == 1.0`).
+You can pass validators directly to `Rubric([validators.JSON()])` or invoke any of them locally with zero extra dependencies in Python tests and RL loops (`validators.JSON()('{"ok": true}') == 1.0`, `validators.MathEquivalence()(r"\boxed{1/2}", "0.5") == 1.0`, `validators.IFEval()(text, spec)`).
 
 Two additional server-side validators are used by built-in benchmarks and can be referenced in YAML rubrics (`kind: validator`, `validator: final_number` or `choice`):
 

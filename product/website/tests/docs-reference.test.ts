@@ -101,6 +101,12 @@ describe("training API reference", () => {
       (id === "streamTrainerOp" && path.length === 0) ||
       (["releaseTrainerSnapshot", "sampleTrainerSnapshot"].includes(id) &&
         path.length === 0) ||
+      (id === "createEnvironment" &&
+        path.join(".") === "bundle_tar_gz_b64" &&
+        (language === "Python" || language === "CLI")) ||
+      (id === "createEnvironment" &&
+        path.join(".") === "format" &&
+        language === "Rust") ||
       (language === "CLI" && ["records", "rubric"].includes(path[0] ?? ""));
     const leaves = (
       value: unknown,

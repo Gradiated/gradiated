@@ -1,5 +1,5 @@
 {
- "version": "0.2.0-alpha.9",
+ "version": "0.2.0-alpha.10",
  "title": "Gradiated Training & Serving API",
  "operations": [
   {
@@ -147,6 +147,48 @@
         "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
        }
       }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "getApiKey",
+   "method": "GET",
+   "path": "/v1/keys/{id}",
+   "tag": "Keys",
+   "summary": "Get a workspace API key by id (metadata only)",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Workspace API key.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "ApiKey"
      }
     }
    ],
@@ -914,6 +956,240 @@
    ]
   },
   {
+   "id": "createEnvironment",
+   "method": "POST",
+   "path": "/v1/environments",
+   "tag": "Environments",
+   "summary": "Register a versioned Harbor or sandbox environment bundle",
+   "description": "",
+   "params": [
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "CreateEnvironmentRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 201,
+     "description": "Created environment.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Environment"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "listEnvironments",
+   "method": "GET",
+   "path": "/v1/environments",
+   "tag": "Environments",
+   "summary": "List registered environments (newest first)",
+   "description": "",
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 50). Values above 200 are clamped to 200.",
+     "schema": {
+      "type": "integer",
+      "description": "Page size (default 50). Values above 200 are clamped to 200.",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 200
+     }
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     }
+    },
+    {
+     "name": "name",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+     }
+    },
+    {
+     "name": "q",
+     "in": "query",
+     "required": false,
+     "description": "Only items whose name contains this text (any case), or whose id is exactly this.",
+     "schema": {
+      "type": "string",
+      "description": "Only items whose name contains this text (any case), or whose id is exactly this.",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Environments.",
+     "contentType": "application/json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "data",
+       "next_cursor"
+      ],
+      "properties": {
+       "data": {
+        "type": "array",
+        "items": {
+         "$ref": "Environment"
+        }
+       },
+       "next_cursor": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
+       }
+      }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "getEnvironment",
+   "method": "GET",
+   "path": "/v1/environments/{id}",
+   "tag": "Environments",
+   "summary": "Get an environment by id (`env_...`) or `name@version` / `name@latest`",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "include_bundle_url",
+     "in": "query",
+     "required": false,
+     "description": "When true, include a short-lived presigned S3 download URL (`bundle_url`) for the `.tar.gz` bundle.",
+     "schema": {
+      "type": "boolean",
+      "description": "When true, include a short-lived presigned S3 download URL (`bundle_url`) for the `.tar.gz` bundle."
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Environment metadata.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Environment"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "deleteEnvironment",
+   "method": "DELETE",
+   "path": "/v1/environments/{id}",
+   "tag": "Environments",
+   "summary": "Soft-delete a registered environment",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Deleted environment.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "DeleteEnvironmentResponse"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
    "id": "planRun",
    "method": "POST",
    "path": "/v1/runs/plan",
@@ -1524,11 +1800,11 @@
    ]
   },
   {
-   "id": "promoteCheckpoint",
-   "method": "POST",
-   "path": "/v1/checkpoints/{id}/promote",
+   "id": "getCheckpoint",
+   "method": "GET",
+   "path": "/v1/checkpoints/{id}",
    "tag": "Checkpoints",
-   "summary": "Release an exportable checkpoint as a named, versioned artifact (promoting it again under the same name returns that release)",
+   "summary": "Get an active checkpoint by id",
    "description": "",
    "params": [
     {
@@ -1540,28 +1816,17 @@
       "minLength": 1,
       "maxLength": 200
      }
-    },
-    {
-     "name": "Idempotency-Key",
-     "in": "header",
-     "required": false,
-     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
-     "schema": {
-      "$ref": "IdempotencyKey"
-     }
     }
    ],
-   "body": {
-    "$ref": "PromoteCheckpointRequest"
-   },
+   "body": null,
    "bodyRequired": false,
    "responses": [
     {
-     "status": 201,
-     "description": "Promoted artifact.",
+     "status": 200,
+     "description": "Checkpoint.",
      "contentType": "application/json",
      "schema": {
-      "$ref": "Artifact"
+      "$ref": "Checkpoint"
      }
     }
    ],
@@ -1606,6 +1871,59 @@
      "contentType": "application/json",
      "schema": {
       "$ref": "Checkpoint"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "promoteCheckpoint",
+   "method": "POST",
+   "path": "/v1/checkpoints/{id}/promote",
+   "tag": "Checkpoints",
+   "summary": "Release an exportable checkpoint as a named, versioned artifact (promoting it again under the same name returns that release)",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "PromoteCheckpointRequest"
+   },
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 201,
+     "description": "Promoted artifact.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Artifact"
      }
     }
    ],
@@ -1873,6 +2191,90 @@
      "contentType": "application/json",
      "schema": {
       "$ref": "ArtifactImport"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "listArtifactImports",
+   "method": "GET",
+   "path": "/v1/artifact-imports",
+   "tag": "Artifacts",
+   "summary": "List artifact imports (newest first)",
+   "description": "",
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 50). Values above 200 are clamped to 200.",
+     "schema": {
+      "type": "integer",
+      "description": "Page size (default 50). Values above 200 are clamped to 200.",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 200
+     }
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     }
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "required": false,
+     "description": "Only these statuses, comma-separated: queued, running, completed, failed.",
+     "schema": {
+      "type": "string",
+      "description": "Only these statuses, comma-separated: queued, running, completed, failed."
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Artifact imports.",
+     "contentType": "application/json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "data",
+       "next_cursor"
+      ],
+      "properties": {
+       "data": {
+        "type": "array",
+        "items": {
+         "$ref": "ArtifactImport"
+        }
+       },
+       "next_cursor": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
+       }
+      }
      }
     }
    ],
@@ -3672,6 +4074,59 @@
    ]
   },
   {
+   "id": "logTrainerMetrics",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/metrics",
+   "tag": "Trainers",
+   "summary": "Log client-side scalar metrics (e.g. mean_reward, mean_turns) for a trainer step",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "LogTrainerMetricsRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 201,
+     "description": "Logged metrics point.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerMetricPoint"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
    "id": "closeTrainer",
    "method": "POST",
    "path": "/v1/trainers/{id}/close",
@@ -5318,7 +5773,8 @@
     "format": {
      "type": "string",
      "enum": [
-      "peft_lora"
+      "peft_lora",
+      "encoder_safetensors"
      ]
     },
     "sha256": {
@@ -5910,6 +6366,42 @@
     }
    }
   },
+  "CreateEnvironmentRequest": {
+   "type": "object",
+   "required": [
+    "name",
+    "bundle_tar_gz_b64"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "Environment name slug (unique per workspace with version).",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "version": {
+     "type": "string",
+     "description": "Optional version tag; auto-increments `v1`, `v2`, ... when omitted.",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "format": {
+     "$ref": "EnvironmentFormat"
+    },
+    "bundle_tar_gz_b64": {
+     "type": "string",
+     "description": "Base64-encoded gzipped tar archive of the environment directory (max 64 MiB decoded).",
+     "minLength": 1
+    },
+    "default_spec": {
+     "type": "object",
+     "description": "Optional default sandbox spec overrides (cpus, memory_mb, network, env, workdir, etc.).",
+     "additionalProperties": {}
+    }
+   }
+  },
   "CreateImportRequest": {
    "type": "object",
    "required": [
@@ -6058,6 +6550,12 @@
      "description": "TTL in seconds (300 to 7776000) for automatic `autosave` and `park` checkpoints. Explicit `save_state` (without `ttl_s`) and final `close` checkpoints stay permanent.",
      "minimum": 300,
      "maximum": 7776000
+    },
+    "total_steps": {
+     "type": "integer",
+     "description": "Optional target optimizer step count used for progress indicators in the web console and `grad trainers watch` TUI.",
+     "minimum": 1,
+     "maximum": 10000000
     }
    }
   },
@@ -6648,6 +7146,22 @@
    },
    "additionalProperties": {}
   },
+  "DeleteEnvironmentResponse": {
+   "type": "object",
+   "required": [
+    "id",
+    "deleted"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "deleted": {
+     "type": "boolean"
+    }
+   }
+  },
   "DroLoss": {
    "type": "object",
    "description": "`scale * sum(w * (-r * A + 0.5 * beta * (logprob - sampling_logprob)^2))` with `r = exp(logprob - sampling_logprob)`: direct reward optimization with quadratic log-prob regularization strictly masked by `w`. Reads `weights`, `sampling_logprobs` and `advantages`.",
@@ -6671,6 +7185,130 @@
      "default": 0.05,
      "maximum": 10,
      "exclusiveMinimum": 0
+    }
+   }
+  },
+  "Environment": {
+   "type": "object",
+   "required": [
+    "id",
+    "workspace_id",
+    "name",
+    "version",
+    "format",
+    "bundle_sha256",
+    "bundle_bytes",
+    "task_count",
+    "tasks_meta",
+    "default_spec",
+    "requires_compose",
+    "created_at"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Environment id (`env_` and 24 hex characters).",
+     "minLength": 1
+    },
+    "workspace_id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "version": {
+     "type": "string",
+     "minLength": 1
+    },
+    "format": {
+     "$ref": "EnvironmentFormat"
+    },
+    "bundle_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "bundle_bytes": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "task_count": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "tasks_meta": {
+     "type": "array",
+     "items": {
+      "$ref": "EnvironmentTaskMeta"
+     }
+    },
+    "default_spec": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "requires_compose": {
+     "type": "boolean"
+    },
+    "created_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "bundle_url": {
+     "description": "Short-lived presigned bundle download URL (returned only when `include_bundle_url=true`).",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "EnvironmentFormat": {
+   "type": "string",
+   "description": "Environment bundle format: `harbor` (Harbor task or benchmark suite) or `sandbox` (Dockerfile/Compose workspace).",
+   "enum": [
+    "harbor",
+    "sandbox"
+   ]
+  },
+  "EnvironmentTaskMeta": {
+   "type": "object",
+   "required": [
+    "name",
+    "instruction_summary",
+    "timeout_s",
+    "cpus",
+    "memory_mb",
+    "requires_compose"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "minLength": 1
+    },
+    "instruction_summary": {
+     "type": "string"
+    },
+    "timeout_s": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "cpus": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "memory_mb": {
+     "type": "integer",
+     "exclusiveMinimum": 0
+    },
+    "requires_compose": {
+     "type": "boolean"
     }
    }
   },
@@ -6792,11 +7430,12 @@
   },
   "EvalMode": {
    "type": "string",
-   "description": "`eval` generates outputs from `models`; `score` (`dataset.score()`) grades each record's own output (model `record`) and writes the scores to the dataset's next version; `env` is a client-driven agent evaluation whose rollouts post outputs via `/outputs` and `/complete`.",
+   "description": "`eval` generates outputs from `models`; `score` (`dataset.score()`) grades each record's own output (model `record`) and writes the scores to the dataset's next version; `env` is a client-driven agent evaluation whose rollouts post outputs via `/outputs` and `/complete`; `remote_env` executes registered environment bundles server-side against `grad-sandboxd`.",
    "enum": [
     "eval",
     "score",
-    "env"
+    "env",
+    "remote_env"
    ]
   },
   "EvalModelSummary": {
@@ -6940,6 +7579,17 @@
     "record": {
      "$ref": "DatasetRecord"
     },
+    "score": {
+     "description": "Combined rubric score for this output (null until scored/finalized).",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "scores": {
      "type": "object",
      "additionalProperties": {
@@ -7005,11 +7655,11 @@
    "properties": {
     "metric_name": {
      "type": "string",
-     "description": "Selection metric: eval_loss (sft, router, decision, off-policy distill, pointwise-only reward), preference_accuracy (dpo, reward), eval_kl (cartridge, on-policy distill), recall_at_10 (embedding)."
+     "description": "Selection metric: eval_loss (sft, router, decision, off-policy distill, pointwise-only reward), preference_accuracy (dpo, reward), eval_kl (cartridge, on-policy distill), mrr (embedding)."
     },
     "metric_mode": {
      "type": "string",
-     "description": "Direction of metric_name: min (lower is better: eval_loss, eval_kl) or max (higher is better: preference_accuracy, recall_at_10). best_step and the pinned best checkpoint follow it.",
+     "description": "Direction of metric_name: min (lower is better: eval_loss, eval_kl) or max (higher is better: preference_accuracy, mrr). best_step and the pinned best checkpoint follow it.",
      "enum": [
       "min",
       "max"
@@ -7244,6 +7894,13 @@
      ],
      "description": "Written by: embedding."
     },
+    "ndcg_at_10": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Written by: embedding."
+    },
     "mrr": {
      "type": [
       "number",
@@ -7424,6 +8081,36 @@
       }
      ]
     },
+    "environment_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "environment_ref": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "environment_options": {
+     "anyOf": [
+      {
+       "$ref": "RemoteEnvironmentOptions"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "gate": {
      "anyOf": [
       {
@@ -7445,18 +8132,36 @@
       "kind": {
        "type": "string",
        "enum": [
-        "dataset"
+        "dataset",
+        "environment"
        ]
       },
       "dataset": {
-       "type": "string",
-       "minLength": 1,
-       "maxLength": 64,
-       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+       "type": "string"
       },
       "version": {
        "type": "integer",
        "minimum": 0
+      },
+      "environment_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "environment_ref": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
       }
      }
     },
@@ -8190,6 +8895,19 @@
       "columns": {
        "$ref": "HfColumnMapping"
       },
+      "metadata_columns": {
+       "type": "object",
+       "description": "Map of metadata key to Hugging Face column name to preserve in each record's `metadata` object.",
+       "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+       }
+      },
+      "keep_extra_metadata": {
+       "type": "boolean",
+       "description": "Preserve all unmapped Hugging Face columns in each record's `metadata` object."
+      },
       "limit": {
        "type": "integer",
        "minimum": 1,
@@ -8416,6 +9134,30 @@
      }
     }
    ]
+  },
+  "LogTrainerMetricsRequest": {
+   "type": "object",
+   "required": [
+    "step",
+    "metrics"
+   ],
+   "properties": {
+    "step": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 2147483647
+    },
+    "metrics": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "timestamp": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
   },
   "LossSpec": {
    "oneOf": [
@@ -9016,8 +9758,7 @@
   "PlanEvalRequest": {
    "type": "object",
    "required": [
-    "models",
-    "dataset"
+    "models"
    ],
    "properties": {
     "name": {
@@ -9055,7 +9796,7 @@
     },
     "dataset": {
      "type": "string",
-     "description": "The dataset whose records are the tasks.",
+     "description": "The dataset whose records are the tasks. Mutually exclusive with `environment`.",
      "minLength": 1,
      "maxLength": 64,
      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
@@ -9064,6 +9805,15 @@
      "type": "integer",
      "description": "The version to evaluate. Default: the current one, pinned when the eval is created.",
      "minimum": 1
+    },
+    "environment": {
+     "type": "string",
+     "description": "Registered environment (`env_...` id, `name@version`, or `name@latest`) for server-side remote sandbox execution. Mutually exclusive with `dataset`.",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "environment_options": {
+     "$ref": "RemoteEnvironmentOptions"
     },
     "rubric": {
      "type": "array",
@@ -9131,12 +9881,33 @@
     "task_source_kind": {
      "type": "string",
      "enum": [
-      "dataset"
+      "dataset",
+      "environment"
      ]
     },
     "dataset_version": {
      "type": "integer",
      "minimum": 0
+    },
+    "environment_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "environment_ref": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "estimated_tasks": {
      "type": "integer",
@@ -9368,7 +10139,8 @@
      "type": "string",
      "enum": [
       "mean",
-      "cls"
+      "cls",
+      "last_token"
      ]
     }
    }
@@ -9650,28 +10422,28 @@
     },
     "train_on": {
      "type": "string",
+     "description": "Which assistant turns are trained (default 'last'; LLM recipes only).",
      "enum": [
       "last",
       "all_assistant"
-     ],
-     "default": "last"
+     ]
     },
     "thinking": {
      "type": "string",
+     "description": "Thinking mode for chat rendering (default 'auto'; LLM recipes only).",
      "enum": [
       "auto",
       "on",
       "off"
-     ],
-     "default": "auto"
+     ]
     },
     "preserve_thinking": {
      "type": "boolean",
-     "default": false
+     "description": "Whether earlier assistant turns keep their reasoning in the prompt (default false; LLM recipes only)."
     },
     "reduction": {
      "type": "string",
-     "description": "Default per_example.",
+     "description": "Default per_example (LLM recipes only).",
      "enum": [
       "per_example",
       "per_token"
@@ -9755,6 +10527,33 @@
     "pool": {
      "$ref": "PoolingSpec"
     },
+    "matryoshka_dims": {
+     "type": "array",
+     "description": "EmbeddingRecipe: Matryoshka Representation Learning truncation dimensions (e.g. [64, 128, 256, 512]).",
+     "minItems": 1,
+     "maxItems": 16,
+     "items": {
+      "type": "integer",
+      "minimum": 16,
+      "maximum": 8192
+     }
+    },
+    "query_prefix": {
+     "type": "string",
+     "description": "EmbeddingRecipe: text prepended to every query before tokenization.",
+     "maxLength": 512
+    },
+    "doc_prefix": {
+     "type": "string",
+     "description": "EmbeddingRecipe: text prepended to every positive and negative document before tokenization.",
+     "maxLength": 512
+    },
+    "max_seq_len": {
+     "type": "integer",
+     "description": "EmbeddingRecipe: maximum token length per text (capped at the encoder's context window).",
+     "minimum": 16,
+     "maximum": 32768
+    },
     "rubric": {
      "description": "RouterRecipe: a score name on your records (scores[rubric]), or Judge/validator items: the server then replays each prompt against recipe.models and scores the answers in a labeling eval before training. RewardModelRecipe: a score name in [0, 1] on records ending in an assistant turn, trained pointwise next to the chosen/rejected pairs.",
      "anyOf": [
@@ -9816,6 +10615,47 @@
      "items": {
       "$ref": "LoggerSpec"
      }
+    }
+   }
+  },
+  "RemoteEnvironmentOptions": {
+   "type": "object",
+   "properties": {
+    "driver": {
+     "type": "string",
+     "description": "Sandbox daemon driver (`auto`, `docker`, `kubernetes`, `firecracker`).",
+     "enum": [
+      "auto",
+      "docker",
+      "kubernetes",
+      "firecracker"
+     ]
+    },
+    "max_turns": {
+     "type": "integer",
+     "description": "Maximum multi-turn tool iterations per task rollout.",
+     "minimum": 1,
+     "maximum": 256
+    },
+    "tools": {
+     "type": "string",
+     "description": "Built-in agent tool profile: `coding` (bash + file/search tools) or `bash` only.",
+     "enum": [
+      "coding",
+      "bash"
+     ]
+    },
+    "harness_cmd": {
+     "type": "string",
+     "description": "Optional external agent harness command executed inside the sandbox instead of the built-in tool loop.",
+     "minLength": 1,
+     "maxLength": 4000
+    },
+    "timeout_s": {
+     "type": "integer",
+     "description": "Per-task rollout timeout override in seconds.",
+     "minimum": 1,
+     "maximum": 86400
     }
    }
   },
@@ -10371,6 +11211,12 @@
      ]
     },
     "recall_at_10": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "ndcg_at_10": {
      "type": [
       "number",
       "null"
@@ -12206,6 +13052,15 @@
      ],
      "description": "GPU memory (GB) training this base needs at the recipe defaults, measured on an H100 80 GB. v0 trains on one GPU, and runs.plan refuses (422 model_exceeds_gpu_memory) a run that needs more than 80 GB. Null when unknown.",
      "exclusiveMinimum": 0
+    },
+    "default_pooling": {
+     "type": "string",
+     "description": "Encoder models only: native pooling mode used when recipe.pool is omitted ('cls' for BGE, 'mean' for mean-pooled encoders, 'last_token' for causal-architecture encoders).",
+     "enum": [
+      "mean",
+      "cls",
+      "last_token"
+     ]
     }
    }
   },
@@ -12305,6 +13160,18 @@
      "type": "integer",
      "description": "Optimizer steps taken.",
      "minimum": 0
+    },
+    "total_steps": {
+     "description": "Optional target optimizer step count configured at creation (null if unset).",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "next_seq": {
      "type": "integer",
@@ -12543,6 +13410,13 @@
       }
      ]
     },
+    "logged_metrics": {
+     "type": "array",
+     "description": "Recent client-logged scalar metrics series, ordered oldest to newest (included on GET /v1/trainers/{id}).",
+     "items": {
+      "$ref": "TrainerMetricPoint"
+     }
+    },
     "console_url": {
      "description": "Web console deep-link when GRAD_CONSOLE_URL is configured; null otherwise.",
      "anyOf": [
@@ -12690,6 +13564,31 @@
      "description": "ppo, cispo, and stable_reinforce: the share of trained tokens whose ratio was clipped.",
      "minimum": 0,
      "maximum": 1
+    }
+   }
+  },
+  "TrainerMetricPoint": {
+   "type": "object",
+   "description": "A client-logged scalar metrics snapshot (e.g. `mean_reward`, `mean_turns`, custom RL metrics) at a training step.",
+   "required": [
+    "step",
+    "metrics",
+    "timestamp"
+   ],
+   "properties": {
+    "step": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "metrics": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "timestamp": {
+     "type": "string",
+     "format": "date-time"
     }
    }
   },

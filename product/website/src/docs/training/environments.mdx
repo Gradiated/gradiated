@@ -1,28 +1,30 @@
 # Environments
 
 <DocsLead>
-  Connect Python tools, MCP servers, stateful sandboxes, or external coding
-  agents to RL training loops and automated CI evaluations.
+  Connect Python tools, MCP servers, isolated container or Compose sandboxes,
+  Harbor benchmarks, or external coding agents to RL training loops and
+  automated CI evaluations.
 </DocsLead>
 
-An **`Environment`** executes your multi-turn tasks, tools, and local scorers **inside your own Python process or CI runner** — never on `grad` servers. Only model turns and finished eval outputs cross the wire. Reuse the same environment in two places:
+`grad` supports two execution models for multi-turn environments:
 
-- **Interactive RL:** Roll out against a [`Trainer`](/docs/training/custom-loops/) or `trainer.snapshot()`, compute group advantages with `grad.with_advantages(...)`, and train with `losses.PPO` or `losses.StableReinforce`.
-- **Agent evals (`mode="env"`):** Roll out candidate policies (`trainer`, `snap`, or `policies.OpenAI(...)`), upload trajectories to `grad-server` for optional `Judge` scoring, and gate CI builds (see [Agent evaluations and CI gates](/docs/training/evaluations/#agent-evaluations-and-ci-gates)).
-
-(Server-hosted container sandboxes and `grad env serve` are on the roadmap.)
+- **Client-driven (`Environment`, `ToolsEnvironment`, `SandboxEnvironment`, `HarnessEnvironment`, `HarborEnvironment`):** Your tasks, tools, and local scorers run from your Python process or CI runner — executing containers locally with Docker (`DockerProvider`), remotely on `grad-sandboxd` (`RemoteSandboxProvider`), or optionally on Modal (`ModalProvider`). Reuse the same environment for interactive RL (`env.rollout_groups(trainer, ...)`) and agent evals (`client.evals.create(env=...)`).
+- **Server-side remote environments (`/v1/environments` + `grad-sandboxd`):** Push versioned Harbor or sandbox bundles to `grad-server` (`grad envs push` / `client.environments.push(...)`) and run isolated `mode="remote_env"` evaluations directly on `grad-eval-worker` + `grad-sandboxd` (`grad evals create --environment <name@version>`).
 
 ## Pick a starting point
 
-| What you have                                                       | Use                                                                                        |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Plain Python functions for the agent to call                        | [`ToolsEnvironment` / `environments.Tools`](#tools-from-python-functions)                  |
-| An MCP server (stdio or Streamable HTTP)                            | [`MCP.stdio` / `MCP.http`](#mcp-tool-binding)                                              |
-| Long multi-turn traces approaching the context limit                | [`ContextCompactor`](#context-compaction)                                                  |
-| An existing agent harness (Claude Code, Codex, OpenCode, LangGraph) | [`SnapshotProxy`](#plug-in-an-existing-agent-snapshotproxy)                                |
-| A Prime Intellect `verifiers.v1` environment                        | [`from_verifiers` / `run_verifiers_via_proxy`](#prime-intellect-verifiers-v1-environments) |
-| UK AISI `inspect-ai` benchmarks                                     | [`grad.integrations.inspect_ai`](#inspect-ai-model-provider)                               |
-| Custom stateful backend (Postgres, local Docker, internal APIs)     | [Custom `Environment[H]`](#writing-a-custom-environment)                                   |
+| What you have                                                         | Use                                                                                                                                        |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Plain Python functions for the agent to call                          | [`ToolsEnvironment` / `environments.Tools`](#tools-from-python-functions)                                                                  |
+| An MCP server (stdio or Streamable HTTP)                              | [`MCP.stdio` / `MCP.http`](#mcp-tool-binding)                                                                                              |
+| Isolated container or multi-container Docker Compose tasks            | [`SandboxEnvironment` & `grad.sandboxes`](#sandboxes-and-remote-environments)                                                              |
+| External coding harness (Claude Code, Codex, OpenCode, Terminus)      | [`HarnessEnvironment`](#external-harnesses-in-sandboxes-harnessenvironment) or [`SnapshotProxy`](#plug-in-an-existing-agent-snapshotproxy) |
+| Harbor tasks / benchmarks (`task.toml`, `tests/test.sh`) or SWE-bench | [`HarborEnvironment` & `load_harbor()`](#harbor-tasks-and-benchmarks)                                                                      |
+| Versioned server-side sandbox evals on `grad-sandboxd`                | [`/v1/environments` & `grad envs`](#server-side-environments-v1-environments-and-grad-envs)                                                |
+| Long multi-turn traces approaching the context limit                  | [`ContextCompactor`](#context-compaction)                                                                                                  |
+| A Prime Intellect `verifiers.v1` environment                          | [`from_verifiers` / `run_verifiers_via_proxy`](#prime-intellect-verifiers-v1-environments)                                                 |
+| UK AISI `inspect-ai` benchmarks                                       | [`grad.integrations.inspect_ai`](#inspect-ai-model-provider)                                                                               |
+| Custom stateful backend (Postgres, local Docker, internal APIs)       | [Custom `Environment[H]`](#writing-a-custom-environment)                                                                                   |
 
 ## `Task`, `Environment`, and `Rubric`
 
@@ -111,6 +113,178 @@ env = ToolsEnvironment([lookup_order], compaction=compactor, max_turns=16)
 - **`summarize`**: invokes your `summarizer(older_messages)` callback (falls back to `sliding_window` on error).
 
 Whenever compaction triggers mid-rollout, the runner starts a fresh `TokenSegment` so `sampling_logprobs` stay exact for `PPO`.
+
+## Sandboxes and remote environments
+
+`grad` layers isolated container/VM execution into four composable abstractions so the same task definition runs locally in Docker, on a self-hosted `grad-sandboxd` cluster, or as a server-side remote evaluation:
+
+1. **`grad.sandboxes`** — portable `SandboxSpec`, `Sandbox`, and `SandboxProvider` backends (`DockerProvider`, `RemoteSandboxProvider`, `RouterProvider`, optional `ModalProvider`).
+2. **`SandboxEnvironment`** — multi-turn tool-calling environment inside an isolated sandbox with built-in coding/bash tools and strict anti-cheating `verify_files` holdback.
+3. **`HarnessEnvironment`** — runs external coding harnesses (Claude Code, Codex, OpenCode, Terminus, or any CLI) inside the sandbox while routing model turns through `SnapshotProxy`.
+4. **`HarborEnvironment` & `/v1/environments`** — drop-in Harbor task/benchmark compatibility (`load_harbor()`, `verify_oracle()`, `swebench_to_harbor()`, `init_harbor_task()`) plus a server-side registry (`grad envs`) for `mode="remote_env"` evals on `grad-sandboxd`.
+
+### `grad.sandboxes` providers and `SandboxSpec`
+
+`SandboxSpec` describes either a single container (`image=` or `dockerfile=`), a multi-container Docker Compose stack (`compose_file=` or `compose_yaml=`, e.g. app + Postgres + Redis sidecars with `primary_service`), or a `snapshot_id`. Every sandbox defaults to air-gapped networking (`network="none"`) and tunnels only explicit proxy endpoints (such as `SnapshotProxy`) via loopback-to-host routing (`sandbox.expose_proxy(...)`).
+
+| Provider                                                | Backend                                                                               | Multi-container Compose |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------- |
+| **`DockerProvider()`**                                  | Local `docker` & `docker compose` (default when `GRAD_SANDBOX_URL` is unset).         | Yes                     |
+| **`RemoteSandboxProvider(base_url=, token=, driver=)`** | Self-hosted `grad-sandboxd` over HTTP (auto-selected when `GRAD_SANDBOX_URL` is set). | Yes                     |
+| **`RouterProvider.by_capability(...)`**                 | Dispatches specs by capability (`single=`, `compose=`, `gpu=`, `snapshot=`).          | Per route               |
+| **`ModalProvider()`**                                   | Optional cloud sandboxes on Modal (`pip install 'grad-sdk[modal]'`).                  | No                      |
+
+### Tool-calling sandboxes (`SandboxEnvironment`)
+
+`SandboxEnvironment` provisions a fresh sandbox per rollout, injects `setup_files` / `setup_cmd`, exposes built-in tools (`tools="coding"` gives `bash`, `read_file`, `write_file`, `edit_file`, `list_files`, `grep`; `tools="bash"` gives `bash` only; or pass custom Python functions taking a `sandbox: Sandbox` parameter), and holds **`verify_files`** back until `evaluate()` runs after the rollout finishes so the agent can never inspect grading tests:
+
+```python
+from grad import Grad, RemoteSandboxProvider, SandboxEnvironment, SandboxSpec, Task, losses, optim
+import grad
+
+spec = SandboxSpec(
+    dockerfile="./task-env/Dockerfile",  # or image="python:3.12-slim" or compose_file="./docker-compose.yaml"
+    cpu=2,
+    memory_mb=2048,
+    network="none",                      # air-gapped by default
+)
+
+env = SandboxEnvironment(
+    spec,
+    provider=RemoteSandboxProvider(),    # reads GRAD_SANDBOX_URL / GRAD_SANDBOX_TOKEN (or omit to auto-pick Docker)
+    tools="coding",                      # "coding", "bash", or custom [fn(sandbox, ...)]
+    verify_files={"/tests/test_app.py": open("./tests/test_app.py", "rb").read()},  # mounted ONLY after rollout ends
+    verify_cmd="pytest -q /tests/test_app.py",
+    tasks=[Task(id="fix-1", prompt="Fix the bug in /workspace/app.py so add(a, b) returns a + b.")],
+    max_turns=12,
+)
+
+client = Grad()
+with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
+    groups = env.rollout_groups(trainer, group_size=8, max_tokens=512, temperature=1.0)
+    batch = grad.with_advantages(groups)
+    if batch:
+        trainer.forward_backward(batch, loss=losses.PPO())
+        trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
+```
+
+### External harnesses in sandboxes (`HarnessEnvironment`)
+
+Run unmodified agent CLIs (Claude Code, Codex, OpenCode, Terminus, or any shell command) inside an isolated sandbox while capturing exact token IDs and `sampling_logprobs` for RL. `HarnessEnvironment` starts a local `SnapshotProxy` (for `Trainer` / `Snapshot`) or forwarding policy proxy (for `policies.OpenAI`), tunnels it into the air-gapped sandbox via `sandbox.expose_proxy(...)`, injects `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GRAD_PROMPT`, runs `agent_cmd`, and grades with held-back `verify_files` + `verify_cmd`:
+
+```python
+from grad import Grad, HarnessEnvironment, SandboxSpec, Task
+
+env = HarnessEnvironment(
+    agent_cmd='claude -p "$GRAD_PROMPT" --allowedTools Bash,Edit,Read',
+    spec=SandboxSpec(image="my-org/coding-base:latest", network="none"),
+    api_format="anthropic",  # or "openai"
+    verify_files={"/tests/test_fix.py": open("./tests/test_fix.py", "rb").read()},
+    verify_cmd="pytest -q /tests/test_fix.py",
+    tasks=[Task(id="bug-42", prompt="Fix the failing parser edge case in /workspace.")],
+)
+
+client = Grad()
+with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
+    groups = env.rollout_groups(trainer, group_size=4, max_tokens=1024)
+```
+
+### Harbor tasks and benchmarks
+
+`HarborEnvironment` is a drop-in adapter for standard Harbor task and benchmark directories (`task.toml`, `instruction.md`, `environment/` with a `Dockerfile` or `docker-compose.yaml`, optional `solution/solve.sh`, and `tests/test.sh` writing `/logs/verifier/reward.json` or `/logs/verifier/reward.txt`). Both `tests/` and `solution/` are strictly held back during rollouts and mounted only during grading (or `verify_oracle()`):
+
+```python
+from grad import HarborEnvironment, init_harbor_task, load_harbor, swebench_to_harbor
+
+# Scaffold a new Harbor task (pass compose=True for a multi-container stack)
+task_dir = init_harbor_task(".", "fix-bug", compose=False)
+
+# Load a local task/suite or a Git/GitHub repo: github:owner/repo[@ref][:subdir]
+tasks = load_harbor("./benchmarks/terminal-bench")
+env = HarborEnvironment(tasks, tools="coding", max_turns=20)
+# Or: env = HarborEnvironment.from_source("github:org/harbor-bench@main:tasks", harness_cmd=...)
+
+# Verify solution/solve.sh passes tests/test.sh in a fresh sandbox before training
+for res in env.verify_oracle():
+    assert res.passed, f"{res.task_name}: {res.error or res.verifier_output}"
+
+# Convert SWE-bench / SWE-bench Verified records into Harbor directories
+swebench_to_harbor(swebench_records, "./harbor-swebench")
+```
+
+### Server-side environments (`/v1/environments` and `grad envs`)
+
+Register immutable, versioned Harbor or sandbox bundles on `grad-server` (`/v1/environments`) and run isolated `mode="remote_env"` evaluations directly on `grad-eval-worker` + `grad-sandboxd`:
+
+<DocsCodeTabs>
+  <DocsCodeTab label="CLI">
+
+```bash
+# Scaffold a Harbor task (add --compose for multi-container services)
+grad envs init fix-bug
+grad envs init multi-svc --compose
+
+# Validate task structure and run oracle verification (solution/solve.sh + tests/test.sh)
+grad envs verify ./fix-bug --oracle
+
+# Push a versioned bundle (or import a Harbor suite)
+grad envs push ./fix-bug --name fix-bug
+grad envs import harbor ./benchmarks/terminal-bench --name terminal-bench --push
+
+# Manage registered environments
+grad envs list
+grad envs get fix-bug@v1
+grad envs delete fix-bug@v1
+
+# Evaluate models server-side against the registered environment
+grad evals create \
+  --environment fix-bug@v1 \
+  --models qwen/qwen3-8b,my-agent@latest \
+  --env-driver docker \
+  --env-max-turns 12 \
+  --env-tools coding \
+  --wait
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Python">
+
+```python
+from grad import Grad
+
+client = Grad()
+env = client.environments.push("./fix-bug", name="fix-bug")
+
+ev = client.evals.create(
+    name="fix-bug-eval",
+    models=["qwen/qwen3-8b", "my-agent@latest"],
+    environment=env,  # or "fix-bug@v1" / "fix-bug@latest"
+    environment_options={
+        "driver": "docker",   # "auto" | "docker" | "kubernetes" | "firecracker"
+        "max_turns": 12,
+        "tools": "coding",    # "coding" | "bash"
+    },
+).wait()
+
+print(ev.summary_table())
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
+
+Additional CLI flags on `grad evals create --environment` include `--env-harness-cmd` (run an external harness inside the sandbox) and `--env-timeout-s` (per-task rollout timeout override).
+
+<DocsCallout label="Where remote sandboxes run" tone="note">
+  Server-side `mode="remote_env"` evaluations require `GRAD_SANDBOX_URL`
+  pointing to a running
+  [`grad-sandboxd`](/docs/training/self-hosting/#sandbox-daemon-grad-sandboxd)
+  daemon; otherwise `POST /v1/evals` with `environment=` returns `501
+  sandbox_unavailable` (the `/v1/environments` registry itself still works with
+  only Postgres + S3). Client-driven `SandboxEnvironment`, `HarnessEnvironment`,
+  and `HarborEnvironment` work anywhere with local Docker (`DockerProvider`) or
+  your own `RemoteSandboxProvider`. Hosted Gradiated Cloud Firecracker sandboxes
+  are not yet live.
+</DocsCallout>
 
 ## Plug in an existing agent (`SnapshotProxy`)
 

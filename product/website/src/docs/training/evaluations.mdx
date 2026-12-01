@@ -152,12 +152,13 @@ qwen/qwen3-32b    95.0%    [93.6%, 96.3%]  +28.6%       pass@1=93.0% pass@4=98.0
 - **`vs baseline`:** Paired difference on identical tasks (far tighter CIs than unpaired means).
 - **`$/1k tasks`:** Estimated inference + judge cost per 1,000 tasks.
 
-Manage and inspect evals anytime from the CLI (by ID or name — name resolves to the newest matching eval):
+Manage and inspect evals anytime from the CLI (by ID or name — name resolves to the newest matching eval), or break down scores per rubric check with `--by-scorer` (`ev.summary_table(by_scorer=True)` in Python):
 
 ```bash
 grad evals list --search sft-vs-base
-grad evals get sql-baseline-vs-sft
+grad evals get sql-baseline-vs-sft --by-scorer
 grad evals results sql-baseline-vs-sft --model sql-agent@latest
+grad evals outputs sql-baseline-vs-sft --model sql-agent@latest --failed-only --limit 20
 grad evals failures sql-baseline-vs-sft --model sql-agent@latest --threshold 0.8
 grad evals cancel sql-baseline-vs-sft
 ```
@@ -234,7 +235,7 @@ grad evals create --models qwen/qwen3-8b,sql-agent@latest --dataset gsm8k-200 --
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`limit=` pins the exact first `N` tasks of the benchmark revision so repeated runs are directly comparable (`gsm8k-200`).
+`limit=` pins the exact first `N` tasks of the benchmark revision so repeated runs are directly comparable (`gsm8k-200`). Both `validators.MathEquivalence()` and `validators.IFEval()` also run locally in Python with zero extra dependencies (matching the server-side graders for RL loops and unit tests). When importing custom Hugging Face eval sets via CLI, keep arbitrary extra columns in `record.metadata` with `grad datasets import hf <repo> --metadata-column KEY=COLUMN --keep-extra-metadata`.
 
 ## Evaluate during training
 
@@ -381,6 +382,7 @@ grad evals create \
 </DocsCodeTabs>
 
 - **Execution & resume:** Rollouts and local scorers (`Scorer`, `StatefulScorer`, `GroupScorer`) run on your machine or CI runner, upload trajectories to `grad-server`, and trigger any server-side `Judge` items on completion. Re-running with the same `--idempotency-key` (defaults to `$GITHUB_RUN_ID` in GitHub Actions) or `--resume <eval_id>` skips already-completed cells.
+- **Server-side remote-env evals:** To run isolated container or Harbor tasks server-side on `grad-sandboxd` instead of your CI runner, push an environment with `grad envs push` and pass `--environment <name@version>` (`client.evals.create(environment=...)`); see [Server-side environments](/docs/training/environments/#server-side-environments-v1-environments-and-grad-envs).
 - **CI exit codes & gates:** Compare against an in-eval `--baseline` or a prior `--baseline-eval` (`ID@MODEL` or `name:NAME@MODEL`, requires ≥ 30 paired tasks on matching dataset version, rubric, and environment version). `rule="significant"` fails when the 95% paired-CI upper bound falls below `-max_drop`; `rule="delta"` checks the point estimate. The CLI exits **`8`** on regression, **`9`** when rollout errors exceed `--max-error-rate`, and writes a summary table to `$GITHUB_STEP_SUMMARY`. See [`examples/workflows/agent-eval.yml`](https://github.com/Gradiated/grad/blob/main/examples/workflows/agent-eval.yml).
 
 <DocsNext>

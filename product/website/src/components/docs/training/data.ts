@@ -93,6 +93,11 @@ export const CATALOG: CatalogModel[] = [
   model("google/gemma-4-31b-it", 1.2, 262_144, 96, "gemma4@1", []),
   model("gradiated/linden-1", 0.2, 16_384, null, "systemone@1", ["decision"], ["decision"]),
   model("baai/bge-small-en-v1.5", 0.08, 512, 4, "bge@1", ["embedding"], ["embedding"]),
+  model("baai/bge-base-en-v1.5", 0.1, 512, 4, "bge@1", ["embedding"]),
+  model("baai/bge-large-en-v1.5", 0.15, 512, 8, "bge@1", ["embedding"]),
+  model("baai/bge-m3", 0.2, 8_192, 16, "bge@1", ["embedding"]),
+  model("nomic-ai/nomic-embed-text-v1.5", 0.1, 8_192, 8, "nomic@1", ["embedding"]),
+  model("qwen/qwen3-embedding-0.6b", 0.2, 32_768, 16, "qwen3-embedding@1", ["embedding"]),
 ];
 
 const FALLBACK = CATALOG[3];

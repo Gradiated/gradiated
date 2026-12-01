@@ -387,7 +387,7 @@ grad login --device
 printf '%s\n' "$GRADIATED_API_KEY" | grad login --base-url https://grad.internal.example.com --api-key-stdin
 ```
 
-`grad login` writes credentials to `$XDG_CONFIG_HOME/gradiated/config.json` (mode `0600`). `grad logout` revokes the OAuth session (if any) and removes the profile's stored credentials.
+`grad login` writes credentials to `$XDG_CONFIG_HOME/gradiated/config.json` (mode `0600`), which the **Python, TypeScript, Go, and Rust SDKs** all load automatically — including background OAuth 2.1 access-token refresh and rotation. `grad logout` revokes the OAuth session (if any) and removes the profile's stored credentials.
 
 For local Docker development, `grad local up` creates a `local` profile automatically; select it with `export GRADIATED_PROFILE=local`.
 

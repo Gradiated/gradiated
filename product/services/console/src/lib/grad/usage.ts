@@ -48,8 +48,25 @@ export type UsageSummary = models.UsageSummary;
 
 export const USAGE_KIND_LABEL: Record<UsageKind, string> = {
   training: "Training",
+  trainer: "Trainers",
   eval: "Evals",
   scoring: "Scoring",
   labeling: "Labeling",
   teacher: "Teacher answers",
+};
+
+export const isTrainingUsageKind = (kind: string): boolean =>
+  kind === "training" || kind === "trainer";
+
+// Accepts camelCase SDK summaries and raw snake_case wire payloads.
+export const sampledTokensOf = (summary: {
+  tokens: number;
+  sampledTokens?: number;
+  sampled_tokens?: number;
+}): number => {
+  const value = summary.sampledTokens ?? summary.sampled_tokens;
+
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : 0;
 };

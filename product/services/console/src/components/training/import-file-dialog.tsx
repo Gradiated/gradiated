@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useImportFile, type ImportStage } from "@/hooks/use-grad";
-import { errorMessage } from "@/lib/errors";
+import { gradErrorMessage } from "@/lib/grad/errors";
 import { formatBytes } from "@/lib/grad/format";
 import {
   DATASET_NAME_PATTERN,
@@ -136,7 +136,7 @@ export const ImportFileDialog = ({
           </Field>
           {importFile.error ? (
             <FieldError>
-              {errorMessage(importFile.error, "The import failed.")}
+              {gradErrorMessage(importFile.error, "The import failed.")}
             </FieldError>
           ) : null}
           <DialogFooter>

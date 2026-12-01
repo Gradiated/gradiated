@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { useSyncSource } from "@/hooks/use-grad";
 import { formatCount, formatDateTime } from "@/lib/grad/format";
+import { benchmarkLabel } from "@/lib/grad/labels";
 import type { ImportJob, Source } from "@/lib/grad/types";
 
 const PROVIDER_LABEL: Record<Source["provider"]["kind"], string> = {
@@ -175,8 +176,11 @@ const importOrigin = (job: ImportJob) => {
   if (kind === "upload") return "File upload";
   if (kind === "hf")
     return `Hugging Face ${String(job.source.repo ?? "")}`.trim();
-  if (kind === "benchmark")
-    return `Benchmark ${String(job.source.benchmark ?? "")}`.trim();
+  if (kind === "benchmark") {
+    const name = String(job.source.benchmark ?? "");
+
+    return name ? `Benchmark ${benchmarkLabel(name)}` : "Benchmark";
+  }
   if (kind === "source") return "Source sync";
 
   return CONNECTOR_LABEL[job.connector];

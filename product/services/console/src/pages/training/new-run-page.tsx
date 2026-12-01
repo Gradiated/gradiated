@@ -25,7 +25,7 @@ import {
   usePlanRun,
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
-import { errorMessage } from "@/lib/errors";
+import { gradErrorMessage } from "@/lib/grad/errors";
 import { formatCount } from "@/lib/grad/format";
 import {
   DEFAULT_MODEL,
@@ -364,7 +364,7 @@ const NewRunForm = ({ initialDataset }: { initialDataset: string }) => {
         >
           {planRun.error ? (
             <p role="alert" className="text-sm text-destructive">
-              {errorMessage(planRun.error, "Could not plan the run.")}
+              {gradErrorMessage(planRun.error, "Could not plan the run.")}
             </p>
           ) : planned ? (
             <div className={cn(stale && "opacity-50")}>
@@ -381,7 +381,7 @@ const NewRunForm = ({ initialDataset }: { initialDataset: string }) => {
           ) : null}
           {createRun.error ? (
             <p role="alert" className="mt-4 text-sm text-destructive">
-              {errorMessage(createRun.error, "Could not start the run.")}
+              {gradErrorMessage(createRun.error, "Could not start the run.")}
             </p>
           ) : null}
 

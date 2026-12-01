@@ -29,6 +29,7 @@ import { TabsContent } from "@/components/ui/tabs";
 import { useDataset, useImports, useSources } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatCount, formatDateTime } from "@/lib/grad/format";
+import { benchmarkLabel } from "@/lib/grad/labels";
 import type { Dataset, ImportJob } from "@/lib/grad/types";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -85,6 +86,14 @@ const DatasetPageBody = ({ name }: { name: string }) => {
   return <DatasetDetail dataset={dataset.data} />;
 };
 
+const benchmarkNameOf = (metadata: Dataset["metadata"]): string | null => {
+  const benchmark = metadata.benchmark;
+  if (typeof benchmark !== "object" || benchmark === null) return null;
+  const name = (benchmark as { name?: unknown }).name;
+
+  return typeof name === "string" && name ? benchmarkLabel(name) : null;
+};
+
 const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const navigate = useNavigate();
   const search = useSearch({
@@ -96,6 +105,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const [importOpen, setImportOpen] = useState(false);
   const tab = search.tab ?? "records";
   const version = search.version ?? dataset.version;
+  const benchmarkName = benchmarkNameOf(dataset.metadata);
   const ownSources = (sources.data ?? []).filter(
     (source) => source.dataset === dataset.name,
   );
@@ -117,7 +127,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
       title={dataset.name}
       width="wide"
       back={back}
-      description={`Version ${dataset.version} · ${formatCount(dataset.recordCount)} records · updated ${formatDateTime(dataset.updatedAt)}`}
+      description={`${benchmarkName ? `${benchmarkName} benchmark · ` : ""}Version ${dataset.version} · ${formatCount(dataset.recordCount)} records · updated ${formatDateTime(dataset.updatedAt)}`}
       actions={
         <>
           <Button variant="outline" onClick={() => setImportOpen(true)}>

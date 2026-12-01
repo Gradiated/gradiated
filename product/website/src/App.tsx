@@ -289,13 +289,9 @@ export const AppRoutes = ({
     <Route
       element={
         <Shelled>
-          {renderPapers ? (
-            renderPapers()
-          ) : (
-            <Suspense fallback={null}>
-              <LazyPapersRouteView />
-            </Suspense>
-          )}
+          <Suspense fallback={null}>
+            {renderPapers ? renderPapers() : <LazyPapersRouteView />}
+          </Suspense>
         </Shelled>
       }
       path="/papers/"
@@ -304,13 +300,13 @@ export const AppRoutes = ({
       <Route
         element={
           <Shelled>
-            {renderPapers ? (
-              renderPapers(paper.slug)
-            ) : (
-              <Suspense fallback={null}>
+            <Suspense fallback={null}>
+              {renderPapers ? (
+                renderPapers(paper.slug)
+              ) : (
                 <LazyPapersRouteView slug={paper.slug} />
-              </Suspense>
-            )}
+              )}
+            </Suspense>
           </Shelled>
         }
         key={paper.slug}
@@ -336,10 +332,14 @@ export const AppRoutes = ({
   </Routes>
 );
 
-export const App = (): ReactElement => (
+export const App = ({
+  renderPapers,
+}: {
+  renderPapers?: (slug?: string) => ReactElement;
+} = {}): ReactElement => (
   <BrowserRouter>
     <RouteScrollRestoration />
     <PageMetadata />
-    <AppRoutes />
+    <AppRoutes renderPapers={renderPapers} />
   </BrowserRouter>
 );

@@ -537,7 +537,12 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   }, [values]);
   const stale = planned !== null && JSON.stringify(planned.request) !== current;
 
+  const paperLaunchBlocked = Boolean(
+    paperRepro?.hfDataset && !paperDatasetReady,
+  );
+
   const estimate = form.handleSubmit((data) => {
+    if (paperLaunchBlocked) return;
     const request = runRequest(data);
     setPlanned(null);
     planRun.mutate(request, {
@@ -547,7 +552,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   });
 
   const start = () => {
-    if (!planned || stale) return;
+    if (!planned || stale || paperLaunchBlocked) return;
 
     createRun.mutate(
       { request: planned.request, idempotencyKey: planned.idempotencyKey },
@@ -834,7 +839,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
             <Button
               type="submit"
               variant="outline"
-              disabled={planRun.isPending}
+              disabled={planRun.isPending || paperLaunchBlocked}
             >
               {planRun.isPending ? (
                 <LoaderCircle className="animate-spin" />
@@ -845,7 +850,12 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
             </Button>
           }
         >
-          {planRun.error ? (
+          {paperLaunchBlocked ? (
+            <p className="text-sm text-muted-foreground">
+              Import and verify the pinned paper dataset above before estimating
+              or launching this reproduction.
+            </p>
+          ) : planRun.error ? (
             <p role="alert" className="text-sm text-destructive">
               {errorMessage(planRun.error, "Could not plan the run.")}
             </p>
@@ -871,7 +881,9 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
           <div className="mt-5 flex justify-end border-t pt-5">
             <Button
               type="button"
-              disabled={!planned || stale || createRun.isPending}
+              disabled={
+                !planned || stale || createRun.isPending || paperLaunchBlocked
+              }
               onClick={start}
             >
               {createRun.isPending ? (

@@ -70,9 +70,37 @@ export const singleGpuModelsFor = (paper: PaperGuide): PaperModelOption[] =>
         isModelCompatibleWithRecipe(model.id, paper.oneClick.recipe)),
   );
 
+const modelSlugSuffix = (modelId: string): string => {
+  const leaf = modelId.includes("/")
+    ? (modelId.split("/").pop() ?? modelId)
+    : modelId;
+  return leaf
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+};
+
 /**
- * Replaces the model flag in a paper's one-click CLI command when the reader
- * picks a different single-GPU base model in the launch rail.
+ * Derives a distinct run name when the reader switches away from the paper's
+ * default model so CLI runs, Console runs, and `NAME@latest` artifacts stay
+ * cleanly separated per model.
+ */
+export const runNameForModel = (
+  paper: PaperGuide,
+  selectedModel?: string,
+): string | null => {
+  const oc = paper.oneClick;
+  if (!oc) return null;
+  const targetModel = selectedModel || oc.model;
+  if (targetModel === oc.model) return oc.runName;
+  const suffix = modelSlugSuffix(targetModel);
+  const candidate = suffix ? `${paper.slug}-${suffix}` : oc.runName;
+  return candidate.slice(0, 64).replace(/-+$/, "");
+};
+
+/**
+ * Replaces the model and run name flags in a paper's one-click CLI command
+ * when the reader picks a different single-GPU base model in the launch rail.
  */
 export const cliCommandForModel = (
   paper: PaperGuide,
@@ -81,10 +109,11 @@ export const cliCommandForModel = (
   if (!paper.oneClick) return paper.cliQuickstart;
   const targetModel = selectedModel || paper.oneClick.model;
   if (targetModel === paper.oneClick.model) return paper.oneClick.cliCommand;
-  return paper.oneClick.cliCommand.replace(
-    `--model ${paper.oneClick.model}`,
-    `--model ${targetModel}`,
-  );
+  const targetRunName =
+    runNameForModel(paper, targetModel) ?? paper.oneClick.runName;
+  return paper.oneClick.cliCommand
+    .replace(`--model ${paper.oneClick.model}`, `--model ${targetModel}`)
+    .replace(`--name ${paper.oneClick.runName}`, `--name ${targetRunName}`);
 };
 
 /**
@@ -100,6 +129,7 @@ export const buildOneClickConsoleUrl = (
   if (!oc) return null;
 
   const model = selectedModel || oc.model;
+  const runName = runNameForModel(paper, model) ?? oc.runName;
   const params = new URLSearchParams({
     paper: paper.slug,
     title: paper.shortTitle,
@@ -108,7 +138,7 @@ export const buildOneClickConsoleUrl = (
     model,
     hf_dataset: oc.hfDataset,
     dataset_name: oc.datasetName,
-    run_name: oc.runName,
+    run_name: runName,
     max_cost_usd: String(oc.maxCostUsd),
     gpu: oc.gpuLabel,
   });

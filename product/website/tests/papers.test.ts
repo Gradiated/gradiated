@@ -126,9 +126,7 @@ describe("papers helpers", () => {
     expect(parsed.searchParams.get("dataset_name")).toBe(
       dpoPaper.oneClick!.datasetName,
     );
-    expect(parsed.searchParams.get("run_name")).toBe(
-      dpoPaper.oneClick!.runName,
-    );
+    expect(parsed.searchParams.get("run_name")).toBe("dpo-qwen3-4b");
     expect(parsed.searchParams.get("max_cost_usd")).toBe(
       String(dpoPaper.oneClick!.maxCostUsd),
     );
@@ -142,6 +140,9 @@ describe("papers helpers", () => {
       )!,
     );
     expect(genrmUrl.searchParams.get("recipe")).toBe("reward");
+    expect(genrmUrl.searchParams.get("run_name")).toBe(
+      genrmPaper.oneClick!.runName,
+    );
     expect(genrmUrl.searchParams.get("hf_limit")).toBe("4000");
 
     expect(buildOneClickConsoleUrl(s1Paper)).toBeNull();
@@ -282,5 +283,19 @@ describe("papers pages SSR", () => {
 
     const ld = getStructuredData(`/papers/${dpoPaper.slug}/`);
     expect(ld.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("derives distinct run names in both CLI commands and Console URLs when switching models", () => {
+    const altModel = "qwen/qwen3-4b";
+    const altUrl = buildOneClickConsoleUrl(dpoPaper, altModel);
+    expect(altUrl).toBeTruthy();
+    const params = new URL(altUrl!).searchParams;
+    expect(params.get("model")).toBe(altModel);
+    expect(params.get("run_name")).toBe("dpo-qwen3-4b");
+
+    const altCli = cliCommandForModel(dpoPaper, altModel);
+    expect(altCli).toContain(`--model ${altModel}`);
+    expect(altCli).toContain("--name dpo-qwen3-4b");
+    expect(altCli).not.toContain("--name dpo-qwen3-8b");
   });
 });

@@ -87,6 +87,9 @@ const nonOneClickReason = (paper: PaperGuide): string => {
   if (paper.computeTier === "Research reference") {
     return "Research reference — documented for architecture and algorithm comparison; no managed one-click recipe.";
   }
+  if (paper.computeTier === "1× GPU · Managed CLI") {
+    return "Runs as a single-GPU managed recipe via the grad CLI or Python SDK (requires paper-specific CLI flags or a local context file beyond Console's one-click form).";
+  }
   if (paper.computeTier === "1× GPU · Sandbox + Trainer") {
     return "Runs with a 1× GPU sandbox and interactive Trainer loop — no managed one-click recipe.";
   }

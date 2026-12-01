@@ -23,25 +23,8 @@ export const embeddingsMultimodalPapers: PaperGuide[] = [
       verdict:
         "One-click managed EmbeddingRecipe with native matryoshka_dims=[64,128,256,512,768], query/doc prefixes, and MRR checkpoint selection.",
     },
-    computeTier: "One-click 1× GPU",
-    oneClick: {
-      recipe: "embedding",
-      model: "nomic-ai/nomic-embed-text-v1.5",
-      gpuLabel: "1× L4 / H100 (8 GB)",
-      minGpuMemoryGb: 8,
-      hfDataset: "sentence-transformers/msmarco-bm25",
-      hfConfig: "triplet",
-      hfSplit: "train",
-      datasetName: "msmarco-bm25-triplets",
-      runName: "nomic-matryoshka-retriever",
-      maxCostUsd: 5,
-      estMinutes: 12,
-      estUsd: 0.75,
-      cliCommand:
-        "grad datasets import hf sentence-transformers/msmarco-bm25 --config triplet --split train --limit 10000 --name msmarco-bm25-triplets && grad train --dataset msmarco-bm25-triplets --name nomic-matryoshka-retriever --recipe embedding --model nomic-ai/nomic-embed-text-v1.5 --pool mean --temp 0.05 --set matryoshka_dims='[64,128,256,512,768]' --max-cost-usd 5 --wait",
-      recipeNote:
-        "Trains nomic-ai/nomic-embed-text-v1.5 (8,192-token ctx, native mean pooling) with native matryoshka_dims=[64,128,256,512,768], query/doc prefixes, and MRR checkpoint selection.",
-    },
+    computeTier: "1× GPU · Managed CLI",
+    oneClick: null,
     walkthrough: [
       {
         title: "Import MS MARCO hard-negative triplets server-side",
@@ -207,25 +190,8 @@ Estimate  ~12 min · ~$0.75 · warnings: 0`,
       verdict:
         "One-click managed EmbeddingRecipe on built-in baai/bge-m3 with native CLS pooling, 8,192-token context, Matryoshka dims, and continued encoder_safetensors training.",
     },
-    computeTier: "One-click 1× GPU",
-    oneClick: {
-      recipe: "embedding",
-      model: "baai/bge-m3",
-      gpuLabel: "1× L4 / H100 (16 GB)",
-      minGpuMemoryGb: 16,
-      hfDataset: "sentence-transformers/msmarco-bm25",
-      hfConfig: "triplet",
-      hfSplit: "train",
-      datasetName: "msmarco-bm25-triplets",
-      runName: "bge-m3-retriever",
-      maxCostUsd: 5,
-      estMinutes: 16,
-      estUsd: 1.25,
-      cliCommand:
-        "grad datasets import hf sentence-transformers/msmarco-bm25 --config triplet --split train --limit 10000 --name msmarco-bm25-triplets && grad train --dataset msmarco-bm25-triplets --name bge-m3-retriever --recipe embedding --model baai/bge-m3 --pool cls --temp 0.05 --set max_seq_len=4096 --set matryoshka_dims='[256,512,1024]' --max-cost-usd 5 --wait",
-      recipeNote:
-        "Fine-tunes the built-in baai/bge-m3 encoder (16 GB, native CLS pooling, up to 8,192 tokens) with multi-granularity Matryoshka dims, MRR checkpoint selection, and continued encoder_safetensors training.",
-    },
+    computeTier: "1× GPU · Managed CLI",
+    oneClick: null,
     walkthrough: [
       {
         title: "Fine-tune built-in baai/bge-m3 with native CLS pooling",
@@ -404,6 +370,7 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
       hfDataset: "sentence-transformers/all-nli",
       hfConfig: "triplet",
       hfSplit: "train",
+      hfLimit: 5000,
       datasetName: "setfit-contrastive-triplets",
       runName: "setfit-bge-base",
       maxCostUsd: 3,
@@ -411,6 +378,11 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
       estUsd: 0.3,
       cliCommand:
         "grad datasets import hf sentence-transformers/all-nli --config triplet --split train --limit 5000 --name setfit-contrastive-triplets && grad train --dataset setfit-contrastive-triplets --name setfit-bge-base --recipe embedding --model baai/bge-base-en-v1.5 --pool cls --temp 0.05 --epochs 2 --max-cost-usd 3 --wait",
+      recipeParams: {
+        pool: "cls",
+        temp: 0.05,
+        epochs: 2,
+      },
       recipeNote:
         "Runs SetFit Stage 1 contrastive encoder fine-tuning on built-in baai/bge-base-en-v1.5 (4 GB, CLS pooling, MRR selection); download encoder_safetensors to fit the Stage 2 LogisticRegression head in milliseconds.",
     },

@@ -474,11 +474,13 @@ export const useImportHuggingFace = () => {
       repo,
       config,
       split,
+      limit,
     }: {
       dataset: string;
       repo: string;
       config?: string | undefined;
       split?: string | undefined;
+      limit?: number | undefined;
     }) => {
       const api = requireSession(session);
 
@@ -499,6 +501,7 @@ export const useImportHuggingFace = () => {
             repo,
             ...(config ? { config } : {}),
             ...(split ? { split } : {}),
+            ...(limit !== undefined ? { limit } : {}),
           },
         },
         { idempotencyKey: newIdempotencyKey() },

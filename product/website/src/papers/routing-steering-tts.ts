@@ -31,6 +31,7 @@ export const routingSteeringTtsPapers: PaperGuide[] = [
       minGpuMemoryGb: 8,
       hfDataset: "lmsys/chatbot_arena_conversations",
       hfSplit: "train",
+      hfLimit: 5000,
       datasetName: "chatbot-arena-router",
       runName: "routellm-arena",
       maxCostUsd: 5,
@@ -38,6 +39,9 @@ export const routingSteeringTtsPapers: PaperGuide[] = [
       estUsd: 0.45,
       cliCommand:
         "grad datasets import hf lmsys/chatbot_arena_conversations --split train --limit 5000 --name chatbot-arena-router && grad train --dataset chatbot-arena-router --name routellm-arena --recipe router --model qwen/qwen3-0.6b --max-quality-drop 0.02 --max-cost-usd 5 --wait",
+      recipeParams: {
+        maxQualityDrop: 0.02,
+      },
       recipeNote:
         "Fine-tunes qwen/qwen3-0.6b with RouterRecipe, calibrates a Pareto threshold within 2% quality drop, and exports a router_bundle artifact.",
     },
@@ -198,6 +202,10 @@ Estimate  ~6 min · ~$0.45 · warnings: 0`,
       estUsd: 0.95,
       cliCommand:
         "grad datasets import hf simplescaling/s1K-1.1 --split train --name s1k-1-1 && grad train --dataset s1k-1-1 --name s1-reasoner-8b --recipe sft --model qwen/qwen3-8b --epochs 5 --thinking on --max-cost-usd 5 --wait",
+      recipeParams: {
+        epochs: 5,
+        thinking: "on",
+      },
       recipeNote:
         "Runs 5-epoch LoRA SFT on all 1,000 curated s1K-1.1 traces with thinking='on' on 1× H100, then applies Wait-token budget forcing via SamplingClient.",
     },

@@ -18,6 +18,15 @@ export type ManagedRecipeKind =
   | "router"
   | "decision";
 
+export type PaperRecipeParams = {
+  epochs?: number;
+  thinking?: "auto" | "on" | "off";
+  beta?: number;
+  maxQualityDrop?: number;
+  pool?: "mean" | "cls";
+  temp?: number;
+};
+
 export type PaperOneClickConfig = {
   recipe: ManagedRecipeKind;
   model: string;
@@ -26,17 +35,20 @@ export type PaperOneClickConfig = {
   hfDataset: string;
   hfConfig?: string;
   hfSplit?: string;
+  hfLimit?: number;
   datasetName: string;
   runName: string;
   maxCostUsd: number;
   estMinutes: number;
   estUsd: number;
   cliCommand: string;
+  recipeParams?: PaperRecipeParams;
   recipeNote?: string;
 };
 
 export type PaperComputeTier =
   | "One-click 1× GPU"
+  | "1× GPU · Managed CLI"
   | "1× GPU · Interactive Trainer"
   | "1× GPU · Sandbox + Trainer"
   | "Research reference";

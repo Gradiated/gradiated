@@ -31,6 +31,7 @@ export const preferenceAlignmentPapers: PaperGuide[] = [
       minGpuMemoryGb: 36,
       hfDataset: "HuggingFaceH4/ultrafeedback_binarized",
       hfSplit: "train_prefs",
+      hfLimit: 4000,
       datasetName: "ultrafeedback-dpo",
       runName: "dpo-qwen3-8b",
       maxCostUsd: 5.0,
@@ -38,6 +39,9 @@ export const preferenceAlignmentPapers: PaperGuide[] = [
       estUsd: 1.2,
       cliCommand:
         "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --limit 4000 --name ultrafeedback-dpo && grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait",
+      recipeParams: {
+        beta: 0.1,
+      },
       recipeNote:
         "Managed DPORecipe keeps chosen/rejected pairs atomic across train/eval splits and anchors KL automatically to the starting checkpoint (or SFT artifact passed via model=).",
     },

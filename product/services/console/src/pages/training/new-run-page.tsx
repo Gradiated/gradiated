@@ -61,6 +61,8 @@ import {
   findPaperDataset,
   hfImportCliCommand,
   initialRunFormFromSearch,
+  isImportActive,
+  isPaperDatasetReady,
   paperReproFromSearch,
   type NewRunSearch,
   type PaperReproContext,
@@ -92,9 +94,16 @@ export const NewRunPage = () => {
     search.paper ?? "",
     search.dataset ?? "",
     search.dataset_name ?? "",
+    search.hf_limit ?? "",
     search.recipe ?? "",
     search.model ?? "",
     search.run_name ?? "",
+    search.epochs ?? "",
+    search.thinking ?? "",
+    search.beta ?? "",
+    search.max_quality_drop ?? "",
+    search.pool ?? "",
+    search.temp ?? "",
   ].join(":");
 
   return <NewRunForm key={formKey} search={search} />;
@@ -171,12 +180,10 @@ const PaperReproductionCard = ({
     });
   };
 
-  const activeImport =
-    latestImport?.status === "queued" || latestImport?.status === "running"
-      ? latestImport
-      : undefined;
+  const activeImport = isImportActive(latestImport) ? latestImport : undefined;
+  const datasetReady = isPaperDatasetReady(existingDataset, latestImport);
   const failedImport =
-    !existingDataset && latestImport?.status === "failed"
+    !datasetReady && latestImport?.status === "failed"
       ? latestImport
       : undefined;
 
@@ -184,6 +191,20 @@ const PaperReproductionCard = ({
     paper.hfDataset,
     paper.hfConfig ? `config=${paper.hfConfig}` : null,
     paper.hfSplit ? `split=${paper.hfSplit}` : null,
+    paper.hfLimit !== undefined ? `limit=${formatCount(paper.hfLimit)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const recipeSettings = [
+    paper.epochs !== undefined ? `epochs=${paper.epochs}` : null,
+    paper.thinking ? `thinking=${paper.thinking}` : null,
+    paper.beta !== undefined ? `beta=${paper.beta}` : null,
+    paper.maxQualityDrop !== undefined
+      ? `max_quality_drop=${paper.maxQualityDrop}`
+      : null,
+    paper.pool ? `pool=${paper.pool}` : null,
+    paper.temp !== undefined ? `temp=${paper.temp}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -194,6 +215,9 @@ const PaperReproductionCard = ({
       ? [{ label: "Workspace dataset", value: paper.datasetName }]
       : []),
     ...(paper.model ? [{ label: "Base model", value: paper.model }] : []),
+    ...(recipeSettings
+      ? [{ label: "Recipe settings", value: recipeSettings }]
+      : []),
     ...(paper.maxCostUsd
       ? [{ label: "Spend cap", value: `$${paper.maxCostUsd}` }]
       : []),
@@ -249,7 +273,33 @@ const PaperReproductionCard = ({
             <LoaderCircle className="size-4 animate-spin" />
             Checking workspace datasets…
           </div>
-        ) : existingDataset ? (
+        ) : activeImport ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <ImportStatusBadge status={activeImport.status} />
+              <span className="text-muted-foreground">
+                Importing{" "}
+                <code className="font-mono text-xs text-foreground">
+                  {paper.hfDataset}
+                </code>{" "}
+                into{" "}
+                <code className="font-mono text-xs text-foreground">
+                  {paper.datasetName}
+                </code>
+                … Checking automatically.
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRefreshDatasets}
+            >
+              <RefreshCw />
+              Refresh
+            </Button>
+          </div>
+        ) : datasetReady && existingDataset ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <StatusBadge
@@ -283,32 +333,6 @@ const PaperReproductionCard = ({
                 </Button>
               )}
             </div>
-          </div>
-        ) : activeImport ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <ImportStatusBadge status={activeImport.status} />
-              <span className="text-muted-foreground">
-                Importing{" "}
-                <code className="font-mono text-xs text-foreground">
-                  {paper.hfDataset}
-                </code>{" "}
-                into{" "}
-                <code className="font-mono text-xs text-foreground">
-                  {paper.datasetName}
-                </code>
-                … Checking automatically.
-              </span>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onRefreshDatasets}
-            >
-              <RefreshCw />
-              Refresh
-            </Button>
           </div>
         ) : paper.hfDataset && paper.datasetName ? (
           <div className="space-y-3">
@@ -420,22 +444,27 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
     [imports.data, paperRepro?.datasetName],
   );
 
-  // When a paper's HF import finishes, refresh the datasets list automatically.
+  const paperDatasetReady = isPaperDatasetReady(
+    existingPaperDataset,
+    latestPaperImport,
+  );
+
+  // When a paper's HF import finishes, refresh the datasets list automatically
+  // (including when the dataset already existed at version 0 before import completion).
   const refetchedImportId = useRef<string | null>(null);
   useEffect(() => {
     if (
-      !existingPaperDataset &&
       latestPaperImport?.status === "completed" &&
       refetchedImportId.current !== latestPaperImport.id
     ) {
       refetchedImportId.current = latestPaperImport.id;
       void datasets.refetch();
     }
-  }, [existingPaperDataset, latestPaperImport, datasets]);
+  }, [latestPaperImport, datasets]);
 
-  // Auto-select the paper's dataset once present in the workspace.
+  // Auto-select the paper's dataset once populated in the workspace.
   useEffect(() => {
-    if (!existingPaperDataset) return;
+    if (!paperDatasetReady || !existingPaperDataset) return;
     if (
       !form.getFieldState("dataset").isDirty &&
       form.getValues("dataset") !== existingPaperDataset.name
@@ -444,7 +473,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
         shouldValidate: true,
       });
     }
-  }, [existingPaperDataset, form]);
+  }, [paperDatasetReady, existingPaperDataset, form]);
 
   const recipeModels = modelsForRecipe(models.data ?? [], kind);
   const recipeDefault = defaultModelFor(models.data ?? [], kind);
@@ -486,6 +515,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
       repo: paperRepro.hfDataset,
       config: paperRepro.hfConfig,
       split: paperRepro.hfSplit,
+      limit: paperRepro.hfLimit,
     });
   };
 

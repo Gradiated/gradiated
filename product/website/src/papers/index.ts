@@ -17,6 +17,7 @@ export type {
   PaperMetricRow,
   PaperModelOption,
   PaperOneClickConfig,
+  PaperRecipeParams,
   PaperSmoothness,
   PaperWalkthroughStep,
 } from "./types";

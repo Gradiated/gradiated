@@ -206,25 +206,8 @@ Promoted  sdft-continual-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.
       verdict:
         "One-click managed CartridgeRecipe with calibrated lr='auto' (1e-2 on qwen/qwen3-8b), TopKKLDistill, and automatic kl_reduction evaluation.",
     },
-    computeTier: "One-click 1× GPU",
-    oneClick: {
-      recipe: "cartridge",
-      model: "qwen/qwen3-8b",
-      gpuLabel: "1× H100 (80 GB)",
-      minGpuMemoryGb: 36,
-      hfDataset: "tau/scrolls",
-      hfConfig: "quality",
-      hfSplit: "train",
-      datasetName: "scrolls-quality-prompts",
-      runName: "quality-cartridge",
-      maxCostUsd: 5,
-      estMinutes: 14,
-      estUsd: 1.4,
-      cliCommand:
-        "grad datasets import hf tau/scrolls --config quality --split train --limit 1000 --name scrolls-quality-prompts && grad train --dataset scrolls-quality-prompts --name quality-cartridge --recipe cartridge --model qwen/qwen3-8b --context-file ./corpus.md --num-tokens 256 --max-cost-usd 5 --wait",
-      recipeNote:
-        "Trains a 256-token PrefixKV cartridge on frozen qwen/qwen3-8b weights with calibrated lr='auto' and losses.TopKKLDistill(top_k=20).",
-    },
+    computeTier: "1× GPU · Managed CLI",
+    oneClick: null,
     walkthrough: [
       {
         title: "Import representative prompts (no labels needed)",

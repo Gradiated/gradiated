@@ -8,6 +8,9 @@ import {
 import type { Dataset, ImportJob } from "@/lib/grad/types";
 import { DATASET_NAME_PATTERN } from "@/lib/grad/upload";
 
+export type ThinkingMode = "auto" | "on" | "off";
+export type EmbeddingPoolKind = "mean" | "cls";
+
 export interface NewRunSearch {
   dataset?: string;
   paper?: string;
@@ -18,10 +21,17 @@ export interface NewRunSearch {
   hf_dataset?: string;
   hf_config?: string;
   hf_split?: string;
+  hf_limit?: string;
   dataset_name?: string;
   run_name?: string;
   max_cost_usd?: string;
   gpu?: string;
+  epochs?: string;
+  thinking?: ThinkingMode;
+  beta?: string;
+  max_quality_drop?: string;
+  pool?: EmbeddingPoolKind;
+  temp?: string;
 }
 
 export interface PaperReproContext {
@@ -35,15 +45,24 @@ export interface PaperReproContext {
   hfDataset?: string;
   hfConfig?: string;
   hfSplit?: string;
+  hfLimit?: number;
   datasetName?: string;
   runName?: string;
   maxCostUsd?: string;
   gpu?: string;
+  epochs?: number;
+  thinking?: ThinkingMode;
+  beta?: number;
+  maxQualityDrop?: number;
+  pool?: EmbeddingPoolKind;
+  temp?: number;
 }
 
 const VALID_RECIPES = new Set<string>(
   RECIPE_OPTIONS.map((option) => option.value),
 );
+const VALID_THINKING = new Set<ThinkingMode>(["auto", "on", "off"]);
+const VALID_POOLS = new Set<EmbeddingPoolKind>(["mean", "cls"]);
 
 const ARXIV_ID_PATTERN = /^[a-z0-9.-]+(?:\/[a-z0-9.-]+)?$/i;
 const SLUG_PATTERN = /^[a-z0-9-]+$/i;
@@ -65,6 +84,36 @@ const cleanPositiveAmount = (value: unknown): string | undefined => {
   if (!raw) return undefined;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+  return String(parsed);
+};
+
+const cleanPositiveInt = (
+  value: unknown,
+  max = 10_000_000,
+): string | undefined => {
+  const raw =
+    typeof value === "number"
+      ? String(value)
+      : typeof value === "string"
+        ? value.trim()
+        : "";
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > max)
+    return undefined;
+  return String(parsed);
+};
+
+const cleanUnitInterval = (value: unknown): string | undefined => {
+  const raw =
+    typeof value === "number"
+      ? String(value)
+      : typeof value === "string"
+        ? value.trim()
+        : "";
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) return undefined;
   return String(parsed);
 };
 
@@ -92,10 +141,25 @@ export const parseNewRunSearch = (
   const hf_dataset = cleanString(search.hf_dataset, 160);
   const hf_config = cleanString(search.hf_config, 120);
   const hf_split = cleanString(search.hf_split, 80);
+  const hf_limit = cleanPositiveInt(search.hf_limit);
   const dataset_name = cleanDatasetOrRunName(search.dataset_name);
   const run_name = cleanDatasetOrRunName(search.run_name);
   const max_cost_usd = cleanPositiveAmount(search.max_cost_usd);
   const gpu = cleanString(search.gpu, 60);
+  const epochs = cleanPositiveInt(search.epochs, 100);
+  const thinkingRaw = cleanString(search.thinking, 16);
+  const thinking =
+    thinkingRaw && VALID_THINKING.has(thinkingRaw as ThinkingMode)
+      ? (thinkingRaw as ThinkingMode)
+      : undefined;
+  const beta = cleanPositiveAmount(search.beta);
+  const max_quality_drop = cleanUnitInterval(search.max_quality_drop);
+  const poolRaw = cleanString(search.pool, 16);
+  const pool =
+    poolRaw && VALID_POOLS.has(poolRaw as EmbeddingPoolKind)
+      ? (poolRaw as EmbeddingPoolKind)
+      : undefined;
+  const temp = cleanPositiveAmount(search.temp);
 
   return {
     ...(dataset ? { dataset } : {}),
@@ -107,10 +171,17 @@ export const parseNewRunSearch = (
     ...(hf_dataset ? { hf_dataset } : {}),
     ...(hf_config ? { hf_config } : {}),
     ...(hf_split ? { hf_split } : {}),
+    ...(hf_limit ? { hf_limit } : {}),
     ...(dataset_name ? { dataset_name } : {}),
     ...(run_name ? { run_name } : {}),
     ...(max_cost_usd ? { max_cost_usd } : {}),
     ...(gpu ? { gpu } : {}),
+    ...(epochs ? { epochs } : {}),
+    ...(thinking ? { thinking } : {}),
+    ...(beta ? { beta } : {}),
+    ...(max_quality_drop ? { max_quality_drop } : {}),
+    ...(pool ? { pool } : {}),
+    ...(temp ? { temp } : {}),
   };
 };
 
@@ -134,10 +205,19 @@ export const paperReproFromSearch = (
     ...(search.hf_dataset ? { hfDataset: search.hf_dataset } : {}),
     ...(search.hf_config ? { hfConfig: search.hf_config } : {}),
     ...(search.hf_split ? { hfSplit: search.hf_split } : {}),
+    ...(search.hf_limit ? { hfLimit: Number(search.hf_limit) } : {}),
     ...(search.dataset_name ? { datasetName: search.dataset_name } : {}),
     ...(search.run_name ? { runName: search.run_name } : {}),
     ...(search.max_cost_usd ? { maxCostUsd: search.max_cost_usd } : {}),
     ...(search.gpu ? { gpu: search.gpu } : {}),
+    ...(search.epochs ? { epochs: Number(search.epochs) } : {}),
+    ...(search.thinking ? { thinking: search.thinking } : {}),
+    ...(search.beta ? { beta: Number(search.beta) } : {}),
+    ...(search.max_quality_drop
+      ? { maxQualityDrop: Number(search.max_quality_drop) }
+      : {}),
+    ...(search.pool ? { pool: search.pool } : {}),
+    ...(search.temp ? { temp: Number(search.temp) } : {}),
   };
 };
 
@@ -154,6 +234,12 @@ export const initialRunFormFromSearch = (search: NewRunSearch): RunForm => {
     model: search.model ?? DEFAULT_MODEL,
     name: search.run_name ?? fallbackName,
     maxCostUsd: search.max_cost_usd ?? "",
+    epochs: search.epochs ?? "",
+    thinking: search.thinking ?? "",
+    beta: search.beta ?? "",
+    maxQualityDrop: search.max_quality_drop ?? "",
+    pool: search.pool ?? "",
+    temp: search.temp ?? "",
   };
 };
 
@@ -168,6 +254,7 @@ export const hfImportCliCommand = (paper: PaperReproContext): string | null => {
   const parts = ["grad datasets import hf", shellArg(paper.hfDataset)];
   if (paper.hfConfig) parts.push("--config", shellArg(paper.hfConfig));
   if (paper.hfSplit) parts.push("--split", shellArg(paper.hfSplit));
+  if (paper.hfLimit !== undefined) parts.push("--limit", String(paper.hfLimit));
   if (paper.datasetName) parts.push("--name", shellArg(paper.datasetName));
   return parts.join(" ");
 };
@@ -189,3 +276,22 @@ export const findLatestPaperImport = (
     .filter((job) => job.dataset === datasetName)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 };
+
+export const isImportActive = (job: ImportJob | undefined): boolean =>
+  job?.status === "queued" || job?.status === "running";
+
+/**
+ * A newly created dataset starts at version 0 with 0 records while its async
+ * import job runs. Only treat the dataset as launch-ready once no import is in
+ * flight and at least one version with records has been committed.
+ */
+export const isPaperDatasetReady = (
+  dataset: Dataset | undefined,
+  latestImport: ImportJob | undefined,
+): boolean =>
+  Boolean(
+    dataset &&
+    dataset.version > 0 &&
+    dataset.recordCount > 0 &&
+    !isImportActive(latestImport),
+  );

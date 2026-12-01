@@ -55,6 +55,17 @@ export const buildOneClickConsoleUrl = (
 
   if (oc.hfConfig) params.set("hf_config", oc.hfConfig);
   if (oc.hfSplit) params.set("hf_split", oc.hfSplit);
+  if (oc.hfLimit !== undefined) params.set("hf_limit", String(oc.hfLimit));
+
+  const rp = oc.recipeParams;
+  if (rp?.epochs !== undefined) params.set("epochs", String(rp.epochs));
+  if (rp?.thinking) params.set("thinking", rp.thinking);
+  if (rp?.beta !== undefined) params.set("beta", String(rp.beta));
+  if (rp?.maxQualityDrop !== undefined) {
+    params.set("max_quality_drop", String(rp.maxQualityDrop));
+  }
+  if (rp?.pool) params.set("pool", rp.pool);
+  if (rp?.temp !== undefined) params.set("temp", String(rp.temp));
 
   return `${consoleBaseUrl.replace(/\/+$/, "")}/training/runs/new?${params.toString()}`;
 };

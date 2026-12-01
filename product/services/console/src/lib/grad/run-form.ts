@@ -71,6 +71,33 @@ const FORM_RECIPE_KINDS = [
 export const DEFAULT_MODEL = "default";
 
 const optionalText = z.string().trim().max(200_000);
+const optionalPositiveInt = z
+  .string()
+  .trim()
+  .refine(
+    (value) =>
+      value === "" || (Number.isInteger(Number(value)) && Number(value) > 0),
+    "Enter a whole number above zero, or leave it empty.",
+  );
+const optionalPositiveNumber = z
+  .string()
+  .trim()
+  .refine(
+    (value) =>
+      value === "" || (Number.isFinite(Number(value)) && Number(value) > 0),
+    "Enter a number above zero, or leave it empty.",
+  );
+const optionalUnitInterval = z
+  .string()
+  .trim()
+  .refine(
+    (value) =>
+      value === "" ||
+      (Number.isFinite(Number(value)) &&
+        Number(value) >= 0 &&
+        Number(value) <= 1),
+    "Enter a number between 0 and 1, or leave it empty.",
+  );
 
 export const runFormSchema = z.object({
   dataset: z.string().regex(DATASET_NAME_PATTERN, "Choose a dataset."),
@@ -94,6 +121,12 @@ export const runFormSchema = z.object({
   contextText: optionalText,
   candidates: optionalText,
   rubric: optionalText,
+  epochs: optionalPositiveInt,
+  thinking: z.enum(["", "auto", "on", "off"]),
+  beta: optionalPositiveNumber,
+  maxQualityDrop: optionalUnitInterval,
+  pool: z.enum(["", "mean", "cls"]),
+  temp: optionalPositiveNumber,
 });
 
 export type RunForm = z.infer<typeof runFormSchema>;
@@ -108,6 +141,12 @@ export const defaultRunForm = (dataset = ""): RunForm => ({
   contextText: "",
   candidates: "",
   rubric: "",
+  epochs: "",
+  thinking: "",
+  beta: "",
+  maxQualityDrop: "",
+  pool: "",
+  temp: "",
 });
 
 export const usesTeacher = (kind: FormRecipeKind) =>
@@ -125,6 +164,11 @@ export const runRequest = (form: RunForm): PlanRunRequest => {
     recipe: {
       kind: form.kind,
       ...(form.model !== DEFAULT_MODEL ? { model: form.model } : {}),
+      ...(form.epochs ? { epochs: Number(form.epochs) } : {}),
+      ...(form.kind === "sft" && form.thinking
+        ? { thinking: form.thinking }
+        : {}),
+      ...(form.kind === "dpo" && form.beta ? { beta: Number(form.beta) } : {}),
       ...(usesTeacher(form.kind) && form.teacher
         ? { teacher: form.teacher }
         : {}),
@@ -135,6 +179,15 @@ export const runRequest = (form: RunForm): PlanRunRequest => {
         ? { models: candidates }
         : {}),
       ...(form.kind === "router" && form.rubric ? { rubric: form.rubric } : {}),
+      ...(form.kind === "router" && form.maxQualityDrop
+        ? { maxQualityDrop: Number(form.maxQualityDrop) }
+        : {}),
+      ...(form.kind === "embedding" && form.pool
+        ? { pool: { kind: form.pool } }
+        : {}),
+      ...(form.kind === "embedding" && form.temp
+        ? { temp: Number(form.temp) }
+        : {}),
     },
     ...(form.maxCostUsd ? { maxCostUsd: Number(form.maxCostUsd) } : {}),
   };

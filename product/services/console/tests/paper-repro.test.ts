@@ -350,32 +350,50 @@ describe("paper reproduction search parsing and prefill", () => {
     expect(doesImportMatchPaper(wrongLimitImport, paper)).toBe(false);
     expect(doesImportMatchPaper(wrongSourceImport, paper)).toBe(false);
 
-    // Empty v0 dataset or active import is NOT ready.
-    expect(isPaperDatasetReady(emptyDataset, runningImport, paper)).toBe(false);
-    expect(isPaperDatasetReady(populatedDataset, runningImport, paper)).toBe(
-      false,
-    );
-    // Unrelated pre-existing dataset (no matching HF import or wrong limit/version) is NOT ready.
-    expect(isPaperDatasetReady(populatedDataset, undefined, paper)).toBe(false);
-    expect(isPaperDatasetReady(populatedDataset, wrongLimitImport, paper)).toBe(
+    const laterFailedImport: ImportJob = {
+      ...matchingCompletedImport,
+      id: "imp_failed_later",
+      status: "failed",
+      datasetVersion: null,
+      createdAt: "2026-11-02T00:00:00Z",
+      error: "network timeout",
+    };
+
+    expect(isPaperDatasetReady(emptyDataset, [runningImport], paper)).toBe(
       false,
     );
     expect(
-      isPaperDatasetReady(populatedDataset, wrongSourceImport, paper),
+      isPaperDatasetReady(
+        populatedDataset,
+        [matchingCompletedImport, runningImport],
+        paper,
+      ),
+    ).toBe(false);
+    expect(isPaperDatasetReady(populatedDataset, [], paper)).toBe(false);
+    expect(
+      isPaperDatasetReady(populatedDataset, [wrongLimitImport], paper),
+    ).toBe(false);
+    expect(
+      isPaperDatasetReady(populatedDataset, [wrongSourceImport], paper),
     ).toBe(false);
     expect(
       isPaperDatasetReady(
         { ...populatedDataset, version: 2 },
-        matchingCompletedImport,
+        [matchingCompletedImport],
         paper,
       ),
     ).toBe(false);
-    // Exact matching completed import for the dataset's current version IS ready.
     expect(
-      isPaperDatasetReady(populatedDataset, matchingCompletedImport, paper),
+      isPaperDatasetReady(populatedDataset, [matchingCompletedImport], paper),
+    ).toBe(true);
+    expect(
+      isPaperDatasetReady(
+        populatedDataset,
+        [matchingCompletedImport, laterFailedImport],
+        paper,
+      ),
     ).toBe(true);
 
-    // Launch stays blocked if the dataset isn't ready OR the selected form dataset differs.
     expect(
       isPaperLaunchBlocked(null, undefined, false, "any-workspace-dataset"),
     ).toBe(false);

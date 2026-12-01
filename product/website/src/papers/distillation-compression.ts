@@ -328,7 +328,7 @@ grad datasets import hf tau/scrolls --config quality --split train --limit 1000 
 
 # 3. Preview cost ($0) and run CartridgeRecipe
 grad train --dataset scrolls-quality-prompts --name quality-cartridge \\
-  --recipe cartridge --model qwen/qwen3-8b --context-file ./corpus.md --num-tokens 256 --plan
+  --recipe cartridge --model qwen/qwen3-8b --context-file ./corpus.md --num-tokens 256 --dry-run
 grad train --dataset scrolls-quality-prompts --name quality-cartridge \\
   --recipe cartridge --model qwen/qwen3-8b --context-file ./corpus.md --num-tokens 256 --max-cost-usd 5 --wait
 

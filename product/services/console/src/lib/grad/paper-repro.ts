@@ -315,6 +315,16 @@ export const findLatestPaperImport = (
 export const isImportActive = (job: ImportJob | undefined): boolean =>
   job?.status === "queued" || job?.status === "running";
 
+export const findActivePaperImport = (
+  imports: readonly ImportJob[],
+  datasetName: string | undefined,
+): ImportJob | undefined => {
+  if (!datasetName) return undefined;
+  return imports
+    .filter((job) => job.dataset === datasetName && isImportActive(job))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+};
+
 export const doesImportMatchPaper = (
   job: ImportJob | undefined,
   paper: PaperReproContext,
@@ -329,24 +339,37 @@ export const doesImportMatchPaper = (
   );
 };
 
+export const findVerifiedPaperImport = (
+  imports: readonly ImportJob[],
+  dataset: Dataset | undefined,
+  paper: PaperReproContext | undefined,
+): ImportJob | undefined => {
+  if (!dataset || !paper?.hfDataset) return undefined;
+  return imports
+    .filter(
+      (job) =>
+        job.dataset === dataset.name &&
+        job.datasetVersion === dataset.version &&
+        doesImportMatchPaper(job, paper),
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+};
+
 export const isPaperDatasetReady = (
   dataset: Dataset | undefined,
-  latestImport: ImportJob | undefined,
+  imports: readonly ImportJob[],
   paper?: PaperReproContext,
 ): boolean => {
   if (
     !dataset ||
     dataset.version <= 0 ||
     dataset.recordCount <= 0 ||
-    isImportActive(latestImport)
+    findActivePaperImport(imports, dataset.name)
   ) {
     return false;
   }
   if (!paper?.hfDataset) return true;
-  return (
-    doesImportMatchPaper(latestImport, paper) &&
-    latestImport?.datasetVersion === dataset.version
-  );
+  return Boolean(findVerifiedPaperImport(imports, dataset, paper));
 };
 
 export const isPaperLaunchBlocked = (

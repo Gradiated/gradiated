@@ -59,10 +59,10 @@ import { formatCost, formatCount } from "@/lib/grad/format";
 import { RECIPE_LABEL } from "@/lib/grad/labels";
 import {
   distinctReproDatasetName,
+  findActivePaperImport,
   findLatestPaperImport,
   hfImportCliCommand,
   initialRunFormFromSearch,
-  isImportActive,
   isPaperDatasetReady,
   isPaperLaunchBlocked,
   paperReproFromSearch,
@@ -137,7 +137,9 @@ const PaperReproductionCard = ({
   targetDatasetName,
   selectedDatasetName,
   existingDataset,
+  activeImport,
   latestImport,
+  datasetReady,
   datasetsLoading,
   importing,
   importError,
@@ -154,7 +156,9 @@ const PaperReproductionCard = ({
   targetDatasetName: string | undefined;
   selectedDatasetName: string | undefined;
   existingDataset: Dataset | undefined;
+  activeImport: ImportJob | undefined;
   latestImport: ImportJob | undefined;
+  datasetReady: boolean;
   datasetsLoading: boolean;
   importing: boolean;
   importError: unknown;
@@ -169,12 +173,6 @@ const PaperReproductionCard = ({
 }) => {
   const [copiedCli, setCopiedCli] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const activeImport = isImportActive(latestImport) ? latestImport : undefined;
-  const datasetReady = isPaperDatasetReady(
-    existingDataset,
-    latestImport,
-    paper,
-  );
   const provenanceMismatch = Boolean(
     existingDataset &&
     existingDataset.version > 0 &&
@@ -309,7 +307,7 @@ const PaperReproductionCard = ({
                 </code>{" "}
                 into{" "}
                 <code className="font-mono text-xs text-foreground">
-                  {paper.datasetName}
+                  {targetDatasetName ?? paper.datasetName}
                 </code>
                 … Checking automatically.
               </span>
@@ -520,19 +518,21 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
     }
     return pages;
   }, [datasets.data, existingPaperDataset]);
+  const importJobs = imports.data ?? [];
   const latestPaperImport = useMemo(
-    () => findLatestPaperImport(imports.data ?? [], activeDatasetName),
-    [imports.data, activeDatasetName],
+    () => findLatestPaperImport(importJobs, activeDatasetName),
+    [importJobs, activeDatasetName],
   );
-
+  const activePaperImport = useMemo(
+    () => findActivePaperImport(importJobs, activeDatasetName),
+    [importJobs, activeDatasetName],
+  );
   const paperDatasetReady = isPaperDatasetReady(
     existingPaperDataset,
-    latestPaperImport,
+    importJobs,
     paperRepro ?? undefined,
   );
 
-  // When a paper's HF import finishes, refresh the direct lookup and datasets
-  // list automatically (including when the dataset started at version 0).
   const refetchedImportId = useRef<string | null>(null);
   useEffect(() => {
     if (
@@ -545,7 +545,6 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
     }
   }, [latestPaperImport, paperDatasetLookup, datasets]);
 
-  // Auto-select the paper's dataset once populated with verified provenance.
   useEffect(() => {
     if (!paperDatasetReady || !existingPaperDataset) return;
     if (
@@ -657,7 +656,9 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
             targetDatasetName={activeDatasetName}
             selectedDatasetName={values.dataset}
             existingDataset={existingPaperDataset}
+            activeImport={activePaperImport}
             latestImport={latestPaperImport}
+            datasetReady={paperDatasetReady}
             datasetsLoading={paperDatasetLookup.isPending || imports.isPending}
             importing={importHf.isPending}
             importError={importHf.error}

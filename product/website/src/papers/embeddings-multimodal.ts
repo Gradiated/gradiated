@@ -140,10 +140,10 @@ grad datasets import hf sentence-transformers/msmarco-bm25 --config triplet --sp
 # 3. Preview cost ($0) and train with native Matryoshka dimensions
 grad train --dataset msmarco-bm25-triplets --name nomic-matryoshka-retriever \\
   --recipe embedding --model nomic-ai/nomic-embed-text-v1.5 --pool mean --temp 0.05 \\
-  --set matryoshka_dims='[64,128,256,512,768]' --set query_prefix='search_query: ' --set doc_prefix='search_document: ' --plan
+  --set matryoshka_dims='[64,128,256,512,768]' --set query_prefix='search_query: ' --set doc_prefix='search_document: ' --dry-run
 grad train --dataset msmarco-bm25-triplets --name nomic-matryoshka-retriever \\
   --recipe embedding --model nomic-ai/nomic-embed-text-v1.5 --pool mean --temp 0.05 \\
-  --set matryoshka_dims='[64,128,256,512,768]' --max-cost-usd 5 --wait
+  --set matryoshka_dims='[64,128,256,512,768]' --set query_prefix='search_query: ' --set doc_prefix='search_document: ' --max-cost-usd 5 --wait
 
 # 4. Download encoder_safetensors (loads directly in SentenceTransformer)
 grad artifacts download nomic-matryoshka-retriever@latest --output ./nomic-matryoshka`,

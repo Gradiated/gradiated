@@ -119,7 +119,7 @@ python train.py
 
 # 3. Or run directly from the CLI once chatbot-arena-router is pushed
 grad train --dataset chatbot-arena-router --name routellm-arena --recipe router \\
-  --model qwen/qwen3-0.6b --max-quality-drop 0.02 --plan
+  --model qwen/qwen3-0.6b --max-quality-drop 0.02 --dry-run
 grad train --dataset chatbot-arena-router --name routellm-arena --recipe router \\
   --model qwen/qwen3-0.6b --max-quality-drop 0.02 --max-cost-usd 5 --wait
 

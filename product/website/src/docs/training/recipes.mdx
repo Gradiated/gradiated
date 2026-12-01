@@ -11,18 +11,19 @@ A **recipe** wires up a complete training workflow — data splitting, calibrate
 
 ## Built-in recipes
 
-| Recipe class          | Guide                                                       | Expected dataset fields                                                                                                          |
-| --------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `RouterRecipe`        | [Model router](/docs/training/recipes/router/)              | Prompts (`messages`) + a `rubric=` (`Judge` / validators) or existing `scores` (optional `metrics.cost_usd`)                     |
-| `DecisionModelRecipe` | [Decision models](/docs/training/recipes/decision-model/)   | SystemOne `state` + `questions` (`choice`, `noul`, `score`) + `expected_output`                                                  |
-| `SFTRecipe`           | [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) | Chat records (`{"messages": [...]}`), `prompt` + `completion`, or `messages` + `expected_output` (`expected_output` always wins) |
-| `DPORecipe`           | [Preference tuning (DPO)](/docs/training/recipes/dpo/)      | `prompt` + `chosen` + `rejected`, or paired `group_id` trajectories                                                              |
-| `CartridgeRecipe`     | [Context Cartridges](/docs/training/recipes/cartridges/)    | Static corpus (`Context`) + QA prompts                                                                                           |
-| `EmbeddingRecipe`     | [Embeddings](/docs/training/recipes/embeddings/)            | `query` + `positive` (+ optional `negatives`)                                                                                    |
-| `DistillRecipe`       | [Model distillation](/docs/training/recipes/distillation/)  | Prompts (`messages` ending in a user turn) + a `teacher` model                                                                   |
-| `RewardModelRecipe`   | [Reward models](/docs/training/recipes/reward-models/)      | `prompt` + `chosen` + `rejected` pairs, and/or scored answers (`rubric=`)                                                        |
+| Recipe class          | Guide                                                       | Expected dataset fields                                                                                                                                                                       |
+| --------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RouterRecipe`        | [Model router](/docs/training/recipes/router/)              | Prompts (`messages`) + a `rubric=` (`Judge` / validators) or existing `scores` (optional `metrics.cost_usd`)                                                                                  |
+| `DecisionModelRecipe` | [Decision models](/docs/training/recipes/decision-model/)   | SystemOne `state` + `questions` (`choice`, `noul`, `score`) + `expected_output`                                                                                                               |
+| `SFTRecipe`           | [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) | Chat records (`{"messages": [...]}`), `prompt` + `completion`, or prompt-only `messages` + `expected_output` (existing assistant turns are never overwritten)                                 |
+| `DPORecipe`           | [Preference tuning (DPO)](/docs/training/recipes/dpo/)      | `prompt` + `chosen` + `rejected`, or paired `group_id` trajectories                                                                                                                           |
+| `GRPORecipe`          | [Verifiable RL & agents](/docs/training/recipes/rl-agents/) | Prompts (`messages` or `prompt`) + `expected_output` graded by a built-in deterministic validator (`math`, `exact_match`, `contains`, `final_number`, `choice`, `json`, `non_empty`, `regex`) |
+| `CartridgeRecipe`     | [Context Cartridges](/docs/training/recipes/cartridges/)    | Static corpus (`Context`) + QA prompts                                                                                                                                                        |
+| `EmbeddingRecipe`     | [Embeddings](/docs/training/recipes/embeddings/)            | `query` + `positive` (+ optional `negatives`)                                                                                                                                                 |
+| `DistillRecipe`       | [Model distillation](/docs/training/recipes/distillation/)  | Prompts (`messages` ending in a user turn) + a `teacher` model                                                                                                                                |
+| `RewardModelRecipe`   | [Reward models](/docs/training/recipes/reward-models/)      | `prompt` + `chosen` + `rejected` pairs, and/or scored answers (`rubric=`)                                                                                                                     |
 
-For multi-turn reinforcement learning, use the [Trainer API](/docs/training/custom-loops/) with client-side [Environments](/docs/training/environments/) (see [RL for agents](/docs/training/recipes/rl-agents/)). Server-managed `GRPORecipe` is on the roadmap.
+For multi-turn tool agents, MCP servers, Docker sandboxes, or custom Python scorers, use the [Trainer API](/docs/training/custom-loops/) with client-side [Environments](/docs/training/environments/) (see [RL for agents](/docs/training/recipes/rl-agents/)).
 
 ## Plan and run with defaults
 
@@ -266,6 +267,29 @@ run = client.runs.create(dataset=dataset, name="support-responder", recipe=recip
 ```
 
   </DocsCodeTab>
+  <DocsCodeTab label="GRPO">
+
+```python
+from grad import Grad
+from grad.recipes import GRPORecipe
+
+client = Grad()
+dataset = client.datasets.get("gsm8k-train")
+
+recipe = GRPORecipe(
+    model="qwen/qwen3-8b",
+    validator="math",
+    group_size=8,
+    advantage="group_std",  # or "dr_grpo" | "rloo"
+    clip_low=0.2,
+    clip_high=0.28,         # Clip-Higher (DAPO)
+    kl_coef=0.04,
+)
+
+run = client.runs.create(dataset=dataset, name="math-grpo", recipe=recipe, max_cost_usd=20).wait()
+```
+
+  </DocsCodeTab>
   <DocsCodeTab label="Cartridge">
 
 ```python
@@ -448,9 +472,9 @@ To plot an entire curve in one request (for notebooks or dashboards), use `GET /
 
 Use a built-in recipe whenever a standard train/eval workflow fits. Drop down to [Custom loops](/docs/training/custom-loops/) (the `Trainer` API) when you need:
 
-- Interactive multi-turn RL against [client-side environments](/docs/training/environments/) or MCP tools.
-- Custom PyTorch loss functions (`losses.CustomLoss`, such as SimPO or ORPO) or on-policy / self-distillation (`grad.distillation`).
-- Manual batching, mid-run `trainer.snapshot()` sampling, or decoupled hot-swapping samplers (`client.open_sampler`).
+- Interactive multi-turn RL against [client-side environments](/docs/training/environments/), MCP tools, or server-side trainer endpoints (`trainer.endpoint()`).
+- Server-side preference and unlearning losses (`losses.SimPO`, `losses.ORPO`, `losses.KTO`, `losses.NPO`, `losses.KLAnchor`), custom PyTorch loss functions (`losses.CustomLoss`), or on-policy / self-distillation (`grad.distillation`).
+- Manual batching, `trainer.train_step(...)`, mid-run `trainer.snapshot()` sampling, or decoupled hot-swapping samplers (`client.open_sampler`).
 
 <DocsNext>
   <a href="/docs/training/rubrics/">

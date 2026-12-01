@@ -165,7 +165,7 @@ with client.open_sampler(model=prm, max_cost_usd=2.0) as sampler:
     cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch math-shepherd-prm`,
+grad runs watch math-shepherd-prm`,
     dryRunOutput: `Trainer   math-shepherd-prm · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   peiyi9979/Math-Shepherd (4,096 step-labeled trajectories)
 Loss      losses.CrossEntropy() masked strictly onto '+' / '-' step-verdict tokens
@@ -380,7 +380,7 @@ with (
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login
 python train.py
-grad trainers watch prime-policy`,
+grad runs watch prime-policy`,
     dryRunOutput: `Trainers  prime-policy (qwen/qwen3-8b · 36 GB) + prime-prm (qwen/qwen3-4b · 20 GB)
 Dataset   openai/gsm8k (2,560 prompts) · group_size=4
 Loss      ImplicitPRMLoss(beta=0.05) + per-token losses.PPO(clip=0.2)
@@ -990,7 +990,7 @@ with client.trainers.create(
     cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch vineppo-math`,
+grad runs watch vineppo-math`,
     dryRunOutput: `Trainer   vineppo-math · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   openai/gsm8k (1,280 prompts) · K=4 Monte Carlo prefix branches/step
 Loss      losses.PPO(clip=0.2) with unbiased step advantages V(s_{k+1}) - V(s_k)
@@ -1051,7 +1051,7 @@ Budget    max_cost_usd=$12.00 · total_steps=40 · est. ~36 min (~$2.85)`,
     insight:
       "Score every rollout with separate Helpfulness $R(x, y)$ and Harmfulness Cost $C(x, y)$ scorers, train the policy on Lagrangian utility $$U(x, y) = R(x, y) - \\lambda\\, C(x, y)$$ and update the dual multiplier $\\log \\lambda \\leftarrow \\log \\lambda + \\eta_\\lambda \\,\\mathbb{E}[C(x, y) - d]$ after each step.",
     whyGrad:
-      "Train the helpfulness and safety reward bundles with `RewardModelRecipe`, run primal-dual RL on a single interactive `Trainer` with `losses.PPO()` and `grad.KL(..., weights='initial')`, and stream `mean_reward`, `mean_cost`, and `lambda` live to `grad trainers watch`.",
+      "Train the helpfulness and safety reward bundles with `RewardModelRecipe`, run primal-dual RL on a single interactive `Trainer` with `losses.PPO()` and `grad.KL(..., weights='initial')`, and stream `mean_reward`, `mean_cost`, and `lambda` live to `grad runs watch`.",
     whenToUse:
       "Use Safe RLHF's constrained Lagrangian setup when you must enforce an explicit, auditable harm/policy budget while maximizing helpfulness, and blending both into one scalar reward causes either under-refusal or total over-refusal. For simpler tone/policy alignment, DPO on curated safety pairs is faster.",
     relatedPapers: [
@@ -1094,7 +1094,7 @@ Budget    max_cost_usd=$12.00 · total_steps=40 · est. ~36 min (~$2.85)`,
         title:
           "Update Lagrange multiplier lambda via dual ascent and log telemetry",
         explanation:
-          "Clamp log_lam in [-4, 4] and stream mean_cost and lam to trainer.log_metrics() so you watch safety converge live in grad trainers watch. Updating $\\lambda$ via clamped dual ascent automatically tightens safety pressure only when violations exceed the threshold.",
+          "Clamp log_lam in [-4, 4] and stream mean_cost and lam to trainer.log_metrics() so you watch safety converge live in grad runs watch. Updating $\\lambda$ via clamped dual ascent automatically tightens safety pressure only when violations exceed the threshold.",
         gradCall:
           "trainer.log_metrics(opt_res.step, {'mean_reward': mean_r, 'mean_cost': mean_c, 'lam': lam})",
       },
@@ -1199,7 +1199,7 @@ with client.trainers.create(
     cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch safe-rlhf-8b`,
+grad runs watch safe-rlhf-8b`,
     dryRunOutput: `Trainer   safe-rlhf-8b · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   PKU-Alignment/PKU-SafeRLHF (1,920 prompts) · group_size=4
 Loss      losses.PPO(clip=0.2) with primal-dual Lagrangian utility R - lam * C

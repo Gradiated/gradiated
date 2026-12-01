@@ -15,9 +15,9 @@ export const routingSteeringTtsPapers: PaperGuide[] = [
     story:
       "Most production apps send 100% of requests — from trivial JSON formatting to multi-file refactors — to their priciest frontier model because nobody trusts hand-coded heuristics. RouteLLM showed that public preference battles (Chatbot Arena) are enough to train a compact router that slashes API spend 2×–3.6× while holding 95%+ of frontier quality.",
     insight:
-      "Train a small backbone (`qwen/qwen3-0.6b`) to predict each candidate model's calibrated success probability $\\hat{p}_m(x)$, choose the cheapest candidate above your calibrated SLA threshold $$m^*(x) = \\arg\\min_{m:\\; \\hat{p}_m(x) \\ge \\tau} c_m$$ on a session-isolated held-out split, and fall back to the strongest candidate whenever predicted quality drops below your SLA.",
+      "Train a small backbone (`qwen/qwen3-0.6b`) to predict each candidate model's per-candidate temperature-calibrated success probability $\\hat{p}_m(x)$, then select the cost-aware utility optimum $$m^*(x) = \\arg\\max_{m} \\left(\\hat{p}_m(x) - \\lambda\\, c_m\\right)$$ on a held-out calibration split (sweeping $\\lambda$ to maximize savings within `max_quality_drop`, or falling back to a calibrated threshold when `pricing` is omitted).",
     whyGrad:
-      "`RouterRecipe` is a first-class managed recipe in `grad`: it defaults to `qwen/qwen3-0.6b` (8 GB), splits by `session_id`, calibrates the Pareto threshold for `max_quality_drop=0.02`, reports 95% bootstrap confidence intervals in `run.eval_report.pareto_summary`, and exports a standalone `router_bundle`.",
+      "`RouterRecipe` is a first-class managed recipe in `grad`: `runs.plan()` surfaces `router_summary` data-coverage warnings before training, the trainer fits per-candidate temperatures and a cost-aware utility policy (`argmax_m (p_m - λ c_m)`), reports `selection_eval_loss` vs. `heldout_eval_loss`, `candidate_breakdown`, `baselines`, `pareto_curve`, and `truncation_stats` in `run.eval_report`, and exports a `router_bundle` ready for the zero-dependency `RouterPolicy` helper in Python and TypeScript.",
     whenToUse:
       "Use RouteLLM (`RouterRecipe`) when production traffic mixes simple and hard prompts and you want to cut frontier model API spend by 2× to 3.5× while holding a statistical quality SLA. If every request already needs a small specialist model, fine-tuning a single 4B/8B model is simpler.",
     relatedPapers: [
@@ -37,39 +37,39 @@ export const routingSteeringTtsPapers: PaperGuide[] = [
     smoothness: {
       rating: "Clean",
       verdict:
-        "Managed `RouterRecipe` trains, calibrates, validates ECE and 95% CI quality drop, and exports a ready-to-serve `router_bundle` once preference battles are converted to scored records.",
+        "Managed `RouterRecipe` trains, calibrates per-candidate temperatures and cost-aware utility $\\lambda$, validates held-out Pareto savings and baselines, and serves directly through zero-dependency `RouterPolicy`.",
     },
     computeTier: "1× GPU · Managed CLI",
     oneClick: null,
     walkthrough: [
       {
-        title: "Push scored multi-model traces or converted arena battles",
+        title: "Push scored multi-model traces and check plan.router_summary",
         explanation:
-          "Convert pairwise Chatbot Arena battles into grad records carrying per-model scores, then split by session_id (splits.BySession(0.15)) so multi-turn conversations never leak across train and calibration sets. Splitting by `session_id` prevents multi-turn conversations from leaking across train and calibration sets.",
+          "Convert pairwise Chatbot Arena battles into grad records carrying per-model scores, split by `session_id` (`splits.BySession(0.15)`), and run `client.runs.plan()` to inspect `plan.router_summary` candidate coverage and class balance before paying for GPU time.",
         gradCall:
-          'client.datasets.push("chatbot-arena-router", scored_records)',
+          'plan = client.runs.plan(dataset=dataset, name="routellm-arena", recipe=recipe); print(plan.router_summary)',
       },
       {
-        title: "Train and calibrate RouterRecipe on qwen/qwen3-0.6b",
+        title: "Train and calibrate cost-aware RouterRecipe on qwen/qwen3-0.6b",
         explanation:
-          "Specify candidate models, per-request pricing, and max_quality_drop=0.02 — grad calibrates the operating threshold automatically. Passing candidate model prices alongside `max_quality_drop` lets `RouterRecipe` solve the exact cost-quality Pareto threshold.",
+          "Specify candidate models, per-request `pricing`, and `max_quality_drop=0.02` — `grad` fits per-candidate temperatures and sweeps the utility multiplier $\\lambda$ in $\\arg\\max_m (\\hat{p}_m - \\lambda c_m)$ to maximize savings within your quality SLA.",
         gradCall:
-          'RouterRecipe(model="qwen/qwen3-0.6b", models=["qwen/qwen3-8b", "qwen/qwen3-32b"], rubric="win", max_quality_drop=0.02)',
+          'RouterRecipe(model="qwen/qwen3-0.6b", models=["qwen/qwen3-8b", "qwen/qwen3-32b"], rubric="win", max_quality_drop=0.02, pricing=...)',
       },
       {
-        title: "Inspect pareto_summary and download router_bundle",
+        title: "Audit eval_report diagnostics and load zero-dep RouterPolicy",
         explanation:
-          "Verify cost_savings_pct, ece, and the upper bound of quality_drop_ci95 before downloading the standalone router_bundle. Checking the 95% confidence upper bound on quality drop verifies the SLA holds out of sample before deployment.",
+          "Inspect `run.eval_report` (`pareto_summary`, `pareto_curve`, `candidate_breakdown`, `baselines`, `truncation_stats`), download the `router_bundle`, and run deterministic routing decisions in Python or TypeScript via `RouterPolicy.from_config()`.",
         gradCall:
-          'print(run.eval_report.pareto_summary); run.download("./routellm-arena")',
+          'policy = RouterPolicy.from_config("./routellm-arena"); choice = policy.route(logits)',
       },
     ],
     gotchas: [
-      "Inspect the upper bound of pareto_summary.quality_drop_ci95 — not just the point estimate — before tightening max_quality_drop.",
-      "If routes_any_traffic is false, no threshold met your quality SLA; collect more preference traces or loosen max_quality_drop.",
-      "Recalibrate router thresholds whenever you swap either the weak or strong model version: even minor upgrades to the cheap model shift the Pareto frontier substantially.",
+      "Inspect `eval_report.baselines` and the upper bound of `pareto_summary.quality_drop_ci95` — not just the point estimate — to verify the learned router beats an always-strong or always-cheap baseline.",
+      "If `routes_any_traffic` is false, no $\\lambda$ or threshold met your quality SLA; check `plan.router_summary` for sparse candidate coverage or loosen `max_quality_drop`.",
+      "Recalibrate router policies whenever you swap either the weak or strong model version: even minor upgrades to the cheap model shift the Pareto frontier substantially.",
     ],
-    linesOfCode: 19,
+    linesOfCode: 21,
     typicalBaselineLoc: "~650 LOC embedding cache + MF trainer + calibrator",
     mode: "Managed recipe",
     entrypoint: "cli",
@@ -109,7 +109,7 @@ export const routingSteeringTtsPapers: PaperGuide[] = [
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `from grad import Grad, splits
+    code: `from grad import Grad, RouterPolicy, splits
 from grad.recipes import RouterRecipe
 
 client = Grad()
@@ -124,13 +124,15 @@ recipe = RouterRecipe(
     split=splits.BySession(0.15),
 )
 
-print(client.runs.plan(dataset=dataset, name="routellm-arena", recipe=recipe))
+plan = client.runs.plan(dataset=dataset, name="routellm-arena", recipe=recipe)
+print(plan.router_summary)
 run = client.runs.create(
     dataset=dataset, name="routellm-arena", recipe=recipe, max_cost_usd=5.0
 ).wait()
 
-print(run.eval_report.pareto_summary)
-run.download("./routellm-arena")`,
+print(run.eval_report.pareto_summary, run.eval_report.baselines)
+run.download("./routellm-arena")
+policy = RouterPolicy.from_config("./routellm-arena")`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
@@ -990,7 +992,7 @@ Eval      honesty-lift · truthfulqa_mc1 (200 tasks) · 1× H100 · ~$0.55`,
     insight:
       "Compute Kimi's group-relative length penalty inside a `GroupScorer` using normalized length $\\lambda_i = 0.5 - \\frac{|y_i| - L_{\\min}}{L_{\\max} - L_{\\min}}$ (rewarding the shortest correct proofs highest while softly penalizing verbose failures), shape advantages with `advantages.GroupMean()` + `KL(trainer, coef=0.01)`, and step with built-in `losses.CISPO()`.",
     whyGrad:
-      "`grad`'s `GroupScorer`, `advantages.GroupMean()`, `KL` reference shaping, and built-in `losses.CISPO(clip_low=0.2, clip_high=0.2)` compose in 37 lines — while `trainer.log_metrics()` streams length and reward curves straight to `grad trainers watch`.",
+      "`grad`'s `GroupScorer`, `advantages.GroupMean()`, `KL` reference shaping, and built-in `losses.CISPO(clip_low=0.2, clip_high=0.2)` compose in 37 lines — while `trainer.log_metrics()` streams length and reward curves straight to `grad runs watch`.",
     whenToUse:
       "Use Kimi k1.5's group-relative length reward when RL-trained reasoning models solve problems accurately but waste thousands of tokens on redundant verification loops. Apply it as a second stage or ramped term after raw accuracy climbs, not from step 0.",
     relatedPapers: [
@@ -1032,7 +1034,7 @@ Eval      honesty-lift · truthfulqa_mc1 (200 tasks) · 1× H100 · ~$0.55`,
       {
         title: "Update with built-in losses.CISPO and log token-length metrics",
         explanation:
-          "CISPO clips importance ratios without zeroing gradients on off-policy rollouts; track mean_reward and mean_chars live via trainer.log_metrics(). Tracking `mean_chars` next to `mean_reward` in `grad trainers watch` reveals immediately if length compression starts costing accuracy.",
+          "CISPO clips importance ratios without zeroing gradients on off-policy rollouts; track mean_reward and mean_chars live via trainer.log_metrics(). Tracking `mean_chars` next to `mean_reward` in `grad runs watch` reveals immediately if length compression starts costing accuracy.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.CISPO(clip_low=0.2, clip_high=0.2))",
       },
@@ -1144,7 +1146,7 @@ grad login
 python train.py
 
 # 3. Watch live reward, response length, and KL curves
-grad trainers watch kimi-k1-5-math
+grad runs watch kimi-k1-5-math
 
 # 4. Evaluate on pinned MATH-500
 grad datasets import benchmark math500 --limit 200

@@ -17,9 +17,9 @@ export const rlReasoningPapers: PaperGuide[] = [
     insight:
       "For each prompt, sample $G$ completions, grade them with a deterministic verifier, and compute the group-normalized advantage $$A_i = \\frac{r_i - \\operatorname{mean}(r)}{\\max(\\operatorname{std}(r), \\sigma_{\\min})}$$ Combine $A_i$ with a clipped importance ratio and KL regularization against the frozen initial weights.",
     whyGrad:
-      "`Environment.rollout_groups()` captures exact token-aligned trajectories with `sampling_logprobs`, `validators.MathEquivalence()` grades LaTeX/numeric answers locally with zero dependencies, `grad.with_advantages(..., advantages.GroupStd(), kl=grad.KL(trainer, coef=0.04, weights='initial'))` handles zero-variance filtering and reference KL in one call, and `trainer.log_metrics()` streams live telemetry to `grad trainers watch`.",
+      "`GRPORecipe` is a first-class managed recipe in `grad`: point it at any prompt+answer dataset with `validator='math'`, `advantage='group_std'`, `group_size=8`, and `kl_coef=0.04` for server-managed rollouts, single-GPU initial-weight Schulman k3 KL (`GRPOKL`), zero-variance group skipping, and live `grad runs watch` telemetry. Drop down to the interactive `Trainer` API whenever you need custom Python rubrics or multi-turn tool environments.",
     whenToUse:
-      "Use GRPO when you have a deterministic verifier (unit tests, math equivalence, SQL execution, schema checks) and want to push reasoning accuracy past SFT without paying memory for a PPO critic. If you only need tone, formatting, or preference alignment without automated grading, start with SFT or DPO first.",
+      "Use GRPO when you have a deterministic verifier (math equivalence, regex, JSON schema, exact match, or unit tests) and want to push reasoning accuracy past SFT without paying memory for a PPO critic. If you only need tone, formatting, or preference alignment without automated grading, start with SFT or DPO first.",
     relatedPapers: [
       {
         slug: "dapo",
@@ -41,48 +41,48 @@ export const rlReasoningPapers: PaperGuide[] = [
     smoothness: {
       rating: "Effortless",
       verdict:
-        "Maps 1:1 onto `grad`'s core RL primitives — zero custom loss code, zero external math graders, and single-GPU LoRA execution.",
+        "First-class managed `GRPORecipe` runs end-to-end from the CLI or SDK on 1× GPU with built-in validators, `GRPOKL`, and zero custom loop boilerplate.",
     },
-    computeTier: "1× GPU · Interactive Trainer",
+    computeTier: "1× GPU · Managed CLI",
     oneClick: null,
     walkthrough: [
       {
-        title: "Build a zero-dependency math verification environment",
+        title: "Import a verifiable prompt + reference answer dataset",
         explanation:
-          "Pair GSM8K tasks with built-in `validators.MathEquivalence()` inside an `Environment` so rollouts grade LaTeX and boxed answers identically locally and on the server. Deterministic local grading keeps reward noise at zero so advantage variance reflects true policy quality.",
-        gradCall: "Rubric([Scorer('math', fn=validators.MathEquivalence())])",
+          "Import GSM8K server-side with `client.datasets.from_hf()` (or `grad datasets import hf`) so each record carries the user prompt and ground-truth `expected_output`. Keeping prompts and answers in a versioned dataset guarantees reproducible train/eval splits.",
+        gradCall:
+          'client.datasets.from_hf("openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=2560, name="gsm8k-grpo")',
       },
       {
-        title: "Sample $G=8$ token-aligned rollouts per prompt",
+        title: "Configure managed GRPORecipe with built-in math validation",
         explanation:
-          "`env.rollout_groups()` takes a lightweight snapshot of the trainer, samples 8 completions per prompt with exact `sampling_logprobs`, and scores every trajectory. Capturing exact sampling log-probabilities during rollout avoids training-inference ratio drift during the PPO update.",
+          "`GRPORecipe` runs server-side group rollouts (`group_size=8`, `top_p=1.0`), grades every completion with built-in `validator='math'`, computes `group_std` advantages, and drops zero-variance groups (`skip_zero_var=True`). No custom rollout loop or external math grader is required.",
         gradCall:
-          "env.rollout_groups(trainer, tasks=batch, group_size=8, max_tokens=1024)",
+          'GRPORecipe(model="qwen/qwen3-8b", validator="math", advantage="group_std", group_size=8, kl_coef=0.04, max_steps=80)',
       },
       {
-        title: "Normalize group advantages with initial-weight KL shaping",
+        title: "Preview cost ($0) and run with single-GPU initial-weight KL",
         explanation:
-          "`grad.with_advantages()` centers and scales each group with `advantages.GroupStd()`, drops zero-variance groups automatically, and shapes per-token KL against `weights='initial'` with no second GPU. Anchoring KL to `weights='initial'` prevents reward hacking while keeping the entire run on a single GPU.",
+          "Call `client.runs.plan()` to verify token budget and memory before launching. During training, `GRPOKL` computes Schulman k3 KL against frozen initial weights on the same GPU (no second model), steps with calibrated `lr='auto'` (`2.5e-5` on Qwen3-8B), and tracks held-out `eval_pass_at_1`.",
         gradCall:
-          "grad.with_advantages(groups, advantages.GroupStd(), kl=grad.KL(trainer, coef=0.04, weights='initial'))",
+          'client.runs.create(dataset=ds, name="grpo-gsm8k", recipe=recipe, max_cost_usd=10.0).wait()',
       },
       {
-        title: "Pipeline clipped PPO backward, AdamW, and live metrics",
+        title: "Watch live rewards, entropy, and KL in grad runs watch",
         explanation:
-          "Queue `forward_backward(losses.PPO)` and `optim_step(lr='auto', objective='rl')` before awaiting `.result()`, then log step metrics for `grad trainers watch`. Pipelining `forward_backward` and `optim_step` overlaps network round-trips with GPU compute.",
-        gradCall:
-          "trainer.forward_backward(data, loss=losses.PPO(clip_low=0.2, clip_high=0.2))",
+          "Monitor live mean reward, skipped zero-variance group share, true token-level Shannon entropy, `kl_ref`, and `eval_pass_at_1` from the unified `grad runs watch` TUI, then download the exported `peft_lora` artifact.",
+        gradCall: "grad runs watch grpo-gsm8k",
       },
     ],
     gotchas: [
-      "`grad.with_advantages(..., skip_zero_var=True)` skips all-pass and all-fail groups by default so zero-advantage tokens never waste GPU compute.",
-      "Always sample RL rollouts with `top_p=1.0` and $0 < T \\le 2.0$ — nucleus truncation breaks importance-sampling ratios and `with_advantages()` rejects it.",
-      "Keep KL `coef` small ($0.01\\text{–}0.04$) on verifiable math tasks; overly large KL penalties suppress exploration of longer reasoning chains.",
+      "`GRPORecipe` sets `skip_zero_var=True` and `top_p=1.0` automatically so zero-variance groups never waste GPU steps and importance ratios stay exact.",
+      "Keep `kl_coef` small ($0.01\\text{–}0.04$) on verifiable math tasks; overly large KL penalties suppress exploration of longer reasoning chains.",
+      "Built-in server validators cover `math`, `exact_match`, `contains`, `final_number`, `choice`, `json`, `non_empty`, and `regex`; use the interactive `Trainer` API when you need custom Python code execution or multi-turn tool environments.",
     ],
-    linesOfCode: 32,
+    linesOfCode: 18,
     typicalBaselineLoc: "~1,800 LOC distributed PPO/GRPO stack",
-    mode: "Custom loop",
-    entrypoint: "train.py",
+    mode: "Managed recipe",
+    entrypoint: "cli",
     models: [
       {
         id: "qwen/qwen3-8b",
@@ -128,67 +128,101 @@ export const rlReasoningPapers: PaperGuide[] = [
       },
     ],
     primitives: [
-      { label: "Custom loops & Trainer", href: "/docs/training/custom-loops/" },
-      { label: "RL for agents", href: "/docs/training/recipes/rl-agents/" },
+      { label: "RL & GRPO recipe", href: "/docs/training/recipes/rl-agents/" },
       { label: "Rubrics & validators", href: "/docs/training/rubrics/" },
       { label: "Observability", href: "/docs/training/observability/" },
+      { label: "Custom loops & Trainer", href: "/docs/training/custom-loops/" },
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `import grad
-from grad import Environment, Grad, KL, Rubric, Scorer, Task, adapters, advantages, losses, optim, validators
+    code: `from grad import Grad, adapters
+from grad.recipes import GRPORecipe
 
 client = Grad()
-ds = client.datasets.from_hf("openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=2560)
-tasks = [Task(id=str(i), prompt=r["messages"][0]["content"], expected_output=r["expected_output"]) for i, r in enumerate(ds.records())]
-
-env = Environment(
-    rubric=Rubric([Scorer("math", fn=validators.MathEquivalence())]),
-    max_turns=1,
-    system_prompt="Solve the math problem step by step and put the final answer in \\\\boxed{...}.",
+ds = client.datasets.from_hf(
+    "openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=2560, name="gsm8k-grpo"
 )
 
-total_steps = 80
-with client.trainers.create(
+recipe = GRPORecipe(
     model="qwen/qwen3-8b",
-    name="grpo-gsm8k",
+    validator="math",
+    advantage="group_std",
+    group_size=8,
+    max_tokens=1024,
+    kl_coef=0.04,
+    clip_low=0.2,
+    clip_high=0.2,
+    max_steps=80,
+    system_prompt="Solve the math problem step by step and put the final answer in \\\\boxed{...}.",
     adapter=adapters.LoRA(rank=32),
-    total_steps=total_steps,
-    max_cost_usd=10.0,
-) as trainer:
-    for step in range(1, total_steps + 1):
-        chunk = tasks[((step - 1) * 32) % len(tasks) : ((step - 1) * 32) % len(tasks) + 32]
-        groups = env.rollout_groups(trainer, tasks=chunk, group_size=8, max_tokens=1024, temperature=1.0)
-        batch = grad.with_advantages(groups, advantages.GroupStd(), kl=KL(trainer, coef=0.04, weights="initial"))
-        if not batch:
-            continue
-        fb = trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.2))
-        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
-        fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"reward": grad.mean_reward(groups), "loss": fb_res.loss, "kl_ref": batch.metrics["kl_policy_ref"]})
-    artifact = trainer.export(name="grpo-gsm8k").result().artifact`,
-    cliQuickstart: `pip install grad-sdk
+)
+
+print(client.runs.plan(dataset=ds, name="grpo-gsm8k", recipe=recipe))
+run = client.runs.create(dataset=ds, name="grpo-gsm8k", recipe=recipe, max_cost_usd=10.0).wait()
+print(run.artifact.ref, run.eval_report)`,
+    tsCode: `import { Grad, GRPORecipe, adapters } from "@gradiated/grad";
+
+const client = new Grad();
+const ds = await client.datasets.fromHf("openai/gsm8k", {
+  config: "main",
+  split: "train",
+  prompt: "question",
+  answer: "answer",
+  limit: 2560,
+  name: "gsm8k-grpo",
+});
+
+const recipe = GRPORecipe({
+  model: "qwen/qwen3-8b",
+  validator: "math",
+  advantage: "group_std",
+  groupSize: 8,
+  maxTokens: 1024,
+  klCoef: 0.04,
+  clipLow: 0.2,
+  clipHigh: 0.2,
+  maxSteps: 80,
+  systemPrompt: "Solve the math problem step by step and put the final answer in \\\\boxed{...}.",
+  adapter: adapters.lora({ rank: 32 }),
+});
+
+const run = await client.runs.create({ dataset: ds, name: "grpo-gsm8k", recipe, maxCostUsd: 10 });
+const done = await run.wait();
+console.log(done.artifact?.ref, done.evalReport);`,
+    cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
-python train.py
-# In a second terminal, watch live rewards, KL, and throughput:
-grad trainers watch grpo-gsm8k`,
-    dryRunOutput: `Trainer   grpo-gsm8k · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
-Dataset   openai/gsm8k (train, 2,560 prompts) · verifier=validators.MathEquivalence()
-Loop      group_size=8 · advantages.GroupStd() · KL(coef=0.04, weights='initial')
-Loss      losses.PPO(clip_low=0.2, clip_high=0.2) · optim.AdamW(lr='auto', objective='rl')
-Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~28 min (~$2.20)`,
+
+# 2. Import GSM8K prompts + answers server-side
+grad datasets import hf openai/gsm8k --config main --split train \\
+  --column prompt=question --column answer=answer --limit 2560 --name gsm8k-grpo
+
+# 3. Preview cost ($0) and run server-managed GRPO on 1× GPU
+grad train --dataset gsm8k-grpo --name grpo-gsm8k --recipe grpo --model qwen/qwen3-8b \\
+  --validator math --advantage group_std --group-size 8 --kl-coef 0.04 --max-steps 80 --dry-run
+grad train --dataset gsm8k-grpo --name grpo-gsm8k --recipe grpo --model qwen/qwen3-8b \\
+  --validator math --advantage group_std --group-size 8 --kl-coef 0.04 --max-steps 80 \\
+  --max-cost-usd 10 --wait
+
+# 4. Watch live rewards, entropy, and KL from another terminal
+grad runs watch grpo-gsm8k`,
+    dryRunOutput: `Plan      grpo-gsm8k · recipe=grpo · model=qwen/qwen3-8b
+Dataset   gsm8k-grpo v1 (2,560 prompts · validator=math)
+Params    advantage=group_std, group_size=8, max_tokens=1024, kl_coef=0.04, clip=[0.2, 0.2], lr=2.5e-5 (auto)
+Memory    min_gpu_memory_gb=36 (1× H100 80 GB · single-GPU initial-weight KL)
+Estimate  ~28 min · ~$2.20 · max_steps=80 · warnings: 0`,
     benchmarks: [
       {
         benchmark: "MATH pass@1",
         paperReported:
           "DeepSeekMath-RL 7B climbs from 46.8% -> 51.7% without a value network",
-        templateSetup: "GSM8K · qwen/qwen3-8b · group_size=8 · KL coef=0.04",
+        templateSetup:
+          "GSM8K · GRPORecipe(model='qwen/qwen3-8b', validator='math', group_size=8, kl_coef=0.04)",
       },
       {
         benchmark: "Memory footprint",
         paperReported: "~50% less GPU memory than critic-based PPO",
         templateSetup:
-          "Single 1× 80 GB LoRA trainer · weights='initial' KL forward pass",
+          "Single 1× 80 GB LoRA run · built-in GRPOKL initial-weight reference pass",
       },
     ],
     benchmarkCharts: [
@@ -238,7 +272,7 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~28 min (~$2.20)`,
     insight:
       "Raise the upper clipping bound ($\\varepsilon_{\\text{high}} = 0.28$ while keeping $\\varepsilon_{\\text{low}} = 0.20$) so low-probability exploratory reasoning tokens can grow; drop the KL penalty ($\\beta = 0$) on verifiable math; dynamically sample until you fill `target_groups` non-zero-variance groups; and apply a smooth length penalty near `max_tokens` instead of a hard cliff.",
     whyGrad:
-      "`Environment.sample_varied_groups()` implements DAPO dynamic sampling natively (reusing one snapshot across task chunks until `target_groups` varied groups are collected), and `losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0)` provides asymmetric Clip-Higher with token-level weighting out of the box.",
+      "Need just Clip-Higher (`clip_low=0.2, clip_high=0.28`), zero KL (`kl_coef=0.0`), and zero-variance group skipping? Managed `GRPORecipe` runs that from one CLI command. This interactive `Trainer` loop adds DAPO's custom soft overlong length ramp and `Environment.sample_varied_groups()` dynamic pool resampling with `losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0)` and `trainer.train_step()`.",
     whenToUse:
       "Reach for DAPO when vanilla GRPO plateaus early, collapses entropy, or wastes batches on all-pass/all-fail prompts during long chain-of-thought math or code RL. For short single-turn tasks with well-calibrated prompt difficulty, plain GRPO or Dr. GRPO is simpler to tune.",
     relatedPapers: [
@@ -285,11 +319,11 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~28 min (~$2.20)`,
           "trainer.forward_backward(batch, loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0))",
       },
       {
-        title: "Track dynamic-sampling yield in grad trainers watch",
+        title: "Track dynamic-sampling yield in grad runs watch",
         explanation:
-          "Log mean reward, groups_used, and loss per step via trainer.log_metrics() so you spot difficulty saturation early. Watching `groups_used` catches prompt-difficulty saturation before you burn budget on solved prompts.",
+          "Log mean reward, groups_used, and true token-level Shannon entropy per step via trainer.train_step() so you spot difficulty saturation early. Watching `groups_used` catches prompt-difficulty saturation before you burn budget on solved prompts.",
         gradCall:
-          "trainer.log_metrics(opt_res.step, {'reward': grad.mean_reward(groups), 'loss': fb_res.loss})",
+          "trainer.train_step(batch, loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0), optim=optim.AdamW(lr='auto', objective='rl'), metrics={'reward': grad.mean_reward(groups), 'groups_used': batch.metrics['groups_used']})",
       },
     ],
     gotchas: [
@@ -297,7 +331,7 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~28 min (~$2.20)`,
       "If `sample_varied_groups()` consumes most of your task pool to collect `target_groups`, your prompts are too easy or too hard; mix in intermediate-difficulty problems.",
       "Dropping `kl_coef=0.0` works cleanly on verifiable math/code, but re-enable a small `KL(trainer, coef=0.005, weights='initial')` if formatting drifts.",
     ],
-    linesOfCode: 42,
+    linesOfCode: 39,
     typicalBaselineLoc: "~2,400 LOC Ray + vLLM + FSDP",
     mode: "Custom loop",
     entrypoint: "train.py",
@@ -394,15 +428,17 @@ with client.trainers.create(
         batch = grad.with_advantages(groups, advantages.GroupStd())
         if not batch:
             continue
-        fb = trainer.forward_backward(batch, loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0))
-        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
-        fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"reward": grad.mean_reward(groups), "loss": fb_res.loss, "groups_used": batch.metrics["groups_used"]})
+        trainer.train_step(
+            batch,
+            loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0),
+            optim=optim.AdamW(lr="auto", objective="rl"),
+            metrics={"reward": grad.mean_reward(groups), "groups_used": batch.metrics["groups_used"]},
+        )
     artifact = trainer.export(name="dapo-math").result().artifact`,
     cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch dapo-math`,
+grad runs watch dapo-math`,
     dryRunOutput: `Trainer   dapo-math · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   openai/gsm8k (4,096 prompts) · dynamic sampling target_groups=16 × 8
 Loss      losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0)
@@ -419,8 +455,7 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
         benchmark: "Entropy stability",
         paperReported:
           "Eliminates premature entropy collapse via clip_high=0.28 + dynamic sampling",
-        templateSetup:
-          "env.sample_varied_groups + grad trainers watch dapo-math",
+        templateSetup: "env.sample_varied_groups + grad runs watch dapo-math",
       },
     ],
     benchmarkCharts: [
@@ -471,7 +506,7 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
     insight:
       "Use unnormalized group-centered advantages $$A_i = r_i - \\operatorname{mean}(r)$$ (no division by $\\operatorname{std}(r)$) and normalize the policy gradient by a constant max-length denominator $L_{\\max}$ instead of each response's own token length $|y_i|$.",
     whyGrad:
-      "`advantages.GroupMean()` removes std-division in one built-in estimator, and a 12-line `losses.CustomLoss` subclass divides the masked clipped surrogate by `const_norm` with exact per-token gradients sent via `losses.Linear` under the hood.",
+      "`GRPORecipe(advantage='dr_grpo', validator='math', kl_coef=0.0)` runs Dr. GRPO server-side in one CLI or SDK call: it computes unbiased mean-only advantages ($r_i - \\operatorname{mean}(r)$ without $/\\,\\sigma$) and normalizes the clipped policy gradient at the batch-token level instead of dividing each response by its own length $|y_i|$. For an exact constant $L_{\\max}$ denominator or custom Python rubrics, drop down to interactive `Trainer` with `advantages.GroupMean()` and `losses.PPO(scale=...)`.",
     whenToUse:
       "Use Dr. GRPO as your default critic-free RL objective whenever you notice GRPO inflating response length on wrong answers or overweighting trivial prompts. It costs the same compute as GRPO and only changes advantage scaling and token loss normalization.",
     relatedPapers: [
@@ -491,41 +526,41 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
     smoothness: {
       rating: "Effortless",
       verdict:
-        "Built-in `advantages.GroupMean()` + a 12-line `losses.CustomLoss` reproduces Dr. GRPO verbatim with zero server-side patches.",
+        "First-class managed `GRPORecipe(advantage='dr_grpo')` removes both std-division and per-response length normalization with zero custom loss code.",
     },
-    computeTier: "1× GPU · Interactive Trainer",
+    computeTier: "1× GPU · Managed CLI",
     oneClick: null,
     walkthrough: [
       {
-        title: "Roll out math groups with `validators.MathEquivalence()`",
+        title: "Import verifiable math prompts into a versioned dataset",
         explanation:
-          "Collect $G=8$ completions per prompt with exact `sampling_logprobs` and binary math verification rewards. Verifiable math rewards keep the group mean baseline unbiased across rollouts.",
+          "Pull GSM8K server-side with `client.datasets.from_hf()` so every record carries its prompt and reference answer for deterministic server-side math grading.",
         gradCall:
-          "env.rollout_groups(trainer, tasks=chunk, group_size=8, max_tokens=1024)",
+          'client.datasets.from_hf("openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=2560, name="gsm8k-grpo")',
       },
       {
-        title: "Compute unbiased mean-only advantages (no $/\\,\\sigma$)",
+        title: "Select advantage='dr_grpo' on managed GRPORecipe",
         explanation:
-          "Pass `advantages.GroupMean()` to `grad.with_advantages()` so easy and hard questions carry equal gradient weight. Removing the $1/\\sigma$ factor stops prompts with near-zero reward variance from producing oversized gradients.",
-        gradCall: "grad.with_advantages(groups, advantages.GroupMean())",
+          "`GRPORecipe(advantage='dr_grpo', kl_coef=0.0)` removes group standard-deviation division ($A_i = r_i - \\operatorname{mean}(r)$) and aggregates token gradients across the batch instead of normalizing each completion by $1/|y_i|$ — eliminating both GRPO biases automatically.",
+        gradCall:
+          'GRPORecipe(model="qwen/qwen3-8b", validator="math", advantage="dr_grpo", group_size=8, max_tokens=1024, kl_coef=0.0, max_steps=80)',
       },
       {
-        title: "Normalize by a constant token budget in `CustomLoss`",
+        title: "Launch and monitor completion length + accuracy live",
         explanation:
-          "Subclass `losses.CustomLoss` to divide the summed clipped objective by `const_norm=1024.0` instead of each sequence's own length. Dividing by a fixed constant token budget prevents short correct answers and long wrong answers from skewing per-token weight.",
-        gradCall:
-          "trainer.forward_backward(batch, loss=DrGRPOLoss(eps=0.2, const_norm=1024.0))",
+          "Launch on 1× H100 and track `reward`, `mean_tokens`, and `eval_pass_at_1` in `grad runs watch dr-grpo-math` to verify incorrect traces stay concise.",
+        gradCall: "grad runs watch dr-grpo-math",
       },
     ],
     gotchas: [
-      "Install PyTorch locally (`pip install 'grad-sdk[torch]'`) whenever using `losses.CustomLoss` — autograd runs on the client and ships exact per-token coefficients to the GPU.",
-      "Set `const_norm` close to your `max_tokens` (e.g. `1024.0`) so effective gradient magnitudes match standard RL learning rates.",
-      "Log mean completion length on incorrect vs. correct rollouts separately — Dr. GRPO keeps incorrect traces noticeably shorter.",
+      "Server-managed `GRPORecipe` uses batch-token normalization (`1 / sum(weights)`) rather than per-sequence $1/|y_i|$ averaging; if you need the paper's exact fixed-constant denominator $1 / (B \\cdot L_{\\max})$, run interactive `Trainer` with `advantages.GroupMean()` and `losses.PPO(scale=1.0 / (len(batch) * max_tokens))`.",
+      "Keep `kl_coef=0.0` on verifiable math to match Dr. GRPO's R1-Zero setup, or add a small `kl_coef=0.01` if output formatting drifts.",
+      "Compare mean completion length on incorrect vs. correct eval responses — Dr. GRPO keeps incorrect traces noticeably shorter than vanilla GRPO.",
     ],
-    linesOfCode: 47,
+    linesOfCode: 18,
     typicalBaselineLoc: "~1,500 LOC modified GRPO trainer",
-    mode: "Custom loop",
-    entrypoint: "train.py",
+    mode: "Managed recipe",
+    entrypoint: "cli",
     models: [
       {
         id: "qwen/qwen3-8b",
@@ -571,10 +606,7 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
       },
     ],
     primitives: [
-      {
-        label: "Custom loops & CustomLoss",
-        href: "/docs/training/custom-loops/",
-      },
+      { label: "RL & GRPO recipe", href: "/docs/training/recipes/rl-agents/" },
       {
         label: "Advanced objectives",
         href: "/docs/training/advanced-objectives/",
@@ -583,68 +615,87 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `import torch
-import grad
-from grad import Environment, Grad, Rubric, Scorer, Task, adapters, advantages, losses, optim, validators
-
-class DrGRPOLoss(losses.CustomLoss):
-    def __init__(self, eps: float = 0.2, const_norm: float = 1024.0):
-        self.eps, self.const_norm = eps, const_norm
-
-    def compute(self, data, out):
-        terms = []
-        for i, d in enumerate(data):
-            lp, mask = out.logprobs[i], out.mask(i)
-            old_lp = torch.tensor(d.sampling_logprobs, dtype=torch.float32)
-            adv = torch.tensor(d.advantages, dtype=torch.float32)
-            r = torch.exp(lp - old_lp)
-            pg = -torch.minimum(r * adv, r.clamp(1.0 - self.eps, 1.0 + self.eps) * adv)
-            terms.append((pg * mask).sum() / self.const_norm)
-        return torch.stack(terms).mean()
+    code: `from grad import Grad, adapters
+from grad.recipes import GRPORecipe
 
 client = Grad()
-ds = client.datasets.from_hf("openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=2560)
-tasks = [Task(id=str(i), prompt=r["messages"][0]["content"], expected_output=r["expected_output"]) for i, r in enumerate(ds.records())]
-env = Environment(
-    rubric=Rubric([Scorer("math", fn=validators.MathEquivalence())]),
-    max_turns=1,
-    system_prompt="Solve step by step and put the final answer in \\\\boxed{...}.",
+ds = client.datasets.from_hf(
+    "openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=2560, name="gsm8k-grpo"
 )
 
-total_steps = 80
-with client.trainers.create(
+recipe = GRPORecipe(
     model="qwen/qwen3-8b",
-    name="dr-grpo-math",
+    validator="math",
+    advantage="dr_grpo",
+    group_size=8,
+    max_tokens=1024,
+    kl_coef=0.0,
+    clip_low=0.2,
+    clip_high=0.2,
+    max_steps=80,
+    system_prompt="Solve step by step and put the final answer in \\\\boxed{...}.",
     adapter=adapters.LoRA(rank=32),
-    total_steps=total_steps,
-    max_cost_usd=10.0,
-) as trainer:
-    for step in range(1, total_steps + 1):
-        chunk = tasks[((step - 1) * 32) % len(tasks) : ((step - 1) * 32) % len(tasks) + 32]
-        groups = env.rollout_groups(trainer, tasks=chunk, group_size=8, max_tokens=1024, temperature=1.0)
-        batch = grad.with_advantages(groups, advantages.GroupMean())
-        if not batch:
-            continue
-        fb = trainer.forward_backward(batch, loss=DrGRPOLoss(eps=0.2, const_norm=1024.0))
-        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
-        fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"reward": grad.mean_reward(groups), "loss": fb_res.loss})
-    artifact = trainer.export(name="dr-grpo-math").result().artifact`,
-    cliQuickstart: `pip install 'grad-sdk[torch]'
+)
+
+run = client.runs.create(dataset=ds, name="dr-grpo-math", recipe=recipe, max_cost_usd=10.0).wait()
+print(run.artifact.ref, run.eval_report)`,
+    tsCode: `import { Grad, GRPORecipe, adapters } from "@gradiated/grad";
+
+const client = new Grad();
+const ds = await client.datasets.fromHf("openai/gsm8k", {
+  config: "main",
+  split: "train",
+  prompt: "question",
+  answer: "answer",
+  limit: 2560,
+  name: "gsm8k-grpo",
+});
+
+const recipe = GRPORecipe({
+  model: "qwen/qwen3-8b",
+  validator: "math",
+  advantage: "dr_grpo",
+  groupSize: 8,
+  maxTokens: 1024,
+  klCoef: 0,
+  clipLow: 0.2,
+  clipHigh: 0.2,
+  maxSteps: 80,
+  systemPrompt: "Solve step by step and put the final answer in \\\\boxed{...}.",
+  adapter: adapters.lora({ rank: 32 }),
+});
+
+const run = await client.runs.create({ dataset: ds, name: "dr-grpo-math", recipe, maxCostUsd: 10 });
+const done = await run.wait();
+console.log(done.artifact?.ref, done.evalReport);`,
+    cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
-python train.py
-grad trainers watch dr-grpo-math`,
-    dryRunOutput: `Trainer   dr-grpo-math · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
-Dataset   openai/gsm8k (2,560 prompts) · advantages.GroupMean() (no std bias)
-Loss      DrGRPOLoss(losses.CustomLoss, eps=0.2, const_norm=1024.0)
-Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~24 min (~$1.90)`,
+
+# 2. Import GSM8K prompts + answers server-side
+grad datasets import hf openai/gsm8k --config main --split train \\
+  --column prompt=question --column answer=answer --limit 2560 --name gsm8k-grpo
+
+# 3. Preview ($0) and run server-managed Dr. GRPO on 1× GPU
+grad train --dataset gsm8k-grpo --name dr-grpo-math --recipe grpo --model qwen/qwen3-8b \\
+  --validator math --advantage dr_grpo --group-size 8 --kl-coef 0 --max-steps 80 --dry-run
+grad train --dataset gsm8k-grpo --name dr-grpo-math --recipe grpo --model qwen/qwen3-8b \\
+  --validator math --advantage dr_grpo --group-size 8 --kl-coef 0 --max-steps 80 \\
+  --max-cost-usd 10 --wait
+
+# 4. Watch live rewards and completion length
+grad runs watch dr-grpo-math`,
+    dryRunOutput: `Plan      dr-grpo-math · recipe=grpo · model=qwen/qwen3-8b
+Dataset   gsm8k-grpo v1 (2,560 prompts · validator=math)
+Params    advantage=dr_grpo, group_size=8, max_tokens=1024, kl_coef=0.0, clip=[0.2, 0.2], lr=2.5e-5 (auto)
+Memory    min_gpu_memory_gb=36 (1× H100 80 GB)
+Estimate  ~24 min · ~$1.90 · max_steps=80 · warnings: 0`,
     benchmarks: [
       {
         benchmark: "Token efficiency & AIME accuracy",
         paperReported:
           "+3–5 pts higher accuracy with significantly shorter incorrect traces vs. GRPO",
         templateSetup:
-          "GSM8K / MATH · qwen/qwen3-8b · advantages.GroupMean() · const_norm=1024",
+          "GSM8K / MATH · GRPORecipe(model='qwen/qwen3-8b', validator='math', advantage='dr_grpo', kl_coef=0.0)",
       },
     ],
     benchmarkCharts: [
@@ -856,7 +907,7 @@ with client.trainers.create(
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login
 python train.py
-grad trainers watch gspo-moe`,
+grad runs watch gspo-moe`,
     dryRunOutput: `Trainer   gspo-moe · qwen/qwen3.6-35b-a3b MoE · LoRA r=32 (76 GB VRAM · 1× H100)
 Dataset   openai/gsm8k (2,560 prompts) · group_size=8
 Loss      GSPOLoss(losses.CustomLoss, eps_low=3e-4, eps_high=4e-4)
@@ -968,7 +1019,7 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
     gotchas: [
       "Keep off-policy staleness tight ($\\text{lag} = 1$ step). For heavily stale async rollout pools ($> 2\\text{–}4$ steps behind), prefer `losses.PPO()` so extreme importance weights are hard-clipped.",
       "Always release finished snapshots (`snap.release()`) or set `max_snapshots` on `client.trainers.create()` to keep GPU snapshot slots free.",
-      "Log `clip_fraction` alongside reward in `grad trainers watch`: if more than 25% of tokens hit the stop-gradient cap, tighten `lr` or reduce rollout lag to 1 step so off-policy drift does not accumulate.",
+      "Log `clip_fraction` alongside reward in `grad runs watch`: if more than 25% of tokens hit the stop-gradient cap, tighten `lr` or reduce rollout lag to 1 step so off-policy drift does not accumulate.",
     ],
     linesOfCode: 41,
     typicalBaselineLoc: "~2,000 LOC async rollout broker + custom PPO",
@@ -1064,7 +1115,7 @@ with (
     cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch cispo-async`,
+grad runs watch cispo-async`,
     dryRunOutput: `Trainer   cispo-async · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   openai/gsm8k (2,560 prompts) · 1-step overlapped snapshot rollouts
 Loss      losses.CISPO(clip_low=0.2, clip_high=0.28)
@@ -1124,7 +1175,7 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
     insight:
       "For each completion $i$ in a $K$-sample group, compute its baseline from the other $K-1$ samples: $$A_i = r_i - \\frac{1}{K - 1} \\sum_{j \\ne i} r_j$$ Pair this unbiased advantage with importance-sampling policy gradients and KL-to-reference shaping.",
     whyGrad:
-      "`advantages.RLOO()`, `grad.KL(trainer, coef=0.02, weights='initial')`, and `losses.ImportanceSampling()` are all built directly into `grad` — the cleanest small-group RL loop in 31 lines.",
+      "`GRPORecipe(advantage='rloo', validator='math', group_size=4, kl_coef=0.02)` runs leave-one-out RL server-side in one CLI or SDK command with single-GPU initial-weight Schulman k3 KL. Need unclipped `losses.ImportanceSampling()` or custom Python environments? Drop down to interactive `Trainer` with `advantages.RLOO()`.",
     whenToUse:
       "Use RLOO when rollout generation is expensive (long contexts, slow sandboxes, or tool calls) and you want an unbiased critic-free baseline with just $K=4$ samples per prompt. For larger groups ($G \\ge 8$) with multiple PPO epochs per batch, GRPO or Dr. GRPO is a better fit.",
     relatedPapers: [
@@ -1144,42 +1195,41 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
     smoothness: {
       rating: "Effortless",
       verdict:
-        "Built-in `advantages.RLOO()` + `grad.KL()` + `losses.ImportanceSampling()` makes RLOO zero-boilerplate on 1× GPU.",
+        "First-class managed `GRPORecipe(advantage='rloo', group_size=4)` runs unbiased leave-one-out RL from the CLI or SDK on 1× GPU.",
     },
-    computeTier: "1× GPU · Interactive Trainer",
+    computeTier: "1× GPU · Managed CLI",
     oneClick: null,
     walkthrough: [
       {
-        title: "Sample compact $K=4$ groups per prompt",
+        title: "Import verifiable prompts into a versioned dataset",
         explanation:
-          "RLOO shines when rollouts are expensive and you only want 4 samples per prompt. Sampling only 4 rollouts per prompt halves generation cost relative to $G=8$ GRPO while keeping baseline variance low.",
+          "Pull GSM8K server-side with `client.datasets.from_hf()` so prompts and reference answers live together in a versioned dataset.",
         gradCall:
-          "env.rollout_groups(trainer, tasks=chunk, group_size=4, max_tokens=1024)",
+          'client.datasets.from_hf("openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=2560, name="gsm8k-grpo")',
       },
       {
-        title: "Compute unbiased leave-one-out advantages + KL anchor",
+        title: "Configure compact K=4 groups with advantage='rloo'",
         explanation:
-          "`advantages.RLOO()` excludes $r_i$ from its own baseline while `grad.KL(..., weights='initial')` adds zero-centered reference KL shaping. Excluding $r_i$ from its own baseline makes the gradient estimator mathematically unbiased.",
+          "`GRPORecipe(advantage='rloo', group_size=4, kl_coef=0.02)` excludes $r_i$ from its own baseline, halving rollout generation cost relative to $G=8$ while keeping the gradient estimator unbiased and anchored to frozen initial weights on the same GPU.",
         gradCall:
-          "grad.with_advantages(groups, advantages.RLOO(), kl=KL(trainer, coef=0.02, weights='initial'))",
+          'GRPORecipe(model="qwen/qwen3-8b", validator="math", advantage="rloo", group_size=4, max_tokens=1024, kl_coef=0.02, max_steps=80)',
       },
       {
-        title: "Step with built-in losses.ImportanceSampling()",
+        title: "Launch on 1× GPU and monitor in grad runs watch",
         explanation:
-          "Run a single clean importance-weighted policy gradient step per rollout batch with calibrated RL AdamW. A single importance-sampled policy gradient step avoids critic drift and stays simple to debug.",
-        gradCall:
-          "trainer.forward_backward(batch, loss=losses.ImportanceSampling())",
+          "Preview token cost with `--dry-run`, run with `--max-cost-usd 8 --wait`, and stream live rewards and `kl_ref` via `grad runs watch rloo-gsm8k`.",
+        gradCall: "grad runs watch rloo-gsm8k",
       },
     ],
     gotchas: [
       "RLOO requires `group_size >= 2`; $K=4$ is the sweet spot between sampling cost and baseline variance.",
-      "Pair `losses.ImportanceSampling()` with 1 optimizer step per rollout batch — if you take multiple epochs per batch, switch to `losses.PPO()` so ratios stay bounded.",
-      "Never reuse a single RLOO rollout batch for multiple gradient steps under `losses.ImportanceSampling()`: unclipped ratios can spike on epoch 2. Switch to `losses.PPO()` whenever taking more than one step per batch.",
+      "Managed `GRPORecipe` takes 1 optimizer step per rollout batch with clipped `GRPOKL`; if you run a custom interactive `Trainer` loop with unclipped `losses.ImportanceSampling()`, keep it to 1 step per batch or switch to `losses.PPO()`.",
+      "Keep `kl_coef` around `0.01–0.04` on verifiable reasoning tasks so the policy stays coherent without choking exploration.",
     ],
-    linesOfCode: 31,
+    linesOfCode: 18,
     typicalBaselineLoc: "~900 LOC TRL RLOO trainer",
-    mode: "Custom loop",
-    entrypoint: "train.py",
+    mode: "Managed recipe",
+    entrypoint: "cli",
     models: [
       {
         id: "qwen/qwen3-8b",
@@ -1218,8 +1268,8 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
     ],
     primitives: [
       {
-        label: "advantages.RLOO & ImportanceSampling",
-        href: "/docs/training/custom-loops/",
+        label: "RL & GRPO recipe",
+        href: "/docs/training/recipes/rl-agents/",
       },
       {
         label: "Advanced objectives",
@@ -1229,51 +1279,83 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `import grad
-from grad import Environment, Grad, KL, Rubric, Scorer, Task, adapters, advantages, losses, optim, validators
+    code: `from grad import Grad, adapters
+from grad.recipes import GRPORecipe
 
 client = Grad()
-ds = client.datasets.from_hf("openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=2560)
-tasks = [Task(id=str(i), prompt=r["messages"][0]["content"], expected_output=r["expected_output"]) for i, r in enumerate(ds.records())]
-env = Environment(
-    rubric=Rubric([Scorer("math", fn=validators.MathEquivalence())]),
-    max_turns=1,
-    system_prompt="Solve step by step and end with \\\\boxed{...}.",
+ds = client.datasets.from_hf(
+    "openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=2560, name="gsm8k-grpo"
 )
 
-total_steps = 80
-with client.trainers.create(
+recipe = GRPORecipe(
     model="qwen/qwen3-8b",
-    name="rloo-gsm8k",
+    validator="math",
+    advantage="rloo",
+    group_size=4,
+    max_tokens=1024,
+    kl_coef=0.02,
+    max_steps=80,
+    system_prompt="Solve step by step and end with \\\\boxed{...}.",
     adapter=adapters.LoRA(rank=32),
-    total_steps=total_steps,
-    max_cost_usd=8.0,
-) as trainer:
-    for step in range(1, total_steps + 1):
-        chunk = tasks[((step - 1) * 32) % len(tasks) : ((step - 1) * 32) % len(tasks) + 32]
-        groups = env.rollout_groups(trainer, tasks=chunk, group_size=4, max_tokens=1024, temperature=1.0)
-        batch = grad.with_advantages(groups, advantages.RLOO(), kl=KL(trainer, coef=0.02, weights="initial"))
-        if not batch:
-            continue
-        fb = trainer.forward_backward(batch, loss=losses.ImportanceSampling())
-        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
-        fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"reward": grad.mean_reward(groups), "loss": fb_res.loss, "kl_ref": batch.metrics["kl_policy_ref"]})
-    artifact = trainer.export(name="rloo-gsm8k").result().artifact`,
-    cliQuickstart: `pip install grad-sdk
+)
+
+run = client.runs.create(dataset=ds, name="rloo-gsm8k", recipe=recipe, max_cost_usd=8.0).wait()
+print(run.artifact.ref, run.eval_report)`,
+    tsCode: `import { Grad, GRPORecipe, adapters } from "@gradiated/grad";
+
+const client = new Grad();
+const ds = await client.datasets.fromHf("openai/gsm8k", {
+  config: "main",
+  split: "train",
+  prompt: "question",
+  answer: "answer",
+  limit: 2560,
+  name: "gsm8k-grpo",
+});
+
+const recipe = GRPORecipe({
+  model: "qwen/qwen3-8b",
+  validator: "math",
+  advantage: "rloo",
+  groupSize: 4,
+  maxTokens: 1024,
+  klCoef: 0.02,
+  maxSteps: 80,
+  systemPrompt: "Solve step by step and end with \\\\boxed{...}.",
+  adapter: adapters.lora({ rank: 32 }),
+});
+
+const run = await client.runs.create({ dataset: ds, name: "rloo-gsm8k", recipe, maxCostUsd: 8 });
+const done = await run.wait();
+console.log(done.artifact?.ref, done.evalReport);`,
+    cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
-python train.py
-grad trainers watch rloo-gsm8k`,
-    dryRunOutput: `Trainer   rloo-gsm8k · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
-Dataset   openai/gsm8k (2,560 prompts) · K=4 samples/prompt
-Loss      losses.ImportanceSampling() · advantages.RLOO() · KL(coef=0.02, weights='initial')
-Budget    max_cost_usd=$8.00 · total_steps=80 · est. ~18 min (~$1.45)`,
+
+# 2. Import GSM8K prompts + answers server-side
+grad datasets import hf openai/gsm8k --config main --split train \\
+  --column prompt=question --column answer=answer --limit 2560 --name gsm8k-grpo
+
+# 3. Preview ($0) and run server-managed RLOO (K=4) on 1× GPU
+grad train --dataset gsm8k-grpo --name rloo-gsm8k --recipe grpo --model qwen/qwen3-8b \\
+  --validator math --advantage rloo --group-size 4 --kl-coef 0.02 --max-steps 80 --dry-run
+grad train --dataset gsm8k-grpo --name rloo-gsm8k --recipe grpo --model qwen/qwen3-8b \\
+  --validator math --advantage rloo --group-size 4 --kl-coef 0.02 --max-steps 80 \\
+  --max-cost-usd 8 --wait
+
+# 4. Watch live rewards and KL from another terminal
+grad runs watch rloo-gsm8k`,
+    dryRunOutput: `Plan      rloo-gsm8k · recipe=grpo · model=qwen/qwen3-8b
+Dataset   gsm8k-grpo v1 (2,560 prompts · validator=math)
+Params    advantage=rloo, group_size=4, max_tokens=1024, kl_coef=0.02, lr=2.5e-5 (auto)
+Memory    min_gpu_memory_gb=36 (1× H100 80 GB)
+Estimate  ~18 min · ~$1.45 · max_steps=80 · warnings: 0`,
     benchmarks: [
       {
         benchmark: "Win rate vs. PPO",
         paperReported:
           "Matches or outperforms critic-based PPO at K=4 with half the memory",
-        templateSetup: "GSM8K · qwen/qwen3-8b · K=4 · advantages.RLOO()",
+        templateSetup:
+          "GSM8K · GRPORecipe(model='qwen/qwen3-8b', validator='math', advantage='rloo', group_size=4)",
       },
     ],
     benchmarkCharts: [
@@ -1465,7 +1547,7 @@ with client.trainers.create(
     cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch reinforce-pp`,
+grad runs watch reinforce-pp`,
     dryRunOutput: `Trainer   reinforce-pp · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   openai/gsm8k (3,840 prompts) · num_samples=1 · batch_size=64
 Loss      losses.PPO(clip=0.2) + weights='initial' per-token KL + global whitening
@@ -1687,7 +1769,7 @@ with client.trainers.create(
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login
 python train.py
-grad trainers watch vapo-math`,
+grad runs watch vapo-math`,
     dryRunOutput: `Trainer   vapo-math · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   openai/gsm8k (2,560 prompts) · group_size=4 · max_tokens=2048
 Loss      VAPOLoss(clip=[0.20, 0.28], nll_coef=0.1) + KL(discount=0.95)

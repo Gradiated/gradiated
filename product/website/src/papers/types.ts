@@ -11,6 +11,7 @@ export type PaperCategory =
 export type ManagedRecipeKind =
   | "sft"
   | "dpo"
+  | "grpo"
   | "distill"
   | "reward"
   | "embedding"

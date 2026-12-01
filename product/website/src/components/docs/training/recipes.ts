@@ -69,6 +69,18 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
  "chosen": [{"role": "assistant", "content": "Customer was double-charged..."}],
  "rejected": [{"role": "assistant", "content": "The ticket is about billing."}]}`,
   },
+  grpo: {
+    kind: "grpo",
+    className: "GRPORecipe",
+    cli: "grpo",
+    title: "Verifiable RL (GRPO)",
+    href: "/docs/training/recipes/rl-agents/",
+    name: "math-grpo",
+    model: "qwen/qwen3-8b",
+    why: "Samples a group of completions per prompt, grades them with a built-in deterministic validator, and optimizes group-relative advantages.",
+    record: `{"messages": [{"role": "user", "content": "Compute 17 * 24. End with \\\\boxed{answer}."}],
+ "expected_output": "408"}`,
+  },
   distill: {
     kind: "distill",
     className: "DistillRecipe",
@@ -124,6 +136,7 @@ const pyArgs: Record<RecipeKind, string> = {
   decision: 'model="qwen/qwen3-0.6b"',
   sft: 'model="qwen/qwen3-8b"',
   dpo: 'model="qwen/qwen3-8b"',
+  grpo: 'model="qwen/qwen3-8b", validator="math"',
   distill: 'model="qwen/qwen3-4b", teacher="qwen/qwen3-14b"',
   cartridge:
     'model="qwen/qwen3-8b", context=Context.from_file("./api-docs.md")',
@@ -136,6 +149,7 @@ const tsCall: Record<RecipeKind, string> = {
   decision: 'recipes.decisionModel({ model: "qwen/qwen3-0.6b" })',
   sft: 'recipes.sft({ model: "qwen/qwen3-8b" })',
   dpo: 'recipes.dpo({ model: "qwen/qwen3-8b" })',
+  grpo: 'recipes.grpo({ model: "qwen/qwen3-8b", validator: "math" })',
   distill:
     'recipes.distill({ model: "qwen/qwen3-4b", teacher: "qwen/qwen3-14b" })',
   cartridge: `recipes.cartridge({
@@ -152,6 +166,10 @@ const goRecipe: Record<RecipeKind, string> = {
     'grad.DecisionModelRecipe{Common: grad.Common{Model: "qwen/qwen3-0.6b"}}',
   sft: 'grad.SFTRecipe{Common: grad.Common{Model: "qwen/qwen3-8b"}}',
   dpo: 'grad.DPORecipe{Common: grad.Common{Model: "qwen/qwen3-8b"}}',
+  grpo: `grad.GRPORecipe{
+		Common:    grad.Common{Model: "qwen/qwen3-8b"},
+		Validator: "math",
+	}`,
   distill: `grad.DistillRecipe{
 		Common:  grad.Common{Model: "qwen/qwen3-4b"},
 		Teacher: "qwen/qwen3-14b",
@@ -169,6 +187,7 @@ const rustVariant: Record<RecipeKind, string> = {
   decision: "Decision",
   sft: "Sft",
   dpo: "Dpo",
+  grpo: "Grpo",
   distill: "Distill",
   cartridge: "Cartridge",
   embedding: "Embedding",
@@ -178,6 +197,12 @@ const rustVariant: Record<RecipeKind, string> = {
 const rustRecipe = (info: RecipeInfo): string => {
   const base = `RecipeSpec::new(RecipeKind::${rustVariant[info.kind]})${info.model ? `.model("${info.model}")` : ""}`;
 
+  if (info.kind === "grpo") {
+    return `grad::GRPORecipe::new()
+    .model("qwen/qwen3-8b")
+    .validator(grad::RecipeSpecValidator::Math)
+    .into();`;
+  }
   if (info.kind === "distill") {
     return `RecipeSpec {
     teacher: Some("qwen/qwen3-14b".into()),
@@ -196,6 +221,7 @@ const rustRecipe = (info: RecipeInfo): string => {
 const cliFlags = (info: RecipeInfo): string => {
   const flags = [`--recipe ${info.cli}`];
   if (info.model) flags.push(`--model ${info.model}`);
+  if (info.kind === "grpo") flags.push("--validator math");
   if (info.kind === "distill") flags.push("--teacher qwen/qwen3-14b");
   if (info.kind === "cartridge") flags.push("--context-file ./api-docs.md");
   return flags.join(" ");

@@ -20,13 +20,13 @@ All Qwen3 models support hybrid thinking (`thinking="auto"` by default; see [Cha
 | `qwen/qwen3-0.6b` | Model routers, fast classifiers, latency-critical SFT             | LoRA            | 8 GB              | Default backbone for `RouterRecipe`.                                               |
 | `qwen/qwen3-1.7b` | Lightweight extraction, formatting, high-volume structured output | LoRA            | 12 GB             | Fast and cheap; supports `merge_on_export=True`.                                   |
 | `qwen/qwen3-4b`   | Fast assistants, narrow coding and SQL helpers                    | LoRA, Cartridge | 20 GB             | Smallest model supporting Cartridges; default `DistillRecipe` student.             |
-| `qwen/qwen3-8b`   | General SFT, DPO, RL, Cartridges, and reward models               | LoRA, Cartridge | 36 GB             | Default for SFT, DPO, Cartridge, and reward-model runs.                            |
+| `qwen/qwen3-8b`   | General SFT, DPO, GRPO, RL, Cartridges, and reward models         | LoRA, Cartridge | 36 GB             | Default for SFT, DPO, GRPO, Cartridge, and reward-model runs.                      |
 | `qwen/qwen3-14b`  | Multi-step reasoning, tool use, on-policy distillation teacher    | LoRA, Cartridge | 56 GB             | Largest Qwen3 base trainable on one 80 GB GPU.                                     |
 | `qwen/qwen3-32b`  | Off-policy distillation teacher, judge, and eval candidate        | —               | Eval / judge only | Not trainable on a single GPU; use for evals, judges, and off-policy distillation. |
 
 ### Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4
 
-`SFTRecipe`, `DPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, and the [Trainer API](/docs/training/custom-loops/) support these Apache-2.0, ungated bases with LoRA (rank 32 by default). `RouterRecipe`, `DecisionModelRecipe`, and `CartridgeRecipe` stay on Qwen3.
+`SFTRecipe`, `DPORecipe`, `GRPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, and the [Trainer API](/docs/training/custom-loops/) support these Apache-2.0, ungated bases with LoRA (rank 32 by default). `RouterRecipe`, `DecisionModelRecipe`, and `CartridgeRecipe` stay on Qwen3.
 
 | Model ID                    | Hugging Face repo           | Modalities         | GPU memory         | Context | Notes                                                 |
 | --------------------------- | --------------------------- | ------------------ | ------------------ | ------- | ----------------------------------------------------- |
@@ -114,7 +114,7 @@ Runs, trainers, and evals record token usage incrementally as they execute. Resu
 
 - **Zero-cost planning:** `grad runs plan` / `client.runs.plan(...)` returns `estimated_tokens`, `estimated_cost_usd`, `estimated_duration_s`, and `min_gpu_memory_gb` before anything starts.
 - **Hard spend cap:** Set `max_cost_usd` on any run or trainer. At the cap, a run stops cleanly (`stopped_budget`) with a saved checkpoint you can resume with a higher cap.
-- **Ledger queries:** `grad usage` summarizes spend by kind (`training`, `trainer`, `eval`, `scoring`, `labeling`, `teacher`), including `sampled_tokens` for trainer sampling; group with `--by day|week|month|model|recipe|kind`, or inspect individual rows with `grad usage list --run <name>`.
+- **Ledger queries:** `grad usage` summarizes spend by kind (`training`, `trainer`, `eval`, `scoring`, `labeling`, `teacher`), including `sampled_tokens` for trainer sampling; group with `--by day|week|month|model|recipe|kind`, or inspect individual rows for any managed run or interactive trainer with `grad usage list --run <run_id|trn_id|name>`.
 
 ```bash
 grad runs plan --dataset support-sft --name support-sft --recipe sft

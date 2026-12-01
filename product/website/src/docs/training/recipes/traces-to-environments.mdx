@@ -8,11 +8,11 @@
 
 You don't need Docker sandboxes on day one. Progress through three levels using the same [`Task`, `Environment`](/docs/training/environments/), and [`Rubric`](/docs/training/rubrics/) primitives:
 
-| Level                            | Best for                                                                  | Setup time | How it works                                                                                                                                                                                      |
-| -------------------------------- | ------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Trace → `Task` + `Rubric`** | SQL, diff-merge, JSON extraction, support replies, single-turn tool calls | Minutes    | Pass a filtered `Dataset` directly to `Environment` + `Trainer`; grade locally with `validators.*`, `Scorer`, or unit tests.                                                                      |
-| **2. Trace → Mock tool sandbox** | Multi-turn tool agents (`get_order`, `search_kb`, `issue_refund`)         | ~1 hour    | Seed an in-memory store on `Task.seed` from logged tool outputs; `Environment[H]` or `ToolsEnvironment` replays reads and records writes.                                                         |
-| **3. Trace → Container harness** | Coding agents, CLI debugging, full-stack web apps                         | 1–2 days   | Run local Docker containers via custom `Environment[H]` or [`SnapshotProxy`](/docs/training/environments/#plug-in-an-existing-agent-snapshotproxy). (Hosted Harbor sandboxes are on the roadmap.) |
+| Level                                              | Best for                                                          | Setup time | How it works                                                                                                                                                                                                 |
+| -------------------------------------------------- | ----------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **1. Trace → `Task` + `Rubric` (or `GRPORecipe`)** | SQL, diff-merge, JSON extraction, math, single-turn tool calls    | Minutes    | Launch managed `GRPORecipe` (`--recipe grpo --validator ...`) for built-in validators, or pass a filtered `Dataset` directly to `Environment` + `Trainer` for custom Python scorers/unit tests.              |
+| **2. Trace → Mock tool sandbox**                   | Multi-turn tool agents (`get_order`, `search_kb`, `issue_refund`) | ~1 hour    | Seed an in-memory store on `Task.seed` from logged tool outputs; `Environment[H]` or `ToolsEnvironment` replays reads and records writes.                                                                    |
+| **3. Trace → Container harness**                   | Coding agents, CLI debugging, full-stack web apps                 | 1–2 days   | Run local Docker containers via `HarborEnvironment` / `HarnessEnvironment` or server-side [trainer endpoints (`snap.endpoint()`)](/docs/training/environments/#plug-in-an-existing-agent-trainer-endpoints). |
 
 ## Step 0: Filter to prompts with learning signal
 
@@ -258,7 +258,7 @@ Before training, validate every generated task with a two-point check:
 1. **Pre-fix fails (`reward == 0.0`):** `tests/test.sh` must fail on a fresh container before any agent edits.
 2. **Gold fix passes (`reward == 1.0`):** Running `solution/solve.sh` then `tests/test.sh` must pass within the timeout.
 
-Drive your existing coding-agent harness (Claude Code, Codex, OpenCode, or a custom Docker runner) against live trainer weights using [`SnapshotProxy`](/docs/training/environments/#plug-in-an-existing-agent-snapshotproxy):
+Drive your existing coding-agent harness (Claude Code, Codex, OpenCode, or a custom Docker runner) against live trainer weights using server-side [trainer endpoints (`snap.endpoint()`)](/docs/training/environments/#plug-in-an-existing-agent-trainer-endpoints):
 
 ```python
 import grad
@@ -267,19 +267,22 @@ from grad import Grad, losses, optim
 client = Grad()
 with client.trainers.create(model="qwen/qwen3-8b", name="code-agent-rl", max_cost_usd=30) as trainer:
     for step in range(1, 11):
-        with trainer.snapshot() as snap, snap.proxy(thinking="auto") as proxy:
-            # Launch your harness with OPENAI_BASE_URL=proxy.openai_url or
-            # ANTHROPIC_BASE_URL=proxy.anthropic_url and a unique X-Grad-Session per rollout,
-            # then run tests/test.sh.
-            trajs = proxy.trajectories()
+        with trainer.snapshot() as snap, snap.endpoint(thinking="auto") as ep:
+            # Launch your harness with OPENAI_BASE_URL=ep.openai_base_url (and OPENAI_API_KEY=ep.api_key)
+            # or ANTHROPIC_BASE_URL=ep.anthropic_base_url (and ANTHROPIC_API_KEY=ep.api_key)
+            # plus a unique X-Grad-Session per rollout, then run tests/test.sh.
+            trajs = ep.trajectories()
             for t in trajs:
                 t.reward = 1.0 if "ALL TESTS PASSED" in t.text else 0.0
 
             batch = grad.with_advantages([trajs])
-            if not batch:
-                continue
-            trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.28))
-            trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
+            if batch:
+                trainer.train_step(
+                    batch,
+                    loss=losses.PPO(clip_low=0.2, clip_high=0.28),
+                    optim=optim.AdamW(lr="auto", objective="rl"),
+                )
+            ep.clear_sessions()
 ```
 
 See [`examples/proxy_coding_agent.py`](https://github.com/Gradiated/grad/blob/main/examples/proxy_coding_agent.py) for a complete runnable harness.
@@ -290,7 +293,7 @@ Run a 16-task pass against a warm sampler (`client.open_sampler("qwen/qwen3-8b")
 
 - **Zero-variance rate:** If >70% of groups score all `0.0` or all `1.0`, add partial-credit rubric items or tighten your Step 0 difficulty filter.
 - **Test isolation:** Never bake `tests/` into the agent's container image; mount them only during grading.
-- **Loss masks:** Tool and shell observations returned via `Observation(messages=...)`, `ToolsEnvironment`, or `snap.proxy()` are masked out of the loss automatically.
+- **Loss masks:** Tool and shell observations returned via `Observation(messages=...)`, `ToolsEnvironment`, or `snap.endpoint()` are masked out of the loss automatically.
 
 <DocsNext>
   <a href="/docs/training/recipes/distillation/">

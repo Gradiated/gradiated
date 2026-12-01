@@ -66,7 +66,7 @@ export const agentsToolsPapers: PaperGuide[] = [
       {
         title: "Pipeline masked PPO + initial-weight KL and log metrics",
         explanation:
-          "Center group rewards with grad.with_advantages(..., kl=KL(trainer, coef=0.001, weights='initial')) and stream mean_turns + reward to grad trainers watch. Logging `mean_turns` alongside exact-match reward shows whether the policy learns concise search strategies instead of spamming queries.",
+          "Center group rewards with grad.with_advantages(..., kl=KL(trainer, coef=0.001, weights='initial')) and stream mean_turns + reward to grad runs watch. Logging `mean_turns` alongside exact-match reward shows whether the policy learns concise search strategies instead of spamming queries.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.2))",
       },
@@ -166,7 +166,7 @@ with (
     cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch search-r1-mcp`,
+grad runs watch search-r1-mcp`,
     dryRunOutput: `Trainer   search-r1-mcp · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   PeterJinGo/nq_hotpotqa_train (2,560 QA tasks) · MCP.http + ContextCompactor
 Loss      losses.PPO(clip=0.2) + KL(coef=0.001, weights='initial') · tool tokens auto-masked
@@ -395,7 +395,7 @@ with client.trainers.create(
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login
 python train.py
-grad trainers watch score-self-correct`,
+grad runs watch score-self-correct`,
     dryRunOutput: `Trainer   score-self-correct · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   hendrycks/competition_math (1,280 problems) · 2-turn {'continue': ...}
 Loss      SCoReLoss(beta_t1=0.20, beta_t2=0.01) + progress reward r2 + 2*(r2 - r1)
@@ -609,7 +609,7 @@ with (
 grad login
 # Requires local Docker daemon (or swap DockerProvider -> RemoteSandboxProvider)
 python train.py
-grad trainers watch azr-zero-data`,
+grad runs watch azr-zero-data`,
     dryRunOutput: `Trainer   azr-zero-data · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Sandbox   DockerProvider (python:3.12-slim · network='none' · timeout=2.0s)
 Loss      losses.CISPO(clip=0.2) + TRR++ per-role GroupStd normalization
@@ -1039,7 +1039,7 @@ with client.trainers.create(
     cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch toolformer-8b`,
+grad runs watch toolformer-8b`,
     dryRunOutput: `Sampler   open_sampler(model='qwen/qwen3-8b') · 3-prefix perplexity filter (tau=0.15)
 Trainer   toolformer-8b · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Loss      losses.CrossEntropy() on self-filtered tool-augmented passages
@@ -1247,7 +1247,7 @@ with client.trainers.create(
     cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch spiral-selfplay`,
+grad runs watch spiral-selfplay`,
     dryRunOutput: `Trainer   spiral-selfplay · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   Zero-sum Kuhn Poker self-play (16 hands/step · RAE per-seat baselines)
 Loss      losses.DRO(beta=0.05) · smooth quadratic trust-region regularization

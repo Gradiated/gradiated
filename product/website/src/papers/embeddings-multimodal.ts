@@ -744,7 +744,7 @@ Estimate  ~5 min · ~$0.30 · warnings: 0`,
       {
         title: "Step with StableReinforce and track calibration rewards",
         explanation:
-          "Update with losses.StableReinforce(clip_low=0.2, clip_high=0.28) and optim.AdamW(lr='auto', objective='rl'), logging Brier reward live to grad trainers watch. Stepping with `losses.StableReinforce` stabilizes RL updates over continuous Brier rewards.",
+          "Update with losses.StableReinforce(clip_low=0.2, clip_high=0.28) and optim.AdamW(lr='auto', objective='rl'), logging Brier reward live to grad runs watch. Stepping with `losses.StableReinforce` stabilizes RL updates over continuous Brier rewards.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28))",
       },
@@ -849,7 +849,7 @@ grad login
 python train.py
 
 # 3. Monitor live Brier reward and KL curves
-grad trainers watch sayself-brier`,
+grad runs watch sayself-brier`,
     dryRunOutput: `Trainer   trn_5a8e2c4b9f1d6037e2a4b810 · sayself-brier (running)
 Model     qwen/qwen3-8b · LoRA(rank=32) · StableReinforce · KL(coef=0.02)
 Step 001  brier_reward=0.514  kl_ref=0.0018  loss=-0.0241
@@ -957,7 +957,7 @@ Exported  sayself-calibrated-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.75)`,
       {
         title: "Roll out G=8 grounding attempts and step with StableReinforce",
         explanation:
-          "Score predicted boxes with verifiable IoU (0.9 weight) + valid JSON format (0.1 weight), compute GroupStd advantages, and log IoU curves live to grad trainers watch. Blending 0.9 IoU with 0.1 JSON-format reward gives early rollouts non-zero variance before box localization tightens.",
+          "Score predicted boxes with verifiable IoU (0.9 weight) + valid JSON format (0.1 weight), compute GroupStd advantages, and log IoU curves live to grad runs watch. Blending 0.9 IoU with 0.1 JSON-format reward gives early rollouts non-zero variance before box localization tightens.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28))",
       },
@@ -1092,7 +1092,7 @@ grad login
 python train.py
 
 # 3. Watch live IoU reward and step telemetry
-grad trainers watch visual-rft-coco
+grad runs watch visual-rft-coco
 
 # 4. Download the promoted multimodal LoRA artifact
 grad artifacts download visual-rft-qwen35-4b@latest --output ./visual-rft-qwen35-4b`,

@@ -73,6 +73,9 @@
   "dataset_exists": [
    409
   ],
+  "dataset_in_use": [
+   409
+  ],
   "dataset_not_found": [
    404
   ],
@@ -192,6 +195,9 @@
   "invalid_datum": [
    422
   ],
+  "invalid_decision_schema": [
+   422
+  ],
   "invalid_environment_bundle": [
    422
   ],
@@ -226,6 +232,9 @@
    422
   ],
   "invalid_schedule": [
+   422
+  ],
+  "invalid_upload_format": [
    422
   ],
   "invalid_weights": [
@@ -427,6 +436,9 @@
   "too_many_media_items": [
    422
   ],
+  "too_many_records": [
+   422
+  ],
   "too_many_snapshots": [
    409
   ],
@@ -476,6 +488,9 @@
    409
   ],
   "upload_integrity_error": [
+   422
+  ],
+  "upload_too_large": [
    422
   ],
   "validation_error": [

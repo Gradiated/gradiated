@@ -179,7 +179,7 @@ grad login
 python train.py
 
 # 3. Watch live KL, loss, and sample queue in another terminal
-grad trainers watch sdft-continual
+grad runs watch sdft-continual
 
 # 4. Download the promoted artifact
 grad artifacts download sdft-continual-8b@latest --output ./sdft-continual-8b`,
@@ -529,7 +529,7 @@ Estimate  ~14 min · ~$1.40 (includes teacher context prefill) · warnings: 0`,
       {
         title: "Step on unlabeled prompt batches and monitor KL",
         explanation:
-          "Use optim.AdamW(lr='auto', objective='distill') and push distill_kl_reverse / loss to grad trainers watch via trainer.log_metrics(). Tracking `distill_kl_reverse` in `grad trainers watch` shows exactly when the student stops absorbing teacher signal.",
+          "Use optim.AdamW(lr='auto', objective='distill') and push distill_kl_reverse / loss to grad runs watch via trainer.log_metrics(). Tracking `distill_kl_reverse` in `grad runs watch` shows exactly when the student stops absorbing teacher signal.",
         gradCall:
           'distiller.step(batch, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="distill"))',
       },
@@ -628,7 +628,7 @@ export TEACHER_BASE_URL="http://localhost:8000/v1"
 python train.py
 
 # 3. Monitor live JSD distillation metrics
-grad trainers watch gkd-4b-jsd
+grad runs watch gkd-4b-jsd
 
 # Or run managed single-GPU on-policy top-k KL from qwen/qwen3-14b with zero code:
 grad datasets import hf HuggingFaceH4/no_robots --split train --limit 2000 --name no-robots-prompts
@@ -843,7 +843,7 @@ grad login
 python train.py
 
 # 3. Watch live reverse-KL and baseline telemetry
-grad trainers watch minillm-4b
+grad runs watch minillm-4b
 
 # 4. Download the merged 4B artifact
 grad artifacts download minillm-4b@latest --output ./minillm-4b`,
@@ -1048,7 +1048,7 @@ grad login
 python train.py
 
 # 3. Monitor live step times and replay metrics
-grad trainers watch distillm-4b`,
+grad runs watch distillm-4b`,
     dryRunOutput: `Trainer   trn_2e6c8f1a4b9d03e7f128c450 · distillm-4b (running)
 Model     qwen/qwen3-4b ← SnapshotTeacher(qwen/qwen3-14b) · 2× replay buffer · PPO clip=0.2
 Step 001  replayed=0  loss=-0.1184  step_s=5.8
@@ -1250,7 +1250,7 @@ grad login
 python train.py
 
 # 3. Monitor compression distillation live
-grad trainers watch prompt-compressor-06b
+grad runs watch prompt-compressor-06b
 
 # 4. Download the merged 0.6B compressor
 grad artifacts download prompt-compressor-06b@latest --output ./prompt-compressor-06b`,

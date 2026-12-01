@@ -2849,7 +2849,7 @@ for trainer in client.trainers().list_all(Some("support")).await? {
 ```
 
 ```bash
-grad trainers list --search support
+grad runs list --kind interactive --search support
 ```
 
 ## getTrainer
@@ -2887,7 +2887,7 @@ println!("{:?} {} {}", trainer.status, trainer.step, trainer.usage.cost_usd);
 ```
 
 ```bash
-grad trainers get trn_3f9c0a1b2c3d4e5f60718293
+grad runs get trn_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## closeTrainer
@@ -2921,7 +2921,7 @@ client.trainers().close("trn_3f9c0a1b2c3d4e5f60718293", false).await?;
 ```
 
 ```bash
-grad trainers close trn_3f9c0a1b2c3d4e5f60718293
+grad runs cancel trn_3f9c0a1b2c3d4e5f60718293
 ```
 
 ## trainerForwardBackward
@@ -3924,4 +3924,291 @@ client.environments().delete("env_3f9c0a1b2c3d4e5f60718293").await?;
 
 ```bash
 grad envs delete env_3f9c0a1b2c3d4e5f60718293
+```
+
+## whoami
+
+```python
+from grad import Grad
+
+client = Grad()
+me = client.whoami()
+print(me.workspace_id, me.auth_kind, me.deployment_mode)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const me = await grad.whoami();
+console.log(me.workspaceId, me.authKind, me.deploymentMode);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+me, err := client.Whoami(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(me.WorkspaceID, me.AuthKind, me.DeploymentMode)
+```
+
+```rust
+let client = grad::Client::new();
+let me = client.whoami().await?;
+println!("{} {} {}", me.workspace_id, me.auth_kind, me.deployment_mode);
+```
+
+```bash
+grad whoami
+```
+
+## deleteDataset
+
+```python
+from grad import Grad
+
+client = Grad()
+client.datasets.delete("support-prod")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+await grad.datasets.delete("support-prod");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+if err := client.Datasets.Delete(ctx, "support-prod"); err != nil {
+	log.Fatal(err)
+}
+```
+
+```rust
+let client = grad::Client::new();
+client.datasets().delete("support-prod").await?;
+```
+
+```bash
+grad datasets delete support-prod
+```
+
+## createTrainerEndpointToken
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+ep = trainer.endpoint(ttl_s=3600, thinking="auto")
+print(ep.openai_base_url, ep.anthropic_base_url, ep.expires_at)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const ep = await trainer.endpoint({ ttlS: 3600, thinking: "auto" });
+console.log(ep.openaiBaseUrl, ep.anthropicBaseUrl, ep.expiresAt);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+ttl := 3600
+ep, err := trainer.Endpoint(ctx, grad.EndpointOptions{TTLS: &ttl, Thinking: "auto"})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(ep.OpenAIBaseURL, ep.AnthropicBaseURL, ep.ExpiresAt)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let ep = trainer
+    .endpoint(&grad::EndpointOptions {
+        ttl_s: Some(3600),
+        thinking: Some("auto".into()),
+        ..Default::default()
+    })
+    .await?;
+println!("{} {} {}", ep.openai_base_url, ep.anthropic_base_url, ep.expires_at);
+```
+
+```bash
+python -m grad.cli proxy --trainer trn_3f9c0a1b2c3d4e5f60718293 --ttl-s 3600 --thinking auto
+```
+
+## listTrainerSessionTrajectories
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+trajs = trainer.trajectories()
+print(len(trajs))
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const trajs = await trainer.trajectories();
+console.log(trajs.length);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+trajs, err := trainer.Trajectories(ctx, "")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(len(trajs))
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let trajs = trainer.trajectories(None).await?;
+println!("{}", trajs.len());
+```
+
+## clearTrainerSessions
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+cleared = trainer.clear_sessions()
+print(cleared)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const cleared = await trainer.clearSessions();
+console.log(cleared);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+cleared, err := trainer.ClearSessions(ctx, "")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(cleared)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let cleared = trainer.clear_sessions(None).await?;
+println!("{cleared}");
+```
+
+## getTrainerSessionTrajectories
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+trajs = trainer.trajectories("ep-1")
+print(len(trajs))
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const trajs = await trainer.trajectories("ep-1");
+console.log(trajs.length);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+trajs, err := trainer.Trajectories(ctx, "ep-1")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(len(trajs))
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let trajs = trainer.trajectories(Some("ep-1")).await?;
+println!("{}", trajs.len());
+```
+
+## deleteTrainerSession
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+cleared = trainer.clear_sessions("ep-1")
+print(cleared)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const cleared = await trainer.clearSessions("ep-1");
+console.log(cleared);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+cleared, err := trainer.ClearSessions(ctx, "ep-1")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(cleared)
+```
+
+```rust
+let client = grad::Client::new();
+let trainer = client.trainers().session("trn_3f9c0a1b2c3d4e5f60718293").await?;
+let cleared = trainer.clear_sessions(Some("ep-1")).await?;
+println!("{cleared}");
 ```

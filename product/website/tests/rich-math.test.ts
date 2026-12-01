@@ -163,7 +163,7 @@ describe("50-paper library KaTeX rendering", () => {
     );
     expect(grpoHtml).toContain('class="katex-display"');
     expect(grpoHtml).toContain(
-      '<code class="gr-code-inline">Environment.rollout_groups()</code>',
+      '<code class="gr-code-inline">GRPORecipe</code>',
     );
   });
 });

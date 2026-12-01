@@ -45,6 +45,11 @@ const DATA: Choice[] = [
     to: "dpo",
   },
   {
+    id: "verifiable",
+    label: "Prompts with verifiable answers (math, exact match, JSON, regex)",
+    to: "grpo",
+  },
+  {
     id: "prompts",
     label: "Only prompts, and a bigger model that answers them well",
     to: "distill",

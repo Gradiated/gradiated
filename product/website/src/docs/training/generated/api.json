@@ -724,8 +724,8 @@
    "method": "POST",
    "path": "/v1/uploads",
    "tag": "Datasets",
-   "summary": "Get an upload URL for a file to import (PUT the bytes, then create a dataset or artifact import)",
-   "description": "The staged file expires after 7 days unless an import uses it.",
+   "summary": "Get an upload URL for a file to import (PUT the bytes, then create a dataset import, artifact import, or environment)",
+   "description": "The staged file expires after 7 days unless an import or environment uses it.",
    "params": [
     {
      "name": "Idempotency-Key",
@@ -6369,8 +6369,7 @@
   "CreateEnvironmentRequest": {
    "type": "object",
    "required": [
-    "name",
-    "bundle_tar_gz_b64"
+    "name"
    ],
    "properties": {
     "name": {
@@ -6390,9 +6389,14 @@
     "format": {
      "$ref": "EnvironmentFormat"
     },
+    "upload_id": {
+     "type": "string",
+     "description": "Staged `.tar.gz` bundle uploaded via `POST /v1/uploads` (`purpose: \"environment_bundle\"`, max 64 MiB). Mutually exclusive with `bundle_tar_gz_b64`.",
+     "pattern": "^[0-9a-f]{64}$"
+    },
     "bundle_tar_gz_b64": {
      "type": "string",
-     "description": "Base64-encoded gzipped tar archive of the environment directory (max 64 MiB decoded).",
+     "description": "Base64-encoded gzipped tar archive for small inline uploads (max 2 MiB decoded). Prefer `upload_id` for larger bundles; mutually exclusive with `upload_id`.",
      "minLength": 1
     },
     "default_spec": {
@@ -6570,10 +6574,11 @@
    "properties": {
     "purpose": {
      "type": "string",
-     "description": "dataset_import (needs datasets:write) or artifact_import (artifacts:write).",
+     "description": "dataset_import (needs datasets:write), artifact_import (artifacts:write), or environment_bundle (runs:write).",
      "enum": [
       "dataset_import",
-      "artifact_import"
+      "artifact_import",
+      "environment_bundle"
      ]
     },
     "filename": {
@@ -7430,12 +7435,11 @@
   },
   "EvalMode": {
    "type": "string",
-   "description": "`eval` generates outputs from `models`; `score` (`dataset.score()`) grades each record's own output (model `record`) and writes the scores to the dataset's next version; `env` is a client-driven agent evaluation whose rollouts post outputs via `/outputs` and `/complete`; `remote_env` executes registered environment bundles server-side against `grad-sandboxd`.",
+   "description": "`eval` generates outputs from `models`; `score` (`dataset.score()`) grades each record's own output (model `record`) and writes the scores to the dataset's next version; `env` is a client-driven agent evaluation whose rollouts post outputs via `/outputs` and `/complete`.",
    "enum": [
     "eval",
     "score",
-    "env",
-    "remote_env"
+    "env"
    ]
   },
   "EvalModelSummary": {
@@ -8081,36 +8085,6 @@
       }
      ]
     },
-    "environment_id": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "environment_ref": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "environment_options": {
-     "anyOf": [
-      {
-       "$ref": "RemoteEnvironmentOptions"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "gate": {
      "anyOf": [
       {
@@ -8132,8 +8106,7 @@
       "kind": {
        "type": "string",
        "enum": [
-        "dataset",
-        "environment"
+        "dataset"
        ]
       },
       "dataset": {
@@ -8141,27 +8114,7 @@
       },
       "version": {
        "type": "integer",
-       "minimum": 0
-      },
-      "environment_id": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ]
-      },
-      "environment_ref": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ]
+       "minimum": 1
       }
      }
     },
@@ -9758,7 +9711,8 @@
   "PlanEvalRequest": {
    "type": "object",
    "required": [
-    "models"
+    "models",
+    "dataset"
    ],
    "properties": {
     "name": {
@@ -9796,7 +9750,7 @@
     },
     "dataset": {
      "type": "string",
-     "description": "The dataset whose records are the tasks. Mutually exclusive with `environment`.",
+     "description": "The dataset whose records are the tasks.",
      "minLength": 1,
      "maxLength": 64,
      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
@@ -9805,15 +9759,6 @@
      "type": "integer",
      "description": "The version to evaluate. Default: the current one, pinned when the eval is created.",
      "minimum": 1
-    },
-    "environment": {
-     "type": "string",
-     "description": "Registered environment (`env_...` id, `name@version`, or `name@latest`) for server-side remote sandbox execution. Mutually exclusive with `dataset`.",
-     "minLength": 1,
-     "maxLength": 200
-    },
-    "environment_options": {
-     "$ref": "RemoteEnvironmentOptions"
     },
     "rubric": {
      "type": "array",
@@ -9881,33 +9826,12 @@
     "task_source_kind": {
      "type": "string",
      "enum": [
-      "dataset",
-      "environment"
+      "dataset"
      ]
     },
     "dataset_version": {
      "type": "integer",
-     "minimum": 0
-    },
-    "environment_id": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "environment_ref": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "minimum": 1
     },
     "estimated_tasks": {
      "type": "integer",
@@ -10615,47 +10539,6 @@
      "items": {
       "$ref": "LoggerSpec"
      }
-    }
-   }
-  },
-  "RemoteEnvironmentOptions": {
-   "type": "object",
-   "properties": {
-    "driver": {
-     "type": "string",
-     "description": "Sandbox daemon driver (`auto`, `docker`, `kubernetes`, `firecracker`).",
-     "enum": [
-      "auto",
-      "docker",
-      "kubernetes",
-      "firecracker"
-     ]
-    },
-    "max_turns": {
-     "type": "integer",
-     "description": "Maximum multi-turn tool iterations per task rollout.",
-     "minimum": 1,
-     "maximum": 256
-    },
-    "tools": {
-     "type": "string",
-     "description": "Built-in agent tool profile: `coding` (bash + file/search tools) or `bash` only.",
-     "enum": [
-      "coding",
-      "bash"
-     ]
-    },
-    "harness_cmd": {
-     "type": "string",
-     "description": "Optional external agent harness command executed inside the sandbox instead of the built-in tool loop.",
-     "minLength": 1,
-     "maxLength": 4000
-    },
-    "timeout_s": {
-     "type": "integer",
-     "description": "Per-task rollout timeout override in seconds.",
-     "minimum": 1,
-     "maximum": 86400
     }
    }
   },

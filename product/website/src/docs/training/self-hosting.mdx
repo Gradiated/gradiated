@@ -134,7 +134,6 @@ For GitOps (Argo CD / `helm template`), set `secrets.create: false` and `secrets
 | `models.mirror` / `models.cache`                                 | none / `emptyDir`             | Air-gapped `s3://` weights mirror and persistent node/cluster model cache.                                                                              |
 | `keda.enabled`, `keda.trigger`                                   | `false`, `prometheus`         | Scale worker pools to zero via `metrics-api` (`/metrics/queue`) or Prometheus (`grad_jobs_open`).                                                       |
 | `networkPolicy.enabled`                                          | `false`                       | Restrict ingress to API/internal ports and egress to DNS, S3, Postgres, inference, and Redis (`redisEgress`).                                           |
-| `sandboxd.enabled` / `sandboxd.externalUrl`                      | `false` / none                | Deploy `grad-sandboxd` (or point at an external daemon) and auto-wire `GRAD_SANDBOX_URL` + `GRAD_SANDBOX_TOKEN` to API and eval-worker pods.            |
 | `metrics.*`                                                      | ports `9464` / `9465`         | Enable `serviceMonitor`, `podMonitor`, `prometheusRule`, and `grafanaDashboards` (see [Observability](/docs/training/observability/)).                  |
 
 On spot/preemptible GPU nodes, set `workers.train.env.GRAD_RECLAIM_GRACE_SECONDS: "25"` (and `GRAD_TERMINATION_NOTICE: "aws"` on EC2 spot) so workers flush a final checkpoint before termination and resume automatically on the next node.
@@ -175,48 +174,6 @@ Evals, `dataset.score()`, router labeling, and off-policy distillation run on st
 | `EVAL_CONCURRENCY`                                  | `8`                | Concurrent model calls per eval worker.                                                                                 |
 | `GRAD_EVAL_CAPACITY_WAIT_SECONDS`                   | `720`              | Max wait for scale-to-zero endpoints (`503 capacity_unavailable`) or rate limits before failing.                        |
 | `GRAD_EVAL_TMP_MAX_GB`                              | `20` (Helm)        | Temp disk budget for streaming large dataset versions.                                                                  |
-
-### Sandbox daemon (`grad-sandboxd`)
-
-Run `grad-sandboxd` alongside `grad-server` and `grad-eval-worker` to execute [remote environments and Harbor evaluations](/docs/training/environments/#sandboxes-and-remote-environments) in isolated containers or microVMs. Leaving `GRAD_SANDBOX_URL` unset keeps `grad-server` working with only Postgres + S3 (remote-env evals return `501 sandbox_unavailable`).
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Docker Compose">
-
-```bash
-# Start grad-sandboxd alongside the local stack (auto-wires GRAD_SANDBOX_URL & GRAD_SANDBOX_TOKEN)
-GRAD_SANDBOX_TOKEN="change-me" docker compose \
-  -f server/docker-compose.yml \
-  -f deploy/compose/docker-compose.sandboxd.yml \
-  up -d
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Helm (values.yaml)">
-
-```yaml
-# Deploy grad-sandboxd in-cluster (or leave enabled: false and set externalUrl)
-sandboxd:
-  enabled: true
-  driver: kubernetes # docker | kubernetes | firecracker
-  runtimeClassName: kata-fc # optional: kata-fc, kata-qemu, or gvisor
-  sandboxNamespace: grad-sandboxes # defaults to release namespace
-  maxSandboxes: 64
-  tokenSecretKey: sandboxd-token # optional key in release Secret for GRAD_SANDBOX_TOKEN
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-When either `sandboxd.enabled: true` or `sandboxd.externalUrl` is configured in Helm, the chart automatically injects `GRAD_SANDBOX_URL` (and `GRAD_SANDBOX_TOKEN` from `sandboxd.tokenSecretKey`, if present) into both the API and `eval-worker` Deployments.
-
-Choose a `GRAD_SANDBOX_DRIVER` (`sandboxd.driver`) to match your infrastructure:
-
-| Driver        | Isolation backend                                                                                                                                | Best for                              |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
-| `docker`      | Single containers, Dockerfile builds, and multi-service `docker compose` stacks (`internal: true` networks under `network="none"`).              | Local development & Docker Compose    |
-| `kubernetes`  | Hardened Pods with optional `RuntimeClass` isolation (`kata-fc`, `kata-qemu`, `gvisor`), Compose sidecar Pods, and default-deny `NetworkPolicy`. | Kubernetes clusters                   |
-| `firecracker` | Bare-metal KVM microVMs with zero-NIC `AF_VSOCK` guest agent, CoW ext4 rootfs caching, optional `jailer` chroot/cgroups, and VM-wrapped Compose. | Bare-metal Linux / AWS `.metal` hosts |
 
 ### Worker authentication
 

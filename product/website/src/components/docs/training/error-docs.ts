@@ -878,12 +878,6 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
       "The uploaded `.tar.gz` environment bundle is malformed, exceeds the 64 MiB limit, contains unsafe archive entries, or is missing required Harbor/sandbox files.",
     fix: "Validate the directory locally with `grad envs verify <dir>` before pushing.",
   },
-  sandbox_unavailable: {
-    area: server,
-    means:
-      "Server-side remote-environment evaluations (`environment=`) require `GRAD_SANDBOX_URL` pointing to a running `grad-sandboxd` daemon, which is not configured on this server.",
-    fix: "Start `grad-sandboxd` (Compose overlay `deploy/compose/docker-compose.sandboxd.yml` or Helm `sandboxd.enabled=true`) and configure `GRAD_SANDBOX_URL`, or run client-driven `SandboxEnvironment` / `HarborEnvironment` with Docker.",
-  },
 };
 
 /* Raised by the SDKs and CLI, not sent by grad-server. */

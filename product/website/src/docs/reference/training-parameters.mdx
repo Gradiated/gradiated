@@ -206,9 +206,11 @@ Best checkpoint by held-out **`mrr`** (`select="best"`, the default); the eval r
 
 Best checkpoint by closeness to the model reading the full context.
 
-## Environments
+## Environments, local BYO evals & GEPA
 
-Client-side Python environments (`Environment`, `ToolsEnvironment` / `environments.Tools`, `MCP.stdio` / `MCP.http`, `ContextCompactor`, `SnapshotProxy`, `SandboxEnvironment`, `HarnessEnvironment`, `HarborEnvironment`, `verifiers.v1`, `StatefulScorer`, `GroupScorer`) and self-hosted server-side `/v1/environments` + `grad-sandboxd` (Docker/Compose, Kubernetes/Kata/gVisor, and bare-metal AWS Firecracker microVMs) are live today for Trainer RL loops and agent evals; see [Environments](/docs/training/environments/). Managed Firecracker sandboxes on Gradiated Cloud are not yet enabled.
+Local BYO evals & GEPA prompt optimization (`RolloutProxy`, `RolloutSession`, `start_rollout`, `run_byo_eval`, `optimize_prompt`, `from_braintrust_score`, `from_langsmith_feedback`, `to_sft_records`, `to_dpo_pairs`, `to_grpo_groups`; TypeScript `createRolloutProxy` / `startRollout` / `runByoEval`; CLI `grad proxy`), client-side Python environments (`Environment`, `ToolsEnvironment` / `environments.Tools`, `MCP.stdio` / `MCP.http`, `ContextCompactor`, `SnapshotProxy`, `SandboxEnvironment`, `HarnessEnvironment`, `HarborEnvironment`, `verifiers.v1`, `StatefulScorer`, `GroupScorer`), local Docker sandboxes (`SandboxProvider`, `DockerProvider`, `DockerSandbox`), and the `/v1/environments` versioned bundle registry (`grad envs`, `client.environments.load(...)`) are live today; see [Environments](/docs/training/environments/).
+
+### Client-side `Environment` parameters
 
 | Parameter                                       | Default                              | What it does                                                                                                                                                                 |
 | ----------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -218,6 +220,18 @@ Client-side Python environments (`Environment`, `ToolsEnvironment` / `environmen
 | `compaction=`                                   | none                                 | `ContextCompactor(max_context_tokens=, compact_at=0.8, keep_recent_turns=4, strategy="truncate_tools"\|"sliding_window"\|"summarize")` for long-horizon multi-turn rollouts. |
 | `tasks=`, `rubric=`, `version=`                 | none                                 | The task list/dataset, scoring rubric (`Scorer`, `StatefulScorer`, `GroupScorer`, validators), and version string (fingerprinted for `baseline_eval` comparability).         |
 | `max_turns=`, `system_prompt=`, `requirements=` | `10` (`1` with no tools), none, `[]` | Maximum model turns per rollout, system prompt, and required Python packages checked before rollouts start.                                                                  |
+
+### Local BYO evals, rollout proxy & GEPA parameters
+
+| Parameter / helper                                   | Default                                   | What it does                                                                                                                                                                                                                                      |
+| ---------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RolloutProxy(...)` / `createRolloutProxy(...)`      | `host="127.0.0.1"`, `port=0`              | Local loopback OpenAI + Anthropic proxy. Supports BYOK frontier pass-through (0% markup, keys never logged), `gradiated_base_url` / `gradiated_models`, custom `routes`, `system_prompt` / `prompt_overrides`, and live `snapshot=` delegation.   |
+| `start_rollout(...)` / `startRollout(...)`           | `proxy=None`                              | Starts a `RolloutSession`. Omit `proxy=` for proxy-optional baselines (such as personal-subscription Claude Code or Codex CLI) and pass `transcript=` directly to `rollout.finish(...)`.                                                          |
+| `run_byo_eval(tasks, fn, ...)` / `runByoEval(...)`   | `max_concurrency=4`, `pass_threshold=0.5` | Runs `fn(task, rollout)` across `tasks` and `models` in parallel, returning `ByoEvalReport` (`format_table()`, `save_jsonl()`). Accepts `proxy=`, `system_prompt=`, `timeout_s=`, `retries=`, and optional `upload_dataset=` + `client=`.         |
+| `optimize_prompt(seed_prompt, train_tasks, fn, ...)` | `max_iterations=4`, `minibatch_size=3`    | GEPA / Reflective Prompt Optimization over `run_byo_eval` + `RolloutProxy` (`prompt_overrides`). Reflects on failing trajectories + `feedback` via `reflection_model=` (or custom `reflector_fn=`), tracks a Pareto frontier, and returns a diff. |
+| `from_braintrust_score` / `from_langsmith_feedback`  | —                                         | Normalizes Braintrust scorer results (`fromBraintrustScorer` in TS) and LangSmith feedback (`fromLangSmithFeedback` in TS) into `{ reward, scores, feedback }`.                                                                                   |
+| `to_sft_records` / `to_dpo_pairs` / `to_grpo_groups` | `min_reward=0.8`, `min_margin=0.2`        | Converts captured trajectories into SFT records (`toSftRecords` in TS), DPO preference pairs (`toDpoPairs` in TS), or task-grouped GRPO batches with group-normalized advantages.                                                                 |
+| `grad proxy`                                         | `--host 127.0.0.1 --port 8787`            | Standalone CLI loopback proxy: `--out PATH` (`grad.trajectory/1` JSONL), `--system-prompt-file PATH`, `--gradiated-models M1,M2`, `--openai-upstream`, `--anthropic-upstream`, `--session-header`.                                                |
 
 ## `Judge`, `Scorer`, `StatefulScorer`, and `GroupScorer`
 

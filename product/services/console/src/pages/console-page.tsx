@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from "@tanstack/react-router";
+import { Navigate, useRouter } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { analytics, setAnalyticsScope } from "@/lib/analytics";
@@ -32,7 +32,7 @@ export const ConsolePage = ({
   width?: keyof typeof WIDTH_CLASS;
   children: ReactNode;
 }) => {
-  const location = useLocation();
+  const router = useRouter();
   const context = useProductContext();
   const { user, organizationId, workspaceId, workspaces } = context;
   const isDefault =
@@ -46,12 +46,11 @@ export const ConsolePage = ({
   }, [user?.id, organizationId, workspaceId, isDefault]);
 
   if (organizationToOnboard(user)) {
-    const next = nextPath(location.href);
-    return (
-      <Navigate
-        to="/onboarding"
-        search={next && next !== "/" && next !== "/api-keys" ? { next } : {}}
-      />
+    const next = nextPath(router.state.location.href);
+    return next && next !== "/" && next !== "/api-keys" ? (
+      <Navigate to="/onboarding" search={{ next }} />
+    ) : (
+      <Navigate to="/onboarding" />
     );
   }
 

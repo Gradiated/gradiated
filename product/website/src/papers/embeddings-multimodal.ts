@@ -777,11 +777,26 @@ Exported  sayself-calibrated-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.75)`,
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `import json, re
+    code: `import io, json, re
+from datasets import load_dataset
 import grad
 from grad import Environment, Grad, Rubric, Scorer, Task, Trajectory, adapters, advantages, losses, optim
 
 BOX_RE = re.compile(r"\\[\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*\\d+\\s*\\]")
+
+def load_coco_grounding_examples(repo_id: str, limit: int = 256):
+    ds = load_dataset(repo_id, split=f"train[:{limit}]")
+    for row in ds:
+        box_match = BOX_RE.search(str(row.get("solution", "")))
+        if not box_match or row.get("image") is None:
+            continue
+        buf = io.BytesIO()
+        row["image"].convert("RGB").save(buf, format="PNG")
+        yield {
+            "image_bytes": buf.getvalue(),
+            "category": str(row.get("category") or row.get("problem") or "target object"),
+            "gt_box": json.loads(box_match.group(0)),
+        }
 
 def bbox_iou(traj: Trajectory) -> float:
     m = BOX_RE.search(traj.text)

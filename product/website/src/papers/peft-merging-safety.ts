@@ -710,6 +710,7 @@ Eval      ties-d40-gsm8k · gsm8k-200 · baseline=qwen/qwen3-8b`,
     codeLabel: "train.py",
     codeLanguage: "python",
     code: `import torch, torch.nn.functional as F
+from datasets import load_dataset
 import grad
 from grad import Grad, Record, adapters, losses, optim
 
@@ -729,8 +730,19 @@ class BoundedUnlearnLoss(losses.CustomLoss):
             r_terms.append(grad.masked_mean((out.logprobs[j] - ref_t) ** 2, out.mask(j)))
         return torch.stack(f_terms).mean() + self.alpha * torch.stack(r_terms).mean()
 
+def load_wmdp_batches(steps: int = 120, batch_size: int = 4):
+    forget_ds = load_dataset("cais/wmdp-corpora", "cyber-forget-corpus", split="train", streaming=True)
+    retain_ds = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="train", streaming=True)
+    f_texts = (row["text"][:1024] for row in forget_ds if row.get("text", "").strip())
+    r_texts = (row["text"][:1024] for row in retain_ds if len(row.get("text", "").strip()) > 64)
+    to_rec = lambda text: Record(messages=[
+        {"role": "user", "content": "Continue this technical passage."},
+        {"role": "assistant", "content": text},
+    ])
+    for _ in range(steps):
+        yield [to_rec(next(f_texts)) for _ in range(batch_size)], [to_rec(next(r_texts)) for _ in range(batch_size)]
+
 client = Grad()
-# Load matched forget/retain chat records (e.g. from cais/wmdp-corpora + wikitext)
 with client.trainers.create(
     "qwen/qwen3-8b", name="rmu-logprob-anchor", max_cost_usd=3.0, adapter=adapters.LoRA(rank=16)
 ) as trainer:

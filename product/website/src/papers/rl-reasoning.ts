@@ -160,11 +160,11 @@ recipe = GRPORecipe(
 print(client.runs.plan(dataset=ds, name="grpo-gsm8k", recipe=recipe))
 run = client.runs.create(dataset=ds, name="grpo-gsm8k", recipe=recipe, max_cost_usd=10.0).wait()
 print(run.artifact.ref, run.eval_report)`,
-    tsCode: `import { Grad, GRPORecipe, adapters } from "@gradiated/grad";
+    tsCode: `import { Grad, adapters, recipes } from "@gradiated/grad";
 
 const client = new Grad();
 const ds = await client.datasets.fromHf("openai/gsm8k", {
-  config: "main",
+  subset: "main",
   split: "train",
   prompt: "question",
   answer: "answer",
@@ -172,7 +172,7 @@ const ds = await client.datasets.fromHf("openai/gsm8k", {
   name: "gsm8k-grpo",
 });
 
-const recipe = GRPORecipe({
+const recipe = recipes.grpo({
   model: "qwen/qwen3-8b",
   validator: "math",
   advantage: "group_std",
@@ -188,7 +188,7 @@ const recipe = GRPORecipe({
 
 const run = await client.runs.create({ dataset: ds, name: "grpo-gsm8k", recipe, maxCostUsd: 10 });
 const done = await run.wait();
-console.log(done.artifact?.ref, done.evalReport);`,
+console.log(done.artifact.ref, done.evalReport);`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
@@ -639,11 +639,11 @@ recipe = GRPORecipe(
 
 run = client.runs.create(dataset=ds, name="dr-grpo-math", recipe=recipe, max_cost_usd=10.0).wait()
 print(run.artifact.ref, run.eval_report)`,
-    tsCode: `import { Grad, GRPORecipe, adapters } from "@gradiated/grad";
+    tsCode: `import { Grad, adapters, recipes } from "@gradiated/grad";
 
 const client = new Grad();
 const ds = await client.datasets.fromHf("openai/gsm8k", {
-  config: "main",
+  subset: "main",
   split: "train",
   prompt: "question",
   answer: "answer",
@@ -651,7 +651,7 @@ const ds = await client.datasets.fromHf("openai/gsm8k", {
   name: "gsm8k-grpo",
 });
 
-const recipe = GRPORecipe({
+const recipe = recipes.grpo({
   model: "qwen/qwen3-8b",
   validator: "math",
   advantage: "dr_grpo",
@@ -667,7 +667,7 @@ const recipe = GRPORecipe({
 
 const run = await client.runs.create({ dataset: ds, name: "dr-grpo-math", recipe, maxCostUsd: 10 });
 const done = await run.wait();
-console.log(done.artifact?.ref, done.evalReport);`,
+console.log(done.artifact.ref, done.evalReport);`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
@@ -1301,11 +1301,11 @@ recipe = GRPORecipe(
 
 run = client.runs.create(dataset=ds, name="rloo-gsm8k", recipe=recipe, max_cost_usd=8.0).wait()
 print(run.artifact.ref, run.eval_report)`,
-    tsCode: `import { Grad, GRPORecipe, adapters } from "@gradiated/grad";
+    tsCode: `import { Grad, adapters, recipes } from "@gradiated/grad";
 
 const client = new Grad();
 const ds = await client.datasets.fromHf("openai/gsm8k", {
-  config: "main",
+  subset: "main",
   split: "train",
   prompt: "question",
   answer: "answer",
@@ -1313,7 +1313,7 @@ const ds = await client.datasets.fromHf("openai/gsm8k", {
   name: "gsm8k-grpo",
 });
 
-const recipe = GRPORecipe({
+const recipe = recipes.grpo({
   model: "qwen/qwen3-8b",
   validator: "math",
   advantage: "rloo",
@@ -1327,7 +1327,7 @@ const recipe = GRPORecipe({
 
 const run = await client.runs.create({ dataset: ds, name: "rloo-gsm8k", recipe, maxCostUsd: 8 });
 const done = await run.wait();
-console.log(done.artifact?.ref, done.evalReport);`,
+console.log(done.artifact.ref, done.evalReport);`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 

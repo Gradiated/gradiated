@@ -217,8 +217,10 @@ const syncTeamMedia = (): Plugin => {
 };
 
 export default defineConfig(({ command, isSsrBuild, mode }) => {
+  const isStorybook = process.env.STORYBOOK === "true";
   const env = loadEnv(mode, process.cwd(), "VITE_");
   if (
+    !isStorybook &&
     process.env.VERCEL_ENV === "production" &&
     !env.VITE_POSTHOG_KEY?.trim()
   ) {
@@ -234,9 +236,9 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
       ),
     },
     plugins: [
-      modelNameSuggestions,
-      syncAshbyJobs,
-      syncTeamPlaces,
+      ...(isStorybook
+        ? []
+        : [modelNameSuggestions, syncAshbyJobs, syncTeamPlaces]),
       syncTeamMedia(),
       articleCitationsPlugin(),
       {

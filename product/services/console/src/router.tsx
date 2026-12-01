@@ -13,6 +13,7 @@ import { ApiKeysPage } from "@/pages/api-keys-page";
 import { BillingPage } from "@/pages/billing-page";
 import { parseLoginSearch } from "@/lib/login-search";
 import { parseOnboardingSearch } from "@/lib/engineer-onboarding";
+import { parseNewRunSearch } from "@/lib/grad/paper-repro";
 import { LoginPage } from "@/pages/login-page";
 import { ModelsPage } from "@/pages/models-page";
 import { OnboardingPage } from "@/pages/onboarding-page";
@@ -217,11 +218,7 @@ const trainingRunsRoute = createRoute({
 const trainingNewRunRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/runs/new",
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...(typeof search.dataset === "string" && search.dataset
-      ? { dataset: search.dataset }
-      : {}),
-  }),
+  validateSearch: parseNewRunSearch,
   component: lazyRouteComponent(
     () => import("@/pages/training/new-run-page"),
     "NewRunPage",

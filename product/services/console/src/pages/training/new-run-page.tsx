@@ -1,13 +1,39 @@
 import { newIdempotencyKey } from "@gradiated/grad";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Calculator, LoaderCircle, Play } from "lucide-react";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import {
+  BookOpen,
+  Calculator,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  LoaderCircle,
+  Play,
+  RefreshCw,
+} from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { OptionSelect } from "@/components/option-select";
 import { PlanSummary } from "@/components/training/plan-summary";
-import { BackLink, SectionCard } from "@/components/training/training-ui";
+import {
+  ImportStatusBadge,
+  StatusBadge,
+} from "@/components/training/status-badge";
+import {
+  BackLink,
+  DetailList,
+  SectionCard,
+} from "@/components/training/training-ui";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -22,31 +48,56 @@ import {
   useBaseModels,
   useCreateRun,
   useDatasets,
+  useImportHuggingFace,
+  useImports,
   usePlanRun,
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { errorMessage } from "@/lib/errors";
-import { formatCount } from "@/lib/grad/format";
+import { formatCost, formatCount } from "@/lib/grad/format";
+import { RECIPE_LABEL } from "@/lib/grad/labels";
+import {
+  findLatestPaperImport,
+  findPaperDataset,
+  hfImportCliCommand,
+  initialRunFormFromSearch,
+  paperReproFromSearch,
+  type NewRunSearch,
+  type PaperReproContext,
+} from "@/lib/grad/paper-repro";
 import {
   DEFAULT_MODEL,
   RECIPE_OPTIONS,
   defaultModelFor,
-  defaultRunForm,
   modelsForRecipe,
   runFormSchema,
   runRequest,
   usesTeacher,
   type RunForm,
 } from "@/lib/grad/run-form";
-import type { PlanRunRequest, PlanRunResponse } from "@/lib/grad/types";
+import type {
+  Dataset,
+  ImportJob,
+  PlanRunRequest,
+  PlanRunResponse,
+} from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 import { ConsolePage } from "@/pages/console-page";
 
 export const NewRunPage = () => {
   const { workspaceId } = useProductContext();
-  const { dataset } = useSearch({ from: "/_training/training/runs/new" });
+  const search = useSearch({ from: "/_training/training/runs/new" });
+  const formKey = [
+    workspaceId,
+    search.paper ?? "",
+    search.dataset ?? "",
+    search.dataset_name ?? "",
+    search.recipe ?? "",
+    search.model ?? "",
+    search.run_name ?? "",
+  ].join(":");
 
-  return <NewRunForm key={workspaceId} initialDataset={dataset ?? ""} />;
+  return <NewRunForm key={formKey} search={search} />;
 };
 
 const StepHeading = ({
@@ -70,8 +121,271 @@ interface Planned {
   idempotencyKey: string;
 }
 
-const NewRunForm = ({ initialDataset }: { initialDataset: string }) => {
+const PaperReproductionCard = ({
+  paper,
+  existingDataset,
+  latestImport,
+  datasetsLoading,
+  importing,
+  importError,
+  planned,
+  stale,
+  planning,
+  starting,
+  onImportHf,
+  onRefreshDatasets,
+  onStart,
+}: {
+  paper: PaperReproContext;
+  existingDataset: Dataset | undefined;
+  latestImport: ImportJob | undefined;
+  datasetsLoading: boolean;
+  importing: boolean;
+  importError: unknown;
+  planned: Planned | null;
+  stale: boolean;
+  planning: boolean;
+  starting: boolean;
+  onImportHf: () => void;
+  onRefreshDatasets: () => void;
+  onStart: () => void;
+}) => {
+  const [copiedCli, setCopiedCli] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cliCommand = useMemo(() => hfImportCliCommand(paper), [paper]);
+
+  useEffect(
+    () => () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    },
+    [],
+  );
+
+  const copyCli = () => {
+    if (!cliCommand || typeof navigator === "undefined" || !navigator.clipboard)
+      return;
+    void navigator.clipboard.writeText(cliCommand).then(() => {
+      setCopiedCli(true);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopiedCli(false), 1800);
+    });
+  };
+
+  const activeImport =
+    latestImport?.status === "queued" || latestImport?.status === "running"
+      ? latestImport
+      : undefined;
+  const failedImport =
+    !existingDataset && latestImport?.status === "failed"
+      ? latestImport
+      : undefined;
+
+  const hfSummary = [
+    paper.hfDataset,
+    paper.hfConfig ? `config=${paper.hfConfig}` : null,
+    paper.hfSplit ? `split=${paper.hfSplit}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const details = [
+    ...(hfSummary ? [{ label: "Hugging Face dataset", value: hfSummary }] : []),
+    ...(paper.datasetName
+      ? [{ label: "Workspace dataset", value: paper.datasetName }]
+      : []),
+    ...(paper.model ? [{ label: "Base model", value: paper.model }] : []),
+    ...(paper.maxCostUsd
+      ? [{ label: "Spend cap", value: `$${paper.maxCostUsd}` }]
+      : []),
+  ];
+
+  return (
+    <SectionCard
+      className="border-foreground/20"
+      title={
+        <div className="flex flex-wrap items-center gap-2">
+          <BookOpen className="size-4 text-muted-foreground" />
+          <span>Paper reproduction: {paper.title}</span>
+          {paper.gpu ? <Badge variant="secondary">{paper.gpu}</Badge> : null}
+          {paper.recipe ? (
+            <Badge variant="outline">{RECIPE_LABEL[paper.recipe]}</Badge>
+          ) : null}
+        </div>
+      }
+      description={
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span>
+            Pre-filled from the Gradiated Paper library. Review the dataset and
+            estimate before starting.
+          </span>
+          {paper.arxiv && paper.arxivUrl ? (
+            <a
+              href={paper.arxivUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4"
+            >
+              arXiv:{paper.arxiv}
+              <ExternalLink className="size-3" />
+            </a>
+          ) : null}
+          <a
+            href={paper.guideUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4"
+          >
+            Paper guide
+            <ExternalLink className="size-3" />
+          </a>
+        </span>
+      }
+    >
+      {details.length > 0 ? <DetailList items={details} /> : null}
+
+      <div className="mt-4 flex flex-col gap-3 border-t pt-4">
+        {datasetsLoading ? (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" />
+            Checking workspace datasets…
+          </div>
+        ) : existingDataset ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <StatusBadge
+                label={`Dataset ready · v${existingDataset.version} · ${formatCount(existingDataset.recordCount)} records`}
+                tone="success"
+              />
+              {planned && !stale ? (
+                <span className="text-muted-foreground tabular-nums">
+                  Estimated {formatCost(planned.plan.estimatedCostUsd)}
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {planned && !stale ? (
+                <Button type="button" disabled={starting} onClick={onStart}>
+                  {starting ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : (
+                    <Play />
+                  )}
+                  Launch run
+                </Button>
+              ) : (
+                <Button type="submit" disabled={planning}>
+                  {planning ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : (
+                    <Calculator />
+                  )}
+                  Estimate &amp; launch
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : activeImport ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <ImportStatusBadge status={activeImport.status} />
+              <span className="text-muted-foreground">
+                Importing{" "}
+                <code className="font-mono text-xs text-foreground">
+                  {paper.hfDataset}
+                </code>{" "}
+                into{" "}
+                <code className="font-mono text-xs text-foreground">
+                  {paper.datasetName}
+                </code>
+                … Checking automatically.
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRefreshDatasets}
+            >
+              <RefreshCw />
+              Refresh
+            </Button>
+          </div>
+        ) : paper.hfDataset && paper.datasetName ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">
+                Dataset{" "}
+                <code className="font-mono text-xs text-foreground">
+                  {paper.datasetName}
+                </code>{" "}
+                is not in this workspace yet. Import the pinned public dataset
+                directly from Hugging Face to enable one-click launch.
+              </p>
+              <Button type="button" disabled={importing} onClick={onImportHf}>
+                {importing ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <Download />
+                )}
+                {failedImport
+                  ? "Retry Hugging Face import"
+                  : "Import public dataset from Hugging Face"}
+              </Button>
+            </div>
+
+            {failedImport ? (
+              <p role="alert" className="text-sm text-destructive">
+                Previous import failed
+                {failedImport.error ? `: ${failedImport.error}` : "."}
+              </p>
+            ) : null}
+
+            {importError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {errorMessage(
+                  importError,
+                  "Could not start the Hugging Face import.",
+                )}
+              </p>
+            ) : null}
+
+            {cliCommand ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2">
+                <code className="min-w-0 flex-1 overflow-x-auto font-mono text-xs text-foreground">
+                  {cliCommand}
+                </code>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={copyCli}
+                  >
+                    {copiedCli ? <Check /> : <Copy />}
+                    {copiedCli ? "Copied" : "Copy CLI"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onRefreshDatasets}
+                  >
+                    <RefreshCw />
+                    Check dataset
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </SectionCard>
+  );
+};
+
+const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   const navigate = useNavigate();
+  const paperRepro = useMemo(() => paperReproFromSearch(search), [search]);
   const ids = {
     name: useId(),
     cost: useId(),
@@ -81,17 +395,57 @@ const NewRunForm = ({ initialDataset }: { initialDataset: string }) => {
     rubric: useId(),
   };
   const datasets = useDatasets();
+  const imports = useImports(Boolean(paperRepro));
+  const importHf = useImportHuggingFace();
   const models = useBaseModels();
   const planRun = usePlanRun();
   const createRun = useCreateRun();
   const [planned, setPlanned] = useState<Planned | null>(null);
   const form = useForm<RunForm>({
     resolver: zodResolver(runFormSchema),
-    defaultValues: { ...defaultRunForm(initialDataset), model: DEFAULT_MODEL },
+    defaultValues: initialRunFormFromSearch(search),
   });
   const values = useWatch({ control: form.control });
   const kind = values.kind ?? "sft";
-  const datasetRows = datasets.data?.pages.flatMap((page) => page.data) ?? [];
+  const datasetRows = useMemo(
+    () => datasets.data?.pages.flatMap((page) => page.data) ?? [],
+    [datasets.data],
+  );
+  const existingPaperDataset = useMemo(
+    () => findPaperDataset(datasetRows, paperRepro?.datasetName),
+    [datasetRows, paperRepro?.datasetName],
+  );
+  const latestPaperImport = useMemo(
+    () => findLatestPaperImport(imports.data ?? [], paperRepro?.datasetName),
+    [imports.data, paperRepro?.datasetName],
+  );
+
+  // When a paper's HF import finishes, refresh the datasets list automatically.
+  const refetchedImportId = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !existingPaperDataset &&
+      latestPaperImport?.status === "completed" &&
+      refetchedImportId.current !== latestPaperImport.id
+    ) {
+      refetchedImportId.current = latestPaperImport.id;
+      void datasets.refetch();
+    }
+  }, [existingPaperDataset, latestPaperImport, datasets]);
+
+  // Auto-select the paper's dataset once present in the workspace.
+  useEffect(() => {
+    if (!existingPaperDataset) return;
+    if (
+      !form.getFieldState("dataset").isDirty &&
+      form.getValues("dataset") !== existingPaperDataset.name
+    ) {
+      form.setValue("dataset", existingPaperDataset.name, {
+        shouldValidate: true,
+      });
+    }
+  }, [existingPaperDataset, form]);
+
   const recipeModels = modelsForRecipe(models.data ?? [], kind);
   const recipeDefault = defaultModelFor(models.data ?? [], kind);
   const current = useMemo(() => {
@@ -125,16 +479,44 @@ const NewRunForm = ({ initialDataset }: { initialDataset: string }) => {
     );
   };
 
+  const triggerPaperHfImport = () => {
+    if (!paperRepro?.hfDataset || !paperRepro.datasetName) return;
+    importHf.mutate({
+      dataset: paperRepro.datasetName,
+      repo: paperRepro.hfDataset,
+      config: paperRepro.hfConfig,
+      split: paperRepro.hfSplit,
+    });
+  };
+
   const errors = form.formState.errors;
 
   return (
     <ConsolePage
       page="training"
-      title="New training run"
+      title={paperRepro ? `Reproduce ${paperRepro.title}` : "New training run"}
       description="Choose a dataset and a recipe, check the estimate, then start the run. Nothing is billed until it starts."
       back={<BackLink to="/training/runs">Training runs</BackLink>}
     >
       <form className="space-y-5" onSubmit={estimate} noValidate>
+        {paperRepro ? (
+          <PaperReproductionCard
+            paper={paperRepro}
+            existingDataset={existingPaperDataset}
+            latestImport={latestPaperImport}
+            datasetsLoading={datasets.isPending}
+            importing={importHf.isPending}
+            importError={importHf.error}
+            planned={planned}
+            stale={stale}
+            planning={planRun.isPending}
+            starting={createRun.isPending}
+            onImportHf={triggerPaperHfImport}
+            onRefreshDatasets={() => void datasets.refetch()}
+            onStart={start}
+          />
+        ) : null}
+
         <SectionCard title={<StepHeading number={1}>Dataset</StepHeading>}>
           {datasets.isPending ? (
             <Skeleton className="h-9 w-full" />
@@ -232,27 +614,36 @@ const NewRunForm = ({ initialDataset }: { initialDataset: string }) => {
                 <Controller
                   control={form.control}
                   name="model"
-                  render={({ field }) => (
-                    <OptionSelect
-                      label="Base model"
-                      value={field.value}
-                      disabled={models.isPending}
-                      options={[
-                        {
-                          value: DEFAULT_MODEL,
-                          label: recipeDefault
-                            ? `Recipe default (${recipeDefault})`
-                            : "Recipe default",
-                        },
-                        ...recipeModels.map((model) => ({
-                          value: model.id,
-                          label: model.id,
-                        })),
-                      ]}
-                      onValueChange={field.onChange}
-                      className="w-full bg-card"
-                    />
-                  )}
+                  render={({ field }) => {
+                    const hasSelectedModel =
+                      field.value === DEFAULT_MODEL ||
+                      recipeModels.some((model) => model.id === field.value);
+
+                    return (
+                      <OptionSelect
+                        label="Base model"
+                        value={field.value}
+                        disabled={models.isPending}
+                        options={[
+                          {
+                            value: DEFAULT_MODEL,
+                            label: recipeDefault
+                              ? `Recipe default (${recipeDefault})`
+                              : "Recipe default",
+                          },
+                          ...(!hasSelectedModel && field.value
+                            ? [{ value: field.value, label: field.value }]
+                            : []),
+                          ...recipeModels.map((model) => ({
+                            value: model.id,
+                            label: model.id,
+                          })),
+                        ]}
+                        onValueChange={field.onChange}
+                        className="w-full bg-card"
+                      />
+                    );
+                  }}
                 />
               </Field>
               <Field data-invalid={Boolean(errors.name)}>

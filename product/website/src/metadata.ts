@@ -1,6 +1,7 @@
 import { jobs } from "./careers";
 import { handbookPages } from "./handbook";
 import { models } from "./models";
+import { papers } from "./papers";
 import { articles, authorOf } from "./articles";
 import { ogImageFor } from "./og-pages";
 import { team } from "./team";
@@ -113,6 +114,20 @@ const pageMetadata: Record<string, PageMetadataContent> = {
       {
         title: `${model.name} on Gradiated`,
         description: model.oneLiner,
+      },
+    ]),
+  ),
+  "/papers/": {
+    title: "Paper library",
+    description:
+      "Reproduce foundational post-training, alignment, distillation, and RL papers with minimal grad implementations and single-GPU Console recipes.",
+  },
+  ...Object.fromEntries(
+    papers.map((paper) => [
+      `/papers/${paper.slug}/`,
+      {
+        title: `${paper.shortTitle} (${paper.year})`,
+        description: `${paper.oneLiner} Implemented in ${paper.linesOfCode} lines of grad (${paper.computeTier}).`,
       },
     ]),
   ),
@@ -400,6 +415,12 @@ const metadataDetailsFor = (
       kind: "documentation",
     };
   }
+  if (pathname !== "/papers/" && pathname.startsWith("/papers/")) {
+    return {
+      image: ogImageFor(pathname) ?? defaultImage,
+      kind: "documentation",
+    };
+  }
   if (pathname !== "/careers/" && pathname.startsWith("/careers/")) {
     return {
       image: "/assets/editorial/working-with-us-v2.png",
@@ -503,6 +524,8 @@ const breadcrumbFor = (pathname: string, title: string): object | null => {
     parts.push({ name: "Team", path: "/team/" });
   } else if (pathname.startsWith("/library/")) {
     parts.push({ name: "Library", path: "/library/" });
+  } else if (pathname.startsWith("/papers/")) {
+    parts.push({ name: "Paper library", path: "/papers/" });
   } else {
     return null;
   }

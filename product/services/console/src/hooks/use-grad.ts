@@ -228,7 +228,7 @@ export const useSources = () => {
   });
 };
 
-export const useImports = () => {
+export const useImports = (enabled = true) => {
   const { workspaceId, session } = useGrad();
 
   return useQuery({
@@ -236,7 +236,7 @@ export const useImports = () => {
     queryFn: async ({ signal }) =>
       (await requireSession(session).listImports({ limit: 200 }, { signal }))
         .data,
-    enabled: Boolean(session),
+    enabled: Boolean(session) && enabled,
     refetchInterval: (query) =>
       query.state.data?.some(
         (job) => job.status === "queued" || job.status === "running",
@@ -450,6 +450,57 @@ export const useImportFile = () => {
       return api.createDatasetImport(
         dataset,
         { source: { kind: "upload", uploadId: ticket.uploadId } },
+        { idempotencyKey: newIdempotencyKey() },
+      );
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.datasets(workspaceId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.imports(workspaceId),
+      });
+    },
+  });
+};
+
+export const useImportHuggingFace = () => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: async ({
+      dataset,
+      repo,
+      config,
+      split,
+    }: {
+      dataset: string;
+      repo: string;
+      config?: string | undefined;
+      split?: string | undefined;
+    }) => {
+      const api = requireSession(session);
+
+      try {
+        await api.createDataset({
+          name: dataset,
+          metadata: { source: `hf:${repo}` },
+        });
+      } catch (error) {
+        if (!(error instanceof ConflictError)) throw error;
+      }
+
+      return api.createDatasetImport(
+        dataset,
+        {
+          source: {
+            kind: "hf",
+            repo,
+            ...(config ? { config } : {}),
+            ...(split ? { split } : {}),
+          },
+        },
         { idempotencyKey: newIdempotencyKey() },
       );
     },

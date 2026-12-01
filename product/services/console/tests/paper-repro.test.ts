@@ -9,6 +9,7 @@ import {
   initialRunFormFromSearch,
   isImportActive,
   isPaperDatasetReady,
+  isPaperLaunchBlocked,
   paperCliCommand,
   paperReproFromSearch,
   parseNewRunSearch,
@@ -372,6 +373,25 @@ describe("paper reproduction search parsing and prefill", () => {
     // Exact matching completed import for the dataset's current version IS ready.
     expect(
       isPaperDatasetReady(populatedDataset, matchingCompletedImport, paper),
+    ).toBe(true);
+
+    // Launch stays blocked if the dataset isn't ready OR the selected form dataset differs.
+    expect(
+      isPaperLaunchBlocked(null, undefined, false, "any-workspace-dataset"),
+    ).toBe(false);
+    expect(
+      isPaperLaunchBlocked(paper, populatedDataset, false, "ultrafeedback-dpo"),
+    ).toBe(true);
+    expect(
+      isPaperLaunchBlocked(paper, populatedDataset, true, "ultrafeedback-dpo"),
+    ).toBe(false);
+    expect(
+      isPaperLaunchBlocked(
+        paper,
+        populatedDataset,
+        true,
+        "unrelated-workspace-dataset",
+      ),
     ).toBe(true);
   });
 });

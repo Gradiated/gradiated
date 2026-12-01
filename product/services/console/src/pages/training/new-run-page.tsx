@@ -64,6 +64,7 @@ import {
   initialRunFormFromSearch,
   isImportActive,
   isPaperDatasetReady,
+  isPaperLaunchBlocked,
   paperReproFromSearch,
   type NewRunSearch,
   type PaperReproContext,
@@ -134,6 +135,7 @@ interface Planned {
 const PaperReproductionCard = ({
   paper,
   targetDatasetName,
+  selectedDatasetName,
   existingDataset,
   latestImport,
   datasetsLoading,
@@ -144,11 +146,13 @@ const PaperReproductionCard = ({
   planning,
   starting,
   onImportHf,
+  onSelectVerifiedDataset,
   onRefreshDatasets,
   onStart,
 }: {
   paper: PaperReproContext;
   targetDatasetName: string | undefined;
+  selectedDatasetName: string | undefined;
   existingDataset: Dataset | undefined;
   latestImport: ImportJob | undefined;
   datasetsLoading: boolean;
@@ -159,6 +163,7 @@ const PaperReproductionCard = ({
   planning: boolean;
   starting: boolean;
   onImportHf: (datasetName: string) => void;
+  onSelectVerifiedDataset: (datasetName: string) => void;
   onRefreshDatasets: () => void;
   onStart: () => void;
 }) => {
@@ -320,40 +325,65 @@ const PaperReproductionCard = ({
             </Button>
           </div>
         ) : datasetReady && existingDataset ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <StatusBadge
-                label={`Dataset ready · v${existingDataset.version} · ${formatCount(existingDataset.recordCount)} records`}
-                tone="success"
-              />
-              {planned && !stale ? (
-                <span className="text-muted-foreground tabular-nums">
-                  Estimated {formatCost(planned.plan.estimatedCostUsd)}
-                </span>
-              ) : null}
+          selectedDatasetName !== existingDataset.name ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">
+                The form currently targets{" "}
+                <code className="font-mono text-xs text-foreground">
+                  {selectedDatasetName || "another dataset"}
+                </code>{" "}
+                instead of the verified paper dataset{" "}
+                <code className="font-mono text-xs text-foreground">
+                  {existingDataset.name}
+                </code>
+                . Select the verified dataset to estimate or launch this
+                reproduction.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onSelectVerifiedDataset(existingDataset.name)}
+              >
+                Select {existingDataset.name}
+              </Button>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {planned && !stale ? (
-                <Button type="button" disabled={starting} onClick={onStart}>
-                  {starting ? (
-                    <LoaderCircle className="animate-spin" />
-                  ) : (
-                    <Play />
-                  )}
-                  Launch run
-                </Button>
-              ) : (
-                <Button type="submit" disabled={planning}>
-                  {planning ? (
-                    <LoaderCircle className="animate-spin" />
-                  ) : (
-                    <Calculator />
-                  )}
-                  Estimate &amp; launch
-                </Button>
-              )}
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <StatusBadge
+                  label={`Dataset ready · v${existingDataset.version} · ${formatCount(existingDataset.recordCount)} records`}
+                  tone="success"
+                />
+                {planned && !stale ? (
+                  <span className="text-muted-foreground tabular-nums">
+                    Estimated {formatCost(planned.plan.estimatedCostUsd)}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {planned && !stale ? (
+                  <Button type="button" disabled={starting} onClick={onStart}>
+                    {starting ? (
+                      <LoaderCircle className="animate-spin" />
+                    ) : (
+                      <Play />
+                    )}
+                    Launch run
+                  </Button>
+                ) : (
+                  <Button type="submit" disabled={planning}>
+                    {planning ? (
+                      <LoaderCircle className="animate-spin" />
+                    ) : (
+                      <Calculator />
+                    )}
+                    Estimate &amp; launch
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
+          )
         ) : paper.hfDataset && importTargetName ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -537,12 +567,30 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   }, [values]);
   const stale = planned !== null && JSON.stringify(planned.request) !== current;
 
-  const paperLaunchBlocked = Boolean(
-    paperRepro?.hfDataset && !paperDatasetReady,
+  const paperDatasetMismatch = Boolean(
+    paperRepro?.hfDataset &&
+    paperDatasetReady &&
+    existingPaperDataset &&
+    values.dataset !== existingPaperDataset.name,
+  );
+  const paperLaunchBlocked = isPaperLaunchBlocked(
+    paperRepro,
+    existingPaperDataset,
+    paperDatasetReady,
+    values.dataset,
   );
 
   const estimate = form.handleSubmit((data) => {
-    if (paperLaunchBlocked) return;
+    if (
+      isPaperLaunchBlocked(
+        paperRepro,
+        existingPaperDataset,
+        paperDatasetReady,
+        data.dataset,
+      )
+    ) {
+      return;
+    }
     const request = runRequest(data);
     setPlanned(null);
     planRun.mutate(request, {
@@ -552,7 +600,19 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   });
 
   const start = () => {
-    if (!planned || stale || paperLaunchBlocked) return;
+    if (
+      !planned ||
+      stale ||
+      paperLaunchBlocked ||
+      isPaperLaunchBlocked(
+        paperRepro,
+        existingPaperDataset,
+        paperDatasetReady,
+        planned.request.dataset,
+      )
+    ) {
+      return;
+    }
 
     createRun.mutate(
       { request: planned.request, idempotencyKey: planned.idempotencyKey },
@@ -595,6 +655,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
           <PaperReproductionCard
             paper={paperRepro}
             targetDatasetName={activeDatasetName}
+            selectedDatasetName={values.dataset}
             existingDataset={existingPaperDataset}
             latestImport={latestPaperImport}
             datasetsLoading={paperDatasetLookup.isPending || imports.isPending}
@@ -605,6 +666,12 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
             planning={planRun.isPending}
             starting={createRun.isPending}
             onImportHf={triggerPaperHfImport}
+            onSelectVerifiedDataset={(datasetName) =>
+              form.setValue("dataset", datasetName, {
+                shouldValidate: true,
+                shouldDirty: true,
+              })
+            }
             onRefreshDatasets={() => {
               void paperDatasetLookup.refetch();
               void datasets.refetch();
@@ -852,8 +919,9 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
         >
           {paperLaunchBlocked ? (
             <p className="text-sm text-muted-foreground">
-              Import and verify the pinned paper dataset above before estimating
-              or launching this reproduction.
+              {paperDatasetMismatch && existingPaperDataset
+                ? `Select the verified paper dataset (${existingPaperDataset.name}) before estimating or launching this reproduction.`
+                : "Import and verify the pinned paper dataset above before estimating or launching this reproduction."}
             </p>
           ) : planRun.error ? (
             <p role="alert" className="text-sm text-destructive">

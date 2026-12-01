@@ -358,6 +358,22 @@ export const isPaperDatasetReady = (
   );
 };
 
+/**
+ * Whether launching or estimating a paper reproduction must stay blocked
+ * because the pinned Hugging Face dataset is not yet provenance-verified or
+ * the form currently targets a different dataset.
+ */
+export const isPaperLaunchBlocked = (
+  paper: PaperReproContext | null,
+  verifiedDataset: Dataset | undefined,
+  datasetReady: boolean,
+  selectedDatasetName: string | undefined,
+): boolean => {
+  if (!paper?.hfDataset) return false;
+  if (!datasetReady || !verifiedDataset) return true;
+  return selectedDatasetName !== verifiedDataset.name;
+};
+
 export const distinctReproDatasetName = (baseName: string): string => {
   const suffix = "-repro";
   const maxBase = Math.max(1, 64 - suffix.length);

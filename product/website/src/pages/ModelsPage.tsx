@@ -1,102 +1,93 @@
-import { useRef } from "react";
+import { useState } from "react";
 import type { ReactElement } from "react";
-import { Link } from "react-router-dom";
-import type { ModelPageData } from "../models";
 import {
   Arrow,
   Band,
   Footer,
+  GridIcon,
+  ListIcon,
   ModelArt,
   Module,
   Nav,
+  Reveal,
+  StoryList,
+  StoryRow,
   Substrate,
 } from "../components/design";
+import type { Story } from "../components/design";
 import { models } from "../models";
 import "../styles/index.css";
 
 /**
  * The model listing: /models/.
  *
- * Set entirely in the system's own voice: the hero class for the title,
- * label/heading for the card captions, and the link-with-arrow for the
- * request line. One white portrait card per model, upper field reserved
- * for artwork (posters land per-model, as the Library's did).
- *
- * No category rail yet: with one category's worth of models, a filter is
- * furniture. It returns when the catalogue grows past LLMs.
- *
- * The cards tilt toward the cursor — a plate pivoting under the hand, the
- * same object-language as the chip fold's plates. Mouse only: a touch has
- * no hover, and reduced-motion readers get the flat card.
+ * Laid out as the Library is, with the Library's own pieces: the masthead
+ * with its grid/list toggle, the same cards and the same list rows. Each
+ * model's live gradient stands in for a poster, its one-liner is the
+ * standfirst, and its maker sits where a piece's date would.
  */
 
-/** Degrees of tilt at the card's edge. */
-const TILT = 7;
-
-const ModelCard = ({ model }: { model: ModelPageData }): ReactElement => {
-  const ref = useRef<HTMLAnchorElement>(null);
-
-  const onMove = (e: React.PointerEvent): void => {
-    const el = ref.current;
-    if (!el || e.pointerType !== "mouse") return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const r = el.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width - 0.5;
-    const py = (e.clientY - r.top) / r.height - 0.5;
-    el.style.setProperty("--ry", `${(px * TILT).toFixed(2)}deg`);
-    el.style.setProperty("--rx", `${(-py * TILT).toFixed(2)}deg`);
-  };
-
-  const onLeave = (): void => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.setProperty("--ry", "0deg");
-    el.style.setProperty("--rx", "0deg");
-  };
-
-  return (
-    <Link
-      className="gr-models-card"
-      onPointerLeave={onLeave}
-      onPointerMove={onMove}
-      ref={ref}
-      to={`/models/${model.slug}/`}
-    >
-      <ModelArt
-        gradiated={model.gradiated}
-        icon={model.icon}
-        name={model.name}
-        slug={model.slug}
-      />
-      <span className="gr-label">{model.maker}</span>
-      <span className="gr-heading">
-        {model.name}
-        {model.variants?.map((variant) => (
-          <span className="gr-models-card-variant" key={variant.label}>
-            + {variant.label}
-          </span>
-        ))}
-      </span>
-    </Link>
-  );
-};
+const stories: Story[] = models.map((model) => ({
+  date: [model.maker, ...(model.variants ?? []).map((v) => `+ ${v.label}`)]
+    .filter(Boolean)
+    .join(" · "),
+  href: `/models/${model.slug}/`,
+  illustration: (
+    <ModelArt
+      gradiated={model.gradiated}
+      icon={model.icon}
+      name={model.name}
+      slug={model.slug}
+    />
+  ),
+  kind: "note",
+  lede: model.oneLiner,
+  title: model.name,
+}));
 
 export const ModelsPage = (): ReactElement => {
+  const [view, setView] = useState<"grid" | "list">("grid");
+
   return (
     <Substrate>
       <Nav />
 
       <Band>
-        <Module index={0}>
-          <div className="gr-models-head">
-            <h1 className="gr-hero">Models</h1>
-          </div>
+        <Module className="gr-module--top" index={0}>
+          <header className="gr-masthead">
+            <div className="gr-masthead-line">
+              <div>
+                <Reveal as="h1" by="word" className="gr-masthead-title">
+                  Models
+                </Reveal>
+              </div>
 
-          <div className="gr-models-grid">
-            {models.map((model) => (
-              <ModelCard key={model.slug} model={model} />
-            ))}
-          </div>
+              <div className="gr-library-controls">
+                <button
+                  aria-label={
+                    view === "grid" ? "Show as a list" : "Show as a grid"
+                  }
+                  className="gr-library-view"
+                  onClick={() => setView(view === "grid" ? "list" : "grid")}
+                  type="button"
+                >
+                  {view === "grid" ? <ListIcon /> : <GridIcon />}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {view === "list" ? (
+            <StoryList stories={stories} />
+          ) : (
+            <div className="gr-library-grid">
+              <StoryRow
+                columns="repeat(3, var(--card-narrow))"
+                stories={stories}
+                uniform
+              />
+            </div>
+          )}
 
           <p className="gr-models-request">
             <span className="gr-muted">Don&apos;t see a model you want?</span>{" "}

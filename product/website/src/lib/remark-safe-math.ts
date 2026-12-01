@@ -76,12 +76,10 @@ const createSafeMathTextTokenizer =
         return sequenceOpen;
       }
 
-      // Reject triple-or-more dollars (e.g. "$$$") and disallowed single-$ mode.
       if (sizeOpen > 2 || (sizeOpen < 2 && !single)) {
         return nok(code);
       }
 
-      // Pandoc / currency-safe opening boundary: single `$` cannot precede whitespace or EOF.
       if (sizeOpen === 1 && (code === null || isWhitespace(code))) {
         return nok(code);
       }
@@ -173,7 +171,6 @@ const createSafeMathTextTokenizer =
           return nok(code);
         }
 
-        // Currency-safe closing boundary: closing `$` cannot follow whitespace/open bracket or precede a digit.
         if (
           sizeOpen === 1 &&
           (lastCode === null ||
@@ -189,7 +186,6 @@ const createSafeMathTextTokenizer =
         return ok(code);
       }
 
-      // Single-$ math must not swallow across a `$$` sequence.
       if (sizeOpen === 1) {
         return nok(code);
       }
@@ -204,13 +200,7 @@ const createSafeMathTextTokenizer =
     return start;
   };
 
-/**
- * Currency-safe wrapper around `remark-math`.
- *
- * Preserves full `$$...$$` display/inline math and `$...$` inline math while
- * preventing literal dollar amounts (e.g. `$10 ... $20`, `$76/hour or $55,480/month`,
- * `$0/hr`, `$$$`) from being misparsed as LaTeX.
- */
+// Unified binds the processor to `this`, so this cannot be an arrow function.
 export function remarkSafeMath(
   this: unknown,
   options?: RemarkMathOptions | null,

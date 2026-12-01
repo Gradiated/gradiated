@@ -44,8 +44,6 @@ const findClosingInlineMath = (text: string, openIndex: number): number => {
       const prevChar = text[i - 1];
       const afterChar = text[i + 1];
 
-      // Currency guard: closing `$` cannot be preceded by whitespace or an
-      // opening bracket, and cannot be followed by a digit (e.g. "$10-$20").
       if (
         isWhitespaceChar(prevChar) ||
         isOpenBracketChar(prevChar) ||
@@ -74,12 +72,13 @@ const findClosingInlineMath = (text: string, openIndex: number): number => {
 const findClosingDisplayMath = (text: string, openIndex: number): number => {
   for (let i = openIndex + 2; i < text.length - 1; i++) {
     if (text[i] === "$" && text[i + 1] === "$") {
-      // Do not close inside a 3+-dollar run.
       if (text[i + 2] === "$") return -1;
+
       const inner = text.slice(openIndex + 2, i).trim();
       return inner.length > 0 ? i : -1;
     }
   }
+
   return -1;
 };
 
@@ -90,14 +89,10 @@ const findClosingInlineCode = (text: string, openIndex: number): number => {
       return i > openIndex + 1 ? i : -1;
     }
   }
+
   return -1;
 };
 
-/**
- * Tokenize prose containing display math (`$$...$$`), inline math (`$...$`),
- * and inline code (`` `...` ``) without misparsing literal currency amounts
- * such as `$10 ... $20`, `$0/hr`, or `$$$`.
- */
 export const parseRichMathSegments = (text: string): RichMathSegment[] => {
   const segments: RichMathSegment[] = [];
   let textStart = 0;
@@ -105,6 +100,7 @@ export const parseRichMathSegments = (text: string): RichMathSegment[] => {
 
   const flushText = (end: number): void => {
     if (end <= textStart) return;
+
     const chunk = text.slice(textStart, end);
     const prev = segments[segments.length - 1];
     if (prev?.type === "text") {
@@ -117,7 +113,6 @@ export const parseRichMathSegments = (text: string): RichMathSegment[] => {
   while (i < text.length) {
     const ch = text[i];
 
-    // Escaped dollar outside math (`\$`) renders as literal `$`.
     if (ch === "\\" && text[i + 1] === "$") {
       flushText(i);
       const prev = segments[segments.length - 1];
@@ -146,12 +141,10 @@ export const parseRichMathSegments = (text: string): RichMathSegment[] => {
     }
 
     if (ch === "$") {
-      // Count consecutive `$` characters.
       let run = 1;
       while (text[i + run] === "$") run++;
 
       if (run > 2) {
-        // Triple-or-more dollars (e.g. `$$$`) are literal text.
         i += run;
         continue;
       }
@@ -168,11 +161,11 @@ export const parseRichMathSegments = (text: string): RichMathSegment[] => {
           textStart = i;
           continue;
         }
+
         i += 2;
         continue;
       }
 
-      // Single `$` inline math.
       const closeIndex = findClosingInlineMath(text, i);
       if (closeIndex !== -1) {
         flushText(i);
@@ -204,7 +197,6 @@ export const RichMathText = ({
   inline = false,
   text,
 }: {
-  /** Force all math to render inline (useful inside truncated card previews). */
   inline?: boolean;
   text: string;
 }): ReactElement => {

@@ -53,12 +53,9 @@ const isAsciiDigit = (code: MicromarkCode): boolean =>
 const isOpenBracket = (code: MicromarkCode): boolean =>
   code === OPEN_PAREN || code === OPEN_BRACKET || code === OPEN_BRACE;
 
-function createSafeMathTextTokenizer(single: boolean) {
-  return function tokenizeSafeMathText(
-    effects: MicromarkEffects,
-    ok: MicromarkState,
-    nok: MicromarkState,
-  ): MicromarkState {
+const createSafeMathTextTokenizer =
+  (single: boolean): MicromarkConstruct["tokenize"] =>
+  (effects, ok, nok) => {
     let sizeOpen = 0;
     let size = 0;
     let token: MicromarkToken;
@@ -84,8 +81,7 @@ function createSafeMathTextTokenizer(single: boolean) {
         return nok(code);
       }
 
-      // Pandoc / currency-safe opening boundary for single-$ inline math:
-      // opening `$` cannot be followed by whitespace or EOF.
+      // Pandoc / currency-safe opening boundary: single `$` cannot precede whitespace or EOF.
       if (sizeOpen === 1 && (code === null || isWhitespace(code))) {
         return nok(code);
       }
@@ -108,6 +104,7 @@ function createSafeMathTextTokenizer(single: boolean) {
           hasData = true;
           return data;
         }
+
         token = effects.enter("mathTextSequence");
         size = 0;
         return sequenceClose(code);
@@ -149,6 +146,7 @@ function createSafeMathTextTokenizer(single: boolean) {
           hasData = true;
           return data;
         }
+
         effects.exit("mathTextData");
         return between(code);
       }
@@ -159,6 +157,7 @@ function createSafeMathTextTokenizer(single: boolean) {
       if (!isWhitespace(code)) {
         hasData = true;
       }
+
       return data;
     };
 
@@ -174,9 +173,7 @@ function createSafeMathTextTokenizer(single: boolean) {
           return nok(code);
         }
 
-        // Currency-safe closing boundary for single-$ inline math:
-        // closing `$` cannot be preceded by whitespace or an opening bracket,
-        // and cannot be followed by an ASCII digit (e.g. "$10-$20" or "$0.50").
+        // Currency-safe closing boundary: closing `$` cannot follow whitespace/open bracket or precede a digit.
         if (
           sizeOpen === 1 &&
           (lastCode === null ||
@@ -206,7 +203,6 @@ function createSafeMathTextTokenizer(single: boolean) {
 
     return start;
   };
-}
 
 /**
  * Currency-safe wrapper around `remark-math`.

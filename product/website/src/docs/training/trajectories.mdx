@@ -152,8 +152,13 @@ math, err := client.Datasets.FromHF(ctx, "openai/gsm8k", grad.HFOptions{
 
 ```bash
 grad datasets import hf openai/gsm8k --config main --split train \
-  --column prompt=question --column answer=answer \
-  --metadata-column subject=topic --keep-extra-metadata
+  --column prompt=question --column answer=answer
+
+# Preserve selected or unmapped columns in record.metadata
+grad datasets import hf HuggingFaceH4/MATH-500 --split test \
+  --column prompt=problem --column answer=answer \
+  --metadata-column subject=subject --metadata-column level=level \
+  --keep-extra-metadata
 ```
 
   </DocsCodeTab>

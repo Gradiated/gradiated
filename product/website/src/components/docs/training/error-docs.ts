@@ -842,6 +842,48 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
       "`recipe.evals` (evals of each checkpoint during training) isn't supported on Gradiated Cloud yet.",
     fix: "Drop `recipe.evals` and evaluate `run.artifact` after training.",
   },
+  max_seq_len_exceeds_context: {
+    area: runs,
+    means:
+      "`recipe.max_seq_len` exceeds the chosen encoder model's `max_context_tokens` window.",
+    fix: "Lower `max_seq_len` to fit the encoder's context limit, or choose a longer-context encoder (`baai/bge-m3`, `nomic-ai/nomic-embed-text-v1.5`, or `qwen/qwen3-embedding-0.6b`).",
+  },
+  recipe_param_invalid: {
+    area: runs,
+    means:
+      "A recipe-specific parameter failed semantic validation (for example, duplicate values in `matryoshka_dims`).",
+    fix: "Fix the parameter named in `detail` and re-plan the run.",
+  },
+  trainer_unsupported_model: {
+    area: trainers,
+    means:
+      "The requested model cannot run in an interactive `Trainer` session (for example, embedding encoders are not causal LMs).",
+    fix: "Use a causal LM from `grad models list` for `Trainer`, or use `EmbeddingRecipe` to fine-tune embedding encoders.",
+  },
+  environment_not_found: {
+    area: evals,
+    means:
+      "No registered environment matches the given `env_...` id or `name@version` reference in this workspace.",
+    fix: "Run `grad envs list` to see available environments, or push one with `grad envs push`.",
+  },
+  environment_version_exists: {
+    area: evals,
+    means:
+      "An environment with this `name` and explicit `version` already exists in the workspace (environment versions are immutable).",
+    fix: "Omit `version` to auto-increment (`v1`, `v2`, …), or pick a new version tag.",
+  },
+  invalid_environment_bundle: {
+    area: evals,
+    means:
+      "The uploaded `.tar.gz` environment bundle is malformed, exceeds the 64 MiB limit, contains unsafe archive entries, or is missing required Harbor/sandbox files.",
+    fix: "Validate the directory locally with `grad envs verify <dir>` before pushing.",
+  },
+  sandbox_unavailable: {
+    area: server,
+    means:
+      "Server-side remote-environment evaluations (`environment=`) require `GRAD_SANDBOX_URL` pointing to a running `grad-sandboxd` daemon, which is not configured on this server.",
+    fix: "Start `grad-sandboxd` (Compose overlay `deploy/compose/docker-compose.sandboxd.yml` or Helm `sandboxd.enabled=true`) and configure `GRAD_SANDBOX_URL`, or run client-driven `SandboxEnvironment` / `HarborEnvironment` with Docker.",
+  },
 };
 
 /* Raised by the SDKs and CLI, not sent by grad-server. */

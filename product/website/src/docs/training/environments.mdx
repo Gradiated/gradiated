@@ -173,7 +173,7 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
 Run unmodified agent CLIs (Claude Code, Codex, OpenCode, Terminus, or any shell command) inside an isolated sandbox while capturing exact token IDs and `sampling_logprobs` for RL. `HarnessEnvironment` starts a local `SnapshotProxy` (for `Trainer` / `Snapshot`) or forwarding policy proxy (for `policies.OpenAI`), tunnels it into the air-gapped sandbox via `sandbox.expose_proxy(...)`, injects `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GRAD_PROMPT`, runs `agent_cmd`, and grades with held-back `verify_files` + `verify_cmd`:
 
 ```python
-from grad import HarnessEnvironment, SandboxSpec, Task
+from grad import Grad, HarnessEnvironment, SandboxSpec, Task
 
 env = HarnessEnvironment(
     agent_cmd='claude -p "$GRAD_PROMPT" --allowedTools Bash,Edit,Read',
@@ -183,7 +183,10 @@ env = HarnessEnvironment(
     verify_cmd="pytest -q /tests/test_fix.py",
     tasks=[Task(id="bug-42", prompt="Fix the failing parser edge case in /workspace.")],
 )
-groups = env.rollout_groups(trainer, group_size=4, max_tokens=1024)
+
+client = Grad()
+with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
+    groups = env.rollout_groups(trainer, group_size=4, max_tokens=1024)
 ```
 
 ### Harbor tasks and benchmarks

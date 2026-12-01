@@ -65,6 +65,7 @@ export const TAG_ORDER = [
   "Datasets",
   "Runs",
   "Trainers",
+  "Environments",
   "Media",
   "Checkpoints",
   "Artifacts",
@@ -225,6 +226,7 @@ const ID_PREFIX: Record<string, string> = {
   Run: "run",
   Trainer: "trn",
   TrainerOp: "op",
+  Environment: "env",
   MediaObject: "med",
   EvalRun: "eval",
   EvalOutput: "evout",
@@ -355,6 +357,7 @@ export const pathExample = (op: Operation, param: string): string => {
   const owner: Record<string, string> = {
     Runs: "Run",
     Trainers: "Trainer",
+    Environments: "Environment",
     Media: "MediaObject",
     Checkpoints: op.path.startsWith("/v1/runs") ? "Run" : "Checkpoint",
     Artifacts: op.path.startsWith("/v1/artifact-imports")

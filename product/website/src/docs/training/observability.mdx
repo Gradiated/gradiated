@@ -17,10 +17,11 @@ Pass `total_steps=` when opening or resuming a `Trainer` so the Web UI and TUI r
 ```python
 with client.trainers.create(model="qwen/qwen3-8b", name="grpo-math", total_steps=100, max_cost_usd=25) as trainer:
     for step in range(1, 101):
-        groups = env.rollout_groups(trainer, batch, group_size=8)
+        groups = env.rollout_groups(trainer, group_size=8)  # uses env.tasks (or pass a task slice)
         data = grad.with_advantages(groups)
-        trainer.forward_backward(data, loss=losses.PPO())
-        trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
+        if data:
+            trainer.forward_backward(data, loss=losses.PPO())
+            trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
         trainer.log_metrics(step, {"mean_reward": grad.mean_reward(groups)})
 ```
 

@@ -3587,3 +3587,341 @@ let out = snap
     .await?;
 println!("{}", out[0].samples[0].text);
 ```
+
+## getApiKey
+
+```python
+from grad import Grad
+
+client = Grad()
+key = client.keys.get("key_3f9c0a1b2c3d4e5f60718293")
+print(key.name, key.scopes)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const key = await grad.keys.get("key_3f9c0a1b2c3d4e5f60718293");
+console.log(key.name, key.scopes);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+key, err := client.Keys.Get(ctx, "key_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(key.Name, key.Scopes)
+```
+
+```rust
+let client = grad::Client::new();
+let key = client.keys().get("key_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{} {:?}", key.name, key.scopes);
+```
+
+```bash
+grad keys get key_3f9c0a1b2c3d4e5f60718293
+```
+
+## getCheckpoint
+
+```python
+from grad import Grad
+
+client = Grad()
+checkpoint = client.checkpoints.get("ckpt_3f9c0a1b2c3d4e5f60718293")
+print(checkpoint.id, checkpoint.step, checkpoint.eval_score)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const checkpoint = await grad.checkpoints.get("ckpt_3f9c0a1b2c3d4e5f60718293");
+console.log(checkpoint.id, checkpoint.step, checkpoint.evalScore);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+checkpoint, err := client.Checkpoints.Get(ctx, "ckpt_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(checkpoint.ID, checkpoint.Step, checkpoint.EvalScore)
+```
+
+```rust
+let client = grad::Client::new();
+let checkpoint = client.checkpoints().get("ckpt_3f9c0a1b2c3d4e5f60718293").await?;
+println!("{} {} {:?}", checkpoint.id, checkpoint.step, checkpoint.eval_score);
+```
+
+```bash
+grad checkpoints get ckpt_3f9c0a1b2c3d4e5f60718293
+```
+
+## listArtifactImports
+
+```python
+from grad import Grad
+
+client = Grad()
+for job in client.artifacts.list_imports():
+    print(job.id, job.status, job.artifact_id)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const job of grad.artifacts.listImports()) {
+  console.log(job.id, job.status, job.artifactId);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+for job, err := range client.Artifacts.ListImports(ctx, grad.ArtifactImportListOptions{}) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(job.ID, job.Status, job.ArtifactID)
+}
+```
+
+```rust
+let client = grad::Client::new();
+let page = client.artifacts().list_imports(None, &grad::ListParams::default()).await?;
+for job in page.data {
+    println!("{} {:?} {:?}", job.id, job.status, job.artifact_id);
+}
+```
+
+```bash
+grad artifacts list-imports
+```
+
+## logTrainerMetrics
+
+```python
+from grad import Grad
+
+client = Grad()
+trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
+point = trainer.log_metrics(10, {"mean_reward": 0.75})
+print(point.step, point.metrics)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
+const point = await trainer.logMetrics(10, { mean_reward: 0.75 });
+console.log(point.step, point.metrics);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+trainer, err := client.Trainers.Get(ctx, "trn_3f9c0a1b2c3d4e5f60718293")
+if err != nil {
+	log.Fatal(err)
+}
+point, err := trainer.LogMetrics(ctx, 10, map[string]float64{"mean_reward": 0.75})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(point.Step, point.Metrics)
+```
+
+```rust
+use std::collections::BTreeMap;
+
+let client = grad::Client::new();
+let mut metrics = BTreeMap::new();
+metrics.insert("mean_reward".into(), 0.75);
+let point = client
+    .trainers()
+    .log_metrics("trn_3f9c0a1b2c3d4e5f60718293", 10, &metrics, None)
+    .await?;
+println!("{} {:?}", point.step, point.metrics);
+```
+
+## createEnvironment
+
+```python
+from grad import Grad
+
+client = Grad()
+env = client.environments.push("./fix-bug", name="fix-bug", version="v1", format="harbor")
+print(env.id, env.ref)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const env = await grad.environments.create({
+  name: "fix-bug",
+  version: "v1",
+  format: "harbor",
+  bundleTarGzB64:
+    "H4sIAAAAAAAAA+3BMQEAAADCoPVPbQsvoAAAAAAAAAAAAAAAAP4GcwM92tQwAAA=",
+});
+console.log(env.id, env.ref);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+version := "v1"
+format := grad.EnvironmentFormat("harbor")
+env, err := client.API.CreateEnvironment(ctx, &grad.CreateEnvironmentRequest{
+	Name:           "fix-bug",
+	Version:        &version,
+	Format:         &format,
+	BundleTarGzB64: "H4sIAAAAAAAAA+3BMQEAAADCoPVPbQsvoAAAAAAAAAAAAAAAAP4GcwM92tQwAAA=",
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(env.ID, env.Name, env.Version)
+```
+
+```rust
+let client = grad::Client::new();
+let env = client
+    .environments()
+    .create(&grad::CreateEnvironmentRequest {
+        name: "fix-bug".into(),
+        version: Some("v1".into()),
+        format: Some(grad::EnvironmentFormat::Harbor),
+        bundle_tar_gz_b64: "H4sIAAAAAAAAA+3BMQEAAADCoPVPbQsvoAAAAAAAAAAAAAAAAP4GcwM92tQwAAA=".into(),
+        default_spec: None,
+    })
+    .await?;
+println!("{} {}@{}", env.id, env.name, env.version);
+```
+
+```bash
+grad envs push ./fix-bug --name fix-bug --version v1 --format harbor
+```
+
+## listEnvironments
+
+```python
+from grad import Grad
+
+client = Grad()
+for env in client.environments.list():
+    print(env.id, env.ref, env.task_count)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+for await (const env of grad.environments.list()) {
+  console.log(env.id, env.ref, env.taskCount);
+}
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+page, err := client.API.ListEnvironments(ctx, nil)
+if err != nil {
+	log.Fatal(err)
+}
+for _, env := range page.Data {
+	fmt.Println(env.ID, env.Name, env.Version)
+}
+```
+
+```rust
+let client = grad::Client::new();
+for env in client.environments().list_all(&grad::EnvironmentFilter::default()).await? {
+    println!("{} {}@{}", env.id, env.name, env.version);
+}
+```
+
+```bash
+grad envs list
+```
+
+## getEnvironment
+
+```python
+from grad import Grad
+
+client = Grad()
+env = client.environments.get("env_3f9c0a1b2c3d4e5f60718293")
+print(env.ref, env.format, env.task_count)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const env = await grad.environments.get("env_3f9c0a1b2c3d4e5f60718293");
+console.log(env.ref, env.format, env.taskCount);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+env, err := client.API.GetEnvironment(ctx, "env_3f9c0a1b2c3d4e5f60718293", nil)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(env.Name, env.Version, env.TaskCount)
+```
+
+```rust
+let client = grad::Client::new();
+let env = client.environments().get("env_3f9c0a1b2c3d4e5f60718293", false).await?;
+println!("{}@{} ({} tasks)", env.name, env.version, env.task_count);
+```
+
+```bash
+grad envs get env_3f9c0a1b2c3d4e5f60718293
+```
+
+## deleteEnvironment
+
+```python
+from grad import Grad
+
+client = Grad()
+client.environments.delete("env_3f9c0a1b2c3d4e5f60718293")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+await grad.environments.delete("env_3f9c0a1b2c3d4e5f60718293");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+if _, err := client.API.DeleteEnvironment(ctx, "env_3f9c0a1b2c3d4e5f60718293"); err != nil {
+	log.Fatal(err)
+}
+```
+
+```rust
+let client = grad::Client::new();
+client.environments().delete("env_3f9c0a1b2c3d4e5f60718293").await?;
+```
+
+```bash
+grad envs delete env_3f9c0a1b2c3d4e5f60718293
+```

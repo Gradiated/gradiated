@@ -17,7 +17,9 @@
     "icons:pixel": "node scripts/pixel-icons.ts && prettier --write src/components/design/pixel-icons.generated.ts",
     "sync:team-places": "node scripts/sync-team-places.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --config tests/vitest.config.ts && tsx --test scripts/article-metadata.test.ts && node --test scripts/sand-*.test.mjs scripts/article-citations.test.mjs scripts/article-links.test.mjs scripts/feed.test.mjs"
+    "test": "vitest run --config tests/vitest.config.ts && tsx --test scripts/article-metadata.test.ts && node --test scripts/sand-*.test.mjs scripts/article-citations.test.mjs scripts/article-links.test.mjs scripts/feed.test.mjs",
+    "storybook": "storybook dev -p 6006 --host 127.0.0.1 --disable-telemetry",
+    "build-storybook": "pnpm sync:team-media && storybook build --disable-telemetry"
   },
   "dependencies": {
     "@amcharts/amcharts5": "5.21.1",
@@ -42,16 +44,20 @@
   "devDependencies": {
     "@mdx-js/rollup": "^3.1.1",
     "@phosphor-icons/core": "2.1.1",
+    "@storybook/react-vite": "10.6.2",
     "@tailwindcss/vite": "4.3.3",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.4",
     "@vitejs/plugin-react": "6.0.5",
     "lowlight": "^3.3.0",
+    "msw": "2.15.0",
+    "msw-storybook-addon": "3.0.3",
     "openapi-typescript": "7.13.0",
     "rehype-highlight": "7.0.2",
     "remark-frontmatter": "5.0.0",
     "remark-gfm": "^4.0.1",
     "sharp": "0.35.5",
+    "storybook": "10.6.2",
     "tailwindcss": "4.3.3",
     "typescript": "5.9.3",
     "vite": "8.2.4"

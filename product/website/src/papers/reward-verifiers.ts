@@ -590,27 +590,6 @@ class ArmoGate(nn.Module):
         return -F.logsigmoid((w * (attrs_w - attrs_l)).sum(dim=-1)).mean()
 
 print("Stage-1 attribute reward bundles ready:", {k: v.ref for k, v in attr_artifacts.items()})`,
-    tsCode: `import { Grad, recipes } from "@gradiated/grad";
-
-const grad = new Grad();
-const pairs = await grad.datasets.fromHf("HuggingFaceH4/ultrafeedback_binarized", {
-  split: "train_prefs",
-  limit: 4000,
-  name: "armorm-ultrafeedback-prefs",
-});
-
-const run = await grad.runs
-  .create({
-    dataset: pairs,
-    name: "armorm-reward-qwen3-8b",
-    recipe: recipes.rewardModel({
-      model: "qwen/qwen3-8b",
-    }),
-    maxCostUsd: 10,
-  })
-  .wait();
-
-console.log(run.artifact.id, run.evalReport);`,
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login
 python train.py`,

@@ -152,28 +152,6 @@ ev = client.evals.create(
     baseline="qwen/qwen3-8b",
 ).wait()
 print(ev.summary)`,
-    tsCode: `import { Grad, recipes } from "@gradiated/grad";
-
-const grad = new Grad();
-const dataset = await grad.datasets.fromHf("zwhe99/commonsense_170k", {
-  split: "train",
-  limit: 8000,
-  name: "commonsense-170k",
-});
-
-const run = await grad.runs
-  .create({
-    dataset,
-    name: "dora-baseline-qwen3-8b",
-    recipe: recipes.sft({
-      model: "qwen/qwen3-8b",
-      epochs: 2,
-    }),
-    maxCostUsd: 10,
-  })
-  .wait();
-
-console.log(run.artifact.id, run.evalReport);`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 

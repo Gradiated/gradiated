@@ -317,7 +317,7 @@ export const paperMeta: readonly PaperMeta[] = [
     oneLiner:
       "Train a calibrated small-LLM router from preference traces that offloads easy prompts to cheap models while holding a strict quality SLA.",
     linesOfCode: 19,
-    computeTier: "One-click 1× GPU",
+    computeTier: "1× GPU · Managed CLI",
   },
   {
     slug: "s1",
@@ -326,7 +326,7 @@ export const paperMeta: readonly PaperMeta[] = [
     oneLiner:
       "Unlock predictable test-time scaling with SFT on just 1,000 curated traces plus deterministic 'Wait'-token budget forcing at inference time.",
     linesOfCode: 31,
-    computeTier: "One-click 1× GPU",
+    computeTier: "1× GPU · Managed CLI",
   },
   {
     slug: "eagle-3",
@@ -443,7 +443,7 @@ export const paperMeta: readonly PaperMeta[] = [
     oneLiner:
       "Rival much larger LLMs on text classification from just 8 labeled examples per class by fine-tuning a compact encoder with contrastive pairs, then fitting a logistic head in milliseconds.",
     linesOfCode: 28,
-    computeTier: "One-click 1× GPU",
+    computeTier: "1× GPU · Managed CLI",
   },
   {
     slug: "sayself",

@@ -1,4 +1,8 @@
-import { ConflictError, newIdempotencyKey } from "@gradiated/grad";
+import {
+  ConflictError,
+  NotFoundError,
+  newIdempotencyKey,
+} from "@gradiated/grad";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -179,6 +183,24 @@ export const useDataset = (name: string) => {
     queryKey: [...gradKeys.datasets(workspaceId), "detail", name],
     queryFn: ({ signal }) =>
       requireSession(session).getDataset(name, { signal }),
+    enabled: Boolean(session && name),
+  });
+};
+
+export const useDatasetLookup = (name: string | undefined) => {
+  const { workspaceId, session } = useGrad();
+
+  return useQuery({
+    queryKey: [...gradKeys.datasets(workspaceId), "lookup", name],
+    queryFn: async ({ signal }) => {
+      if (!name) return null;
+      try {
+        return await requireSession(session).getDataset(name, { signal });
+      } catch (error) {
+        if (error instanceof NotFoundError) return null;
+        throw error;
+      }
+    },
     enabled: Boolean(session && name),
   });
 };

@@ -19,39 +19,19 @@ export const routingSteeringTtsPapers: PaperGuide[] = [
     whyGrad:
       "RouterRecipe is a first-class managed recipe in grad: it defaults to qwen/qwen3-0.6b (8 GB), splits by session_id, calibrates the Pareto threshold for max_quality_drop=0.02, reports 95% bootstrap confidence intervals in run.eval_report.pareto_summary, and exports a standalone router_bundle.",
     smoothness: {
-      rating: "Effortless",
+      rating: "Clean",
       verdict:
-        "One-click managed RouterRecipe trains, calibrates, validates ECE and 95% CI quality drop, and exports a ready-to-serve router_bundle.",
+        "Managed RouterRecipe trains, calibrates, validates ECE and 95% CI quality drop, and exports a ready-to-serve router_bundle once preference battles are converted to scored records.",
     },
-    computeTier: "One-click 1× GPU",
-    oneClick: {
-      recipe: "router",
-      model: "qwen/qwen3-0.6b",
-      gpuLabel: "1× L4 / H100 (8 GB)",
-      minGpuMemoryGb: 8,
-      hfDataset: "lmsys/chatbot_arena_conversations",
-      hfSplit: "train",
-      hfLimit: 5000,
-      datasetName: "chatbot-arena-router",
-      runName: "routellm-arena",
-      maxCostUsd: 5,
-      estMinutes: 6,
-      estUsd: 0.45,
-      cliCommand:
-        "grad datasets import hf lmsys/chatbot_arena_conversations --split train --limit 5000 --name chatbot-arena-router && grad train --dataset chatbot-arena-router --name routellm-arena --recipe router --model qwen/qwen3-0.6b --max-quality-drop 0.02 --max-cost-usd 5 --wait",
-      recipeParams: {
-        maxQualityDrop: 0.02,
-      },
-      recipeNote:
-        "Fine-tunes qwen/qwen3-0.6b with RouterRecipe, calibrates a Pareto threshold within 2% quality drop, and exports a router_bundle artifact.",
-    },
+    computeTier: "1× GPU · Managed CLI",
+    oneClick: null,
     walkthrough: [
       {
-        title: "Import scored multi-model traces or preference battles",
+        title: "Push scored multi-model traces or converted arena battles",
         explanation:
-          "Use session-grouped splits (splits.BySession(0.15)) so multi-turn conversations never leak across train and calibration sets.",
+          "Convert pairwise Chatbot Arena battles into grad records carrying per-model scores, then split by session_id (splits.BySession(0.15)) so multi-turn conversations never leak across train and calibration sets.",
         gradCall:
-          'client.datasets.from_hf("lmsys/chatbot_arena_conversations", split="train", limit=5000, name="chatbot-arena-router")',
+          'client.datasets.push("chatbot-arena-router", scored_records)',
       },
       {
         title: "Train and calibrate RouterRecipe on qwen/qwen3-0.6b",
@@ -134,10 +114,10 @@ run.download("./routellm-arena")`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
-# 2. Import Chatbot Arena preference battles from Hugging Face
-grad datasets import hf lmsys/chatbot_arena_conversations --split train --limit 5000 --name chatbot-arena-router
+# 2. Push scored routing records (e.g. from train.py) and preview cost ($0)
+python train.py
 
-# 3. Preview cost ($0) and train the calibrated router
+# 3. Or run directly from the CLI once chatbot-arena-router is pushed
 grad train --dataset chatbot-arena-router --name routellm-arena --recipe router \\
   --model qwen/qwen3-0.6b --max-quality-drop 0.02 --plan
 grad train --dataset chatbot-arena-router --name routellm-arena --recipe router \\
@@ -183,39 +163,18 @@ Estimate  ~6 min · ~$0.45 · warnings: 0`,
     whyGrad:
       "Managed SFTRecipe trains on all 1,000 s1K-1.1 traces in ~12 minutes on 1× H100, and client.trainers.open_sampler(model=run.artifact) runs deterministic Wait-token budget forcing with stop=['</think>'] directly against your trained artifact.",
     smoothness: {
-      rating: "Effortless",
+      rating: "Clean",
       verdict:
-        "One-click managed SFTRecipe on simplescaling/s1K-1.1 plus a 10-line SamplingClient Wait-token decoding loop.",
+        "Format s1K-1.1's question, thinking trajectory, and solution into <think>-wrapped messages, run managed SFTRecipe on 1× H100, then apply Wait-token budget forcing via SamplingClient.",
     },
-    computeTier: "One-click 1× GPU",
-    oneClick: {
-      recipe: "sft",
-      model: "qwen/qwen3-8b",
-      gpuLabel: "1× H100 (80 GB)",
-      minGpuMemoryGb: 36,
-      hfDataset: "simplescaling/s1K-1.1",
-      hfSplit: "train",
-      datasetName: "s1k-1-1",
-      runName: "s1-reasoner-8b",
-      maxCostUsd: 5,
-      estMinutes: 12,
-      estUsd: 0.95,
-      cliCommand:
-        "grad datasets import hf simplescaling/s1K-1.1 --split train --name s1k-1-1 && grad train --dataset s1k-1-1 --name s1-reasoner-8b --recipe sft --model qwen/qwen3-8b --epochs 5 --thinking on --max-cost-usd 5 --wait",
-      recipeParams: {
-        epochs: 5,
-        thinking: "on",
-      },
-      recipeNote:
-        "Runs 5-epoch LoRA SFT on all 1,000 curated s1K-1.1 traces with thinking='on' on 1× H100, then applies Wait-token budget forcing via SamplingClient.",
-    },
+    computeTier: "1× GPU · Managed CLI",
+    oneClick: null,
     walkthrough: [
       {
-        title: "Import the 1,000 curated s1K-1.1 traces",
+        title: "Format the 1,000 s1K-1.1 traces into <think> conversations",
         explanation:
-          "Server-side Hugging Face import streams simplescaling/s1K-1.1 directly into a versioned grad dataset.",
-        gradCall:
-          'client.datasets.from_hf("simplescaling/s1K-1.1", split="train", name="s1k-1-1")',
+          "Map simplescaling/s1K-1.1's question, gemini_thinking_trajectory, and solution columns into chat messages with <think>...</think> assistant turns and push them into a versioned grad dataset.",
+        gradCall: 'client.datasets.push("s1k-1-1", formatted_records)',
       },
       {
         title: "Train 5 epochs of managed LoRA SFT with thinking='on'",
@@ -281,11 +240,26 @@ Estimate  ~6 min · ~$0.45 · warnings: 0`,
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `from grad import Grad, adapters
+    code: `from datasets import load_dataset
+from grad import Grad, adapters
 from grad.recipes import SFTRecipe
 
 client = Grad()
-dataset = client.datasets.from_hf("simplescaling/s1K-1.1", split="train", name="s1k-1-1")
+rows = load_dataset("simplescaling/s1K-1.1", split="train")
+records = [
+    {
+        "messages": [
+            {"role": "user", "content": r["question"]},
+            {
+                "role": "assistant",
+                "content": f"<think>\\n{r['gemini_thinking_trajectory']}\\n</think>\\n{r['solution']}",
+            },
+        ]
+    }
+    for r in rows
+    if r.get("question") and r.get("gemini_thinking_trajectory") and r.get("solution")
+]
+dataset = client.datasets.push("s1k-1-1", records)
 
 run = client.runs.create(
     dataset=dataset,
@@ -322,16 +296,10 @@ with client.trainers.open_sampler(model=run.artifact, max_cost_usd=2.0) as sampl
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
-# 2. Import simplescaling/s1K-1.1
-grad datasets import hf simplescaling/s1K-1.1 --split train --name s1k-1-1
+# 2. Format s1K-1.1 into <think>-wrapped messages, train 5-epoch SFT, and run Wait-token sampling
+python train.py
 
-# 3. Preview cost ($0) and run 5-epoch SFT with thinking enabled
-grad train --dataset s1k-1-1 --name s1-reasoner-8b --recipe sft \\
-  --model qwen/qwen3-8b --epochs 5 --thinking on --plan
-grad train --dataset s1k-1-1 --name s1-reasoner-8b --recipe sft \\
-  --model qwen/qwen3-8b --epochs 5 --thinking on --max-cost-usd 5 --wait
-
-# 4. Evaluate on MATH-500 against the base model
+# 3. Evaluate on MATH-500 against the base model
 grad datasets import benchmark math500 --limit 100
 grad eval --name s1-math500 --models qwen/qwen3-8b,s1-reasoner-8b@latest --dataset math500-100 --baseline qwen/qwen3-8b --wait`,
     dryRunOutput: `Plan      s1-reasoner-8b · recipe=sft · model=qwen/qwen3-8b

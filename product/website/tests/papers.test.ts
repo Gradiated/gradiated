@@ -23,6 +23,7 @@ import {
 import { paperMeta } from "../src/papers/meta";
 
 const dpoPaper = paperBySlug("dpo")!;
+const genrmPaper = paperBySlug("genrm")!;
 const s1Paper = paperBySlug("s1")!;
 const setfitPaper = paperBySlug("setfit")!;
 const trainerPaper = paperBySlug("grpo")!;
@@ -39,13 +40,7 @@ describe("papers catalog invariants", () => {
     expect(slugs.size).toBe(50);
 
     const oneClickPapers = papers.filter((p) => p.oneClick !== null);
-    expect(oneClickPapers.map((p) => p.slug).sort()).toEqual([
-      "dpo",
-      "genrm",
-      "routellm",
-      "s1",
-      "setfit",
-    ]);
+    expect(oneClickPapers.map((p) => p.slug).sort()).toEqual(["dpo", "genrm"]);
 
     for (const paper of papers) {
       expect(paper.cliQuickstart).not.toContain("grad run ");
@@ -56,6 +51,7 @@ describe("papers catalog invariants", () => {
         expect(paper.computeTier).toBe("One-click 1× GPU");
         expect(paper.oneClick.minGpuMemoryGb).toBeLessThanOrEqual(80);
         expect(paper.oneClick.maxCostUsd).toBeGreaterThan(0);
+
         const selectable = singleGpuModelsFor(paper);
         expect(selectable.length).toBeGreaterThan(0);
         expect(selectable.some((m) => m.id === paper.oneClick!.model)).toBe(
@@ -77,12 +73,13 @@ describe("papers catalog invariants", () => {
       }
     }
 
-    // SetFit's embedding launch selector must exclude decision-only gradiated/linden-1.
-    expect(
-      singleGpuModelsFor(setfitPaper).some(
-        (m) => m.id === "gradiated/linden-1",
-      ),
-    ).toBe(false);
+    // Recipe compatibility guard excludes decision-only models from embedding recipes.
+    expect(isModelCompatibleWithRecipe("gradiated/linden-1", "embedding")).toBe(
+      false,
+    );
+    expect(isModelCompatibleWithRecipe("gradiated/linden-1", "decision")).toBe(
+      true,
+    );
 
     // Lightweight metadata manifest must stay in exact lockstep with the full catalog.
     expect(paperMeta).toEqual(
@@ -137,28 +134,18 @@ describe("papers helpers", () => {
     );
     expect(parsed.searchParams.get("gpu")).toBe(dpoPaper.oneClick!.gpuLabel);
 
-    const s1Url = new URL(
+    const genrmUrl = new URL(
       buildOneClickConsoleUrl(
-        s1Paper,
+        genrmPaper,
         undefined,
         "https://console.gradiated.com",
       )!,
     );
-    expect(s1Url.searchParams.get("epochs")).toBe("5");
-    expect(s1Url.searchParams.get("thinking")).toBe("on");
+    expect(genrmUrl.searchParams.get("recipe")).toBe("reward");
+    expect(genrmUrl.searchParams.get("hf_limit")).toBe("4000");
 
-    const setfitUrl = new URL(
-      buildOneClickConsoleUrl(
-        setfitPaper,
-        undefined,
-        "https://console.gradiated.com",
-      )!,
-    );
-    expect(setfitUrl.searchParams.get("hf_limit")).toBe("5000");
-    expect(setfitUrl.searchParams.get("pool")).toBe("cls");
-    expect(setfitUrl.searchParams.get("temp")).toBe("0.05");
-    expect(setfitUrl.searchParams.get("epochs")).toBe("2");
-
+    expect(buildOneClickConsoleUrl(s1Paper)).toBeNull();
+    expect(buildOneClickConsoleUrl(setfitPaper)).toBeNull();
     expect(buildOneClickConsoleUrl(managedCliPaper)).toBeNull();
     expect(buildOneClickConsoleUrl(trainerPaper)).toBeNull();
     expect(buildOneClickConsoleUrl(referencePaper)).toBeNull();
@@ -189,7 +176,7 @@ describe("papers helpers", () => {
       oneClickOnly: true,
       query: "",
     });
-    expect(oneClickFiltered.length).toBe(5);
+    expect(oneClickFiltered.length).toBe(2);
     expect(oneClickFiltered.every((p) => p.oneClick !== null)).toBe(true);
 
     const rlFiltered = filterPapers(papers, {
@@ -212,7 +199,7 @@ describe("papers helpers", () => {
   it("computes library stats and single-GPU model filters", () => {
     const stats = computeLibraryStats(papers);
     expect(stats.total).toBe(50);
-    expect(stats.oneClickCount).toBe(5);
+    expect(stats.oneClickCount).toBe(2);
     expect(stats.medianLoc).toBeGreaterThan(0);
 
     const singleGpu = singleGpuModelsFor(dpoPaper);
@@ -237,7 +224,7 @@ describe("papers pages SSR", () => {
     expect(html).toContain(dpoPaper.shortTitle);
     expect(html).toContain(trainerPaper.shortTitle);
     expect(html).toContain(referencePaper.shortTitle);
-    expect((html.match(/Launch 1× GPU/g) ?? []).length).toBe(5);
+    expect((html.match(/Launch 1× GPU/g) ?? []).length).toBe(2);
   });
 
   it("renders a one-click paper detail page with single-GPU selector and Console CTA", () => {
@@ -261,9 +248,9 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain('value="qwen/qwen3-32b"');
   });
 
-  it("never renders a one-click deploy button on any of the 45 non-one-click paper pages", () => {
+  it("never renders a one-click deploy button on any of the 48 non-one-click paper pages", () => {
     const nonOneClick = papers.filter((p) => p.oneClick === null);
-    expect(nonOneClick.length).toBe(45);
+    expect(nonOneClick.length).toBe(48);
 
     for (const paper of nonOneClick) {
       const html = renderToString(

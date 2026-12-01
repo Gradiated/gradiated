@@ -248,15 +248,50 @@ const shellArg = (value: string): string =>
     ? value
     : `'${value.replaceAll("'", "'\\''")}'`;
 
-export const hfImportCliCommand = (paper: PaperReproContext): string | null => {
+export const hfImportCliCommand = (
+  paper: PaperReproContext,
+  datasetNameOverride?: string,
+): string | null => {
   if (!paper.hfDataset) return null;
 
+  const targetName = datasetNameOverride ?? paper.datasetName;
   const parts = ["grad datasets import hf", shellArg(paper.hfDataset)];
   if (paper.hfConfig) parts.push("--config", shellArg(paper.hfConfig));
   if (paper.hfSplit) parts.push("--split", shellArg(paper.hfSplit));
   if (paper.hfLimit !== undefined) parts.push("--limit", String(paper.hfLimit));
-  if (paper.datasetName) parts.push("--name", shellArg(paper.datasetName));
+  if (targetName) parts.push("--name", shellArg(targetName));
   return parts.join(" ");
+};
+
+export const paperCliCommand = (paper: PaperReproContext): string | null => {
+  const importCmd = hfImportCliCommand(paper);
+  if (!importCmd || !paper.datasetName || !paper.recipe) return importCmd;
+
+  const recipeFlag = paper.recipe === "reward" ? "reward-model" : paper.recipe;
+  const trainParts = [
+    "grad train",
+    "--dataset",
+    shellArg(paper.datasetName),
+    "--name",
+    shellArg(paper.runName ?? `${paper.datasetName}-${paper.recipe}`),
+    "--recipe",
+    shellArg(recipeFlag),
+  ];
+  if (paper.model) trainParts.push("--model", shellArg(paper.model));
+  if (paper.epochs !== undefined)
+    trainParts.push("--epochs", String(paper.epochs));
+  if (paper.thinking) trainParts.push("--thinking", shellArg(paper.thinking));
+  if (paper.beta !== undefined) trainParts.push("--beta", String(paper.beta));
+  if (paper.maxQualityDrop !== undefined) {
+    trainParts.push("--max-quality-drop", String(paper.maxQualityDrop));
+  }
+  if (paper.pool) trainParts.push("--pool", shellArg(paper.pool));
+  if (paper.temp !== undefined) trainParts.push("--temp", String(paper.temp));
+  if (paper.maxCostUsd) {
+    trainParts.push("--max-cost-usd", shellArg(paper.maxCostUsd));
+  }
+  trainParts.push("--wait");
+  return `${importCmd} && ${trainParts.join(" ")}`;
 };
 
 export const findPaperDataset = (
@@ -281,17 +316,51 @@ export const isImportActive = (job: ImportJob | undefined): boolean =>
   job?.status === "queued" || job?.status === "running";
 
 /**
- * A newly created dataset starts at version 0 with 0 records while its async
- * import job runs. Only treat the dataset as launch-ready once no import is in
- * flight and at least one version with records has been committed.
+ * Verifies that a completed import job came from the exact Hugging Face repo,
+ * config, split, and row limit specified by the paper reproduction link.
+ */
+export const doesImportMatchPaper = (
+  job: ImportJob | undefined,
+  paper: PaperReproContext,
+): boolean => {
+  if (!job || job.status !== "completed" || !paper.hfDataset) return false;
+  if (job.source.kind !== "hf") return false;
+  return (
+    job.source.repo === paper.hfDataset &&
+    (job.source.config ?? undefined) === paper.hfConfig &&
+    (job.source.split ?? undefined) === paper.hfSplit &&
+    (job.source.limit ?? undefined) === paper.hfLimit
+  );
+};
+
+/**
+ * A dataset is launch-ready for a paper reproduction only once no import is in
+ * flight, the dataset has a populated version > 0, and the latest completed
+ * import matching the paper's exact HF provenance produced that current version.
  */
 export const isPaperDatasetReady = (
   dataset: Dataset | undefined,
   latestImport: ImportJob | undefined,
-): boolean =>
-  Boolean(
-    dataset &&
-    dataset.version > 0 &&
-    dataset.recordCount > 0 &&
-    !isImportActive(latestImport),
+  paper?: PaperReproContext,
+): boolean => {
+  if (
+    !dataset ||
+    dataset.version <= 0 ||
+    dataset.recordCount <= 0 ||
+    isImportActive(latestImport)
+  ) {
+    return false;
+  }
+  if (!paper?.hfDataset) return true;
+  return (
+    doesImportMatchPaper(latestImport, paper) &&
+    latestImport?.datasetVersion === dataset.version
   );
+};
+
+export const distinctReproDatasetName = (baseName: string): string => {
+  const suffix = "-repro";
+  const maxBase = Math.max(1, 64 - suffix.length);
+  const trimmed = baseName.slice(0, maxBase).replace(/[-._]+$/, "") || "paper";
+  return `${trimmed}${suffix}`;
+};

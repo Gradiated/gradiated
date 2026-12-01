@@ -47,6 +47,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   useBaseModels,
   useCreateRun,
+  useDatasetLookup,
   useDatasets,
   useImportHuggingFace,
   useImports,
@@ -57,8 +58,8 @@ import { errorMessage } from "@/lib/errors";
 import { formatCost, formatCount } from "@/lib/grad/format";
 import { RECIPE_LABEL } from "@/lib/grad/labels";
 import {
+  distinctReproDatasetName,
   findLatestPaperImport,
-  findPaperDataset,
   hfImportCliCommand,
   initialRunFormFromSearch,
   isImportActive,
@@ -132,6 +133,7 @@ interface Planned {
 
 const PaperReproductionCard = ({
   paper,
+  targetDatasetName,
   existingDataset,
   latestImport,
   datasetsLoading,
@@ -146,6 +148,7 @@ const PaperReproductionCard = ({
   onStart,
 }: {
   paper: PaperReproContext;
+  targetDatasetName: string | undefined;
   existingDataset: Dataset | undefined;
   latestImport: ImportJob | undefined;
   datasetsLoading: boolean;
@@ -155,13 +158,32 @@ const PaperReproductionCard = ({
   stale: boolean;
   planning: boolean;
   starting: boolean;
-  onImportHf: () => void;
+  onImportHf: (datasetName: string) => void;
   onRefreshDatasets: () => void;
   onStart: () => void;
 }) => {
   const [copiedCli, setCopiedCli] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cliCommand = useMemo(() => hfImportCliCommand(paper), [paper]);
+  const activeImport = isImportActive(latestImport) ? latestImport : undefined;
+  const datasetReady = isPaperDatasetReady(
+    existingDataset,
+    latestImport,
+    paper,
+  );
+  const provenanceMismatch = Boolean(
+    existingDataset &&
+    existingDataset.version > 0 &&
+    !activeImport &&
+    !datasetReady,
+  );
+  const importTargetName =
+    provenanceMismatch && targetDatasetName
+      ? distinctReproDatasetName(targetDatasetName)
+      : targetDatasetName;
+  const cliCommand = useMemo(
+    () => hfImportCliCommand(paper, importTargetName),
+    [paper, importTargetName],
+  );
 
   useEffect(
     () => () => {
@@ -180,8 +202,6 @@ const PaperReproductionCard = ({
     });
   };
 
-  const activeImport = isImportActive(latestImport) ? latestImport : undefined;
-  const datasetReady = isPaperDatasetReady(existingDataset, latestImport);
   const failedImport =
     !datasetReady && latestImport?.status === "failed"
       ? latestImport
@@ -211,8 +231,8 @@ const PaperReproductionCard = ({
 
   const details = [
     ...(hfSummary ? [{ label: "Hugging Face dataset", value: hfSummary }] : []),
-    ...(paper.datasetName
-      ? [{ label: "Workspace dataset", value: paper.datasetName }]
+    ...(targetDatasetName
+      ? [{ label: "Workspace dataset", value: targetDatasetName }]
       : []),
     ...(paper.model ? [{ label: "Base model", value: paper.model }] : []),
     ...(recipeSettings
@@ -334,26 +354,50 @@ const PaperReproductionCard = ({
               )}
             </div>
           </div>
-        ) : paper.hfDataset && paper.datasetName ? (
+        ) : paper.hfDataset && importTargetName ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-muted-foreground">
-                Dataset{" "}
-                <code className="font-mono text-xs text-foreground">
-                  {paper.datasetName}
-                </code>{" "}
-                is not in this workspace yet. Import the pinned public dataset
-                directly from Hugging Face to enable one-click launch.
+                {provenanceMismatch ? (
+                  <>
+                    Existing dataset{" "}
+                    <code className="font-mono text-xs text-foreground">
+                      {targetDatasetName}
+                    </code>{" "}
+                    does not match this paper&rsquo;s pinned Hugging Face
+                    source. Import a clean copy into{" "}
+                    <code className="font-mono text-xs text-foreground">
+                      {importTargetName}
+                    </code>{" "}
+                    to reproduce accurately.
+                  </>
+                ) : (
+                  <>
+                    Dataset{" "}
+                    <code className="font-mono text-xs text-foreground">
+                      {importTargetName}
+                    </code>{" "}
+                    is not in this workspace yet. Import the pinned public
+                    dataset directly from Hugging Face to enable one-click
+                    launch.
+                  </>
+                )}
               </p>
-              <Button type="button" disabled={importing} onClick={onImportHf}>
+              <Button
+                type="button"
+                disabled={importing}
+                onClick={() => onImportHf(importTargetName)}
+              >
                 {importing ? (
                   <LoaderCircle className="animate-spin" />
                 ) : (
                   <Download />
                 )}
-                {failedImport
-                  ? "Retry Hugging Face import"
-                  : "Import public dataset from Hugging Face"}
+                {provenanceMismatch
+                  ? `Import pinned dataset into ${importTargetName}`
+                  : failedImport
+                    ? "Retry Hugging Face import"
+                    : "Import public dataset from Hugging Face"}
               </Button>
             </div>
 
@@ -418,7 +462,11 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
     candidates: useId(),
     rubric: useId(),
   };
+  const [activeDatasetName, setActiveDatasetName] = useState<
+    string | undefined
+  >(paperRepro?.datasetName);
   const datasets = useDatasets();
+  const paperDatasetLookup = useDatasetLookup(activeDatasetName);
   const imports = useImports(Boolean(paperRepro));
   const importHf = useImportHuggingFace();
   const models = useBaseModels();
@@ -431,26 +479,30 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   });
   const values = useWatch({ control: form.control });
   const kind = values.kind ?? "sft";
-  const datasetRows = useMemo(
-    () => datasets.data?.pages.flatMap((page) => page.data) ?? [],
-    [datasets.data],
-  );
-  const existingPaperDataset = useMemo(
-    () => findPaperDataset(datasetRows, paperRepro?.datasetName),
-    [datasetRows, paperRepro?.datasetName],
-  );
+  const existingPaperDataset = paperDatasetLookup.data ?? undefined;
+  const datasetRows = useMemo(() => {
+    const pages = datasets.data?.pages.flatMap((page) => page.data) ?? [];
+    if (
+      existingPaperDataset &&
+      !pages.some((dataset) => dataset.name === existingPaperDataset.name)
+    ) {
+      return [existingPaperDataset, ...pages];
+    }
+    return pages;
+  }, [datasets.data, existingPaperDataset]);
   const latestPaperImport = useMemo(
-    () => findLatestPaperImport(imports.data ?? [], paperRepro?.datasetName),
-    [imports.data, paperRepro?.datasetName],
+    () => findLatestPaperImport(imports.data ?? [], activeDatasetName),
+    [imports.data, activeDatasetName],
   );
 
   const paperDatasetReady = isPaperDatasetReady(
     existingPaperDataset,
     latestPaperImport,
+    paperRepro ?? undefined,
   );
 
-  // When a paper's HF import finishes, refresh the datasets list automatically
-  // (including when the dataset already existed at version 0 before import completion).
+  // When a paper's HF import finishes, refresh the direct lookup and datasets
+  // list automatically (including when the dataset started at version 0).
   const refetchedImportId = useRef<string | null>(null);
   useEffect(() => {
     if (
@@ -458,11 +510,12 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
       refetchedImportId.current !== latestPaperImport.id
     ) {
       refetchedImportId.current = latestPaperImport.id;
+      void paperDatasetLookup.refetch();
       void datasets.refetch();
     }
-  }, [latestPaperImport, datasets]);
+  }, [latestPaperImport, paperDatasetLookup, datasets]);
 
-  // Auto-select the paper's dataset once populated in the workspace.
+  // Auto-select the paper's dataset once populated with verified provenance.
   useEffect(() => {
     if (!paperDatasetReady || !existingPaperDataset) return;
     if (
@@ -508,10 +561,14 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
     );
   };
 
-  const triggerPaperHfImport = () => {
-    if (!paperRepro?.hfDataset || !paperRepro.datasetName) return;
+  const triggerPaperHfImport = (datasetName: string) => {
+    if (!paperRepro?.hfDataset) return;
+    setActiveDatasetName(datasetName);
+    if (form.getValues("dataset") !== datasetName) {
+      form.setValue("dataset", datasetName, { shouldValidate: true });
+    }
     importHf.mutate({
-      dataset: paperRepro.datasetName,
+      dataset: datasetName,
       repo: paperRepro.hfDataset,
       config: paperRepro.hfConfig,
       split: paperRepro.hfSplit,
@@ -532,9 +589,10 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
         {paperRepro ? (
           <PaperReproductionCard
             paper={paperRepro}
+            targetDatasetName={activeDatasetName}
             existingDataset={existingPaperDataset}
             latestImport={latestPaperImport}
-            datasetsLoading={datasets.isPending}
+            datasetsLoading={paperDatasetLookup.isPending || imports.isPending}
             importing={importHf.isPending}
             importError={importHf.error}
             planned={planned}
@@ -542,7 +600,11 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
             planning={planRun.isPending}
             starting={createRun.isPending}
             onImportHf={triggerPaperHfImport}
-            onRefreshDatasets={() => void datasets.refetch()}
+            onRefreshDatasets={() => {
+              void paperDatasetLookup.refetch();
+              void datasets.refetch();
+              void imports.refetch();
+            }}
             onStart={start}
           />
         ) : null}

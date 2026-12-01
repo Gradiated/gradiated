@@ -357,35 +357,12 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
     whyGrad:
       "Managed EmbeddingRecipe trains Stage 1 on built-in baai/bge-base-en-v1.5 (4 GB, CLS pooling) in minutes with MRR selection, and exports a SentenceTransformer-ready encoder_safetensors bundle — or use DecisionModelRecipe on gradiated/linden-1 when you want end-to-end calibrated classification without a separate head.",
     smoothness: {
-      rating: "Effortless",
+      rating: "Clean",
       verdict:
-        "One-click managed EmbeddingRecipe handles Stage 1 contrastive encoder fine-tuning on baai/bge-base-en-v1.5; Stage 2 is a 4-line LogisticRegression fit.",
+        "Managed EmbeddingRecipe handles Stage 1 contrastive encoder fine-tuning on baai/bge-base-en-v1.5 once few-shot Triplet pairs are pushed; Stage 2 is a 4-line LogisticRegression fit.",
     },
-    computeTier: "One-click 1× GPU",
-    oneClick: {
-      recipe: "embedding",
-      model: "baai/bge-base-en-v1.5",
-      gpuLabel: "1× L4 / H100 (4 GB)",
-      minGpuMemoryGb: 4,
-      hfDataset: "sentence-transformers/all-nli",
-      hfConfig: "triplet",
-      hfSplit: "train",
-      hfLimit: 5000,
-      datasetName: "setfit-contrastive-triplets",
-      runName: "setfit-bge-base",
-      maxCostUsd: 3,
-      estMinutes: 5,
-      estUsd: 0.3,
-      cliCommand:
-        "grad datasets import hf sentence-transformers/all-nli --config triplet --split train --limit 5000 --name setfit-contrastive-triplets && grad train --dataset setfit-contrastive-triplets --name setfit-bge-base --recipe embedding --model baai/bge-base-en-v1.5 --pool cls --temp 0.05 --epochs 2 --max-cost-usd 3 --wait",
-      recipeParams: {
-        pool: "cls",
-        temp: 0.05,
-        epochs: 2,
-      },
-      recipeNote:
-        "Runs SetFit Stage 1 contrastive encoder fine-tuning on built-in baai/bge-base-en-v1.5 (4 GB, CLS pooling, MRR selection); download encoder_safetensors to fit the Stage 2 LogisticRegression head in milliseconds.",
-    },
+    computeTier: "1× GPU · Managed CLI",
+    oneClick: null,
     walkthrough: [
       {
         title: "Build contrastive grad.Triplet pairs from 8 examples per class",
@@ -507,10 +484,8 @@ print("Probabilities:", clf.predict_proba(encoder.encode(["Surprisingly witty an
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
-# 2. One-click Stage 1 contrastive encoder training via CLI
-grad datasets import hf sentence-transformers/all-nli --config triplet --split train --limit 5000 --name setfit-contrastive-triplets
-grad train --dataset setfit-contrastive-triplets --name setfit-bge-base \\
-  --recipe embedding --model baai/bge-base-en-v1.5 --pool cls --temp 0.05 --epochs 2 --max-cost-usd 3 --wait
+# 2. Generate quadratic few-shot triplets, run Stage 1 EmbeddingRecipe, and fit the Stage 2 linear head
+python train.py
 
 # 3. Download encoder_safetensors for fast CPU Stage 2 classification
 grad artifacts download setfit-bge-base@latest --output ./setfit-bge-base`,

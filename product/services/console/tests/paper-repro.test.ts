@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  distinctReproDatasetName,
+  doesImportMatchPaper,
   findLatestPaperImport,
   findPaperDataset,
   hfImportCliCommand,
   initialRunFormFromSearch,
   isImportActive,
   isPaperDatasetReady,
+  paperCliCommand,
   paperReproFromSearch,
   parseNewRunSearch,
 } from "@/lib/grad/paper-repro";
@@ -73,44 +76,38 @@ describe("paper reproduction search parsing and prefill", () => {
 
     const context = paperReproFromSearch(
       parseNewRunSearch({
-        paper: "setfit",
-        title: "SetFit",
-        arxiv: "2209.11055",
-        recipe: "embedding",
-        model: "baai/bge-base-en-v1.5",
-        hf_dataset: "sentence-transformers/all-nli",
-        hf_config: "triplet",
-        hf_split: "train",
-        hf_limit: "5000",
-        dataset_name: "setfit-contrastive-triplets",
-        run_name: "setfit-bge-base",
-        max_cost_usd: "3",
-        gpu: "1× L4 / H100 (4 GB)",
-        pool: "cls",
-        temp: "0.05",
-        epochs: "2",
+        paper: "dpo",
+        title: "DPO",
+        arxiv: "2305.18290",
+        recipe: "dpo",
+        model: "qwen/qwen3-8b",
+        hf_dataset: "HuggingFaceH4/ultrafeedback_binarized",
+        hf_split: "train_prefs",
+        hf_limit: "4000",
+        dataset_name: "ultrafeedback-dpo",
+        run_name: "dpo-qwen3-8b",
+        max_cost_usd: "5",
+        gpu: "1× H100 80 GB",
+        beta: "0.1",
       }),
     );
 
     expect(context).toEqual({
-      slug: "setfit",
-      title: "SetFit",
-      arxiv: "2209.11055",
-      arxivUrl: "https://arxiv.org/abs/2209.11055",
-      guideUrl: "https://gradiated.com/papers/setfit/",
-      recipe: "embedding",
-      model: "baai/bge-base-en-v1.5",
-      hfDataset: "sentence-transformers/all-nli",
-      hfConfig: "triplet",
-      hfSplit: "train",
-      hfLimit: 5000,
-      datasetName: "setfit-contrastive-triplets",
-      runName: "setfit-bge-base",
-      maxCostUsd: "3",
-      gpu: "1× L4 / H100 (4 GB)",
-      pool: "cls",
-      temp: 0.05,
-      epochs: 2,
+      slug: "dpo",
+      title: "DPO",
+      arxiv: "2305.18290",
+      arxivUrl: "https://arxiv.org/abs/2305.18290",
+      guideUrl: "https://gradiated.com/papers/dpo/",
+      recipe: "dpo",
+      model: "qwen/qwen3-8b",
+      hfDataset: "HuggingFaceH4/ultrafeedback_binarized",
+      hfSplit: "train_prefs",
+      hfLimit: 4000,
+      datasetName: "ultrafeedback-dpo",
+      runName: "dpo-qwen3-8b",
+      maxCostUsd: "5",
+      gpu: "1× H100 80 GB",
+      beta: 0.1,
     });
   });
 
@@ -222,24 +219,49 @@ describe("paper reproduction search parsing and prefill", () => {
     });
   });
 
-  it("formats a real grad CLI Hugging Face import command including --limit", () => {
+  it("formats real grad CLI import and full reproduction commands", () => {
     const context = paperReproFromSearch(
       parseNewRunSearch({
         paper: "dpo",
+        recipe: "dpo",
+        model: "qwen/qwen3-8b",
         hf_dataset: "HuggingFaceH4/ultrafeedback_binarized",
         hf_config: "main",
         hf_split: "train_prefs",
         hf_limit: "4000",
         dataset_name: "ultrafeedback-dpo",
+        run_name: "dpo-qwen3-8b",
+        beta: "0.1",
+        max_cost_usd: "5",
       }),
     )!;
 
     expect(hfImportCliCommand(context)).toBe(
       "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --config main --split train_prefs --limit 4000 --name ultrafeedback-dpo",
     );
+    expect(hfImportCliCommand(context, "ultrafeedback-dpo-repro")).toBe(
+      "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --config main --split train_prefs --limit 4000 --name ultrafeedback-dpo-repro",
+    );
+    expect(paperCliCommand(context)).toBe(
+      "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --config main --split train_prefs --limit 4000 --name ultrafeedback-dpo && grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait",
+    );
+    expect(distinctReproDatasetName("ultrafeedback-dpo")).toBe(
+      "ultrafeedback-dpo-repro",
+    );
   });
 
-  it("does not declare a version-0 or actively importing dataset ready", () => {
+  it("verifies import provenance, version alignment, and active import state before declaring ready", () => {
+    const paper = paperReproFromSearch(
+      parseNewRunSearch({
+        paper: "dpo",
+        recipe: "dpo",
+        hf_dataset: "HuggingFaceH4/ultrafeedback_binarized",
+        hf_split: "train_prefs",
+        hf_limit: "4000",
+        dataset_name: "ultrafeedback-dpo",
+      }),
+    )!;
+
     const emptyDataset: Dataset = {
       id: "ds_empty",
       workspaceId: "ws_1",
@@ -265,6 +287,7 @@ describe("paper reproduction search parsing and prefill", () => {
       source: {
         kind: "hf",
         repo: "HuggingFaceH4/ultrafeedback_binarized",
+        split: "train_prefs",
         limit: 4000,
       },
       connector: "auto",
@@ -278,12 +301,27 @@ describe("paper reproduction search parsing and prefill", () => {
       createdAt: "2026-11-02T00:00:00Z",
       updatedAt: "2026-11-02T00:01:00Z",
     };
-    const completedImport: ImportJob = {
+    const matchingCompletedImport: ImportJob = {
       ...runningImport,
       id: "imp_done",
       status: "completed",
       importedCount: 4000,
       datasetVersion: 1,
+    };
+    const wrongLimitImport: ImportJob = {
+      ...matchingCompletedImport,
+      id: "imp_wrong_limit",
+      source: {
+        kind: "hf",
+        repo: "HuggingFaceH4/ultrafeedback_binarized",
+        split: "train_prefs",
+        limit: 100,
+      },
+    };
+    const wrongSourceImport: ImportJob = {
+      ...matchingCompletedImport,
+      id: "imp_upload",
+      source: { kind: "upload", uploadId: "up_1" },
     };
 
     expect(findPaperDataset([populatedDataset], "ultrafeedback-dpo")?.id).toBe(
@@ -306,15 +344,34 @@ describe("paper reproduction search parsing and prefill", () => {
     ).toBe("imp_running");
 
     expect(isImportActive(runningImport)).toBe(true);
-    expect(isImportActive(completedImport)).toBe(false);
+    expect(isImportActive(matchingCompletedImport)).toBe(false);
+    expect(doesImportMatchPaper(matchingCompletedImport, paper)).toBe(true);
+    expect(doesImportMatchPaper(wrongLimitImport, paper)).toBe(false);
+    expect(doesImportMatchPaper(wrongSourceImport, paper)).toBe(false);
 
-    // Empty v0 dataset (created before async import finishes) is NOT ready.
-    expect(isPaperDatasetReady(emptyDataset, runningImport)).toBe(false);
-    expect(isPaperDatasetReady(emptyDataset, undefined)).toBe(false);
-    // Populated dataset while a new import is in flight is NOT ready yet.
-    expect(isPaperDatasetReady(populatedDataset, runningImport)).toBe(false);
-    // Populated dataset once import completes (or already existed with no active import) IS ready.
-    expect(isPaperDatasetReady(populatedDataset, completedImport)).toBe(true);
-    expect(isPaperDatasetReady(populatedDataset, undefined)).toBe(true);
+    // Empty v0 dataset or active import is NOT ready.
+    expect(isPaperDatasetReady(emptyDataset, runningImport, paper)).toBe(false);
+    expect(isPaperDatasetReady(populatedDataset, runningImport, paper)).toBe(
+      false,
+    );
+    // Unrelated pre-existing dataset (no matching HF import or wrong limit/version) is NOT ready.
+    expect(isPaperDatasetReady(populatedDataset, undefined, paper)).toBe(false);
+    expect(isPaperDatasetReady(populatedDataset, wrongLimitImport, paper)).toBe(
+      false,
+    );
+    expect(
+      isPaperDatasetReady(populatedDataset, wrongSourceImport, paper),
+    ).toBe(false);
+    expect(
+      isPaperDatasetReady(
+        { ...populatedDataset, version: 2 },
+        matchingCompletedImport,
+        paper,
+      ),
+    ).toBe(false);
+    // Exact matching completed import for the dataset's current version IS ready.
+    expect(
+      isPaperDatasetReady(populatedDataset, matchingCompletedImport, paper),
+    ).toBe(true);
   });
 });

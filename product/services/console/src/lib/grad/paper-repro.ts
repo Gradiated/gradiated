@@ -1,12 +1,10 @@
 import {
   DEFAULT_MODEL,
-  RECIPE_OPTIONS,
   defaultRunForm,
   type FormRecipeKind,
   type RunForm,
 } from "@/lib/grad/run-form";
 import type { Dataset, ImportJob } from "@/lib/grad/types";
-import { DATASET_NAME_PATTERN } from "@/lib/grad/upload";
 
 export type ThinkingMode = "auto" | "on" | "off";
 export type EmbeddingPoolKind = "mean" | "cls";
@@ -14,25 +12,7 @@ export type EmbeddingPoolKind = "mean" | "cls";
 export interface NewRunSearch {
   dataset?: string;
   paper?: string;
-  title?: string;
-  arxiv?: string;
-  recipe?: FormRecipeKind;
   model?: string;
-  hf_dataset?: string;
-  hf_config?: string;
-  hf_split?: string;
-  hf_revision?: string;
-  hf_limit?: string;
-  dataset_name?: string;
-  run_name?: string;
-  max_cost_usd?: string;
-  gpu?: string;
-  epochs?: string;
-  thinking?: ThinkingMode;
-  beta?: string;
-  max_quality_drop?: string;
-  pool?: EmbeddingPoolKind;
-  temp?: string;
 }
 
 export interface PaperReproContext {
@@ -60,15 +40,52 @@ export interface PaperReproContext {
   temp?: number;
 }
 
-const VALID_RECIPES = new Set<string>(
-  RECIPE_OPTIONS.map((option) => option.value),
-);
-const VALID_THINKING = new Set<ThinkingMode>(["auto", "on", "off"]);
-const VALID_POOLS = new Set<EmbeddingPoolKind>(["mean", "cls"]);
+interface TrustedPaperSpec {
+  slug: string;
+  title: string;
+  arxiv: string;
+  recipe: FormRecipeKind;
+  defaultModel: string;
+  modelRunNames: Readonly<Record<string, string>>;
+  hfDataset: string;
+  hfConfig?: string;
+  hfSplit?: string;
+  hfRevision: string;
+  hfLimit?: number;
+  datasetName: string;
+  maxCostUsd: string;
+  gpu: string;
+  epochs?: number;
+  thinking?: ThinkingMode;
+  beta?: number;
+  maxQualityDrop?: number;
+  pool?: EmbeddingPoolKind;
+  temp?: number;
+}
 
-const ARXIV_ID_PATTERN = /^[a-z0-9.-]+(?:\/[a-z0-9.-]+)?$/i;
-const SLUG_PATTERN = /^[a-z0-9-]+$/i;
-const REVISION_PATTERN = /^[a-z0-9._/-]+$/i;
+export const TRUSTED_PAPER_CATALOG: Readonly<Record<string, TrustedPaperSpec>> =
+  {
+    dpo: {
+      slug: "dpo",
+      title: "Direct Preference Optimization (DPO)",
+      arxiv: "2305.18290",
+      recipe: "dpo",
+      defaultModel: "qwen/qwen3-8b",
+      modelRunNames: {
+        "qwen/qwen3-8b": "dpo-qwen3-8b",
+        "qwen/qwen3-4b": "dpo-qwen3-4b",
+        "qwen/qwen3.5-9b": "dpo-qwen3-5-9b",
+      },
+      hfDataset: "HuggingFaceH4/ultrafeedback_binarized",
+      hfSplit: "train_prefs",
+      hfRevision: "3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
+      hfLimit: 4000,
+      datasetName: "ultrafeedback-dpo",
+      maxCostUsd: "5",
+      gpu: "1× H100 80 GB",
+      beta: 0.1,
+    },
+  };
 
 const cleanString = (value: unknown, maxLength = 200): string | undefined => {
   if (typeof value !== "string") return undefined;
@@ -77,163 +94,99 @@ const cleanString = (value: unknown, maxLength = 200): string | undefined => {
   return trimmed;
 };
 
-const cleanPositiveAmount = (value: unknown): string | undefined => {
-  const raw =
-    typeof value === "number"
-      ? String(value)
-      : typeof value === "string"
-        ? value.trim()
-        : "";
-  if (!raw) return undefined;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
-  return String(parsed);
-};
-
-const cleanPositiveInt = (
-  value: unknown,
-  max = 10_000_000,
-): string | undefined => {
-  const raw =
-    typeof value === "number"
-      ? String(value)
-      : typeof value === "string"
-        ? value.trim()
-        : "";
-  if (!raw) return undefined;
-  const parsed = Number(raw);
-  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > max)
-    return undefined;
-  return String(parsed);
-};
-
-const cleanUnitInterval = (value: unknown): string | undefined => {
-  const raw =
-    typeof value === "number"
-      ? String(value)
-      : typeof value === "string"
-        ? value.trim()
-        : "";
-  if (!raw) return undefined;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) return undefined;
-  return String(parsed);
-};
-
-const cleanDatasetOrRunName = (value: unknown): string | undefined => {
-  const candidate = cleanString(value, 64);
-  if (!candidate) return undefined;
-  return DATASET_NAME_PATTERN.test(candidate) ? candidate : undefined;
-};
-
 export const parseNewRunSearch = (
   search: Record<string, unknown>,
 ): NewRunSearch => {
   const dataset = cleanString(search.dataset, 64);
-  const paper = cleanString(search.paper, 120);
-  const title = cleanString(search.title, 180);
-  const arxivRaw = cleanString(search.arxiv, 40);
-  const arxiv =
-    arxivRaw && ARXIV_ID_PATTERN.test(arxivRaw) ? arxivRaw : undefined;
-  const recipeRaw = cleanString(search.recipe, 32);
-  const recipe =
-    recipeRaw && VALID_RECIPES.has(recipeRaw)
-      ? (recipeRaw as FormRecipeKind)
+  const paperRaw = cleanString(search.paper, 120);
+  const paper =
+    paperRaw && Object.hasOwn(TRUSTED_PAPER_CATALOG, paperRaw)
+      ? paperRaw
       : undefined;
-  const model = cleanString(search.model, 160);
-  const hf_dataset = cleanString(search.hf_dataset, 160);
-  const hf_config = cleanString(search.hf_config, 120);
-  const hf_split = cleanString(search.hf_split, 80);
-  const hfRevisionRaw = cleanString(search.hf_revision, 80);
-  const hf_revision =
-    hfRevisionRaw && REVISION_PATTERN.test(hfRevisionRaw)
-      ? hfRevisionRaw
+  const modelRaw = cleanString(search.model, 160);
+  const spec = paper ? TRUSTED_PAPER_CATALOG[paper] : undefined;
+  const model =
+    spec && modelRaw && Object.hasOwn(spec.modelRunNames, modelRaw)
+      ? modelRaw
       : undefined;
-  const hf_limit = cleanPositiveInt(search.hf_limit);
-  const dataset_name = cleanDatasetOrRunName(search.dataset_name);
-  const run_name = cleanDatasetOrRunName(search.run_name);
-  const max_cost_usd = cleanPositiveAmount(search.max_cost_usd);
-  const gpu = cleanString(search.gpu, 60);
-  const epochs = cleanPositiveInt(search.epochs, 100);
-  const thinkingRaw = cleanString(search.thinking, 16);
-  const thinking =
-    thinkingRaw && VALID_THINKING.has(thinkingRaw as ThinkingMode)
-      ? (thinkingRaw as ThinkingMode)
-      : undefined;
-  const beta = cleanPositiveAmount(search.beta);
-  const max_quality_drop = cleanUnitInterval(search.max_quality_drop);
-  const poolRaw = cleanString(search.pool, 16);
-  const pool =
-    poolRaw && VALID_POOLS.has(poolRaw as EmbeddingPoolKind)
-      ? (poolRaw as EmbeddingPoolKind)
-      : undefined;
-  const temp = cleanPositiveAmount(search.temp);
 
   return {
     ...(dataset ? { dataset } : {}),
-    ...(paper && SLUG_PATTERN.test(paper) ? { paper } : {}),
-    ...(title ? { title } : {}),
-    ...(arxiv ? { arxiv } : {}),
-    ...(recipe ? { recipe } : {}),
+    ...(paper ? { paper } : {}),
     ...(model ? { model } : {}),
-    ...(hf_dataset ? { hf_dataset } : {}),
-    ...(hf_config ? { hf_config } : {}),
-    ...(hf_split ? { hf_split } : {}),
-    ...(hf_revision ? { hf_revision } : {}),
-    ...(hf_limit ? { hf_limit } : {}),
-    ...(dataset_name ? { dataset_name } : {}),
-    ...(run_name ? { run_name } : {}),
-    ...(max_cost_usd ? { max_cost_usd } : {}),
-    ...(gpu ? { gpu } : {}),
-    ...(epochs ? { epochs } : {}),
-    ...(thinking ? { thinking } : {}),
-    ...(beta ? { beta } : {}),
-    ...(max_quality_drop ? { max_quality_drop } : {}),
-    ...(pool ? { pool } : {}),
-    ...(temp ? { temp } : {}),
   };
 };
 
 export const paperReproFromSearch = (
   search: NewRunSearch,
 ): PaperReproContext | null => {
-  if (!search.paper) return null;
+  if (!search.paper || !Object.hasOwn(TRUSTED_PAPER_CATALOG, search.paper)) {
+    return null;
+  }
+  const spec = TRUSTED_PAPER_CATALOG[search.paper];
+  if (!spec) return null;
+  const model =
+    search.model && Object.hasOwn(spec.modelRunNames, search.model)
+      ? search.model
+      : spec.defaultModel;
+  const runName =
+    spec.modelRunNames[model] ?? spec.modelRunNames[spec.defaultModel];
 
   return {
-    slug: search.paper,
-    title: search.title ?? search.paper,
-    guideUrl: `https://gradiated.com/papers/${search.paper}/`,
-    ...(search.arxiv
-      ? {
-          arxiv: search.arxiv,
-          arxivUrl: `https://arxiv.org/abs/${encodeURIComponent(search.arxiv)}`,
-        }
+    slug: spec.slug,
+    title: spec.title,
+    arxiv: spec.arxiv,
+    arxivUrl: `https://arxiv.org/abs/${encodeURIComponent(spec.arxiv)}`,
+    guideUrl: `https://gradiated.com/papers/${spec.slug}/`,
+    recipe: spec.recipe,
+    model,
+    hfDataset: spec.hfDataset,
+    ...(spec.hfConfig ? { hfConfig: spec.hfConfig } : {}),
+    ...(spec.hfSplit ? { hfSplit: spec.hfSplit } : {}),
+    hfRevision: spec.hfRevision,
+    ...(spec.hfLimit !== undefined ? { hfLimit: spec.hfLimit } : {}),
+    datasetName: spec.datasetName,
+    ...(runName ? { runName } : {}),
+    maxCostUsd: spec.maxCostUsd,
+    gpu: spec.gpu,
+    ...(spec.epochs !== undefined ? { epochs: spec.epochs } : {}),
+    ...(spec.thinking ? { thinking: spec.thinking } : {}),
+    ...(spec.beta !== undefined ? { beta: spec.beta } : {}),
+    ...(spec.maxQualityDrop !== undefined
+      ? { maxQualityDrop: spec.maxQualityDrop }
       : {}),
-    ...(search.recipe ? { recipe: search.recipe } : {}),
-    ...(search.model ? { model: search.model } : {}),
-    ...(search.hf_dataset ? { hfDataset: search.hf_dataset } : {}),
-    ...(search.hf_config ? { hfConfig: search.hf_config } : {}),
-    ...(search.hf_split ? { hfSplit: search.hf_split } : {}),
-    ...(search.hf_revision ? { hfRevision: search.hf_revision } : {}),
-    ...(search.hf_limit ? { hfLimit: Number(search.hf_limit) } : {}),
-    ...(search.dataset_name ? { datasetName: search.dataset_name } : {}),
-    ...(search.run_name ? { runName: search.run_name } : {}),
-    ...(search.max_cost_usd ? { maxCostUsd: search.max_cost_usd } : {}),
-    ...(search.gpu ? { gpu: search.gpu } : {}),
-    ...(search.epochs ? { epochs: Number(search.epochs) } : {}),
-    ...(search.thinking ? { thinking: search.thinking } : {}),
-    ...(search.beta ? { beta: Number(search.beta) } : {}),
-    ...(search.max_quality_drop
-      ? { maxQualityDrop: Number(search.max_quality_drop) }
-      : {}),
-    ...(search.pool ? { pool: search.pool } : {}),
-    ...(search.temp ? { temp: Number(search.temp) } : {}),
+    ...(spec.pool ? { pool: spec.pool } : {}),
+    ...(spec.temp !== undefined ? { temp: spec.temp } : {}),
   };
 };
 
 export const initialRunFormFromSearch = (search: NewRunSearch): RunForm => {
-  const dataset = search.dataset ?? search.dataset_name ?? "";
-  const kind = search.recipe ?? "sft";
+  const paper = paperReproFromSearch(search);
+  if (paper) {
+    const dataset = paper.datasetName ?? "";
+    const kind = paper.recipe ?? "sft";
+    const base = defaultRunForm(dataset);
+    const fallbackName = dataset ? `${dataset}-${kind}` : "";
+
+    return {
+      ...base,
+      dataset,
+      kind,
+      model: paper.model ?? DEFAULT_MODEL,
+      name: paper.runName ?? fallbackName,
+      maxCostUsd: paper.maxCostUsd ?? "",
+      epochs: paper.epochs !== undefined ? String(paper.epochs) : "",
+      thinking: paper.thinking ?? "",
+      beta: paper.beta !== undefined ? String(paper.beta) : "",
+      maxQualityDrop:
+        paper.maxQualityDrop !== undefined ? String(paper.maxQualityDrop) : "",
+      pool: paper.pool ?? "",
+      temp: paper.temp !== undefined ? String(paper.temp) : "",
+    };
+  }
+
+  const dataset = search.dataset ?? "";
+  const kind = "sft";
   const base = defaultRunForm(dataset);
   const fallbackName = dataset ? `${dataset}-${kind}` : "";
 
@@ -241,15 +194,9 @@ export const initialRunFormFromSearch = (search: NewRunSearch): RunForm => {
     ...base,
     dataset,
     kind,
-    model: search.model ?? DEFAULT_MODEL,
-    name: search.run_name ?? fallbackName,
-    maxCostUsd: search.max_cost_usd ?? "",
-    epochs: search.epochs ?? "",
-    thinking: search.thinking ?? "",
-    beta: search.beta ?? "",
-    maxQualityDrop: search.max_quality_drop ?? "",
-    pool: search.pool ?? "",
-    temp: search.temp ?? "",
+    model: DEFAULT_MODEL,
+    name: fallbackName,
+    maxCostUsd: "",
   };
 };
 

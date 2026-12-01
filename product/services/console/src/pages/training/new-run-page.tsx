@@ -98,18 +98,7 @@ export const NewRunPage = () => {
     workspaceId,
     search.paper ?? "",
     search.dataset ?? "",
-    search.dataset_name ?? "",
-    search.hf_revision ?? "",
-    search.hf_limit ?? "",
-    search.recipe ?? "",
     search.model ?? "",
-    search.run_name ?? "",
-    search.epochs ?? "",
-    search.thinking ?? "",
-    search.beta ?? "",
-    search.max_quality_drop ?? "",
-    search.pool ?? "",
-    search.temp ?? "",
   ].join(":");
 
   return <NewRunForm key={formKey} search={search} />;
@@ -540,6 +529,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
   const models = useBaseModels();
   const planRun = usePlanRun();
   const createRun = useCreateRun();
+  const [verifyingLaunch, setVerifyingLaunch] = useState(false);
   const [planned, setPlanned] = useState<Planned | null>(null);
   const form = useForm<RunForm>({
     resolver: zodResolver(runFormSchema),
@@ -697,10 +687,12 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
     });
   });
 
-  const start = () => {
+  const start = async () => {
     if (
       !planned ||
       stale ||
+      verifyingLaunch ||
+      createRun.isPending ||
       paperLaunchBlocked ||
       isPaperLaunchBlocked(
         paperRepro,
@@ -710,6 +702,39 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
       )
     ) {
       return;
+    }
+
+    if (paperRepro?.hfDataset) {
+      setVerifyingLaunch(true);
+      try {
+        const lookup =
+          planned.request.dataset === fallbackDatasetName
+            ? fallbackDatasetLookup
+            : canonicalDatasetLookup;
+        const [datasetRes, importsRes] = await Promise.all([
+          lookup.refetch(),
+          imports.refetch(),
+        ]);
+        const freshDataset = datasetRes.data ?? undefined;
+        const freshImports = importsRes.data ?? [];
+        const freshReady =
+          !datasetRes.error &&
+          !importsRes.error &&
+          isPaperDatasetReady(freshDataset, freshImports, paperRepro);
+        if (
+          isPaperLaunchBlocked(
+            paperRepro,
+            freshDataset,
+            freshReady,
+            planned.request.dataset,
+          )
+        ) {
+          setPlanned(null);
+          return;
+        }
+      } finally {
+        setVerifyingLaunch(false);
+      }
     }
 
     createRun.mutate(
@@ -767,7 +792,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
             planned={planned}
             stale={stale}
             planning={planRun.isPending}
-            starting={createRun.isPending}
+            starting={verifyingLaunch || createRun.isPending}
             onImportHf={triggerPaperHfImport}
             onSelectVerifiedDataset={(datasetName) =>
               form.setValue("dataset", datasetName, {
@@ -781,7 +806,7 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
               void datasets.refetch();
               void imports.refetch();
             }}
-            onStart={start}
+            onStart={() => void start()}
           />
         ) : null}
 
@@ -1054,11 +1079,15 @@ const NewRunForm = ({ search }: { search: NewRunSearch }) => {
             <Button
               type="button"
               disabled={
-                !planned || stale || createRun.isPending || paperLaunchBlocked
+                !planned ||
+                stale ||
+                verifyingLaunch ||
+                createRun.isPending ||
+                paperLaunchBlocked
               }
-              onClick={start}
+              onClick={() => void start()}
             >
-              {createRun.isPending ? (
+              {verifyingLaunch || createRun.isPending ? (
                 <LoaderCircle className="animate-spin" />
               ) : (
                 <Play />

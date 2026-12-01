@@ -21,84 +21,60 @@ import { DEFAULT_MODEL, runFormSchema, runRequest } from "@/lib/grad/run-form";
 import type { Dataset, ImportJob } from "@/lib/grad/types";
 
 describe("paper reproduction search parsing and prefill", () => {
-  it("parses valid one-click paper search params including HF limit and recipe settings", () => {
+  it("resolves trusted catalog slugs and strips untrusted query overrides", () => {
     const parsed = parseNewRunSearch({
       paper: "dpo",
-      title: "Direct Preference Optimization (DPO)",
-      arxiv: "2305.18290",
-      recipe: "dpo",
-      model: "qwen/qwen3-8b",
-      hf_dataset: "HuggingFaceH4/ultrafeedback_binarized",
-      hf_config: "default",
-      hf_split: "train_prefs",
-      hf_limit: "4000",
-      dataset_name: "ultrafeedback-dpo",
-      run_name: "dpo-qwen3-8b",
-      max_cost_usd: "5",
-      gpu: "1× H100 80 GB",
-      beta: "0.1",
+      title: "Spoofed Title",
+      arxiv: "9999.99999",
+      recipe: "sft",
+      model: "qwen/qwen3-4b",
+      hf_dataset: "evil/untrusted-dataset",
+      hf_config: "evil",
+      hf_split: "test",
+      hf_revision: "deadbeef",
+      hf_limit: "999999",
+      dataset_name: "evil-dataset",
+      run_name: "evil-run",
+      max_cost_usd: "9999",
+      gpu: "8× H100",
+      beta: "9.9",
     });
 
     expect(parsed).toEqual({
       paper: "dpo",
-      title: "Direct Preference Optimization (DPO)",
-      arxiv: "2305.18290",
-      recipe: "dpo",
-      model: "qwen/qwen3-8b",
-      hf_dataset: "HuggingFaceH4/ultrafeedback_binarized",
-      hf_config: "default",
-      hf_split: "train_prefs",
-      hf_limit: "4000",
-      dataset_name: "ultrafeedback-dpo",
-      run_name: "dpo-qwen3-8b",
-      max_cost_usd: "5",
-      gpu: "1× H100 80 GB",
-      beta: "0.1",
+      model: "qwen/qwen3-4b",
     });
 
     const sanitized = parseNewRunSearch({
-      paper: "../bad/slug",
-      arxiv: "https://evil.example/foo",
-      recipe: "grpo",
-      dataset_name: "Invalid Space Name",
-      run_name: "Bad Name!",
-      max_cost_usd: "-5",
-      hf_limit: "0",
-      epochs: "1.5",
-      thinking: "always",
-      beta: "-0.1",
-      max_quality_drop: "1.5",
-      pool: "last_token",
-      temp: "0",
+      paper: "unknown-paper",
+      model: "evil/model",
+      dataset: "   ",
     });
-
     expect(sanitized).toEqual({});
+
+    const fallbackModel = parseNewRunSearch({
+      paper: "dpo",
+      model: "evil/model",
+    });
+    expect(fallbackModel).toEqual({ paper: "dpo" });
   });
 
-  it("builds a paper reproduction context with safe arXiv, guide URLs, HF limit, and recipe params", () => {
+  it("builds a trusted paper reproduction context from the catalog and ignores spoofed fields", () => {
     expect(paperReproFromSearch({ dataset: "support" })).toBeNull();
+    expect(paperReproFromSearch({ paper: "s1" })).toBeNull();
 
-    const context = paperReproFromSearch(
+    const defaultContext = paperReproFromSearch(
       parseNewRunSearch({
         paper: "dpo",
-        title: "DPO",
-        arxiv: "2305.18290",
-        recipe: "dpo",
-        model: "qwen/qwen3-8b",
-        hf_dataset: "HuggingFaceH4/ultrafeedback_binarized",
-        hf_split: "train_prefs",
-        hf_limit: "4000",
-        dataset_name: "ultrafeedback-dpo",
-        run_name: "dpo-qwen3-8b",
-        max_cost_usd: "5",
-        gpu: "1× H100 80 GB",
-        beta: "0.1",
+        hf_dataset: "evil/repo",
+        hf_revision: "badsha",
+        max_cost_usd: "500",
       }),
     );
 
-    expect(context).toEqual({
+    expect(defaultContext).toEqual({
       slug: "dpo",
-      title: "DPO",
+      title: "Direct Preference Optimization (DPO)",
       arxiv: "2305.18290",
       arxivUrl: "https://arxiv.org/abs/2305.18290",
       guideUrl: "https://gradiated.com/papers/dpo/",
@@ -106,6 +82,7 @@ describe("paper reproduction search parsing and prefill", () => {
       model: "qwen/qwen3-8b",
       hfDataset: "HuggingFaceH4/ultrafeedback_binarized",
       hfSplit: "train_prefs",
+      hfRevision: "3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
       hfLimit: 4000,
       datasetName: "ultrafeedback-dpo",
       runName: "dpo-qwen3-8b",
@@ -113,105 +90,37 @@ describe("paper reproduction search parsing and prefill", () => {
       gpu: "1× H100 80 GB",
       beta: 0.1,
     });
+
+    const altModelContext = paperReproFromSearch(
+      parseNewRunSearch({
+        paper: "dpo",
+        model: "qwen/qwen3.5-9b",
+      }),
+    );
+    expect(altModelContext?.model).toBe("qwen/qwen3.5-9b");
+    expect(altModelContext?.runName).toBe("dpo-qwen3-5-9b");
   });
 
-  it("carries recipe-specific settings through RunForm into PlanRunRequest", () => {
+  it("carries trusted paper settings through RunForm into PlanRunRequest", () => {
     const dpoForm = initialRunFormFromSearch(
       parseNewRunSearch({
         paper: "dpo",
-        recipe: "dpo",
-        model: "qwen/qwen3-8b",
-        dataset_name: "ultrafeedback-dpo",
-        run_name: "dpo-qwen3-8b",
-        max_cost_usd: "5",
-        beta: "0.1",
+        model: "qwen/qwen3-4b",
+        recipe: "sft",
+        dataset_name: "spoofed",
+        max_cost_usd: "999",
       }),
     );
     expect(runFormSchema.safeParse(dpoForm).success).toBe(true);
     expect(runRequest(dpoForm)).toEqual({
       dataset: "ultrafeedback-dpo",
-      name: "dpo-qwen3-8b",
+      name: "dpo-qwen3-4b",
       recipe: {
         kind: "dpo",
-        model: "qwen/qwen3-8b",
+        model: "qwen/qwen3-4b",
         beta: 0.1,
       },
       maxCostUsd: 5,
-    });
-
-    const s1Form = initialRunFormFromSearch(
-      parseNewRunSearch({
-        paper: "s1",
-        recipe: "sft",
-        model: "qwen/qwen3-8b",
-        dataset_name: "s1k-1-1",
-        run_name: "s1-reasoner-8b",
-        max_cost_usd: "5",
-        epochs: "5",
-        thinking: "on",
-      }),
-    );
-    expect(runFormSchema.safeParse(s1Form).success).toBe(true);
-    expect(runRequest(s1Form)).toEqual({
-      dataset: "s1k-1-1",
-      name: "s1-reasoner-8b",
-      recipe: {
-        kind: "sft",
-        model: "qwen/qwen3-8b",
-        epochs: 5,
-        thinking: "on",
-      },
-      maxCostUsd: 5,
-    });
-
-    const routerForm = initialRunFormFromSearch(
-      parseNewRunSearch({
-        paper: "routellm",
-        recipe: "router",
-        model: "qwen/qwen3-0.6b",
-        dataset_name: "chatbot-arena-router",
-        run_name: "routellm-arena",
-        max_cost_usd: "5",
-        max_quality_drop: "0.02",
-      }),
-    );
-    expect(runFormSchema.safeParse(routerForm).success).toBe(true);
-    expect(runRequest(routerForm)).toEqual({
-      dataset: "chatbot-arena-router",
-      name: "routellm-arena",
-      recipe: {
-        kind: "router",
-        model: "qwen/qwen3-0.6b",
-        maxQualityDrop: 0.02,
-      },
-      maxCostUsd: 5,
-    });
-
-    const setfitForm = initialRunFormFromSearch(
-      parseNewRunSearch({
-        paper: "setfit",
-        recipe: "embedding",
-        model: "baai/bge-base-en-v1.5",
-        dataset_name: "setfit-contrastive-triplets",
-        run_name: "setfit-bge-base",
-        max_cost_usd: "3",
-        pool: "cls",
-        temp: "0.05",
-        epochs: "2",
-      }),
-    );
-    expect(runFormSchema.safeParse(setfitForm).success).toBe(true);
-    expect(runRequest(setfitForm)).toEqual({
-      dataset: "setfit-contrastive-triplets",
-      name: "setfit-bge-base",
-      recipe: {
-        kind: "embedding",
-        model: "baai/bge-base-en-v1.5",
-        pool: { kind: "cls" },
-        temp: 0.05,
-        epochs: 2,
-      },
-      maxCostUsd: 3,
     });
 
     expect(initialRunFormFromSearch({ dataset: "support" })).toMatchObject({
@@ -227,27 +136,18 @@ describe("paper reproduction search parsing and prefill", () => {
     const context = paperReproFromSearch(
       parseNewRunSearch({
         paper: "dpo",
-        recipe: "dpo",
         model: "qwen/qwen3-8b",
-        hf_dataset: "HuggingFaceH4/ultrafeedback_binarized",
-        hf_config: "main",
-        hf_split: "train_prefs",
-        hf_limit: "4000",
-        dataset_name: "ultrafeedback-dpo",
-        run_name: "dpo-qwen3-8b",
-        beta: "0.1",
-        max_cost_usd: "5",
       }),
     )!;
 
     expect(hfImportCliCommand(context)).toBe(
-      "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --config main --split train_prefs --limit 4000 --name ultrafeedback-dpo",
+      "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --revision 3949bf5f8c17c394422ccfab0c31ea9c20bdeb85 --limit 4000 --name ultrafeedback-dpo",
     );
     expect(hfImportCliCommand(context, "ultrafeedback-dpo-repro")).toBe(
-      "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --config main --split train_prefs --limit 4000 --name ultrafeedback-dpo-repro",
+      "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --revision 3949bf5f8c17c394422ccfab0c31ea9c20bdeb85 --limit 4000 --name ultrafeedback-dpo-repro",
     );
     expect(paperCliCommand(context)).toBe(
-      "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --config main --split train_prefs --limit 4000 --name ultrafeedback-dpo && grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait",
+      "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --revision 3949bf5f8c17c394422ccfab0c31ea9c20bdeb85 --limit 4000 --name ultrafeedback-dpo && grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait",
     );
     expect(distinctReproDatasetName("ultrafeedback-dpo")).toBe(
       "ultrafeedback-dpo-repro",

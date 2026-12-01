@@ -2947,13 +2947,8 @@ a.gr-read-author-name:focus-visible {
    Desktop keeps its own leads untouched. */
 @media (max-width: 60rem) {
   .gr-root .gr-module.gr-module--top,
-  .gr-root .gr-module:has(.gr-models-head),
   .gr-root .gr-module--model {
     padding-block-start: calc(1.5 * var(--u));
-  }
-
-  .gr-root .gr-models-head {
-    padding-block-start: 0;
   }
 
   /* PADDING, not margin: a margin here collapses through the page root
@@ -6442,74 +6437,7 @@ a.gr-read-author-name:focus-visible {
   }
 }
 
-/* -- the model listing -----------------------------------------------------
-   /models/: the hero title and the segmented category track share the head
-   line; below, a portrait card per model on the panel surface. Captions are
-   the system's label + heading; the request line is a link-with-arrow. Only
-   the grid geometry is new here — every voice is an existing class.        */
-
-.gr-models-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--u);
-  flex-wrap: wrap;
-  /* clears the floating nav; a shade higher than the fold heroes sit */
-  padding-block-start: calc(var(--u) + var(--nav-h) + 1.5 * var(--u));
-  margin-block-end: calc(2.5 * var(--u));
-}
-
-.gr-models-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: calc(1.25 * var(--u));
-}
-
-.gr-models-card {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  aspect-ratio: 0.81;
-  background: var(--color-panel);
-  border-radius: var(--radius);
-  padding: var(--u);
-  text-decoration: none;
-  /* type sits on the wash: white, with the label at a calmer strength */
-  color: #fff;
-  /* the 3D hover: a plate pivoting toward the cursor. --rx/--ry are set
-     per-pointermove from the component; the slow transition carries the
-     settle when the pointer leaves, the fast one the pursuit while on. */
-  transform: perspective(900px) rotateX(var(--rx, 0deg))
-    rotateY(var(--ry, 0deg));
-  transform-style: preserve-3d;
-  transition:
-    transform 0.6s var(--ease-media),
-    box-shadow 0.6s var(--ease-media);
-  will-change: transform;
-}
-
-.gr-models-card:hover,
-.gr-models-card:focus-visible {
-  transition:
-    transform 0.08s linear,
-    box-shadow 0.3s var(--ease-media);
-  box-shadow: 0 24px 48px -24px
-    color-mix(in srgb, var(--color-text) 35%, transparent);
-}
-
-/* the caption rides a step proud of the plate, so the tilt has depth */
-.gr-models-card .gr-label,
-.gr-models-card .gr-heading {
-  position: relative;
-  transform: translateZ(28px);
-  color: #fff;
-}
-
-.gr-models-card .gr-label {
-  color: rgba(255, 255, 255, 0.75);
-}
+/* -- model artwork and the request line ---------------------------------- */
 
 /* the detail page's art well: the mark sits centred, not corner-parked —
    the well is a portrait of the model, not a card awaiting a caption */
@@ -6576,23 +6504,6 @@ a.gr-read-author-name:focus-visible {
   opacity: 0.95;
 }
 
-/* A model's other variants ("+ Cyber"), beside its name on the card. */
-.gr-models-card-variant {
-  display: inline-block;
-  margin-inline-start: calc(var(--u) / 2);
-  padding: 2px 6px;
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  border-radius: 3px;
-  color: #fff;
-  font-family: var(--font-caps);
-  font-size: var(--text-caps);
-  font-weight: var(--weight-caps);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  white-space: nowrap;
-  vertical-align: 0.25em;
-}
-
 /* Our own models: the Gradiated mark, white like the other makers' marks. */
 .gr-model-art-mark--logo {
   color: #fff;
@@ -6633,17 +6544,6 @@ a.gr-read-author-name:focus-visible {
    recurring trap, met from the paragraph side this time */
 .gr-root .gr-models-request {
   margin-block-start: calc(1.5 * var(--u));
-}
-
-@media (max-width: 900px) {
-  .gr-models-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .gr-models-card {
-    aspect-ratio: auto;
-    min-height: 300px;
-  }
 }
 
 /* -- job application form --------------------------------------------------
@@ -6756,13 +6656,8 @@ a.gr-read-author-name:focus-visible {
    narrow tier's own module padding above; every page's content starts
    1.5u under the strip. Desktop leads are untouched. */
 .gr-root[data-tier]:not([data-tier="wide"]) .gr-module.gr-module--top,
-.gr-root[data-tier]:not([data-tier="wide"]) .gr-module:has(.gr-models-head),
 .gr-root[data-tier]:not([data-tier="wide"]) .gr-module.gr-module--model {
   padding-block-start: calc(1.5 * var(--u));
-}
-
-.gr-root[data-tier]:not([data-tier="wide"]) .gr-models-head {
-  padding-block-start: 0;
 }
 
 /* The products module's phone-tier lead is retired too: the argument

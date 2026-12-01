@@ -18,6 +18,26 @@ export const rlReasoningPapers: PaperGuide[] = [
       "For each prompt, sample $G$ completions, grade them with a deterministic verifier, and compute the group-normalized advantage $$A_i = \\frac{r_i - \\operatorname{mean}(r)}{\\max(\\operatorname{std}(r), \\sigma_{\\min})}$$ Combine $A_i$ with a clipped importance ratio and KL regularization against the frozen initial weights.",
     whyGrad:
       "`Environment.rollout_groups()` captures exact token-aligned trajectories with `sampling_logprobs`, `validators.MathEquivalence()` grades LaTeX/numeric answers locally with zero dependencies, `grad.with_advantages(..., advantages.GroupStd(), kl=grad.KL(trainer, coef=0.04, weights='initial'))` handles zero-variance filtering and reference KL in one call, and `trainer.log_metrics()` streams live telemetry to `grad trainers watch`.",
+    whenToUse:
+      "Use GRPO when you have a deterministic verifier (unit tests, math equivalence, SQL execution, schema checks) and want to push reasoning accuracy past SFT without paying memory for a PPO critic. If you only need tone, formatting, or preference alignment without automated grading, start with SFT or DPO first.",
+    relatedPapers: [
+      {
+        slug: "dapo",
+        note: "Adds asymmetric Clip-Higher ($\\epsilon_{\\text{high}}=0.28$), dynamic sampling of varied groups, and soft length penalties to prevent entropy collapse.",
+      },
+      {
+        slug: "dr-grpo",
+        note: "Removes per-group standard-deviation division and sequence-length normalization so incorrect completions do not grow longer over training.",
+      },
+      {
+        slug: "gspo",
+        note: "Replaces token-level importance ratios with sequence-level geometric mean ratios to stabilize RL on Mixture-of-Experts models.",
+      },
+      {
+        slug: "rloo",
+        note: "Uses an unbiased leave-one-out group baseline that works well at smaller group sizes ($K=4$) without dividing by group standard deviation.",
+      },
+    ],
     smoothness: {
       rating: "Effortless",
       verdict:
@@ -29,27 +49,27 @@ export const rlReasoningPapers: PaperGuide[] = [
       {
         title: "Build a zero-dependency math verification environment",
         explanation:
-          "Pair GSM8K tasks with built-in `validators.MathEquivalence()` inside an `Environment` so rollouts grade LaTeX and boxed answers identically locally and on the server.",
+          "Pair GSM8K tasks with built-in `validators.MathEquivalence()` inside an `Environment` so rollouts grade LaTeX and boxed answers identically locally and on the server. Deterministic local grading keeps reward noise at zero so advantage variance reflects true policy quality.",
         gradCall: "Rubric([Scorer('math', fn=validators.MathEquivalence())])",
       },
       {
         title: "Sample $G=8$ token-aligned rollouts per prompt",
         explanation:
-          "`env.rollout_groups()` takes a lightweight snapshot of the trainer, samples 8 completions per prompt with exact `sampling_logprobs`, and scores every trajectory.",
+          "`env.rollout_groups()` takes a lightweight snapshot of the trainer, samples 8 completions per prompt with exact `sampling_logprobs`, and scores every trajectory. Capturing exact sampling log-probabilities during rollout avoids training-inference ratio drift during the PPO update.",
         gradCall:
           "env.rollout_groups(trainer, tasks=batch, group_size=8, max_tokens=1024)",
       },
       {
         title: "Normalize group advantages with initial-weight KL shaping",
         explanation:
-          "`grad.with_advantages()` centers and scales each group with `advantages.GroupStd()`, drops zero-variance groups automatically, and shapes per-token KL against `weights='initial'` with no second GPU.",
+          "`grad.with_advantages()` centers and scales each group with `advantages.GroupStd()`, drops zero-variance groups automatically, and shapes per-token KL against `weights='initial'` with no second GPU. Anchoring KL to `weights='initial'` prevents reward hacking while keeping the entire run on a single GPU.",
         gradCall:
           "grad.with_advantages(groups, advantages.GroupStd(), kl=grad.KL(trainer, coef=0.04, weights='initial'))",
       },
       {
         title: "Pipeline clipped PPO backward, AdamW, and live metrics",
         explanation:
-          "Queue `forward_backward(losses.PPO)` and `optim_step(lr='auto', objective='rl')` before awaiting `.result()`, then log step metrics for `grad trainers watch`.",
+          "Queue `forward_backward(losses.PPO)` and `optim_step(lr='auto', objective='rl')` before awaiting `.result()`, then log step metrics for `grad trainers watch`. Pipelining `forward_backward` and `optim_step` overlaps network round-trips with GPU compute.",
         gradCall:
           "trainer.forward_backward(data, loss=losses.PPO(clip_low=0.2, clip_high=0.2))",
       },
@@ -94,12 +114,16 @@ export const rlReasoningPapers: PaperGuide[] = [
         id: "openai/gsm8k",
         label: "GSM8K Math",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
+        sourceLabel: "Hugging Face",
         examples: "7,473 train / 1,319 test",
       },
       {
         id: "hendrycks/competition_math",
         label: "MATH Benchmark",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/hendrycks/competition_math",
+        sourceLabel: "Hugging Face",
         examples: "7,500 train / 5,000 test",
       },
     ],
@@ -167,6 +191,30 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~28 min (~$2.20)`,
           "Single 1× 80 GB LoRA trainer · weights='initial' KL forward pass",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "Hendrycks MATH pass@1",
+        context: "DeepSeekMath 7B (RL vs. Instruct SFT baseline)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "DeepSeekMath-Instruct 7B",
+        baselineValue: 46.8,
+        methodLabel: "DeepSeekMath-RL 7B (GRPO)",
+        methodValue: 51.7,
+        deltaLabel: "+4.9 pts",
+      },
+      {
+        metric: "GSM8K pass@1",
+        context: "DeepSeekMath 7B (RL vs. Instruct SFT baseline)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "DeepSeekMath-Instruct 7B",
+        baselineValue: 82.9,
+        methodLabel: "DeepSeekMath-RL 7B (GRPO)",
+        methodValue: 88.2,
+        deltaLabel: "+5.3 pts",
+      },
+    ],
     bibtex: `@article{shao2024deepseekmath,
   title={DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models},
   author={Shao, Zhihong and others},
@@ -191,6 +239,22 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~28 min (~$2.20)`,
       "Raise the upper clipping bound ($\\varepsilon_{\\text{high}} = 0.28$ while keeping $\\varepsilon_{\\text{low}} = 0.20$) so low-probability exploratory reasoning tokens can grow; drop the KL penalty ($\\beta = 0$) on verifiable math; dynamically sample until you fill `target_groups` non-zero-variance groups; and apply a smooth length penalty near `max_tokens` instead of a hard cliff.",
     whyGrad:
       "`Environment.sample_varied_groups()` implements DAPO dynamic sampling natively (reusing one snapshot across task chunks until `target_groups` varied groups are collected), and `losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0)` provides asymmetric Clip-Higher with token-level weighting out of the box.",
+    whenToUse:
+      "Reach for DAPO when vanilla GRPO plateaus early, collapses entropy, or wastes batches on all-pass/all-fail prompts during long chain-of-thought math or code RL. For short single-turn tasks with well-calibrated prompt difficulty, plain GRPO or Dr. GRPO is simpler to tune.",
+    relatedPapers: [
+      {
+        slug: "grpo",
+        note: "The original critic-free group-normalized RL formulation that DAPO modifies with Clip-Higher and dynamic sampling.",
+      },
+      {
+        slug: "vapo",
+        note: "Pairs DAPO's asymmetric clipping with a value model and positive-example NLL anchoring to push long-CoT AIME scores higher.",
+      },
+      {
+        slug: "cispo",
+        note: "Clips importance weights inside a stop-gradient rather than zeroing token gradients, giving faster convergence on rare reflection tokens.",
+      },
+    ],
     smoothness: {
       rating: "Effortless",
       verdict:
@@ -202,28 +266,28 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~28 min (~$2.20)`,
       {
         title: "Combine MathEquivalence with a soft overlong penalty",
         explanation:
-          "Score correctness with `validators.MathEquivalence()` and deduct a smooth ramp penalty as completion length approaches `max_tokens` instead of a hard truncation cliff.",
+          "Score correctness with `validators.MathEquivalence()` and deduct a smooth ramp penalty as completion length approaches `max_tokens` instead of a hard truncation cliff. A smooth length ramp gives the policy a clean gradient away from runaway chains instead of an abrupt zero-reward cliff.",
         gradCall:
           "Rubric([Scorer('math', fn=validators.MathEquivalence(), weight=0.85), Scorer('concise', fn=soft_length, weight=0.15)])",
       },
       {
         title: "Collect full batches of varied groups via dynamic sampling",
         explanation:
-          "`env.sample_varied_groups()` keeps drawing prompt chunks under one pinned snapshot until `target_groups` non-zero-variance groups are gathered.",
+          "`env.sample_varied_groups()` keeps drawing prompt chunks under one pinned snapshot until `target_groups` non-zero-variance groups are gathered. Filtering out zero-variance groups before stepping ensures every optimizer update carries real learning signal.",
         gradCall:
           "env.sample_varied_groups(trainer, tasks=pool, target_groups=16, group_size=8, max_tokens=2048)",
       },
       {
         title: "Update with asymmetric Clip-Higher and zero KL",
         explanation:
-          "Pass `losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0)` to let low-probability reasoning tokens climb while keeping downward updates bounded.",
+          "Pass `losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0)` to let low-probability reasoning tokens climb while keeping downward updates bounded. Raising only `clip_high` lets low-probability exploratory tokens grow without letting negative updates destabilize the policy.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0))",
       },
       {
         title: "Track dynamic-sampling yield in grad trainers watch",
         explanation:
-          "Log mean reward, groups_used, and loss per step via trainer.log_metrics() so you spot difficulty saturation early.",
+          "Log mean reward, groups_used, and loss per step via trainer.log_metrics() so you spot difficulty saturation early. Watching `groups_used` catches prompt-difficulty saturation before you burn budget on solved prompts.",
         gradCall:
           "trainer.log_metrics(opt_res.step, {'reward': grad.mean_reward(groups), 'loss': fb_res.loss})",
       },
@@ -268,12 +332,17 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~28 min (~$2.20)`,
         id: "BytedTsinghua-SIA/DAPO-Math-17k",
         label: "DAPO-Math-17k",
         source: "Hugging Face (public)",
+        sourceUrl:
+          "https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k",
+        sourceLabel: "Hugging Face",
         examples: "17,000 competition math prompts",
       },
       {
         id: "openai/gsm8k",
         label: "GSM8K Math Reasoning",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
+        sourceLabel: "Hugging Face",
         examples: "7,473 train / 1,319 test",
       },
     ],
@@ -354,6 +423,31 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
           "env.sample_varied_groups + grad trainers watch dapo-math",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "AIME 2024 pass@1",
+        context: "Qwen2.5-32B RL (DAPO vs. vanilla GRPO baseline)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "Vanilla GRPO (32B)",
+        baselineValue: 30,
+        methodLabel: "DAPO (32B)",
+        methodValue: 50,
+        deltaLabel: "+20.0 pts",
+      },
+      {
+        metric: "Training convergence speed",
+        context:
+          "Training efficiency vs. DeepSeek-R1-Zero-Qwen-32B baseline (50% fewer steps)",
+        unit: "×",
+        higherIsBetter: true,
+        baselineLabel: "Baseline RL schedule",
+        baselineValue: 1,
+        methodLabel: "DAPO schedule",
+        methodValue: 2,
+        deltaLabel: "2.0× faster",
+      },
+    ],
     bibtex: `@article{yu2025dapo,
   title={DAPO: An Open-Source LLM Reinforcement Learning System at Scale},
   author={Yu, Qiying and others},
@@ -378,6 +472,22 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
       "Use unnormalized group-centered advantages $$A_i = r_i - \\operatorname{mean}(r)$$ (no division by $\\operatorname{std}(r)$) and normalize the policy gradient by a constant max-length denominator $L_{\\max}$ instead of each response's own token length $|y_i|$.",
     whyGrad:
       "`advantages.GroupMean()` removes std-division in one built-in estimator, and a 12-line `losses.CustomLoss` subclass divides the masked clipped surrogate by `const_norm` with exact per-token gradients sent via `losses.Linear` under the hood.",
+    whenToUse:
+      "Use Dr. GRPO as your default critic-free RL objective whenever you notice GRPO inflating response length on wrong answers or overweighting trivial prompts. It costs the same compute as GRPO and only changes advantage scaling and token loss normalization.",
+    relatedPapers: [
+      {
+        slug: "grpo",
+        note: "Divides advantages by group std and normalizes loss per sequence length, which Dr. GRPO identifies as sources of difficulty and length bias.",
+      },
+      {
+        slug: "dapo",
+        note: "Uses token-level loss normalization across the batch and asymmetric clipping to solve entropy collapse on long CoT.",
+      },
+      {
+        slug: "kimi-k1-5",
+        note: "Adds an explicit group-relative length reward to actively compress long chains of thought rather than just removing length bias.",
+      },
+    ],
     smoothness: {
       rating: "Effortless",
       verdict:
@@ -389,20 +499,20 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
       {
         title: "Roll out math groups with `validators.MathEquivalence()`",
         explanation:
-          "Collect $G=8$ completions per prompt with exact `sampling_logprobs` and binary math verification rewards.",
+          "Collect $G=8$ completions per prompt with exact `sampling_logprobs` and binary math verification rewards. Verifiable math rewards keep the group mean baseline unbiased across rollouts.",
         gradCall:
           "env.rollout_groups(trainer, tasks=chunk, group_size=8, max_tokens=1024)",
       },
       {
         title: "Compute unbiased mean-only advantages (no $/\\,\\sigma$)",
         explanation:
-          "Pass `advantages.GroupMean()` to `grad.with_advantages()` so easy and hard questions carry equal gradient weight.",
+          "Pass `advantages.GroupMean()` to `grad.with_advantages()` so easy and hard questions carry equal gradient weight. Removing the $1/\\sigma$ factor stops prompts with near-zero reward variance from producing oversized gradients.",
         gradCall: "grad.with_advantages(groups, advantages.GroupMean())",
       },
       {
         title: "Normalize by a constant token budget in `CustomLoss`",
         explanation:
-          "Subclass `losses.CustomLoss` to divide the summed clipped objective by `const_norm=1024.0` instead of each sequence's own length.",
+          "Subclass `losses.CustomLoss` to divide the summed clipped objective by `const_norm=1024.0` instead of each sequence's own length. Dividing by a fixed constant token budget prevents short correct answers and long wrong answers from skewing per-token weight.",
         gradCall:
           "trainer.forward_backward(batch, loss=DrGRPOLoss(eps=0.2, const_norm=1024.0))",
       },
@@ -447,12 +557,16 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
         id: "openai/gsm8k",
         label: "GSM8K Math",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
+        sourceLabel: "Hugging Face",
         examples: "7,473 train / 1,319 test",
       },
       {
         id: "hendrycks/competition_math",
         label: "MATH Benchmark",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/hendrycks/competition_math",
+        sourceLabel: "Hugging Face",
         examples: "7,500 train / 5,000 test",
       },
     ],
@@ -533,6 +647,30 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~24 min (~$1.90)`,
           "GSM8K / MATH · qwen/qwen3-8b · advantages.GroupMean() · const_norm=1024",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "AIME 2024 pass@1",
+        context: "Qwen2.5-Math-7B zero-RL (Dr. GRPO vs. GRPO)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "GRPO (7B)",
+        baselineValue: 39.2,
+        methodLabel: "Dr. GRPO (7B)",
+        methodValue: 43.3,
+        deltaLabel: "+4.1 pts",
+      },
+      {
+        metric: "MATH-500 pass@1",
+        context: "Qwen2.5-Math-7B zero-RL (Dr. GRPO vs. GRPO)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "GRPO (7B)",
+        baselineValue: 75.6,
+        methodLabel: "Dr. GRPO (7B)",
+        methodValue: 78.6,
+        deltaLabel: "+3.0 pts",
+      },
+    ],
     bibtex: `@article{liu2025drgrpo,
   title={Understanding R1-Zero-Like Training: A Critical Perspective},
   author={Liu, Zichen and others},
@@ -557,6 +695,22 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~24 min (~$1.90)`,
       "Compute one length-normalized geometric-mean importance ratio per response: $$s_i(\\theta) = \\exp\\!\\left(\\frac{1}{|y_i|} \\sum_{t=1}^{|y_i|} \\log \\frac{\\pi_\\theta(y_{i,t} \\mid x, y_{i,<t})}{\\pi_{\\text{old}}(y_{i,t} \\mid x, y_{i,<t})}\\right)$$ Clip $s_i$ with a tight sequence-scale range ($\\varepsilon_{\\text{low}} = 3 \\times 10^{-4}$, $\\varepsilon_{\\text{high}} = 4 \\times 10^{-4}$) and multiply by sequence advantage $A_i$.",
     whyGrad:
       "`grad`'s catalog includes single-GPU 80 GB MoE bases (`qwen/qwen3.6-35b-a3b` at 76 GB and `google/gemma-4-26b-a4b-it` at 68 GB), and every `Datum` carries exact 1:1 weights and `sampling_logprobs` so `grad.masked_mean()` computes the exact sequence geometric mean in 10 lines of `losses.CustomLoss`.",
+    whenToUse:
+      "Use GSPO when running RL on sparse Mixture-of-Experts (MoE) models such as `qwen/qwen3.6-35b-a3b` or `google/gemma-4-26b-a4b-it`, where minor expert-routing flips make token-level PPO ratios explode. On dense models, standard GRPO or DAPO is usually sufficient.",
+    relatedPapers: [
+      {
+        slug: "grpo",
+        note: "Clips importance ratios per token, which spikes on MoE models when top-k expert routing changes between sampling and training.",
+      },
+      {
+        slug: "cispo",
+        note: "Alternative clipping scheme that keeps token-level gradients alive through stop-gradient clipped weights.",
+      },
+      {
+        slug: "dapo",
+        note: "Addresses dense-model entropy collapse and batch yield rather than MoE routing variance.",
+      },
+    ],
     smoothness: {
       rating: "Clean",
       verdict:
@@ -568,20 +722,20 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~24 min (~$1.90)`,
       {
         title: "Open a single-GPU MoE Trainer",
         explanation:
-          "`qwen/qwen3.6-35b-a3b` (76 GB) and `google/gemma-4-26b-a4b-it` (68 GB) both fit LoRA RL on a single 80 GB H100.",
+          "`qwen/qwen3.6-35b-a3b` (76 GB) and `google/gemma-4-26b-a4b-it` (68 GB) both fit LoRA RL on a single 80 GB H100. Using a native MoE checkpoint lets you test sequence-level ratio stability directly against real expert routing.",
         gradCall:
           "client.trainers.create(model='qwen/qwen3.6-35b-a3b', adapter=adapters.LoRA(rank=32), ...)",
       },
       {
         title: "Compute the sequence-level geometric mean ratio",
         explanation:
-          "Use `grad.masked_mean(lp - old_lp, mask)` strictly over generated tokens (prompt and tool tokens stay masked to `0.0`), then exponentiate.",
+          "Use `grad.masked_mean(lp - old_lp, mask)` strictly over generated tokens (prompt and tool tokens stay masked to `0.0`), then exponentiate. Taking the geometric mean over generated tokens smooths out single-token expert switches without needing routing-replay buffers.",
         gradCall: "s = torch.exp(grad.masked_mean(lp - old_lp, mask))",
       },
       {
         title: "Apply tight sequence clipping inside CustomLoss",
         explanation:
-          "Clip $s_i$ to $[1 - 3 \\times 10^{-4},\\; 1 + 4 \\times 10^{-4}]$ against sequence advantage `a_seq` and send exact token gradients back to the trainer.",
+          "Clip $s_i$ to $[1 - 3 \\times 10^{-4},\\; 1 + 4 \\times 10^{-4}]$ against sequence advantage `a_seq` and send exact token gradients back to the trainer. Tight sequence-level clipping bounds keep step sizes safe even though the ratio is averaged across hundreds of tokens.",
         gradCall:
           "trainer.forward_backward(batch, loss=GSPOLoss(eps_low=3e-4, eps_high=4e-4))",
       },
@@ -626,12 +780,16 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~24 min (~$1.90)`,
         id: "openai/gsm8k",
         label: "GSM8K Math",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
+        sourceLabel: "Hugging Face",
         examples: "7,473 train / 1,319 test",
       },
       {
         id: "HuggingFaceH4/MATH-500",
         label: "MATH-500",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/HuggingFaceH4/MATH-500",
+        sourceLabel: "Hugging Face",
         examples: "500 competition problems",
       },
     ],
@@ -712,6 +870,30 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
           "qwen/qwen3.6-35b-a3b (1× 80 GB H100) · sequence geometric mean clipping",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "AIME 2024 pass@1",
+        context: "Qwen3-30B-A3B MoE RL (GSPO vs. GRPO)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "GRPO (MoE)",
+        baselineValue: 72.1,
+        methodLabel: "GSPO (MoE)",
+        methodValue: 78.4,
+        deltaLabel: "+6.3 pts",
+      },
+      {
+        metric: "LiveCodeBench pass@1",
+        context: "Qwen3-30B-A3B MoE RL (GSPO vs. GRPO)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "GRPO (MoE)",
+        baselineValue: 55.2,
+        methodLabel: "GSPO (MoE)",
+        methodValue: 61,
+        deltaLabel: "+5.8 pts",
+      },
+    ],
     bibtex: `@article{zheng2025gspo,
   title={Group Sequence Policy Optimization},
   author={Zheng, Chujie and others},
@@ -737,6 +919,22 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
       "Apply a stop-gradient clipped importance weight directly to the policy gradient: $$\\mathcal{L}_{\\text{CISPO}}(\\theta) = -\\mathbb{E}\\!\\left[\\operatorname{sg}\\!\\left(\\operatorname{clip}(r_t, 1 - \\varepsilon_{\\text{low}}, 1 + \\varepsilon_{\\text{high}})\\right) A_t \\log \\pi_\\theta(y_t \\mid x, y_{<t})\\right]$$ Every token still contributes a bounded gradient, keeping reasoning diversity intact while a background worker overlaps rollouts with GPU updates.",
     whyGrad:
       "`losses.CISPO(clip_low=0.2, clip_high=0.28)` is a built-in `Trainer` loss — pair it with `trainer.snapshot()` and a 1-slot `ThreadPoolExecutor` to overlap sampling with GPU backward/optim steps and release snapshots cleanly.",
+    whenToUse:
+      "Choose CISPO when running asynchronous or slightly off-policy RL loops where PPO's hard clip zeroes out gradients on crucial reflection tokens (like 'Wait' or 'Check'). If your rollout staleness exceeds 2 to 4 steps, fall back to standard clipped PPO for safety.",
+    relatedPapers: [
+      {
+        slug: "dapo",
+        note: "Relies on asymmetric hard clipping (Clip-Higher) which still zeroes gradients once a token ratio crosses $1 + \\epsilon_{\\text{high}}$.",
+      },
+      {
+        slug: "grpo",
+        note: "Baseline on-policy clipped surrogate that CISPO outperforms in convergence speed on long reasoning tasks.",
+      },
+      {
+        slug: "kimi-k1-5",
+        note: "Uses length-regularized RL with policy-gradient clipping to shorten long chains of thought without losing accuracy.",
+      },
+    ],
     smoothness: {
       rating: "Effortless",
       verdict:
@@ -749,27 +947,28 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
         title:
           "Pin a snapshot and prefetch next-step rollouts in a background thread",
         explanation:
-          "Call `trainer.snapshot()` and submit `env.rollout_groups(snap, ...)` to a 1-worker `ThreadPoolExecutor` so rollouts overlap with the GPU backward pass.",
+          "Call `trainer.snapshot()` and submit `env.rollout_groups(snap, ...)` to a 1-worker `ThreadPoolExecutor` so rollouts overlap with the GPU backward pass. Overlapping rollout generation with GPU backward hides sampling latency behind gradient computation.",
         gradCall:
           "snap = trainer.snapshot(); pending = pool.submit(env.rollout_groups, snap, tasks=next_chunk, group_size=8)",
       },
       {
         title: "Step with built-in losses.CISPO()",
         explanation:
-          "Pass `losses.CISPO(clip_low=0.2, clip_high=0.28)` — stop-gradient clipped importance weights preserve gradients on low-probability reflection tokens.",
+          "Pass `losses.CISPO(clip_low=0.2, clip_high=0.28)` — stop-gradient clipped importance weights preserve gradients on low-probability reflection tokens. Stop-gradient clipping caps weight magnitude without erasing the log-probability gradient on rare pivot tokens.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.CISPO(clip_low=0.2, clip_high=0.28))",
       },
       {
         title: "Release old snapshots as soon as rollouts finish",
         explanation:
-          "Call `old_snap.release()` after awaiting its rollouts so the trainer never hits `max_snapshots`.",
+          "Call `old_snap.release()` after awaiting its rollouts so the trainer never hits `max_snapshots`. Releasing each snapshot immediately after its batch completes keeps the trainer's snapshot pool uncluttered.",
         gradCall: "old_snap.release()",
       },
     ],
     gotchas: [
       "Keep off-policy staleness tight ($\\text{lag} = 1$ step). For heavily stale async rollout pools ($> 2\\text{–}4$ steps behind), prefer `losses.PPO()` so extreme importance weights are hard-clipped.",
       "Always release finished snapshots (`snap.release()`) or set `max_snapshots` on `client.trainers.create()` to keep GPU snapshot slots free.",
+      "Log `clip_fraction` alongside reward in `grad trainers watch`: if more than 25% of tokens hit the stop-gradient cap, tighten `lr` or reduce rollout lag to 1 step so off-policy drift does not accumulate.",
     ],
     linesOfCode: 41,
     typicalBaselineLoc: "~2,000 LOC async rollout broker + custom PPO",
@@ -806,6 +1005,8 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
         id: "openai/gsm8k",
         label: "GSM8K Math",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
+        sourceLabel: "Hugging Face",
         examples: "7,473 train / 1,319 test",
       },
     ],
@@ -877,6 +1078,29 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
           "1-step overlapped snapshot pool · qwen/qwen3-8b · losses.CISPO",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "AIME 2024 pass@1",
+        context: "Qwen2.5-32B RL (CISPO vs. DAPO at matched compute)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "DAPO (matched steps)",
+        baselineValue: 49,
+        methodLabel: "CISPO",
+        methodValue: 55.2,
+        deltaLabel: "+6.2 pts",
+      },
+      {
+        metric: "Training convergence speed",
+        context: "Steps to target reasoning score (CISPO vs. DAPO)",
+        unit: "×",
+        baselineLabel: "DAPO baseline",
+        baselineValue: 1,
+        methodLabel: "CISPO",
+        methodValue: 2,
+        deltaLabel: "2.0× faster",
+      },
+    ],
     bibtex: `@article{minimax2025m1,
   title={MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention},
   author={MiniMax Team},
@@ -901,6 +1125,22 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
       "For each completion $i$ in a $K$-sample group, compute its baseline from the other $K-1$ samples: $$A_i = r_i - \\frac{1}{K - 1} \\sum_{j \\ne i} r_j$$ Pair this unbiased advantage with importance-sampling policy gradients and KL-to-reference shaping.",
     whyGrad:
       "`advantages.RLOO()`, `grad.KL(trainer, coef=0.02, weights='initial')`, and `losses.ImportanceSampling()` are all built directly into `grad` — the cleanest small-group RL loop in 31 lines.",
+    whenToUse:
+      "Use RLOO when rollout generation is expensive (long contexts, slow sandboxes, or tool calls) and you want an unbiased critic-free baseline with just $K=4$ samples per prompt. For larger groups ($G \\ge 8$) with multiple PPO epochs per batch, GRPO or Dr. GRPO is a better fit.",
+    relatedPapers: [
+      {
+        slug: "grpo",
+        note: "Includes sample $i$ in the group mean and divides by group std; RLOO keeps the baseline strictly leave-one-out and unscaled.",
+      },
+      {
+        slug: "reinforce-plus-plus",
+        note: "Works all the way down to $n=1$ sample per prompt by whitening advantages across the full prompt batch.",
+      },
+      {
+        slug: "prime",
+        note: "Combines RLOO outcome baselines with an online implicit process reward model for dense token-level credit.",
+      },
+    ],
     smoothness: {
       rating: "Effortless",
       verdict:
@@ -912,21 +1152,21 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
       {
         title: "Sample compact $K=4$ groups per prompt",
         explanation:
-          "RLOO shines when rollouts are expensive and you only want 4 samples per prompt.",
+          "RLOO shines when rollouts are expensive and you only want 4 samples per prompt. Sampling only 4 rollouts per prompt halves generation cost relative to $G=8$ GRPO while keeping baseline variance low.",
         gradCall:
           "env.rollout_groups(trainer, tasks=chunk, group_size=4, max_tokens=1024)",
       },
       {
         title: "Compute unbiased leave-one-out advantages + KL anchor",
         explanation:
-          "`advantages.RLOO()` excludes $r_i$ from its own baseline while `grad.KL(..., weights='initial')` adds zero-centered reference KL shaping.",
+          "`advantages.RLOO()` excludes $r_i$ from its own baseline while `grad.KL(..., weights='initial')` adds zero-centered reference KL shaping. Excluding $r_i$ from its own baseline makes the gradient estimator mathematically unbiased.",
         gradCall:
           "grad.with_advantages(groups, advantages.RLOO(), kl=KL(trainer, coef=0.02, weights='initial'))",
       },
       {
         title: "Step with built-in losses.ImportanceSampling()",
         explanation:
-          "Run a single clean importance-weighted policy gradient step per rollout batch with calibrated RL AdamW.",
+          "Run a single clean importance-weighted policy gradient step per rollout batch with calibrated RL AdamW. A single importance-sampled policy gradient step avoids critic drift and stays simple to debug.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.ImportanceSampling())",
       },
@@ -934,6 +1174,7 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
     gotchas: [
       "RLOO requires `group_size >= 2`; $K=4$ is the sweet spot between sampling cost and baseline variance.",
       "Pair `losses.ImportanceSampling()` with 1 optimizer step per rollout batch — if you take multiple epochs per batch, switch to `losses.PPO()` so ratios stay bounded.",
+      "Never reuse a single RLOO rollout batch for multiple gradient steps under `losses.ImportanceSampling()`: unclipped ratios can spike on epoch 2. Switch to `losses.PPO()` whenever taking more than one step per batch.",
     ],
     linesOfCode: 31,
     typicalBaselineLoc: "~900 LOC TRL RLOO trainer",
@@ -970,6 +1211,8 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
         id: "openai/gsm8k",
         label: "GSM8K Math",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
+        sourceLabel: "Hugging Face",
         examples: "7,473 train / 1,319 test",
       },
     ],
@@ -1033,6 +1276,19 @@ Budget    max_cost_usd=$8.00 · total_steps=80 · est. ~18 min (~$1.45)`,
         templateSetup: "GSM8K · qwen/qwen3-8b · K=4 · advantages.RLOO()",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "TL;DR Summarization Win Rate",
+        context: "Pythia 6.9B vs. reference (RLOO K=4 vs. PPO)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "PPO (with value critic)",
+        baselineValue: 74,
+        methodLabel: "RLOO (K=4, critic-free)",
+        methodValue: 78.5,
+        deltaLabel: "+4.5 pts",
+      },
+    ],
     bibtex: `@inproceedings{ahmadian2024rloo,
   title={Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs},
   author={Ahmadian, Arash and others},
@@ -1057,6 +1313,22 @@ Budget    max_cost_usd=$8.00 · total_steps=80 · est. ~18 min (~$1.45)`,
       "At every generated token $t$, shape the step reward with per-token KL $$r_t = \\mathbf{1}_{t=T}\\, r_{\\text{outcome}} - \\beta \\log \\frac{\\pi_\\theta(y_t \\mid x, y_{<t})}{\\pi_{\\text{ref}}(y_t \\mid x, y_{<t})}$$ Compute backward cumulative returns, whiten all active token advantages globally across the batch, and step with PPO clipping.",
     whyGrad:
       "`trainer.forward(raw_datums, weights='initial')` computes exact reference logprobs on the same GPU lease with zero extra deployment, `Datum` accepts dense per-token advantages of length $T$, and built-in `losses.PPO()` runs the clipped update with zero custom backward code.",
+    whenToUse:
+      "Use REINFORCE++ when prompts are long or expensive enough that sampling even $K=4$ completions per prompt blows your latency budget, so you want stable critic-free RL at $n=1$ rollout per prompt. If you can afford $G \\ge 4$ rollouts per prompt, per-prompt baselines (RLOO or Dr. GRPO) reduce variance further.",
+    relatedPapers: [
+      {
+        slug: "rloo",
+        note: "Computes per-prompt leave-one-out baselines requiring $K \\ge 2$ samples per prompt rather than global batch whitening.",
+      },
+      {
+        slug: "grpo",
+        note: "Normalizes rewards within each prompt group instead of whitening token advantages globally across the batch.",
+      },
+      {
+        slug: "vapo",
+        note: "Adds a learned value critic and positive NLL anchoring when global baselines are too coarse for very long CoT.",
+      },
+    ],
     smoothness: {
       rating: "Clean",
       verdict:
@@ -1068,21 +1340,21 @@ Budget    max_cost_usd=$8.00 · total_steps=80 · est. ~18 min (~$1.45)`,
       {
         title: "Sample 1 rollout per prompt across a wide batch",
         explanation:
-          "Use `trainer.snapshot().sample(prompts, num_samples=1, ...)` across 64 prompts so global whitening has low variance.",
+          "Use `trainer.snapshot().sample(prompts, num_samples=1, ...)` across 64 prompts so global whitening has low variance. Wide prompt batches ($B \\ge 64$) keep the global advantage mean and variance estimates stable at $n=1$.",
         gradCall:
           "snap.sample(prompts, num_samples=1, max_tokens=1024, temperature=1.0).result()",
       },
       {
         title: "Score initial-weight reference logprobs on the same trainer",
         explanation:
-          "Call `trainer.forward(raw_datums, weights='initial', temperature=1.0)` to get aligned per-token reference logprobs with no second model server.",
+          "Call `trainer.forward(raw_datums, weights='initial', temperature=1.0)` to get aligned per-token reference logprobs with no second model server. Evaluating `weights='initial'` on the live trainer gives exact token-level KL penalties with zero extra model hosting.",
         gradCall:
           "trainer.forward(raw_datums, weights='initial', temperature=1.0).result().logprobs",
       },
       {
         title: "Accumulate backward KL-shaped returns and whiten globally",
         explanation:
-          "Whiten ONLY active generated tokens ($w_t > 0$), attach per-token advantages to `Datum`, and step with built-in `losses.PPO()`.",
+          "Whiten ONLY active generated tokens ($w_t > 0$), attach per-token advantages to `Datum`, and step with built-in `losses.PPO()`. Masking prompt tokens before whitening ensures zero-padded positions do not distort batch statistics.",
         gradCall:
           "trainer.forward_backward(datums, loss=losses.PPO(clip_low=0.2, clip_high=0.2), temperature=1.0)",
       },
@@ -1090,6 +1362,7 @@ Budget    max_cost_usd=$8.00 · total_steps=80 · est. ~18 min (~$1.45)`,
     gotchas: [
       "Whiten ONLY over tokens where `weights[i] > 0` — including prompt zeros biases both the batch mean and standard deviation.",
       "Because `num_samples=1`, keep the prompt batch size wide (64–128 prompts) so the global whitening baseline stays stable.",
+      "Check the active-token count before whitening: if a batch contains mostly short refusals or truncated responses, global variance shrinks and raw advantages can blow up unless clipped to $[-5, 5]$.",
     ],
     linesOfCode: 53,
     typicalBaselineLoc: "~1,200 LOC OpenRLHF REINFORCE++",
@@ -1118,6 +1391,8 @@ Budget    max_cost_usd=$8.00 · total_steps=80 · est. ~18 min (~$1.45)`,
         id: "openai/gsm8k",
         label: "GSM8K Math",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
+        sourceLabel: "Hugging Face",
         examples: "7,473 train / 1,319 test",
       },
     ],
@@ -1204,6 +1479,29 @@ Budget    max_cost_usd=$8.00 · total_steps=60 · est. ~16 min (~$1.30)`,
           "GSM8K · qwen/qwen3-8b · batch_size=64 · num_samples=1 · kl=0.01",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "Training throughput vs. PPO",
+        context: "Llama-3-8B RLHF (REINFORCE++ vs. critic-based PPO)",
+        unit: "×",
+        baselineLabel: "PPO (policy + critic)",
+        baselineValue: 1,
+        methodLabel: "REINFORCE++ (critic-free)",
+        methodValue: 1.3,
+        deltaLabel: "1.3× faster",
+      },
+      {
+        metric: "GSM8K accuracy",
+        context: "Llama-3-8B math RL (REINFORCE++ vs. SFT baseline)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "SFT baseline",
+        baselineValue: 74.2,
+        methodLabel: "REINFORCE++",
+        methodValue: 81.6,
+        deltaLabel: "+7.4 pts",
+      },
+    ],
     bibtex: `@article{hu2025reinforcepp,
   title={REINFORCE++: A Simple and Efficient Approach for Aligning Large Language Models},
   author={Hu, Jian},
@@ -1228,6 +1526,22 @@ Budget    max_cost_usd=$8.00 · total_steps=60 · est. ~16 min (~$1.30)`,
       "Combine length-adaptive discounted per-token advantages (discounting KL and return credit backward across long traces), asymmetric Clip-Higher ($\\varepsilon_{\\text{low}} = 0.20$, $\\varepsilon_{\\text{high}} = 0.28$), and an auxiliary positive-example NLL anchor $$\\mathcal{L}_{\\text{NLL}}^{+} = -\\lambda_{\\text{NLL}} \\log \\pi_\\theta(y^{+} \\mid x)$$ strictly on verified passing trajectories.",
     whyGrad:
       "`grad.KL(trainer, coef=0.01, weights='initial', discount=0.95)` computes reverse-discounted per-token KL shaping natively, while a 16-line `losses.CustomLoss` fuses asymmetric Clip-Higher with positive-example NLL anchoring on 1× GPU (custom server-side token value heads remain Wave 2).",
+    whenToUse:
+      "Use VAPO techniques (length-aware clipping, discounted KL, and positive-example NLL anchoring) on long chain-of-thought reasoning problems where sparse binary rewards cause pure policy-gradient runs to forget valid proofs. On shorter tasks under 1,024 tokens, DAPO or Dr. GRPO is simpler.",
+    relatedPapers: [
+      {
+        slug: "dapo",
+        note: "Critic-free predecessor whose Clip-Higher mechanism VAPO extends with a value model and positive-example NLL loss.",
+      },
+      {
+        slug: "vineppo",
+        note: "Estimates step-level values via Monte Carlo prefix branching instead of training a parameterized value critic.",
+      },
+      {
+        slug: "dr-grpo",
+        note: "Addresses length bias without a value critic or auxiliary NLL term.",
+      },
+    ],
     smoothness: {
       rating: "Custom head / loop",
       verdict:
@@ -1239,14 +1553,14 @@ Budget    max_cost_usd=$8.00 · total_steps=60 · est. ~16 min (~$1.30)`,
       {
         title: "Roll out long reasoning chains with MathEquivalence",
         explanation:
-          "Sample 4 long CoT trajectories per prompt (up to 2,048 tokens) and tag passing trajectories via `traj.reward`.",
+          "Sample 4 long CoT trajectories per prompt (up to 2,048 tokens) and tag passing trajectories via `traj.reward`. Generating long traces up to 2,048 tokens gives the policy room to backtrack and self-verify on hard math problems.",
         gradCall:
           "env.rollout_groups(trainer, tasks=chunk, group_size=4, max_tokens=2048)",
       },
       {
         title: "Apply reverse-discounted per-token KL shaping",
         explanation:
-          "`grad.KL(trainer, coef=0.01, weights='initial', discount=0.95)` propagates KL credit backward across long chains while `advantages.GroupStd()` supplies a critic-free baseline.",
+          "`grad.KL(trainer, coef=0.01, weights='initial', discount=0.95)` propagates KL credit backward across long chains while `advantages.GroupStd()` supplies a critic-free baseline. Discounted backward KL keeps early reasoning tokens anchored while letting late solution tokens adapt freely.",
         gradCall:
           "grad.with_advantages(groups, advantages.GroupStd(), kl=KL(trainer, coef=0.01, weights='initial', discount=0.95))",
       },
@@ -1254,7 +1568,7 @@ Budget    max_cost_usd=$8.00 · total_steps=60 · est. ~16 min (~$1.30)`,
         title:
           "Fuse asymmetric Clip-Higher with positive-example NLL in CustomLoss",
         explanation:
-          "`VAPOLoss` applies asymmetric clipping $[0.20,\\, 0.28]$ to all rollouts and adds $-\\lambda_{\\text{NLL}} \\log \\pi_\\theta$ on passing traces so correct proofs stay anchored.",
+          "`VAPOLoss` applies asymmetric clipping $[0.20,\\, 0.28]$ to all rollouts and adds $-\\lambda_{\\text{NLL}} \\log \\pi_\\theta$ on passing traces so correct proofs stay anchored. Adding a small NLL term on passing trajectories reinforces exact winning derivation steps alongside RL updates.",
         gradCall:
           "trainer.forward_backward(batch, loss=VAPOLoss(positive_flags, eps_lo=0.2, eps_hi=0.28, nll_coef=0.1))",
       },
@@ -1262,6 +1576,7 @@ Budget    max_cost_usd=$8.00 · total_steps=60 · est. ~16 min (~$1.30)`,
     gotchas: [
       "Server-side custom token-level value heads (`specs.heads`) are deferred past `grad` v0; use group baselines + discounted KL today, or add Monte Carlo prefix branching (see VinePPO) when you need denser intermediate value estimates.",
       "Keep `nll_coef` small ($0.05\\text{–}0.10$) — larger SFT anchoring weights overfit early passing traces and choke exploration.",
+      "Monitor positive-NLL loss separately from RL policy loss: if passing proofs make up fewer than 10% of the batch, down-weight `nll_coef` until pass rate rises so the policy does not memorize a handful of lucky traces.",
     ],
     linesOfCode: 52,
     typicalBaselineLoc: "~3,000 LOC actor-critic RL cluster",
@@ -1290,12 +1605,17 @@ Budget    max_cost_usd=$8.00 · total_steps=60 · est. ~16 min (~$1.30)`,
         id: "BytedTsinghua-SIA/DAPO-Math-17k",
         label: "DAPO-Math-17k",
         source: "Hugging Face (public)",
+        sourceUrl:
+          "https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k",
+        sourceLabel: "Hugging Face",
         examples: "17,000 competition math prompts",
       },
       {
         id: "openai/gsm8k",
         label: "GSM8K Math",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
+        sourceLabel: "Hugging Face",
         examples: "7,473 train / 1,319 test",
       },
     ],
@@ -1378,6 +1698,19 @@ Budget    max_cost_usd=$12.00 · total_steps=80 · est. ~38 min (~$3.00)`,
         paperReported: "60.4 on Qwen2.5-32B (+10 pts over DAPO on long CoT)",
         templateSetup:
           "GSM8K / DAPO-Math-17k · qwen/qwen3-8b · Clip-Higher + positive-NLL",
+      },
+    ],
+    benchmarkCharts: [
+      {
+        metric: "AIME 2024 pass@1",
+        context: "Qwen2.5-32B long-CoT RL (VAPO vs. DAPO)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "DAPO (32B)",
+        baselineValue: 50,
+        methodLabel: "VAPO (32B)",
+        methodValue: 60.4,
+        deltaLabel: "+10.4 pts",
       },
     ],
     bibtex: `@article{yue2025vapo,

@@ -17,20 +17,21 @@ import type { ReactElement, ReactNode } from "react";
  */
 
 const TOKEN =
-  /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b\d+(?:\.\d+)?\b)|(\b(?:const|let|await|async|import|export|from|return|function|new|class|true|false|null)\b)/g;
+  /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b\d+(?:\.\d+)?\b)|(\b(?:const|let|await|async|import|export|from|return|function|new|class|type|interface|true|false|null|try|finally)\b)/g;
 
 /* Shell is not a C-family language: `//` in a bare URL is a path, not a
  * comment — the default grammar painted everything after `https:` as one.
  * Comments are `#`, and the few words worth colouring are the commands. */
 const BASH_TOKEN =
-  /(#[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\b\d+(?:\.\d+)?\b)|(\b(?:curl|export|echo|grad|python|uv|pip)\b)/g;
+  /(#[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\b\d+(?:\.\d+)?\b)|(\b(?:curl|export|echo|grad|python|uv|pip|npm|pnpm|npx)\b)/g;
 
 const PYTHON_TOKEN =
   /(#[^\n]*)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b)|(\b(?:def|class|import|from|as|return|for|in|if|elif|else|with|async|await|try|except|raise|yield|lambda|continue|break|pass|True|False|None|and|or|not)\b)/g;
 
 const KIND = ["comment", "string", "number", "keyword"] as const;
 
-export type CodeLanguage = "default" | "bash" | "python" | "plain";
+export type CodeLanguage =
+  "default" | "bash" | "python" | "typescript" | "plain";
 
 const grammarFor = (language: CodeLanguage): RegExp | null => {
   if (language === "plain") return null;

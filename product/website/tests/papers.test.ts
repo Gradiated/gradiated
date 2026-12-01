@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { StaticRouter } from "react-router-dom";
@@ -21,6 +23,14 @@ import {
   singleGpuModelsFor,
 } from "../src/papers/helpers";
 import { paperMeta } from "../src/papers/meta";
+import {
+  paperModelDisplayName,
+  paperModelIcon,
+  paperModelNote,
+  paperModelSelectLabel,
+} from "../src/papers/model-display";
+
+const websitePublicDir = join(import.meta.dirname, "..", "public");
 
 const dpoPaper = paperBySlug("dpo")!;
 const genrmPaper = paperBySlug("genrm")!;
@@ -45,6 +55,20 @@ describe("papers catalog invariants", () => {
     for (const paper of papers) {
       expect(paper.cliQuickstart).not.toContain("grad run ");
       expect(paper.cliQuickstart).not.toContain("grad init ");
+      if (paper.code.includes("trainers.create")) {
+        expect(paper.cliQuickstart).not.toContain("grad runs watch");
+        expect(paper.whyGrad).not.toContain("grad runs watch");
+        for (const step of paper.walkthrough) {
+          expect(step.explanation).not.toContain("grad runs watch");
+        }
+        for (const gotcha of paper.gotchas) {
+          expect(gotcha).not.toContain("grad runs watch");
+        }
+      } else {
+        expect(paper.cliQuickstart).not.toContain("grad trainers watch");
+        expect(paper.whyGrad).not.toContain("grad trainers watch");
+      }
+
       expect(paper.models.length).toBeGreaterThan(0);
 
       if (paper.oneClick) {
@@ -93,6 +117,115 @@ describe("papers catalog invariants", () => {
         computeTier: p.computeTier,
       })),
     );
+  });
+
+  it("provides valid whenToUse, relatedPapers, dataset URLs, provider icons, and numeric benchmark charts for all 50 papers", () => {
+    const slugs = new Set(papers.map((p) => p.slug));
+
+    for (const paper of papers) {
+      expect(
+        paper.whenToUse.trim().length,
+        `${paper.slug}.whenToUse`,
+      ).toBeGreaterThanOrEqual(40);
+
+      expect(
+        paper.relatedPapers.length,
+        `${paper.slug}.relatedPapers count`,
+      ).toBeGreaterThanOrEqual(2);
+      expect(
+        paper.relatedPapers.length,
+        `${paper.slug}.relatedPapers max`,
+      ).toBeLessThanOrEqual(4);
+
+      const seenRelated = new Set<string>();
+      for (const rel of paper.relatedPapers) {
+        expect(rel.slug, `${paper.slug} self-ref`).not.toBe(paper.slug);
+        expect(
+          slugs.has(rel.slug),
+          `${paper.slug} references missing slug ${rel.slug}`,
+        ).toBe(true);
+        expect(
+          seenRelated.has(rel.slug),
+          `${paper.slug} duplicate related slug ${rel.slug}`,
+        ).toBe(false);
+        seenRelated.add(rel.slug);
+        expect(
+          rel.note.trim().length,
+          `${paper.slug} -> ${rel.slug} note`,
+        ).toBeGreaterThanOrEqual(15);
+      }
+
+      expect(paper.datasets.length, `${paper.slug}.datasets`).toBeGreaterThan(
+        0,
+      );
+      for (const ds of paper.datasets) {
+        expect(ds.sourceUrl, `${paper.slug} dataset ${ds.id}`).toMatch(
+          /^https:\/\/(?:huggingface\.co\/datasets\/|github\.com\/)/,
+        );
+      }
+
+      expect(
+        paper.benchmarkCharts.length,
+        `${paper.slug}.benchmarkCharts`,
+      ).toBeGreaterThanOrEqual(1);
+      for (const chart of paper.benchmarkCharts) {
+        expect(chart.metric.trim().length).toBeGreaterThan(0);
+        expect(chart.context.trim().length).toBeGreaterThan(0);
+        expect(chart.baselineLabel.trim().length).toBeGreaterThan(0);
+        expect(chart.methodLabel.trim().length).toBeGreaterThan(0);
+        expect(chart.deltaLabel.trim().length).toBeGreaterThan(0);
+        expect(Number.isFinite(chart.baselineValue)).toBe(true);
+        expect(Number.isFinite(chart.methodValue)).toBe(true);
+        expect(chart.baselineValue).toBeGreaterThanOrEqual(0);
+        expect(chart.methodValue).toBeGreaterThan(0);
+      }
+
+      for (const model of paper.models) {
+        const icon = paperModelIcon(model.id);
+        expect(icon, `${paper.slug} model icon for ${model.id}`).not.toBeNull();
+        expect(
+          existsSync(join(websitePublicDir, icon!.replace(/^\//, ""))),
+          `missing asset ${icon}`,
+        ).toBe(true);
+      }
+    }
+  });
+});
+
+describe("paper model display formatting", () => {
+  it("formats provider icons, clean display names, and de-duplicated notes", () => {
+    expect(paperModelIcon("qwen/qwen3-8b")).toBe("/model-providers/qwen.svg");
+    expect(paperModelIcon("google/gemma-4-12b-it")).toBe(
+      "/model-providers/gemma.svg",
+    );
+    expect(paperModelIcon("gradiated/linden-1")).toBe(
+      "/model-providers/gradiated.svg",
+    );
+    expect(paperModelIcon("baai/bge-m3")).toBe("/model-providers/baai.svg");
+    expect(paperModelIcon("nomic-ai/nomic-embed-text-v1.5")).toBe(
+      "/model-providers/nomic.svg",
+    );
+    expect(paperModelIcon("meta-llama/llama-3.3-70b")).toBe(
+      "/model-providers/meta.svg",
+    );
+    expect(paperModelIcon("deepseek/deepseek-v4.1-flash")).toBe(
+      "/model-providers/deepseek.svg",
+    );
+    expect(paperModelIcon("z-ai/glm-5.3-flash")).toBe(
+      "/model-providers/zai.svg",
+    );
+
+    expect(paperModelDisplayName("qwen/qwen3-8b")).toBe("Qwen3 8B");
+    expect(
+      paperModelNote("qwen/qwen3-8b", "qwen/qwen3-8b (recommended · 36 GB)"),
+    ).toBe("recommended");
+    expect(paperModelNote("qwen/qwen3-8b", "qwen/qwen3-8b (36 GB)")).toBeNull();
+    expect(
+      paperModelSelectLabel(
+        "qwen/qwen3-8b",
+        "qwen/qwen3-8b (recommended · 36 GB)",
+      ),
+    ).toBe("Qwen3 8B (recommended)");
   });
 });
 
@@ -177,7 +310,7 @@ describe("papers helpers", () => {
     expect(customPrompt).toContain(trainerPaper.computeTier);
   });
 
-  it("filters by search query, category, and one-click toggle", () => {
+  it("filters by search query and category", () => {
     const oneClickFiltered = filterPapers(papers, {
       category: "All",
       oneClickOnly: true,
@@ -188,7 +321,6 @@ describe("papers helpers", () => {
 
     const rlFiltered = filterPapers(papers, {
       category: "RL & Reasoning",
-      oneClickOnly: false,
       query: "",
     });
     expect(rlFiltered.length).toBe(8);
@@ -197,7 +329,6 @@ describe("papers helpers", () => {
     expect(
       filterPapers(papers, {
         category: "All",
-        oneClickOnly: false,
         query: referencePaper.arxivId,
       }),
     ).toEqual([referencePaper]);
@@ -217,7 +348,7 @@ describe("papers helpers", () => {
 });
 
 describe("papers pages SSR", () => {
-  it("renders /papers/ with one h1 and launch links only on one-click entries", () => {
+  it("renders decluttered /papers/ index view with whole-row links, arXiv links, and Launch button", () => {
     const html = renderToString(
       createElement(
         StaticRouter,
@@ -228,13 +359,52 @@ describe("papers pages SSR", () => {
 
     expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
     expect(html).toContain("Paper library");
+    expect(html).toContain(
+      "Post-training papers, explained and implemented with",
+    );
     expect(html).toContain(dpoPaper.shortTitle);
     expect(html).toContain(trainerPaper.shortTitle);
     expect(html).toContain(referencePaper.shortTitle);
-    expect((html.match(/Launch 1× GPU/g) ?? []).length).toBe(1);
+
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(50);
+
+    expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(1);
+    expect(html).toContain(">Launch<svg");
+    expect(html).not.toContain("Launch 1× GPU");
+
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(50);
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).not.toContain(`>${dpoPaper.arxivId}<`);
+
+    expect(html).not.toContain("One-click 1× GPU");
+    expect(html).not.toContain("Median grad LoC");
+    expect(html).not.toContain("grad LoC");
+    expect(html).not.toContain("Compute tier");
+    expect(html).not.toContain("Effortless");
+    expect(html).not.toContain("Category / Fit");
   });
 
-  it("renders a one-click paper detail page with single-GPU selector and Console CTA", () => {
+  it("renders decluttered /papers/ grid view with whole-card links, authors, and arXiv links", () => {
+    const html = renderToString(
+      createElement(
+        StaticRouter,
+        { location: "/papers/" },
+        createElement(PapersIndexPage, { initialView: "grid", items: papers }),
+      ),
+    );
+
+    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(50);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(50);
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(50);
+    expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(1);
+    expect(html).toContain(dpoPaper.authors);
+    expect(html).toContain(trainerPaper.authors);
+    expect(html).not.toContain("Launch 1× GPU");
+    expect(html).not.toContain("Effortless");
+    expect(html).not.toContain("LoC");
+  });
+
+  it("renders a one-click paper detail page with Launch CTA, Languages + CLI tabs, visual benchmarks, and model icons", () => {
     const html = renderToString(
       createElement(
         StaticRouter,
@@ -244,18 +414,43 @@ describe("papers pages SSR", () => {
     );
 
     expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
-    expect(html).toContain("Reproduce in Console");
+    expect(html).toContain("When to use");
+    expect(html).toContain("Related papers");
     expect(html).toContain("/training/runs/new?");
+    expect(html).toContain(">Launch<svg");
     expect(html).toContain("Copy agent prompt");
-    expect(html).toContain("Paper-reported");
-    expect(html).toContain("Template setup");
+
+    expect(html).not.toContain("Lines of grad");
+    expect(html).not.toContain("Execution mode");
+    expect(html).not.toContain("Compute tier");
+    expect(html).not.toContain("Implementation fit");
+    expect(html).not.toContain("Effortless");
+    expect(html).not.toContain("Walkthrough step selector");
+    expect(html).not.toContain(">Dry-run plan</button>");
+    expect(html).not.toContain(">BibTeX</button>");
+    expect(html).not.toContain("<th>Compute</th>");
+
+    expect(html).toContain(">Python</button>");
+    expect(html).toContain(">TypeScript</button>");
+    expect(html).toContain(">CLI</button>");
+
+    expect(html).toContain("gr-paper-bench-svg");
+    expect(html).toContain('role="img"');
+
+    expect(html).toContain('src="/model-providers/qwen.svg"');
+    expect(html).toContain("Qwen3 8B");
+    expect(html).toContain(
+      'href="https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized"',
+    );
+    expect(html).not.toContain("qwen/qwen3-8b (recommended · 36 GB)");
+
     for (const model of singleGpuModelsFor(dpoPaper)) {
       expect(html).toContain(`value="${model.id}"`);
     }
     expect(html).not.toContain('value="qwen/qwen3-32b"');
   });
 
-  it("never renders a one-click deploy button on any of the 49 non-one-click paper pages", () => {
+  it("renders all 49 non-one-click paper pages with calm Run with grad sidebar, no Launch CTA, and zero KaTeX errors", () => {
     const nonOneClick = papers.filter((p) => p.oneClick === null);
     expect(nonOneClick.length).toBe(49);
 
@@ -269,10 +464,25 @@ describe("papers pages SSR", () => {
       );
 
       expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
-      expect(html).not.toContain("Reproduce in Console");
+      expect(html, `katex-error in ${paper.slug}`).not.toContain("katex-error");
       expect(html).not.toContain("/training/runs/new?");
+      expect(html).not.toContain("no managed one-click recipe");
+      expect(html).not.toContain("grad primitives used");
+      expect(html).not.toContain("gr-paper-related-link");
+      expect(html).not.toContain(">Dry-run plan</button>");
+      expect(html).not.toContain(">BibTeX</button>");
+      expect(html).not.toContain("<th>Compute</th>");
+      expect(html).toContain("Run with grad");
+      expect(html).toContain("When to use");
+      expect(html).toContain("Related papers");
+      expect(html).toContain("gr-paper-bench-svg");
       expect(html).toContain("Copy script");
       expect(html).toContain("Copy agent prompt");
+      if (paper.code.includes("trainers.create")) {
+        expect(html).not.toContain("grad runs watch");
+      } else {
+        expect(html).not.toContain("grad trainers watch");
+      }
     }
   });
 

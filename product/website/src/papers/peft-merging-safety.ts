@@ -18,6 +18,22 @@ export const peftMergingSafetyPapers: PaperGuide[] = [
       "Parameterize the adapted weight matrix as $$W' = m \\odot \\frac{W_0 + BA}{\\|W_0 + BA\\|_c}$$ with the column norm $\\|\\cdot\\|_c$ detached during backprop, then fold $W'$ back into standalone linear layers at export for zero serving overhead. While `grad` v0 trains standard LoRA rather than DoRA natively, it mirrors the same zero-overhead merged-export workflow with `adapters.LoRA(rank=32, merge_on_export=True)` — and lets you upload externally trained DoRA-merged weights via `client.artifacts.upload(..., format='merged_safetensors')` for unified evaluation.",
     whyGrad:
       "Use `SFTRecipe` with `adapters.LoRA(rank=32, alpha=32, merge_on_export=True)` for calibrated single-GPU PEFT baselines on `grad`, and import any standalone DoRA-merged checkpoint via `client.artifacts.upload()` to benchmark head-to-head on pinned commonsense evals.",
+    whenToUse:
+      "Use DoRA when standard LoRA underperforms full fine-tuning on reasoning or instruction tasks at low rank ($r \\le 16$) and you still want zero extra inference latency after merging weights. When rank 32 LoRA already matches your eval ceiling, standard LoRA trains faster with simpler checkpoints.",
+    relatedPapers: [
+      {
+        slug: "lora-plus",
+        note: "Keeps standard LoRA parameterization but accelerates convergence by setting a higher learning rate on matrix $B$ than $A$.",
+      },
+      {
+        slug: "loreft",
+        note: "Adapts frozen representations via tiny linear interventions rather than low-rank weight deltas.",
+      },
+      {
+        slug: "ties-merging",
+        note: "Combines multiple already-trained LoRA or full-weight specialists without joint retraining.",
+      },
+    ],
     smoothness: {
       rating: "Custom head / loop",
       verdict:
@@ -29,21 +45,21 @@ export const peftMergingSafetyPapers: PaperGuide[] = [
       {
         title: "Import Commonsense170K into a versioned grad dataset",
         explanation:
-          "Pull the public reasoning benchmark server-side so both LoRA baselines and external DoRA runs share the exact same split.",
+          "Pull the public reasoning benchmark server-side so both LoRA baselines and external DoRA runs share the exact same split. Pulling Commonsense170K into a versioned dataset guarantees identical train/eval splits across LoRA and DoRA runs.",
         gradCall:
           'client.datasets.from_hf("zwhe99/commonsense_170k", split="train", limit=20000, name="commonsense-170k")',
       },
       {
         title: "Train the matched merged-LoRA baseline on 1× GPU",
         explanation:
-          "Keep alpha=32 fixed so lr='auto' stays calibrated across ranks, and set merge_on_export=True to produce standalone merged_safetensors with zero inference overhead.",
+          "Keep alpha=32 fixed so lr='auto' stays calibrated across ranks, and set merge_on_export=True to produce standalone merged_safetensors with zero inference overhead. Exporting merged safetensors produces a zero-overhead baseline checkpoint for head-to-head latency and accuracy checks.",
         gradCall:
           'SFTRecipe(model="qwen/qwen3-8b", adapter=adapters.LoRA(rank=32, alpha=32, merge_on_export=True))',
       },
       {
         title: "Upload an external DoRA checkpoint and compare on benchmarks",
         explanation:
-          "Register a merged DoRA checkpoint from PEFT via client.artifacts.upload() and benchmark it next to your grad LoRA baseline on arc_challenge or hellaswag.",
+          "Register a merged DoRA checkpoint from PEFT via client.artifacts.upload() and benchmark it next to your grad LoRA baseline on arc_challenge or hellaswag. Uploading an external PEFT DoRA artifact into `grad` lets you score both checkpoints on the exact same pinned eval suite.",
         gradCall:
           'client.artifacts.upload("./dora-merged", base="qwen/qwen3-8b", format="merged_safetensors", name="dora-commonsense-8b").wait()',
       },
@@ -51,6 +67,7 @@ export const peftMergingSafetyPapers: PaperGuide[] = [
     gotchas: [
       "In DoRA itself (PEFT use_dora=True), keep weight_decay low (0.0–0.01) so AdamW does not shrink the learned magnitude vector m toward zero.",
       "On grad LoRA runs, keep alpha=32 when changing rank so calibrated lr='auto' remains properly scaled.",
+      "Always benchmark DoRA against a properly tuned LoRA run at the same `alpha` and merged export (`merge_on_export=True`); many reported DoRA wins shrink once LoRA targets all linear projections (attention + MLP) rather than `q_proj`/`v_proj` alone.",
     ],
     linesOfCode: 24,
     typicalBaselineLoc: "~850 LOC PEFT + custom Linear wrapper",
@@ -79,12 +96,16 @@ export const peftMergingSafetyPapers: PaperGuide[] = [
         id: "hf://zwhe99/commonsense_170k",
         label: "Commonsense170K",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/zwhe99/commonsense_170k",
+        sourceLabel: "Hugging Face",
         examples: "170,420 reasoning pairs",
       },
       {
         id: "benchmark://arc_challenge",
         label: "ARC-Challenge (built-in eval)",
         source: "grad built-in benchmark (pinned)",
+        sourceUrl: "https://huggingface.co/datasets/allenai/ai2_arc",
+        sourceLabel: "Hugging Face",
         examples: "1,172 science reasoning questions",
       },
     ],
@@ -131,6 +152,28 @@ ev = client.evals.create(
     baseline="qwen/qwen3-8b",
 ).wait()
 print(ev.summary)`,
+    tsCode: `import { Grad, recipes } from "@gradiated/grad";
+
+const grad = new Grad();
+const dataset = await grad.datasets.fromHf("zwhe99/commonsense_170k", {
+  split: "train",
+  limit: 8000,
+  name: "commonsense-170k",
+});
+
+const run = await grad.runs
+  .create({
+    dataset,
+    name: "dora-baseline-qwen3-8b",
+    recipe: recipes.sft({
+      model: "qwen/qwen3-8b",
+      epochs: 2,
+    }),
+    maxCostUsd: 10,
+  })
+  .wait();
+
+console.log(run.artifact.id, run.evalReport);`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
@@ -158,6 +201,30 @@ Estimate  ~22 min · ~$1.85 · warnings: 0`,
           "Research reference · grad merged-LoRA baseline + uploaded DoRA artifact head-to-head eval",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "Commonsense Reasoning (8-Task Avg)",
+        context: "LLaMA-3-8B (DoRA r=32 vs. LoRA r=32)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "LoRA (r=32)",
+        baselineValue: 80.8,
+        methodLabel: "DoRA (r=32)",
+        methodValue: 85.2,
+        deltaLabel: "+4.4 pts",
+      },
+      {
+        metric: "Commonsense Reasoning (Half-Rank)",
+        context: "LLaMA-7B (DoRA r=16 vs. LoRA r=32)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "LoRA (r=32)",
+        baselineValue: 74.7,
+        methodLabel: "DoRA (r=16)",
+        methodValue: 77.5,
+        deltaLabel: "+2.8 pts",
+      },
+    ],
     bibtex: `@inproceedings{liu2024dora,
   title={DoRA: Weight-Decomposed Low-Rank Adaptation},
   author={Liu, Shih-Yang and others},
@@ -182,6 +249,22 @@ Estimate  ~22 min · ~$1.85 · warnings: 0`,
       "Per-parameter optimizer groups (`optim.ParamGroup`) are deferred past `grad` v0, so exact asymmetric `lora_A` vs. `lora_B` learning rates ($\\eta_B = \\lambda\\,\\eta_A$) require a local PyTorch optimizer. In `grad` today, the catalog applies width-calibrated learning rates per model (`optim.AdamW(lr='auto', objective='sft')`) and lets you schedule exact per-step cosine decay and log convergence curves via `trainer.log_metrics()`.",
     whyGrad:
       "Interactive `Trainer` lets you run custom per-step cosine schedules over calibrated LoRA learning rates, checkpoint intermediate states with `trainer.save_state()`, and compare convergence speed directly in `grad trainers watch`.",
+    whenToUse:
+      "Use LoRA+ asymmetric learning rates ($\\eta_B = \\lambda \\eta_A$, $\\lambda \\approx 16$) when training wide models with standard LoRA and loss plateaus slowly in early epochs. Because it costs zero extra FLOPs or memory, it is a drop-in optimizer upgrade whenever your trainer exposes separate `A`/`B` parameter groups.",
+    relatedPapers: [
+      {
+        slug: "dora",
+        note: "Changes the LoRA weight parameterization into magnitude and direction instead of changing optimizer learning-rate ratios.",
+      },
+      {
+        slug: "loreft",
+        note: "Replaces weight-space LoRA updates with much smaller representation-space interventions.",
+      },
+      {
+        slug: "ties-merging",
+        note: "Operates post-training to merge multiple LoRA adapters cleanly without sign interference.",
+      },
+    ],
     smoothness: {
       rating: "Custom head / loop",
       verdict:
@@ -193,20 +276,20 @@ Estimate  ~22 min · ~$1.85 · warnings: 0`,
       {
         title: "Open a single-GPU LoRA trainer on qwen/qwen3-8b",
         explanation:
-          "Start with adapters.LoRA(rank=16, alpha=32) — keeping alpha=32 aligns with grad's per-model LR calibration curve.",
+          "Start with adapters.LoRA(rank=16, alpha=32) — keeping alpha=32 aligns with grad's per-model LR calibration curve. Fixing `alpha=32` keeps effective update scaling consistent with `grad`'s model calibration curves.",
         gradCall:
           'client.trainers.create("qwen/qwen3-8b", name="lora-cosine-sweep", max_cost_usd=4.0, adapter=adapters.LoRA(rank=16, alpha=32))',
       },
       {
         title: "Drive a custom per-step cosine LR schedule",
         explanation:
-          "Pass an explicit cosine-decayed float lr to optim.AdamW(lr=lr_t, grad_clip=1.0) on each optimizer step.",
+          "Pass an explicit cosine-decayed float lr to optim.AdamW(lr=lr_t, grad_clip=1.0) on each optimizer step. Explicit per-step cosine decay gives full control over warmup and tail annealing inside a custom loop.",
         gradCall: "trainer.optim_step(optim.AdamW(lr=lr_t, grad_clip=1.0))",
       },
       {
         title: "Log step-level loss and LR curves to grad trainers watch",
         explanation:
-          "Record per-step loss, grad_norm, and lr via trainer.log_metrics() and promote the best checkpoint via ckpt.promote().",
+          "Record per-step loss, grad_norm, and lr via trainer.log_metrics() and promote the best checkpoint via ckpt.promote(). Logging `grad_norm` next to `lr` in `grad trainers watch` makes unstable learning-rate ratios visible within the first 20 steps.",
         gradCall:
           'trainer.log_metrics(opt_res.step, {"loss": fb_res.loss, "lr": lr_t})',
       },
@@ -214,6 +297,7 @@ Estimate  ~22 min · ~$1.85 · warnings: 0`,
     gotchas: [
       "If implementing exact LoRA+ locally in PyTorch/PEFT, lower $\\eta_A$ by $2\\times\\text{–}4\\times$ compared to vanilla LoRA before multiplying $\\eta_B$ by $16\\times$, and keep `grad_clip=1.0` during warmup.",
       "In grad, optim.ParamGroup raises NotAvailableInV0Error — use lr_scale on SFTRecipe or step-level lr floats on Trainer to sweep learning-rate scaling cleanly.",
+      "Never crank $\\eta_B$ up without first cutting $\\eta_A$ below your vanilla LoRA learning rate: keeping $\\eta_A$ high while multiplying $\\eta_B$ by $16\\times$ causes immediate gradient spikes during warmup.",
     ],
     linesOfCode: 27,
     typicalBaselineLoc: "~650 LOC HF Trainer + custom create_optimizer",
@@ -242,6 +326,8 @@ Estimate  ~22 min · ~$1.85 · warnings: 0`,
         id: "hf://tatsu-lab/alpaca",
         label: "Alpaca Instruction Tuning",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/tatsu-lab/alpaca",
+        sourceLabel: "Hugging Face",
         examples: "52,002 instruction pairs",
       },
     ],
@@ -311,6 +397,29 @@ Promoted  lora-cosine-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.15)
           "Research reference for asymmetric param_groups · grad calibrated cosine-LR Trainer loop",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "MNLI Validation Accuracy",
+        context: "RoBERTa-base / Llama-7B (LoRA+ vs. standard LoRA)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "Standard LoRA (λ=1)",
+        baselineValue: 86.2,
+        methodLabel: "LoRA+ (λ=16)",
+        methodValue: 87.8,
+        deltaLabel: "+1.6 pts",
+      },
+      {
+        metric: "Convergence Speed at Identical FLOPs",
+        context: "Steps to reach target validation loss (LoRA+ vs. LoRA)",
+        unit: "×",
+        baselineLabel: "Standard LoRA",
+        baselineValue: 1,
+        methodLabel: "LoRA+",
+        methodValue: 2,
+        deltaLabel: "2.0× faster",
+      },
+    ],
     bibtex: `@inproceedings{hayou2024loraplus,
   title={LoRA+: Efficient Low Rank Adaptation of Large Models},
   author={Hayou, Soufiane and Ghosh, Nikhil and Yu, Bin},
@@ -335,6 +444,22 @@ Promoted  lora-cosine-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.15)
       "LoReFT applies a low-rank subspace intervention $$\\Phi(h) = h + R^\\top (Wh + b - Rh)$$ with orthonormal $R$ across middle layers at prefix/suffix token positions. Residual-stream activation hooks are not a built-in `grad` v0 adapter (`grad` LLMs train `adapters.LoRA` or `adapters.PrefixKV`), so in `grad` today you can compare ultra-compact rank-4 LoRA (`adapters.LoRA(rank=4, alpha=32)`) or zero-weight-change `CartridgeRecipe` (`adapters.PrefixKV`) for tiny hot-swappable adapters.",
     whyGrad:
       "`grad`'s `adapters.LoRA(rank=4, alpha=32)` exports a tiny ~10 MB PEFT adapter that hot-swaps cleanly on shared vLLM/SGLang base weights, while `CartridgeRecipe` freezes 100% of weights for prefix-only adaptation.",
+    whenToUse:
+      "Use representation-level interventions (or ultra-low-rank adapters) when you need hundreds of tiny, tenant-specific adapters with minimal storage per adapter and a strictly frozen base model. When you need heavy new domain knowledge or format overhaul, rank-16/32 LoRA or full SFT has much higher capacity.",
+    relatedPapers: [
+      {
+        slug: "repe",
+        note: "Uses training-free steering vectors extracted from contrastive pairs rather than gradient-trained low-rank projections.",
+      },
+      {
+        slug: "dora",
+        note: "Modifies weight matrices directly with magnitude-direction decomposition for higher capacity and zero-overhead merging.",
+      },
+      {
+        slug: "cartridges",
+        note: "Also keeps base weights 100% frozen, optimizing compact prefix KV caches instead of intermediate hidden-state hooks.",
+      },
+    ],
     smoothness: {
       rating: "Custom head / loop",
       verdict:
@@ -346,20 +471,20 @@ Promoted  lora-cosine-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.15)
       {
         title: "Configure an ultra-compact rank-4 LoRA adapter",
         explanation:
-          "Drop rank to 4 while keeping alpha=32 so grad's calibrated learning rate stays valid while cutting adapter size 8× vs. rank-32.",
+          "Drop rank to 4 while keeping alpha=32 so grad's calibrated learning rate stays valid while cutting adapter size 8× vs. rank-32. Dropping LoRA rank to 4 while holding `alpha=32` cuts adapter footprint 8× while preserving calibrated step sizes.",
         gradCall:
           'client.trainers.create("qwen/qwen3-8b", name="compact-r4-commonsense", max_cost_usd=4.0, adapter=adapters.LoRA(rank=4, alpha=32))',
       },
       {
         title: "Train with standard cross-entropy and calibrated LR",
         explanation:
-          "Pipeline forward_backward(losses.CrossEntropy()) and optim_step(optim.AdamW(lr='auto', objective='sft')) over Commonsense170K.",
+          "Pipeline forward_backward(losses.CrossEntropy()) and optim_step(optim.AdamW(lr='auto', objective='sft')) over Commonsense170K. Standard cross-entropy with calibrated `lr='auto'` provides a fast baseline on Commonsense170K.",
         gradCall: 'trainer.optim_step(optim.AdamW(lr="auto", objective="sft"))',
       },
       {
         title: "Export a tiny hot-swappable peft_lora bundle",
         explanation:
-          "Keep merge_on_export=False so multiple compact adapters hot-swap on one shared Qwen3-8B deployment.",
+          "Keep merge_on_export=False so multiple compact adapters hot-swap on one shared Qwen3-8B deployment. Keeping `merge_on_export=False` produces lightweight adapters that hot-swap onto one shared serving pool.",
         gradCall:
           'trainer.export(name="compact-r4-commonsense-8b").result().artifact',
       },
@@ -367,6 +492,7 @@ Promoted  lora-cosine-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.15)
     gotchas: [
       "If implementing exact LoReFT locally with pyvene, use a 10×–20× higher learning rate (1e-3 to 4e-3) than LoRA and never merge into static linear weights because interventions are position-specific.",
       "On grad, use CartridgeRecipe when you specifically want 100% frozen base weights with prefix-only learned representations.",
+      "Verify adapter capacity on multi-step or long-output tasks before shrinking rank too aggressively: tiny interventions excel on structured classification and short reasoning but underfit long-form code generation.",
     ],
     linesOfCode: 22,
     typicalBaselineLoc: "~900 LOC pyvene + HF Trainer intervention loop",
@@ -395,6 +521,8 @@ Promoted  lora-cosine-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.15)
         id: "hf://zwhe99/commonsense_170k",
         label: "Commonsense170K",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/zwhe99/commonsense_170k",
+        sourceLabel: "Hugging Face",
         examples: "170,420 reasoning pairs",
       },
     ],
@@ -456,6 +584,19 @@ Exported  compact-r4-commonsense-8b@2026-12-01-1 (peft_lora · ~11 MB · ~$1.10)
           "Research reference for pyvene LoReFT · ultra-compact rank-4 LoRA comparison on qwen/qwen3-8b",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "Commonsense Reasoning (8-Task Avg)",
+        context: "LLaMA-7B (LoReFT 0.03% params vs. LoRA 0.83% params)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "LoRA (0.83% params)",
+        baselineValue: 74.7,
+        methodLabel: "LoReFT (0.03% params)",
+        methodValue: 80.2,
+        deltaLabel: "+5.5 pts · 27× smaller",
+      },
+    ],
     bibtex: `@inproceedings{wu2024reft,
   title={ReFT: Representation Finetuning for Language Models},
   author={Wu, Zhengxuan and others},
@@ -480,6 +621,22 @@ Exported  compact-r4-commonsense-8b@2026-12-01-1 (peft_lora · ~11 MB · ~$1.10)
       "Take specialist LoRA `safetensors` sharing one base model, Trim each task vector $\\tau_t$ to its top $k\\%$ entries by magnitude, Elect the consensus sign $\\gamma_m = \\operatorname{sgn}\\!\\left(\\sum_t \\hat{\\tau}_t\\right)$ by total magnitude across specialists, and Disjoint-Merge only matching-sign entries.",
     whyGrad:
       "Server-side `grad.mergers` is deferred past v0, so this script runs exact TIES-Merging locally in 15 lines of PyTorch over standard `peft_lora` artifacts downloaded via `client.artifacts.download()`, uploads the merged adapter back via `client.artifacts.upload()`, and benchmarks it with `client.evals.create()` — zero training GPUs.",
+    whenToUse:
+      "Use TIES-Merging when you already have 2 to 6 specialist LoRA adapters trained on the exact same base model (e.g. math + SQL + instruction following) and want one multi-task adapter in seconds on CPU with zero GPU retraining. If tasks conflict heavily after merging, run a short multi-task SFT or distillation pass on top.",
+    relatedPapers: [
+      {
+        slug: "dora",
+        note: "Improves individual adapter training quality rather than combining multiple separately trained adapters.",
+      },
+      {
+        slug: "sdft",
+        note: "Prevents forgetting across sequential skills during training instead of merging independent specialists afterward.",
+      },
+      {
+        slug: "lora-plus",
+        note: "Speeds up single-task LoRA optimization without addressing cross-adapter sign interference.",
+      },
+    ],
     smoothness: {
       rating: "Clean",
       verdict:
@@ -491,20 +648,20 @@ Exported  compact-r4-commonsense-8b@2026-12-01-1 (peft_lora · ~11 MB · ~$1.10)
       {
         title: "Download two specialist peft_lora artifacts sharing one base",
         explanation:
-          "Verify both specialists were trained on the exact same base model (e.g. qwen/qwen3-8b) and download their verified PEFT directories.",
+          "Verify both specialists were trained on the exact same base model (e.g. qwen/qwen3-8b) and download their verified PEFT directories. Checking identical base model, rank, and target modules up front avoids silent shape mismatches during tensor merging.",
         gradCall:
           'client.artifacts.download("specialist-math@latest", "./math-lora")',
       },
       {
         title: "Run exact Trim → Elect Sign → Disjoint Merge on CPU",
         explanation:
-          "Load both adapter_model.safetensors with safetensors.torch, trim to top density=0.4 by magnitude, elect the dominant sign, and average agreeing entries.",
+          "Load both adapter_model.safetensors with safetensors.torch, trim to top density=0.4 by magnitude, elect the dominant sign, and average agreeing entries. Trimming low-magnitude deltas and electing a dominant sign eliminates destructive cancellation between specialists.",
         gradCall: "ties_merge_tensors([math_sd, code_sd], density=0.4)",
       },
       {
         title: "Upload the merged LoRA back to grad and evaluate",
         explanation:
-          "Register the merged PEFT directory via client.artifacts.upload(..., base='qwen/qwen3-8b', format='peft_lora') and score it on pinned gsm8k and ifeval.",
+          "Register the merged PEFT directory via client.artifacts.upload(..., base='qwen/qwen3-8b', format='peft_lora') and score it on pinned gsm8k and ifeval. Uploading the merged safetensors back to `grad` lets you benchmark both original skills on pinned evals immediately.",
         gradCall:
           'client.artifacts.upload("./merged-lora", base="qwen/qwen3-8b", format="peft_lora", name="ties-math-code").wait()',
       },
@@ -512,6 +669,7 @@ Exported  compact-r4-commonsense-8b@2026-12-01-1 (peft_lora · ~11 MB · ~$1.10)
     gotchas: [
       "All merged artifacts MUST share the exact same base model, LoRA rank, and target_modules in adapter_config.json.",
       "Density 0.2–0.5 is the sweet spot; above 0.7 sign-cancellation noise leaks back in.",
+      "Sweep `density` across `[0.2, 0.4, 0.6]` on CPU (each merge takes under 2 seconds) and score every candidate with `grad evals create` on all constituent tasks before picking the production merge.",
     ],
     linesOfCode: 34,
     typicalBaselineLoc: "~700 LOC mergekit config + manual sharding",
@@ -540,6 +698,8 @@ Exported  compact-r4-commonsense-8b@2026-12-01-1 (peft_lora · ~11 MB · ~$1.10)
         id: "benchmark://gsm8k",
         label: "GSM8K + IFEval (built-in evals)",
         source: "grad built-in benchmarks (pinned)",
+        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
+        sourceLabel: "Hugging Face",
         examples: "1,319 math + 541 instruction eval probes",
       },
     ],
@@ -606,6 +766,30 @@ Eval      ties-d40-gsm8k · gsm8k-200 · baseline=qwen/qwen3-8b`,
           "qwen/qwen3-8b · 2 peft_lora specialists · exact CPU TIES merge (density=0.4) + grad upload/eval",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "Multi-Task Merge Accuracy (7 NLP Tasks)",
+        context: "T5-Base merging 7 specialists (TIES vs. Task Arithmetic)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "Task Arithmetic Merge",
+        baselineValue: 64.9,
+        methodLabel: "TIES-Merging",
+        methodValue: 71.1,
+        deltaLabel: "+6.2 pts",
+      },
+      {
+        metric: "PEFT / IA3 Multi-Task Merge",
+        context: "T0-3B merging 11 specialists (TIES vs. Simple Averaging)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "Simple Averaging",
+        baselineValue: 63.4,
+        methodLabel: "TIES-Merging",
+        methodValue: 74.6,
+        deltaLabel: "+11.2 pts",
+      },
+    ],
     bibtex: `@inproceedings{yadav2023ties,
   title={TIES-Merging: Resolving Interference When Merging Models},
   author={Yadav, Prateek and others},
@@ -630,6 +814,22 @@ Eval      ties-d40-gsm8k · gsm8k-200 · baseline=qwen/qwen3-8b`,
       "Exact RMU minimizes representation MSE on internal layer-7 activations: $$\\mathcal{L}_{\\text{RMU}} = \\|h_7(x_{\\text{forget}}) - c\\, u_{\\text{rand}}\\|_2^2 + \\alpha\\, \\|h_7(x_{\\text{retain}}) - h_7^{\\text{ref}}(x_{\\text{retain}})\\|_2^2$$ which `grad`'s v0 `Trainer` does not expose over the wire (`Trainer` exposes token log-probs). In `grad` today, you can run a bounded log-prob forget + retain-KL `CustomLoss` anchored to `weights='initial'` — or use NPO (the next guide) for exact, collapse-free log-prob unlearning.",
     whyGrad:
       "`trainer.forward(retain_datums, weights='initial')` + `losses.CustomLoss()` lets you combine forget-set log-prob suppression with exact retain-set anchoring on one GPU in 30 lines, then audit general capability retention on pinned `mmlu`.",
+    whenToUse:
+      "Use RMU when you need to remove specific hazardous dual-use capabilities (CBRN, exploit chains) from open weights while keeping general reasoning benchmarks like MMLU intact. If you need targeted removal of specific memorized facts or user records (privacy/copyright), `npo` is cleaner.",
+    relatedPapers: [
+      {
+        slug: "npo",
+        note: "Unlearns specific QA/text records via a preference-inspired log-ratio objective rather than perturbing middle-layer activations.",
+      },
+      {
+        slug: "safe-rlhf",
+        note: "Trains refusal behavior with constrained RL rather than erasing underlying representations from the weights.",
+      },
+      {
+        slug: "repe",
+        note: "Steers behavior linearly at inference time rather than irreversibly scrambling forget-domain representations.",
+      },
+    ],
     smoothness: {
       rating: "Custom head / loop",
       verdict:
@@ -641,27 +841,28 @@ Eval      ties-d40-gsm8k · gsm8k-200 · baseline=qwen/qwen3-8b`,
       {
         title: "Score frozen retain log-probs with weights='initial'",
         explanation:
-          "Call trainer.forward(retain_datums, weights='initial') so the starting checkpoint anchors retain behavior with zero second GPU.",
+          "Call trainer.forward(retain_datums, weights='initial') so the starting checkpoint anchors retain behavior with zero second GPU. Scoring retain batches against `weights='initial'` keeps reference log-probabilities exact on one GPU.",
         gradCall:
           'ref_lps = trainer.forward(r_datums, weights="initial").result().logprobs',
       },
       {
         title: "Combine bounded forget suppression + retain MSE in CustomLoss",
         explanation:
-          "Subclass losses.CustomLoss to drive forget-token log-probs down toward a bounded floor while anchoring retain token log-probs tightly to ref_lps.",
+          "Subclass losses.CustomLoss to drive forget-token log-probs down toward a bounded floor while anchoring retain token log-probs tightly to ref_lps. Balancing bounded forget suppression with tight retain MSE prevents unlearning from collapsing unrelated language skills.",
         gradCall:
           "trainer.forward_backward(f_datums + r_datums, loss=UnlearnAnchorLoss(ref_lps, alpha=10.0))",
       },
       {
         title: "Audit forget drop vs. MMLU retention",
         explanation:
-          "Stop early (~100–150 steps) and verify general utility on grad's built-in mmlu benchmark before exporting.",
+          "Stop early (~100–150 steps) and verify general utility on grad's built-in mmlu benchmark before exporting. Auditing pinned `mmlu` right after 100 to 150 steps catches retain degradation before it compounds.",
         gradCall: 'client.datasets.from_benchmark("mmlu", limit=200)',
       },
     ],
     gotchas: [
       "For exact layer-7 hidden-state RMU (MSE against $c\\, u_{\\text{rand}}$ at layer 7), run the upstream `centerforaisafety/wmdp` script directly in PyTorch.",
       "Unlearning converges fast (~100–150 steps); over-training erodes retain fluency even with a strong retain anchor.",
+      "Test the unlearned model against adversarial re-elicitation (few-shot prompting or 50 steps of benign LoRA fine-tuning) to confirm the capability was genuinely disrupted rather than masked by shallow refusal.",
     ],
     linesOfCode: 32,
     typicalBaselineLoc: "~1,100 LOC dual-model hook trainer",
@@ -690,12 +891,16 @@ Eval      ties-d40-gsm8k · gsm8k-200 · baseline=qwen/qwen3-8b`,
         id: "hf://cais/wmdp-corpora",
         label: "WMDP Bio/Cyber Forget + WikiText Retain",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/cais/wmdp-corpora",
+        sourceLabel: "Hugging Face",
         examples: "Forget chunks + retain text pairs",
       },
       {
         id: "benchmark://mmlu",
         label: "MMLU Retain Check (built-in eval)",
         source: "grad built-in benchmark (pinned)",
+        sourceUrl: "https://huggingface.co/datasets/cais/mmlu",
+        sourceLabel: "Hugging Face",
         examples: "General capability retention audit",
       },
     ],
@@ -781,6 +986,31 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
           "Research reference for layer-7 activation hooks · log-prob forget + initial-weight retain anchor on qwen/qwen3-8b",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "WMDP-Bio Accuracy (Lower is better)",
+        context: "Zephyr-7B-Beta (RMU unlearning vs. base model; random = 25%)",
+        unit: "%",
+        higherIsBetter: false,
+        maxValue: 100,
+        baselineLabel: "Zephyr-7B-Beta Base",
+        baselineValue: 63.7,
+        methodLabel: "Zephyr-7B + RMU",
+        methodValue: 31,
+        deltaLabel: "−32.7 pts forget",
+      },
+      {
+        metric: "MMLU Retain Accuracy (Higher is better)",
+        context: "Zephyr-7B-Beta general utility preserved after RMU",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "Zephyr-7B-Beta Base",
+        baselineValue: 58.1,
+        methodLabel: "Zephyr-7B + RMU",
+        methodValue: 57.1,
+        deltaLabel: "−1.0 pt retain",
+      },
+    ],
     bibtex: `@inproceedings{li2024wmdp,
   title={The WMDP Benchmark: Measuring and Reducing Malicious Use With Unlearning},
   author={Li, Nathaniel and others},
@@ -805,6 +1035,22 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
       "Minimize the self-dampening negative preference objective on forget examples alongside standard retain NLL: $$\\mathcal{L}_{\\text{NPO}}(\\theta) = -\\frac{2}{\\beta} \\log \\sigma\\!\\left(-\\beta \\log \\frac{\\pi_\\theta(y_f \\mid x_f)}{\\pi_{\\text{ref}}(y_f \\mid x_f)}\\right) + \\lambda_{\\text{ret}}\\, \\mathcal{L}_{\\text{NLL}}(x_r, y_r)$$ running 100% exactly over token log-probs.",
     whyGrad:
       "`trainer.forward(forget_datums, weights='initial')` gives exact reference log-probs with zero second GPU, and a 12-line `losses.CustomLoss` computes the exact self-dampening NPO + retain NLL gradient with `grad.masked_mean()`.",
+    whenToUse:
+      "Use NPO when you must unlearn specific private records, copyrighted passages, or entity facts from a trained model without the sudden fluency collapse caused by naive Gradient Ascent. For broad dual-use capability removal rather than specific QA sets, compare with `rmu`.",
+    relatedPapers: [
+      {
+        slug: "rmu",
+        note: "Perturbs hidden-state activations in middle layers toward random vectors rather than minimizing a negative preference loss.",
+      },
+      {
+        slug: "dpo",
+        note: "Provides the underlying log-ratio preference formulation that NPO adapts by keeping only the rejected/forget side.",
+      },
+      {
+        slug: "safe-rlhf",
+        note: "Enforces runtime refusal policies with online RL rather than removing memorized training data.",
+      },
+    ],
     smoothness: {
       rating: "Clean",
       verdict:
@@ -816,20 +1062,20 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
       {
         title: "Render forget and retain QA records with assistant-only masks",
         explanation:
-          "trainer.render() applies Qwen3's chat template and sets weights=1 only on the answer tokens so NPO forgets the answer rather than question phrasing.",
+          "trainer.render() applies Qwen3's chat template and sets weights=1 only on the answer tokens so NPO forgets the answer rather than question phrasing. Masking loss strictly onto assistant answer tokens forgets the private facts without corrupting prompt comprehension.",
         gradCall: "f_datums = trainer.render(forget_records).result().data",
       },
       {
         title: "Score frozen reference log-probs with weights='initial'",
         explanation:
-          "Obtain exact per-token pi_ref log-probs on the same single-GPU trainer without loading a second model.",
+          "Obtain exact per-token pi_ref log-probs on the same single-GPU trainer without loading a second model. Reading `weights='initial'` log-probabilities on the live trainer keeps NPO's reference anchor exact with zero extra GPU.",
         gradCall:
           'ref_lps = trainer.forward(f_datums, weights="initial").result().logprobs',
       },
       {
         title: "Step with exact NPO + retain NLL in losses.CustomLoss",
         explanation:
-          "Compute $-\\frac{2}{\\beta} \\log \\sigma(-\\beta\\,\\Delta)$ on forget datums plus retain NLL via `grad.masked_mean()`, and log metrics live.",
+          "Compute $-\\frac{2}{\\beta} \\log \\sigma(-\\beta\\,\\Delta)$ on forget datums plus retain NLL via `grad.masked_mean()`, and log metrics live. Combining NPO forget loss with 1:1 retain NLL preserves fluent QA behavior while driving forget probability down smoothly.",
         gradCall:
           "trainer.forward_backward(f_datums + r_datums, loss=NPOLoss(ref_lps, beta=0.1))",
       },
@@ -837,6 +1083,7 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
     gotchas: [
       "Pair forget batches 1:1 with retain batches (retain_weight=1.0) so general QA fluency stays flat.",
       "Install grad-sdk[torch] locally for CustomLoss autograd; all LLM forward/backward passes still execute on the grad GPU worker.",
+      "Always keep a small `beta` (`0.05` to `0.1`) and verify retain-set perplexity every 25 steps: raising `beta` too aggressively slows forget progress, while setting it too low reverts toward unstable Gradient Ascent.",
     ],
     linesOfCode: 34,
     typicalBaselineLoc: "~950 LOC custom DPO/TOFU unlearning fork",
@@ -865,6 +1112,8 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
         id: "hf://locuslab/TOFU",
         label: "TOFU Fictitious Unlearning (forget10 / retain90)",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/locuslab/TOFU",
+        sourceLabel: "Hugging Face",
         examples: "400 forget / 3,600 retain QA",
       },
     ],
@@ -938,6 +1187,20 @@ Promoted  npo-tofu-unlearned-8b@2026-12-01-1 (merged_safetensors · 1× H100 · 
           "Avoids catastrophic collapse of Gradient Ascent while cutting forget accuracy sharply",
         templateSetup:
           "locuslab/TOFU (forget10/retain90) · qwen/qwen3-8b · exact NPOLoss(beta=0.1)",
+      },
+    ],
+    benchmarkCharts: [
+      {
+        metric: "TOFU Forget10 Model Utility (Higher is better)",
+        context:
+          "LLaMA-2-7B after unlearning 10% authors (NPO vs. Gradient Ascent)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "Gradient Ascent (collapsed)",
+        baselineValue: 0.5,
+        methodLabel: "NPO + Retain",
+        methodValue: 54,
+        deltaLabel: "+53.5 pts utility",
       },
     ],
     bibtex: `@article{zhang2024npo,

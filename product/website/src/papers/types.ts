@@ -68,6 +68,8 @@ export type PaperDatasetOption = {
   id: string;
   label: string;
   source: string;
+  sourceUrl: string;
+  sourceLabel?: string;
   examples: string;
 };
 
@@ -75,6 +77,24 @@ export type PaperMetricRow = {
   benchmark: string;
   paperReported: string;
   templateSetup: string;
+};
+
+export type PaperBenchmarkChart = {
+  metric: string;
+  context: string;
+  unit: string;
+  higherIsBetter?: boolean;
+  maxValue?: number;
+  baselineLabel: string;
+  baselineValue: number;
+  methodLabel: string;
+  methodValue: number;
+  deltaLabel: string;
+};
+
+export type PaperRelatedPaper = {
+  slug: string;
+  note: string;
 };
 
 export type PaperWalkthroughStep = {
@@ -101,6 +121,8 @@ export type PaperGuide = {
   story: string;
   insight: string;
   whyGrad: string;
+  whenToUse: string;
+  relatedPapers: PaperRelatedPaper[];
   smoothness: PaperSmoothness;
   computeTier: PaperComputeTier;
   oneClick: PaperOneClickConfig | null;
@@ -116,9 +138,11 @@ export type PaperGuide = {
   codeLabel: string;
   codeLanguage: "python" | "bash";
   code: string;
+  tsCode?: string;
   cliQuickstart: string;
   dryRunOutput: string;
   benchmarks: PaperMetricRow[];
+  benchmarkCharts: PaperBenchmarkChart[];
   bibtex: string;
 };
 

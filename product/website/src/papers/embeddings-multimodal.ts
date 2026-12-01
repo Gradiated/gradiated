@@ -18,6 +18,22 @@ export const embeddingsMultimodalPapers: PaperGuide[] = [
       "Sum contrastive InfoNCE loss simultaneously across nested prefix dimensions $m \\in \\{64, 128, 256, 512, 768\\}$ — independently $\\ell_2$-normalizing each slice: $$\\mathcal{L}_{\\text{MRL}} = \\sum_{m \\in \\mathcal{M}} \\mathcal{L}_{\\text{InfoNCE}}\\!\\left(\\frac{q_{1:m}}{\\|q_{1:m}\\|_2},\\; \\frac{d^+_{1:m}}{\\|d^+_{1:m}\\|_2}\\right)$$ while training with task-specific `query_prefix` and `doc_prefix` strings.",
     whyGrad:
       "`EmbeddingRecipe` now ships built-in `nomic-ai/nomic-embed-text-v1.5` (8 GB, 8,192 ctx, native mean pooling) with native `matryoshka_dims`, `query_prefix`/`doc_prefix`, `max_seq_len`, and MRR checkpoint selection — zero custom PyTorch loop required.",
+    whenToUse:
+      "Use Matryoshka embeddings (`EmbeddingRecipe` with `matryoshka_dims`) whenever your vector database or retrieval latency benefits from 6× to 12× smaller 64d/128d vectors for fast first-stage search, with optional full-dimension or late-interaction reranking on the top-50 candidates.",
+    relatedPapers: [
+      {
+        slug: "bge-m3",
+        note: "Extends dense retrieval to 100+ languages and 8,192-token contexts with multi-granularity representations.",
+      },
+      {
+        slug: "setfit",
+        note: "Applies contrastive sentence-embedding fine-tuning specifically to few-shot text classification (8 examples/class).",
+      },
+      {
+        slug: "cartridges",
+        note: "Compresses static documents directly into LLM KV caches rather than indexing chunks into a vector store.",
+      },
+    ],
     smoothness: {
       rating: "Effortless",
       verdict:
@@ -29,27 +45,28 @@ export const embeddingsMultimodalPapers: PaperGuide[] = [
       {
         title: "Import MS MARCO hard-negative triplets server-side",
         explanation:
-          "Pull sentence-transformers/msmarco-bm25 (config='triplet') directly into a versioned grad dataset with query, positive, and negative text columns.",
+          "Pull sentence-transformers/msmarco-bm25 (config='triplet') directly into a versioned grad dataset with query, positive, and negative text columns. Hard-negative triplets teach sharper decision boundaries than random in-batch negatives alone.",
         gradCall:
           'client.datasets.from_hf("sentence-transformers/msmarco-bm25", config="triplet", split="train", limit=10000, name="msmarco-bm25-triplets")',
       },
       {
         title: "Configure EmbeddingRecipe with matryoshka_dims and prefixes",
         explanation:
-          "Pass nomic-ai/nomic-embed-text-v1.5, matryoshka_dims=[64, 128, 256, 512, 768], and Nomic's search_query:/search_document: prefixes.",
+          "Pass nomic-ai/nomic-embed-text-v1.5, matryoshka_dims=[64, 128, 256, 512, 768], and Nomic's search_query:/search_document: prefixes. Passing nested `matryoshka_dims` optimizes every truncation prefix simultaneously in one pass.",
         gradCall:
           'EmbeddingRecipe(model="nomic-ai/nomic-embed-text-v1.5", pool=pooling.Mean(), temp=0.05, matryoshka_dims=[64, 128, 256, 512, 768], query_prefix="search_query: ", doc_prefix="search_document: ")',
       },
       {
         title: "Inspect MRR / Recall@10 and serve truncated vectors",
         explanation:
-          "grad automatically picks the checkpoint with the highest held-out MRR and exports encoder_safetensors loadable with SentenceTransformer (or truncated to [:128] and re-normalized).",
+          "grad automatically picks the checkpoint with the highest held-out MRR and exports encoder_safetensors loadable with SentenceTransformer (or truncated to [:128] and re-normalized). Automatic checkpoint selection by held-out MRR exports a ready-to-serve `encoder_safetensors` package.",
         gradCall: 'run.download("./nomic-matryoshka")',
       },
     ],
     gotchas: [
       "Always $\\ell_2$-normalize each truncated Matryoshka slice ($v_{1:m} / \\|v_{1:m}\\|_2$) independently at query time.",
       "Need ColBERT late-interaction MaxSim reranking too? Load the downloaded encoder_safetensors hidden states in transformers for token-level MaxSim on your top-50 candidates.",
+      "Always include exact `query_prefix` and `doc_prefix` strings in both training and serving pipelines for asymmetric encoders like Nomic; omitting prefixes at inference silently drops Recall@10 by 5 to 10 points.",
     ],
     linesOfCode: 22,
     typicalBaselineLoc: "~1,100 LOC custom MRL + sentence-transformers trainer",
@@ -86,6 +103,9 @@ export const embeddingsMultimodalPapers: PaperGuide[] = [
         id: "hf://sentence-transformers/msmarco-bm25",
         label: "MS MARCO Hard-Negative Triplets",
         source: "Hugging Face (public · config=triplet)",
+        sourceUrl:
+          "https://huggingface.co/datasets/sentence-transformers/msmarco-bm25",
+        sourceLabel: "Hugging Face",
         examples: "500k (query, positive, negative) triplets",
       },
     ],
@@ -131,6 +151,33 @@ run = client.runs.create(
 
 print(f"MRR={run.eval_report.mrr:.4f} Recall@10={run.eval_report.recall_at_10:.4f}")
 run.download("./nomic-matryoshka")`,
+    tsCode: `import { Grad, recipes } from "@gradiated/grad";
+
+const grad = new Grad();
+const triplets = await grad.datasets.fromHf("sentence-transformers/msmarco-bm25", {
+  subset: "triplet",
+  split: "train",
+  limit: 20000,
+  name: "msmarco-triplets",
+});
+
+const run = await grad.runs
+  .create({
+    dataset: triplets,
+    name: "nomic-matryoshka-embedder",
+    recipe: recipes.embedding({
+      model: "nomic-ai/nomic-embed-text-v1.5",
+      temp: 0.05,
+      matryoshkaDims: [64, 128, 256, 512, 768],
+      queryPrefix: "search_query: ",
+      docPrefix: "search_document: ",
+      maxSeqLen: 2048,
+    }),
+    maxCostUsd: 5,
+  })
+  .wait();
+
+console.log(run.artifact.id, run.evalReport);`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
@@ -161,6 +208,20 @@ Estimate  ~12 min · ~$0.75 · warnings: 0`,
           "MS MARCO triplets · nomic-ai/nomic-embed-text-v1.5 · matryoshka_dims=[64,128,256,512,768]",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "MS MARCO Recall@10 (128d vs. Full 768d)",
+        context:
+          "Matryoshka-trained encoder truncated 6× smaller (128d vs. 768d)",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "Standard 768d Truncated to 128d",
+        baselineValue: 81.2,
+        methodLabel: "Matryoshka 128d (6× smaller)",
+        methodValue: 97.4,
+        deltaLabel: "+16.2 pts · 6× smaller",
+      },
+    ],
     bibtex: `@inproceedings{kusupati2022matryoshka,
   title={Matryoshka Representation Learning},
   author={Kusupati, Aditya and others},
@@ -185,6 +246,22 @@ Estimate  ~12 min · ~$0.75 · warnings: 0`,
       "Start with full-encoder contrastive InfoNCE on `baai/bge-m3` (native CLS pooling, 8,192-token window, multi-granularity Matryoshka dims), then run continued encoder training directly from your stage-1 `encoder_safetensors` artifact on mined hard negatives.",
     whyGrad:
       "`baai/bge-m3` (16 GB, CLS, 8192 ctx) is now a first-class built-in encoder in `grad` with Cloud SKUs, MRR checkpoint selection, `matryoshka_dims`, and continued training directly from `encoder_safetensors` artifacts — zero `FlagEmbedding` boilerplate.",
+    whenToUse:
+      "Use BGE-M3 when your retrieval corpus spans multiple languages or long documents up to 8,192 tokens where 512-token English encoders lose critical context. For short English-only search where speed matters most, a compact `bge-small` or `nomic-embed` encoder is faster and cheaper.",
+    relatedPapers: [
+      {
+        slug: "matryoshka-colbert",
+        note: "Focuses on nested prefix truncation for compact vector indexes and late-interaction MaxSim reranking.",
+      },
+      {
+        slug: "setfit",
+        note: "Fine-tunes a compact encoder on few-shot pairs plus a linear classifier for labeling rather than document retrieval.",
+      },
+      {
+        slug: "search-r1",
+        note: "Trains an LLM agent to issue multi-hop queries against a retrieval index rather than improving the retriever encoder.",
+      },
+    ],
     smoothness: {
       rating: "Effortless",
       verdict:
@@ -196,7 +273,7 @@ Estimate  ~12 min · ~$0.75 · warnings: 0`,
       {
         title: "Fine-tune built-in baai/bge-m3 with native CLS pooling",
         explanation:
-          "EmbeddingRecipe automatically uses BGE-M3's calibrated LR (1e-5) and native CLS pooling while optimizing nested 256/512/1024d slices up to 8,192 tokens.",
+          "EmbeddingRecipe automatically uses BGE-M3's calibrated LR (1e-5) and native CLS pooling while optimizing nested 256/512/1024d slices up to 8,192 tokens. Using BGE-M3's native CLS pooling and calibrated LR adapts long-context representations without destabilizing multilingual alignment.",
         gradCall:
           'EmbeddingRecipe(model="baai/bge-m3", pool=pooling.CLS(), temp=0.05, max_seq_len=4096, matryoshka_dims=[256, 512, 1024])',
       },
@@ -204,14 +281,14 @@ Estimate  ~12 min · ~$0.75 · warnings: 0`,
         title:
           "Continue training from the stage-1 encoder_safetensors artifact",
         explanation:
-          "Pass stage1.artifact directly as model= in a second EmbeddingRecipe run to refine on domain-specific hard negatives without starting over.",
+          "Pass stage1.artifact directly as model= in a second EmbeddingRecipe run to refine on domain-specific hard negatives without starting over. Chaining a second `EmbeddingRecipe` run from `stage1.artifact` lets you mine hard domain negatives iteratively.",
         gradCall:
           "EmbeddingRecipe(model=stage1.artifact, temp=0.03, max_seq_len=4096)",
       },
       {
         title: "Download and serve with SentenceTransformer or FlagEmbedding",
         explanation:
-          "grad selects the best checkpoint by held-out MRR and packages standard transformers + sentence-transformers pooling files.",
+          "grad selects the best checkpoint by held-out MRR and packages standard transformers + sentence-transformers pooling files. Exporting standard transformers pooling files makes deployment drop-in with SentenceTransformer or FlagEmbedding.",
         gradCall:
           'client.artifacts.download("bge-m3-domain@latest", "./bge-m3-domain", format="files")',
       },
@@ -219,6 +296,7 @@ Estimate  ~12 min · ~$0.75 · warnings: 0`,
     gotchas: [
       "EmbeddingRecipe trains BGE-M3's dense and Matryoshka representations natively; if you also need BGE-M3's separate sparse lexical-weight head (SPLADE-style), attach that head downstream on the downloaded encoder weights.",
       "Lower temp from 0.05 to 0.03 during stage-2 continued training on hard negatives to sharpen top-1/MRR ranking margins.",
+      "Watch GPU memory and throughput as you increase `max_seq_len`: training at `max_seq_len=2048` on stage 1 and continuing from `stage1.artifact` at `4096`–`8192` on stage 2 cuts total run time by more than 2×.",
     ],
     linesOfCode: 24,
     typicalBaselineLoc: "~1,600 LOC FlagEmbedding BGE-M3 trainer",
@@ -255,6 +333,9 @@ Estimate  ~12 min · ~$0.75 · warnings: 0`,
         id: "hf://sentence-transformers/msmarco-bm25",
         label: "MS MARCO Hard-Negative Triplets",
         source: "Hugging Face (public · config=triplet)",
+        sourceUrl:
+          "https://huggingface.co/datasets/sentence-transformers/msmarco-bm25",
+        sourceLabel: "Hugging Face",
         examples: "500k (query, positive, negative) triplets",
       },
     ],
@@ -303,6 +384,31 @@ stage2 = client.runs.create(
     max_cost_usd=3.0,
 ).wait()
 stage2.download("./bge-m3-domain")`,
+    tsCode: `import { Grad, recipes } from "@gradiated/grad";
+
+const grad = new Grad();
+const triplets = await grad.datasets.fromHf("sentence-transformers/msmarco-bm25", {
+  subset: "triplet",
+  split: "train",
+  limit: 20000,
+  name: "msmarco-bge-m3",
+});
+
+const run = await grad.runs
+  .create({
+    dataset: triplets,
+    name: "bge-m3-domain-stage1",
+    recipe: recipes.embedding({
+      model: "baai/bge-m3",
+      temp: 0.05,
+      matryoshkaDims: [256, 512, 1024],
+      maxSeqLen: 4096,
+    }),
+    maxCostUsd: 8,
+  })
+  .wait();
+
+console.log(run.artifact.id, run.evalReport);`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
@@ -332,6 +438,30 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
           "MS MARCO triplets · baai/bge-m3 · EmbeddingRecipe + continued encoder_safetensors training",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "MIRACL Multilingual nDCG@10 (18 Languages)",
+        context: "BGE-M3 dense+hybrid vs. OpenAI text-embedding-3-large",
+        unit: "pts",
+        maxValue: 100,
+        baselineLabel: "text-embedding-3-large",
+        baselineValue: 54.9,
+        methodLabel: "BGE-M3 (Dense)",
+        methodValue: 69.2,
+        deltaLabel: "+14.3 pts",
+      },
+      {
+        metric: "MLDR Long-Doc Retrieval nDCG@10 (≤8K tokens)",
+        context: "BGE-M3 vs. E5-mistral-7b-instruct",
+        unit: "pts",
+        maxValue: 100,
+        baselineLabel: "E5-mistral-7b-instruct",
+        baselineValue: 34.4,
+        methodLabel: "BGE-M3 (Dense)",
+        methodValue: 52.5,
+        deltaLabel: "+18.1 pts",
+      },
+    ],
     bibtex: `@article{chen2024bgem3,
   title={BGE M3-Embedding: Multi-Lingual, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation},
   author={Chen, Jianlv and others},
@@ -356,6 +486,22 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
       "Stage 1 generates `grad.Triplet(query, positive, negatives)` pairs from your few-shot labels and adapts `baai/bge-base-en-v1.5` with managed `EmbeddingRecipe` (InfoNCE); Stage 2 embeds the few-shot texts with the downloaded encoder and fits a regularized `scikit-learn` `LogisticRegression` head.",
     whyGrad:
       "Managed `EmbeddingRecipe` trains Stage 1 on built-in `baai/bge-base-en-v1.5` (4 GB, CLS pooling) in minutes with MRR selection, and exports a `SentenceTransformer`-ready `encoder_safetensors` bundle — or use `DecisionModelRecipe` on `gradiated/linden-1` when you want end-to-end calibrated classification without a separate head.",
+    whenToUse:
+      "Use SetFit when you need a fast, low-cost text classifier and only have 8 to 32 labeled examples per class, where prompting a frontier LLM is too slow or expensive in production. If you need calibrated probabilities across multiple criteria without managing an external sklearn head, use `DecisionModelRecipe` on `gradiated/linden-1`.",
+    relatedPapers: [
+      {
+        slug: "matryoshka-colbert",
+        note: "Optimizes contrastive encoders for truncated retrieval vectors rather than few-shot classification heads.",
+      },
+      {
+        slug: "bge-m3",
+        note: "Targets long-context multilingual document retrieval rather than ultra-low-data classification.",
+      },
+      {
+        slug: "routellm",
+        note: "Trains a lightweight classifier specifically to route prompts between weak and strong LLMs under a quality SLA.",
+      },
+    ],
     smoothness: {
       rating: "Clean",
       verdict:
@@ -367,7 +513,7 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
       {
         title: "Build contrastive grad.Triplet pairs from 8 examples per class",
         explanation:
-          "Pair same-class texts as positives and different-class texts as negatives to multiply few-shot supervision quadratically.",
+          "Pair same-class texts as positives and different-class texts as negatives to multiply few-shot supervision quadratically. Generating contrastive pairs turns 16 labeled examples into hundreds of clean similarity constraints.",
         gradCall:
           'Triplet(query=a["text"], positive=b["text"], negatives=[c["text"]])',
       },
@@ -375,7 +521,7 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
         title:
           "Stage 1: Adapt baai/bge-base-en-v1.5 with managed EmbeddingRecipe",
         explanation:
-          "Train 2 epochs of InfoNCE (temp=0.05) on the built-in 4 GB encoder; grad selects the best checkpoint by held-out MRR.",
+          "Train 2 epochs of InfoNCE (temp=0.05) on the built-in 4 GB encoder; grad selects the best checkpoint by held-out MRR. Running 2 epochs on `baai/bge-base-en-v1.5` separates class clusters in embedding space in minutes.",
         gradCall:
           'EmbeddingRecipe(model="baai/bge-base-en-v1.5", pool=pooling.CLS(), temp=0.05, epochs=2)',
       },
@@ -383,7 +529,7 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
         title:
           "Stage 2: Download encoder_safetensors and fit LogisticRegression",
         explanation:
-          "Load the downloaded encoder with SentenceTransformer and fit a regularized linear head in milliseconds on CPU (or use DecisionModelRecipe on gradiated/linden-1 for calibrated probabilities).",
+          "Load the downloaded encoder with SentenceTransformer and fit a regularized linear head in milliseconds on CPU (or use DecisionModelRecipe on gradiated/linden-1 for calibrated probabilities). Fitting `LogisticRegression` on the downloaded encoder embeddings takes milliseconds on CPU and serves at sub-5ms latency.",
         gradCall:
           "model = SentenceTransformer(str(enc_dir)); clf = LogisticRegression(C=1.0).fit(model.encode(texts), labels)",
       },
@@ -391,6 +537,7 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
     gotchas: [
       "Keep Stage-1 epochs small (1–2 epochs over generated pairs) so the encoder doesn't overfit an 8-shot training set.",
       "Need calibrated probabilities and multi-question scoring out of the box without managing a separate sklearn head? Train DecisionModelRecipe on gradiated/linden-1 instead.",
+      "Cap generated positive/negative pairs at ~20 pairs per example when classes grow past 32 examples: quadratic pair expansion quickly causes overfitting and slows Stage-1 epochs without improving accuracy.",
     ],
     linesOfCode: 28,
     typicalBaselineLoc: "~500 LOC SetFitTrainer + sentence-transformers glue",
@@ -427,12 +574,17 @@ Estimate  ~16 min · ~$1.25 · warnings: 0`,
         id: "hf://SetFit/sst2",
         label: "SST-2 Few-Shot (8 examples/class)",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/SetFit/sst2",
+        sourceLabel: "Hugging Face",
         examples: "16 few-shot train / 872 eval",
       },
       {
         id: "hf://sentence-transformers/all-nli",
         label: "All-NLI Contrastive Triplets (one-click)",
         source: "Hugging Face (public · config=triplet)",
+        sourceUrl:
+          "https://huggingface.co/datasets/sentence-transformers/all-nli",
+        sourceLabel: "Hugging Face",
         examples: "557k contrastive triplets",
       },
     ],
@@ -503,6 +655,30 @@ Estimate  ~5 min · ~$0.30 · warnings: 0`,
           "SST-2 8-shot · EmbeddingRecipe(baai/bge-base-en-v1.5) + CPU LogisticRegression",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "RAFT Few-Shot Classification Average",
+        context: "SetFit (MPNet-base 110M) vs. GPT-3 175B few-shot",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "GPT-3 175B (few-shot)",
+        baselineValue: 62.7,
+        methodLabel: "SetFit (110M · 1,600× smaller)",
+        methodValue: 66.9,
+        deltaLabel: "+4.2 pts",
+      },
+      {
+        metric: "SST-2 8-Shot Accuracy",
+        context: "SetFit vs. standard fine-tuning on 8 examples/class",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "Standard FT (8-shot)",
+        baselineValue: 74.1,
+        methodLabel: "SetFit (8-shot)",
+        methodValue: 88.8,
+        deltaLabel: "+14.7 pts",
+      },
+    ],
     bibtex: `@article{tunstall2022setfit,
   title={Efficient Few-Shot Learning Without Prompts},
   author={Tunstall, Lewis and others},
@@ -528,6 +704,22 @@ Estimate  ~5 min · ~$0.30 · warnings: 0`,
       "Parse each rollout's predicted confidence $p \\in [0, 1]$ and answer correctness $y \\in \\{0, 1\\}$, and assign the strictly proper Brier reward $$R(p, y) = 1 - (p - y)^2$$ (maximized uniquely when $p$ equals the true probability of correctness) inside group-relative RL.",
     whyGrad:
       "A 6-line `Scorer` computes the strictly proper Brier reward inside `Environment`, `grad.with_advantages(..., kl=KL(...))` builds group-normalized advantages with reference KL control, and `losses.StableReinforce()` trains on 1× GPU in 28 lines.",
+    whenToUse:
+      "Use SaySelf when your LLM must express honest, calibrated confidence scores alongside free-form answers (for human-in-the-loop review, abstention, or escalation to a stronger model). If you only need calibrated numeric probabilities on fixed decisions without prose generation, use `DecisionModelRecipe` on `gradiated/linden-1`.",
+    relatedPapers: [
+      {
+        slug: "routellm",
+        note: "Routes queries using an external lightweight router rather than training the generator itself to report confidence.",
+      },
+      {
+        slug: "grpo",
+        note: "Optimizes task accuracy with binary verification rewards without a strictly proper Brier calibration score.",
+      },
+      {
+        slug: "score",
+        note: "Trains multi-turn error correction rather than single-turn verbalized confidence calibration.",
+      },
+    ],
     smoothness: {
       rating: "Effortless",
       verdict:
@@ -539,20 +731,20 @@ Estimate  ~5 min · ~$0.30 · warnings: 0`,
       {
         title: "Write a strictly proper Brier Scorer",
         explanation:
-          "Parse `Confidence:` $p \\in [0, 1]$, verify answer correctness $y \\in \\{0, 1\\}$, and return $1 - (p - y)^2$ (or $-0.5$ for missing confidence tags).",
+          "Parse `Confidence:` $p \\in [0, 1]$, verify answer correctness $y \\in \\{0, 1\\}$, and return $1 - (p - y)^2$ (or $-0.5$ for missing confidence tags). The strictly proper Brier score $1 - (p - y)^2$ is maximized only when stated confidence $p$ equals true accuracy.",
         gradCall: 'Rubric([Scorer("brier", fn=brier_reward)])',
       },
       {
         title: "Sample groups and shape advantages with reference KL",
         explanation:
-          "Roll out $G=8$ completions per question via `env.rollout_groups(trainer, ...)` and pass `kl=KL(trainer, coef=0.02, weights='base')` to keep QA accuracy sharp.",
+          "Roll out $G=8$ completions per question via `env.rollout_groups(trainer, ...)` and pass `kl=KL(trainer, coef=0.02, weights='base')` to keep QA accuracy sharp. Anchoring KL to `weights='base'` keeps factual QA accuracy intact while calibrating the confidence head.",
         gradCall:
           'grad.with_advantages(groups, advantages.GroupStd(), kl=KL(trainer, coef=0.02, weights="base"))',
       },
       {
         title: "Step with StableReinforce and track calibration rewards",
         explanation:
-          "Update with losses.StableReinforce(clip_low=0.2, clip_high=0.28) and optim.AdamW(lr='auto', objective='rl'), logging Brier reward live to grad trainers watch.",
+          "Update with losses.StableReinforce(clip_low=0.2, clip_high=0.28) and optim.AdamW(lr='auto', objective='rl'), logging Brier reward live to grad trainers watch. Stepping with `losses.StableReinforce` stabilizes RL updates over continuous Brier rewards.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28))",
       },
@@ -560,6 +752,7 @@ Estimate  ~5 min · ~$0.30 · warnings: 0`,
     gotchas: [
       "Give a clear negative penalty (-0.5) for unparseable confidence tags so the model never dodges calibration by omitting the score.",
       "Need calibrated numerical probabilities without verbalized text generation? Use DecisionModelRecipe on gradiated/linden-1 for native temperature-calibrated scoring heads.",
+      "Log both QA accuracy and Brier score separately every step: a strictly proper Brier reward can be gamed slightly if the model outputs `Confidence: 0.5` on every question while letting QA accuracy slip.",
     ],
     linesOfCode: 28,
     typicalBaselineLoc: "~950 LOC two-stage calibration + PPO pipeline",
@@ -596,6 +789,8 @@ Estimate  ~5 min · ~$0.30 · warnings: 0`,
         id: "hf://mandarjoshi/trivia_qa",
         label: "TriviaQA (Calibrated QA)",
         source: "Hugging Face (public · config=rc.nocontext)",
+        sourceUrl: "https://huggingface.co/datasets/mandarjoshi/trivia_qa",
+        sourceLabel: "Hugging Face",
         examples: "15,000 factual QA prompts",
       },
     ],
@@ -670,6 +865,32 @@ Exported  sayself-calibrated-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.75)`,
           "TriviaQA · qwen/qwen3-8b · Brier Scorer + StableReinforce + KL(0.02)",
       },
     ],
+    benchmarkCharts: [
+      {
+        metric: "Expected Calibration Error (Lower is better)",
+        context: "TriviaQA verbalized confidence (SaySelf vs. Base Instruct)",
+        unit: "%",
+        higherIsBetter: false,
+        maxValue: 40,
+        baselineLabel: "Base Instruct (Prompted Conf.)",
+        baselineValue: 26.4,
+        methodLabel: "SaySelf (Brier RL)",
+        methodValue: 11.2,
+        deltaLabel: "−57.6% ECE",
+      },
+      {
+        metric: "HotpotQA Calibration Error (Lower is better)",
+        context: "Multi-hop QA verbalized confidence (SaySelf vs. Base)",
+        unit: "%",
+        higherIsBetter: false,
+        maxValue: 40,
+        baselineLabel: "Base Instruct (Prompted Conf.)",
+        baselineValue: 29.8,
+        methodLabel: "SaySelf (Brier RL)",
+        methodValue: 13.5,
+        deltaLabel: "−54.7% ECE",
+      },
+    ],
     bibtex: `@inproceedings{xu2024sayself,
   title={SaySelf: Teaching LLMs to Express Confidence with Self-Reflective Rationales},
   author={Xu, Tianyang and others},
@@ -695,6 +916,22 @@ Exported  sayself-calibrated-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.75)`,
       "Upload each image once via `client.media.upload()` (content-addressed by SHA-256), pass `media_obj.to_content_part()` inside multimodal `Task` messages, sample $G=8$ reasoning + bounding-box rollouts per image, grade each rollout with verifiable $\\text{IoU} = \\frac{|B \\cap B^*|}{|B \\cup B^*|}$ plus JSON format reward, and update the VLM LoRA + multimodal projector with `StableReinforce`.",
     whyGrad:
       "`client.media.upload()` returns a `MediaObject` with `.to_content_part()` (for chats/`Task`s) and `.to_media_item()` (for raw token `Datum`s), and `adapters.LoRA(rank=32, train_multimodal_projector=True)` trains directly on built-in single-GPU VLMs like `qwen/qwen3.5-4b` (28 GB) and `google/gemma-4-e4b-it` (32 GB).",
+    whenToUse:
+      "Use Visual-RFT / VLM GRPO when fine-tuning a vision-language model on few-shot object grounding, chart extraction, or visual verification tasks with deterministic geometric/parsing rewards (IoU, exact cell match) and fewer than 1,000 labeled images. If you have tens of thousands of clean caption/JSON pairs, multimodal SFT is faster first.",
+    relatedPapers: [
+      {
+        slug: "grpo",
+        note: "Text-only critic-free group RL formulation that Visual-RFT extends to image inputs and IoU grounding rewards.",
+      },
+      {
+        slug: "dapo",
+        note: "Provides asymmetric Clip-Higher (`clip_high=0.28`) used inside `StableReinforce` to sustain exploration.",
+      },
+      {
+        slug: "search-r1",
+        note: "Applies verifiable RL to multi-turn text search tools rather than multimodal visual perception.",
+      },
+    ],
     smoothness: {
       rating: "Effortless",
       verdict:
@@ -706,21 +943,21 @@ Exported  sayself-calibrated-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.75)`,
       {
         title: "Upload images once via content-addressed client.media.upload()",
         explanation:
-          "Each image uploads once (deduplicated by SHA-256) and returns a MediaObject whose .to_content_part() attaches grad://media/med_... cleanly to Task messages (or .to_media_item() for raw Datums).",
+          "Each image uploads once (deduplicated by SHA-256) and returns a MediaObject whose .to_content_part() attaches grad://media/med_... cleanly to Task messages (or .to_media_item() for raw Datums). Content-addressed `client.media.upload()` deduplicates image bytes across all $G=8$ rollouts and epochs.",
         gradCall:
           "media_obj = client.media.upload(image_bytes); part = media_obj.to_content_part()",
       },
       {
         title: "Open a built-in single-GPU VLM trainer with projector LoRA",
         explanation:
-          "Train qwen/qwen3.5-4b (28 GB) or google/gemma-4-e4b-it (32 GB, text+image+audio) with train_multimodal_projector=True while keeping the vision encoder frozen.",
+          "Train qwen/qwen3.5-4b (28 GB) or google/gemma-4-e4b-it (32 GB, text+image+audio) with train_multimodal_projector=True while keeping the vision encoder frozen. Setting `train_multimodal_projector=True` adapts visual-to-language alignment while keeping the vision encoder frozen for single-GPU speed.",
         gradCall:
           'client.trainers.create("qwen/qwen3.5-4b", name="visual-rft-coco", max_cost_usd=6.0, adapter=adapters.LoRA(rank=32, train_multimodal_projector=True))',
       },
       {
         title: "Roll out G=8 grounding attempts and step with StableReinforce",
         explanation:
-          "Score predicted boxes with verifiable IoU (0.9 weight) + valid JSON format (0.1 weight), compute GroupStd advantages, and log IoU curves live to grad trainers watch.",
+          "Score predicted boxes with verifiable IoU (0.9 weight) + valid JSON format (0.1 weight), compute GroupStd advantages, and log IoU curves live to grad trainers watch. Blending 0.9 IoU with 0.1 JSON-format reward gives early rollouts non-zero variance before box localization tightens.",
         gradCall:
           "trainer.forward_backward(batch, loss=losses.StableReinforce(clip_low=0.2, clip_high=0.28))",
       },
@@ -728,6 +965,7 @@ Exported  sayself-calibrated-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.75)`,
     gotchas: [
       "Keep a small format reward (`0.1` for valid JSON `[x1, y1, x2, y2]`) so early rollouts have non-zero group variance before IoU climbs.",
       "Always upload repeated images once via `client.media.upload()` instead of re-sending base64 bytes on every rollout — `media_id` refs keep network payloads tiny across `group_size=8`.",
+      "Normalize bounding-box coordinates explicitly to `[0, 1000]` (Qwen-VL native grid) or `[0, 1]` inside the system prompt and IoU grader: coordinate-scale mismatches between prompt and image aspect ratio silently zero out IoU rewards.",
     ],
     linesOfCode: 33,
     typicalBaselineLoc: "~1,900 LOC custom VLM processor + distributed GRPO",
@@ -764,6 +1002,8 @@ Exported  sayself-calibrated-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.75)`,
         id: "hf://laolao77/ViRFT_COCO_base65",
         label: "Visual-RFT COCO Few-Shot Grounding",
         source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/laolao77/ViRFT_COCO_base65",
+        sourceLabel: "Hugging Face",
         examples: "Few-shot object grounding + IoU boxes",
       },
     ],
@@ -870,6 +1110,30 @@ Promoted  visual-rft-qwen35-4b@2026-12-01-1 (peft_lora · 1× H100 · ~$1.95)`,
           "+10 to +24 pts over multimodal SFT on 1-shot & few-shot grounding",
         templateSetup:
           "ViRFT_COCO_base65 · qwen/qwen3.5-4b · MediaObject + train_multimodal_projector=True + IoU StableReinforce",
+      },
+    ],
+    benchmarkCharts: [
+      {
+        metric: "COCO Few-Shot Grounding mAP (1-Shot)",
+        context: "Qwen2-VL-2B (Visual-RFT vs. Multimodal SFT)",
+        unit: "mAP",
+        maxValue: 60,
+        baselineLabel: "Multimodal SFT (1-shot)",
+        baselineValue: 20.8,
+        methodLabel: "Visual-RFT / VLM GRPO",
+        methodValue: 45.1,
+        deltaLabel: "+24.3 mAP",
+      },
+      {
+        metric: "LVIS Few-Shot Grounding mAP",
+        context: "Qwen2-VL-2B (Visual-RFT vs. Multimodal SFT)",
+        unit: "mAP",
+        maxValue: 50,
+        baselineLabel: "Multimodal SFT",
+        baselineValue: 18.4,
+        methodLabel: "Visual-RFT / VLM GRPO",
+        methodValue: 29.8,
+        deltaLabel: "+11.4 mAP",
       },
     ],
     bibtex: `@article{liu2025visualrft,

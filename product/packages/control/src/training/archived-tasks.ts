@@ -1,9 +1,7 @@
 import type { ControlDatabase } from "../db/client.js";
 import { createTrainingStore } from "./store.js";
 
-// Deletes up to 100 tasks of archived workspaces once their runs and Version
-// files are gone (the worker's artifact cleanup deletes those first). Run by
-// the worker's archived_task_cleanup loop; one failure does not stop the rest.
+// Runs after artifact cleanup has removed the task's runs and Version files.
 export const deleteArchivedTasks = async (database: ControlDatabase) => {
   const store = createTrainingStore(database);
   const errors: unknown[] = [];

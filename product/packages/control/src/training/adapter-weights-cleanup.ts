@@ -5,8 +5,6 @@ import { taskVersions } from "../db/schema/index.js";
 import type { ContentStore } from "../traces/storage.js";
 import { ADAPTER_WEIGHTS_PREFIX } from "./downloads.js";
 
-// Deletes cached weight summaries whose Version no longer exists, whichever
-// path deleted it (version delete, run or task cleanup).
 export const deleteOrphanedWeightSummaries = async (
   database: ControlDatabase,
   objects: Pick<ContentStore, "list" | "delete">,

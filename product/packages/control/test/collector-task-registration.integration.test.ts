@@ -156,8 +156,6 @@ it("registers tasks once at capture, preserving existing IDs and settings", asyn
       "Billing Questions",
       "support-triage",
     ]);
-    // The collector writes only id, workspace, name and base model; the old
-    // training columns keep their defaults and ignore the workspace's judge.
     for (const task of before) {
       expect(task.trainingSchedule).toMatch(/^\d+ \d+ \* \* [0-6]$/);
       expect(task.judgeModelId).toBe(DEFAULT_EVALUATION_JUDGE);

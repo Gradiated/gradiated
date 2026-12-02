@@ -17,8 +17,6 @@ const CACHE_SIZE: usize = 10_000;
 const CACHE_TTL: Duration = Duration::from_secs(3600);
 const DATABASE_TIMEOUT: Duration = Duration::from_secs(2);
 const RETRY: Duration = Duration::from_secs(60);
-// Only the columns trace capture needs; old training columns take their
-// defaults until they are dropped.
 const INSERT_TASK: &str = "INSERT INTO tasks (id, workspace_id, name, base_model_id) \
     SELECT $1, id, $3, \
     (SELECT id FROM models WHERE id = 'z-ai/glm-5.3-flash') \

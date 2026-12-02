@@ -136,6 +136,12 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
       "A dataset with this name already exists (or, for a filter, the name belongs to another dataset).",
     fix: "Push to it instead of creating it, or pick another name.",
   },
+  dataset_in_use: {
+    area: data,
+    means:
+      "The dataset cannot be deleted while referenced by runs, evals, sources, or an active import; `detail` names the referencing resource.",
+    fix: "Wait for active imports to finish, or remove referencing sources before deleting the dataset.",
+  },
   dataset_version_not_found: {
     area: data,
     means:
@@ -197,6 +203,30 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
       "The uploaded bytes don't match the sha256 the upload was created with.",
     fix: "Upload the file again; check nothing rewrote it on the way (proxies, line-ending conversion).",
   },
+  upload_too_large: {
+    area: data,
+    means:
+      "A staged synchronous dataset push (`POST /v1/datasets/{name}/records` with `upload_id`) exceeds the compressed or uncompressed size cap.",
+    fix: "Use `POST /v1/datasets/{name}/imports` (`client.datasets.import_file(...)` or `grad import`) for larger files.",
+  },
+  invalid_upload_format: {
+    area: data,
+    means:
+      'A staged dataset push declared `format: "jsonl.gz"` (or gzip bytes) that failed gzip decompression.',
+    fix: "Verify the staged upload is valid UTF-8 JSONL or gzipped JSONL and retry.",
+  },
+  too_many_records: {
+    area: data,
+    means:
+      "A staged synchronous dataset push contains more records than allowed in one synchronous commit.",
+    fix: "Use `POST /v1/datasets/{name}/imports` (`client.datasets.import_file(...)` or `grad import`) for larger datasets.",
+  },
+  invalid_decision_schema: {
+    area: runs,
+    means:
+      "A `DecisionModelRecipe` dataset has a malformed `questions` definition or an `expected_output` value that doesn't match its declared `choice`, `noul`, or `score` schema.",
+    fix: "Ensure every question declares a valid `type` (`choice`, `noul`, `score`) and `criteria`, and that `expected_output` maps question names to valid answers.",
+  },
 
   /* -- runs and recipes -- */
   run_not_found: { area: runs, means: "No run with this id in the workspace." },
@@ -215,8 +245,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   recipe_deferred: {
     area: runs,
     means:
-      "Server-managed `GRPORecipe` runs are coming soon. Interactive RL and client-side environments work today on the [Trainer API](/docs/training/custom-loops/).",
-    fix: "Run RL loops with `client.trainers.create(...)` and client-side `Environment` / `environments.Tools`; see [RL for agents](/docs/training/recipes/rl-agents/).",
+      "This recipe kind is deferred past v0 (Wave 2). Supported managed recipes are `sft`, `dpo`, `grpo`, `router`, `decision`, `cartridge`, `embedding`, `distill`, and `reward`.",
+    fix: "Use a supported managed recipe (including `GRPORecipe` for single-turn verifiable RL) or the [Trainer API](/docs/training/custom-loops/) for custom loops.",
   },
   recipe_param_unsupported: {
     area: runs,
@@ -542,7 +572,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   checkpoint_not_found: {
     area: art,
     means: "No checkpoint with this id in the workspace.",
-    fix: "Check the checkpoint id on the run or trainer (`grad runs get` / `grad trainers get`).",
+    fix: "Check the checkpoint id on the run or trainer (`grad runs get` / `grad runs checkpoints`).",
   },
   checkpoint_expired: {
     area: art,

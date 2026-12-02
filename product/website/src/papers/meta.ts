@@ -16,8 +16,8 @@ export const paperMeta: readonly PaperMeta[] = [
     year: 2024,
     oneLiner:
       "Drop the giant PPO value critic completely — sample a group of G completions per prompt and normalize rewards against the group mean and standard deviation.",
-    linesOfCode: 32,
-    computeTier: "1× GPU · Interactive Trainer",
+    linesOfCode: 18,
+    computeTier: "1× GPU · Managed CLI",
   },
   {
     slug: "dapo",
@@ -25,7 +25,7 @@ export const paperMeta: readonly PaperMeta[] = [
     year: 2025,
     oneLiner:
       "Fix GRPO's entropy collapse and noisy gradients with asymmetric Clip-Higher (0.28), dynamic zero-variance sampling, and soft overlong reward shaping.",
-    linesOfCode: 42,
+    linesOfCode: 39,
     computeTier: "1× GPU · Interactive Trainer",
   },
   {
@@ -34,8 +34,8 @@ export const paperMeta: readonly PaperMeta[] = [
     year: 2025,
     oneLiner:
       "Remove two hidden biases in GRPO — response-length normalization and std-division — so models stop bloating wrong answers to dilute negative gradients.",
-    linesOfCode: 47,
-    computeTier: "1× GPU · Interactive Trainer",
+    linesOfCode: 18,
+    computeTier: "1× GPU · Managed CLI",
   },
   {
     slug: "gspo",
@@ -61,8 +61,8 @@ export const paperMeta: readonly PaperMeta[] = [
     year: 2024,
     oneLiner:
       "When group size is small (K=2 or K=4), use the unbiased leave-one-out baseline instead of noisy group standard deviation.",
-    linesOfCode: 31,
-    computeTier: "1× GPU · Interactive Trainer",
+    linesOfCode: 18,
+    computeTier: "1× GPU · Managed CLI",
   },
   {
     slug: "reinforce-plus-plus",
@@ -97,7 +97,7 @@ export const paperMeta: readonly PaperMeta[] = [
     year: 2024,
     oneLiner:
       "Eliminate the frozen reference model altogether by using length-normalized average log-probability plus a target margin gamma.",
-    linesOfCode: 40,
+    linesOfCode: 24,
     computeTier: "1× GPU · Interactive Trainer",
   },
   {
@@ -106,7 +106,7 @@ export const paperMeta: readonly PaperMeta[] = [
     year: 2024,
     oneLiner:
       "Collapse SFT and preference alignment into a single stage by adding a log-odds ratio penalty directly onto standard cross-entropy loss.",
-    linesOfCode: 43,
+    linesOfCode: 24,
     computeTier: "1× GPU · Interactive Trainer",
   },
   {
@@ -115,7 +115,7 @@ export const paperMeta: readonly PaperMeta[] = [
     year: 2024,
     oneLiner:
       "Align models directly from real-world unpaired thumbs-up / thumbs-down production feedback using prospect-theoretic loss aversion.",
-    linesOfCode: 51,
+    linesOfCode: 34,
     computeTier: "1× GPU · Interactive Trainer",
   },
   {
@@ -313,7 +313,7 @@ export const paperMeta: readonly PaperMeta[] = [
     year: 2024,
     oneLiner:
       "Train a calibrated small-LLM router from preference traces that offloads easy prompts to cheap models while holding a strict quality SLA.",
-    linesOfCode: 19,
+    linesOfCode: 21,
     computeTier: "1× GPU · Managed CLI",
   },
   {
@@ -412,7 +412,7 @@ export const paperMeta: readonly PaperMeta[] = [
     year: 2024,
     oneLiner:
       "Replace explosive gradient ascent with the negative-only branch of DPO so unlearning gradients automatically dampen once target facts are forgotten.",
-    linesOfCode: 34,
+    linesOfCode: 28,
     computeTier: "1× GPU · Interactive Trainer",
   },
   {

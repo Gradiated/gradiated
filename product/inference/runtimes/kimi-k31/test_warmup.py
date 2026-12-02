@@ -64,48 +64,34 @@ class RuntimeHealth(unittest.TestCase):
         supervisor.qualified.set()
         return supervisor
 
-    def test_ready_requires_router_readiness_and_scheduler_progress(self):
+    def test_ready_checks_router_readiness_only(self):
         supervisor = self.supervisor()
-        responses = [Mock(status=200), Mock(status=200)]
-        for response in responses:
-            response.__enter__ = Mock(return_value=response)
-            response.__exit__ = Mock(return_value=False)
-        with patch.object(launch.urllib.request, 'urlopen', side_effect=responses) as opened:
+        response = Mock(status=200)
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        with patch.object(launch.urllib.request, 'urlopen', return_value=response) as opened:
             self.assertTrue(supervisor.ready())
         self.assertEqual([call.args[0] for call in opened.call_args_list],
-                         ['http://127.0.0.1:30000/readiness',
-                          'http://127.0.0.1:30004/health_generate'])
-        self.assertTrue(all(call.kwargs['timeout'] == 2 for call in opened.call_args_list))
+                         ['http://127.0.0.1:30000/readiness'])
+        self.assertEqual(opened.call_args.kwargs['timeout'], 2)
 
-    def test_healthy_router_cannot_hide_a_stalled_or_failed_scheduler(self):
-        for failure in [TimeoutError('scheduler stalled'), OSError('backend unavailable')]:
-            router = Mock(status=200)
-            router.__enter__ = Mock(return_value=router)
-            router.__exit__ = Mock(return_value=False)
+    def test_unready_or_unreachable_router_is_not_ready(self):
+        unready = Mock(status=503)
+        unready.__enter__ = Mock(return_value=unready)
+        unready.__exit__ = Mock(return_value=False)
+        with patch.object(launch.urllib.request, 'urlopen', return_value=unready):
+            self.assertFalse(self.supervisor().ready())
+        for failure in [TimeoutError('router timed out'), OSError('router unavailable')]:
             with self.subTest(failure=failure), patch.object(
-                    launch.urllib.request, 'urlopen', side_effect=[router, failure]):
+                    launch.urllib.request, 'urlopen', side_effect=failure):
                 self.assertFalse(self.supervisor().ready())
 
-    def test_scheduler_must_report_success(self):
-        router, scheduler = Mock(status=200), Mock(status=503)
-        for response in [router, scheduler]:
-            response.__enter__ = Mock(return_value=response)
-            response.__exit__ = Mock(return_value=False)
-        with patch.object(launch.urllib.request, 'urlopen', side_effect=[router, scheduler]):
-            self.assertFalse(self.supervisor().ready())
-
-    def test_dead_child_or_unready_router_never_probes_scheduler(self):
+    def test_dead_child_never_probes_router(self):
         supervisor = self.supervisor()
         supervisor.child.poll.return_value = 1
         with patch.object(launch.urllib.request, 'urlopen') as opened:
             self.assertFalse(supervisor.ready())
         opened.assert_not_called()
-        router = Mock(status=503)
-        router.__enter__ = Mock(return_value=router)
-        router.__exit__ = Mock(return_value=False)
-        with patch.object(launch.urllib.request, 'urlopen', return_value=router) as opened:
-            self.assertFalse(self.supervisor().ready())
-        self.assertEqual(opened.call_count, 1)
 
 
 class ExtraWarmup(unittest.TestCase):

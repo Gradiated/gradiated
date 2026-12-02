@@ -138,7 +138,13 @@ grad artifacts download docs-embedder@latest --output ./docs-embedder
 | `doc_prefix`      | none                             | Prepended to every positive and negative document before tokenization (e.g. `"search_document: "`).                         |
 | `max_seq_len`     | Encoder context limit            | Cap token length per text (`16–32768`, up to the encoder's context window) to trade memory and speed on long documents.     |
 
-The run exports the checkpoint with the highest held-out **`mrr`** (`select="best"`, the default) and also logs `ndcg_at_10` and `recall_at_1/5/10`. See the [training parameters reference](/docs/reference/training-parameters/#embeddingrecipe) for every option.
+The run exports the checkpoint with the highest held-out **`mrr`** (`select="best"`, the default) and also logs `ndcg_at_10` and `recall_at_1/5/10`. For $\ell_2$-normalized query and document vectors $(q, d^+)$ with negatives $\{d_j^-\}$ and temperature $\tau$ (`temp`), `losses.InfoNCE` minimizes:
+
+$$
+\mathcal{L}_{\text{InfoNCE}} = -\log \frac{\exp\!\left(\operatorname{sim}(q, d^+) / \tau\right)}{\exp\!\left(\operatorname{sim}(q, d^+) / \tau\right) + \sum_{j} \exp\!\left(\operatorname{sim}(q, d_j^-) / \tau\right)}
+$$
+
+When `matryoshka_dims` is configured, `EmbeddingRecipe` sums this InfoNCE objective across every truncated prefix dimension $m \in \mathcal{M}$ after independently $\ell_2$-normalizing each slice. See the [training parameters reference](/docs/reference/training-parameters/#embeddingrecipe) for every option.
 
 ## Download and embed
 

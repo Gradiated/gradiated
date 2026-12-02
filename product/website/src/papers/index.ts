@@ -10,6 +10,7 @@ import type { PaperGuide } from "./types";
 
 export type {
   ManagedRecipeKind,
+  PaperBenchmarkChart,
   PaperCategory,
   PaperComputeTier,
   PaperDatasetOption,
@@ -18,6 +19,7 @@ export type {
   PaperModelOption,
   PaperOneClickConfig,
   PaperRecipeParams,
+  PaperRelatedPaper,
   PaperSmoothness,
   PaperWalkthroughStep,
 } from "./types";

@@ -389,7 +389,7 @@ grad login --device
 printf '%s\n' "$GRADIATED_API_KEY" | grad login --base-url https://grad.internal.example.com --api-key-stdin
 ```
 
-`grad login` writes credentials to `$XDG_CONFIG_HOME/gradiated/config.json` (mode `0600`), which the **Python, TypeScript, Go, and Rust SDKs** all load automatically — including background OAuth 2.1 access-token refresh and rotation. `grad logout` revokes the OAuth session (if any) and removes the profile's stored credentials.
+`grad login` writes credentials to `$XDG_CONFIG_HOME/gradiated/config.json` (mode `0600`), which the **Python, TypeScript, Go, and Rust SDKs** all load automatically — including cross-process file-locked OAuth 2.1 access-token refresh and rotation. Verify your active workspace and server capabilities anytime with `grad whoami` (`client.whoami()`). `grad logout` revokes the OAuth session (if any) and removes the profile's stored credentials.
 
 For local Docker development, `grad local up` creates a `local` profile automatically; select it with `export GRADIATED_PROFILE=local`.
 
@@ -443,10 +443,10 @@ Configuration precedence is identical across the CLI and all four SDKs: explicit
 
 ## Two ways to train
 
-| Mode                                             | How it works                                                                                                                                                                          | When to use it                                                                                                                     |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| [**Recipes**](/docs/training/recipes/)           | Managed runs (`SFTRecipe`, `DPORecipe`, `RouterRecipe`, `DecisionModelRecipe`, `CartridgeRecipe`, `EmbeddingRecipe`, `DistillRecipe`, `RewardModelRecipe`), via SDK, CLI, or YAML.    | Most projects. Calibrated defaults, automatic train/eval splits, held-out evals, checkpoints, and `$0` pre-flight cost plans.      |
-| [**Custom loops**](/docs/training/custom-loops/) | Interactive GPU `Trainer` API (`forward_backward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`) with built-in RL losses, `grad.distillation`, or PyTorch `CustomLoss`. | Multi-turn RL against [client-side environments](/docs/training/environments/), on-policy/self-distillation, or custom objectives. |
+| Mode                                             | How it works                                                                                                                                                                                                               | When to use it                                                                                                                     |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [**Recipes**](/docs/training/recipes/)           | Managed runs (`SFTRecipe`, `DPORecipe`, `GRPORecipe`, `RouterRecipe`, `DecisionModelRecipe`, `CartridgeRecipe`, `EmbeddingRecipe`, `DistillRecipe`, `RewardModelRecipe`), via SDK, CLI, or YAML.                           | Most projects. Calibrated defaults, automatic train/eval splits, held-out evals, checkpoints, and `$0` pre-flight cost plans.      |
+| [**Custom loops**](/docs/training/custom-loops/) | Interactive GPU `Trainer` API (`forward_backward`, `optim_step`, `train_step`, `sample`, `snapshot`, `endpoint`, `save_state`, `export`) with built-in RL/preference losses, `grad.distillation`, or PyTorch `CustomLoss`. | Multi-turn RL against [client-side environments](/docs/training/environments/), on-policy/self-distillation, or custom objectives. |
 
 To train in stages (such as SFT followed by DPO or RL), pass the first run's artifact as `model=` to the next stage: `DPORecipe(model=sft.artifact)` or `client.trainers.create(model=sft.artifact, max_cost_usd=20)`. Export any run's full resolved config to YAML with `grad runs get <run> --yaml > recipe.yaml`.
 
@@ -513,9 +513,9 @@ Read https://gradiated.com/docs/training/recipes/sft.md and https://gradiated.co
 
 ```text
 Read https://gradiated.com/docs/training/recipes/rl-agents.md and https://gradiated.com/docs/training/environments.md:
-1. Wrap our task and deterministic verifier in a client-side `grad.Environment` (or `environments.Tools`).
-2. Verify rollouts locally with `grad evals create --env path/to/env.py:env --models qwen/qwen3-8b ...`.
-3. Run an interactive RL loop with `client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=...)`, `losses.StableReinforce()`, and `optim.AdamW(lr="auto", objective="rl")`.
+1. For single-turn verifiable tasks (math, exact match, JSON, regex), launch managed GRPO directly with `grad train --recipe grpo --validator math --model qwen/qwen3-8b --max-cost-usd ... --wait`.
+2. For multi-turn tool agents or custom verifiers, wrap our task in a client-side `grad.Environment` (or `environments.Tools`) and verify locally with `grad evals create --env path/to/env.py:env --models qwen/qwen3-8b ...`.
+3. Run an interactive RL loop with `client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=...)`, `trainer.train_step(batch, loss=losses.StableReinforce(), optim=optim.AdamW(lr="auto", objective="rl"))`, and watch live with `grad runs watch`.
 4. Export the trained adapter with `trainer.export(...)` and gate it against the baseline before deploying.
 ```
 

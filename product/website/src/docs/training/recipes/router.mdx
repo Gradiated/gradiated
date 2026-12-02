@@ -4,7 +4,11 @@
   Route each prompt to the cheapest candidate model that meets your quality bar.
 </DocsLead>
 
-A model router predicts each candidate model's probability of success for an incoming prompt and picks the cheapest candidate above your calibrated quality threshold, falling back to your strongest model for hard requests.
+A model router predicts each candidate model's calibrated probability of success $\hat{p}_m(x)$ for an incoming prompt $x$ (using per-candidate temperature calibration) and chooses the model maximizing cost-aware utility within your quality budget (falling back to threshold routing when candidate pricing is omitted):
+
+$$
+m^*(x) = \arg\max_{m} \bigl(\hat{p}_m(x) - \lambda c_m\bigr)
+$$
 
 ## What data you need
 
@@ -18,7 +22,7 @@ Start with ~500 prompts per candidate model (2,000+ for diverse workloads) in a 
 
 ## Train the router
 
-By default, `RouterRecipe` trains a `qwen/qwen3-0.6b` router, holds out 15% of prompts for calibration and evaluation, and chooses a threshold within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
+By default, `RouterRecipe` trains a `qwen/qwen3-0.6b` router, holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -137,14 +141,18 @@ See the [training parameters reference](/docs/reference/training-parameters/#rou
 
 ## Read the evaluation report
 
-Inspect `run.eval_report` before shipping:
+Inspect `run.eval_report` before shipping. `RouterRecipe` separates calibration selection (`selection_eval_loss`) from unbiased held-out evaluation (`heldout_eval_loss`) and reports full per-candidate, baseline, Pareto, and truncation diagnostics:
 
 ```json
 {
   "eval_records": 480,
   "fallback_model": "qwen/qwen3-32b",
   "fallback_quality": 0.912,
+  "selection_eval_loss": 0.412,
+  "heldout_eval_loss": 0.425,
   "pareto_summary": {
+    "policy": "utility",
+    "lambda": 18.4,
     "target_max_drop": 0.02,
     "routed_quality": 0.904,
     "quality_drop": 0.008,
@@ -152,34 +160,66 @@ Inspect `run.eval_report` before shipping:
     "offload_rate": 0.64,
     "cost_savings_pct": 0.57,
     "ece": 0.018
-  }
+  },
+  "candidate_breakdown": {},
+  "baselines": {},
+  "pareto_curve": [],
+  "truncation_stats": {}
 }
 ```
 
-- **`cost_savings_pct`:** Expected spend reduction compared to sending all traffic to `fallback_model`.
+- **`cost_savings_pct` & `lambda`:** Expected spend reduction under the calibrated utility weight $\lambda$ compared to sending all traffic to `fallback_model`.
 - **`quality_drop_ci95`:** 95% confidence interval on quality drop. If the upper bound exceeds your tolerance, collect more training traces.
+- **`selection_eval_loss` vs `heldout_eval_loss`:** Verifies that per-candidate temperature and $\lambda$ calibration did not overfit the selection split.
+- **`candidate_breakdown`, `baselines`, `pareto_curve`, & `truncation_stats`:** Per-candidate accuracy/ECE/temperatures, always-cheapest / always-fallback / oracle baselines, the full cost-quality Pareto frontier, and prompt truncation rates.
 - **`ece`:** Expected calibration error on held-out prompts (target `< 0.05`).
-- **`routes_any_traffic`:** If `false`, no threshold satisfied `max_quality_drop`; add data or loosen `max_quality_drop`.
+- **`routes_any_traffic`:** If `false`, no operating point satisfied `max_quality_drop`; add data or loosen `max_quality_drop`.
 
 <DocsRouterFrontier />
 
 ## Use the router
 
-The run exports a `router_bundle` containing the backbone LoRA, scoring head, and `router_config.json` (candidates, prices, calibrated threshold, fallback). Download and load it in your service using the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle):
+The run exports a `router_bundle` containing the backbone LoRA, scoring head, and `router_config.json` (candidates, per-candidate `temperatures`, `policy`, calibrated `lambda` / `threshold`, pricing, and fallback). Download it and apply routing decisions with the zero-dependency **`RouterPolicy`** built into both the Python and TypeScript SDKs (or load weights directly with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle)):
 
 ```bash
 grad artifacts download support-router@latest --output ./support-router
 ```
 
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
+
 ```python
-from router_bundle import Router  # reference loader from docs/ARTIFACT_FORMATS.md
+from grad import RouterPolicy
 
-router = Router("./support-router")
-messages = [{"role": "user", "content": "Where is invoice #9941?"}]
+policy = RouterPolicy.from_config("./support-router")  # reads router_config.json
+probs = policy.probabilities(raw_head_logits)          # per-candidate calibrated probabilities
+chosen = policy.route(probs)                           # argmax_m (p_m - lambda * c_m)
 
-model = router.route(messages)         # e.g. "qwen/qwen3-8b"
-print(router.probabilities(messages))  # calibrated success probability per candidate
+# Re-sweep the Pareto frontier or pick a stricter lambda on fresh eval rows without retraining:
+# frontier = policy.sweep(eval_rows, max_quality_drop=0.01)
+# new_lam = policy.choose_lambda(eval_rows, max_quality_drop=0.01)
 ```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import { readFileSync } from "node:fs";
+import { RouterPolicy } from "@gradiated/grad";
+
+const config = JSON.parse(
+  readFileSync("./support-router/router_config.json", "utf8"),
+);
+const policy = RouterPolicy.fromConfig(config);
+const probs = policy.probabilities(rawHeadLogits);
+const chosen = policy.route(probs);
+
+// Or sweep / retune lambda locally at zero cost:
+// const newLam = policy.chooseLambda(evalRows, { maxQualityDrop: 0.01 });
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
 
 Log routed outcomes back to your observability provider and connect a [source](/docs/training/trajectories/#send-feedback-from-production) to keep the router calibrated as traffic evolves. See [Deploying](/docs/training/deploying/) for hosting options.
 

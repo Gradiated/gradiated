@@ -174,11 +174,17 @@ const MATERIAL = (): NeatPreset => BLOOM;
 
 /* a gradient per brand, not a flat tone: the recolour itself has a
    direction — deep into light across the card */
+const Z_AI = "linear-gradient(160deg, #3634A3 0%, #5E5CE6 55%, #9D8CFF 100%)";
+
+/* No entry (Linden-1, our own): Bloom untinted, the house material. */
 const TINT: Record<string, string> = {
   "deepseek-v4-1-flash":
     "linear-gradient(160deg, #2B3FA8 0%, #4D6BFE 55%, #8FA5FF 100%)",
-  "glm-5-3-flash":
-    "linear-gradient(160deg, #3634A3 0%, #5E5CE6 55%, #9D8CFF 100%)",
+  "glm-5-3": Z_AI,
+  "glm-5-3-flash": Z_AI,
+  /* Kimi: the blue of the dot on its K */
+  "kimi-k3-1-pro":
+    "linear-gradient(160deg, #0A3D91 0%, #1783FF 55%, #8CC4FF 100%)",
 };
 
 /* Domain-bound to gradiated.com (and localhost for dev) — public by

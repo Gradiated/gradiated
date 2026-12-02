@@ -38,7 +38,8 @@ export const jobs: Job[] = ashbyJobs;
 
 /**
  * The unlisted "Referrals" posting in Ashby. Staff use its form at
- * /careers/internal-referral/ to refer someone; the handbooks link there, the site doesn't.
+ * /careers/internal-referral/ to refer someone. The hiring handbook page links
+ * there; the nav, footer and careers list don't.
  * Unlisted postings never reach `jobs` (see AshbyService.listedPostings).
  */
 export const REFERRAL_JOB_POSTING_ID = "168f81f1-5941-4525-8315-ca2b53e8b4f3";

@@ -1,4 +1,3 @@
-import { Navigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Info,
@@ -66,19 +65,41 @@ import {
 } from "@/lib/grad/integrations";
 import { canManageOrganization } from "@/lib/roles";
 import { LoadFailed } from "@/pages/console-page";
+import { OrganizationIntegrations } from "@/pages/settings/organization-integrations";
 import { SettingsHeader } from "@/pages/settings/settings-layout";
 
+/**
+ * One page for every integration: the organization's GitHub app and Slack
+ * channel, and the workspace's training connections (when training is on).
+ */
 export const IntegrationsSettingsPage = () => {
   const available = useTrainingAvailable();
-  const { workspaceId } = useProductContext();
+  const { workspaceId, selectedOrganization, user } = useProductContext();
 
-  if (available === "loading") return null;
-  if (!available) return <Navigate to="/settings/workspace" replace />;
-
-  return <IntegrationsSettingsBody key={workspaceId} />;
+  return (
+    <section aria-label="Integrations">
+      <SettingsHeader
+        title="Integrations"
+        description="Connect GitHub and Slack for your organization, and observability, dataset and experiment-tracking tools for this workspace."
+      />
+      <div className="space-y-8">
+        {selectedOrganization ? (
+          <OrganizationIntegrations
+            organizationId={selectedOrganization.id}
+            organizationName={selectedOrganization.name}
+            email={user?.email ?? ""}
+            canManage={canManageOrganization(selectedOrganization)}
+          />
+        ) : null}
+        {available === true ? (
+          <WorkspaceIntegrations key={workspaceId} />
+        ) : null}
+      </div>
+    </section>
+  );
 };
 
-const IntegrationsSettingsBody = () => {
+const WorkspaceIntegrations = () => {
   const integrations = useIntegrations();
   const test = useTestIntegration();
   const remove = useDeleteIntegration();
@@ -98,11 +119,16 @@ const IntegrationsSettingsBody = () => {
     !integrations.isError && canManageOrganization(selectedOrganization);
 
   return (
-    <section aria-label="Integrations">
-      <SettingsHeader
-        title="Integrations"
-        description="Connect observability, dataset and experiment-tracking tools once, then use them for dataset sources, Hugging Face imports and training loggers."
-      />
+    <section aria-labelledby="workspace-integrations" className="space-y-3">
+      <div>
+        <h2 id="workspace-integrations" className="text-sm font-semibold">
+          This workspace
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Training connections for dataset sources, Hugging Face imports and
+          training loggers.
+        </p>
+      </div>
       <IntegrationsSection
         integrations={integrations.data ?? []}
         loading={integrations.isPending}
@@ -118,7 +144,7 @@ const IntegrationsSettingsBody = () => {
               onTest: (integration: Integration) =>
                 test.mutate(integration.name, {
                   onSuccess: (tested) =>
-                    tested.status === "ok"
+                    tested.status === "active"
                       ? toast.success(`${tested.name} is connected`)
                       : toast.error(
                           `${tested.name}: ${tested.lastError ?? "the connection test failed."}`,

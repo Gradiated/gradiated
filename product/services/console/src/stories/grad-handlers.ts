@@ -312,6 +312,40 @@ export const gradHandlers = ({
         createdAt: "2026-11-26T11:00:00Z",
       }),
     ),
+    // The organization's GitHub app and Slack channel, shown with the
+    // workspace's training integrations on Settings → Integrations.
+    http.get("/api/v1/organizations/:organizationId/github-installations", () =>
+      HttpResponse.json({
+        status: "installed",
+        installations: [
+          {
+            id: 4201,
+            account: "acme",
+            account_type: "Organization",
+            manage_url:
+              "https://github.com/organizations/acme/settings/installations/4201",
+            repository_selection: "selected",
+            repository_count: 3,
+            repositories: ["acme/trainer", "acme/eval-harness", "acme/data"],
+          },
+        ],
+      }),
+    ),
+    http.get("/api/v1/organizations/:organizationId/engineer-onboarding", () =>
+      HttpResponse.json({
+        nda: null,
+        slack: {
+          channel_id: "C0STORYBOOK",
+          channel_name: "ext-acme-gradiated",
+          status: "pending",
+          invited_email: "alex@acme.com",
+          invited_at: "2026-11-26T10:00:00.000Z",
+        },
+        github_installations: [],
+        contact_channel: "slack",
+        submitted_at: null,
+      }),
+    ),
     http.get(INTEGRATIONS, () => page(integrations)),
     http.post(INTEGRATIONS, async ({ request }) => {
       const body = (await request.json().catch(() => ({}))) as {
@@ -326,7 +360,7 @@ export const gradHandlers = ({
         name: body.name ?? defaultIntegrationName(provider, integrations),
         provider,
         host: body.host ?? providerSpec(provider).defaultHost ?? "",
-        status: "untested",
+        status: "pending",
         lastError: null,
         lastCheckedAt: null,
         usedBy: noUsage,
@@ -339,7 +373,7 @@ export const gradHandlers = ({
       const found = integrations.find((i) => i.name === name);
       return json({
         ...(found ?? { ...integrations[0]!, name, usedBy: noUsage }),
-        status: "ok",
+        status: "active",
         lastError: null,
         lastCheckedAt: "2026-11-26T12:00:05Z",
       });

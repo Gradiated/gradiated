@@ -13,6 +13,19 @@ import type {
 // contract, snake_case on the wire.
 
 type WireIntegration = components["schemas"]["WorkspaceIntegration"];
+
+/**
+ * grad answers tests with its own status words until 0.2.0-alpha.16
+ * (`ok`, `untested`); this maps them to the one vocabulary.
+ */
+export const integrationStatus = (
+  status: string,
+): Integration["status"] =>
+  status === "ok" || status === "active"
+    ? "active"
+    : status === "failing"
+      ? "failing"
+      : "pending";
 type WireCredentials = components["schemas"]["WorkspaceIntegrationCredentials"];
 
 export const fromWire = (wire: WireIntegration): Integration => ({

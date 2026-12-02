@@ -5,14 +5,10 @@ import {
   getGithubInstallations,
   type GithubInstallation,
 } from "@/api/engineer-onboarding";
-import { authClient } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
-import {
-  GITHUB_RETURN_PATH,
-  githubInstallUrl,
-  repositoryCount,
-} from "@/lib/engineer-onboarding";
+import { repositoryCount } from "@/lib/engineer-onboarding";
+import { startGithubInstall } from "@/lib/github-install";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 5000;
@@ -94,22 +90,7 @@ export const GithubAppInstallation = ({
     setError("");
     setInstallUrl("");
     try {
-      const returnUrl = new URL(
-        GITHUB_RETURN_PATH,
-        window.location.origin,
-      ).toString();
-      const result = await authClient.linkSocial({
-        provider: "github",
-        callbackURL: returnUrl,
-        errorCallbackURL: returnUrl,
-        disableRedirect: true,
-      });
-      if (result.error || !result.data?.url)
-        throw new Error(
-          result.error?.message ?? "Could not start the GitHub installation.",
-        );
-
-      const url = githubInstallUrl(result.data.url);
+      const url = await startGithubInstall();
       setOpened(true);
       if (popup) popup.location.href = url;
       else setInstallUrl(url);

@@ -83,10 +83,14 @@ export const ProviderPicker = ({
   </div>
 );
 
-const STATUS: Record<Integration["status"], { label: string; tone: Tone }> = {
-  ok: { label: "Connected", tone: "success" },
+export const INTEGRATION_STATUS: Record<
+  Integration["status"] | "revoked",
+  { label: string; tone: Tone }
+> = {
+  pending: { label: "Not verified", tone: "neutral" },
+  active: { label: "Connected", tone: "success" },
   failing: { label: "Failing", tone: "danger" },
-  untested: { label: "Not tested", tone: "neutral" },
+  revoked: { label: "Removed", tone: "neutral" },
 };
 
 export const IntegrationStatus = ({
@@ -96,7 +100,7 @@ export const IntegrationStatus = ({
 }) => (
   <div className="space-y-1">
     <StatusBadge
-      {...(STATUS[integration.status] ?? {
+      {...(INTEGRATION_STATUS[integration.status] ?? {
         label: integration.status,
         tone: "neutral",
       })}

@@ -22,7 +22,10 @@ export const Integrations: PageStory = {
   parameters: { msw: gradStoryHandlers() },
   play: async ({ canvasElement }) => {
     await settle(canvasElement);
-    await within(canvasElement).findByText(/personal API key was revoked/);
+    const canvas = within(canvasElement);
+    await canvas.findByText(/personal API key was revoked/);
+    await canvas.findByText("Manage on GitHub");
+    await canvas.findByText("#ext-acme-gradiated");
   },
 };
 export const AddIntegration: PageStory = {

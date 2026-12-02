@@ -1545,7 +1545,7 @@ export const integrations: Integration[] = [
     name: "langfuse",
     provider: "langfuse",
     host: "https://cloud.langfuse.com",
-    status: "ok",
+    status: "active",
     lastError: null,
     lastCheckedAt: day("26", "06:00:00"),
     usedBy: {
@@ -1581,7 +1581,7 @@ export const integrations: Integration[] = [
     name: "hf",
     provider: "huggingface",
     host: "https://huggingface.co",
-    status: "untested",
+    status: "pending",
     lastError: null,
     lastCheckedAt: null,
     usedBy: { count: 0, sources: [], imports: [], runs: [] },

@@ -1,7 +1,6 @@
 import { Link, Outlet, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { useTrainingAvailable } from "@/lib/grad/config";
 import { ConsolePage } from "@/pages/console-page";
 
 interface SettingsNavGroup {
@@ -12,22 +11,15 @@ interface SettingsNavGroup {
   }[];
 }
 
-export const settingsNavGroups = (
-  gradTraining: boolean,
-): readonly SettingsNavGroup[] => [
+export const settingsNavGroups = (): readonly SettingsNavGroup[] => [
   {
     heading: "Workspace",
     links: [
       { to: "/settings/workspace", label: "General" },
       { to: "/settings/workspace/privacy", label: "Privacy" },
-      ...(gradTraining
-        ? [
-            {
-              to: "/settings/workspace/integrations" as const,
-              label: "Integrations",
-            },
-          ]
-        : []),
+      // GitHub and Slack belong to every organization; the training
+      // connections show up when training is on.
+      { to: "/settings/workspace/integrations", label: "Integrations" },
     ],
   },
   {
@@ -51,8 +43,7 @@ export const SettingsLayout = () => (
 );
 
 const SettingsNav = () => {
-  const gradTraining = useTrainingAvailable() === true;
-  const groups = settingsNavGroups(gradTraining);
+  const groups = settingsNavGroups();
 
   return (
     <nav

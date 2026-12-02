@@ -17,10 +17,15 @@ export type EvalStatus = models.EvalStatus;
 export type EvalTaskOutcome = models.EvalTaskOutcome;
 export type ImportJob = models.ImportJob;
 // The main API's workspace integrations speak this same contract.
-export type Integration = models.Integration;
+// One status vocabulary across integrations: `pending` (not verified yet),
+// `active` (works), `failing` (the last test or sync failed). The main API
+// serves workspace integrations in it; grad's own answers are mapped to it.
+export type IntegrationStatus = "pending" | "active" | "failing";
+export type Integration = Omit<models.Integration, "status"> & {
+  status: IntegrationStatus;
+};
 export type IntegrationCredentials = models.IntegrationCredentials;
 export type IntegrationProvider = models.IntegrationProvider;
-export type IntegrationStatus = models.IntegrationStatus;
 export type IntegrationUsage = models.IntegrationUsage;
 export type CreateIntegrationRequest = models.CreateIntegrationRequest;
 export type CreateSourceRequest = models.CreateSourceRequest;

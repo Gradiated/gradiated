@@ -52,7 +52,7 @@ things you built that other people use.
 - An award, prize or recognition
 -->
 
-## Posts
+## Posts & Publications 
 
 <!-- Anything you publish in the Gradiated Library is listed here for you.
 Add writing from anywhere else as a list of links, with an optional note:

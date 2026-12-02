@@ -47,6 +47,7 @@ vi.hoisted(() => {
 });
 
 import {
+  awaitingGithubInstall,
   GithubRow,
   SlackRow,
   slackFormKey,
@@ -152,5 +153,25 @@ describe("the Slack invite form", () => {
       invited,
     );
     expect(slackFormKey("org_2", onboarding("sam@acme.com"))).not.toBe(invited);
+  });
+});
+
+describe("after opening GitHub's install page", () => {
+  it("keeps checking until a new installation shows up", () => {
+    const installation = {
+      id: 4201,
+      account: "acme",
+      account_type: "Organization" as const,
+      manage_url:
+        "https://github.com/organizations/acme/settings/installations/4201",
+      repository_selection: "selected" as const,
+      repository_count: 3,
+      repositories: [],
+    };
+    expect(awaitingGithubInstall(null, [])).toBe(false);
+    expect(awaitingGithubInstall(0, [])).toBe(true);
+    expect(awaitingGithubInstall(0, null)).toBe(true);
+    expect(awaitingGithubInstall(0, [installation])).toBe(false);
+    expect(awaitingGithubInstall(1, [installation])).toBe(true);
   });
 });

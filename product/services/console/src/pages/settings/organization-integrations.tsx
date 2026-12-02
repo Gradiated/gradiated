@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Hash, LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { ApiError } from "@/api/client";
@@ -68,6 +68,7 @@ export const OrganizationIntegrations = ({
             failed={github.isError}
             retrying={github.isFetching}
             onRetry={() => void github.refetch()}
+            onRefresh={() => void github.refetch()}
           />
           <SlackRow
             // Its form starts from the loaded invitation; remount when it changes.
@@ -119,17 +120,55 @@ const Row = ({
   </div>
 );
 
+const INSTALL_POLL_MS = 5_000;
+
+export const awaitingGithubInstall = (
+  installedBefore: number | null,
+  installations: readonly GithubInstallation[] | null,
+) =>
+  installedBefore !== null && (installations?.length ?? 0) <= installedBefore;
+
+// Focus refetching is off app-wide, so after opening GitHub's install page
+// check on focus and every few seconds until the new installation shows up.
+export const useGithubInstallWatch = (
+  waiting: boolean,
+  refresh: () => void,
+) => {
+  const latest = useRef(refresh);
+  latest.current = refresh;
+
+  useEffect(() => {
+    if (!waiting) return;
+
+    const check = () => {
+      if (document.visibilityState === "visible") latest.current();
+    };
+    window.addEventListener("focus", check);
+    const timer = window.setInterval(check, INSTALL_POLL_MS);
+
+    return () => {
+      window.removeEventListener("focus", check);
+      window.clearInterval(timer);
+    };
+  }, [waiting]);
+};
+
 export const GithubRow = ({
   installations,
   failed,
   retrying,
   onRetry,
+  onRefresh = onRetry,
 }: {
   installations: readonly GithubInstallation[] | null;
   failed: boolean;
   retrying: boolean;
   onRetry: () => void;
+  onRefresh?: () => void;
 }) => {
+  const [installedBefore, setInstalledBefore] = useState<number | null>(null);
+  const waiting = awaitingGithubInstall(installedBefore, installations);
+  useGithubInstallWatch(waiting, onRefresh);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [installUrl, setInstallUrl] = useState("");
@@ -142,6 +181,7 @@ export const GithubRow = ({
     setInstallUrl("");
     try {
       const url = await startGithubInstall();
+      setInstalledBefore(installations?.length ?? 0);
       if (popup) popup.location.href = url;
       else setInstallUrl(url);
     } catch (cause) {

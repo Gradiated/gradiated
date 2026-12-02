@@ -62,9 +62,11 @@ export const API = api as unknown as {
 };
 
 export const TAG_ORDER = [
+  "Auth",
   "Datasets",
   "Runs",
   "Trainers",
+  "Environments",
   "Media",
   "Checkpoints",
   "Artifacts",
@@ -225,6 +227,7 @@ const ID_PREFIX: Record<string, string> = {
   Run: "run",
   Trainer: "trn",
   TrainerOp: "op",
+  Environment: "env",
   MediaObject: "med",
   EvalRun: "eval",
   EvalOutput: "evout",
@@ -346,6 +349,7 @@ const PATH_EXAMPLES: Record<string, string> = {
   holder: "inference:support-v3",
   op_id: "op_3f9c0a1b2c3d4e5f60718293",
   seq: "1",
+  session_id: "ep-1",
 };
 
 export const pathExample = (op: Operation, param: string): string => {
@@ -355,6 +359,7 @@ export const pathExample = (op: Operation, param: string): string => {
   const owner: Record<string, string> = {
     Runs: "Run",
     Trainers: "Trainer",
+    Environments: "Environment",
     Media: "MediaObject",
     Checkpoints: op.path.startsWith("/v1/runs") ? "Run" : "Checkpoint",
     Artifacts: op.path.startsWith("/v1/artifact-imports")

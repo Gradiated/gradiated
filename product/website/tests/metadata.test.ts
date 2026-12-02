@@ -4,6 +4,7 @@ vi.mock("../src/articles", () => ({ articles: [] }));
 vi.mock("../src/careers", () => ({ jobs: [] }));
 vi.mock("../src/handbook", () => ({ handbookPages: [] }));
 vi.mock("../src/models", () => ({ models: [] }));
+vi.mock("../src/papers", () => ({ papers: [] }));
 
 import {
   getAllPagePaths,
@@ -17,7 +18,7 @@ it("indexes the Library magazine", () => {
 });
 
 it("keeps internal pages out of the index but still prerendered", () => {
-  for (const path of ["/design/", "/style/"]) {
+  for (const path of ["/design/", "/style/", "/careers/internal-referral/"]) {
     expect(getPageMetadata(path).index).toBe(false);
     expect(getIndexablePaths()).not.toContain(path);
     expect(getAllPagePaths()).toContain(path);

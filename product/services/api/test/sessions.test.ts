@@ -12,6 +12,11 @@ import {
 const publicRoutes = new Set([
   "GET /api/auth/*",
   "POST /api/auth/*",
+  "GET /api/auth/oauth2/authorize",
+  "POST /api/auth/oauth2/authorize",
+  "POST /api/auth/oauth2/device/code",
+  "POST /api/auth/oauth2/token",
+  "POST /api/auth/oauth2/revoke",
   "GET /api/openapi.json",
   "GET /docs",
   "GET /health/live",
@@ -30,6 +35,9 @@ const publicRoutes = new Set([
 ]);
 
 const validInputs: Record<string, { query?: string; body?: unknown }> = {
+  "POST /api/v1/workspaces/:workspace_id/integrations": {
+    body: { provider: "langfuse" },
+  },
   "POST /api/v1/organizations/:organization_id/slack-invitations": {
     body: {},
   },
@@ -100,6 +108,12 @@ const validInputs: Record<string, { query?: string; body?: unknown }> = {
   "PUT /api/v1/me/oauth-workspace": {
     body: { workspace_id: "0198ae5a-2529-7c1a-801b-dc9d5f876a94" },
   },
+  "GET /api/v1/me/oauth-device": {
+    query: "user_code=BCDF-GHJK",
+  },
+  "POST /api/v1/me/oauth-device": {
+    body: { user_code: "BCDF-GHJK", accept: false },
+  },
   "POST /api/v1/workspaces/:workspace_id/playground/mcp-tool-lists": {
     body: { server: { url: "https://mcp.example.com/mcp" } },
   },
@@ -126,6 +140,7 @@ const pathParameters: Record<string, string> = {
   version_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b8e",
   run_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b8d",
   task: "support-triage",
+  name: "langfuse",
   user_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b8f",
   invitation_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b90",
 };

@@ -199,10 +199,29 @@ export {
 } from "./training/downloads.js";
 export {
   createGradArtifacts,
+  createGradIntegrations,
   GradArtifactSchema,
   type GradArtifact,
   type GradArtifacts,
+  type GradIntegrations,
+  type GradScope,
 } from "./training/grad.js";
+export {
+  createCredentialsCipher,
+  type CredentialsCipher,
+  type KeyWrapper,
+  type SealedCredentials,
+} from "./workspace-integrations/cipher.js";
+export { WorkspaceIntegrationError } from "./workspace-integrations/errors.js";
+export { createKmsKeyWrapper } from "./workspace-integrations/kms.js";
+export {
+  createWorkspaceIntegrationService,
+  newIntegrationId,
+  type IntegrationPage,
+  type PublicIntegrationRecord,
+  type WorkspaceIntegrationRecord,
+  type WorkspaceIntegrationService,
+} from "./workspace-integrations/service.js";
 export { ModelUploadsClosedError } from "./training/uploads.js";
 export {
   ServingBasesSchema,
@@ -270,9 +289,40 @@ export {
 
 export {
   createWorkspaceStore,
+  OAUTH_TRAINING_SCOPE,
   OAUTH_WORKSPACE_SCOPE,
   type CredentialOwnerRecord,
 } from "./workspaces/store.js";
+
+export {
+  createOAuthDeviceStore,
+  type OAuthDeviceStore,
+} from "./oauth/store.js";
+
+export {
+  DEVICE_CODE_TTL_SECONDS,
+  DEVICE_POLL_INTERVAL_INCREMENT_SECONDS,
+  DEVICE_POLL_INTERVAL_MAX_SECONDS,
+  DEVICE_POLL_INTERVAL_SECONDS,
+  DEVICE_REFRESH_TOKEN_TTL_SECONDS,
+  DEVICE_USER_CODE_ALPHABET,
+  DEVICE_USER_CODE_LENGTH,
+  MCP_ACCESS_TOKEN_TTL_SECONDS,
+  OAUTH_DEFAULT_CLI_CLIENT_ID,
+  OAUTH_DEFAULT_CLI_CLIENT_NAME,
+  OAUTH_DEVICE_CODE_GRANT_TYPE,
+  OAUTH_DEVICE_REFRESH_TOKEN_PREFIX,
+  createOAuthDeviceService,
+  formatDeviceUserCode,
+  normalizeDeviceUserCode,
+  type ConsumedBetterAuthOpaqueToken,
+  type CreatedDeviceAuthorization,
+  type DevicePollResult,
+  type DeviceRefreshRotationResult,
+  type OAuthDeviceService,
+  type OAuthPublicClient,
+  type PendingDeviceAuthorization,
+} from "./oauth/service.js";
 
 export { createKubernetesRequest } from "./deployments/kubernetes-client.js";
 

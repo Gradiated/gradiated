@@ -1,29 +1,23 @@
 # Evaluations
 
 <DocsLead>
-  Compare base models and trained artifacts side by side using the same Rubric
-  before you ship.
+  Compare base models and trained artifacts side by side with confidence
+  intervals, standard benchmarks, multi-turn agent rollouts, and CI regression
+  gates.
 </DocsLead>
 
-Every training run produces an automatic held-out `eval_report`, and you can also run standalone evaluations anytime with **`client.evals.create(...)`** or **`grad eval`**. Use standalone evals to:
+Every training run generates a held-out `eval_report`, and you can run standalone evaluations anytime with **`client.evals.create(...)`** or **`grad evals create`** (shortcut: `grad eval`):
 
-- **Measure your baseline before training:** see how `"qwen/qwen3-8b"` compares against a larger model such as `"qwen/qwen3-32b"` on your exact tasks before spending tokens on training.
-- **Compare checkpoints apples-to-apples:** score a base model, an SFT artifact, a DPO artifact and a larger base model on the same held-out dataset.
-- **Catch regressions:** evaluate on a public benchmark next to your own tasks so a fine-tune that wins on your data doesn't quietly lose general ability.
-- **Mine hard examples:** export failing predictions directly into a new [`Dataset`](/docs/training/trajectories/) for your next training run.
+- **Establish a baseline:** Measure `qwen/qwen3-8b` vs. `qwen/qwen3-32b` on your prompts before training.
+- **Compare artifacts apples-to-apples:** Score base models and trained checkpoints side by side with paired confidence intervals.
+- **Catch regressions:** Run standard benchmarks alongside your task holdout to verify general ability stays intact.
+- **Mine hard examples:** Export failing predictions directly into a new [`Dataset`](/docs/training/trajectories/).
 
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  Evals on Gradiated Cloud aren't live yet: `evals.plan`, `evals.create` and
-  `grad eval` answer `501 inference_unavailable` ("Evals aren't available on
-  Gradiated Cloud yet"). Training, datasets and artifact downloads work without
-  them. Run evals on a self-hosted server or on `grad local up --dev-models`.
-</DocsCallout>
-
-Self-hosted, evals call an OpenAI-compatible endpoint you run (vLLM, SGLang or any provider): set `GRAD_INFERENCE_BASE_URL` (and `GRAD_JUDGE_BASE_URL` for judges, if they're served elsewhere) on the server and the eval workers; without it, evals answer `501 inference_unavailable`. `grad local up --dev-models` sets both to its CPU endpoint. See [Self-hosting](/docs/training/self-hosting/#eval-workers).
+Self-hosted servers run standalone evals against your configured OpenAI-compatible inference endpoint (`GRAD_INFERENCE_BASE_URL` and optional `GRAD_JUDGE_BASE_URL`; `grad local up --dev-models` starts a CPU endpoint automatically). On Gradiated Cloud, standalone eval gateway routing is coming soon (`501 inference_unavailable` until enabled; in-run eval reports and `open_sampler` evaluations work today).
 
 ## Evaluate a dataset with a `Rubric`
 
-Pass one or more models (catalog base models or trained [`Artifact`](/docs/training/artifacts/) refs such as `sql-agent@latest`), a held-out `Dataset`, and the same [`Rubric`](/docs/training/rubrics/) you use for training:
+Pass catalog models or artifact refs (`sql-agent@latest`), a held-out `Dataset`, and a [`Rubric`](/docs/training/rubrics/):
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -49,7 +43,7 @@ ev = client.evals.create(
     models=["qwen/qwen3-8b", "sql-agent@latest", "qwen/qwen3-32b"],
     dataset=eval_ds,
     rubric=rubric,
-    samples=4,          # attempts per task, for pass@k and tighter error bars
+    samples=4,
     temperature=0.7,
     baseline="qwen/qwen3-8b",
 ).wait()
@@ -112,7 +106,15 @@ cat > rubric.yaml <<'EOF'
   weight: 0.7
 EOF
 
-grad eval \
+grad evals plan \
+  --name sql-baseline-vs-sft \
+  --models qwen/qwen3-8b,sql-agent@latest,qwen/qwen3-32b \
+  --dataset sql-eval-holdout \
+  --rubric ./rubric.yaml \
+  --samples 4 --temperature 0.7 \
+  --baseline qwen/qwen3-8b
+
+grad evals create \
   --name sql-baseline-vs-sft \
   --models qwen/qwen3-8b,sql-agent@latest,qwen/qwen3-32b \
   --dataset sql-eval-holdout \
@@ -125,22 +127,11 @@ grad eval \
   </DocsCodeTab>
 </DocsCodeTabs>
 
-The CLI takes rubric files in YAML or JSON with `regex`, `validator`, and `judge` items. `Scorer` functions run in your own process, so use the Python, TypeScript or Go SDK for those.
-
-<DocsCallout label="Try it locally" tone="tip">
-  On `grad local up --dev-models`, evals run on the stack's CPU inference
-  endpoint with no extra setup. Use `test/tiny-qwen3` (and
-  `test/tiny-qwen3-teacher` as the "larger" model) instead of the Qwen catalog
-  models, artifacts you trained on them (`sql-agent@latest`), and
-  `test/tiny-judge` as the judge: it scores the word overlap of the answer with
-  the reference answer, deterministically. Checkpoint evals during training
-  (`evals=`) aren't served locally: their evals record an error per output, so
-  evaluate `run.artifact` after the run instead.
-</DocsCallout>
+YAML/JSON rubric files support `regex`, `validator`, and `judge` items. For custom Python `Scorer` functions, use the Python, TypeScript, or Go SDK.
 
 <DocsTerminal
   title="Side-by-side evaluation summary"
-  command="grad eval --models qwen/qwen3-8b,sql-agent@latest,qwen/qwen3-32b --dataset sql-eval-holdout --rubric ./rubric.yaml --samples 4 --temperature 0.7 --baseline qwen/qwen3-8b --wait"
+  command="grad evals create --models qwen/qwen3-8b,sql-agent@latest,qwen/qwen3-32b --dataset sql-eval-holdout --rubric ./rubric.yaml --samples 4 --temperature 0.7 --baseline qwen/qwen3-8b --wait"
 >
 
 ```text
@@ -156,40 +147,43 @@ qwen/qwen3-32b    95.0%    [93.6%, 96.3%]  +28.6%       pass@1=93.0% pass@4=98.0
 
 ### Reading the report
 
-- **`overall` and `95% CI`:** the mean rubric score with a 95% bootstrap confidence interval over tasks. If two models' intervals overlap heavily, you don't have a winner yet: add tasks or samples.
-- **`pass@k`:** the share of tasks where at least one of `k` attempts counted as passing (see `pass_threshold` in the [reference](/docs/reference/training-parameters/#evaluations)). Reported for `k=1` and `k=samples`. A big gap between pass@1 and pass@4 means the model can solve the task but isn't reliable yet.
-- **`vs baseline`:** the paired difference from `baseline=` on the same tasks. `ev.summary` also holds its confidence interval. Paired comparisons need far fewer tasks than comparing two separate means.
-- **`$/1k tasks`:** model and judge cost per 1,000 tasks at current rates, so you can weigh quality against spend. `ev.summary` also has `tokens_per_task`, and `ev.summary_table()` in Python prints both.
+- **`overall` & `95% CI`:** Mean rubric score with a 95% bootstrap confidence interval across tasks. Overlapping intervals mean you need more tasks or samples.
+- **`pass@k`:** Fraction of tasks with at least one sample meeting `pass_threshold` (reported for `k=1` and `k=samples`). A large `pass@4` vs. `pass@1` gap indicates capability is there, but consistency needs work.
+- **`vs baseline`:** Paired difference on identical tasks (far tighter CIs than unpaired means).
+- **`$/1k tasks`:** Estimated inference + judge cost per 1,000 tasks.
 
-While an eval waits for a model, `ev.waiting_reason` says why: `capacity_unavailable` (a serving pool scaled to zero is starting), `rate_limited` or `inference_unavailable` (the endpoint is down). With `capacity_unavailable` or `rate_limited`, calls wait in place and spend no retry; the eval fails if one call waits longer than `GRAD_EVAL_CAPACITY_WAIT_SECONDS` (12 minutes by default). With `inference_unavailable`, calls retry for up to 10 minutes, then the attempt is handed back and counts as a retry; the next attempt resumes after the outputs already stored. Stored outputs are never generated or billed twice.
+Manage and inspect evals anytime from the CLI (by ID or name — name resolves to the newest matching eval), or break down scores per rubric check with `--by-scorer` (`ev.summary_table(by_scorer=True)` in Python):
 
-To find an eval later, filter the list by name: `client.evals.list(search="sft-vs-base")` (a name substring, any case, or an exact id; TypeScript `grad.evals.list({ search })`, Go `grad.EvalListOptions{Search: ...}`, Rust `EvalFilter { search, .. }`) or `grad eval list --search sft-vs-base`. `grad eval status`, `wait`, `results`, `failures` and `cancel` take a name as well as an id, and pick the newest eval with that name.
+```bash
+grad evals list --search sft-vs-base
+grad evals get sql-baseline-vs-sft --by-scorer
+grad evals results sql-baseline-vs-sft --model sql-agent@latest
+grad evals outputs sql-baseline-vs-sft --model sql-agent@latest --failed-only --limit 20
+grad evals failures sql-baseline-vs-sft --model sql-agent@latest --threshold 0.8
+grad evals cancel sql-baseline-vs-sft
+```
 
-Use `samples=1` and `temperature=0` for a quick deterministic check. For decisions you'll act on, use at least 3–4 samples per task: single-sample scores on a few hundred tasks often move several points between runs.
-
-`client.evals.plan(...)` (or `grad eval plan`) takes the same arguments and returns the task count, model and judge calls, and `estimated_cost_usd` for $0. Evals are billed for their model and judge calls at catalog prices, and `ev.total_cost_usd` shows the final cost.
+Always run `grad evals plan` (`client.evals.plan(...)`) for a `$0` cost estimate first. Use `samples=1, temperature=0` for quick smoke checks and `samples>=3` for release decisions. Stored outputs resume cleanly after transient endpoint outages without double-billing.
 
 ## Check for regressions with standard benchmarks
 
-Fine-tuning on a narrow task can cost general ability, such as math, instruction following, or broad knowledge. Run standard benchmarks alongside your own tasks to catch it. `client.datasets.from_benchmark(...)` imports one as a dataset from Hugging Face at a pinned revision, with fixed prompts and an answer check, so results are comparable across runs. All 13 verified benchmarks are available on `grad`'s `main` branch (`gsm8k`, `mmlu`, `mmlu_pro`, and `arc_challenge` shipped in `0.2.0-alpha.9`; the other 9 land in the next release):
+Import any of the **13 pinned built-in benchmarks** with `client.datasets.from_benchmark(...)` (`grad datasets import benchmark`). When you omit `rubric=`, the eval automatically applies the benchmark's deterministic answer verifier:
 
-| Benchmark          | Measures                                                                        | Answer check                   |
-| ------------------ | ------------------------------------------------------------------------------- | ------------------------------ |
-| `"gsm8k"`          | Grade-school math word problems (1,319 test problems)                           | `final_number`                 |
-| `"math500"`        | Competition math (`HuggingFaceH4/MATH-500`, 500 problems)                       | `math_equivalence`             |
-| `"ifeval"`         | Verifiable instruction following (`google/IFEval`, 541 prompts, 25 constraints) | `ifeval` (`satisfied / total`) |
-| `"mmlu"`           | Broad knowledge across 57 subjects (14,042 questions)                           | `choice` (A–D)                 |
-| `"mmlu_pro"`       | Harder knowledge and reasoning across 14 subjects (12,032)                      | `choice` (A–J)                 |
-| `"arc_challenge"`  | Grade-school science questions, challenge set (1,172)                           | `choice`                       |
-| `"arc_easy"`       | Grade-school science questions, easy set                                        | `choice`                       |
-| `"hellaswag"`      | Commonsense sentence completion                                                 | `choice`                       |
-| `"winogrande"`     | Commonsense pronoun resolution                                                  | `choice`                       |
-| `"truthfulqa_mc1"` | Truthfulness multiple-choice                                                    | `choice`                       |
-| `"boolq"`          | Reading comprehension yes/no questions                                          | `choice`                       |
-| `"openbookqa"`     | Elementary science with open-book facts                                         | `choice`                       |
-| `"commonsense_qa"` | Commonsense multiple-choice reasoning                                           | `choice`                       |
-
-An eval on a benchmark dataset without a `rubric=` uses the benchmark's own answer check — a deterministic server-side validator (`final_number`, `choice`, `math_equivalence`, or `ifeval`):
+| Benchmark          | Measures                                                           | Built-in verifier  |
+| ------------------ | ------------------------------------------------------------------ | ------------------ |
+| `"gsm8k"`          | Grade-school math word problems (1,319)                            | `final_number`     |
+| `"math500"`        | Competition math (`HuggingFaceH4/MATH-500`, 500)                   | `math_equivalence` |
+| `"ifeval"`         | Verifiable instruction following (`google/IFEval`, 541, 25 checks) | `ifeval`           |
+| `"mmlu"`           | Broad knowledge across 57 subjects (14,042)                        | `choice` (A–D)     |
+| `"mmlu_pro"`       | Harder reasoning across 14 subjects (12,032)                       | `choice` (A–J)     |
+| `"arc_challenge"`  | Grade-school science, challenge set (1,172)                        | `choice`           |
+| `"arc_easy"`       | Grade-school science, easy set                                     | `choice`           |
+| `"hellaswag"`      | Commonsense sentence completion                                    | `choice`           |
+| `"winogrande"`     | Commonsense pronoun resolution                                     | `choice`           |
+| `"truthfulqa_mc1"` | Truthfulness multiple-choice                                       | `choice`           |
+| `"boolq"`          | Reading comprehension yes/no                                       | `choice`           |
+| `"openbookqa"`     | Elementary science with open-book facts                            | `choice`           |
+| `"commonsense_qa"` | Commonsense multiple-choice reasoning                              | `choice`           |
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -198,7 +192,6 @@ An eval on a benchmark dataset without a `rubric=` uses the benchmark's own answ
 from grad import Grad
 
 client = Grad()
-
 gsm8k = client.datasets.from_benchmark("gsm8k", limit=200)
 
 ev = client.evals.create(
@@ -236,34 +229,17 @@ console.log(ev.summaryTable());
 
 ```bash
 grad datasets import benchmark gsm8k --limit 200
-grad eval --models qwen/qwen3-8b,sql-agent@latest --dataset gsm8k-200 --baseline qwen/qwen3-8b --wait
+grad evals create --models qwen/qwen3-8b,sql-agent@latest --dataset gsm8k-200 --baseline qwen/qwen3-8b --wait
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`limit=` imports the first N problems of the pinned revision (the same ones every time), which is enough to spot a regression of a few points without paying for the full benchmark; the dataset is named `gsm8k-200` (or `gsm8k` without a limit, or `name=`). Import the benchmark once and reuse the dataset, so every comparison scores the same problems. For any other public benchmark, import it with [`datasets.from_hf`](/docs/training/trajectories/) and pass your own `rubric=`.
+`limit=` pins the exact first `N` tasks of the benchmark revision so repeated runs are directly comparable (`gsm8k-200`). Both `validators.MathEquivalence()` and `validators.IFEval()` also run locally in Python with zero extra dependencies (matching the server-side graders for RL loops and unit tests). When importing custom Hugging Face eval sets via CLI, keep arbitrary extra columns in `record.metadata` with `grad datasets import hf <repo> --metadata-column KEY=COLUMN --keep-extra-metadata`.
 
 ## Evaluate during training
 
-Every recipe evaluates on its held-out split as it trains, and `run.artifact` is the checkpoint with the best eval score. `eval_every` sets how often (`"auto"` evaluates every 25% of the run, at most every 20 steps; or pass a number of optimizer steps). Every eval step is also a checkpoint:
-
-```python
-from grad import Grad
-from grad.recipes import SFTRecipe
-
-client = Grad()
-
-run = client.runs.create(
-    dataset=client.datasets.get("support-sft"),
-    name="support-sft",
-    recipe=SFTRecipe(model="qwen/qwen3-8b", eval_every=50),
-).wait()
-
-print(run.eval_report)
-```
-
-Add `evals=` to also score each checkpoint on other datasets while the run trains, so you see a regression while the run is still going instead of after it finishes. Each entry is a dataset, a benchmark, or an `EvalSpec` with its own rubric:
+Every recipe evaluates on its held-out split automatically (`eval_every="auto"` evaluates every 25% of steps). On self-hosted servers whose inference endpoint serves checkpoints, pass `evals=` on the recipe to run external datasets or benchmarks on every checkpoint while training is still in progress:
 
 ```python
 from grad import EvalSpec, Grad, validators
@@ -285,25 +261,17 @@ for result in run.checkpoint_evals:
     print(result["step"], result["name"], result["status"], result["score"])
 ```
 
-Each checkpoint eval runs on an eval worker against the checkpoint (your inference endpoint serves it under its checkpoint id) and is billed like any eval; the dry run estimates the cost per checkpoint. The results are also in the run's `checkpoint_eval:<name>` job events and in `run.eval_report["checkpoint_evals"]` when the run finishes. Code scorers can't run during training, so run those in an eval on `run.artifact` afterwards.
+Checkpoint evals accept server-side rubrics (`Judge` and validators); on Gradiated Cloud, evaluate `run.artifact` after training instead.
 
-<DocsCallout label="Not on Gradiated Cloud">
-  Gradiated Cloud serves published artifacts, not checkpoints, so it refuses
-  checkpoint evals: planning or creating a run with `evals=` answers `422
-  checkpoint_evals_unsupported_on_cloud`. Evaluate `run.artifact` after training
-  instead. The held-out `eval_report` every run produces is unaffected.
-</DocsCallout>
+## Turn eval failures into training data
 
-## Turn eval failures into your next training dataset
-
-Every completed evaluation stores per-task outputs and scores. Filter to the examples where a model fell short and save them straight into a [`Dataset`](/docs/training/trajectories/) for targeted SFT or DPO:
+Export failing tasks directly into a new dataset for targeted SFT or DPO:
 
 ```python
 from grad import Grad, Judge
 
 client = Grad()
 
-# Evaluate on a staging sample, not the holdout
 staging_ev = client.evals.create(
     name="sql-staging-mining",
     models=["sql-agent@latest"],
@@ -315,30 +283,24 @@ staging_ev = client.evals.create(
     ),
 ).wait()
 
-# Save tasks where the current artifact scored below 0.8
 failures = staging_ev.failures(model="sql-agent@latest", threshold=0.8)
 if failures:
     hard_cases = failures.to_dataset("sql-hard-cases")
-    print(f"Saved {hard_cases.count()} failing examples for the next training round")
-else:
-    print("No task scored below 0.8")
+    print(f"Saved {hard_cases.count()} failing examples")
 ```
 
-`failures(...)` is a list of the failing results, empty when every task passed; `to_dataset(name)` on an empty list raises a `ValueError` rather than create an empty dataset.
-
-<DocsCallout label="Keep an untouched holdout set" tone="tip">
-  Never train on your evaluation holdout dataset. Use `ev.failures(...)` on a
-  separate staging or production sample dataset to mine hard examples, and keep
-  `sql-eval-holdout` strictly for apples-to-apples comparisons across versions.
+<DocsCallout label="Never train on your holdout set" tone="tip">
+  Run failure mining on a separate staging or production sample, keeping
+  `sql-eval-holdout` strictly untouched for unbiased version comparisons.
 </DocsCallout>
 
 ## Multimodal evaluations
 
-On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), datasets containing inline `image_url` (`data:image/(png|jpeg|webp);base64,...`) or `input_audio` (RIFF/WAVE) parts can be evaluated against multimodal catalog models (such as `qwen/qwen3.5-*` or `google/gemma-4-*`) and adapters trained on them (immutable datasets and offline evals require inline payloads; Trainer-API-scoped `grad://media/med_...` / `input_audio.media_id` references in dataset records are rejected with `422 invalid_media_uri`). Text-only target models reject multimodal datasets synchronously with `422 unsupported_modality`. During scoring, base64 payloads are stripped from text transcripts into `[image: image/png]` / `[audio: audio/wav]` placeholders; multimodal judge models receive the actual image/audio parts they support, while text-only judge models receive placeholders and emit a plan warning.
+Datasets with inline `image_url` (`data:image/(png|jpeg|webp);base64,...`) or `input_audio` (RIFF/WAVE) parts can be evaluated against multimodal bases (`qwen/qwen3.5-*`, `google/gemma-4-*`) and adapters trained on them. Text-only target models reject multimodal datasets with `422 unsupported_modality`. Multimodal `Judge` models receive the actual image/audio attachments; text-only judges see `[image: ...]` / `[audio: ...]` placeholders and emit a plan warning.
 
 ## Agent evaluations and CI gates
 
-On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), you can evaluate multi-turn agents in any client-side [`Environment`](/docs/training/environments/) (`mode: "env"`) and enforce statistical **regression gates** on both single-turn and agent evals:
+Evaluate multi-turn tool agents in any client-side [`Environment`](/docs/training/environments/) (`mode: "env"`) and enforce statistical **regression gates** in CI (works on both single-turn and agent evals):
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -379,16 +341,13 @@ env = ToolsEnvironment(
     version="1",
 )
 
-inference_url = os.environ["INFERENCE_URL"]
-inference_key = os.environ["INFERENCE_KEY"]
-
 client = Grad()
 ev = client.evals.create(
     env=env,
     dataset="calc-holdout",
     models=[
-        policies.OpenAI("qwen/qwen3-8b", base_url=inference_url, api_key=inference_key),
-        policies.OpenAI("calc-agent@latest", base_url=inference_url, api_key=inference_key),
+        policies.OpenAI("qwen/qwen3-8b", base_url=os.environ["INFERENCE_URL"], api_key=os.environ["INFERENCE_KEY"]),
+        policies.OpenAI("calc-agent@latest", base_url=os.environ["INFERENCE_URL"], api_key=os.environ["INFERENCE_KEY"]),
     ],
     baseline="qwen/qwen3-8b",
     samples=3,
@@ -405,7 +364,7 @@ if ev.gate is not None:
   <DocsCodeTab label="CLI (CI gate)">
 
 ```bash
-grad eval \
+grad evals create \
   --env agent/env.py:env \
   --dataset calc-holdout \
   --models "$AGENT_MODEL" \
@@ -422,9 +381,10 @@ grad eval \
   </DocsCodeTab>
 </DocsCodeTabs>
 
-- **How agent evals run:** `evals.create(env=...)` creates an eval in `awaiting_outputs` (no eval worker claimed and zero model-token double billing). `ev.wait()` executes rollouts on your machine or CI against `policies.OpenAI(...)`, a live `Trainer`, or `trainer.snapshot()`, runs local `Scorer` / `StatefulScorer` / `GroupScorer` checks, posts outputs + trajectories in batches of up to 256 (`POST /v1/evals/{id}/outputs`; trajectories > 16 KiB live in S3 via `trajectory_url`), and calls `POST /v1/evals/{id}/complete` so the eval worker can run any `Judge` items over the stored trajectories. Re-running with the same `Idempotency-Key` (or `client.evals.resume(eval_id, ...)` / `grad eval --env ... --resume EVAL_ID`) skips already-posted cells.
-- **Regression gates (`gate=`):** works on both single-turn and agent evals against either an in-eval `baseline` or a stored `baseline_eval` (`eval_id@model` or `name:NAME@model`; requires matching dataset, version, rubric hash, env fingerprint, `samples`, `max_turns`, and `temperature`, and at least 30 paired tasks). `rule="significant"` (default, `max_drop=0.0`) fails when the 95% paired-CI upper bound is below `-max_drop`; `rule="delta"` checks the point estimate. In CI, `grad eval` exits **`8`** on regression (`eval_regressed`), **`9`** when rollout errors exceed `--max-error-rate` (`eval_error_rate`), writes a Markdown summary to `$GITHUB_STEP_SUMMARY`, and uses `$GITHUB_RUN_ID` for automatic resume (see [`examples/workflows/agent-eval.yml`](https://github.com/Gradiated/grad/blob/main/examples/workflows/agent-eval.yml)).
-- **`inspect-ai` integration:** install `grad-sdk[inspect]` and pass `model=grad_model(snap)` (from `grad.integrations.inspect_ai`) to run UK AISI `inspect eval` tasks directly against a live `Snapshot`, `Trainer`, or `grad` endpoint.
+- **Execution & resume:** Rollouts and local scorers (`Scorer`, `StatefulScorer`, `GroupScorer`) run on your machine or CI runner, upload trajectories to `grad-server`, and trigger any server-side `Judge` items on completion. Finished `mode="env"` eval summaries include `by_scorer` breakdowns and `mean_turns`, and warm samplers expose `sampler.policy("base")` / `sampler.policy("artifact:<id>")` directly as eval policies. Re-running with the same `--idempotency-key` (defaults to `$GITHUB_RUN_ID` in GitHub Actions) or `--resume <eval_id>` skips already-completed cells.
+- **5-minute local BYO evals & rollout proxy:** Want to evaluate an existing agent or harness without rewriting it around `Environment` or uploading secrets? Route local requests through `RolloutProxy` / `createRolloutProxy` / `grad proxy` (or use proxy-optional `start_rollout` for personal-subscription CLIs like Claude Code or Codex CLI), compare BYOK frontier models at 0% markup against Gradiated models, and convert trajectories directly into SFT/DPO/GRPO datasets; see [5-minute local BYO evals and rollout proxy](/docs/training/environments/#5-minute-local-byo-evals-and-rollout-proxy).
+- **Local Docker & Harbor benchmarks:** Pull versioned Harbor or sandbox bundles from `/v1/environments` with `client.environments.load(...)` and run them locally on Docker (`DockerProvider`) with `client.evals.create(env=loaded, ...)`; see [Local Docker sandboxes and Harbor environments](/docs/training/environments/#local-docker-sandboxes-and-harbor-environments).
+- **CI exit codes & gates:** Compare against an in-eval `--baseline` or a prior `--baseline-eval` (`ID@MODEL` or `name:NAME@MODEL`, on matching dataset version, rubric, and environment version). `rule="significant"` (requires ≥ 30 paired tasks) fails when the 95% paired-CI upper bound falls below `-max_drop`; `rule="delta"` checks the point estimate and works on smaller eval sets too. The CLI exits **`8`** on regression, **`9`** when rollout errors exceed `--max-error-rate`, and writes a summary table to `$GITHUB_STEP_SUMMARY`. See [`examples/workflows/agent-eval.yml`](https://github.com/Gradiated/grad/blob/main/examples/workflows/agent-eval.yml).
 
 <DocsNext>
   <a href="/docs/training/artifacts/">

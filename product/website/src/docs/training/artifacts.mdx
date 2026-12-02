@@ -1,33 +1,29 @@
 # Artifacts
 
 <DocsLead>
-  Every training run saves a versioned `.grad` artifact with your trained
-  weights and evaluation results.
+  Immutable, SHA-256-verified `.grad` bundles holding trained weights,
+  manifests, and evaluation reports.
 </DocsLead>
 
-An **`Artifact`** is a saved, versioned model (`fast-diff-merge@2026-11-26-1`). A training run produces one, and so does [uploading or importing](#upload-or-import-an-artifact) weights you trained elsewhere. Artifacts are never overwritten: every new run or upload writes a new version. Each one is a `.grad.tar.gz` bundle holding the weights, the config needed to serve them, a `manifest.json` (base model repo and revision, recipe, checksums of every file) and, for a trained artifact, the held-out `eval_report.json`.
+Every completed training run, `trainer.export(...)`, checkpoint promotion, upload, or Hugging Face import creates a versioned, immutable **`Artifact`** (`fast-diff-merge@2026-11-26-1`). Artifacts are never overwritten and never expire.
 
-Every artifact records where it came from in `provenance`: `source` is `run` (with the `run_id`), `trainer` (with the `trainer_id` from `trainer.export(...)`, on `main` after `0.2.0-alpha.9`), `upload` (with the `uploader`, the API key that uploaded it) or `import` (with the `uri`, `hf://owner/name@<commit>`).
+Each artifact tracks its **`provenance`** (`source`: `run`, `trainer`, `upload`, or `import` with the pinned commit URI) and includes a `manifest.json` recording base model repo/revision, recipe config, and file checksums, plus `eval_report.json` for trained artifacts.
 
 ## What's inside
 
-The bundle's `format` depends on the recipe:
+| `format`              | Produced by                                     | Contents                                                                             |
+| --------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `peft_lora`           | SFT, DPO, distillation, Trainer API             | `adapter_config.json`, `adapter_model.safetensors` (standard Hugging Face PEFT LoRA) |
+| `merged_safetensors`  | SFT or distillation with `merge_on_export=True` | Standalone Hugging Face weights (`config.json`, safetensors, tokenizer; bases ≤ 2B)  |
+| `cartridge`           | Cartridge                                       | `cartridge.safetensors` (trained KV prefix)                                          |
+| `encoder_safetensors` | Embedding                                       | Full fine-tuned encoder directory + `grad_embedding.json` + Sentence Transformers    |
+| `router_bundle`       | Router                                          | Backbone adapter + `router_head.safetensors` + `router_config.json`                  |
+| `decision_bundle`     | Decision model                                  | Backbone adapter + `decision_head.safetensors` + `decision_config.json`              |
+| `reward_bundle`       | Reward model                                    | Backbone adapter + `reward_head.safetensors` + `reward_config.json`                  |
 
-| `format`              | Recipes                                         | Files                                                                                            |
-| --------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `peft_lora`           | SFT, DPO, distillation                          | `adapter_config.json`, `adapter_model.safetensors`: a standard PEFT LoRA for the base model      |
-| `merged_safetensors`  | SFT or distillation with `merge_on_export=True` | A standalone Hugging Face model (`config.json`, Safetensors weights, tokenizer)                  |
-| `cartridge`           | Cartridge                                       | `cartridge.safetensors`: the trained KV prefix                                                   |
-| `encoder_safetensors` | Embedding                                       | The full fine-tuned encoder directory with `grad_embedding.json` and Sentence Transformers files |
-| `router_bundle`       | Router                                          | The backbone adapter, `router_head.safetensors` and `router_config.json` (candidates, prices)    |
-| `decision_bundle`     | Decision model                                  | The backbone adapter, `decision_head.safetensors` and `decision_config.json` (questions, heads)  |
-| `reward_bundle`       | Reward model                                    | The backbone adapter, `reward_head.safetensors` and `reward_config.json`                         |
+The [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md) documents every format and includes a standalone Python loader for each one.
 
-The [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md) documents every file, tensor and config field, with a reference Python loader for each format, so your serving stack never needs the trainer's code.
-
-## Inspect and test an artifact
-
-Load any saved artifact with `client.artifacts.get(...)` (or use `run.artifact` straight from a finished run) and check its held-out `eval_report` before you ship it. To compare it with other models on your own examples, pass it to an [evaluation](/docs/training/evaluations/):
+## Inspect, continue, and evaluate
 
 ```python
 from grad import Grad
@@ -39,14 +35,14 @@ print(art.base_model, art.recipe_kind)
 print(art.eval_report)
 ```
 
-You can pass an `Artifact` (trained, uploaded or imported) in place of a model name:
+Pass an `Artifact` anywhere a model name is expected:
 
-- **Continue training:** `DPORecipe(model=sft.artifact, ...)` or `SFTRecipe(model=sft.artifact, ...)` (from SFT and DPO LoRA artifacts).
-- **Evaluate it:** `client.evals.create(models=[art, "qwen/qwen3-8b"], dataset=..., rubric=...)`. The eval calls the artifact by its ID on your inference endpoint, so load it there first (for example as a vLLM LoRA module named after the artifact).
+- **Continue training:** `DPORecipe(model=sft.artifact)`, `SFTRecipe(model=sft.artifact)`, or `client.trainers.create(model=sft.artifact, max_cost_usd=20)`.
+- **Evaluate:** `client.evals.create(models=[art, "qwen/qwen3-8b"], dataset=..., rubric=...)`.
 
-## Which checkpoint becomes the artifact
+## Checkpoints and promotion
 
-Managed runs save checkpoints automatically as they train and evaluate each one on the held-out split. `run.artifact` is the checkpoint with the best held-out score (the lowest loss, for recipes that select on a loss), or the last one with `select="last"`. To pick a different one yourself, list the checkpoints and promote it:
+Managed runs save checkpoints automatically and export the best held-out checkpoint by default (or the final one with `select="last"`). To inspect or promote any checkpoint manually:
 
 ```python
 from grad import Grad
@@ -57,16 +53,23 @@ run = client.runs.get("run_01J9Z2")
 for ckpt in run.checkpoints():
     print(ckpt.step, ckpt.eval_score, ckpt.expires_at)
 
-art = run.checkpoints()[-1].promote(name="fast-diff-merge")  # save a checkpoint as a versioned Artifact
+# Inspect or update TTL/metadata, or promote to a permanent Artifact
+ckpt = client.checkpoints.get("ckpt_01J9Z2")
+client.checkpoints.update(ckpt.id, ttl_s=None, metadata={"stage": "verified"})
+art = ckpt.promote(name="fast-diff-merge")
 ```
 
-The best and final checkpoints never expire. While a run trains it keeps its last 3 checkpoints plus its best, and those expire after 30 days (`checkpoint_ttl_days`) unless you promote one. Each checkpoint remembers the settings it was trained with (base model, chat template, learning rate), so evaluations and exports reuse them automatically. If a run stops early, continue it from its latest checkpoint with `client.runs.resume("run_01J9Z2")`.
+```bash
+grad checkpoints get ckpt_01J9Z2
+grad checkpoints update ckpt_01J9Z2 --permanent --metadata '{"stage":"verified"}'
+grad checkpoints promote ckpt_01J9Z2 --name fast-diff-merge
+```
 
-On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), trainer checkpoints also support explicit TTLs (`checkpoint_ttl_s` for autosave/park checkpoints, `save_state(ttl_s=..., metadata=...)`, `300`–`7,776,000` s or `null` for permanent), and any active checkpoint's TTL or user metadata (≤ 16 KiB JSON) can be updated in place with `client.checkpoints.update(ckpt_id, ttl_s=..., metadata=...)`, `PATCH /v1/checkpoints/{id}`, `grad checkpoints update`, or the Web Console. Expired checkpoints return `410 checkpoint_expired` when resumed or updated. When `GRAD_CONSOLE_URL` is set, checkpoints include a `console_url` (`/artifacts?checkpoint=<id>`) alongside a direct "Chat in Playground" link. Checkpoint frequency, retention and selection settings are in the [reference](/docs/reference/training-parameters/#checkpoints-and-evaluation).
+The best and final checkpoints of every managed run never expire. Intermediate run checkpoints keep the last 3 plus best for 30 days (`checkpoint_ttl_days`). Trainer checkpoints use `checkpoint_ttl_s` / `save_state(ttl_s=...)` (`300`–`7,776,000` s, or omit for permanent). Expired checkpoints return `410 checkpoint_expired`.
 
 ## Upload or import an artifact
 
-Bring weights you trained elsewhere into grad as an artifact: upload a local directory, or import a Hugging Face repo. Name the [catalog base model](/docs/training/models/) they were trained on with `--base` (`base=`). grad checks the files against the [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md) and the base model's `config.json`. For a PEFT LoRA, that means `adapter_config.json`, its `base_model_name_or_path` and pinned revision, target modules that exist in the base model, and every tensor's shape. The result is a normal artifact, `my-lora@2026-11-27-1`, that you can download, evaluate or continue training from (SFT and DPO, as with a trained LoRA):
+Register weights trained outside `grad` by uploading a local directory/archive or importing a Hugging Face repo. Specify the catalog base model with `--base` (`base=`):
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
@@ -74,18 +77,24 @@ Bring weights you trained elsewhere into grad as an artifact: upload a local dir
 ```bash
 grad artifacts upload ./my-lora --base qwen/qwen3-8b
 grad artifacts import hf://acme/support-lora@main --base qwen/qwen3-8b
-grad artifacts inspect my-lora@latest
+grad artifacts list-imports
+grad artifacts get my-lora@latest
 ```
 
   </DocsCodeTab>
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad, SFTRecipe
+from grad import Grad
+from grad.recipes import SFTRecipe
 
 client = Grad()
 art = client.artifacts.upload("./my-lora", base="qwen/qwen3-8b").wait()
 print(art.id, art.provenance.source)
+
+# Track all artifact imports
+for imp in client.artifacts.list_imports():
+    print(imp.id, imp.status)
 
 recipe = SFTRecipe(model=art)  # continue training from the uploaded LoRA
 ```
@@ -118,32 +127,24 @@ fmt.Println(art.ID, art.Provenance.Source)
   </DocsCodeTab>
 </DocsCodeTabs>
 
-- **What you can upload:** a directory (grad first packs it into a `.tar.gz` in the system temporary directory, which takes as much disk as the directory; set `TMPDIR` elsewhere when `/tmp` is a small tmpfs), a single file such as `cartridge.safetensors`, or a `.tar.gz`. Pick the format with `--format` (`format=`); the default is `peft_lora`, and every format in the table above is accepted. Files the format doesn't use, such as a README, are left out of the bundle. Pickle weights (`adapter_model.bin`, `.pt`, `.pth`, `.ckpt`) are refused: save them with `safe_serialization=True`. Uploads are capped at 5 GB, and a tar at 1,024 entries and 10 GiB uncompressed; links, special files and unsafe paths are refused. Each file must sit where the format expects it: a nested copy such as `sub/model.safetensors` is dropped, a router, decision or reward bundle's `head_file` must be the format's own head file, and JSON configs are at most 16 MiB.
-- **Bases:** a LoRA must be for a Qwen3, Qwen2, Llama or Mistral layout. For now, an upload or import of a LoRA for a [Qwen3.5, Qwen3.6, Qwen3.8 or Gemma 4 base](/docs/training/models/#qwen3-5-qwen3-6-qwen3-8-and-gemma-4) fails with `invalid_artifact`; adapters grad trains on those bases download, serve, publish and continue training as usual.
-- **Names:** `--name` (`name=`) sets the artifact name. It defaults to the directory or file name, or to the repo name for an import.
-- **Hugging Face imports:** a repo on the Hugging Face Hub, at a branch, tag or commit (`hf://owner/name@revision`, default `main`; letters, digits and `. _ / -`, no `..`). The artifact pins the commit the revision pointed to. An import takes at most 1,024 of the format's files and one hour. For a gated or private repo, store an HF token as a [workspace secret](/docs/training/trajectories/#sync-from-observability-providers) and pass `--secret NAME` (`secret=`).
-- **When a check fails**, the upload fails with a `422` `invalid_artifact` error that names the file and the problem, for example `adapter_config.json: base_model_name_or_path is 'Qwen/Qwen3-4B', expected 'Qwen/Qwen3-8B' (the base qwen/qwen3-8b)`. The CLI exits with code 5. Python raises `grad.ArtifactImportFailedError`; the other SDKs raise their equivalent.
+Validation rules for uploads and imports:
 
-An uploaded artifact has no held-out `eval_report`, because grad didn't train it. Evaluate it with an [evaluation](/docs/training/evaluations/) instead.
-
-## Immutability and retention
-
-Released artifacts are strictly immutable and never expire: there is no artifact delete or pin API, so any artifact version you export, promote, upload, or serve remains available for the life of the workspace.
-
-The web UI's Artifacts page (`grad ui`) lists every artifact as `name@version` with its format, base model, provenance (`run`, `trainer`, `upload`, `import`), size, and `?checkpoint=<id>` highlights, and lets you inspect or download bundles. Intermediate training checkpoints remain mutable and expire per TTL (`ttl_s`, `checkpoint_ttl_s`, `PATCH /v1/checkpoints/{id}`, returning `410 checkpoint_expired` after sweep).
+- **Safe weights only:** Safetensors only — pickle files (`.bin`, `.pt`, `.pth`, `.ckpt`) are rejected. Uploads cap at 5 GB (max 1,024 files, 10 GiB uncompressed).
+- **Format & base checks:** Every PEFT LoRA is checked against the base model's `config.json`, target modules, and tensor shapes. Failures return `422 invalid_artifact` naming the exact file and mismatch (CLI exit code `5`). Currently supports Qwen3, Qwen2, Llama, and Mistral external LoRA layouts (adapters trained by `grad` on Qwen3.5/3.6/3.8 and Gemma 4 work normally).
+- **Private Hugging Face repos:** Store your token with `grad secrets set hf-token` and pass `--secret hf-token` (`secret=`). Imports pin the resolved commit SHA.
+- **Async tracking:** Pass `--no-wait` and track with `grad artifacts get-import <id>` / `grad artifacts wait-import <id>` / `grad artifacts list-imports`.
 
 ## Download and serve
 
-Download an artifact to serve it on your own vLLM or SGLang servers. `grad artifacts download` checks the bundle's SHA-256 and every file against the manifest before it extracts anything:
+`grad artifacts download` verifies the bundle's SHA-256 and every file checksum before extracting:
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
 
 ```bash
-grad artifacts inspect fast-diff-merge@2026-11-26-1 --json
+grad artifacts get fast-diff-merge@2026-11-26-1 --json
 grad artifacts download fast-diff-merge@2026-11-26-1 --output ./fast-diff-merge
 
-# Load the LoRA into vLLM on the same base model (the default rank is 32)
 vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 \
   --lora-modules fast-diff-merge=./fast-diff-merge
 ```
@@ -156,20 +157,14 @@ from grad import Grad
 
 client = Grad()
 art = client.artifacts.get("fast-diff-merge@2026-11-26-1")
-art.download("./fast-diff-merge")  # verified, then extracted
+art.download("./fast-diff-merge")
 print(art.manifest["base_model_repo"], art.manifest["recipe_kind"])
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-Without a path, Python's `client.artifacts.download(ref)` writes `./<name>-<version>` (`format="bundle"`: the `.grad.tar.gz`). No SDK and no `--force` ever extracts onto the current directory or a parent of it, and TypeScript and Go refuse a non-empty destination before downloading anything. Add `--archive ./fast-diff-merge.grad.tar.gz` to keep the verified bundle as well. A bundle is a gzip stream stored without compression (deflate level 0): weights barely compress, and writing it uncompressed is about 12 times faster than level 1. See [Deploying](/docs/training/deploying/) for SGLang, router and decision bundles, and rollouts on your own stack.
-
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  Publishing an artifact as a model version on Gradiated Cloud, and calling it
-  as `your-org/<name>` from the OpenAI, Anthropic or SystemOne SDK, isn't live
-  yet. Until then, serve the download yourself.
-</DocsCallout>
+Pass `--archive ./fast-diff-merge.grad.tar.gz` to keep the verified tarball alongside the extracted directory. See [Deploying](/docs/training/deploying/) for SGLang, non-LoRA bundles, and Gradiated Cloud publishing.
 
 <DocsNext>
   <a href="/docs/training/deploying/">

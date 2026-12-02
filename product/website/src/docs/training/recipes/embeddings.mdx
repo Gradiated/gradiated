@@ -1,20 +1,32 @@
 # Embeddings
 
 <DocsLead>
-  Fine-tune an embedding model on your own docs and codebase for better search.
+  Fine-tune a fast, compact or long-context embedding encoder on your own docs,
+  code, and domain terminology.
 </DocsLead>
 
-General-purpose embedding models often miss internal acronyms, product names, and custom schemas. Fine-tuning a small encoder with **`EmbeddingRecipe`** on your own query/document pairs teaches it those terms, and the model stays small enough to embed queries in milliseconds. The eval report shows the held-out top-10 hit rate (`recall_at_10`) before and after, so you can see the gain on your own data.
+Off-the-shelf embedding models struggle with internal acronyms, product names, and custom schemas. **`EmbeddingRecipe`** full-fine-tunes a built-in encoder (`baai/bge-small-en-v1.5` by default, or any of six catalog encoders up to 32k context) on your query/document pairs, selects the best checkpoint by held-out **`mrr`**, and reports `mrr`, `ndcg_at_10`, and `recall_at_1/5/10` before and after training.
+
+## Supported encoders
+
+| Model ID                         | Context | Default pooling | GPU memory | Best for                                             |
+| -------------------------------- | ------- | --------------- | ---------- | ---------------------------------------------------- |
+| `baai/bge-small-en-v1.5`         | 512     | `cls`           | 4 GB       | Fast 33M default for short English search/RAG.       |
+| `baai/bge-base-en-v1.5`          | 512     | `cls`           | 4 GB       | Stronger English retrieval at low latency.           |
+| `baai/bge-large-en-v1.5`         | 512     | `cls`           | 8 GB       | Highest-accuracy 512-token English encoder.          |
+| `baai/bge-m3`                    | 8,192   | `cls`           | 16 GB      | Multilingual and long-document retrieval.            |
+| `nomic-ai/nomic-embed-text-v1.5` | 8,192   | `mean`          | 8 GB       | Long-context Matryoshka embeddings with prefixes.    |
+| `qwen/qwen3-embedding-0.6b`      | 32,768  | `last_token`    | 16 GB      | Code, long docs, and instruction-prefixed retrieval. |
+
+To continue fine-tuning from a previous embedding run on fresh hard negatives, pass its `encoder_safetensors` artifact ref (for example `model="docs-embedder@latest"`) to `EmbeddingRecipe`.
 
 ## What data you need
 
-Each training example is a triplet with three parts:
+Provide **1,000–5,000 triplets** in a [`Dataset`](/docs/training/trajectories/) (plain JSONL or `grad.Triplet`):
 
-- **`query`:** what a user (or agent) searched for.
-- **`positive`:** the doc or code snippet that actually answers the query.
-- **`negatives`:** one or more wrong docs that look similar to the right one, so the model learns to rank the right doc above them.
-
-Aim for **1,000–5,000 triplets** in a [`Dataset`](/docs/training/trajectories/). Push them as plain records (a `.jsonl` path with the same keys works too, and `grad.Triplet(...)` is available if you want type checking):
+- **`query`:** What a user or agent searches for.
+- **`positive`:** The document or code snippet that answers the query.
+- **`negatives` (optional but high-impact):** Close-miss documents that look superficially similar to the positive (e.g. wrong results returned by your current search pipeline). If omitted, `EmbeddingRecipe` uses in-batch negatives.
 
 ```python
 from grad import Grad
@@ -32,15 +44,13 @@ dataset = client.datasets.push("docs-retrieval-triplets", [
 ])
 ```
 
-**Why wrong docs should be close misses:** if the query is _"rotate my api key"_ and the negative is _"Pricing FAQ"_, any base model already knows those are unrelated and learns almost nothing. Pulling close-but-wrong results from your current search or RAG pipeline (like _"create an API key"_ when the user asked to _rotate_ one) teaches the model the exact distinctions it currently gets wrong. If you only have `(query, positive)` pairs to start, you can omit `negatives` and `EmbeddingRecipe` will use other docs in the same batch as negatives, though adding real close-miss negatives improves ranking quality further.
-
 ## Train with `EmbeddingRecipe`
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad
+from grad import Grad, pooling
 from grad.recipes import EmbeddingRecipe
 
 client = Grad()
@@ -49,7 +59,16 @@ dataset = client.datasets.get("docs-retrieval-triplets")
 run = client.runs.create(
     dataset=dataset,
     name="docs-embedder",
-    recipe=EmbeddingRecipe(),  # manages its own encoder, baai/bge-small-en-v1.5
+    recipe=EmbeddingRecipe(
+        model="nomic-ai/nomic-embed-text-v1.5",
+        pool=pooling.Mean(),              # defaults to the encoder's native catalog pooling
+        temp=0.05,
+        matryoshka_dims=[128, 256, 512, 768],
+        query_prefix="search_query: ",
+        doc_prefix="search_document: ",
+        max_seq_len=2048,
+    ),
+    max_cost_usd=5,
 ).wait()
 
 print(run.artifact.id, run.eval_report)
@@ -68,7 +87,15 @@ const run = await grad.runs
   .create({
     dataset,
     name: "docs-embedder",
-    recipe: recipes.embedding(),
+    recipe: recipes.embedding({
+      model: "nomic-ai/nomic-embed-text-v1.5",
+      temp: 0.05,
+      matryoshkaDims: [128, 256, 512, 768],
+      queryPrefix: "search_query: ",
+      docPrefix: "search_document: ",
+      maxSeqLen: 2048,
+    }),
+    maxCostUsd: 5,
   })
   .wait();
 
@@ -79,57 +106,61 @@ console.log(run.artifact.id, run.evalReport);
   <DocsCodeTab label="CLI">
 
 ```bash
-grad train --dataset docs-retrieval-triplets --name docs-embedder --recipe embedding --wait
+grad runs plan \
+  --dataset docs-retrieval-triplets --name docs-embedder --recipe embedding \
+  --model nomic-ai/nomic-embed-text-v1.5 --pool mean --temp 0.05
+
+grad runs create \
+  --dataset docs-retrieval-triplets --name docs-embedder --recipe embedding \
+  --model nomic-ai/nomic-embed-text-v1.5 --pool mean --temp 0.05 \
+  --max-cost-usd 5 --wait
+
+# Continue training an existing encoder artifact on new hard negatives
+grad runs create \
+  --dataset docs-retrieval-v2 --name docs-embedder --recipe embedding \
+  --model docs-embedder@latest --max-cost-usd 5 --wait
+
 grad artifacts download docs-embedder@latest --output ./docs-embedder
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-### When to use embeddings vs. decision models vs. Cartridges
+## Key parameters
 
-- **Use `EmbeddingRecipe`** when you search or retrieve across thousands or millions of documents (RAG, code search, semantic deduplication) and general-purpose embeddings miss your domain terms.
-- **Use a [Decision model](/docs/training/recipes/decision-model/)** when you want a direct answer (a category, yes/no probability, or score) rather than nearest-neighbor search.
-- **Use [Context Cartridges](/docs/training/recipes/cartridges/)** when your docs fit in the model's context window and are mostly static, so you can skip retrieval and bake them straight into a small KV prefix.
+| Parameter         | Default                          | When to change it                                                                                                           |
+| ----------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `model`           | `"baai/bge-small-en-v1.5"`       | Pick any catalog encoder (`grad models list --recipe embedding`) or an existing `encoder_safetensors` artifact (`name@v`).  |
+| `pool`            | Encoder's native catalog pooling | Override with `pooling.Mean()`, `pooling.CLS()`, or `pooling.LastToken()` (CLI: `--pool mean\|cls\|last_token`).            |
+| `temp` / `loss`   | `losses.InfoNCE(temp=0.05)`      | Lower `--temp` / `temp` (e.g. `0.03`) to sharpen separation when hard negatives are very close to positives.                |
+| `matryoshka_dims` | none                             | Train nested prefix dimensions (1–16 ints in `16–8192`, e.g. `[64, 128, 256, 512]`) so vectors truncate cleanly at serving. |
+| `query_prefix`    | none                             | Prepended to every query before tokenization (e.g. `"search_query: "` for Nomic or BGE/Qwen retrieval instructions).        |
+| `doc_prefix`      | none                             | Prepended to every positive and negative document before tokenization (e.g. `"search_document: "`).                         |
+| `max_seq_len`     | Encoder context limit            | Cap token length per text (`16–32768`, up to the encoder's context window) to trade memory and speed on long documents.     |
 
-### Parameters you might change
+The run exports the checkpoint with the highest held-out **`mrr`** (`select="best"`, the default) and also logs `ndcg_at_10` and `recall_at_1/5/10`. For $\ell_2$-normalized query and document vectors $(q, d^+)$ with negatives $\{d_j^-\}$ and temperature $\tau$ (`temp`), `losses.InfoNCE` minimizes:
 
-- **`loss=losses.InfoNCE(temp=...)`:** pulls matching `(query, positive)` pairs together and pushes `negatives` apart. `temp` is `0.05` by default; lower it (to `0.03`) to sharpen rankings when wrong docs are very similar to the right one.
-- **`pool`:** `pooling.Mean()` (the default) averages the token vectors; `pooling.CLS()` uses the first token's vector.
-- **`model`:** leave it out to use the recipe-managed encoder, `baai/bge-small-en-v1.5`. `grad models list --recipe embedding` shows any other encoders your server offers.
+$$
+\mathcal{L}_{\text{InfoNCE}} = -\log \frac{\exp\!\left(\operatorname{sim}(q, d^+) / \tau\right)}{\exp\!\left(\operatorname{sim}(q, d^+) / \tau\right) + \sum_{j} \exp\!\left(\operatorname{sim}(q, d_j^-) / \tau\right)}
+$$
 
-The recipe trains every weight of the encoder (they're small enough that this beats LoRA), and `run.artifact` is the checkpoint with the best held-out top-10 hit rate. Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#embeddingrecipe).
+When `matryoshka_dims` is configured, `EmbeddingRecipe` sums this InfoNCE objective across every truncated prefix dimension $m \in \mathcal{M}$ after independently $\ell_2$-normalizing each slice. See the [training parameters reference](/docs/reference/training-parameters/#embeddingrecipe) for every option.
 
 ## Download and embed
 
-The artifact is a standard transformers model directory with the sentence-transformers pooling and normalization files, so you can download it and load it with `SentenceTransformer`. Vectors are L2-normalized and use the trained pooling:
+The artifact is a standard `transformers` + `sentence-transformers` directory with L2-normalized outputs:
 
 ```python
 from grad import Grad
-
-client = Grad()
-client.artifacts.download("docs-embedder@latest", "./docs-embedder", format="files")
-```
-
-```python
 from sentence_transformers import SentenceTransformer
+
+Grad().artifacts.download("docs-embedder@latest", "./docs-embedder", format="files")
 
 model = SentenceTransformer("./docs-embedder")
 vectors = model.encode(["rotate api keys"])
 ```
 
-Without sentence-transformers, read `grad_embedding.json` for the pooling and sequence length and embed with `transformers` directly; the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#encoder_safetensors) has the reference loader.
-
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  Hosted embedding endpoints aren't live yet. Until they are, download the
-  encoder and embed in your own service as shown above.
-</DocsCallout>
-
-On Gradiated Cloud, you'll [publish it](/docs/training/deploying/#host-on-gradiated-cloud) as a model version from the console or the Models API and embed through the OpenAI SDK's `embeddings.create(model="your-org/docs-embedder", ...)`.
-
-## Want more control?
-
-Custom loss functions, embeddings you can truncate to smaller sizes, and rerankers that score query/doc pairs directly are coming soon with [Advanced objectives](/docs/training/advanced-objectives/) and [Custom loops](/docs/training/custom-loops/).
+For raw `transformers` loading without `sentence-transformers`, see `encoder_safetensors` in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#encoder_safetensors). See [Deploying](/docs/training/deploying/) for hosting options.
 
 <DocsNext>
   <a href="/docs/training/custom-loops/">

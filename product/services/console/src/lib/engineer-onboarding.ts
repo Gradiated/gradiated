@@ -20,6 +20,7 @@ export interface OnboardingSearch {
   organization?: string;
   /** The console page that opened onboarding, for its way back. */
   from?: string;
+  next?: string;
 }
 
 /* Only a path on the console itself, outside onboarding, is a way back. */
@@ -43,9 +44,11 @@ export const parseOnboardingSearch = (
 ): OnboardingSearch => {
   const organization = z.uuid().safeParse(search.organization);
   const from = consoleReturnPath(search.from);
+  const next = nextPath(search.next);
 
   return {
     ...(from ? { from } : {}),
+    ...(next ? { next } : {}),
     ...(search.journey === POST_TRAINING_JOURNEY
       ? { journey: POST_TRAINING_JOURNEY }
       : {}),
@@ -65,6 +68,10 @@ export const loginSearchFor = (location: {
     location.search.journey === POST_TRAINING_JOURNEY
   )
     return { journey: POST_TRAINING_JOURNEY };
+  if (location.pathname === "/onboarding") {
+    const preserved = nextPath(location.search.next);
+    return preserved ? { next: preserved } : {};
+  }
   const next = nextPath(location.href);
   // Sign-in already lands on the API keys page.
   return next && !DEFAULT_LANDING.has(next) ? { next } : {};
@@ -78,8 +85,10 @@ export const signInCallbacks = (search: LoginSearch, consoleOrigin: string) => {
       ? search.next
       : undefined;
   const postTraining = !required && search.journey === POST_TRAINING_JOURNEY;
-  // A new account still goes through onboarding.
   const returnTo = required || postTraining ? undefined : search.next;
+  const newUserOnboardingPath = returnTo
+    ? `/onboarding?${new URLSearchParams({ next: returnTo }).toString()}`
+    : "/onboarding";
   const callbackUrl = (path: string) => new URL(path, consoleOrigin).toString();
   const retry = new URLSearchParams({
     ...(postTraining ? { journey: POST_TRAINING_JOURNEY } : {}),
@@ -94,7 +103,7 @@ export const signInCallbacks = (search: LoginSearch, consoleOrigin: string) => {
     ),
     newUserCallbackURL: callbackUrl(
       required ??
-        (postTraining ? POST_TRAINING_ONBOARDING_PATH : "/onboarding"),
+        (postTraining ? POST_TRAINING_ONBOARDING_PATH : newUserOnboardingPath),
     ),
     errorCallbackURL: callbackUrl(retry ? `/login?${retry}` : "/login"),
   };

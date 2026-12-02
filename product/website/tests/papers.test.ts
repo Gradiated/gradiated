@@ -1,0 +1,591 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { StaticRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../src/articles", () => ({ articles: [], authorOf: () => undefined }));
+vi.mock("../src/careers", () => ({ jobs: [] }));
+vi.mock("../src/handbook", () => ({ handbookPages: [] }));
+vi.mock("../src/models", () => ({ models: [] }));
+
+import { getPageMetadata, getStructuredData } from "../src/metadata";
+import { PaperDetailPage, PapersIndexPage } from "../src/pages/PapersPages";
+import { paperBySlug, papers } from "../src/papers";
+import {
+  buildAgentPrompt,
+  buildOneClickConsoleUrl,
+  buildPaperRunSteps,
+  cliCommandForModel,
+  computeLibraryStats,
+  filterPapers,
+  isModelCompatibleWithRecipe,
+  singleGpuModelsFor,
+} from "../src/papers/helpers";
+import { paperMeta } from "../src/papers/meta";
+import {
+  paperModelDisplayName,
+  paperModelIcon,
+  paperModelNote,
+  paperModelSelectLabel,
+} from "../src/papers/model-display";
+
+const websitePublicDir = join(import.meta.dirname, "..", "public");
+
+const dpoPaper = paperBySlug("dpo")!;
+const grpoPaper = paperBySlug("grpo")!;
+const genrmPaper = paperBySlug("genrm")!;
+const s1Paper = paperBySlug("s1")!;
+const setfitPaper = paperBySlug("setfit")!;
+const trainerPaper = paperBySlug("cispo")!;
+const managedCliPaper = paperBySlug("cartridges")!;
+const referencePaper = papers.find(
+  (p) => p.oneClick === null && p.computeTier === "Research reference",
+)!;
+
+describe("papers catalog invariants", () => {
+  it("contains all 50 unique papers with strictly honest 1-GPU one-click eligibility", () => {
+    expect(papers.length).toBe(50);
+
+    const slugs = new Set(papers.map((p) => p.slug));
+    expect(slugs.size).toBe(50);
+
+    const oneClickPapers = papers.filter((p) => p.oneClick !== null);
+    expect(oneClickPapers.map((p) => p.slug)).toEqual(["dpo"]);
+
+    for (const paper of papers) {
+      expect(paper.cliQuickstart).not.toContain("grad run ");
+      expect(paper.cliQuickstart).not.toContain("grad init ");
+      expect(paper.cliQuickstart).not.toContain("grad trainers");
+      expect(paper.whyGrad).not.toContain("grad trainers");
+      for (const step of paper.walkthrough) {
+        expect(step.explanation).not.toContain("grad trainers");
+      }
+      for (const gotcha of paper.gotchas) {
+        expect(gotcha).not.toContain("grad trainers");
+      }
+
+      expect(paper.models.length).toBeGreaterThan(0);
+
+      if (paper.oneClick) {
+        expect(paper.computeTier).toBe("One-click 1× GPU");
+        expect(paper.oneClick.minGpuMemoryGb).toBeLessThanOrEqual(80);
+        expect(paper.oneClick.maxCostUsd).toBeGreaterThan(0);
+
+        const selectable = singleGpuModelsFor(paper);
+        expect(selectable.length).toBeGreaterThan(0);
+        expect(selectable.some((m) => m.id === paper.oneClick!.model)).toBe(
+          true,
+        );
+        expect(
+          selectable.every((m) =>
+            isModelCompatibleWithRecipe(m.id, paper.oneClick!.recipe),
+          ),
+        ).toBe(true);
+
+        const limitMatch = paper.oneClick.cliCommand.match(/--limit\s+(\d+)/);
+        if (limitMatch) {
+          expect(paper.oneClick.hfLimit).toBe(Number(limitMatch[1]));
+        }
+        expect(paper.oneClick.hfRevision).toMatch(/^[0-9a-f]{40}$/);
+        expect(paper.oneClick.cliCommand).toContain(
+          `--revision ${paper.oneClick.hfRevision}`,
+        );
+      } else {
+        expect(paper.computeTier).not.toBe("One-click 1× GPU");
+      }
+    }
+
+    expect(isModelCompatibleWithRecipe("gradiated/linden-1", "embedding")).toBe(
+      false,
+    );
+    expect(isModelCompatibleWithRecipe("gradiated/linden-1", "decision")).toBe(
+      true,
+    );
+
+    expect(paperMeta).toEqual(
+      papers.map((p) => ({
+        slug: p.slug,
+        shortTitle: p.shortTitle,
+        year: p.year,
+        oneLiner: p.oneLiner,
+        linesOfCode: p.linesOfCode,
+        computeTier: p.computeTier,
+      })),
+    );
+  });
+
+  it("provides valid whenToUse, relatedPapers, dataset URLs, provider icons, and numeric benchmark charts for all 50 papers", () => {
+    const slugs = new Set(papers.map((p) => p.slug));
+
+    for (const paper of papers) {
+      expect(
+        paper.whenToUse.trim().length,
+        `${paper.slug}.whenToUse`,
+      ).toBeGreaterThanOrEqual(40);
+
+      expect(
+        paper.relatedPapers.length,
+        `${paper.slug}.relatedPapers count`,
+      ).toBeGreaterThanOrEqual(2);
+      expect(
+        paper.relatedPapers.length,
+        `${paper.slug}.relatedPapers max`,
+      ).toBeLessThanOrEqual(4);
+
+      const seenRelated = new Set<string>();
+      for (const rel of paper.relatedPapers) {
+        expect(rel.slug, `${paper.slug} self-ref`).not.toBe(paper.slug);
+        expect(
+          slugs.has(rel.slug),
+          `${paper.slug} references missing slug ${rel.slug}`,
+        ).toBe(true);
+        expect(
+          seenRelated.has(rel.slug),
+          `${paper.slug} duplicate related slug ${rel.slug}`,
+        ).toBe(false);
+        seenRelated.add(rel.slug);
+        expect(
+          rel.note.trim().length,
+          `${paper.slug} -> ${rel.slug} note`,
+        ).toBeGreaterThanOrEqual(15);
+      }
+
+      expect(paper.datasets.length, `${paper.slug}.datasets`).toBeGreaterThan(
+        0,
+      );
+      for (const ds of paper.datasets) {
+        expect(ds.sourceUrl, `${paper.slug} dataset ${ds.id}`).toMatch(
+          /^https:\/\/(?:huggingface\.co\/datasets\/|github\.com\/)/,
+        );
+      }
+
+      expect(
+        paper.benchmarkCharts.length,
+        `${paper.slug}.benchmarkCharts`,
+      ).toBeGreaterThanOrEqual(1);
+      for (const chart of paper.benchmarkCharts) {
+        expect(chart.metric.trim().length).toBeGreaterThan(0);
+        expect(chart.context.trim().length).toBeGreaterThan(0);
+        expect(chart.baselineLabel.trim().length).toBeGreaterThan(0);
+        expect(chart.methodLabel.trim().length).toBeGreaterThan(0);
+        expect(chart.deltaLabel.trim().length).toBeGreaterThan(0);
+        expect(Number.isFinite(chart.baselineValue)).toBe(true);
+        expect(Number.isFinite(chart.methodValue)).toBe(true);
+        expect(chart.baselineValue).toBeGreaterThanOrEqual(0);
+        expect(chart.methodValue).toBeGreaterThan(0);
+      }
+
+      for (const model of paper.models) {
+        const icon = paperModelIcon(model.id);
+        expect(icon, `${paper.slug} model icon for ${model.id}`).not.toBeNull();
+        expect(
+          existsSync(join(websitePublicDir, icon!.replace(/^\//, ""))),
+          `missing asset ${icon}`,
+        ).toBe(true);
+      }
+    }
+  });
+});
+
+describe("paper model display formatting", () => {
+  it("formats provider icons, clean display names, and de-duplicated notes", () => {
+    expect(paperModelIcon("qwen/qwen3-8b")).toBe("/model-providers/qwen.svg");
+    expect(paperModelIcon("google/gemma-4-12b-it")).toBe(
+      "/model-providers/gemma.svg",
+    );
+    expect(paperModelIcon("gradiated/linden-1")).toBe(
+      "/model-providers/gradiated.svg",
+    );
+    expect(paperModelIcon("baai/bge-m3")).toBe("/model-providers/baai.svg");
+    expect(paperModelIcon("nomic-ai/nomic-embed-text-v1.5")).toBe(
+      "/model-providers/nomic.svg",
+    );
+    expect(paperModelIcon("meta-llama/llama-3.3-70b")).toBe(
+      "/model-providers/meta.svg",
+    );
+    expect(paperModelIcon("deepseek/deepseek-v4.1-flash")).toBe(
+      "/model-providers/deepseek.svg",
+    );
+    expect(paperModelIcon("z-ai/glm-5.3-flash")).toBe(
+      "/model-providers/zai.svg",
+    );
+
+    expect(paperModelDisplayName("qwen/qwen3-8b")).toBe("Qwen3 8B");
+    expect(
+      paperModelNote("qwen/qwen3-8b", "qwen/qwen3-8b (recommended · 36 GB)"),
+    ).toBe("recommended");
+    expect(paperModelNote("qwen/qwen3-8b", "qwen/qwen3-8b (36 GB)")).toBeNull();
+    expect(
+      paperModelSelectLabel(
+        "qwen/qwen3-8b",
+        "qwen/qwen3-8b (recommended · 36 GB)",
+      ),
+    ).toBe("Qwen3 8B (recommended)");
+  });
+});
+
+describe("papers helpers", () => {
+  it("builds a complete one-click Console URL carrying HF limit and recipe settings", () => {
+    const altModel =
+      singleGpuModelsFor(dpoPaper).find(
+        (m) => m.id !== dpoPaper.oneClick!.model,
+      )?.id ?? dpoPaper.oneClick!.model;
+    const url = buildOneClickConsoleUrl(
+      dpoPaper,
+      altModel,
+      "https://console.gradiated.com",
+    );
+    expect(url).not.toBeNull();
+    const parsed = new URL(url!);
+    expect(parsed.origin).toBe("https://console.gradiated.com");
+    expect(parsed.pathname).toBe("/training/runs/new");
+    expect(parsed.searchParams.get("paper")).toBe(dpoPaper.slug);
+    expect(parsed.searchParams.get("title")).toBe(dpoPaper.shortTitle);
+    expect(parsed.searchParams.get("arxiv")).toBe(dpoPaper.arxivId);
+    expect(parsed.searchParams.get("recipe")).toBe(dpoPaper.oneClick!.recipe);
+    expect(parsed.searchParams.get("model")).toBe(altModel);
+    expect(parsed.searchParams.get("hf_dataset")).toBe(
+      dpoPaper.oneClick!.hfDataset,
+    );
+    expect(parsed.searchParams.get("hf_split")).toBe(
+      dpoPaper.oneClick!.hfSplit,
+    );
+    expect(parsed.searchParams.get("hf_revision")).toBe(
+      dpoPaper.oneClick!.hfRevision,
+    );
+    expect(parsed.searchParams.get("hf_limit")).toBe("4000");
+    expect(parsed.searchParams.get("beta")).toBe("0.1");
+    expect(parsed.searchParams.get("dataset_name")).toBe(
+      dpoPaper.oneClick!.datasetName,
+    );
+    expect(parsed.searchParams.get("run_name")).toBe("dpo-qwen3-4b");
+    expect(parsed.searchParams.get("max_cost_usd")).toBe(
+      String(dpoPaper.oneClick!.maxCostUsd),
+    );
+    expect(parsed.searchParams.get("gpu")).toBe(dpoPaper.oneClick!.gpuLabel);
+
+    const defaultUrl = new URL(
+      buildOneClickConsoleUrl(
+        dpoPaper,
+        undefined,
+        "https://console.gradiated.com",
+      )!,
+    );
+    expect(defaultUrl.searchParams.get("recipe")).toBe("dpo");
+    expect(defaultUrl.searchParams.get("run_name")).toBe(
+      dpoPaper.oneClick!.runName,
+    );
+    expect(defaultUrl.searchParams.get("hf_limit")).toBe("4000");
+
+    expect(buildOneClickConsoleUrl(genrmPaper)).toBeNull();
+    expect(buildOneClickConsoleUrl(s1Paper)).toBeNull();
+    expect(buildOneClickConsoleUrl(setfitPaper)).toBeNull();
+    expect(buildOneClickConsoleUrl(managedCliPaper)).toBeNull();
+    expect(buildOneClickConsoleUrl(trainerPaper)).toBeNull();
+    expect(buildOneClickConsoleUrl(referencePaper)).toBeNull();
+  });
+
+  it("updates the CLI command when a different single-GPU model is chosen", () => {
+    const updated = cliCommandForModel(dpoPaper, "qwen/qwen3-4b");
+    expect(updated).toContain("--model qwen/qwen3-4b");
+    expect(updated).not.toContain(`--model ${dpoPaper.oneClick!.model}`);
+    expect(cliCommandForModel(trainerPaper)).toBe(trainerPaper.cliQuickstart);
+  });
+
+  it("builds clear install, login, and run steps for every paper without duplicate setup commands", () => {
+    const dpoSteps = buildPaperRunSteps(dpoPaper, "qwen/qwen3-4b");
+    expect(dpoSteps.map((step) => step.title)).toEqual([
+      "Install grad",
+      "Log in",
+      "Run",
+    ]);
+    expect(dpoSteps[0].command).toBe("brew install gradiated/tap/grad");
+    expect(dpoSteps[1].command).toBe("grad login");
+    expect(dpoSteps[2].command).toContain("--model qwen/qwen3-4b");
+    expect(dpoSteps[2].note).toBeUndefined();
+
+    const cartridgesSteps = buildPaperRunSteps(managedCliPaper);
+    expect(cartridgesSteps.map((step) => step.title)).toEqual([
+      "Install grad",
+      "Log in",
+      "Run",
+    ]);
+    expect(cartridgesSteps[0].command).toBe("brew install gradiated/tap/grad");
+    expect(cartridgesSteps[2].command).not.toContain("grad login");
+    expect(cartridgesSteps[2].command).toContain("grad train");
+
+    const grpoSteps = buildPaperRunSteps(grpoPaper);
+    expect(grpoSteps.map((step) => step.title)).toEqual([
+      "Install grad",
+      "Log in",
+      "Run",
+      "Watch live",
+    ]);
+    expect(grpoSteps[0].command).toBe("brew install gradiated/tap/grad");
+    expect(grpoSteps[2].command).toContain("--recipe grpo");
+    expect(grpoSteps[3].command).toBe("grad runs watch grpo-gsm8k");
+
+    const cispoSteps = buildPaperRunSteps(trainerPaper);
+    expect(cispoSteps.map((step) => step.title)).toEqual([
+      "Install grad",
+      "Log in",
+      "Run",
+      "Watch live",
+    ]);
+    expect(cispoSteps[0].command).toBe(
+      "brew install gradiated/tap/grad\npip install grad-sdk",
+    );
+    expect(cispoSteps[1].command).toBe("grad login");
+    expect(cispoSteps[2].command).toBe("python train.py");
+    expect(cispoSteps[2].href).toBe("#implementation");
+    expect(cispoSteps[3].command).toBe("grad runs watch cispo-async");
+
+    for (const paper of papers) {
+      const steps = buildPaperRunSteps(paper);
+      expect(steps.length, `${paper.slug} steps`).toBeGreaterThanOrEqual(3);
+      expect(steps[0].title).toBe("Install grad");
+      expect(steps[0].command).toContain("brew install gradiated/tap/grad");
+      expect(steps[1].title).toBe("Log in");
+      expect(steps[1].command).toBe("grad login");
+      expect(steps[2].title).toBe("Run");
+      expect(
+        steps[2].command.trim().length,
+        `${paper.slug} run cmd`,
+      ).toBeGreaterThan(0);
+      expect(steps[2].command, `${paper.slug} no login in run`).not.toMatch(
+        /^\s*grad login\b/m,
+      );
+      expect(steps[2].command, `${paper.slug} no pip in run`).not.toMatch(
+        /^\s*pip install\b/m,
+      );
+      expect(steps[2].command, `${paper.slug} no watch in run`).not.toMatch(
+        /^\s*grad (?:trainers|runs) watch\b/m,
+      );
+    }
+  });
+
+  it("generates honest coding-agent prompts referencing real grad commands", () => {
+    const oneClickPrompt = buildAgentPrompt(dpoPaper, "qwen/qwen3-4b");
+    expect(oneClickPrompt).toContain(dpoPaper.arxivId);
+    expect(oneClickPrompt).toContain("grad datasets import hf");
+    expect(oneClickPrompt).toContain("grad runs get");
+    expect(oneClickPrompt).toContain("--model qwen/qwen3-4b");
+    expect(oneClickPrompt).toContain("--beta 0.1 --dry-run --json");
+
+    const customPrompt = buildAgentPrompt(trainerPaper);
+    expect(customPrompt).toContain(trainerPaper.cliQuickstart);
+    expect(customPrompt).toContain(trainerPaper.computeTier);
+  });
+
+  it("filters by search query and category", () => {
+    const oneClickFiltered = filterPapers(papers, {
+      category: "All",
+      oneClickOnly: true,
+      query: "",
+    });
+    expect(oneClickFiltered.length).toBe(1);
+    expect(oneClickFiltered.every((p) => p.oneClick !== null)).toBe(true);
+
+    const rlFiltered = filterPapers(papers, {
+      category: "RL & Reasoning",
+      query: "",
+    });
+    expect(rlFiltered.length).toBe(8);
+    expect(rlFiltered.every((p) => p.category === "RL & Reasoning")).toBe(true);
+
+    expect(
+      filterPapers(papers, {
+        category: "All",
+        query: referencePaper.arxivId,
+      }),
+    ).toEqual([referencePaper]);
+  });
+
+  it("computes library stats and single-GPU model filters", () => {
+    const stats = computeLibraryStats(papers);
+    expect(stats.total).toBe(50);
+    expect(stats.oneClickCount).toBe(1);
+    expect(stats.medianLoc).toBeGreaterThan(0);
+
+    const singleGpu = singleGpuModelsFor(dpoPaper);
+    expect(singleGpu.length).toBeGreaterThan(0);
+    expect(singleGpu.every((m) => m.singleGpu)).toBe(true);
+    expect(singleGpu.some((m) => m.id === "qwen/qwen3-32b")).toBe(false);
+  });
+});
+
+describe("papers pages SSR", () => {
+  it("renders decluttered /papers/ index view with whole-row links, arXiv links, and Launch button", () => {
+    const html = renderToString(
+      createElement(
+        StaticRouter,
+        { location: "/papers/" },
+        createElement(PapersIndexPage, { items: papers }),
+      ),
+    );
+
+    expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
+    expect(html).toContain("Paper library");
+    expect(html).toContain(
+      "Post-training papers, explained and implemented with",
+    );
+    expect(html).toContain(dpoPaper.shortTitle);
+    expect(html).toContain(trainerPaper.shortTitle);
+    expect(html).toContain(referencePaper.shortTitle);
+
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(50);
+
+    expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(1);
+    expect(html).toContain(">Launch<svg");
+    expect(html).not.toContain("Launch 1× GPU");
+
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(50);
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).not.toContain(`>${dpoPaper.arxivId}<`);
+
+    expect(html).not.toContain("One-click 1× GPU");
+    expect(html).not.toContain("Median grad LoC");
+    expect(html).not.toContain("grad LoC");
+    expect(html).not.toContain("Compute tier");
+    expect(html).not.toContain("Effortless");
+    expect(html).not.toContain("Category / Fit");
+  });
+
+  it("renders decluttered /papers/ grid view with whole-card links, authors, and arXiv links", () => {
+    const html = renderToString(
+      createElement(
+        StaticRouter,
+        { location: "/papers/" },
+        createElement(PapersIndexPage, { initialView: "grid", items: papers }),
+      ),
+    );
+
+    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(50);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(50);
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(50);
+    expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(1);
+    expect(html).toContain(dpoPaper.authors);
+    expect(html).toContain(trainerPaper.authors);
+    expect(html).not.toContain("Launch 1× GPU");
+    expect(html).not.toContain("Effortless");
+    expect(html).not.toContain("LoC");
+  });
+
+  it("renders a one-click paper detail page with Launch CTA, Languages + CLI tabs, visual benchmarks, and model icons", () => {
+    const html = renderToString(
+      createElement(
+        StaticRouter,
+        { location: `/papers/${dpoPaper.slug}/` },
+        createElement(PaperDetailPage, { items: papers, paper: dpoPaper }),
+      ),
+    );
+
+    expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
+    expect(html).toContain("When to use");
+    expect(html).toContain("Related papers");
+    expect(html).toContain("/training/runs/new?");
+    expect(html).toContain(">Launch<svg");
+    expect(html).toContain("Copy agent prompt");
+
+    expect(html).not.toContain("Lines of grad");
+    expect(html).not.toContain("Execution mode");
+    expect(html).not.toContain("Compute tier");
+    expect(html).not.toContain("Implementation fit");
+    expect(html).not.toContain("Effortless");
+    expect(html).not.toContain("Walkthrough step selector");
+    expect(html).not.toContain(">Dry-run plan</button>");
+    expect(html).not.toContain(">BibTeX</button>");
+    expect(html).not.toContain("<th>Compute</th>");
+
+    expect(html).toContain(">Python</button>");
+    expect(html).toContain(">TypeScript</button>");
+    expect(html).toContain(">CLI</button>");
+
+    expect(html).toContain("gr-paper-bench-svg");
+    expect(html).toContain('role="img"');
+
+    expect(html).toContain('src="/model-providers/qwen.svg"');
+    expect(html).toContain("Qwen3 8B");
+    expect(html).toContain(
+      'href="https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized"',
+    );
+    expect(html).not.toContain("qwen/qwen3-8b (recommended · 36 GB)");
+
+    for (const model of singleGpuModelsFor(dpoPaper)) {
+      expect(html).toContain(`value="${model.id}"`);
+    }
+    expect(html).not.toContain('value="qwen/qwen3-32b"');
+  });
+
+  it("renders all 49 non-one-click paper pages with calm Run with grad sidebar, no Launch CTA, and zero KaTeX errors", () => {
+    const nonOneClick = papers.filter((p) => p.oneClick === null);
+    expect(nonOneClick.length).toBe(49);
+
+    for (const paper of nonOneClick) {
+      const html = renderToString(
+        createElement(
+          StaticRouter,
+          { location: `/papers/${paper.slug}/` },
+          createElement(PaperDetailPage, { items: papers, paper }),
+        ),
+      );
+
+      expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
+      expect(html, `katex-error in ${paper.slug}`).not.toContain("katex-error");
+      expect(html).not.toContain("/training/runs/new?");
+      expect(html).not.toContain("no managed one-click recipe");
+      expect(html).not.toContain("grad primitives used");
+      expect(html).not.toContain("gr-paper-related-link");
+      expect(html).not.toContain(">Dry-run plan</button>");
+      expect(html).not.toContain(">BibTeX</button>");
+      expect(html).not.toContain("<th>Compute</th>");
+      expect(html).toContain("Run with grad");
+      expect(html).toContain("Install grad");
+      expect(html).toContain("Log in");
+      expect(html).toContain("brew install gradiated/tap/grad");
+      expect(html).toContain("When to use");
+      expect(html).toContain("Related papers");
+      expect(html).toContain("gr-paper-bench-svg");
+      expect(html).not.toContain("Copy script");
+      expect(html).toContain("Copy agent prompt");
+      expect(html).not.toContain("grad trainers");
+    }
+  });
+
+  it("provides indexable metadata and structured data for /papers/ routes", () => {
+    const indexMeta = getPageMetadata("/papers/");
+    expect(indexMeta.index).toBe(true);
+    expect(indexMeta.title).toBe("Paper library");
+
+    const detailMeta = getPageMetadata(`/papers/${dpoPaper.slug}/`);
+    expect(detailMeta.index).toBe(true);
+    expect(detailMeta.kind).toBe("documentation");
+    expect(detailMeta.title).toContain(dpoPaper.shortTitle);
+
+    const ld = getStructuredData(`/papers/${dpoPaper.slug}/`);
+    expect(ld.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("derives distinct run names in both CLI commands and Console URLs when switching models", () => {
+    const altModel = "qwen/qwen3-4b";
+    const altUrl = buildOneClickConsoleUrl(dpoPaper, altModel);
+    expect(altUrl).toBeTruthy();
+    const params = new URL(altUrl!).searchParams;
+    expect(params.get("model")).toBe(altModel);
+    expect(params.get("run_name")).toBe("dpo-qwen3-4b");
+
+    const altCli = cliCommandForModel(dpoPaper, altModel);
+    expect(altCli).toContain(`--model ${altModel}`);
+    expect(altCli).toContain("--name dpo-qwen3-4b");
+    expect(altCli).not.toContain("--name dpo-qwen3-8b");
+
+    const altPrompt = buildAgentPrompt(dpoPaper, altModel);
+    expect(altPrompt).toContain("grad datasets import hf");
+    expect(altPrompt).toContain("grad artifacts download dpo-qwen3-4b@latest");
+    const launchBlock = altPrompt.match(/```bash\n([\s\S]*?)\n```/)?.[1] ?? "";
+    expect(launchBlock).toMatch(/^grad train /);
+    expect(launchBlock).not.toContain("grad datasets import hf");
+  });
+});

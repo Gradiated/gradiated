@@ -54,7 +54,7 @@ const STATIONS: Station[] = [
     name: "Plan",
     gives: "$0 plan",
     what: "A dry run resolves every default, checks your records, splits train and eval by session, and prices the run in tokens. Nothing starts and nothing is billed.",
-    cli: "grad train --dataset support-prod --name support-router --recipe router --dry-run",
+    cli: "grad runs plan --dataset support-prod --name support-router --recipe router",
     sdk: {
       Python:
         'client.runs.plan(dataset=dataset, name="support-router", recipe=RouterRecipe())',
@@ -74,7 +74,7 @@ const STATIONS: Station[] = [
   adapter   : kind=lora, rank=32
   warnings:
     - 3 records have no scores
-  Start it by re-running without --dry-run (add --wait to follow it).`,
+  Start it with: grad runs create --dataset support-prod --name support-router --recipe router --max-cost-usd 20 --wait`,
     href: "/docs/training/recipes/",
   },
   {
@@ -82,7 +82,7 @@ const STATIONS: Station[] = [
     name: "Run",
     gives: "checkpoints",
     what: "The run waits for a GPU, trains, evaluates on the held-out split and checkpoints as it goes. If the worker is lost it requeues and resumes from the last checkpoint; at max_cost_usd it stops with stopped_budget and keeps a checkpoint.",
-    cli: "grad train --dataset support-prod --name support-router --recipe router --max-cost-usd 20 --wait",
+    cli: "grad runs create --dataset support-prod --name support-router --recipe router --max-cost-usd 20 --wait",
     sdk: {
       Python:
         "client.runs.create(dataset=dataset, name=..., recipe=..., max_cost_usd=20).wait()",
@@ -112,7 +112,7 @@ const STATIONS: Station[] = [
     name: "Evaluate",
     gives: "scorecard",
     what: "Score the artifact against its base and any other model on held-out tasks, with confidence intervals, pass@k and cost per thousand tasks.",
-    cli: "grad eval --models qwen/qwen3-8b,support-sft@latest --dataset sql-eval-holdout --rubric ./rubric.yaml --wait",
+    cli: "grad evals create --models qwen/qwen3-8b,support-sft@latest --dataset sql-eval-holdout --rubric ./rubric.yaml --wait",
     sdk: {
       Python:
         "client.evals.create(dataset=..., models=[...], rubric=...).wait()",
@@ -127,7 +127,7 @@ const STATIONS: Station[] = [
     id: "serve",
     name: "Serve",
     gives: "version @4",
-    what: "Serve the adapter on your own vLLM or SGLang and log outcomes in your observability tool. A source sync turns them into the next dataset version, and the loop starts again. Hosted serving on Gradiated Cloud is coming soon.",
+    what: "Serve the adapter on vLLM or SGLang (one-click Gradiated Cloud publishing is coming soon) and log outcomes in your observability tool. A source sync turns them into the next dataset version, and the loop starts again.",
     cli: "vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules support-sft=./support-sft",
     sdk: {
       Python: "source.sync().wait()  # traces + scores become support-prod@4",

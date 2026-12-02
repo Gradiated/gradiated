@@ -24,6 +24,11 @@
       "react-dom": ["./node_modules/@types/react-dom"]
     }
   },
-  "include": ["src", "vite.config.ts", "../../hardware/publishing"],
+  "include": [
+    "src",
+    "vite.config.ts",
+    ".storybook",
+    "../../hardware/publishing"
+  ],
   "references": []
 }

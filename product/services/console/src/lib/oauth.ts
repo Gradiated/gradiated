@@ -18,11 +18,23 @@ export const authorizeUrl = (search: string, apiOrigin: string): string => {
 };
 
 export const isOAuthPath = (path: string): boolean =>
-  /^\/oauth\/(login|consent)(\?|$)/.test(path);
+  /^\/oauth\/(login|consent|device)(\?|$)/.test(path);
 
 export const OAUTH_SCOPE_DESCRIPTIONS: Record<string, string> = {
   mcp: "Read and manage the workspace's models, usage, generations, tasks and training runs, as you.",
+  training:
+    "Run training jobs, manage datasets and artifacts, and inspect training runs in this workspace, as you.",
   offline_access: "Stay connected after this browser session ends.",
+};
+
+export const normalizeDeviceUserCode = (value: string): string =>
+  value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+export const formatDeviceUserCode = (value: string): string => {
+  const normalized = normalizeDeviceUserCode(value).slice(0, 8);
+  return normalized.length > 4
+    ? `${normalized.slice(0, 4)}-${normalized.slice(4)}`
+    : normalized;
 };
 
 // Organization names are not unique, so a shared name is told apart by its slug.

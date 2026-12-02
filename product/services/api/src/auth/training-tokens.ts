@@ -10,6 +10,8 @@ export const SERVICE_TOKEN_LIFETIME_SECONDS = 5 * 60;
 
 export const SERVICE_TOKEN_SCOPES = [
   "artifacts:pin",
+  "integrations:usage",
+  "integrations:rotated",
   "workspaces:admin",
 ] as const;
 

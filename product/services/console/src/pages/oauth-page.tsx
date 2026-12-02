@@ -1,10 +1,12 @@
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { Navigate, useRouter } from "@tanstack/react-router";
 import { Check, LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import {
+  decideOAuthDevice,
   getCurrentUser,
+  getOAuthDevice,
   listWorkspaces,
   selectOAuthWorkspace,
 } from "@/api/queries";
@@ -12,9 +14,13 @@ import { authClient } from "@/auth";
 import { AuthCard } from "@/components/auth-card";
 import { OptionSelect, type Option } from "@/components/option-select";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 import {
   authorizeUrl,
+  formatDeviceUserCode,
+  normalizeDeviceUserCode,
   OAUTH_SCOPE_DESCRIPTIONS,
   organizationLabel,
 } from "@/lib/oauth";
@@ -39,6 +45,47 @@ const SignIn = () => {
   const { pathname, search } = useOAuthQuery();
 
   return <Navigate to="/login" search={{ next: `${pathname}${search}` }} />;
+};
+
+const useWorkspaceOptions = (signedIn: boolean) => {
+  const me = useQuery({
+    queryKey: queryKeys.me,
+    queryFn: getCurrentUser,
+    enabled: signedIn,
+  });
+  const organizations = me.data?.organizations ?? [];
+  const workspaceLists = useQueries({
+    queries: organizations.map((organization) => ({
+      queryKey: queryKeys.workspaces(organization.id),
+      queryFn: () => listWorkspaces(organization.id),
+    })),
+  });
+  const options: Option<string>[] = organizations.flatMap(
+    (organization, index) =>
+      (workspaceLists[index]?.data?.data ?? []).map((workspace) => ({
+        value: workspace.id,
+        label: workspace.name,
+        group: organizationLabel(organization, organizations),
+        groupKey: organization.id,
+        disabled: organization.status !== "active",
+      })),
+  );
+
+  const remembered = useWorkspaceSelection((state) => state.workspaceId);
+  const [chosen, setChosen] = useState<string>();
+  const workspaceId =
+    chosen ??
+    options.find((option) => option.value === remembered && !option.disabled)
+      ?.value ??
+    options.find((option) => !option.disabled)?.value;
+
+  return {
+    me,
+    options,
+    workspaceId,
+    setChosen,
+    isPending: me.isPending || workspaceLists.some((list) => list.isPending),
+  };
 };
 
 // The API sends a signed-out user here; after sign-in the authorization starts again.
@@ -104,36 +151,13 @@ export const OAuthConsentPage = () => {
     enabled: signedIn && clientId !== "",
     retry: false,
   });
-  const me = useQuery({
-    queryKey: queryKeys.me,
-    queryFn: getCurrentUser,
-    enabled: signedIn,
-  });
-  const organizations = me.data?.organizations ?? [];
-  const workspaceLists = useQueries({
-    queries: organizations.map((organization) => ({
-      queryKey: queryKeys.workspaces(organization.id),
-      queryFn: () => listWorkspaces(organization.id),
-    })),
-  });
-  const options: Option<string>[] = organizations.flatMap(
-    (organization, index) =>
-      (workspaceLists[index]?.data?.data ?? []).map((workspace) => ({
-        value: workspace.id,
-        label: workspace.name,
-        group: organizationLabel(organization, organizations),
-        groupKey: organization.id,
-        disabled: organization.status !== "active",
-      })),
-  );
-
-  const remembered = useWorkspaceSelection((state) => state.workspaceId);
-  const [chosen, setChosen] = useState<string>();
-  const workspaceId =
-    chosen ??
-    options.find((option) => option.value === remembered && !option.disabled)
-      ?.value ??
-    options.find((option) => !option.disabled)?.value;
+  const {
+    me,
+    options,
+    workspaceId,
+    setChosen,
+    isPending: loadingWorkspaces,
+  } = useWorkspaceOptions(signedIn);
 
   const allow = useMutation({
     mutationFn: async (selected: string) => {
@@ -145,8 +169,7 @@ export const OAuthConsentPage = () => {
 
   if (session.isPending) return <Loading />;
   if (!session.data) return <SignIn />;
-  if (me.isPending || workspaceLists.some((list) => list.isPending))
-    return <Loading />;
+  if (loadingWorkspaces) return <Loading />;
 
   const name = client.data?.client_name ?? "An application";
   const failure = allow.error ?? deny.error ?? me.error;
@@ -213,6 +236,247 @@ export const OAuthConsentPage = () => {
             {allow.isPending ? <LoaderCircle className="animate-spin" /> : null}
             Allow
           </Button>
+        </div>
+      </div>
+    </AuthCard>
+  );
+};
+
+export const OAuthDevicePage = () => {
+  const session = authClient.useSession();
+  const query = useOAuthQuery().search;
+  const initialCode = formatDeviceUserCode(
+    new URLSearchParams(query).get("user_code") ?? "",
+  );
+  const signedIn = Boolean(session.data);
+
+  const [codeInput, setCodeInput] = useState(initialCode);
+  const [submittedCode, setSubmittedCode] = useState(
+    normalizeDeviceUserCode(initialCode) ? initialCode : "",
+  );
+  const [decision, setDecision] = useState<{
+    status: "approved" | "denied";
+    clientName: string;
+  } | null>(null);
+
+  const device = useQuery({
+    queryKey: ["oauth-device", normalizeDeviceUserCode(submittedCode)],
+    queryFn: () => getOAuthDevice(submittedCode),
+    enabled: signedIn && submittedCode !== "" && decision === null,
+    retry: false,
+  });
+
+  const {
+    me,
+    options,
+    workspaceId,
+    setChosen,
+    isPending: loadingWorkspaces,
+  } = useWorkspaceOptions(signedIn && Boolean(device.data));
+
+  const allow = useMutation({
+    mutationFn: (selected: string) =>
+      decideOAuthDevice({
+        user_code: submittedCode,
+        accept: true,
+        workspace_id: selected,
+      }),
+    onSuccess: (response) => {
+      setDecision({
+        status: response.status,
+        clientName: device.data?.client_name ?? "The application",
+      });
+    },
+  });
+
+  const deny = useMutation({
+    mutationFn: () =>
+      decideOAuthDevice({
+        user_code: submittedCode,
+        accept: false,
+      }),
+    onSuccess: (response) => {
+      setDecision({
+        status: response.status,
+        clientName: device.data?.client_name ?? "The application",
+      });
+    },
+  });
+
+  if (session.isPending) return <Loading />;
+  if (!session.data) return <SignIn />;
+
+  if (decision) {
+    return (
+      <AuthCard>
+        <div className="space-y-4 p-6 md:p-8">
+          <div className="space-y-1">
+            <h1 className="text-xl font-semibold">
+              {decision.status === "approved"
+                ? `${decision.clientName} is connected`
+                : "Authorization denied"}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {decision.status === "approved"
+                ? "You can close this tab and return to your terminal."
+                : `${decision.clientName} was not granted access. You can close this tab.`}
+            </p>
+          </div>
+        </div>
+      </AuthCard>
+    );
+  }
+
+  if (submittedCode !== "" && device.isPending) return <Loading />;
+
+  const handleSubmitCode = (event: FormEvent) => {
+    event.preventDefault();
+    const formatted = formatDeviceUserCode(codeInput);
+    if (!normalizeDeviceUserCode(formatted)) return;
+    setCodeInput(formatted);
+    setSubmittedCode(formatted);
+  };
+
+  if (!device.data) {
+    return (
+      <AuthCard>
+        <form onSubmit={handleSubmitCode} className="space-y-6 p-6 md:p-8">
+          <div className="space-y-1">
+            <h1 className="text-xl font-semibold">
+              Connect a device to Gradiated
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Signed in as {session.data.user.email}. Enter the code shown in
+              your terminal.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="device-user-code">Device code</Label>
+            <Input
+              id="device-user-code"
+              value={codeInput}
+              onChange={(event) =>
+                setCodeInput(formatDeviceUserCode(event.target.value))
+              }
+              placeholder="XXXX-XXXX"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              className="font-mono text-base tracking-widest uppercase"
+            />
+          </div>
+
+          {device.error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {errorMessage(
+                device.error,
+                "That code is invalid or has expired. Check the code in your terminal and try again.",
+              )}
+            </p>
+          ) : null}
+
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              disabled={normalizeDeviceUserCode(codeInput).length < 8}
+            >
+              Continue
+            </Button>
+          </div>
+        </form>
+      </AuthCard>
+    );
+  }
+
+  if (loadingWorkspaces) return <Loading />;
+
+  const name = device.data.client_name;
+  const failure = allow.error ?? deny.error ?? me.error;
+  const pending = allow.isPending || deny.isPending;
+
+  return (
+    <AuthCard>
+      <div className="space-y-6 p-6 md:p-8">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold">Connect {name} to Gradiated</h1>
+          <p className="text-sm text-muted-foreground">
+            Signed in as {session.data.user.email}. Confirm code{" "}
+            <span className="font-mono font-medium text-foreground">
+              {formatDeviceUserCode(submittedCode)}
+            </span>{" "}
+            matches your terminal.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Workspace</p>
+          {workspaceId ? (
+            <OptionSelect
+              label="Workspace"
+              value={workspaceId}
+              options={options}
+              onValueChange={setChosen}
+              disabled={pending}
+              className="w-full"
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              You have no workspace this application can use.
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {name} can act only in this workspace.
+          </p>
+        </div>
+
+        <ul className="space-y-2 text-sm">
+          {device.data.scopes.map((scope) => (
+            <li key={scope} className="flex gap-2">
+              <Check className="mt-0.5 size-4 shrink-0" />
+              {OAUTH_SCOPE_DESCRIPTIONS[scope] ?? scope}
+            </li>
+          ))}
+        </ul>
+
+        {failure ? (
+          <p role="alert" className="text-sm text-destructive">
+            {errorMessage(failure, "The authorization could not finish.")}
+          </p>
+        ) : null}
+
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={pending}
+            onClick={() => {
+              allow.reset();
+              deny.reset();
+              setSubmittedCode("");
+            }}
+          >
+            Different code
+          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => deny.mutate()}
+            >
+              Deny
+            </Button>
+            <Button
+              disabled={pending || !workspaceId}
+              onClick={() => workspaceId && allow.mutate(workspaceId)}
+            >
+              {allow.isPending ? (
+                <LoaderCircle className="animate-spin" />
+              ) : null}
+              Allow
+            </Button>
+          </div>
         </div>
       </div>
     </AuthCard>

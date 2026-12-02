@@ -1,14 +1,33 @@
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { useIntegrationsAvailable } from "@/lib/grad/config";
 import { ConsolePage } from "@/pages/console-page";
 
-const NAV_GROUPS = [
+interface SettingsNavGroup {
+  heading: string;
+  links: readonly {
+    to: NonNullable<LinkProps["to"]>;
+    label: string;
+  }[];
+}
+
+export const settingsNavGroups = (
+  integrations: boolean,
+): readonly SettingsNavGroup[] => [
   {
     heading: "Workspace",
     links: [
       { to: "/settings/workspace", label: "General" },
       { to: "/settings/workspace/privacy", label: "Privacy" },
+      ...(integrations
+        ? [
+            {
+              to: "/settings/workspace/integrations" as const,
+              label: "Integrations",
+            },
+          ]
+        : []),
     ],
   },
   {
@@ -18,7 +37,7 @@ const NAV_GROUPS = [
       { to: "/settings/members", label: "Members" },
     ],
   },
-] as const;
+];
 
 export const SettingsLayout = () => (
   <ConsolePage page="settings" title="Settings">
@@ -31,37 +50,41 @@ export const SettingsLayout = () => (
   </ConsolePage>
 );
 
-const SettingsNav = () => (
-  <nav
-    aria-label="Settings"
-    className="-mx-5 flex shrink-0 gap-4 overflow-x-auto px-5 pb-1 md:mx-0 md:w-48 md:flex-col md:gap-5 md:overflow-visible md:px-0 md:pb-0"
-  >
-    {NAV_GROUPS.map((group) => (
-      <div
-        key={group.heading}
-        role="group"
-        aria-label={group.heading}
-        className="shrink-0 border-l pl-4 first:border-l-0 first:pl-0 md:border-l-0 md:pl-0"
-      >
-        <p className="mb-1.5 px-0.5 text-xs font-medium text-muted-foreground md:px-2.5">
-          {group.heading}
-        </p>
-        <div className="flex gap-1.5 md:flex-col md:gap-0.5">
-          {group.links.map((link) => (
-            <Link
-              key={link.to}
-              to={link.to}
-              activeOptions={{ exact: true }}
-              className="rounded-full border bg-card px-3 py-1.5 text-sm whitespace-nowrap transition-colors hover:bg-accent data-[status=active]:border-primary data-[status=active]:bg-primary data-[status=active]:text-primary-foreground md:rounded-md md:border-0 md:bg-transparent md:px-2.5 md:data-[status=active]:bg-sidebar-accent md:data-[status=active]:font-medium md:data-[status=active]:text-foreground"
-            >
-              {link.label}
-            </Link>
-          ))}
+const SettingsNav = () => {
+  const groups = settingsNavGroups(useIntegrationsAvailable() === true);
+
+  return (
+    <nav
+      aria-label="Settings"
+      className="-mx-5 flex shrink-0 gap-4 overflow-x-auto px-5 pb-1 md:mx-0 md:w-48 md:flex-col md:gap-5 md:overflow-visible md:px-0 md:pb-0"
+    >
+      {groups.map((group) => (
+        <div
+          key={group.heading}
+          role="group"
+          aria-label={group.heading}
+          className="shrink-0 border-l pl-4 first:border-l-0 first:pl-0 md:border-l-0 md:pl-0"
+        >
+          <p className="mb-1.5 px-0.5 text-xs font-medium text-muted-foreground md:px-2.5">
+            {group.heading}
+          </p>
+          <div className="flex gap-1.5 md:flex-col md:gap-0.5">
+            {group.links.map((link) => (
+              <Link
+                key={link.to}
+                to={link.to}
+                activeOptions={{ exact: true }}
+                className="rounded-full border bg-card px-3 py-1.5 text-sm whitespace-nowrap transition-colors hover:bg-accent data-[status=active]:border-primary data-[status=active]:bg-primary data-[status=active]:text-primary-foreground md:rounded-md md:border-0 md:bg-transparent md:px-2.5 md:data-[status=active]:bg-sidebar-accent md:data-[status=active]:font-medium md:data-[status=active]:text-foreground"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </div>
         </div>
-      </div>
-    ))}
-  </nav>
-);
+      ))}
+    </nav>
+  );
+};
 
 export const SettingsHeader = ({
   title,

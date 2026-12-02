@@ -1,5 +1,5 @@
 {
- "version": "0.2.0-alpha.9",
+ "version": "0.2.0-alpha.12",
  "title": "Gradiated Training & Serving API",
  "operations": [
   {
@@ -30,6 +30,37 @@
         }
        }
       }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "whoami",
+   "method": "GET",
+   "path": "/v1/whoami",
+   "tag": "Auth",
+   "summary": "Identify the authenticated caller, workspace, and server mode",
+   "description": "",
+   "params": [],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Authenticated identity and server capabilities.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "WhoamiResponse"
      }
     }
    ],
@@ -147,6 +178,48 @@
         "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
        }
       }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "getApiKey",
+   "method": "GET",
+   "path": "/v1/keys/{id}",
+   "tag": "Keys",
+   "summary": "Get a workspace API key by id (metadata only)",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Workspace API key.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "ApiKey"
      }
     }
    ],
@@ -362,6 +435,47 @@
      "schema": {
       "$ref": "Dataset"
      }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "deleteDataset",
+   "method": "DELETE",
+   "path": "/v1/datasets/{name}",
+   "tag": "Datasets",
+   "summary": "Delete a dataset and its versions (409 while referenced by runs, evals, sources, or active imports)",
+   "description": "",
+   "params": [
+    {
+     "name": "name",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 204,
+     "description": "Deleted.",
+     "contentType": null,
+     "schema": null
     }
    ],
    "errors": [
@@ -682,8 +796,8 @@
    "method": "POST",
    "path": "/v1/uploads",
    "tag": "Datasets",
-   "summary": "Get an upload URL for a file to import (PUT the bytes, then create a dataset or artifact import)",
-   "description": "The staged file expires after 7 days unless an import uses it.",
+   "summary": "Get an upload URL for a file to import (PUT the bytes, then create a dataset import, artifact import, or environment)",
+   "description": "The staged file expires after 7 days unless an import or environment uses it.",
    "params": [
     {
      "name": "Idempotency-Key",
@@ -899,6 +1013,240 @@
      "contentType": "application/json",
      "schema": {
       "$ref": "ImportJob"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "createEnvironment",
+   "method": "POST",
+   "path": "/v1/environments",
+   "tag": "Environments",
+   "summary": "Register a versioned Harbor or sandbox environment bundle",
+   "description": "",
+   "params": [
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "CreateEnvironmentRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 201,
+     "description": "Created environment.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Environment"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "listEnvironments",
+   "method": "GET",
+   "path": "/v1/environments",
+   "tag": "Environments",
+   "summary": "List registered environments (newest first)",
+   "description": "",
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 50). Values above 200 are clamped to 200.",
+     "schema": {
+      "type": "integer",
+      "description": "Page size (default 50). Values above 200 are clamped to 200.",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 200
+     }
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     }
+    },
+    {
+     "name": "name",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+     }
+    },
+    {
+     "name": "q",
+     "in": "query",
+     "required": false,
+     "description": "Only items whose name contains this text (any case), or whose id is exactly this.",
+     "schema": {
+      "type": "string",
+      "description": "Only items whose name contains this text (any case), or whose id is exactly this.",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Environments.",
+     "contentType": "application/json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "data",
+       "next_cursor"
+      ],
+      "properties": {
+       "data": {
+        "type": "array",
+        "items": {
+         "$ref": "Environment"
+        }
+       },
+       "next_cursor": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
+       }
+      }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "getEnvironment",
+   "method": "GET",
+   "path": "/v1/environments/{id}",
+   "tag": "Environments",
+   "summary": "Get an environment by id (`env_...`) or `name@version` / `name@latest`",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "include_bundle_url",
+     "in": "query",
+     "required": false,
+     "description": "When true, include a short-lived presigned S3 download URL (`bundle_url`) for the `.tar.gz` bundle.",
+     "schema": {
+      "type": "boolean",
+      "description": "When true, include a short-lived presigned S3 download URL (`bundle_url`) for the `.tar.gz` bundle."
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Environment metadata.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Environment"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "deleteEnvironment",
+   "method": "DELETE",
+   "path": "/v1/environments/{id}",
+   "tag": "Environments",
+   "summary": "Soft-delete a registered environment",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Deleted environment.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "DeleteEnvironmentResponse"
      }
     }
    ],
@@ -1524,11 +1872,11 @@
    ]
   },
   {
-   "id": "promoteCheckpoint",
-   "method": "POST",
-   "path": "/v1/checkpoints/{id}/promote",
+   "id": "getCheckpoint",
+   "method": "GET",
+   "path": "/v1/checkpoints/{id}",
    "tag": "Checkpoints",
-   "summary": "Release an exportable checkpoint as a named, versioned artifact (promoting it again under the same name returns that release)",
+   "summary": "Get an active checkpoint by id",
    "description": "",
    "params": [
     {
@@ -1540,28 +1888,17 @@
       "minLength": 1,
       "maxLength": 200
      }
-    },
-    {
-     "name": "Idempotency-Key",
-     "in": "header",
-     "required": false,
-     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
-     "schema": {
-      "$ref": "IdempotencyKey"
-     }
     }
    ],
-   "body": {
-    "$ref": "PromoteCheckpointRequest"
-   },
+   "body": null,
    "bodyRequired": false,
    "responses": [
     {
-     "status": 201,
-     "description": "Promoted artifact.",
+     "status": 200,
+     "description": "Checkpoint.",
      "contentType": "application/json",
      "schema": {
-      "$ref": "Artifact"
+      "$ref": "Checkpoint"
      }
     }
    ],
@@ -1606,6 +1943,59 @@
      "contentType": "application/json",
      "schema": {
       "$ref": "Checkpoint"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "promoteCheckpoint",
+   "method": "POST",
+   "path": "/v1/checkpoints/{id}/promote",
+   "tag": "Checkpoints",
+   "summary": "Release an exportable checkpoint as a named, versioned artifact (promoting it again under the same name returns that release)",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "PromoteCheckpointRequest"
+   },
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 201,
+     "description": "Promoted artifact.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Artifact"
      }
     }
    ],
@@ -1888,6 +2278,90 @@
    ]
   },
   {
+   "id": "listArtifactImports",
+   "method": "GET",
+   "path": "/v1/artifact-imports",
+   "tag": "Artifacts",
+   "summary": "List artifact imports (newest first)",
+   "description": "",
+   "params": [
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Page size (default 50). Values above 200 are clamped to 200.",
+     "schema": {
+      "type": "integer",
+      "description": "Page size (default 50). Values above 200 are clamped to 200.",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 200
+     }
+    },
+    {
+     "name": "cursor",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     }
+    },
+    {
+     "name": "status",
+     "in": "query",
+     "required": false,
+     "description": "Only these statuses, comma-separated: queued, running, completed, failed.",
+     "schema": {
+      "type": "string",
+      "description": "Only these statuses, comma-separated: queued, running, completed, failed."
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Artifact imports.",
+     "contentType": "application/json",
+     "schema": {
+      "type": "object",
+      "required": [
+       "data",
+       "next_cursor"
+      ],
+      "properties": {
+       "data": {
+        "type": "array",
+        "items": {
+         "$ref": "ArtifactImport"
+        }
+       },
+       "next_cursor": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
+       }
+      }
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
    "id": "getArtifactImport",
    "method": "GET",
    "path": "/v1/artifact-imports/{id}",
@@ -1986,10 +2460,10 @@
      "name": "run_id",
      "in": "query",
      "required": false,
-     "description": "Only usage billed for this run: its training and the evals it started (labeling, teacher answers, checkpoint evals).",
+     "description": "Only usage billed for this run (its training and the evals it started: labeling, teacher answers, checkpoint evals) or trainer (`trn_...`).",
      "schema": {
       "type": "string",
-      "description": "Only usage billed for this run: its training and the evals it started (labeling, teacher answers, checkpoint evals).",
+      "description": "Only usage billed for this run (its training and the evals it started: labeling, teacher answers, checkpoint evals) or trainer (`trn_...`).",
       "minLength": 1,
       "maxLength": 64
      }
@@ -3672,6 +4146,59 @@
    ]
   },
   {
+   "id": "logTrainerMetrics",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/metrics",
+   "tag": "Trainers",
+   "summary": "Log client-side scalar metrics (e.g. mean_reward, mean_turns) for a trainer step",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "LogTrainerMetricsRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 201,
+     "description": "Logged metrics point.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerMetricPoint"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
    "id": "closeTrainer",
    "method": "POST",
    "path": "/v1/trainers/{id}/close",
@@ -4686,6 +5213,267 @@
     500,
     503
    ]
+  },
+  {
+   "id": "createTrainerEndpointToken",
+   "method": "POST",
+   "path": "/v1/trainers/{id}/endpoint-tokens",
+   "tag": "Trainers",
+   "summary": "Mint a short-lived token scoped strictly to OpenAI/Anthropic sampling on this trainer",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "CreateTrainerEndpointTokenRequest"
+   },
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 201,
+     "description": "Scoped endpoint token and OpenAI/Anthropic base URLs.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerEndpointTokenResponse"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "listTrainerSessionTrajectories",
+   "method": "GET",
+   "path": "/v1/trainers/{id}/sessions",
+   "tag": "Trainers",
+   "summary": "List recorded token-aligned trajectories from this trainer's OpenAI/Anthropic endpoint",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "session",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Recorded session trajectories.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerSessionsResponse"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "clearTrainerSessions",
+   "method": "DELETE",
+   "path": "/v1/trainers/{id}/sessions",
+   "tag": "Trainers",
+   "summary": "Clear recorded trajectories for all sessions (or one ?session=...) on a trainer",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "session",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Cleared session count.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "ClearTrainerSessionsResponse"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "getTrainerSessionTrajectories",
+   "method": "GET",
+   "path": "/v1/trainers/{id}/sessions/{session_id}/trajectories",
+   "tag": "Trainers",
+   "summary": "Get recorded token-aligned trajectories for one trainer session",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "session_id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Trajectories recorded for this session.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "TrainerSessionsResponse"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
+  },
+  {
+   "id": "deleteTrainerSession",
+   "method": "DELETE",
+   "path": "/v1/trainers/{id}/sessions/{session_id}",
+   "tag": "Trainers",
+   "summary": "Clear recorded trajectories for one trainer session",
+   "description": "",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    {
+     "name": "session_id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "Cleared session count.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "ClearTrainerSessionsResponse"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    503
+   ]
   }
  ],
  "schemas": {
@@ -5318,7 +6106,8 @@
     "format": {
      "type": "string",
      "enum": [
-      "peft_lora"
+      "peft_lora",
+      "encoder_safetensors"
      ]
     },
     "sha256": {
@@ -5358,6 +6147,9 @@
        "type": "null"
       }
      ]
+    },
+    "reasoning_content": {
+     "type": "string"
     },
     "tool_calls": {
      "type": "array",
@@ -5431,6 +6223,18 @@
       }
      ]
     },
+    "name": {
+     "description": "Optional human-readable label passed to `trainer.save_state(name=...)`.",
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "attempt": {
      "type": "integer",
      "description": "The attempt that saved it.",
@@ -5449,10 +6253,10 @@
      "description": "Held-out score at this step; null when it wasn't evaluated."
     },
     "format": {
-     "description": "Artifact format when this checkpoint is exportable (promotable); null for training state only.",
+     "description": "Artifact format when this checkpoint is exportable (promotable); `trainer_state` for an interactive trainer's optimizer-bearing saved state (export weights via `trainer.export()`), or null for training state only.",
      "anyOf": [
       {
-       "$ref": "ArtifactFormat"
+       "$ref": "CheckpointFormat"
       },
       {
        "type": "null"
@@ -5626,10 +6430,10 @@
      ]
     },
     "format": {
-     "description": "Artifact format when this checkpoint is exportable (promotable); null for training state only.",
+     "description": "Artifact format when this checkpoint is exportable (promotable); `trainer_state` for an interactive trainer's optimizer-bearing saved state (export weights via `trainer.export()`), or null for training state only.",
      "anyOf": [
       {
-       "$ref": "ArtifactFormat"
+       "$ref": "CheckpointFormat"
       },
       {
        "type": "null"
@@ -5637,6 +6441,21 @@
      ]
     }
    }
+  },
+  "CheckpointFormat": {
+   "type": "string",
+   "enum": [
+    "peft_lora",
+    "merged_safetensors",
+    "prefix_kv",
+    "cartridge",
+    "encoder_safetensors",
+    "router_bundle",
+    "decision_bundle",
+    "reward_bundle",
+    "reference",
+    "trainer_state"
+   ]
   },
   "CispoLoss": {
    "type": "object",
@@ -5667,6 +6486,18 @@
      "default": 0.2,
      "minimum": 0,
      "maximum": 1
+    }
+   }
+  },
+  "ClearTrainerSessionsResponse": {
+   "type": "object",
+   "required": [
+    "cleared"
+   ],
+   "properties": {
+    "cleared": {
+     "type": "integer",
+     "minimum": 0
     }
    }
   },
@@ -5910,6 +6741,46 @@
     }
    }
   },
+  "CreateEnvironmentRequest": {
+   "type": "object",
+   "required": [
+    "name"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "Environment name slug (unique per workspace with version).",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "version": {
+     "type": "string",
+     "description": "Optional version tag; auto-increments `v1`, `v2`, ... when omitted.",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "format": {
+     "$ref": "EnvironmentFormat"
+    },
+    "upload_id": {
+     "type": "string",
+     "description": "Staged `.tar.gz` bundle uploaded via `POST /v1/uploads` (`purpose: \"environment_bundle\"`, max 64 MiB). Mutually exclusive with `bundle_tar_gz_b64`.",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "bundle_tar_gz_b64": {
+     "type": "string",
+     "description": "Base64-encoded gzipped tar archive for small inline uploads (max 2 MiB decoded). Prefer `upload_id` for larger bundles; mutually exclusive with `upload_id`.",
+     "minLength": 1
+    },
+    "default_spec": {
+     "type": "object",
+     "description": "Optional default sandbox spec overrides (cpus, memory_mb, network, env, workdir, etc.).",
+     "additionalProperties": {}
+    }
+   }
+  },
   "CreateImportRequest": {
    "type": "object",
    "required": [
@@ -5986,6 +6857,39 @@
     }
    }
   },
+  "CreateTrainerEndpointTokenRequest": {
+   "type": "object",
+   "properties": {
+    "snapshot_seq": {
+     "type": "integer",
+     "description": "Optional snapshot seq to bind this token to. When set, the token can only sample from that snapshot.",
+     "minimum": 1,
+     "maximum": 2147483647
+    },
+    "ttl_s": {
+     "type": "integer",
+     "description": "Token lifetime in seconds (60..86400, default 3600). Automatically invalid once the trainer closes.",
+     "default": 3600,
+     "minimum": 60,
+     "maximum": 86400
+    },
+    "thinking": {
+     "type": "string",
+     "description": "Default thinking mode applied to OpenAI/Anthropic requests authenticated with this token.",
+     "enum": [
+      "auto",
+      "on",
+      "off"
+     ],
+     "default": "auto"
+    },
+    "preserve_thinking": {
+     "type": "boolean",
+     "description": "Default preserve_thinking flag applied to multi-turn continuations authenticated with this token.",
+     "default": false
+    }
+   }
+  },
   "CreateTrainerRequest": {
    "type": "object",
    "required": [
@@ -6058,6 +6962,12 @@
      "description": "TTL in seconds (300 to 7776000) for automatic `autosave` and `park` checkpoints. Explicit `save_state` (without `ttl_s`) and final `close` checkpoints stay permanent.",
      "minimum": 300,
      "maximum": 7776000
+    },
+    "total_steps": {
+     "type": "integer",
+     "description": "Optional target optimizer step count used for progress indicators in the web console and `grad trainers watch` TUI.",
+     "minimum": 1,
+     "maximum": 10000000
     }
    }
   },
@@ -6072,10 +6982,11 @@
    "properties": {
     "purpose": {
      "type": "string",
-     "description": "dataset_import (needs datasets:write) or artifact_import (artifacts:write).",
+     "description": "dataset_import (needs datasets:write), artifact_import (artifacts:write), or environment_bundle (runs:write).",
      "enum": [
       "dataset_import",
-      "artifact_import"
+      "artifact_import",
+      "environment_bundle"
      ]
     },
     "filename": {
@@ -6460,7 +7371,7 @@
    "anyOf": [
     {
      "type": "object",
-     "description": "Token ids (`tokens`, int32, length T) and per-token float32 fields of the same length, index i meaning token i: `weights` (how much predicting `tokens[i]` from `tokens[:i]` counts: cross_entropy's weights, the RL losses' mask and weighting), `coefficients` (the linear loss's d(loss)/d(logprob), what a client-side custom loss sends), `sampling_logprobs` (the log-prob each token had when it was sampled: a sample's `logprobs`, 0 on prompt and environment tokens) and `advantages` (the RL losses' per-token advantage). Index 0 of each must be 0: nothing predicts the first token.",
+     "description": "Token ids (`tokens`, int32, length T) and per-token float32 fields of the same length, index i meaning token i: `weights` (how much predicting `tokens[i]` from `tokens[:i]` counts: cross_entropy's weights, the RL/preference/reference losses' mask and weighting), `coefficients` (the linear loss's d(loss)/d(logprob), what a client-side custom loss sends), `sampling_logprobs` (the log-prob each token had when it was sampled: a sample's `logprobs`, 0 on prompt and environment tokens), `advantages` (the RL losses' per-token advantage, or KTO's +1/-1 desirability) and `ref_logprobs` (per-token reference model log-probs for `kto`, `npo` and `kl_anchor`). Index 0 of each must be 0: nothing predicts the first token.",
      "required": [
       "tokens"
      ],
@@ -6478,6 +7389,9 @@
        "$ref": "Tensor"
       },
       "advantages": {
+       "$ref": "Tensor"
+      },
+      "ref_logprobs": {
        "$ref": "Tensor"
       },
       "media": {
@@ -6648,6 +7562,30 @@
    },
    "additionalProperties": {}
   },
+  "DeleteEnvironmentResponse": {
+   "type": "object",
+   "required": [
+    "id",
+    "deleted"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "deleted": {
+     "type": "boolean"
+    }
+   }
+  },
+  "DeploymentMode": {
+   "type": "string",
+   "description": "Whether this server is Gradiated Cloud (`cloud`) or a self-hosted deployment (`self-hosted`).",
+   "enum": [
+    "cloud",
+    "self-hosted"
+   ]
+  },
   "DroLoss": {
    "type": "object",
    "description": "`scale * sum(w * (-r * A + 0.5 * beta * (logprob - sampling_logprob)^2))` with `r = exp(logprob - sampling_logprob)`: direct reward optimization with quadratic log-prob regularization strictly masked by `w`. Reads `weights`, `sampling_logprobs` and `advantages`.",
@@ -6671,6 +7609,130 @@
      "default": 0.05,
      "maximum": 10,
      "exclusiveMinimum": 0
+    }
+   }
+  },
+  "Environment": {
+   "type": "object",
+   "required": [
+    "id",
+    "workspace_id",
+    "name",
+    "version",
+    "format",
+    "bundle_sha256",
+    "bundle_bytes",
+    "task_count",
+    "tasks_meta",
+    "default_spec",
+    "requires_compose",
+    "created_at"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Environment id (`env_` and 24 hex characters).",
+     "minLength": 1
+    },
+    "workspace_id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "version": {
+     "type": "string",
+     "minLength": 1
+    },
+    "format": {
+     "$ref": "EnvironmentFormat"
+    },
+    "bundle_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "bundle_bytes": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "task_count": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "tasks_meta": {
+     "type": "array",
+     "items": {
+      "$ref": "EnvironmentTaskMeta"
+     }
+    },
+    "default_spec": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "requires_compose": {
+     "type": "boolean"
+    },
+    "created_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "bundle_url": {
+     "description": "Short-lived presigned bundle download URL (returned only when `include_bundle_url=true`).",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "EnvironmentFormat": {
+   "type": "string",
+   "description": "Environment bundle format: `harbor` (Harbor task or benchmark suite) or `sandbox` (Dockerfile/Compose workspace).",
+   "enum": [
+    "harbor",
+    "sandbox"
+   ]
+  },
+  "EnvironmentTaskMeta": {
+   "type": "object",
+   "required": [
+    "name",
+    "instruction_summary",
+    "timeout_s",
+    "cpus",
+    "memory_mb",
+    "requires_compose"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "minLength": 1
+    },
+    "instruction_summary": {
+     "type": "string"
+    },
+    "timeout_s": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "cpus": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "memory_mb": {
+     "type": "integer",
+     "exclusiveMinimum": 0
+    },
+    "requires_compose": {
+     "type": "boolean"
     }
    }
   },
@@ -6784,7 +7846,7 @@
   },
   "EvalGateRule": {
    "type": "string",
-   "description": "`significant` fails when the paired 95% CI upper bound is below `-max_drop`; `delta` fails when the point estimate is below `-max_drop`.",
+   "description": "`significant` fails when the paired 95% CI upper bound is below `-max_drop` (requires at least 30 paired tasks); `delta` fails when the point estimate is below `-max_drop` (works on any non-empty paired set).",
    "enum": [
     "significant",
     "delta"
@@ -6880,6 +7942,20 @@
       "null"
      ],
      "description": "Cost per 1,000 tasks in USD; null when the model has no price."
+    },
+    "by_scorer": {
+     "type": "object",
+     "description": "Mean score per rubric scorer over outputs carrying that scorer.",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "mean_turns": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Mean agent turns per rollout (present when outputs include trajectories with turns)."
     }
    }
   },
@@ -6939,6 +8015,17 @@
     "expected_output": {},
     "record": {
      "$ref": "DatasetRecord"
+    },
+    "score": {
+     "description": "Combined rubric score for this output (null until scored/finalized).",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "scores": {
      "type": "object",
@@ -7005,11 +8092,11 @@
    "properties": {
     "metric_name": {
      "type": "string",
-     "description": "Selection metric: eval_loss (sft, router, decision, off-policy distill, pointwise-only reward), preference_accuracy (dpo, reward), eval_kl (cartridge, on-policy distill), recall_at_10 (embedding)."
+     "description": "Selection metric: eval_loss (sft, router, decision, off-policy distill, pointwise-only reward), preference_accuracy (dpo, reward), eval_kl (cartridge, on-policy distill), mrr (embedding), eval_reward (grpo)."
     },
     "metric_mode": {
      "type": "string",
-     "description": "Direction of metric_name: min (lower is better: eval_loss, eval_kl) or max (higher is better: preference_accuracy, recall_at_10). best_step and the pinned best checkpoint follow it.",
+     "description": "Direction of metric_name: min (lower is better: eval_loss, eval_kl) or max (higher is better: preference_accuracy, mrr, eval_reward). best_step and the pinned best checkpoint follow it.",
      "enum": [
       "min",
       "max"
@@ -7244,6 +8331,13 @@
      ],
      "description": "Written by: embedding."
     },
+    "ndcg_at_10": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Written by: embedding."
+    },
     "mrr": {
      "type": [
       "number",
@@ -7266,6 +8360,94 @@
        "type": "null"
       }
      ]
+    },
+    "eval_reward": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Written by: grpo."
+    },
+    "eval_pass_at_1": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Written by: grpo."
+    },
+    "baseline_reward": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Held-out reward of the initial policy before GRPO updates. Written by: grpo."
+    },
+    "baseline_pass_at_1": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Held-out pass@1 of the initial policy before GRPO updates. Written by: grpo."
+    },
+    "final_train_reward": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Written by: grpo."
+    },
+    "mean_train_reward": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Written by: grpo."
+    },
+    "zero_var_skip_rate": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Written by: grpo."
+    },
+    "mean_completion_tokens": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Written by: grpo."
+    },
+    "mean_kl_ref": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Written by: grpo."
+    },
+    "validator": {
+     "type": "string",
+     "description": "Written by: grpo."
+    },
+    "advantage": {
+     "type": "string",
+     "description": "Written by: grpo."
+    },
+    "group_size": {
+     "type": "integer",
+     "description": "Written by: grpo.",
+     "minimum": 0
+    },
+    "kl_coef": {
+     "type": "number",
+     "description": "Written by: grpo."
+    },
+    "clip_low": {
+     "type": "number",
+     "description": "Written by: grpo."
+    },
+    "clip_high": {
+     "type": "number",
+     "description": "Written by: grpo."
     }
    },
    "additionalProperties": {}
@@ -7449,14 +8631,11 @@
        ]
       },
       "dataset": {
-       "type": "string",
-       "minLength": 1,
-       "maxLength": 64,
-       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+       "type": "string"
       },
       "version": {
        "type": "integer",
-       "minimum": 0
+       "minimum": 1
       }
      }
     },
@@ -7929,42 +9108,120 @@
     "messages": {
      "type": "string",
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "system": {
+     "type": "string",
+     "description": "System prompt column; prepended to messages or combined with prompt/completion into messages.",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
     },
     "prompt": {
      "type": "string",
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
     },
     "completion": {
      "type": "string",
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "input": {
+     "type": "string",
+     "description": "Alpaca-style secondary input (appended to prompt when both are strings, or mapped to prompt/record input).",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "output": {
+     "type": "string",
+     "description": "Output column (mapped to completion unless completion is also set, or preserved as structured record output).",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
     },
     "chosen": {
      "type": "string",
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
     },
     "rejected": {
      "type": "string",
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
     },
     "answer": {
      "type": "string",
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "expected_output": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "tools": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
     },
     "query": {
      "type": "string",
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
     },
     "positive": {
      "type": "string",
      "minLength": 1,
-     "maxLength": 128
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "negatives": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "scores": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "label": {
+     "type": "string",
+     "description": "Numeric or boolean label column mapped into scores.label when scores is not explicitly set.",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "group_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+    },
+    "session_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
     }
    }
   },
@@ -8190,6 +9447,20 @@
       "columns": {
        "$ref": "HfColumnMapping"
       },
+      "metadata_columns": {
+       "type": "object",
+       "description": "Map of metadata key to Hugging Face column name (or dotted nested path) to preserve in each record's `metadata` object.",
+       "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[^\\x00-\\x1f\\x7f.]+(?:\\.[^\\x00-\\x1f\\x7f.]+)*$"
+       }
+      },
+      "keep_extra_metadata": {
+       "type": "boolean",
+       "description": "Preserve all unmapped Hugging Face columns in each record's `metadata` object."
+      },
       "limit": {
        "type": "integer",
        "minimum": 1,
@@ -8264,6 +9535,78 @@
     "worker_error",
     "oom"
    ]
+  },
+  "KlAnchorLoss": {
+   "type": "object",
+   "description": "KL-anchored SFT/retain loss (`scale * sum(w * (-lp + beta * kl(lp, ref_lp)))`) on datums carrying `weights` and `ref_logprobs`, with `mode='k3'` (Schulman non-negative `exp(ref - lp) - (ref - lp) - 1`) or `mode='mse'` (`(lp - ref)^2`).",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "kl_anchor"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / sum(weights)` of this call.",
+     "exclusiveMinimum": 0
+    },
+    "beta": {
+     "type": "number",
+     "default": 0.1,
+     "minimum": 0,
+     "maximum": 100
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "k3",
+      "mse"
+     ],
+     "default": "k3"
+    }
+   }
+  },
+  "KtoLoss": {
+   "type": "object",
+   "description": "Kahneman-Tversky Optimization on unpaired single datums carrying `weights`, `ref_logprobs`, and binary desirability in `advantages` (`+1` desirable / `-1` undesirable) with batch-wide KL baseline `z_ref`.",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "kto"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / num_active_datums` of this call.",
+     "exclusiveMinimum": 0
+    },
+    "beta": {
+     "type": "number",
+     "default": 0.1,
+     "maximum": 10,
+     "exclusiveMinimum": 0
+    },
+    "desirable_weight": {
+     "type": "number",
+     "default": 1,
+     "maximum": 100,
+     "exclusiveMinimum": 0
+    },
+    "undesirable_weight": {
+     "type": "number",
+     "default": 1,
+     "maximum": 100,
+     "exclusiveMinimum": 0
+    }
+   }
   },
   "LinearLoss": {
    "type": "object",
@@ -8417,6 +9760,30 @@
     }
    ]
   },
+  "LogTrainerMetricsRequest": {
+   "type": "object",
+   "required": [
+    "step",
+    "metrics"
+   ],
+   "properties": {
+    "step": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 2147483647
+    },
+    "metrics": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "timestamp": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
+  },
   "LossSpec": {
    "oneOf": [
     {
@@ -8492,6 +9859,30 @@
        "type": "integer",
        "minimum": 1,
        "maximum": 256
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "kind": {
+       "type": "string",
+       "enum": [
+        "grpo"
+       ]
+      },
+      "clip_low": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "clip_high": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
       }
      }
     }
@@ -8753,6 +10144,32 @@
     "audio"
    ]
   },
+  "NpoLoss": {
+   "type": "object",
+   "description": "Negative Preference Optimization for unlearning on forget datums carrying `weights` and `ref_logprobs`: `-(2 / beta) * log_sigmoid(-beta * sum(w * (lp - ref_lp)))`.",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "npo"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / num_active_datums` of this call.",
+     "exclusiveMinimum": 0
+    },
+    "beta": {
+     "type": "number",
+     "default": 0.1,
+     "maximum": 10,
+     "exclusiveMinimum": 0
+    }
+   }
+  },
   "OptimizerSpec": {
    "type": "object",
    "properties": {
@@ -8892,6 +10309,32 @@
     "lr": {
      "type": "number",
      "description": "The numeric learning rate applied (resolved when `lr: \"auto\"` was requested).",
+     "exclusiveMinimum": 0
+    }
+   }
+  },
+  "OrpoLoss": {
+   "type": "object",
+   "description": "Odds-Ratio Preference Optimization over paired chosen/rejected datums (`[chosen_0, rejected_0, ...]`). Combines length-normalized SFT NLL on chosen (`-avg_lp_chosen`) with `beta * -log_sigmoid(log_odds_chosen - log_odds_rejected)`. Reads `weights` (or chat datums).",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "orpo"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / num_pairs` of this call.",
+     "exclusiveMinimum": 0
+    },
+    "beta": {
+     "type": "number",
+     "default": 0.1,
+     "maximum": 100,
      "exclusiveMinimum": 0
     }
    }
@@ -9136,7 +10579,7 @@
     },
     "dataset_version": {
      "type": "integer",
-     "minimum": 0
+     "minimum": 1
     },
     "estimated_tasks": {
      "type": "integer",
@@ -9350,6 +10793,17 @@
     "cost_breakdown": {
      "$ref": "PlanCostBreakdown"
     },
+    "router_summary": {
+     "description": "Pre-flight router data health summary (populated for router recipes; null otherwise).",
+     "anyOf": [
+      {
+       "$ref": "RouterPlanSummary"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "warnings": {
      "type": "array",
      "items": {
@@ -9368,7 +10822,8 @@
      "type": "string",
      "enum": [
       "mean",
-      "cls"
+      "cls",
+      "last_token"
      ]
     }
    }
@@ -9507,20 +10962,33 @@
     }
    }
   },
+  "PushDatasetFormat": {
+   "type": "string",
+   "description": "Format of the staged upload (`jsonl` or `jsonl.gz`); only valid with `upload_id`. Defaults to auto-detection via gzip magic bytes.",
+   "enum": [
+    "jsonl",
+    "jsonl.gz"
+   ]
+  },
   "PushDatasetRequest": {
    "type": "object",
-   "required": [
-    "records"
-   ],
    "properties": {
     "records": {
      "type": "array",
-     "description": "Records to append; together they become the next dataset version.",
+     "description": "Records to append inline; together they become the next dataset version. Mutually exclusive with `upload_id`.",
      "minItems": 1,
      "maxItems": 50000,
      "items": {
       "$ref": "DatasetRecord"
      }
+    },
+    "upload_id": {
+     "type": "string",
+     "description": "Staged JSONL or gzipped JSONL uploaded via `POST /v1/uploads` (`purpose: \"dataset_import\"`). Commits all records atomically as one dataset version; mutually exclusive with `records`.",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "format": {
+     "$ref": "PushDatasetFormat"
     },
     "metadata": {
      "type": "object",
@@ -9581,7 +11049,9 @@
     "embedding",
     "distill",
     "reward",
-    "grpo"
+    "grpo",
+    "rl",
+    "trainer"
    ]
   },
   "RecipeSpec": {
@@ -9650,28 +11120,28 @@
     },
     "train_on": {
      "type": "string",
+     "description": "Which assistant turns are trained (default 'last'; LLM recipes only).",
      "enum": [
       "last",
       "all_assistant"
-     ],
-     "default": "last"
+     ]
     },
     "thinking": {
      "type": "string",
+     "description": "Thinking mode for chat rendering (default 'auto'; LLM recipes only).",
      "enum": [
       "auto",
       "on",
       "off"
-     ],
-     "default": "auto"
+     ]
     },
     "preserve_thinking": {
      "type": "boolean",
-     "default": false
+     "description": "Whether earlier assistant turns keep their reasoning in the prompt (default false; LLM recipes only)."
     },
     "reduction": {
      "type": "string",
-     "description": "Default per_example.",
+     "description": "Default per_example (LLM recipes only).",
      "enum": [
       "per_example",
       "per_token"
@@ -9755,6 +11225,33 @@
     "pool": {
      "$ref": "PoolingSpec"
     },
+    "matryoshka_dims": {
+     "type": "array",
+     "description": "EmbeddingRecipe: Matryoshka Representation Learning truncation dimensions (e.g. [64, 128, 256, 512]).",
+     "minItems": 1,
+     "maxItems": 16,
+     "items": {
+      "type": "integer",
+      "minimum": 16,
+      "maximum": 8192
+     }
+    },
+    "query_prefix": {
+     "type": "string",
+     "description": "EmbeddingRecipe: text prepended to every query before tokenization.",
+     "maxLength": 512
+    },
+    "doc_prefix": {
+     "type": "string",
+     "description": "EmbeddingRecipe: text prepended to every positive and negative document before tokenization.",
+     "maxLength": 512
+    },
+    "max_seq_len": {
+     "type": "integer",
+     "description": "EmbeddingRecipe: maximum token length per text (capped at the encoder's context window).",
+     "minimum": 16,
+     "maximum": 32768
+    },
     "rubric": {
      "description": "RouterRecipe: a score name on your records (scores[rubric]), or Judge/validator items: the server then replays each prompt against recipe.models and scores the answers in a labeling eval before training. RewardModelRecipe: a score name in [0, 1] on records ending in an assistant turn, trained pointwise next to the chosen/rejected pairs.",
      "anyOf": [
@@ -9798,6 +11295,89 @@
      "description": "CartridgeRecipe: a reserved token that marks where the cartridge goes (default: the first reserved token that tokenizes atomically).",
      "minLength": 1,
      "maxLength": 64
+    },
+    "validator": {
+     "type": "string",
+     "description": "GRPORecipe: built-in deterministic reward validator (default 'exact_match'; 'math' aliases 'math_equivalence', 'json_valid' aliases 'json').",
+     "enum": [
+      "exact_match",
+      "contains",
+      "math",
+      "math_equivalence",
+      "final_number",
+      "choice",
+      "json",
+      "json_valid",
+      "non_empty",
+      "regex"
+     ]
+    },
+    "validator_pattern": {
+     "type": "string",
+     "description": "GRPORecipe: regular expression pattern used when validator is 'regex'.",
+     "minLength": 1,
+     "maxLength": 256
+    },
+    "system_prompt": {
+     "type": "string",
+     "description": "GRPORecipe: optional system prompt prepended to every prompt before rollout generation.",
+     "minLength": 1,
+     "maxLength": 16384
+    },
+    "group_size": {
+     "type": "integer",
+     "description": "GRPORecipe: completions sampled per prompt in each rollout group (default 8, min 2).",
+     "minimum": 2,
+     "maximum": 64
+    },
+    "max_tokens": {
+     "type": "integer",
+     "description": "GRPORecipe: maximum generated tokens per sampled completion (default 1024).",
+     "minimum": 1,
+     "maximum": 8192
+    },
+    "temperature": {
+     "type": "number",
+     "description": "GRPORecipe: rollout sampling temperature in (0, 2] (default 1.0; top_p is fixed at 1.0 for exact importance sampling).",
+     "maximum": 2,
+     "exclusiveMinimum": 0
+    },
+    "advantage": {
+     "type": "string",
+     "description": "GRPORecipe: group advantage estimator: 'group_std' (GRPO, default), 'dr_grpo' (mean-centered without std division), or 'rloo' (leave-one-out).",
+     "enum": [
+      "group_std",
+      "dr_grpo",
+      "rloo"
+     ]
+    },
+    "kl_coef": {
+     "type": "number",
+     "description": "GRPORecipe: Schulman k3 KL penalty coefficient against initial/base weights (default 0.04; 0 disables KL).",
+     "minimum": 0,
+     "maximum": 10
+    },
+    "clip_low": {
+     "type": "number",
+     "description": "GRPORecipe: lower PPO/GRPO importance-ratio clip epsilon (default 0.2).",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "clip_high": {
+     "type": "number",
+     "description": "GRPORecipe: upper PPO/GRPO importance-ratio clip epsilon (default 0.2; e.g. 0.28 for DAPO Clip-Higher).",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "skip_zero_var": {
+     "type": "boolean",
+     "description": "GRPORecipe: skip prompt groups whose rollout rewards have near-zero variance (default true)."
+    },
+    "max_steps": {
+     "type": "integer",
+     "description": "GRPORecipe: optional maximum number of optimizer steps (caps epochs * steps_per_epoch).",
+     "minimum": 1,
+     "maximum": 100000
     },
     "evals": {
      "type": "array",
@@ -10376,6 +11956,12 @@
       "null"
      ]
     },
+    "ndcg_at_10": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
     "mrr": {
      "type": [
       "number",
@@ -10438,6 +12024,35 @@
      }
     }
    ]
+  },
+  "RouterModelSummary": {
+   "type": "object",
+   "required": [
+    "records",
+    "groups",
+    "mean_score",
+    "missing_cost_records"
+   ],
+   "properties": {
+    "records": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "groups": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "mean_score": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "missing_cost_records": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
   },
   "RouterParetoSummary": {
    "type": "object",
@@ -10508,6 +12123,168 @@
     }
    },
    "additionalProperties": {}
+  },
+  "RouterPlanSummary": {
+   "type": "object",
+   "required": [
+    "sampled",
+    "total_groups",
+    "complete_groups",
+    "partial_groups",
+    "fallback_model",
+    "missing_fallback_groups",
+    "missing_cost_records",
+    "all_candidates_priced",
+    "per_model",
+    "split_counts",
+    "session_skew",
+    "estimated_prompt_tokens"
+   ],
+   "properties": {
+    "sampled": {
+     "type": "boolean",
+     "description": "True when the plan inspected a bounded sample of the dataset version (counts are scaled to the dataset size)."
+    },
+    "total_groups": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "complete_groups": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "partial_groups": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "fallback_model": {
+     "type": "string"
+    },
+    "missing_fallback_groups": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "missing_cost_records": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "all_candidates_priced": {
+     "type": "boolean"
+    },
+    "per_model": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "RouterModelSummary"
+     }
+    },
+    "split_counts": {
+     "$ref": "RouterSplitCounts"
+    },
+    "session_skew": {
+     "anyOf": [
+      {
+       "$ref": "RouterSessionSkew"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "estimated_prompt_tokens": {
+     "$ref": "RouterPromptTokensSummary"
+    }
+   }
+  },
+  "RouterPromptTokensSummary": {
+   "type": "object",
+   "required": [
+    "p50",
+    "p95",
+    "max",
+    "estimated_truncated_groups",
+    "max_seq_len",
+    "truncation_side",
+    "estimation_method"
+   ],
+   "properties": {
+    "p50": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "p95": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "max": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "estimated_truncated_groups": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "max_seq_len": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "truncation_side": {
+     "type": "string",
+     "enum": [
+      "left"
+     ]
+    },
+    "estimation_method": {
+     "type": "string",
+     "enum": [
+      "chars_div_4"
+     ]
+    }
+   }
+  },
+  "RouterSessionSkew": {
+   "type": "object",
+   "required": [
+    "unique_sessions",
+    "top_session_share",
+    "max_session_records"
+   ],
+   "properties": {
+    "unique_sessions": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "top_session_share": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "max_session_records": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
+  "RouterSplitCounts": {
+   "type": "object",
+   "required": [
+    "train_groups",
+    "selection_groups",
+    "heldout_groups"
+   ],
+   "properties": {
+    "train_groups": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "selection_groups": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "heldout_groups": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
   },
   "Run": {
    "type": "object",
@@ -11069,7 +12846,8 @@
       }
      }
     }
-   }
+   },
+   "additionalProperties": {}
   },
   "SamplePrompt": {
    "description": "Prompt tokens, a chat rendered with the generation header, or the `continue` of a multi-turn rollout (the result's `prompt_tokens` are what to train on).",
@@ -11349,6 +13127,17 @@
        "type": "integer",
        "minimum": 0
       },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string",
+         "minLength": 1
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "expires_at": {
        "anyOf": [
         {
@@ -11468,6 +13257,38 @@
       "minLength": 1,
       "maxLength": 260
      }
+    }
+   }
+  },
+  "SimpoLoss": {
+   "type": "object",
+   "description": "Simple Preference Optimization over paired chosen/rejected datums (`[chosen_0, rejected_0, ...]`). Uses length-normalized average log-probs `avg_lp = sum(w * lp) / sum(w)` with per-pair loss `-log_sigmoid(beta * (avg_lp_chosen - avg_lp_rejected) - gamma)`. Reads `weights` (or chat datums).",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "simpo"
+     ]
+    },
+    "scale": {
+     "type": "number",
+     "description": "Default `1 / num_pairs` of this call.",
+     "exclusiveMinimum": 0
+    },
+    "beta": {
+     "type": "number",
+     "default": 2,
+     "maximum": 100,
+     "exclusiveMinimum": 0
+    },
+    "gamma": {
+     "type": "number",
+     "default": 0.5,
+     "minimum": 0,
+     "maximum": 100
     }
    }
   },
@@ -12206,6 +14027,15 @@
      ],
      "description": "GPU memory (GB) training this base needs at the recipe defaults, measured on an H100 80 GB. v0 trains on one GPU, and runs.plan refuses (422 model_exceeds_gpu_memory) a run that needs more than 80 GB. Null when unknown.",
      "exclusiveMinimum": 0
+    },
+    "default_pooling": {
+     "type": "string",
+     "description": "Encoder models only: native pooling mode used when recipe.pool is omitted ('cls' for BGE, 'mean' for mean-pooled encoders, 'last_token' for causal-architecture encoders).",
+     "enum": [
+      "mean",
+      "cls",
+      "last_token"
+     ]
     }
    }
   },
@@ -12305,6 +14135,18 @@
      "type": "integer",
      "description": "Optimizer steps taken.",
      "minimum": 0
+    },
+    "total_steps": {
+     "description": "Optional target optimizer step count configured at creation (null if unset).",
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "next_seq": {
      "type": "integer",
@@ -12543,6 +14385,13 @@
       }
      ]
     },
+    "logged_metrics": {
+     "type": "array",
+     "description": "Recent client-logged scalar metrics series, ordered oldest to newest (included on GET /v1/trainers/{id}).",
+     "items": {
+      "$ref": "TrainerMetricPoint"
+     }
+    },
     "console_url": {
      "description": "Web console deep-link when GRAD_CONSOLE_URL is configured; null otherwise.",
      "anyOf": [
@@ -12583,6 +14432,53 @@
      "type": "boolean",
      "description": "Also attach LoRA adapters to multimodal-to-language projector/merger linear layers while keeping vision/audio encoder backbones frozen (multimodal models only; default false).",
      "default": false
+    }
+   }
+  },
+  "TrainerEndpointTokenResponse": {
+   "type": "object",
+   "required": [
+    "token",
+    "expires_at",
+    "trainer_id",
+    "snapshot_seq",
+    "openai_base_url",
+    "anthropic_base_url"
+   ],
+   "properties": {
+    "token": {
+     "type": "string",
+     "description": "Short-lived bearer / x-api-key token scoped strictly to OpenAI/Anthropic sampling on this trainer (and optional snapshot).",
+     "minLength": 1
+    },
+    "expires_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "trainer_id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "snapshot_seq": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "openai_base_url": {
+     "type": "string",
+     "description": "OpenAI-compatible base URL (pass as OPENAI_BASE_URL; SDK appends /chat/completions).",
+     "minLength": 1
+    },
+    "anthropic_base_url": {
+     "type": "string",
+     "description": "Anthropic-compatible base URL (pass as ANTHROPIC_BASE_URL; SDK appends /v1/messages).",
+     "minLength": 1
     }
    }
   },
@@ -12629,12 +14525,27 @@
     },
     {
      "$ref": "StableReinforceLoss"
+    },
+    {
+     "$ref": "SimpoLoss"
+    },
+    {
+     "$ref": "OrpoLoss"
+    },
+    {
+     "$ref": "KtoLoss"
+    },
+    {
+     "$ref": "NpoLoss"
+    },
+    {
+     "$ref": "KlAnchorLoss"
     }
    ]
   },
   "TrainerLossMetrics": {
    "type": "object",
-   "description": "Over the tokens the loss reads. The RL fields come with `importance_sampling`, `ppo`, `cispo`, `dro` and `stable_reinforce`: with snapshot sampling and no step in between they measure numerics only, otherwise numerics plus staleness.",
+   "description": "Over the tokens or datums the loss reads. The RL fields come with `importance_sampling`, `ppo`, `cispo`, `dro` and `stable_reinforce`; preference and reference diagnostics come with `simpo`, `orpo`, `kto`, `npo` and `kl_anchor`.",
    "required": [
     "tokens",
     "trained_tokens",
@@ -12675,7 +14586,7 @@
     },
     "entropy": {
      "type": "number",
-     "description": "RL losses: `-mean(sampling_logprob)` over the trained tokens (policy entropy estimator)."
+     "description": "RL losses: mean token-level Shannon entropy (`-sum(p * log p)`) of the current policy over the trained tokens."
     },
     "ratio_mean": {
      "type": "number",
@@ -12690,6 +14601,66 @@
      "description": "ppo, cispo, and stable_reinforce: the share of trained tokens whose ratio was clipped.",
      "minimum": 0,
      "maximum": 1
+    },
+    "preference_accuracy": {
+     "type": "number",
+     "description": "simpo and orpo: fraction of preference pairs where chosen has higher length-normalized log-prob than rejected.",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "margin_mean": {
+     "type": "number",
+     "description": "simpo and orpo: mean reward margin (`beta * (avg_lp_chosen - avg_lp_rejected)`) or log-odds ratio (`log_odds_chosen - log_odds_rejected`)."
+    },
+    "chosen_reward_mean": {
+     "type": "number",
+     "description": "simpo and kto: mean implicit reward on chosen / desirable sequences."
+    },
+    "rejected_reward_mean": {
+     "type": "number",
+     "description": "simpo and kto: mean implicit reward on rejected / undesirable sequences."
+    },
+    "sft_loss_mean": {
+     "type": "number",
+     "description": "orpo and kl_anchor: mean SFT negative log-likelihood component."
+    },
+    "or_loss_mean": {
+     "type": "number",
+     "description": "orpo: mean odds-ratio preference loss component."
+    },
+    "kl_ref": {
+     "type": "number",
+     "description": "kto, npo and kl_anchor: reference divergence diagnostic (batch `z_ref` for kto, mean log-ratio for npo, mean KL penalty for kl_anchor)."
+    },
+    "ref_diff_max": {
+     "type": "number",
+     "description": "kto, npo and kl_anchor: max |logprob - ref_logprob| over trained tokens.",
+     "minimum": 0
+    }
+   }
+  },
+  "TrainerMetricPoint": {
+   "type": "object",
+   "description": "A client-logged scalar metrics snapshot (e.g. `mean_reward`, `mean_turns`, custom RL metrics) at a training step.",
+   "required": [
+    "step",
+    "metrics",
+    "timestamp"
+   ],
+   "properties": {
+    "step": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "metrics": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "timestamp": {
+     "type": "string",
+     "format": "date-time"
     }
    }
   },
@@ -13028,6 +14999,146 @@
     "parsed": {
      "type": "boolean",
      "description": "The reply parsed cleanly (no malformed tool call). False: `message.content` holds the raw text, which an environment gets as text."
+    }
+   }
+  },
+  "TrainerSessionSegment": {
+   "type": "object",
+   "description": "One contiguous token segment captured on the trainer's OpenAI/Anthropic sampling endpoint.",
+   "required": [
+    "tokens",
+    "weights",
+    "sampling_logprobs",
+    "turn_ids"
+   ],
+   "properties": {
+    "tokens": {
+     "$ref": "Tensor"
+    },
+    "weights": {
+     "$ref": "Tensor"
+    },
+    "sampling_logprobs": {
+     "$ref": "Tensor"
+    },
+    "turn_ids": {
+     "$ref": "Tensor"
+    },
+    "media": {
+     "type": "array",
+     "items": {
+      "$ref": "MediaItem"
+     }
+    }
+   }
+  },
+  "TrainerSessionsResponse": {
+   "type": "object",
+   "required": [
+    "data"
+   ],
+   "properties": {
+    "data": {
+     "type": "array",
+     "items": {
+      "$ref": "TrainerSessionTrajectory"
+     }
+    }
+   }
+  },
+  "TrainerSessionTrajectory": {
+   "type": "object",
+   "description": "Token-aligned trajectory captured automatically from OpenAI/Anthropic endpoint turns for a trainer session.",
+   "required": [
+    "rollout_id",
+    "session_id",
+    "messages",
+    "segments",
+    "turns",
+    "finish_reason",
+    "policy",
+    "sampling",
+    "usage",
+    "metrics"
+   ],
+   "properties": {
+    "rollout_id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "session_id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "messages": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": {}
+     }
+    },
+    "tools": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": {}
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "segments": {
+     "type": "array",
+     "items": {
+      "$ref": "TrainerSessionSegment"
+     }
+    },
+    "turns": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "finish_reason": {
+     "type": "string"
+    },
+    "policy": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "sampling": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "usage": {
+     "type": "object",
+     "required": [
+      "prompt_tokens",
+      "completion_tokens",
+      "cost_usd"
+     ],
+     "properties": {
+      "prompt_tokens": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "completion_tokens": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "cost_usd": {
+       "type": "number",
+       "minimum": 0
+      }
+     }
+    },
+    "metrics": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
     }
    }
   },
@@ -13614,6 +15725,58 @@
     },
     "message": {
      "type": "string"
+    }
+   }
+  },
+  "WhoamiCapabilities": {
+   "type": "object",
+   "required": [
+    "inference_evals"
+   ],
+   "properties": {
+    "inference_evals": {
+     "type": "boolean",
+     "description": "Whether server-side evals, LLM judges, and prompt-labeling evals are enabled on this server."
+    }
+   }
+  },
+  "WhoamiResponse": {
+   "type": "object",
+   "required": [
+    "workspace_id",
+    "workspace_name",
+    "auth_kind",
+    "deployment_mode",
+    "capabilities"
+   ],
+   "properties": {
+    "workspace_id": {
+     "type": "string",
+     "description": "Authenticated workspace id.",
+     "minLength": 1
+    },
+    "workspace_name": {
+     "description": "Workspace display name when available, else null.",
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "auth_kind": {
+     "type": "string",
+     "description": "How the request authenticated (e.g. `\"api_key\"`, `\"session\"`, `\"dev\"`, `\"worker\"`).",
+     "minLength": 1
+    },
+    "deployment_mode": {
+     "$ref": "DeploymentMode"
+    },
+    "capabilities": {
+     "$ref": "WhoamiCapabilities"
     }
    }
   }

@@ -42,6 +42,18 @@
       "permanent": true
     },
     {
+      "source": "/careers/",
+      "has": [
+        {
+          "type": "query",
+          "key": "ashby_jid",
+          "value": "168f81f1-5941-4525-8315-ca2b53e8b4f3"
+        }
+      ],
+      "destination": "/careers/internal-referral/",
+      "permanent": false
+    },
+    {
       "source": "/methods/",
       "destination": "/handbook/",
       "permanent": true
@@ -131,6 +143,15 @@
   "headers": [
     {
       "source": "/style/",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/careers/internal-referral/",
       "headers": [
         {
           "key": "X-Robots-Tag",

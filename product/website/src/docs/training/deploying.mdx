@@ -1,17 +1,17 @@
 # Deploying
 
 <DocsLead>
-  Download a trained artifact and serve it on your own vLLM or SGLang servers.
-  Hosted serving on Gradiated Cloud is coming soon.
+  Serve trained artifacts on your own vLLM or SGLang fleet, with one-click
+  Gradiated Cloud publishing coming soon.
 </DocsLead>
 
-Every training run produces a versioned [`Artifact`](/docs/training/artifacts/) (such as `fast-diff-merge@2026-11-26-1`). You download it as standard weights and serve it with the inference stack you already run:
+Every training run exports a versioned, immutable [`Artifact`](/docs/training/artifacts/) (`fast-diff-merge@2026-11-26-1`). Download it to serve on your own GPUs today (one-click Gradiated Cloud publishing is rolling out).
 
 <DocsRunLifecycle start="artifact" />
 
 ## Serve it yourself
 
-`grad artifacts download` fetches the bundle, checks its SHA-256 and every file against the manifest, and extracts it. SFT, DPO and distillation runs export a standard Hugging Face PEFT LoRA (`adapter_config.json` and `adapter_model.safetensors`) for the base model in the manifest's `base_model_repo`. Pass `--max-lora-rank 32`, because grad's default rank is 32 and vLLM's default cap is 16:
+`grad artifacts download` verifies the bundle's SHA-256 and extracts standard weights. SFT, DPO, GRPO, distillation, and Trainer runs export a Hugging Face PEFT LoRA (`adapter_config.json`, `adapter_model.safetensors`, stamped with accurate `recipe_kind`). Pass `--max-lora-rank 32` to match `grad`'s default rank:
 
 <DocsCodeTabs>
   <DocsCodeTab label="vLLM">
@@ -46,34 +46,35 @@ client = Grad()
 art = client.artifacts.get("fast-diff-merge@2026-11-26-1")
 art.download("./fast-diff-merge")
 
-# Serve on the exact base weights the adapter was trained on
 print(art.manifest["base_model_repo"], art.manifest["base_model_revision"])
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-To pin the base weights, add `--revision` with the manifest's `base_model_revision`. A run with `merge_on_export=True` exports standalone merged weights instead, which serve with a plain `vllm serve ./fast-diff-merge`; an artifact is at most 5 GiB, so that works only for bases up to about 2B parameters (`qwen/qwen3-0.6b`, `qwen/qwen3-1.7b`, `qwen/qwen3.5-0.8b` and `qwen/qwen3.5-2b`), and the plan refuses it on larger ones with `merged_export_too_large`.
+### Serving notes by model & bundle type
 
-Adapters for the [Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4 bases](/docs/training/models/#qwen3-5-qwen3-6-qwen3-8-and-gemma-4) hold the language model by default (plus multimodal projector/merger layers when trained with `train_multimodal_projector=True` on `main`), and language-only adapters load in vLLM on the multimodal checkpoint as published: `vllm serve Qwen/Qwen3.5-9B --enable-lora --max-lora-rank 32 --lora-modules support-sft=./support-sft`. A text-only server can add `--limit-mm-per-prompt '{"image": 0, "video": 0, "audio": 0}'` to skip the encoder cache. In transformers, load such a base with its own class (`AutoModelForImageTextToText`, or the class its `config.architectures` names), not `AutoModelForCausalLM`, which PEFT refuses for these adapters. Serve with the model's own chat template, as grad trained with it; for a run trained with `thinking="off"`, send `chat_template_kwargs={"enable_thinking": false}`.
+- **Pinning base weights:** Pass `--revision <base_model_revision>` from `manifest.json` to match the exact weights trained against.
+- **Merged exports:** Runs trained with `merge_on_export=True` (bases up to 2B) serve directly with `vllm serve ./fast-diff-merge`.
+- **Qwen3.5, Qwen3.6, Qwen3.8, and Gemma 4:** Load language-only LoRAs directly on the published multimodal checkpoint in vLLM (`vllm serve Qwen/Qwen3.5-9B --enable-lora --max-lora-rank 32 --lora-modules support-sft=./support-sft`; add `--limit-mm-per-prompt '{"image": 0, "video": 0, "audio": 0}'` for text-only serving). In `transformers`, load these bases with `AutoModelForImageTextToText` (or the architecture listed in `config.json`), not `AutoModelForCausalLM`.
+- **Thinking mode:** Serve with the model's published chat template; if you trained with `thinking="off"`, pass `chat_template_kwargs={"enable_thinking": false}`.
+- **Non-LoRA bundles:** Routers ship with the zero-dependency `RouterPolicy` class in both Python (`from grad import RouterPolicy`) and TypeScript (`import { RouterPolicy } from "@gradiated/grad"`), and routers, decision models, reward models, cartridges, and embedding encoders all have standalone reference loaders in the [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md).
 
-The other recipes export small bundles on top of a base model: a router or decision head, a reward head, a cartridge's KV prefix, or a full embedding encoder. The [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md) documents each one's files and config and gives a reference Python loader for it; see [What's inside](/docs/training/artifacts/#what-s-inside).
-
-Handle traffic splitting and rollbacks with what you already use (feature flags, Envoy or Nginx weights, Argo Rollouts). Every artifact version is immutable, so rolling back means pointing your server at the previous version's download. Log requests and outcomes to your observability tool and [sync them](/docs/training/trajectories/#sync-from-observability-providers) into a dataset to train the next version; see [Send feedback from production](/docs/training/trajectories/#send-feedback-from-production).
+Because every artifact version is immutable, rollbacks simply point your server or traffic router back at the previous version's directory. Log production outcomes to your observability tool and connect a [source](/docs/training/trajectories/#send-feedback-from-production) to close the training loop.
 
 ## Host on Gradiated Cloud
 
 <DocsCallout label="Coming soon on Gradiated Cloud">
-  Publishing artifacts as model versions and the gateway calls on this section
-  aren't live yet. Until they are, [serve the artifact
-  yourself](#serve-it-yourself).
+  One-click hosted artifact publishing is in rollout. Today, download trained
+  artifacts with `grad artifacts download` and serve them on your own vLLM or
+  SGLang fleet as shown above.
 </DocsCallout>
 
-On Gradiated Cloud you won't manage GPUs or a serving stack. You publish an artifact (trained, [uploaded or imported](/docs/training/artifacts/#upload-or-import-an-artifact)) as a version of a model, `your-org/<name>`, from the Gradiated console or the Cloud Models API. grad itself has no deploy command: it owns the artifacts, and the inference side serves them straight from the artifact store. Serving starts with LoRA adapters (`peft_lora`) and cartridges; router, decision, reward and embedding bundles follow.
+Once enabled, you can publish any workspace artifact (trained, uploaded, or imported) as a model version (`your-org/<name>`) from the console or the Cloud Models API — no GPU fleet to manage.
 
 ### Call a published model
 
-Your app calls the same [OpenAI SDK](/docs/openai-sdk/), [Anthropic SDK](/docs/anthropic-sdk/) or [SystemOne SDK](/docs/systemone-sdk/) it already uses; only the `model` string changes. The endpoint uses the chat template and `thinking` setting the artifact was trained with, and reasoning models return their reasoning in `reasoning_content`, separate from `content`:
+Call your published model through the [OpenAI SDK](/docs/openai-sdk/), [Anthropic SDK](/docs/anthropic-sdk/), or [SystemOne SDK](/docs/systemone-sdk/) by swapping the `model` string. The gateway automatically applies the artifact's pinned chat template and `thinking` configuration:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -115,15 +116,9 @@ console.log(res.choices[0].message.content);
   </DocsCodeTab>
 </DocsCodeTabs>
 
-[Decision models](/docs/training/recipes/decision-model/) will be called through `TypeSafeClient` (`/v1/systemone`), [embedding models](/docs/training/recipes/embeddings/) through `openai.embeddings.create(model="your-org/<name>", ...)`, and [routers](/docs/training/recipes/router/) as a model name in the OpenAI or Anthropic SDK.
+### Rollouts and rollback
 
-### Versions and rollback
-
-Every artifact is a fixed, immutable version, so rolling forward or back is a pointer update on the model with no app redeploy: promote the new version, or roll back to the previous one, in the console or the Models API. Released artifacts are never deleted and never expire (there is no artifact delete or pin API), so a published version's weights always stay intact.
-
-### Feed production back into training
-
-The Gradiated gateway will record every request to your deployed model along with its feedback, so you won't need a separate observability tool. The built-in `gradiated` [source](/docs/training/trajectories/#sync-from-observability-providers) syncs them into a dataset: each sync adds a new dataset version with the latest traces and scores, ready for your next run.
+Because artifacts are immutable and never expire, promoting a new version or rolling back to a previous version is an instant pointer update in the console or Models API with zero application redeploy.
 
 <DocsNext>
   <a href="/docs/training/artifacts/">

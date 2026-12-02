@@ -1109,3 +1109,17 @@
 .gr-rail-docnav[data-overflow] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
 }
+
+/* Our own models: the Gradiated mark, centred in the tile. */
+.gr-rail-model-mark {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #ffffff;
+}
+
+.gr-rail-model-mark svg {
+  width: 50%;
+  height: 50%;
+}

@@ -207,6 +207,23 @@ export const selectOAuthWorkspace = (workspaceId: string) =>
     }),
   );
 
+export type OAuthDeviceInfo = components["schemas"]["OAuthDeviceInfo"];
+export type OAuthDeviceDecision = components["schemas"]["OAuthDeviceDecision"];
+export type OAuthDeviceDecisionResponse =
+  components["schemas"]["OAuthDeviceDecisionResponse"];
+
+export const getOAuthDevice = (userCode: string): Promise<OAuthDeviceInfo> =>
+  requireData(
+    api.GET("/api/v1/me/oauth-device", {
+      params: { query: { user_code: userCode } },
+    }),
+  );
+
+export const decideOAuthDevice = (
+  body: OAuthDeviceDecision,
+): Promise<OAuthDeviceDecisionResponse> =>
+  requireData(api.POST("/api/v1/me/oauth-device", { body }));
+
 export const listWorkspaces = (organizationId: string) =>
   requireData(
     api.GET("/api/v1/organizations/{organization_id}/workspaces", {

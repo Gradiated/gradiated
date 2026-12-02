@@ -154,6 +154,7 @@ const ModelsList = ({
           >
             <span aria-hidden className="gr-nav-model-mark">
               <ModelArt
+                gradiated={model.gradiated}
                 icon={model.icon}
                 name={model.name}
                 slug={model.slug}

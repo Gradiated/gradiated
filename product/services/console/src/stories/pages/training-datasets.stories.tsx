@@ -23,25 +23,34 @@ export const Empty: PageStory = {
   parameters: { msw: gradStoryHandlers({ datasets: [] }) },
 };
 
-export const ImportFile: PageStory = {
+export const PushDataset: PageStory = {
   args: { path: "/training/datasets" },
   play: async ({ canvasElement }) => {
     await settle(canvasElement);
     await userEvent.click(
-      await within(canvasElement).findByRole("button", { name: "Import file" }),
-    );
-    const body = within(canvasElement.ownerDocument.body);
-    await userEvent.upload(
-      await body.findByLabelText("File"),
-      new File(['{"messages":[]}\n'], "Support Traces.jsonl", {
-        type: "application/jsonl",
+      await within(canvasElement).findByRole("button", {
+        name: "Push dataset",
       }),
     );
-    await body.findByDisplayValue("support-traces");
+    const body = within(canvasElement.ownerDocument.body);
+    await body.findByText(/grad datasets push/);
   },
 };
 
 export const Records: PageStory = { args: { path: datasetPath } };
+
+export const RecordTrajectory: PageStory = {
+  args: { path: datasetPath },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    const firstRow = await within(canvasElement).findByText(
+      /charged twice for our Pro workspace/,
+    );
+    await userEvent.click(firstRow);
+    await within(canvasElement).findByText(/Lookup subscription/);
+    await within(canvasElement).findByText(/Issue refund/);
+  },
+};
 
 export const Versions: PageStory = {
   args: { path: `${datasetPath}?tab=versions` },
@@ -52,6 +61,38 @@ export const Sources: PageStory = {
   play: async ({ canvasElement }) => {
     await settle(canvasElement);
     await within(canvasElement).findByText(/personal API key was revoked/);
+  },
+};
+
+export const AddSource: PageStory = {
+  args: { path: `${datasetPath}?tab=sources` },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: "Add source" }),
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await body.findByRole("button", { name: /Langfuse/ }),
+    );
+    await body.findByRole("radio", { name: /langfuse/ });
+    await userEvent.click(body.getByRole("button", { name: "Continue" }));
+    await body.findByText("Only traces with feedback");
+  },
+};
+
+export const AddSourceNewIntegration: PageStory = {
+  args: { path: `${datasetPath}?tab=sources` },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: "Add source" }),
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await body.findByRole("button", { name: /LangSmith/ }),
+    );
+    await body.findByLabelText("API key");
   },
 };
 

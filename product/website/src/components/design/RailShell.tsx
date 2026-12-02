@@ -9,6 +9,8 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Arrow } from "./icons";
+import { Logo } from "./Logo";
+import { models } from "../../models";
 import { PixelIcon } from "./PixelIcon";
 import { CONSOLE_BASE_URL } from "../../urls";
 import { applyTheme, readStoredTheme, storeTheme } from "../../theme";
@@ -135,7 +137,18 @@ type Model = {
   color: string;
   href: string;
   icon?: string;
+  /** One of our own models: the Gradiated mark instead of an icon. */
+  gradiated?: boolean;
 };
+
+/* Every model with a page, in the models page's order. */
+const RAIL_MODELS: readonly Model[] = models.map((model) => ({
+  name: model.name,
+  color: model.menuColor,
+  href: `/models/${model.slug}/`,
+  icon: model.icon,
+  gradiated: model.gradiated,
+}));
 
 type Section = {
   id: string;
@@ -169,20 +182,7 @@ const SECTIONS: readonly Section[] = [
         image: "/brand/nav/inference.webp",
       },
     ],
-    models: [
-      {
-        name: "DeepSeek V4.1 Flash",
-        color: "#f4ce56",
-        href: "/models/deepseek-v4-1-flash/",
-        icon: "/assets/models/deepseek-color.svg",
-      },
-      {
-        name: "GLM 5.3 Flash",
-        color: "#8ed3f2",
-        href: "/models/glm-5-3-flash/",
-        icon: "/assets/models/zhipu-color.svg",
-      },
-    ],
+    models: RAIL_MODELS,
   },
   {
     id: "company",
@@ -318,9 +318,13 @@ const tileLuminance = (hex: string): number => {
    WHITE — never its brand colour. A model of ours with no mark wears
    its initial in our face. (The texture pass joins with the shared
    package; the lab renders these over EnergyField stills.) */
-const ModelTile = ({ color, icon, name }: Model): ReactElement => (
+const ModelTile = ({ color, gradiated, icon, name }: Model): ReactElement => (
   <span className="gr-rail-model-tile" style={{ background: color }}>
-    {icon ? (
+    {gradiated ? (
+      <span className="gr-rail-model-mark">
+        <Logo mark />
+      </span>
+    ) : icon ? (
       <img alt="" src={icon} style={{ filter: "brightness(0) invert(1)" }} />
     ) : (
       <span

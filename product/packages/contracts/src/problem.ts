@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 
 import { SnakeCaseCodeSchema } from "./common.js";
+import { IntegrationUsageSchema } from "./workspace-integrations.js";
 
 export const ProblemSchema = z
   .object({
@@ -21,6 +22,8 @@ export const ProblemSchema = z
       )
       .max(100)
       .optional(),
+    // 409 integration_in_use: what still uses the integration.
+    used_by: IntegrationUsageSchema.optional(),
   })
   .openapi("Problem");
 

@@ -12,7 +12,9 @@ import tailwindcss from "@tailwindcss/vite";
 import remarkGfm from "remark-gfm";
 import remarkFrontmatter from "remark-frontmatter";
 import rehypeHighlight from "rehype-highlight";
+import rehypeKatex from "rehype-katex";
 import { all } from "lowlight";
+import { remarkSafeMath } from "./src/lib/remark-safe-math.js";
 import { POST as suggestModelName } from "./api/model-name-suggestions.js";
 import { parseArticleMetadata } from "./src/article-metadata.js";
 
@@ -58,10 +60,12 @@ const mdxPlugin = mdx({
   remarkPlugins: [
     remarkFrontmatter,
     remarkGfm,
+    remarkSafeMath,
     remarkDocsModels,
     remarkArticleCitations,
   ],
   rehypePlugins: [
+    [rehypeKatex, { strict: "ignore" }],
     [rehypeHighlight, { detect: false, languages: all }],
     rehypeDocsCodeMeta,
     rehypeArticleExternalLinks,
@@ -214,12 +218,14 @@ const syncTeamMedia = (): Plugin => {
 };
 
 export default defineConfig(({ command, isSsrBuild, mode }) => {
+  const isStorybook = process.env.STORYBOOK === "true";
   const preview = process.env.VERCEL_ENV === "preview";
   const articleDirectory = fileURLToPath(
     new URL("./content/articles", import.meta.url),
   );
   const env = loadEnv(mode, process.cwd(), "VITE_");
   if (
+    !isStorybook &&
     process.env.VERCEL_ENV === "production" &&
     !env.VITE_POSTHOG_KEY?.trim()
   ) {
@@ -233,9 +239,9 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
       "import.meta.env.PREVIEW": JSON.stringify(preview),
     },
     plugins: [
-      modelNameSuggestions,
-      syncAshbyJobs,
-      syncTeamPlaces,
+      ...(isStorybook
+        ? []
+        : [modelNameSuggestions, syncAshbyJobs, syncTeamPlaces]),
       syncTeamMedia(),
       articleCitationsPlugin(),
       {

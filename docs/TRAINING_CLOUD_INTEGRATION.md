@@ -1,6 +1,6 @@
 # Training ↔ Cloud integration
 
-- status: training, auth and billing live in prod on grad 0.2.0-alpha.5 (2026-11-28); publish, Cloud evals and GPU leases land Monday (see [Where it stands](#where-it-stands))
+- status: training API, public `api.gradiated.com` ALB routes, OAuth 2.1 CLI login & device flow, billing, Valkey SSE bus, and H200 GPU worker are live in prod on grad 0.2.0-alpha.10 (2026-11-30); hosted adapter publish and Cloud evals follow (see [Where it stands](#where-it-stands))
 - related: [TRAINING_PLATFORM_ARCHITECTURE.md](TRAINING_PLATFORM_ARCHITECTURE.md), [DATA_MODEL.md](DATA_MODEL.md), [TASK_FINE_TUNING_SERVING_CONTRACT.md](TASK_FINE_TUNING_SERVING_CONTRACT.md), [virtual-kubelet README](../tools/virtual-kubelet/README.md) (gpu-fleet operator, host leases); in grad: `docs/CLOUD_MODE.md` (every Cloud setting and contract, grad's view), `docs/ARTIFACT_FORMATS.md`, `docs/SELF_HOSTING.md` (worker authentication)
 - PRs (merged unless marked draft):
   - product (Gradiated/gradiated): [#83](https://github.com/Gradiated/gradiated/pull/83) auth view, [#84](https://github.com/Gradiated/gradiated/pull/84) JWTs, [#86](https://github.com/Gradiated/gradiated/pull/86) price lists and ingest, [#87](https://github.com/Gradiated/gradiated/pull/87) private training listener, [#88](https://github.com/Gradiated/gradiated/pull/88) inference usage plan, [#89](https://github.com/Gradiated/gradiated/pull/89) console, [#97](https://github.com/Gradiated/gradiated/pull/97) workspace state hooks (removed in [#114](https://github.com/Gradiated/gradiated/pull/114)); drafts: [#90](https://github.com/Gradiated/gradiated/pull/90) publish, [#91](https://github.com/Gradiated/gradiated/pull/91) LoRA rank 32, [#92](https://github.com/Gradiated/gradiated/pull/92) eval-only versions and eval lane, [#93](https://github.com/Gradiated/gradiated/pull/93) model uploads on grad, [#94](https://github.com/Gradiated/gradiated/pull/94) retire the old stack; open: [#96](https://github.com/Gradiated/gradiated/pull/96) Qwen3-8B SGLang runtime with LoRA
@@ -16,14 +16,15 @@ Names used below:
 
 ## Where it stands
 
-**Live in prod (2026-11-28).**
+**Live in prod (2026-11-30).**
 
-- The `training` namespace runs grad 0.2.0-alpha.5 (infra #17): 2 API replicas and one CPU pool for imports, source syncs and evals, with `kubernetes` worker auth. Migrations are through 0010. No GPU workers yet; the train pool is off.
-- Auth (§3): grad reads `auth_principals_v1` (#83) and verifies console JWTs against the product's JWKS (#84, `http://api.gradiated.svc:3001/api/auth/jwks`).
+- The `training` namespace runs grad 0.2.0-alpha.10 (infra #26, #28): 2 API replicas, in-namespace Valkey SSE bus, CPU pool for imports/source syncs, `workers.auth: [kubernetes, static]`, and a dedicated Nebius 1× H200 SXM GPU training worker (`grad-worker-us-h200-1`, `tag:grad-worker`).
+- Public ALB routing: `https://api.gradiated.com/v1/{datasets,runs,checkpoints,artifacts,artifact-imports,evals,imports,uploads,sources,secrets,base-models,usage,trainers,media}` routes to `grad-server-api` (keeping `/v1/models` on the inference proxy).
+- Auth (§3): grad reads `auth_principals_v1` (#83) and verifies console/CLI ES256 training JWTs against the product's JWKS (#84, #123 OAuth 2.1 PKCE + RFC 8628 device code flow at `/.well-known/oauth-authorization-server`).
 - Internal listeners, both ways: grad calls the product on `api-training-internal.gradiated.svc:3005` (#87, infra #16), and the product calls grad on `grad-server-internal.training.svc:8788` (`api.internalPort`, infra #17) for resolve and pins (workspace-state push hooks from #97 were removed in #114).
 - Billing (§4) is on: `BILLING_MODE=cloud` with the placeholder price list (#86). Usage is pushed, and balances are checked at create and on every heartbeat.
-- The console training pages (#89) are behind the `grad-training` flag. There's no public ALB route to grad yet (I8).
-- Merged: product #83, #84, #86, #87, #88 (plan only), #89, and #97 (removed in #114); infra #9 to #17.
+- The console training pages (#89) remain behind the `grad-training` flag until explicitly enabled.
+- Merged: product #83, #84, #86, #87, #88 (plan only), #89, #97 (removed in #114), #123; infra #9 to #17, #26, #28.
 
 **Not live yet.** Cloud evals answer `501 inference_unavailable` ("coming soon") because `GRAD_CLOUD_GATEWAY_URL` is unset. The `gradiated` source answers `501 source_unavailable`. Checkpoint evals are refused on Cloud for good (`422 checkpoint_evals_unsupported_on_cloud`, §5). Publishing (#90) isn't merged.
 
@@ -342,10 +343,10 @@ grad needed nothing else: lease tokens, pull workers, heartbeats, `compute_recla
 | S3             | §2.2; one bucket, no replicas                                                                                                                                                                                                                                                                                                                                                          |
 | AWS identity   | Pod Identity. grad-server: read/write on the bucket and its KMS keys (secrets on KMS via `GRAD_SECRETS_KMS_KEY_ID`). Product API: `s3:GetObject` on `artifacts/*`, `kms:Decrypt`. Workers: none (presigned URLs only).                                                                                                                                                                 |
 | Secrets        | `gradiated/prod/training/grad-server` (DB passwords, `GRAD_SECRETS_KEY`, `CLOUD_SERVICE_TOKEN`, worker key, orchestrator key hash) and `gradiated/prod/training/grad-config`, through a training-only External Secrets role (#10). Product API: `TRAINING_INTERNAL_TOKEN`. Gateway: `GATEWAY_EVAL_SERVICE_TOKENS` = grad's `GRAD_CLOUD_GATEWAY_TOKEN`. Operator: the orchestrator key. |
-| ALB routes     | Later: `api.gradiated.com` `/v1/{datasets,runs,checkpoints,artifacts,artifact-imports,evals,imports,uploads,sources,secrets,base-models,usage}` → grad-server `:8787`. Never `/v1/keys`, `/v1/trainer-jobs` or `/internal`.                                                                                                                                                            |
+| ALB routes     | Live: `api.gradiated.com` `/v1/{datasets,runs,checkpoints,artifacts,artifact-imports,evals,imports,uploads,sources,secrets,base-models,usage,trainers,media}` → grad-server `:8787`. Never `/v1/keys`, `/v1/trainer-jobs` or `/internal`.                                                                                                                                                |
 | Monitoring     | grad's alerts and dashboard (#12), plus export lag and the operator's grad metrics                                                                                                                                                                                                                                                                                                     |
 
-Today (infra #17) it's smaller: no GPU workers, `GRAD_CLOUD_GATEWAY_URL` unset (no evals), no public route, and the chart's network policy, dashboards and PrometheusRule off in favour of the repository's own (#12, #15). Cloud auth and billing are on.
+Today the public ALB routes, Cloud auth (including OAuth 2.1 CLI login), Cloud billing, and managed GPU training are live; `GRAD_CLOUD_GATEWAY_URL` is still unset (standalone evals return `501 inference_unavailable`), hosted artifact publishing (#90) is not merged yet, and the chart's network policy, dashboards, and PrometheusRule stay off in favour of the repository's own (#12, #15).
 
 Network policies (default deny in `training`; enforced once the VPC CNI policy agent is on):
 

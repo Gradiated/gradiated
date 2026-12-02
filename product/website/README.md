@@ -134,6 +134,19 @@ Vercel reads `vercel.json`, runs `pnpm build`, and serves `dist`.
 The build writes one static HTML file for each public route. Vercel serves these
 files directly. `vercel.json` redirects old docs routes to their current routes.
 
+### Storybook
+
+Browse the website Storybook at `https://website-storybook.gradiated.com`; PR comments link to branch previews. Run locally from `product/`:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter gradiated-com storybook
+```
+
+Stories render every website route in `src/stories/pages/*.stories.tsx` with mocked API responses (MSW) and analytics disabled, covering interactive stages (loading, empty, error, modals, drawers, filters, tabs) as well as Desktop, Tablet, and Mobile viewports and Light/Dark themes.
+
+The `website-storybook` Vercel project is connected to `Gradiated/gradiated` with Root Directory `product/website/storybook` (so its `vercel.json` stays separate from `gradiated.com`), Node.js 22, and access to files outside the root directory. It runs `pnpm --dir .. build-storybook --output-dir storybook/storybook-static`, skips unrelated changes via `.storybook/ignore-build.sh`, and publishes `storybook-static`.
+
 ## Structure
 
 - `src/components/` contains shared site components.

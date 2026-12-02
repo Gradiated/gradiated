@@ -13,9 +13,13 @@ export const DocsApiKeyAction = (): ReactElement | null => {
   const [copied, setCopied] = useState(false);
 
   const copyApiKey = async (key: string): Promise<void> => {
-    await copyText(key);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    try {
+      await copyText(key);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
   };
 
   const createAndCopy = async (): Promise<void> => {

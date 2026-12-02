@@ -123,7 +123,8 @@ for (const file of htmlFiles) {
       throw new Error(`${file}: inconsistent article metadata`);
     const isJourneyGuide =
       html.includes('class="sand-journey"') ||
-      html.includes('class="fab-article"');
+      html.includes('class="fab-article"') ||
+      html.includes('class="fpga-article"');
     if (
       !isJourneyGuide &&
       !html.includes(`<time dateTime="${publishedAt}">`) &&

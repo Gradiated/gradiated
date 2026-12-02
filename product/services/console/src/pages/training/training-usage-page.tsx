@@ -3,6 +3,7 @@ import { ChartNoAxesCombined, LoaderCircle, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
+import { resolvedModelDisplayName } from "@/components/model-label";
 import { OptionSelect } from "@/components/option-select";
 import { SectionCard, Stat, StatGrid } from "@/components/training/training-ui";
 import { Button } from "@/components/ui/button";
@@ -30,13 +31,15 @@ import {
   USAGE_KIND_LABEL,
   USAGE_RANGE_OPTIONS,
   isTimeGroup,
+  isTrainingUsageKind,
+  sampledTokensOf,
   usageRange,
   type UsageGroupBy,
   type UsageKind,
   type UsageRangeKey,
   type UsageSummary,
 } from "@/lib/grad/usage";
-import { ConsolePage, LoadFailed } from "@/pages/console-page";
+import { LoadFailed } from "@/pages/console-page";
 
 const chartConfig = {
   cost: { label: "Cost", color: "#171714" },
@@ -46,6 +49,7 @@ const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
   if (key === null) return "No recipe";
   if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKind] ?? key;
   if (groupBy === "recipe") return RECIPE_LABEL[key as RecipeKind] ?? key;
+  if (groupBy === "model") return resolvedModelDisplayName(key);
   if (isTimeGroup(groupBy))
     return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-US", {
       month: "short",
@@ -56,7 +60,7 @@ const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
   return key;
 };
 
-export const TrainingUsagePage = () => {
+export const TrainingUsagePanel = () => {
   const { workspaceId } = useProductContext();
 
   return <TrainingUsageBody key={workspaceId} />;
@@ -69,15 +73,14 @@ const TrainingUsageBody = () => {
   const usage = useUsageSummary(range, groupBy);
 
   return (
-    <ConsolePage
-      page="training"
-      title="Training usage"
-      description="Spend on training runs, evals, scoring and labeling in this workspace."
-      width="wide"
-      actions={
-        <>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Spend on training runs, evals, scoring and labeling in this workspace.
+        </p>
+        <div className="flex items-center gap-2">
           <OptionSelect
-            label="Usage time range"
+            label="Training usage time range"
             value={rangeKey}
             options={USAGE_RANGE_OPTIONS}
             onValueChange={setRangeKey}
@@ -86,17 +89,17 @@ const TrainingUsageBody = () => {
           <Button
             variant="outline"
             size="icon"
-            aria-label="Refresh usage"
+            aria-label="Refresh training usage"
             onClick={() => void usage.refetch()}
           >
             <RefreshCw className={usage.isFetching ? "animate-spin" : ""} />
           </Button>
-        </>
-      }
-    >
+        </div>
+      </div>
+
       {usage.isError ? (
         <LoadFailed
-          subject="usage"
+          subject="training usage"
           retrying={usage.isFetching}
           onRetry={() => void usage.refetch()}
           className="min-h-80 rounded-xl border bg-card"
@@ -115,7 +118,7 @@ const TrainingUsageBody = () => {
           onGroupBy={setGroupBy}
         />
       )}
-    </ConsolePage>
+    </div>
   );
 };
 
@@ -128,7 +131,18 @@ const UsageBody = ({
   groupBy: UsageGroupBy;
   onGroupBy: (groupBy: UsageGroupBy) => void;
 }) => {
-  const training = summary.byKind.find((kind) => kind.kind === "training");
+  const trainingKinds = summary.byKind.filter((kind) =>
+    isTrainingUsageKind(kind.kind),
+  );
+  const trainingCostUsd = trainingKinds.reduce(
+    (sum, kind) => sum + kind.costUsd,
+    0,
+  );
+  const trainingTokens = trainingKinds.reduce(
+    (sum, kind) => sum + kind.tokens,
+    0,
+  );
+  const sampledTokens = sampledTokensOf(summary);
   const data = summary.groups.map((group) => ({
     label: groupLabel(groupBy, group.key),
     cost: group.costUsd,
@@ -139,15 +153,23 @@ const UsageBody = ({
     <div className="space-y-5">
       <StatGrid>
         <Stat label="Total spend" value={formatCost(summary.costUsd)} />
-        <Stat label="Tokens" value={formatTokens(summary.tokens)} />
+        <Stat
+          label="Tokens"
+          value={formatTokens(summary.tokens)}
+          detail={
+            sampledTokens > 0
+              ? `${formatTokens(sampledTokens)} sampled`
+              : undefined
+          }
+        />
         <Stat
           label="Training"
-          value={formatCost(training?.costUsd ?? 0)}
-          detail={`${formatTokens(training?.tokens ?? 0)} tokens`}
+          value={formatCost(trainingCostUsd)}
+          detail={`${formatTokens(trainingTokens)} tokens`}
         />
         <Stat
           label="Evals and labeling"
-          value={formatCost(summary.costUsd - (training?.costUsd ?? 0))}
+          value={formatCost(Math.max(0, summary.costUsd - trainingCostUsd))}
         />
       </StatGrid>
 
@@ -237,19 +259,19 @@ const UsageBody = ({
         <TopTable
           title="Top runs"
           rows={summary.topRuns}
-          link={(id) => ({
-            to: "/training/runs/$runId",
-            params: { runId: id },
-          })}
+          link={(row) =>
+            row.kind === "trainer"
+              ? {
+                  to: "/training/trainers/$trainerId",
+                  params: { trainerId: row.id },
+                }
+              : {
+                  to: "/training/runs/$runId",
+                  params: { runId: row.id },
+                }
+          }
         />
-        <TopTable
-          title="Top evals and labeling"
-          rows={summary.topEvals}
-          link={(id) => ({
-            to: "/training/evals/$evalId",
-            params: { evalId: id },
-          })}
-        />
+        <TopTable title="Top evals and labeling" rows={summary.topEvals} />
       </div>
     </div>
   );
@@ -262,11 +284,11 @@ const TopTable = ({
 }: {
   title: string;
   rows: UsageSummary["topRuns"];
-  link: (
-    id: string,
+  link?: (
+    row: UsageSummary["topRuns"][number],
   ) =>
     | { to: "/training/runs/$runId"; params: { runId: string } }
-    | { to: "/training/evals/$evalId"; params: { evalId: string } };
+    | { to: "/training/trainers/$trainerId"; params: { trainerId: string } };
 }) => (
   <SectionCard title={title} contentClassName="p-0">
     {rows.length ? (
@@ -283,15 +305,19 @@ const TopTable = ({
           {rows.map((row) => (
             <TableRow key={row.id}>
               <TableCell className="pl-5 font-medium">
-                <Link
-                  {...link(row.id)}
-                  className="underline-offset-4 hover:underline"
-                >
-                  {row.name ?? row.id}
-                </Link>
+                {link ? (
+                  <Link
+                    {...link(row)}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {row.name ?? row.id}
+                  </Link>
+                ) : (
+                  (row.name ?? row.id)
+                )}
               </TableCell>
               <TableCell className="text-muted-foreground">
-                {USAGE_KIND_LABEL[row.kind]}
+                {USAGE_KIND_LABEL[row.kind] ?? row.kind}
               </TableCell>
               <TableCell className="text-right tabular-nums text-muted-foreground">
                 {formatTokens(row.tokens)}

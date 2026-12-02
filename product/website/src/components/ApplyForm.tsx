@@ -168,8 +168,12 @@ const Control = ({ field }: { field: AshbyFormField }): ReactElement => {
 
 export const ApplyForm = ({
   jobPostingId,
+  submitLabel = "Send application",
+  sentMessage = "Thanks, we've got your application. We'll be in touch soon.",
 }: {
   jobPostingId: string;
+  submitLabel?: string;
+  sentMessage?: string;
 }): ReactElement => {
   const [fields, setFields] = useState<AshbyFormField[] | "loading" | "failed">(
     "loading",
@@ -260,9 +264,7 @@ export const ApplyForm = ({
         dangerouslySetInnerHTML={{ __html: blockedHtml }}
       />
     ) : (
-      <p className="gr-job-apply-body">
-        Thanks, we&apos;ve got your application. We&apos;ll be in touch soon.
-      </p>
+      <p className="gr-job-apply-body">{sentMessage}</p>
     );
   }
 
@@ -298,7 +300,7 @@ export const ApplyForm = ({
           disabled={state === "sending"}
           type="submit"
         >
-          {state === "sending" ? "Sending" : "Send application"}
+          {state === "sending" ? "Sending" : submitLabel}
           <Arrow />
         </button>
       </div>

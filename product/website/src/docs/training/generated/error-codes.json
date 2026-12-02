@@ -73,6 +73,9 @@
   "dataset_exists": [
    409
   ],
+  "dataset_in_use": [
+   409
+  ],
   "dataset_not_found": [
    404
   ],
@@ -115,6 +118,12 @@
   ],
   "empty_eval": [
    422
+  ],
+  "environment_not_found": [
+   404
+  ],
+  "environment_version_exists": [
+   409
   ],
   "eval_incomplete": [
    409
@@ -186,6 +195,12 @@
   "invalid_datum": [
    422
   ],
+  "invalid_decision_schema": [
+   422
+  ],
+  "invalid_environment_bundle": [
+   422
+  ],
   "invalid_filter": [
    422
   ],
@@ -219,6 +234,9 @@
   "invalid_schedule": [
    422
   ],
+  "invalid_upload_format": [
+   422
+  ],
   "invalid_weights": [
    422
   ],
@@ -236,6 +254,9 @@
   ],
   "manifest_mismatch": [
    409
+  ],
+  "max_seq_len_exceeds_context": [
+   422
   ],
   "media_not_found": [
    404
@@ -274,6 +295,9 @@
    422
   ],
   "recipe_param_conflict": [
+   422
+  ],
+  "recipe_param_invalid": [
    422
   ],
   "recipe_param_unsupported": [
@@ -412,6 +436,9 @@
   "too_many_media_items": [
    422
   ],
+  "too_many_records": [
+   422
+  ],
   "too_many_snapshots": [
    409
   ],
@@ -423,6 +450,9 @@
   ],
   "trainer_op_not_found": [
    404
+  ],
+  "trainer_unsupported_model": [
+   422
   ],
   "unauthorized": [
    401
@@ -458,6 +488,9 @@
    409
   ],
   "upload_integrity_error": [
+   422
+  ],
+  "upload_too_large": [
    422
   ],
   "validation_error": [

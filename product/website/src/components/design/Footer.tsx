@@ -38,6 +38,7 @@ const COLUMNS: FooterColumn[] = [
     links: [
       { href: "/docs/quickstart/", label: "Quickstart" },
       { href: "/docs/api-reference/", label: "API reference" },
+      { href: "/papers/", label: "Paper library" },
       { href: "/docs/errors/", label: "Errors" },
       /* Status is a service Gradiated runs, not a page this site renders — a
          reader looking for it is a developer checking whether the API is up,

@@ -151,6 +151,8 @@ jobs:
     env:
       VITE_API_URL: https://api.gradiated.com
       VITE_POSTHOG_KEY: ${{ vars.CONSOLE_POSTHOG_KEY }}
+      # Must match application-deployment.yml: it is part of the console artifact key.
+      VITE_GRAD_API_URL: https://api.gradiated.com
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

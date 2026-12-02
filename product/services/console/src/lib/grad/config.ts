@@ -2,7 +2,7 @@ import { useFeatureFlag, type FeatureFlagState } from "@/lib/feature-flags";
 
 export const TRAINING_FLAG = "grad-training";
 
-// Unset until grad's public routes exist (api.gradiated.com's ALB routes).
+// Set in production builds (api.gradiated.com routes grad's /v1 paths).
 // Without it the training pages stay off even when the flag is on.
 export const GRAD_API_URL = import.meta.env.VITE_GRAD_API_URL || undefined;
 

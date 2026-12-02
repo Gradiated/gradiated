@@ -542,6 +542,9 @@ const AddIntegrationDialog = ({
   const create = useCreateIntegration();
   const update = useUpdateIntegration();
   const [spec, setSpec] = useState<ProviderSpec | null>(null);
+  // The generated name is fixed when the provider is picked, so a retry after
+  // a lost create sends the same name (and finds what that create saved).
+  const [generatedName, setGeneratedName] = useState("");
   const [values, setValues] = useState<IntegrationFormValues>(emptyFormValues);
   // Set once a created integration failed its test, so a retry rotates it.
   const [created, setCreated] = useState<Integration | null>(null);
@@ -563,8 +566,7 @@ const AddIntegrationDialog = ({
         ? await update.mutateAsync({ integration: created, host, credentials })
         : await create.mutateAsync({
             provider: spec.id,
-            name:
-              values.name.trim() || defaultIntegrationName(spec.id, existing),
+            name: values.name.trim() || generatedName,
             ...(host ? { host } : {}),
             credentials,
           });
@@ -604,13 +606,14 @@ const AddIntegrationDialog = ({
             values={values}
             onChange={setValues}
             rotating={Boolean(created)}
-            namePlaceholder={defaultIntegrationName(spec.id, existing)}
+            namePlaceholder={generatedName}
           />
         ) : (
           <ProviderPicker
             providers={PROVIDERS}
             onPick={(next) => {
               setSpec(next);
+              setGeneratedName(defaultIntegrationName(next.id, existing));
               setValues(emptyFormValues());
               setError(null);
             }}

@@ -89,5 +89,6 @@ export const sourceFormError = (
   return null;
 };
 
+// Every percentage the form accepts (more than 0, at most 100) is sent as is.
 export const sampleRate = (values: SourceFormValues) =>
-  Math.min(1, Math.max(0.0001, Number(values.samplePercent) / 100));
+  Math.min(1, Number(values.samplePercent) / 100);

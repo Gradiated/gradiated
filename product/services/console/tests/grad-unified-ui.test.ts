@@ -69,6 +69,7 @@ import {
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { PlanSummary } from "@/components/training/plan-summary";
 import { RecordInspectorPanel } from "@/components/training/records-preview";
+import { sourceIdempotencyKey } from "@/components/training/add-source-dialog";
 import { integrationUsage } from "@/components/training/integrations";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
 import {
@@ -76,7 +77,9 @@ import {
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
 import {
+  fetchTrainerOpHistory,
   hasBusyTrainerInPages,
+  hasLiveTrainerInPages,
   integrationsQuery,
   saveNewIntegration,
   testSaved,
@@ -976,6 +979,79 @@ describe("the grad-integrations flag", () => {
       stub.__apiFetch.impl = real;
       client.clear();
     }
+  });
+});
+
+describe("review fixes for the training UI", () => {
+  it("keeps polling trainers that haven't ended", () => {
+    const page = (status: string) => ({
+      data: [{ ...readyTrainer, status } as typeof readyTrainer],
+    });
+    expect(hasLiveTrainerInPages([page("parked")])).toBe(true);
+    expect(hasLiveTrainerInPages([page("ready")])).toBe(true);
+    expect(hasLiveTrainerInPages([page("closed")])).toBe(false);
+    expect(hasLiveTrainerInPages(undefined)).toBe(false);
+  });
+
+  it("reads ?samples=1 to show sample sessions", () => {
+    expect(parseRunsSearch({ samples: "1" })).toEqual({ samples: true });
+    expect(parseRunsSearch({ kind: "interactive", samples: true })).toEqual({
+      kind: "interactive",
+      samples: true,
+    });
+    expect(parseRunsSearch({ samples: "no" })).toEqual({});
+  });
+
+  it("sends small sample percentages as entered", () => {
+    expect(sampleRate({ ...emptySourceForm(), samplePercent: "0.001" })).toBe(
+      0.00001,
+    );
+  });
+
+  it("reuses the source create key for the same inputs only", () => {
+    const inputs = { dataset: "d", integration: "langfuse", source: { a: 1 } };
+    const key = sourceIdempotencyKey("salt", inputs);
+    expect(sourceIdempotencyKey("salt", { ...inputs })).toBe(key);
+    expect(
+      sourceIdempotencyKey("salt", { ...inputs, integration: "langfuse-2" }),
+    ).not.toBe(key);
+    expect(key.length).toBeLessThanOrEqual(255);
+  });
+
+  it("builds Python snippets the SDK accepts", () => {
+    const managed = startRunSnippet("python-managed", {
+      dataset: "support",
+      recipe: "dpo",
+    }).code;
+    expect(managed).toContain("from grad.recipes import DPORecipe");
+    expect(managed).toContain('dataset=client.datasets.get("support")');
+    expect(managed).toContain('recipe=DPORecipe(model="qwen/qwen3-8b")');
+    // "Start a run from this checkpoint" passes the promoted artifact.
+    for (const tab of ["python-interactive", "python-managed"] as const) {
+      const continued = startRunSnippet(tab, {
+        dataset: "support",
+        model: "support-sft@2026-11-24-1",
+      }).code;
+      expect(continued).toContain(
+        'model=client.artifacts.get("support-sft@2026-11-24-1")',
+      );
+    }
+    const interactive = startRunSnippet("python-interactive").code;
+    expect(interactive).toMatch(/^batch = \[/m);
+    expect(interactive).toContain("optim_step(optim.AdamW(");
+  });
+
+  it("loads the whole op history for the charts, capped", async () => {
+    const op = (n: number) => ({ id: `op_${n}` }) as unknown as TrainerOp;
+    const calls: Array<string | undefined> = [];
+    const result = await fetchTrainerOpHistory(async ({ cursor }) => {
+      calls.push(cursor);
+      return cursor
+        ? { data: [op(3)], nextCursor: null }
+        : { data: [op(1), op(2)], nextCursor: "c2" };
+    });
+    expect(calls).toEqual([undefined, "c2"]);
+    expect(result).toEqual({ ops: [op(1), op(2), op(3)], capped: false });
   });
 });
 

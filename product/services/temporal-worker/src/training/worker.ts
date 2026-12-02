@@ -14,7 +14,6 @@ import {
   createTemporalTrainingEngine,
   type TrainingEngine,
   ObjectStorage,
-  deleteArchivedTasks,
   deleteRetiredTrainingSchedules,
   deleteTrainingSchedules,
   type ControlDatabase,
@@ -60,7 +59,6 @@ export const runTrainingWorker = async (input: {
           engine,
           readRun: createTrainingRunStore(input.database).get,
         }),
-        deleteArchivedTasks(input.database, engine),
         // Disabled: delete every schedule and stop re-syncing them.
         runsDisabled
           ? deleteTrainingSchedules(client)

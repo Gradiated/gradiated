@@ -181,9 +181,9 @@ export { createTraceService, type TraceService } from "./traces/service.js";
 export { createTraceCleanup } from "./traces/cleanup.js";
 export {
   createTrainingArtifactCleanup,
-  deleteArchivedTasks,
   deleteRetiredTrainingSchedules,
 } from "./training/artifact-cleanup.js";
+export { deleteArchivedTasks } from "./training/archived-tasks.js";
 
 export {
   createTrainingService,
@@ -231,7 +231,6 @@ export {
   type PublishErrorCode,
   type PublishResult,
 } from "./training/publish.js";
-export { ADAPTER_DEMOS, seedAdapterDemos } from "./training/adapter-demos.js";
 export {
   createAdapterHostingService,
   type AdapterHostingService,

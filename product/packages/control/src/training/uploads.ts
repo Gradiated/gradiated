@@ -12,10 +12,7 @@ import {
   catalogModel,
   type CatalogEntry,
 } from "@gradiated/contracts/model-catalog";
-import {
-  requireWorkspaceEditor,
-  requireWorkspaceMembership,
-} from "../access.js";
+import { requireWorkspaceEditor } from "../access.js";
 import type { ControlDatabase } from "../db/client.js";
 import { ControlServiceError } from "../errors.js";
 import type { ObjectStorage } from "../storage/object-storage.js";
@@ -80,39 +77,7 @@ export const createModelUploads = (
     }
   };
 
-  // Public catalog data: the pinned base checkpoint's layer layout.
-  const structure = async (modelId: string) => {
-    const model = await records.getModel(modelId);
-    const entry = catalogModel(modelId) as CatalogEntry | undefined;
-    // Serving-only models can still describe their layers for the explorer.
-    const supported = entry?.training ?? entry?.architecture;
-    if (!model || !supported)
-      throw new ControlServiceError(
-        "not_found",
-        "No adapter validation profile exists for this model.",
-      );
-
-    return loadBaseConfiguration(
-      supported.model ?? model.properties.hugging_face_id ?? model.id,
-      supported.revision,
-    );
-  };
-
   return {
-    async configuration(userId: string, workspaceId: string, modelId: string) {
-      const membership = await requireWorkspaceMembership(database, {
-        userId,
-        workspaceId,
-      });
-      if (membership.workspace.archivedAt)
-        throw new ControlServiceError(
-          "not_found",
-          "The workspace was not found.",
-        );
-
-      return structure(modelId);
-    },
-    structure,
     async create(
       userId: string,
       workspaceId: string,

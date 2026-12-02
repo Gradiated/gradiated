@@ -40,7 +40,7 @@ import {
 import { TabsContent } from "@/components/ui/tabs";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatNanoUsd, formatUsd } from "@/lib/format";
-import { useTrainingAvailable } from "@/lib/grad/config";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { NANO_USD_PER_USD } from "@/lib/money";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import { compactNumber, utcDayLabel } from "@/pages/chart-format";
@@ -87,7 +87,7 @@ export const UsagePage = () => {
   const context = useProductContext();
   const navigate = useNavigate();
   const search = useSearch({ from: "/usage" });
-  const gradTraining = useTrainingAvailable() === true;
+  const gradTraining = TRAINING_AVAILABLE;
   const activeTab: UsageTab =
     gradTraining && search.tab === "training" ? "training" : "inference";
 

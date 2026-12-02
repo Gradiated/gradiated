@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "@/api/client";
@@ -9,15 +7,11 @@ import {
   createGradSession,
   publishArtifactVersion,
 } from "@/api/grad";
-import { ModelUploadsClosedNotice } from "@/components/fine-tuning/model-uploads-closed-notice";
 import {
   ArtifactImportError,
   ArtifactPublishError,
-  executeModelUpload,
   gradArtifactName,
-  gradUploadCliCommand,
   isAbortError,
-  isModelUploadsClosedError,
   packUstarTar,
   resolveGradBaseModel,
   uploadAdapterViaGrad,
@@ -155,25 +149,6 @@ describe("grad model upload helpers", () => {
     ).toBe("zai-org/GLM-5.3-Flash-BF16");
   });
 
-  it("detects 410 MODEL_UPLOADS_CLOSED responses accurately", () => {
-    expect(
-      isModelUploadsClosedError(
-        new ApiError(410, {
-          code: "use_grad_artifacts_upload",
-          detail: "Model uploads moved to grad.",
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      isModelUploadsClosedError({ code: "use_grad_artifacts_upload" }),
-    ).toBe(true);
-    expect(isModelUploadsClosedError({ status: 410 })).toBe(true);
-    expect(
-      isModelUploadsClosedError(new ApiError(409, { code: "conflict" })),
-    ).toBe(false);
-    expect(isModelUploadsClosedError(new Error("network"))).toBe(false);
-  });
-
   it("recognizes browser AbortError and grad APIUserAbortError", () => {
     const sdkAbort = new Error("POST /v1/uploads was aborted.");
     sdkAbort.name = "APIUserAbortError";
@@ -184,24 +159,7 @@ describe("grad model upload helpers", () => {
     expect(isAbortError(null)).toBe(false);
   });
 
-  it("builds copyable CLI guidance commands", () => {
-    expect(
-      gradUploadCliCommand({
-        baseModel: "Qwen/Qwen3-8B",
-        taskName: "Support Triage",
-      }),
-    ).toBe(
-      "grad artifacts upload ./adapter --base Qwen/Qwen3-8B --name support-triage",
-    );
-  });
-
-  it("formats upload success notices for legacy and grad qualification states", () => {
-    expect(
-      uploadSuccessNotice({ task: "support", name: "v1" }, "acme/support:v1"),
-    ).toMatchObject({
-      kind: "success",
-      description: expect.stringContaining("compatibility checks passed"),
-    });
+  it("formats upload success notices for grad qualification states", () => {
     expect(
       uploadSuccessNotice(
         {
@@ -1142,154 +1100,5 @@ describe("uploadAdapterViaGrad", () => {
         signal: null,
       },
     );
-  });
-});
-
-describe("executeModelUpload", () => {
-  it("uses grad directly when grad training is enabled", async () => {
-    const runLegacy = vi.fn();
-    const runGrad = vi.fn(async () => ({
-      task: "support",
-      name: "v1",
-      artifactId: "support@2026-11-30-1",
-    }));
-
-    const outcome = await executeModelUpload({
-      useGrad: true,
-      canFallbackToGrad: true,
-      taskName: "support",
-      cliBaseModel: "Qwen/Qwen3-8B",
-      runLegacy,
-      runGrad,
-    });
-
-    expect(runLegacy).not.toHaveBeenCalled();
-    expect(runGrad).toHaveBeenCalledTimes(1);
-    expect(outcome).toEqual({
-      outcome: "uploaded",
-      version: {
-        task: "support",
-        name: "v1",
-        artifactId: "support@2026-11-30-1",
-      },
-    });
-  });
-
-  it("uses legacy upload when grad training is off and legacy is open", async () => {
-    const runLegacy = vi.fn(async () => ({ task: "support", name: "v1" }));
-    const runGrad = vi.fn();
-
-    const outcome = await executeModelUpload({
-      useGrad: false,
-      canFallbackToGrad: false,
-      taskName: "support",
-      cliBaseModel: "Qwen/Qwen3-8B",
-      runLegacy,
-      runGrad,
-    });
-
-    expect(runLegacy).toHaveBeenCalledOnce();
-    expect(runGrad).not.toHaveBeenCalled();
-    expect(outcome).toEqual({
-      outcome: "uploaded",
-      version: { task: "support", name: "v1" },
-    });
-  });
-
-  it("falls back to grad when legacy returns 410 and GRAD_API_URL is configured", async () => {
-    const runLegacy = vi.fn(async () => {
-      throw new ApiError(410, {
-        code: "use_grad_artifacts_upload",
-        detail: "Model uploads moved to grad.",
-      });
-    });
-    const runGrad = vi.fn(async () => ({
-      task: "support",
-      name: "v1",
-      artifactId: "support@2026-11-30-1",
-    }));
-
-    const outcome = await executeModelUpload({
-      useGrad: false,
-      canFallbackToGrad: true,
-      taskName: "support",
-      cliBaseModel: "Qwen/Qwen3-8B",
-      runLegacy,
-      runGrad,
-    });
-
-    expect(runGrad).toHaveBeenCalledTimes(1);
-    expect(outcome).toEqual({
-      outcome: "uploaded",
-      version: {
-        task: "support",
-        name: "v1",
-        artifactId: "support@2026-11-30-1",
-      },
-    });
-  });
-
-  it("returns CLI guidance when legacy returns 410 and grad is not configured", async () => {
-    const runLegacy = vi.fn(async () => {
-      throw new ApiError(410, {
-        code: "use_grad_artifacts_upload",
-        detail:
-          "Model uploads moved to grad: run `grad artifacts upload <dir> --base <model> --name <name>`, then publish the artifact as a version.",
-      });
-    });
-    const runGrad = vi.fn();
-
-    const outcome = await executeModelUpload({
-      useGrad: false,
-      canFallbackToGrad: false,
-      taskName: "support-triage",
-      cliBaseModel: "Qwen/Qwen3-8B",
-      runLegacy,
-      runGrad,
-    });
-
-    expect(runGrad).not.toHaveBeenCalled();
-    expect(outcome).toMatchObject({
-      outcome: "closed",
-      command:
-        "grad artifacts upload ./adapter --base Qwen/Qwen3-8B --name support-triage",
-    });
-  });
-
-  it("rethrows non-410 legacy errors without falling back to grad", async () => {
-    const runLegacy = vi.fn(async () => {
-      throw new ApiError(409, {
-        code: "version_name_taken",
-        detail: "Version already exists.",
-      });
-    });
-    const runGrad = vi.fn();
-
-    await expect(
-      executeModelUpload({
-        useGrad: false,
-        canFallbackToGrad: true,
-        taskName: "support",
-        cliBaseModel: "Qwen/Qwen3-8B",
-        runLegacy,
-        runGrad,
-      }),
-    ).rejects.toMatchObject({ status: 409, code: "version_name_taken" });
-    expect(runGrad).not.toHaveBeenCalled();
-  });
-});
-
-describe("ModelUploadsClosedNotice", () => {
-  it("renders accessible 410 CLI migration guidance with copy action", () => {
-    const command =
-      "grad artifacts upload ./adapter --base Qwen/Qwen3-8B --name support-triage";
-    const html = renderToStaticMarkup(
-      createElement(ModelUploadsClosedNotice, { command }),
-    );
-
-    expect(html).toContain('role="alert"');
-    expect(html).toContain("Model uploads have moved to grad artifacts.");
-    expect(html).toContain(command);
-    expect(html).toContain("Copy");
   });
 });

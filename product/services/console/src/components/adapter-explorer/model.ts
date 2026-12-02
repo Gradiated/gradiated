@@ -1,4 +1,4 @@
-import type { getAdapterWeights } from "@/api/training";
+import type { getAdapterWeights } from "@/api/tasks";
 
 export type AdapterWeights = Awaited<ReturnType<typeof getAdapterWeights>>;
 export type BaseStructure = {

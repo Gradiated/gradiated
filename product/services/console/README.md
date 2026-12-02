@@ -64,50 +64,19 @@ link protocols are filtered, and images display their alt text without fetching
 remote resources. Copy reply preserves the original Markdown. Formatting stories
 also cover incomplete streaming content and narrow screens.
 
-## Task training
+## Training
 
-Task settings offer manual-only, daily, weekly and custom five-field UTC cron
-schedules. Saving an empty schedule disables automatic training. The next-run
-preview uses the same Temporal-compatible calendar rules as the backend.
+grad is the console's training experience. `/training/runs`,
+`/training/datasets`, `/training/artifacts` and Usage → Training are its pages;
+"Train a model" links in the console open `/training/runs/new`. No feature flag
+gates them: they exist whenever the build sets `VITE_GRAD_API_URL` (production
+builds set it to `https://api.gradiated.com`, which routes grad's `/v1` paths;
+it is part of the deploy's console build identity in
+`tools/deployment/console-artifact.mjs`). A build without it (local
+development, a self-hosted console) hides them: the sidebar leaves them out,
+direct URLs go home, and nothing mints a token or calls grad.
 
-Training navigation, task pages and custom LoRA uploads are available to all
-signed-in workspace members, subject to their workspace role. Direct task URLs,
-reloads and playground task models do not wait for PostHog feature flags.
-Loading training data and trace content uses skeletons.
-
-The Data table loads older pages automatically at the bottom. Empty hour windows
-wait for further scrolling to avoid scanning sparse history on opening the tab.
-Opening a trace adds `traceId` to the task URL; shared links and
-reloads open Data and find the trace across older pages. Scroll to the bottom
-of an open trace to load earlier generations across pages. Failed page loads
-keep the loaded rows and offer Retry. Billing balance history also loads automatically
-at the bottom, in pages of 100 transactions. Both tables show skeleton rows
-while loading the next page.
-
-“View test results” opens the stored held-out answers and judge decisions through
-the workspace-authorized version evaluation API. Qwen pricing is a temporary
-placeholder; new evaluations label output-only cost estimates, while historical
-runs without cost show the input/output rates.
-
-Run the isolated synthetic-data browser regression without a database or login:
-
-```sh
-pnpm --filter @gradiated/console exec playwright test --config playwright.task-ui.config.ts
-```
-
-It starts a dedicated local Vite server, mocks session/API/flag responses, blocks
-external domains, and verifies direct reload, comparison choices, schedule
-persistence, held-out results and trace-content skeletons. Browser output stays
-under ignored `.agents/runtime/`.
-
-## Training platform pages
-
-`/training/runs`, `/training/datasets`, `/training/evals` and `/training/usage`
-are the console pages for grad, the training platform. They exist only when the
-`grad-training` feature flag is on and the build sets `VITE_GRAD_API_URL`
-(production builds set it to `https://api.gradiated.com`, which routes grad's `/v1` paths; it is part of the deploy's console build identity in `tools/deployment/console-artifact.mjs`). Off,
-the sidebar hides them, direct URLs go home, and nothing mints a token or calls
-grad. The browser calls grad's public API through the `@gradiated/grad` SDK and
+The browser calls grad's public API through the `@gradiated/grad` SDK and
 never reads grad's database. Each request carries a ten-minute JWT
 (`aud=training`) from `POST /api/v1/workspaces/{workspace_id}/training-tokens`,
 cached per workspace; the query cache renews it a minute before expiry and
@@ -130,6 +99,39 @@ URL (`GET /v1/artifacts/{id}/download-url`), so bundles stream to disk.
 Members can import files, plan, start, cancel and resume runs; syncing sources
 and deploying need an admin. `Pages/Training *` and
 `Components/Training/*` stories mock grad under `/grad-api` with MSW.
+
+The console no longer starts, schedules or monitors training on the retired
+product training stack, and calls none of its routes (`training-runs`,
+`model-uploads`, task training settings, version evaluation results).
+
+## Deployed models
+
+Deployed models (`/tasks`) list the workspace's models: their versions, the
+production pointer, promote and rollback, adapter downloads and version
+reports. Versions published from grad artifacts and versions the retired
+training stack produced are served and shown the same way; the old ones are
+read-only history. Catalog models an organization owns are listed under
+Models and in the playground from `GET /api/v1/models`, not here.
+
+Add model and Upload version pack a PEFT LoRA adapter, upload it to grad as an
+artifact (`POST /v1/uploads`, `POST /v1/artifact-imports`), then publish it as
+a version. Uploaded adapters support ranks up to 32; the form rejects higher
+ranks before transfer and server validation enforces the same cap. Serving
+remains subject to the deployment's qualified rank limit. Deployed models,
+task pages and playground task models do not wait for PostHog feature flags.
+Billing balance history loads automatically at the bottom, in pages of 100
+transactions, with skeleton rows while loading the next page.
+
+Run the isolated synthetic-data browser regression without a database or login:
+
+```sh
+pnpm --filter @gradiated/console exec playwright test --config playwright.task-ui.config.ts
+```
+
+It starts a dedicated local Vite server with grad's URL set to `/grad-api`,
+mocks session, API, grad and flag responses, blocks external domains, and
+verifies direct reload, uploads through grad, promotion and version reports.
+Browser output stays under ignored `.agents/runtime/`.
 
 ## Brand assets
 
@@ -189,19 +191,15 @@ pnpm --filter @gradiated/console storybook
 Stories render the real console routes with a fresh query client and memory
 history. MSW serves synthetic fixtures; authentication and unimplemented API
 mutations cannot reach the real backend. Analytics are
-disabled only for Storybook. Page stories cover sign-in, API keys, models,
-usage, logs, billing, training, and every task-detail tab: Model, Training runs,
-Data, and Settings, plus trace content, test results, and the judge selector. Tab and detail stories
-select the actual tab and open the panel through a play function.
-Uploaded LoRA adapters support ranks 1–8. The form rejects higher ranks before
-transfer, and server validation enforces the same cap. Serving remains subject to
-the deployment’s qualified rank limit.
+disabled only for Storybook, which builds with grad's URL set to `/grad-api`.
+Page stories cover sign-in, API keys, models, usage, logs, billing, the grad
+training pages, deployed models and their version reports.
 
-Training → Model upload covers new and existing tasks, partial/selected files,
-uploading, validating, invalid files/config, config replacement without a revision,
-transfer and validation errors,
-model-catalog retry, and uploaded versions awaiting qualification, including mobile.
-Stories drive the actual form and mock only network boundaries.
+Pages/Training/Blocks/Model upload covers new and existing models,
+partial/selected files, packing, uploading, validating, invalid files/config,
+config replacement without a revision, transfer and validation errors,
+model-catalog retry, and uploaded versions awaiting qualification, including
+mobile. Stories drive the actual form and mock only network boundaries.
 Add stories under `src/` so reviewers can inspect them in the PR preview.
 
 Capture PNGs locally from the repository root with the pinned browser runtime:
@@ -222,7 +220,7 @@ and run from the repository root:
 
 ```sh
 gradctl browser storybook-screenshots \
-  --story-prefix training-model-upload-- --output .agents/runtime/model-upload-stories
+  --story-prefix pages-training-blocks-model-upload-- --output .agents/runtime/model-upload-stories
 ```
 
 Storybook is configured for Vercel in `vercel.json`. The Gradiated team’s

@@ -2,31 +2,13 @@ import {
   BenchmarkMetric,
   BenchmarkQuality,
 } from "@/components/fine-tuning/workload-benchmark";
-import { latestVersionEvaluation } from "@/store/fine-tuning-views";
 import { UploadModelDialog } from "@/components/fine-tuning/upload-model-dialog";
-import { useTrainingMutation } from "@/hooks/use-training";
-import { Plus } from "lucide-react";
+import { useTaskActions } from "@/hooks/use-tasks";
+import { FlaskRound, Plus } from "lucide-react";
 import { ModelLabel } from "@/components/model-label";
-import { modelDisplayName } from "@gradiated/contracts/model-catalog";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  OutcomeBar,
-  RatioLabel,
-} from "@/components/fine-tuning/evaluation-panel";
-import {
-  costAdvantage,
-  costPer1kRequests,
-  outputSpeed,
-  speedAdvantage,
-} from "@/components/fine-tuning/evaluation-ratios";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { formatPercent } from "@/lib/format";
 import type { components } from "@/api/schema";
-import { STAGE_LABEL, type JudgeOutcome } from "@/store/fine-tuning-types";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
@@ -47,7 +29,7 @@ import { TabsContent } from "@/components/ui/tabs";
 import { ConsolePage } from "@/pages/console-page";
 import { OptionTabs, type Option } from "@/components/option-select";
 import { useProductContext } from "@/hooks/use-product-context";
-import { useTasks } from "@/hooks/use-training";
+import { useTasks } from "@/hooks/use-tasks";
 import { QueryState } from "@/components/fine-tuning/query-state";
 
 const TABS = [
@@ -68,23 +50,33 @@ const TasksPageBody = () => {
   const [tab, setTab] = useState<(typeof TABS)[number]["value"]>("tasks");
   const [connectOpen, setConnectOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const { canEdit } = useTrainingMutation("");
+  const { canEdit } = useTaskActions("");
 
   return (
     <ConsolePage
       page="tasks"
-      title="Training"
+      title="Deployed models"
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {tasks.length ? (
-            <Button variant="outline" onClick={() => setConnectOpen(true)}>
-              Train a model
+            <Button variant="ghost" onClick={() => setConnectOpen(true)}>
+              Capture traffic
             </Button>
           ) : null}
-          <Button disabled={!canEdit} onClick={() => setUploadOpen(true)}>
-            <Plus className="size-4" />
-            Add model
-          </Button>
+          {TRAINING_AVAILABLE ? (
+            <>
+              <Button variant="outline" asChild>
+                <Link to="/training/runs/new">
+                  <FlaskRound className="size-4" />
+                  Train a model
+                </Link>
+              </Button>
+              <Button disabled={!canEdit} onClick={() => setUploadOpen(true)}>
+                <Plus className="size-4" />
+                Add model
+              </Button>
+            </>
+          ) : null}
         </div>
       }
     >
@@ -193,9 +185,7 @@ const TaskRowView = ({
   onOpen: () => void;
 }) => {
   const benchmark = task.workload_benchmark;
-  const run = task.latest_run;
-  const summary = latestVersionEvaluation(task);
-  const version = task.latest_version?.name ?? run?.version_name;
+  const version = task.latest_version?.name;
 
   return (
     <TableRow className="cursor-pointer" onClick={onOpen}>
@@ -217,17 +207,13 @@ const TaskRowView = ({
             </code>
           </span>
         ) : (
-          <span className="text-muted-foreground">
-            {run ? STAGE_LABEL[run.stage] : "No model yet"}
-          </span>
+          <span className="text-muted-foreground">No model yet</span>
         )}
       </TableCell>
       <TableCell className="px-4">
         <ModelLabel
           id={
-            benchmark
-              ? benchmark.comparison_model_id
-              : (summary?.comparison_model_id ?? task.comparison_model_id)
+            benchmark ? benchmark.comparison_model_id : task.comparison_model_id
           }
           className="text-muted-foreground"
         />
@@ -235,11 +221,6 @@ const TaskRowView = ({
       <TableCell className="px-4 tabular-nums">
         {benchmark?.cost ? (
           <BenchmarkMetric benchmark={benchmark} metric="cost" />
-        ) : summary ? (
-          <RatioLabel
-            ratio={costAdvantage(summary)}
-            detail={costPer1kRequests(summary)}
-          />
         ) : (
           <span className="text-muted-foreground">—</span>
         )}
@@ -247,11 +228,6 @@ const TaskRowView = ({
       <TableCell className="px-4 tabular-nums">
         {benchmark?.speed ? (
           <BenchmarkMetric benchmark={benchmark} metric="speed" />
-        ) : summary ? (
-          <RatioLabel
-            ratio={speedAdvantage(summary)}
-            detail={outputSpeed(summary)}
-          />
         ) : (
           <span className="text-muted-foreground">—</span>
         )}
@@ -259,8 +235,6 @@ const TaskRowView = ({
       <TableCell className="px-4">
         {benchmark?.quality ? (
           <BenchmarkQuality benchmark={benchmark} />
-        ) : summary ? (
-          <QualityBar result={summary.vs_comparison} />
         ) : (
           <span className="text-muted-foreground tabular-nums">—</span>
         )}
@@ -268,25 +242,8 @@ const TaskRowView = ({
       <TableCell className="pr-5 text-muted-foreground">
         {task.latest_version?.created_at
           ? trainedDate.format(new Date(task.latest_version.created_at))
-          : version && run?.finished_at
-            ? trainedDate.format(new Date(run.finished_at))
-            : "—"}
+          : "—"}
       </TableCell>
     </TableRow>
   );
 };
-
-const QualityBar = ({ result }: { result: JudgeOutcome }) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <span className="block w-40 cursor-default">
-        <OutcomeBar outcome={result} height="h-2" labels={false} />
-      </span>
-    </TooltipTrigger>
-    <TooltipContent side="top" className="text-xs">
-      vs {modelDisplayName(result.comparator_model_id)}: better{" "}
-      {formatPercent(result.win)} · equivalent {formatPercent(result.tie)} ·
-      worse {formatPercent(result.loss)}
-    </TooltipContent>
-  </Tooltip>
-);

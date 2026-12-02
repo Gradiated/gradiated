@@ -29,11 +29,12 @@ import {
   updateIntegration,
 } from "@/api/integrations";
 import { useProductContext } from "@/hooks/use-product-context";
+import { tasksKey } from "@/hooks/use-tasks";
 import {
   GRAD_API_URL,
   GRAD_KEY,
   gradKeys,
-  useTrainingAvailable,
+  TRAINING_AVAILABLE,
 } from "@/lib/grad/config";
 
 export { gradKeys };
@@ -87,17 +88,16 @@ const sessionFor = (
   return session;
 };
 
-// No session (so no token and no grad request) unless training is available.
+// No session (so no token and no grad request) in a build without grad.
 export const useGrad = () => {
   const { workspaceId } = useProductContext();
   const queryClient = useQueryClient();
-  const available = useTrainingAvailable() === true;
   const session = useMemo(
     () =>
-      available && GRAD_API_URL && workspaceId
+      GRAD_API_URL && workspaceId
         ? sessionFor(queryClient, GRAD_API_URL, workspaceId)
         : undefined,
-    [available, queryClient, workspaceId],
+    [queryClient, workspaceId],
   );
 
   return { workspaceId, session, queryClient };
@@ -526,9 +526,7 @@ export const integrationsQuery = (workspaceId: string, available: boolean) =>
 export const useIntegrations = () => {
   const { workspaceId } = useProductContext();
 
-  return useQuery(
-    integrationsQuery(workspaceId, useTrainingAvailable() === true),
-  );
+  return useQuery(integrationsQuery(workspaceId, TRAINING_AVAILABLE));
 };
 
 const useInvalidateIntegrations = () => {
@@ -1094,7 +1092,7 @@ export const useImportHuggingFace = () => {
 };
 
 export const usePublishArtifact = () => {
-  const { workspaceId } = useGrad();
+  const { workspaceId, queryClient } = useGrad();
 
   return useMutation({
     mutationFn: (input: {
@@ -1107,6 +1105,8 @@ export const usePublishArtifact = () => {
         ...input,
         idempotencyKey: newIdempotencyKey(),
       }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: tasksKey(workspaceId) }),
   });
 };
 

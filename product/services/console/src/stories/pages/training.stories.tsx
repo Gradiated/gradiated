@@ -172,10 +172,6 @@ export const NoTasksProjectStarted: PageStory = {
 export const Task: PageStory = {
   args: { path: "/tasks/support-assistant" },
 };
-export const TestResults: PageStory = {
-  args: { path: "/tasks/support-assistant" },
-  parameters: { taskDetail: "results" },
-};
 export const VersionReport: PageStory = {
   args: { path: versionPath },
   parameters: { msw: [...versionFiles(reportFiles), ...handlers] },

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import type { TaskRow, VersionView } from "@/store/fine-tuning-types";
 import { usePrivateModelName } from "@/hooks/use-private-model-name";
-import { useTrainingMutation } from "@/hooks/use-training";
+import { useTaskActions } from "@/hooks/use-tasks";
 
 export const PromoteDialog = ({
   task,
@@ -26,7 +26,7 @@ export const PromoteDialog = ({
   production: VersionView | undefined;
   onClose: () => void;
 }) => {
-  const { promote, canEdit } = useTrainingMutation(task.name);
+  const { promote, canEdit } = useTaskActions(task.name);
   const modelName = usePrivateModelName();
 
   return (

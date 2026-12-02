@@ -769,7 +769,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     area: src,
     means:
       "The `gradiated` source isn't available on this server; it is coming soon on Gradiated Cloud.",
-    fix: "Connect your observability tool instead (Langfuse, LangSmith, Braintrust, PostHog, Phoenix).",
+    fix: "Connect your observability tool instead (Langfuse, LangSmith, Braintrust, PostHog).",
   },
   source_upstream_error: {
     area: src,
@@ -832,7 +832,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   integration_host_required: {
     area: src,
     means:
-      "Phoenix and MLflow integrations need `host`: your Phoenix space or server URL, or the MLflow tracking URI.",
+      "MLflow integrations need `host`: the MLflow tracking URI.",
   },
   integration_host_invalid: {
     area: src,

@@ -10,7 +10,7 @@ A **trajectory** is a recorded model interaction: input messages, assistant outp
 1. **Chat records** pushed from code or JSONL (standard OpenAI fine-tuning format).
 2. **Hugging Face datasets** imported server-side by repo name.
 3. **Trace exports** in JSONL, JSON, or Parquet.
-4. **Scheduled syncs** from Langfuse, LangSmith, Braintrust, PostHog, or Arize Phoenix.
+4. **Scheduled syncs** from Langfuse, LangSmith, Braintrust or PostHog.
 
 ## Start from chat messages
 
@@ -495,7 +495,6 @@ grad sources list
 | LangSmith                     | `langsmith`            | `langsmith`                           | [LangSmith](/docs/training/integrations/langsmith/)             |
 | Braintrust                    | `braintrust`           | `braintrust`                          | [Braintrust](/docs/training/integrations/braintrust/)           |
 | PostHog                       | `posthog`              | `posthog`                             | [PostHog](/docs/training/integrations/posthog/)                 |
-| Arize Phoenix (OpenInference) | `otel`                 | `phoenix`                             | [Arize Phoenix](/docs/training/integrations/phoenix/)           |
 | OpenAI chat fine-tuning       | `openai_chat`          | — (`dataset.push()`)                  |                                                                 |
 | Native schema                 | `grad_trajectories`    | — (`dataset.push()`)                  |                                                                 |
 | Hugging Face Hub              | —                      | — (`grad datasets import hf`)         | [Import a Hugging Face dataset](#import-a-hugging-face-dataset) |
@@ -562,23 +561,6 @@ logger.logFeedback({
   expected: "It is in Billing > Invoices.",
   comment: "Wrong menu",
 });
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Phoenix">
-
-```python
-from phoenix.otel import using_attributes
-from opentelemetry.trace import format_span_id, get_current_span
-from phoenix.client import Client
-
-with using_attributes(session_id="sess_42", user_id="user_7", metadata={"model": "your-org/support-sft", "version": "v42"}):
-    ...  # call the model inside an instrumented span
-    span_id = format_span_id(get_current_span().get_span_context().span_id)
-
-Client().spans.add_span_annotation(
-    span_id=span_id, annotation_name="resolved", annotator_kind="HUMAN", label="thumbs-up", score=1
-)
 ```
 
   </DocsCodeTab>

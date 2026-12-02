@@ -7,7 +7,7 @@
 
 An **integration** is your workspace's connection to one provider: its host and its credentials. On Gradiated Cloud they are workspace settings stored with your workspace; a self-hosted grad server keeps them itself. The API, SDKs and CLI work the same either way. Credentials are encrypted at rest, never shown again by any API, CLI or console page, and only ever sent to the integration's host. Connect a provider once and use it everywhere:
 
-- **Sources** sync traces and feedback from Langfuse, LangSmith, Braintrust, PostHog or Arize Phoenix into a [`Dataset`](/docs/training/trajectories/) on a schedule. One integration can feed many datasets.
+- **Sources** sync traces and feedback from Langfuse, LangSmith, Braintrust or PostHog into a [`Dataset`](/docs/training/trajectories/) on a schedule. One integration can feed many datasets.
 - **[Hugging Face imports](#hugging-face-imports)** read gated or private datasets and model repos.
 - **[Training loggers](#training-loggers)** send a run's metrics to Weights &amp; Biases or MLflow.
 
@@ -17,7 +17,6 @@ An **integration** is your workspace's connection to one provider: its host and 
 | [LangSmith](/docs/training/integrations/langsmith/)   | Sources          | API key                           | `LANGSMITH_API_KEY`, `LANGSMITH_ENDPOINT`                     |
 | [Braintrust](/docs/training/integrations/braintrust/) | Sources          | API key                           | `BRAINTRUST_API_KEY`                                          |
 | [PostHog](/docs/training/integrations/posthog/)       | Sources          | Personal API key                  | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_HOST`                    |
-| [Arize Phoenix](/docs/training/integrations/phoenix/) | Sources          | API key (optional); host required | `PHOENIX_API_KEY`                                             |
 | [Hugging Face](#hugging-face-imports)                 | Imports          | Access token                      | `HF_TOKEN`                                                    |
 | [Weights &amp; Biases](#training-loggers)             | Training loggers | API key                           | `WANDB_API_KEY`                                               |
 | [MLflow](#training-loggers)                           | Training loggers | Token (optional); host required   | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN`                |
@@ -95,7 +94,7 @@ fmt.Println(langfuse.Status) // pending, active or failing
   </DocsCodeTab>
 </DocsCodeTabs>
 
-The name defaults to the provider (`langfuse`, then `langfuse-2`); pass `--name` (`name=`) to choose one. The host defaults to the provider's public host: `https://cloud.langfuse.com`, `https://api.smith.langchain.com`, `https://api.braintrust.dev`, `https://us.posthog.com`, `https://huggingface.co` and `https://api.wandb.ai`. Set `--host` for a regional or self-hosted instance; Phoenix (your space URL) and MLflow (the tracking URI) always need one.
+The name defaults to the provider (`langfuse`, then `langfuse-2`); pass `--name` (`name=`) to choose one. The host defaults to the provider's public host: `https://cloud.langfuse.com`, `https://api.smith.langchain.com`, `https://api.braintrust.dev`, `https://us.posthog.com`, `https://huggingface.co` and `https://api.wandb.ai`. Set `--host` for a regional or self-hosted instance; MLflow (the tracking URI) always needs one.
 
 ### Rotate keys and remove integrations
 
@@ -171,7 +170,7 @@ _, _ = source.Sync(ctx).Wait(ctx)
   </DocsCodeTab>
 </DocsCodeTabs>
 
-Feedback arrives through the same syncs: Langfuse scores, LangSmith feedback and corrections, Braintrust scores, PostHog survey responses and Phoenix annotations land on the traces they belong to, including traces synced earlier. One source feeds one dataset; a dataset can have several sources. Deleting a dataset removes its sources; deleting a source (`grad sources delete <id>`) keeps the dataset.
+Feedback arrives through the same syncs: Langfuse scores, LangSmith feedback and corrections, Braintrust scores and PostHog survey responses land on the traces they belong to, including traces synced earlier. One source feeds one dataset; a dataset can have several sources. Deleting a dataset removes its sources; deleting a source (`grad sources delete <id>`) keeps the dataset.
 
 ## Choose which traces sync
 

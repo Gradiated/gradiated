@@ -145,7 +145,7 @@ To run with zero outbound internet access:
 1. Mirror `gradiated/grad-server` and `gradiated/grad-trainer` to your private container registry (`api.image.repository`, `workerDefaults.image.repository`).
 2. Mirror base model weights to S3 (`s3://my-models/<model-id>/`) and set `models.mirror` plus `GRAD_OFFLINE=1` on workers.
 3. Point `evals.inferenceBaseUrl` and `evals.judgeBaseUrl` at your internal OpenAI-compatible gateway.
-4. To sync from a private observability tool (e.g. self-hosted Langfuse or Phoenix), add its CIDR to `workers.import.env.GRAD_SOURCES_EGRESS_ALLOW` and allow it in `networkPolicy.workerEgress`.
+4. To sync from a private observability tool (e.g. self-hosted Langfuse), add its CIDR to `workers.import.env.GRAD_SOURCES_EGRESS_ALLOW` and allow it in `networkPolicy.workerEgress`.
 
 ## Worker pools & configuration
 

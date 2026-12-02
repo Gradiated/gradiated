@@ -176,27 +176,6 @@ export const pageMeta = {
       await body.findByRole("option", { name: "support-assistant" });
     }
 
-    if (parameters.taskDetail === "trace") {
-      await userEvent.click(
-        await canvas.findByRole("button", { name: "storybook-trace" }),
-      );
-      await body.findByRole("heading", { name: /request/i });
-      await body.findByText(/How can I reset my password/);
-      await body.findByText(/Select Forgot password/);
-    }
-
-    if (parameters.taskDetail === "results") {
-      await userEvent.click(
-        await canvas.findByRole("button", { name: "View test results →" }),
-      );
-      await body.findByRole("heading", { name: "Test results" });
-      await body.findByRole("heading", { name: "Example 1" });
-      await body.findByText("Better", { exact: true });
-      await body.findByText(/22 output tokens · 0.28s · \$0.000300/);
-      await expect(body.queryByText(/^Group:/)).toBeNull();
-      await expect(body.queryByText(/answer first\)/)).toBeNull();
-    }
-
     await waitFor(
       () => {
         expect(

@@ -4,7 +4,7 @@ import { delay, http, HttpResponse } from "msw";
 import { useRef, useState } from "react";
 import { userEvent, within } from "storybook/test";
 
-import type { getAdapterConfiguration } from "@/api/training";
+import type { getAdapterConfiguration } from "@/api/tasks";
 import { handlers } from "@/stories/handlers";
 import {
   deepseekAttentionWeights,

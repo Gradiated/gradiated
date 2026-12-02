@@ -17,7 +17,7 @@ export const ConnectDialog = ({
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="sm:max-w-2xl">
       <DialogHeader>
-        <DialogTitle>Train a model</DialogTitle>
+        <DialogTitle>Capture traffic for a task</DialogTitle>
         <DialogDescription>
           Point your OpenAI or Anthropic traffic at Gradiated. You keep your
           provider key.

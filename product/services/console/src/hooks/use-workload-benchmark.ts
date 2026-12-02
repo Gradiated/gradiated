@@ -3,14 +3,14 @@ import {
   WORKLOAD_BENCHMARK_FILE,
   WorkloadBenchmarkSchema,
 } from "@gradiated/contracts";
-import { getVersionFileContent, listVersionFiles } from "@/api/training";
+import { getVersionFileContent, listVersionFiles } from "@/api/tasks";
 import { useProductContext } from "./use-product-context";
-import { trainingKey } from "./use-training";
+import { tasksKey } from "./use-tasks";
 
 export const useWorkloadBenchmark = (task: string, versionId?: string) => {
   const { workspaceId } = useProductContext();
   const path = { workspace_id: workspaceId, task, version_id: versionId! };
-  const filesKey = [...trainingKey(workspaceId), "files", versionId];
+  const filesKey = [...tasksKey(workspaceId), "files", versionId];
   const files = useQuery({
     queryKey: filesKey,
     queryFn: ({ signal }) => listVersionFiles(path, signal),

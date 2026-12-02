@@ -1,19 +1,10 @@
-import { useFeatureFlag, type FeatureFlagState } from "@/lib/feature-flags";
-
-export const TRAINING_FLAG = "grad-training";
-
 // Set in production builds (api.gradiated.com routes grad's /v1 paths).
-// Without it the training pages stay off even when the flag is on.
 export const GRAD_API_URL = import.meta.env.VITE_GRAD_API_URL || undefined;
 
-export const trainingAvailability = (
-  flag: FeatureFlagState,
-  apiUrl: string | undefined,
-): FeatureFlagState => (apiUrl ? flag : false);
+export const trainingAvailability = (apiUrl: string | undefined): boolean =>
+  Boolean(apiUrl);
 
-// Training pages render, mint tokens and call grad only when this is true.
-export const useTrainingAvailable = () =>
-  trainingAvailability(useFeatureFlag(TRAINING_FLAG), GRAD_API_URL);
+export const TRAINING_AVAILABLE = trainingAvailability(GRAD_API_URL);
 
 // Every grad query and mutation key starts with this. A 401 from grad means
 // the training token was refused or could not be minted; it says nothing

@@ -6,7 +6,6 @@ import {
   Check,
   ChevronsUpDown,
   Database,
-  FlaskConical,
   FlaskRound,
   KeyRound,
   LogOut,
@@ -15,6 +14,7 @@ import {
   Package,
   PackageOpen,
   Plus,
+  Rocket,
   Settings,
   ShieldCheck,
   WalletCards,
@@ -57,7 +57,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useTrainingAvailable } from "@/lib/grad/config";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { canManageOrganization } from "@/lib/roles";
 import { useScopeCreation } from "@/hooks/use-product-context";
 import type { SignOutResult } from "@/hooks/use-session";
@@ -72,6 +72,12 @@ interface NavGroup {
   }[];
 }
 
+const DEPLOYED_MODELS_ITEM: NavGroup["items"][number] = {
+  to: "/tasks",
+  label: "Deployed models",
+  icon: Rocket,
+};
+
 export const TRAINING_ITEMS: NavGroup["items"] = [
   { to: "/training/datasets", label: "Datasets", icon: Database },
   {
@@ -81,34 +87,28 @@ export const TRAINING_ITEMS: NavGroup["items"] = [
     activeRoutes: ["/training/runs", "/training/trainers"],
   },
   { to: "/training/artifacts", label: "Artifacts", icon: Package },
+  DEPLOYED_MODELS_ITEM,
 ];
 
-const NAV_GROUPS: NavGroup[] = [
+const INFERENCE_GROUP: NavGroup = {
+  label: "Inference",
+  items: [
+    { to: "/models", label: "Models", icon: PackageOpen },
+    { to: "/playground", label: "Playground", icon: MessagesSquare },
+    { to: "/api-keys", label: "API keys", icon: KeyRound },
+    { to: "/usage", label: "Usage", icon: ChartNoAxesCombined },
+    { to: "/logs", label: "Logs", icon: Logs },
+    { to: "/billing", label: "Billing", icon: WalletCards },
+  ],
+};
+
+export const sidebarNavGroups = (gradTraining: boolean): NavGroup[] => [
   {
     label: "Training",
-    items: [{ to: "/tasks", label: "Training", icon: FlaskConical }],
+    items: gradTraining ? TRAINING_ITEMS : [DEPLOYED_MODELS_ITEM],
   },
-  {
-    label: "Inference",
-    items: [
-      { to: "/models", label: "Models", icon: PackageOpen },
-      { to: "/playground", label: "Playground", icon: MessagesSquare },
-      { to: "/api-keys", label: "API keys", icon: KeyRound },
-      { to: "/usage", label: "Usage", icon: ChartNoAxesCombined },
-      { to: "/logs", label: "Logs", icon: Logs },
-      { to: "/billing", label: "Billing", icon: WalletCards },
-    ],
-  },
+  INFERENCE_GROUP,
 ];
-
-export const sidebarNavGroups = (gradTraining: boolean): NavGroup[] =>
-  gradTraining
-    ? NAV_GROUPS.map((group) =>
-        group.label === "Training"
-          ? { ...group, items: TRAINING_ITEMS }
-          : group,
-      )
-    : NAV_GROUPS;
 
 export const AppSidebar = ({
   user,
@@ -129,8 +129,7 @@ export const AppSidebar = ({
 }) => {
   const { isMobile } = useSidebar();
   const matchRoute = useMatchRoute();
-  const gradTraining = useTrainingAvailable() === true;
-  const groups = sidebarNavGroups(gradTraining);
+  const groups = sidebarNavGroups(TRAINING_AVAILABLE);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const { organizationCreated, workspaceCreated } = useScopeCreation();
   const selectedWorkspace = workspaces.find(

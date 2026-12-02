@@ -209,6 +209,19 @@ export interface RecordedGithubInstallation {
 const hasRepositoryAccess = (installation: GithubInstallation) =>
   installation.repository_count > 0;
 
+export const autoConnectTarget = (
+  selected: GithubInstallation | null,
+  installingFrom: readonly number[] | null,
+  connectedIds: readonly number[],
+) =>
+  selected &&
+  installingFrom &&
+  !installingFrom.includes(selected.id) &&
+  !connectedIds.includes(selected.id) &&
+  hasRepositoryAccess(selected)
+    ? selected
+    : null;
+
 export const GithubRow = ({
   recorded,
   visible,
@@ -239,9 +252,9 @@ export const GithubRow = ({
   const [linkError, setLinkError] = useState("");
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<GithubInstallation | null>(null);
-  // Set when the admin opens GitHub from here, so the installation it
-  // confirms connects by itself.
-  const [installing, setInstalling] = useState(false);
+  // The installations already there when the admin opened GitHub from here:
+  // only one GitHub confirms after that connects by itself.
+  const [installingFrom, setInstallingFrom] = useState<number[] | null>(null);
   const [confirming, setConfirming] =
     useState<RecordedGithubInstallation | null>(null);
   const live = new Map((visible ?? []).map((item) => [item.id, item]));
@@ -260,11 +273,12 @@ export const GithubRow = ({
     !connectedIds.includes(selected.id);
 
   useEffect(() => {
-    if (!installing || !ready || pending) return;
+    const target = autoConnectTarget(selected, installingFrom, connectedIds);
+    if (!target || pending) return;
 
-    setInstalling(false);
-    onConnect(selected);
-  }, [installing, ready, selected, pending, onConnect]);
+    setInstallingFrom(null);
+    onConnect(target);
+  }, [selected, installingFrom, connectedIds, pending, onConnect]);
 
   useEffect(() => {
     if (selected && connectedKey.split(",").includes(String(selected.id))) {
@@ -388,7 +402,10 @@ export const GithubRow = ({
             selectedId={selected?.id ?? null}
             hiddenIds={connectedIds}
             onChange={(next) => setSelected(next)}
-            onInstallStarted={() => setInstalling(true)}
+            onInstallStarted={(seenIds) => {
+              setSelected(null);
+              setInstallingFrom(seenIds);
+            }}
           />
           <div className="flex flex-wrap gap-2">
             {selected ? (
@@ -411,7 +428,7 @@ export const GithubRow = ({
                 size="sm"
                 onClick={() => {
                   setAdding(false);
-                  setInstalling(false);
+                  setInstallingFrom(null);
                 }}
               >
                 Cancel

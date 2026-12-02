@@ -48,6 +48,7 @@ vi.hoisted(() => {
 
 import { ApiError } from "@/api/client";
 import {
+  autoConnectTarget,
   GithubRow,
   needsGithubLink,
   OrganizationIntegrations,
@@ -167,6 +168,22 @@ describe("GitHub on Settings → Integrations", () => {
     expect(
       githubRow({ actionError: "Select at least one repository." }),
     ).toContain("Select at least one repository.");
+  });
+});
+
+describe("connecting after an install", () => {
+  const other = { ...visible, id: 4202, account: "acme-labs" };
+
+  it("connects only an installation GitHub confirms after the install started", () => {
+    // Already there when the admin opened GitHub: never connected by itself.
+    expect(autoConnectTarget(visible, [4201], [])).toBeNull();
+    expect(autoConnectTarget(other, [4201], [])).toBe(other);
+    // No install started here, already connected, or no repositories.
+    expect(autoConnectTarget(other, null, [])).toBeNull();
+    expect(autoConnectTarget(other, [4201], [4202])).toBeNull();
+    expect(
+      autoConnectTarget({ ...other, repository_count: 0 }, [4201], []),
+    ).toBeNull();
   });
 });
 

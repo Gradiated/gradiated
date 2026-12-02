@@ -236,6 +236,31 @@ export const GithubConnect: PageStory = {
   },
 };
 
+// Installing on another account never connects the one already showing.
+export const GithubInstallAnother: PageStory = {
+  args,
+  parameters: scenario({
+    onboarding: { ...connected, github_installations: [] },
+  }),
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    const canvas = within(canvasElement);
+    await canvas.findByRole("button", { name: "Connect acme" });
+    window.open = () => null;
+    const another = await canvas.findByRole("button", {
+      name: "Install on another GitHub account",
+    });
+    await userEvent.click(another);
+    // GitHub opened: the install request has finished.
+    await waitFor(() => expect(another).toBeEnabled());
+    await settle(canvasElement);
+    await expect(
+      canvas.queryByRole("button", { name: "Disconnect" }),
+    ).toBeNull();
+    await canvas.findByText("Not connected");
+  },
+};
+
 export const GithubNoRepositories: PageStory = {
   args,
   parameters: scenario({ installations: [noRepositories] }),

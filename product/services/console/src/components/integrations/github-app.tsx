@@ -43,7 +43,7 @@ export const GithubAppInstallation = ({
   selectedId: number | null;
   onChange: (installation: GithubInstallation | null, accounts: number) => void;
   hiddenIds?: readonly number[];
-  onInstallStarted?: () => void;
+  onInstallStarted?: (seenIds: number[]) => void;
 }) => {
   const [visible, setVisible] = useState<GithubInstallation[] | null>(null);
   const [opened, setOpened] = useState(false);
@@ -128,7 +128,7 @@ export const GithubAppInstallation = ({
 
       const url = githubInstallUrl(result.data.url);
       setOpened(true);
-      onInstallStarted?.();
+      onInstallStarted?.((visible ?? []).map((item) => item.id));
       if (popup) popup.location.href = url;
       else setInstallUrl(url);
     } catch (cause) {

@@ -52,7 +52,7 @@ things you built that other people use.
 - An award, prize or recognition
 -->
 
-## Posts & Publications 
+## Posts
 
 <!-- Anything you publish in the Gradiated Library is listed here for you.
 Add writing from anywhere else as a list of links, with an optional note:
@@ -60,8 +60,11 @@ Add writing from anywhere else as a list of links, with an optional note:
 - [Title of the post](https://example.com/your-post) — where or when
 -->
 
+## Publications
+
 - [Nonclassical Advantage in Metrology Established via Quantum Simulations of Hypothetical Closed Timelike Curves](https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.131.150202) — Master's thesis work, which made it on to the front cover of the NewScientist magazine!
 - [Rapid high-temperature initialisation and readout of spins in silicon with 10 THz photons](https://arxiv.org/abs/2601.21880) — Perhaps the work I am proudest of: how to control the spins of the anti-electrons, or "holes" in a semiconductor using infrared lasers.
+- [Google Scholar](https://scholar.google.com/citations?user=jxa34SIAAAAJ&hl=en)
 
 ## Gallery
 

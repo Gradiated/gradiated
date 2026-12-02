@@ -11,8 +11,6 @@ import {
 } from "./base-model-configuration.js";
 import { createTrainingStore } from "./store.js";
 
-// The adapter configuration (a base checkpoint's layer layout) behind
-// `GET /adapter-configurations/{model_id}` and shared reports' weights explorer.
 export const createAdapterConfigurations = (
   database: ControlDatabase,
   loadBaseConfiguration: (

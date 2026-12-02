@@ -49,7 +49,6 @@ const journeys: Array<Story & { publishedAt: string }> = articles
       <JourneyIllustration path={article.path} />
     ),
     kind: "note",
-    author: article.authorDisplayName ?? article.author,
     lede: article.description,
     publishedAt: article.publishedAt,
     title: article.title,

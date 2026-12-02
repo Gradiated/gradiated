@@ -81,8 +81,6 @@ const createIntegrationRoute = createRoute({
   path: BASE,
   operationId: "createTrainingIntegration",
   summary: "Create an integration",
-  description:
-    "`id` is sent only by grad's one-time move of its integrations to Cloud, and is kept.",
   tags: [TAG],
   request: {
     params: InternalWorkspacePathSchema,
@@ -157,7 +155,7 @@ const resolveRoute = createRoute({
   operationId: "resolveTrainingIntegration",
   summary: "Resolve an integration's credentials",
   description:
-    "The integration and its credentials, for one use; every call is logged. grad sends them only to `allowed_hosts` and never stores them.",
+    "The integration and its credentials, for one use; every call is logged. grad sends them only to the integration's `host` and never stores them.",
   tags: [TAG],
   request: {
     params: InternalIntegrationPathSchema,
@@ -188,7 +186,6 @@ const recordResponse = (record: WorkspaceIntegrationRecord) => ({
   name: record.name,
   provider: record.provider,
   host: record.host,
-  allowed_hosts: record.allowedHosts,
   status: record.status,
   last_error: record.lastError,
   last_checked_at: record.lastCheckedAt?.toISOString() ?? null,

@@ -3173,7 +3173,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            "format": "uuid",
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
           },
           "workspace_id": {
             "type": "string",
@@ -3256,11 +3257,11 @@
       "WorkspaceIntegrationStatus": {
         "type": "string",
         "enum": [
-          "ok",
-          "failing",
-          "untested"
+          "pending",
+          "active",
+          "failing"
         ],
-        "description": "`ok`: the last connection test passed. `failing`: it failed (`last_error` says why). `untested`: not tested since it was created or changed."
+        "description": "`active`: the last connection test passed. `failing`: it failed (`last_error` says why). `pending`: not tested since it was created or changed."
       },
       "CreateWorkspaceIntegration": {
         "type": "object",

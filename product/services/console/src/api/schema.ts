@@ -2636,6 +2636,10 @@ export interface components {
     };
     /** @description A workspace's connection to a provider (Langfuse, Hugging Face, W&B, ...), used by training sources, imports and loggers. Its credentials are write-only. */
     WorkspaceIntegration: {
+      /**
+       * Format: uuid
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
       id: string;
       /**
        * Format: uuid
@@ -2680,10 +2684,10 @@ export interface components {
       | "wandb"
       | "mlflow";
     /**
-     * @description `ok`: the last connection test passed. `failing`: it failed (`last_error` says why). `untested`: not tested since it was created or changed.
+     * @description `active`: the last connection test passed. `failing`: it failed (`last_error` says why). `pending`: not tested since it was created or changed.
      * @enum {string}
      */
-    WorkspaceIntegrationStatus: "ok" | "failing" | "untested";
+    WorkspaceIntegrationStatus: "pending" | "active" | "failing";
     CreateWorkspaceIntegration: {
       provider: components["schemas"]["WorkspaceIntegrationProvider"];
       /**

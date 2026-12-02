@@ -20,18 +20,19 @@ the new one. It has no per-IP rate limit.
 - `POST /api/internal/v1/billing/usage-events`: up to 500 priced training
   events, billed once each by `event_id`.
 - `/api/internal/v1/training/workspaces/{ws}/integrations[/{id}]`: list
-  (`?provider=&name=&cursor=&limit=`), get, create (`id` kept only for grad's
-  one-time move), patch and delete workspace integrations, which grad proxies
-  for its SDK and CLI. `POST …/{id}/resolve` `{use}` returns the integration
-  with its credentials for one use and logs every call
-  (`integration_resolved`, never suppressed).
+  (`?provider=&name=&cursor=&limit=`), get, create, patch and delete the
+  workspace's training integrations, which grad proxies for its SDK and CLI;
+  they never return GitHub or Slack rows. Records carry a `version`, and a
+  PATCH must send the version it read (409 `integration_changed` when stale).
+  `POST …/{id}/resolve` `{use}` returns the integration with its credentials
+  for one use and logs every call (`integration_resolved`, never suppressed).
 
 ## Workspace integrations
 
 On Gradiated Cloud a workspace's connections to the tools training uses
 (Langfuse, LangSmith, Braintrust, PostHog, Phoenix, Hugging Face, W&B, MLflow)
-live in the `workspace_integrations` table; see
-[DATA_MODEL.md](../../../docs/DATA_MODEL.md). The console manages them through
+are workspace rows of the `integrations` table, beside the organization's
+GitHub and Slack installs; see [DATA_MODEL.md](../../../docs/DATA_MODEL.md). The console manages them through
 `/api/v1/workspaces/{workspace_id}/integrations[/{name}]` with grad's public
 `Integration` shape: members read, organization admins of an unarchived
 workspace write, and workspace API keys can't call them.

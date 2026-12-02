@@ -1,5 +1,5 @@
 {
-  "id": "fa38be62-75ff-47d6-86a9-87bf23eed273",
+  "id": "d08d74be-17a1-459e-a7af-4da0880d338c",
   "prevId": "922a372c-4e48-4e73-9551-078328a1f3eb",
   "version": "7",
   "dialect": "postgresql",
@@ -606,17 +606,66 @@
           "primaryKey": false,
           "notNull": true
         },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "provider": {
           "name": "provider",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "host": {
+          "name": "host",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "external_id": {
           "name": "external_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "credentials_key_id": {
+          "name": "credentials_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credentials_nonce": {
+          "name": "credentials_nonce",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credentials_ciphertext": {
+          "name": "credentials_ciphertext",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credentials_wrapped_key": {
+          "name": "credentials_wrapped_key",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "settings": {
+          "name": "settings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "status": {
           "name": "status",
@@ -624,17 +673,23 @@
           "primaryKey": false,
           "notNull": true
         },
-        "settings": {
-          "name": "settings",
-          "type": "jsonb",
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "last_checked_at": {
+          "name": "last_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_by": {
           "name": "created_by",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -690,6 +745,28 @@
           "method": "btree",
           "with": {}
         },
+        "integrations_workspace_name_unique": {
+          "name": "integrations_workspace_name_unique",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"integrations\".\"workspace_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "integrations_organization_id_index": {
           "name": "integrations_organization_id_index",
           "columns": [
@@ -724,6 +801,15 @@
           "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "integrations_workspace_fk": {
+          "name": "integrations_workspace_fk",
+          "tableFrom": "integrations",
+          "tableTo": "workspaces",
+          "columnsFrom": ["organization_id", "workspace_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -732,11 +818,19 @@
       "checkConstraints": {
         "integrations_provider_check": {
           "name": "integrations_provider_check",
-          "value": "\"integrations\".\"provider\" in ('github', 'slack')"
+          "value": "\"integrations\".\"provider\" in ('github', 'slack', 'langfuse', 'langsmith', 'braintrust', 'posthog', 'phoenix', 'huggingface', 'wandb', 'mlflow')"
         },
         "integrations_status_check": {
           "name": "integrations_status_check",
-          "value": "\"integrations\".\"status\" in ('pending', 'active', 'revoked')"
+          "value": "\"integrations\".\"status\" in ('pending', 'active', 'failing', 'revoked')"
+        },
+        "integrations_install_shape_check": {
+          "name": "integrations_install_shape_check",
+          "value": "\"integrations\".\"provider\" not in ('github', 'slack') or (\"integrations\".\"external_id\" is not null and \"integrations\".\"workspace_id\" is null)"
+        },
+        "integrations_training_shape_check": {
+          "name": "integrations_training_shape_check",
+          "value": "\"integrations\".\"provider\" in ('github', 'slack') or (\"integrations\".\"workspace_id\" is not null and \"integrations\".\"name\" is not null and \"integrations\".\"host\" is not null and \"integrations\".\"credentials_key_id\" is not null and \"integrations\".\"credentials_nonce\" is not null and \"integrations\".\"credentials_ciphertext\" is not null and \"integrations\".\"external_id\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -4714,153 +4808,6 @@
         "waitlist_signups_motivation_check": {
           "name": "waitlist_signups_motivation_check",
           "value": "length(\"waitlist_signups\".\"motivation\") between 1 and 4000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.workspace_integrations": {
-      "name": "workspace_integrations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "host": {
-          "name": "host",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "allowed_hosts": {
-          "name": "allowed_hosts",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credentials_key_id": {
-          "name": "credentials_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credentials_nonce": {
-          "name": "credentials_nonce",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credentials_ciphertext": {
-          "name": "credentials_ciphertext",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credentials_wrapped_key": {
-          "name": "credentials_wrapped_key",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'untested'"
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_checked_at": {
-          "name": "last_checked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "workspace_integrations_workspace_name_unique": {
-          "name": "workspace_integrations_workspace_name_unique",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "workspace_integrations_workspace_id_workspaces_id_fk": {
-          "name": "workspace_integrations_workspace_id_workspaces_id_fk",
-          "tableFrom": "workspace_integrations",
-          "tableTo": "workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "workspace_integrations_provider_check": {
-          "name": "workspace_integrations_provider_check",
-          "value": "\"workspace_integrations\".\"provider\" in ('langfuse', 'langsmith', 'braintrust', 'posthog', 'phoenix', 'huggingface', 'wandb', 'mlflow')"
-        },
-        "workspace_integrations_status_check": {
-          "name": "workspace_integrations_status_check",
-          "value": "\"workspace_integrations\".\"status\" in ('ok', 'failing', 'untested')"
         }
       },
       "isRLSEnabled": false

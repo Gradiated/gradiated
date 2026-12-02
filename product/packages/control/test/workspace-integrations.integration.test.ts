@@ -5,10 +5,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ControlServiceError } from "../src/errors.js";
-import {
-  organizationMembers,
-  workspaceIntegrations,
-} from "../src/db/schema/index.js";
+import { organizationMembers, integrations } from "../src/db/schema/index.js";
 import type { GradIntegrations } from "../src/training/grad.js";
 import {
   createCredentialsCipher,
@@ -114,8 +111,8 @@ describe("workspace integrations", () => {
   const rawRow = async (id: string) => {
     const [row] = await db.database
       .select()
-      .from(workspaceIntegrations)
-      .where(eq(workspaceIntegrations.id, id));
+      .from(integrations)
+      .where(eq(integrations.id, id));
 
     return row;
   };
@@ -134,11 +131,10 @@ describe("workspace integrations", () => {
       name: "langfuse",
       provider: "langfuse",
       host: "https://cloud.langfuse.com",
-      allowedHosts: ["cloud.langfuse.com"],
-      status: "untested",
+      status: "pending",
       usedBy: unused,
     });
-    expect(created.id).toMatch(/^int_[0-9a-f]{24}$/);
+    expect(created.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(JSON.stringify(created)).not.toContain(SECRET_KEY);
 
     const row = await rawRow(created.id);
@@ -154,7 +150,7 @@ describe("workspace integrations", () => {
     await expect(
       service.internal.resolve(workspaceId, created.id),
     ).resolves.toMatchObject({
-      record: { id: created.id, allowedHosts: ["cloud.langfuse.com"] },
+      record: { id: created.id, host: "https://cloud.langfuse.com" },
       credentials: langfuse.credentials,
     });
   });
@@ -171,12 +167,12 @@ describe("workspace integrations", () => {
 
     const sealed = await rawRow(first.id);
     await db.database
-      .update(workspaceIntegrations)
+      .update(integrations)
       .set({
         credentialsNonce: sealed?.credentialsNonce,
         credentialsCiphertext: sealed?.credentialsCiphertext,
       })
-      .where(eq(workspaceIntegrations.id, second.id));
+      .where(eq(integrations.id, second.id));
 
     await expect(
       service.internal.resolve(workspaceId, second.id),
@@ -269,7 +265,6 @@ describe("workspace integrations", () => {
     });
     expect(mlflow).toMatchObject({
       host: "https://mlflow.example.com:8443",
-      allowedHosts: ["mlflow.example.com:8443"],
     });
     await expect(
       service.create(userId, workspaceId, {
@@ -367,7 +362,7 @@ describe("workspace integrations", () => {
       credentials: { secret_key: "sk-lf-rotated" },
     });
 
-    expect(updated).toMatchObject({ status: "untested", lastError: null });
+    expect(updated).toMatchObject({ status: "pending", lastError: null });
     expect(grad.rotated).toHaveBeenCalledExactlyOnceWith(
       workspaceId,
       created.id,
@@ -394,7 +389,6 @@ describe("workspace integrations", () => {
 
     expect(moved).toMatchObject({
       host: "https://phoenix2.example.com",
-      allowedHosts: ["phoenix2.example.com"],
     });
     expect(grad.rotated).not.toHaveBeenCalled();
   });
@@ -423,7 +417,7 @@ describe("workspace integrations", () => {
       host: "https://langfuse.example.com",
       credentials: { public_key: "pk-new", secret_key: "sk-new" },
     });
-    expect(moved.allowedHosts).toEqual(["langfuse.example.com"]);
+    expect(moved.host).toBe("https://langfuse.example.com");
   });
 
   it("retries grad after a rotation and answers 503 with the credentials saved", async () => {
@@ -534,7 +528,6 @@ describe("workspace integrations", () => {
         name: "langfuse",
         provider: "langfuse",
         host: "https://cloud.langfuse.com",
-        allowed_hosts: ["cloud.langfuse.com"],
         credentials: langfuse.credentials,
       }),
     ).rejects.toMatchObject({ status: 404, code: "workspace_not_found" });
@@ -543,24 +536,20 @@ describe("workspace integrations", () => {
   it("serves grad's internal calls", async () => {
     const service = serviceWith();
     const { workspaceId } = await admin();
-    const id = "int_0123456789abcdef01234567";
-
     const created = await service.internal.create(workspaceId, {
-      id,
       name: "langfuse-prod",
       provider: "langfuse",
       host: "https://cloud.langfuse.com",
-      allowed_hosts: ["cloud.langfuse.com"],
       credentials: langfuse.credentials,
     });
-    expect(created).toMatchObject({ id, status: "untested" });
+    const { id } = created;
+    expect(created).toMatchObject({ status: "pending" });
+    expect((await rawRow(id))?.createdBy).toBeNull();
     await expect(
       service.internal.create(workspaceId, {
-        id,
-        name: "another",
+        name: "langfuse-prod",
         provider: "langfuse",
         host: "https://cloud.langfuse.com",
-        allowed_hosts: ["cloud.langfuse.com"],
         credentials: langfuse.credentials,
       }),
     ).rejects.toMatchObject({ status: 409, code: "integration_exists" });
@@ -571,13 +560,13 @@ describe("workspace integrations", () => {
 
     const tested = await service.internal.update(workspaceId, id, {
       version: created.version,
-      status: "ok",
+      status: "active",
       last_error: null,
       last_checked_at: "2026-12-02T11:00:00.000Z",
       credentials: { public_key: "pk-2", secret_key: "sk-2" },
     });
     expect(tested).toMatchObject({
-      status: "ok",
+      status: "active",
       lastCheckedAt: new Date("2026-12-02T11:00:00.000Z"),
     });
     await expect(
@@ -593,7 +582,7 @@ describe("workspace integrations", () => {
     await expect(
       service.internal.update(workspaceId, id, {
         version: created.version,
-        status: "ok",
+        status: "active",
         last_checked_at: "2026-12-02T13:00:00.000Z",
       }),
     ).resolves.toBeUndefined();
@@ -692,21 +681,21 @@ describe("workspace integrations", () => {
     await expect(
       service.internal.update(workspaceId, created.id, {
         version: created.version,
-        status: "ok",
+        status: "active",
         last_checked_at: "2026-12-02T12:00:00.000Z",
       }),
     ).rejects.toMatchObject({ code: "integration_changed" });
     await expect(
       service.internal.resolve(workspaceId, created.id),
     ).resolves.toMatchObject({
-      record: { host: "https://langfuse.example.com", status: "untested" },
+      record: { host: "https://langfuse.example.com", status: "pending" },
       credentials: { public_key: "pk-moved", secret_key: "sk-moved" },
     });
 
     // A status-only write keeps the version; credentials change it.
     const tested = await service.internal.update(workspaceId, created.id, {
       version: moved.version,
-      status: "ok",
+      status: "active",
       last_checked_at: "2026-12-02T13:00:00.000Z",
     });
     expect(tested?.version).toBe(moved.version);
@@ -742,15 +731,13 @@ describe("workspace integrations", () => {
         name: "langfuse",
         provider: "langfuse",
         host: "https://cloud.langfuse.com",
-        allowed_hosts: ["cloud.langfuse.com"],
         credentials: langfuse.credentials,
       });
       // The insert waits on the workspace row until the archive commits.
       await new Promise((resolve) => setTimeout(resolve, 200));
-      await archive.query(
-        "delete from workspace_integrations where workspace_id = $1",
-        [workspaceId],
-      );
+      await archive.query("delete from integrations where workspace_id = $1", [
+        workspaceId,
+      ]);
       await archive.query("commit");
 
       await expect(created).rejects.toMatchObject({
@@ -761,7 +748,7 @@ describe("workspace integrations", () => {
       archive.release();
     }
     const { rows } = await db.pool.query(
-      "select count(*)::int as n from workspace_integrations where workspace_id = $1",
+      "select count(*)::int as n from integrations where workspace_id = $1",
       [workspaceId],
     );
     expect(rows[0]?.n).toBe(0);
@@ -786,7 +773,6 @@ describe("workspace integrations", () => {
         name: "partial",
         provider: "langfuse",
         host: "https://cloud.langfuse.com",
-        allowed_hosts: ["cloud.langfuse.com"],
         credentials: { public_key: PUBLIC_KEY },
       }),
     ).rejects.toMatchObject({ code: "integration_credentials_invalid" });
@@ -797,7 +783,7 @@ describe("workspace integrations", () => {
     const created = await service.create(userId, workspaceId, langfuse);
     const tested = await service.internal.update(workspaceId, created.id, {
       version: created.version,
-      status: "ok",
+      status: "active",
       last_checked_at: "2026-12-02T13:00:00.000Z",
     });
 
@@ -805,7 +791,7 @@ describe("workspace integrations", () => {
       version: tested?.version ?? "",
       credentials: { public_key: "pk-2", secret_key: "sk-2" },
     });
-    expect(rotated).toMatchObject({ status: "untested", lastError: null });
+    expect(rotated).toMatchObject({ status: "pending", lastError: null });
 
     const failed = await service.internal.update(workspaceId, created.id, {
       version: rotated?.version ?? "",
@@ -825,10 +811,10 @@ describe("workspace integrations", () => {
     await expect(
       service.internal.update(workspaceId, created.id, {
         version: failed?.version ?? "",
-        status: "ok",
+        status: "active",
         last_checked_at: "2026-12-02T13:02:00.000Z",
       }),
-    ).resolves.toMatchObject({ status: "ok", lastError: null });
+    ).resolves.toMatchObject({ status: "active", lastError: null });
   });
 
   it("binds new credentials to the host the client names", async () => {
@@ -866,7 +852,7 @@ describe("workspace integrations", () => {
 
     await service.internal.update(workspaceId, created.id, {
       version: created.version,
-      status: "ok",
+      status: "active",
       last_error: null,
       last_checked_at: "2026-12-02T12:00:02.000Z",
     });
@@ -877,14 +863,14 @@ describe("workspace integrations", () => {
       last_checked_at: "2026-12-02T12:00:01.000Z",
     });
     expect(older).toMatchObject({
-      status: "ok",
+      status: "active",
       lastError: null,
       lastCheckedAt: new Date("2026-12-02T12:00:02.000Z"),
     });
     await expect(
       service.internal.update(workspaceId, created.id, {
         version: created.version,
-        status: "ok",
+        status: "active",
       }),
     ).rejects.toMatchObject({ status: 422 });
 
@@ -892,11 +878,11 @@ describe("workspace integrations", () => {
     const rotated = await service.internal.update(workspaceId, created.id, {
       version: created.version,
       credentials: { public_key: "pk-3", secret_key: "sk-3" },
-      status: "ok",
+      status: "active",
       last_checked_at: "2026-12-02T12:00:00.000Z",
     });
     expect(rotated).toMatchObject({
-      status: "untested",
+      status: "pending",
       lastError: null,
       lastCheckedAt: new Date("2026-12-02T12:00:02.000Z"),
     });

@@ -16,6 +16,7 @@ import {
 import { createTrainingInternalApp } from "../src/training-internal.js";
 import { captureServiceLogs, expectProblem } from "./support.js";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const token = "training-internal-test-token-with-32-characters";
 const credentials = {
   public_key: "pk-lf-test",
@@ -66,7 +67,6 @@ describe("internal integration routes for grad", () => {
     name: "langfuse",
     provider: "langfuse",
     host: "https://cloud.langfuse.com",
-    allowed_hosts: ["cloud.langfuse.com"],
     credentials,
     ...overrides,
   });
@@ -85,17 +85,16 @@ describe("internal integration routes for grad", () => {
   });
 
   it("creates, lists, gets, updates and deletes like grad's adapter expects", async () => {
-    const id = "int_00000000000000000000aaaa";
-    const created = await call("POST", base, createBody({ id }));
+    const created = await call("POST", base, createBody());
     expect(created.status).toBe(201);
     const record = await created.json();
+    const { id } = record;
     expect(record).toEqual({
-      id,
+      id: expect.stringMatching(UUID),
       name: "langfuse",
       provider: "langfuse",
       host: "https://cloud.langfuse.com",
-      allowed_hosts: ["cloud.langfuse.com"],
-      status: "untested",
+      status: "pending",
       last_error: null,
       last_checked_at: null,
       created_at: expect.any(String),
@@ -113,7 +112,7 @@ describe("internal integration routes for grad", () => {
       base,
       createBody({ name: "langfuse-2" }),
     );
-    expect((await generated.json()).id).toMatch(/^int_[0-9a-f]{24}$/);
+    expect((await generated.json()).id).toMatch(UUID);
 
     const byName = await call("GET", `${base}?name=langfuse&limit=1`);
     expect(await byName.json()).toEqual({ data: [record], next_cursor: null });
@@ -133,7 +132,7 @@ describe("internal integration routes for grad", () => {
     });
     // A PATCH without the version it is based on is refused.
     expect(
-      (await call("PATCH", `${base}/${id}`, { status: "ok" })).status,
+      (await call("PATCH", `${base}/${id}`, { status: "active" })).status,
     ).toBe(422);
     expect(await tested.json()).toMatchObject({
       status: "failing",
@@ -152,7 +151,7 @@ describe("internal integration routes for grad", () => {
       (
         await call("PATCH", `${base}/${id}`, {
           version: record.version,
-          status: "ok",
+          status: "active",
           last_checked_at: "2026-12-02T13:00:00.000Z",
         })
       ).status,
@@ -160,9 +159,8 @@ describe("internal integration routes for grad", () => {
   });
 
   it("resolves credentials for one use and logs every resolve", async () => {
-    const id = "int_00000000000000000000bbbb";
-    const { version } = await (
-      await call("POST", base, createBody({ id, name: "lf-resolve" }))
+    const { id, version } = await (
+      await call("POST", base, createBody({ name: "lf-resolve" }))
     ).json();
     const logs = captureServiceLogs();
 
@@ -175,7 +173,6 @@ describe("internal integration routes for grad", () => {
     expect(await resolved.json()).toMatchObject({
       id,
       provider: "langfuse",
-      allowed_hosts: ["cloud.langfuse.com"],
       credentials,
     });
 
@@ -227,6 +224,12 @@ describe("internal integration routes for grad", () => {
       createBody({ name: "lf-bad", credentials: { api_key: "x" } }),
     );
     expect(foreign.status).toBe(422);
+    const plaintext = await call(
+      "POST",
+      base,
+      createBody({ name: "lf-http", host: "http://langfuse.example.com" }),
+    );
+    expect(plaintext.status).toBe(422);
     expect(await foreign.json()).toMatchObject({
       code: "integration_credentials_invalid",
     });
@@ -248,11 +251,13 @@ describe("internal integration routes for grad", () => {
       ).status,
     ).toBe(422);
   });
+
   it("audits a resolve that fails to decrypt", async () => {
-    const id = "int_00000000000000000000cccc";
-    await call("POST", base, createBody({ id, name: "lf-corrupt" }));
+    const { id } = await (
+      await call("POST", base, createBody({ name: "lf-corrupt" }))
+    ).json();
     await db.pool.query(
-      "update workspace_integrations set credentials_ciphertext = $1 where id = $2",
+      "update integrations set credentials_ciphertext = $1 where id = $2",
       [Buffer.alloc(40, 1), id],
     );
     const logs = captureServiceLogs();

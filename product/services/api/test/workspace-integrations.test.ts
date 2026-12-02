@@ -26,13 +26,12 @@ const usedBy = {
 };
 
 const record: PublicIntegrationRecord = {
-  id: "int_0123456789abcdef01234567",
+  id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b99",
   workspaceId,
   name: "langfuse",
   provider: "langfuse",
   host: "https://cloud.langfuse.com",
-  allowedHosts: ["cloud.langfuse.com"],
-  status: "ok",
+  status: "active",
   lastError: null,
   lastCheckedAt: createdAt,
   createdAt,
@@ -43,12 +42,12 @@ const record: PublicIntegrationRecord = {
 
 // grad's public Integration, field for field.
 const wire = {
-  id: "int_0123456789abcdef01234567",
+  id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b99",
   workspace_id: workspaceId,
   name: "langfuse",
   provider: "langfuse",
   host: "https://cloud.langfuse.com",
-  status: "ok",
+  status: "active",
   last_error: null,
   last_checked_at: createdAt.toISOString(),
   used_by: usedBy,

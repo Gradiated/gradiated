@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { v7 as uuidv7 } from "uuid";
 
 import type {
   CreateWorkspaceIntegration,
@@ -18,11 +18,7 @@ import type { ControlDatabase } from "../db/client.js";
 import type { GradIntegrations } from "../training/grad.js";
 import type { CredentialsCipher } from "./cipher.js";
 import { WorkspaceIntegrationError } from "./errors.js";
-import {
-  allowedHostsOf,
-  checkCredentials,
-  integrationHost,
-} from "./providers.js";
+import { checkCredentials, integrationHost } from "./providers.js";
 import {
   createWorkspaceIntegrationStore,
   IntegrationChangedError,
@@ -124,7 +120,7 @@ const EMPTY_USAGE: IntegrationUsage = {
   runs: [],
 };
 
-export const newIntegrationId = () => `int_${randomBytes(12).toString("hex")}`;
+export const newIntegrationId = () => uuidv7();
 
 const notFound = (name: string) =>
   new WorkspaceIntegrationError(
@@ -284,8 +280,8 @@ export const createWorkspaceIntegrationService = (
       name: string;
       provider: WorkspaceIntegrationProvider;
       host: string;
-      allowedHosts: string[];
       credentials: IntegrationCredentials;
+      createdBy: string | null;
     },
   ) => {
     const sealed = await cipher().seal(
@@ -334,8 +330,8 @@ export const createWorkspaceIntegrationService = (
       const fields = {
         provider: input.provider,
         host,
-        allowedHosts: allowedHostsOf(host),
         credentials: checkCredentials(input.provider, input.credentials ?? {}),
+        createdBy: userId,
       };
       const created = async (name: string) => ({
         ...(await insert(workspaceId, {
@@ -417,10 +413,10 @@ export const createWorkspaceIntegrationService = (
         hostChanged ? given : { ...current, ...given },
       );
       const patch: IntegrationRecordPatch = {
-        status: "untested",
+        status: "pending",
         lastError: null,
         sealed: await cipher().seal(workspaceId, record.id, credentials),
-        ...(hostChanged ? { host, allowedHosts: allowedHostsOf(host) } : {}),
+        ...(hostChanged ? { host } : {}),
       };
 
       let updated: WorkspaceIntegrationRecord | undefined;
@@ -463,12 +459,12 @@ export const createWorkspaceIntegrationService = (
       async create(workspaceId, input) {
         try {
           return await insert(workspaceId, {
-            id: input.id ?? newIntegrationId(),
+            id: newIntegrationId(),
             name: input.name,
             provider: input.provider,
             host: input.host,
-            allowedHosts: allowedHostsOf(input.host),
             credentials: checkCredentials(input.provider, input.credentials),
+            createdBy: null,
           });
         } catch (error) {
           if (error instanceof IntegrationExistsError) throw exists(input.name);
@@ -478,7 +474,7 @@ export const createWorkspaceIntegrationService = (
 
       async update(workspaceId, id, input) {
         if (
-          (input.status === "ok" || input.status === "failing") &&
+          (input.status === "active" || input.status === "failing") &&
           !input.last_checked_at
         )
           throw new WorkspaceIntegrationError(
@@ -504,9 +500,7 @@ export const createWorkspaceIntegrationService = (
             id,
             {
               // allowed_hosts always follow the host written with them.
-              ...(input.host !== undefined
-                ? { host: input.host, allowedHosts: allowedHostsOf(input.host) }
-                : {}),
+              ...(input.host !== undefined ? { host: input.host } : {}),
               ...(input.credentials !== undefined
                 ? {
                     sealed: await cipher().seal(
@@ -517,14 +511,14 @@ export const createWorkspaceIntegrationService = (
                     ),
                   }
                 : {}),
-              // A new host or new credentials are untested until grad says otherwise.
+              // A new host or new credentials are pending until grad tests them.
               ...((input.host !== undefined && input.host !== record.host) ||
               input.credentials !== undefined
-                ? { status: "untested" as const, lastError: null }
+                ? { status: "pending" as const, lastError: null }
                 : {}),
               ...(input.status !== undefined ? { status: input.status } : {}),
               // A passing test leaves no error behind.
-              ...(input.status === "ok" ? { lastError: null } : {}),
+              ...(input.status === "active" ? { lastError: null } : {}),
               ...(input.last_error !== undefined
                 ? { lastError: input.last_error }
                 : {}),

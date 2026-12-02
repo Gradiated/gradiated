@@ -206,47 +206,57 @@ An invitation is pending until it is accepted or revoked; expiry is derived from
 
 ### 7a. `integrations`
 
-Organization-level connections to external providers. No credentials are stored: Slack uses Gradiated's bot token from configuration and GitHub App tokens are minted on demand.
+One table for every connection to an external provider:
 
-| Field             | Type        | Null | Rules                                                 |
-| ----------------- | ----------- | ---- | ----------------------------------------------------- |
-| `id`              | uuid        | no   | Primary key                                           |
-| `organization_id` | uuid        | no   | FK `organizations.id`                                 |
-| `provider`        | text        | no   | `github`, `slack`                                     |
-| `external_id`     | text        | no   | GitHub installation ID or Slack channel ID            |
-| `status`          | text        | no   | `pending`, `active`, `revoked`                        |
-| `settings`        | jsonb       | no   | Closed versioned per-provider Zod document; see below |
-| `created_by`      | uuid        | no   | FK `users.id`                                         |
-| `created_at`      | timestamptz | no   | Creation time                                         |
-| `updated_at`      | timestamptz | no   | Last mutation time                                    |
+- **Installs** (`github`, `slack`) are organization-wide (`workspace_id` null). No credentials are stored: Slack uses Gradiated's bot token from configuration and GitHub App tokens are minted on demand.
+- **Training integrations** (`langfuse`, `langsmith`, `braintrust`, `posthog`, `phoenix`, `huggingface`, `wandb`, `mlflow`) belong to one workspace and hold a name, an https host and sealed credentials. grad uses them as trace sources, for Hugging Face imports and as training loggers, and references them by `id` from its own database.
 
-`(provider, external_id)` is unique among unrevoked rows, so one installation or channel belongs to one organization. An organization has at most one unrevoked Slack row; it may have several GitHub rows. Slack `settings` hold `channel_name`, `invited_email` and `invited_at`; GitHub `settings` hold `account_login` and `repository_selection`. Both carry `schema_version: 1`.
+| Field                     | Type        | Null | Rules                                                                                |
+| ------------------------- | ----------- | ---- | ------------------------------------------------------------------------------------ |
+| `id`                      | uuid        | no   | Primary key                                                                          |
+| `organization_id`         | uuid        | no   | FK `organizations.id`                                                                |
+| `workspace_id`            | uuid        | yes  | Training only; with `organization_id`, FK `workspaces(organization_id, id)`, cascade |
+| `provider`                | text        | no   | `github`, `slack`, or a training provider                                            |
+| `name`                    | text        | yes  | Training only; slug, unique per workspace                                            |
+| `host`                    | text        | yes  | Training only; the https base URL, the only place its credentials go                 |
+| `external_id`             | text        | yes  | Installs only: GitHub installation ID or Slack channel ID                            |
+| `credentials_key_id`      | text        | yes  | Training only: `kms:<key>` or `local:<digest>`                                       |
+| `credentials_nonce`       | bytea       | yes  | Training only: AES-256-GCM nonce                                                     |
+| `credentials_ciphertext`  | bytea       | yes  | Training only: the credentials JSON, sealed with the ids as additional data          |
+| `credentials_wrapped_key` | bytea       | yes  | Training only: the value's data key wrapped by KMS (null for a local key)            |
+| `settings`                | jsonb       | no   | Installs: closed versioned per-provider Zod document; `{}` for training              |
+| `status`                  | text        | no   | `pending`, `active`, `failing`, `revoked`                                            |
+| `last_error`              | text        | yes  | Why the last test or sync failed                                                     |
+| `last_checked_at`         | timestamptz | yes  | When the connection was last tested                                                  |
+| `created_by`              | uuid        | yes  | FK `users.id`; null when created through grad (SDK, CLI, API key)                    |
+| `created_at`              | timestamptz | no   | Creation time                                                                        |
+| `updated_at`              | timestamptz | no   | Last mutation time                                                                   |
 
-The stored Slack row, not the channel purpose, is the proof that a channel belongs to an organization. The row is inserted as `pending` as soon as Slack creates the channel and before its purpose is set, becomes `active` once Slack confirms an invitation, and is revoked when Slack reports the channel archived or missing. Each organization may send one Slack invitation per 10 minutes, claimed atomically through `invited_at`. A GitHub row is upserted as `active` when the submission rechecks the installation with GitHub.
+**Status.** `pending`: created or installed, not verified yet. `active`: it works. `failing`: the last test or sync failed. `revoked`: removed or uninstalled (installs only).
 
-### 7b. `workspace_integrations`
+**Shapes.** CHECK constraints keep each kind honest:
 
-A workspace's connections to the tools training uses: trace sources, the Hugging Face Hub and training loggers. grad references them by `id` from its own database, so no foreign key protects that link; the API asks grad what uses one before deleting it.
+- An install has `external_id` and no `workspace_id`.
+- A training integration has `workspace_id`, `name`, `host` and credentials, and no `external_id`.
 
-| Field                     | Type        | Null | Rules                                                                                         |
-| ------------------------- | ----------- | ---- | --------------------------------------------------------------------------------------------- |
-| `id`                      | text        | no   | Primary key; `int_` and 24 hex characters (grad's ids are kept when it moves its own)         |
-| `workspace_id`            | uuid        | no   | FK `workspaces.id`, cascade                                                                   |
-| `name`                    | text        | no   | Slug, unique per workspace                                                                    |
-| `provider`                | text        | no   | `langfuse`, `langsmith`, `braintrust`, `posthog`, `phoenix`, `huggingface`, `wandb`, `mlflow` |
-| `host`                    | text        | no   | The provider's base URL                                                                       |
-| `allowed_hosts`           | text[]      | no   | Where grad may send the credentials, derived from `host`                                      |
-| `credentials_key_id`      | text        | no   | `kms:<key>` or `local:<digest>`                                                               |
-| `credentials_nonce`       | bytea       | no   | AES-256-GCM nonce                                                                             |
-| `credentials_ciphertext`  | bytea       | no   | The credentials JSON object, sealed; additional data is the workspace and integration id      |
-| `credentials_wrapped_key` | bytea       | yes  | The value's data key wrapped by KMS (null for a local key)                                    |
-| `status`                  | text        | no   | `ok`, `failing`, `untested`                                                                   |
-| `last_error`              | text        | yes  | Why the last connection test failed                                                           |
-| `last_checked_at`         | timestamptz | yes  | When grad last tested the connection                                                          |
-| `created_at`              | timestamptz | no   | Creation time                                                                                 |
-| `updated_at`              | timestamptz | no   | Last mutation time                                                                            |
+The GitHub/Slack store filters to their providers, and the training store to the training providers, so neither ever reads the other's rows.
 
-Each seal uses a fresh KMS data key with the workspace and integration ids as encryption context. Credentials are returned only to grad's `resolve`, which is logged. Archiving a workspace deletes its integrations.
+**Installs.** `(provider, external_id)` is unique among unrevoked rows, so one installation or channel belongs to one organization. An organization has at most one unrevoked Slack row; it may have several GitHub rows. Slack `settings` hold `channel_name`, `invited_email` and `invited_at`; GitHub `settings` hold `account_login` and `repository_selection`. Both carry `schema_version: 1`.
+
+The stored Slack row, not the channel purpose, is the proof that a channel belongs to an organization:
+
+- It is inserted as `pending` as soon as Slack creates the channel, before its purpose is set.
+- It becomes `active` once Slack confirms an invitation.
+- It is revoked when Slack reports the channel archived or missing.
+
+Each organization may send one Slack invitation per 10 minutes, claimed atomically through `invited_at`. A GitHub row is upserted as `active` when the submission rechecks the installation with GitHub.
+
+**Training integrations.**
+
+- Each seal uses a fresh KMS data key, with the workspace and integration ids as encryption context.
+- Credentials are returned only to grad's `resolve`, and every resolve is logged.
+- Writers send back a `version`, computed from the host and credentials nonce and never stored, so a stale write is refused.
+- Archiving a workspace deletes its training integrations, and deleting it cascades; installs are untouched.
 
 ### 8. `workspaces`
 

@@ -108,11 +108,6 @@ export const integrationHost = (
   return value;
 };
 
-/** The one host an integration's credentials may be sent to (`host[:port]`). */
-export const allowedHostsOf = (host: string): string[] => [
-  new URL(host).host.toLowerCase(),
-];
-
 const describeFields = (provider: WorkspaceIntegrationProvider) =>
   PROVIDER_SPECS[provider].fields
     .map(

@@ -3,10 +3,10 @@ import { z } from "@hono/zod-openapi";
 import { TimestampSchema, UuidSchema } from "./common.js";
 
 // A workspace's connections to tools that training uses (trace sources, the
-// Hugging Face Hub, training loggers). The wire shape is grad's public
-// `Integration` (Gradiated/grad spec/openapi.yaml), so the console uses one
-// type for both. The GitHub and Slack rows in `integrations.ts` are a
-// different, organization-level record.
+// Hugging Face Hub, training loggers): the workspace-scoped rows of the
+// `integrations` table, beside the organization-wide GitHub and Slack ones.
+// The wire shape is grad's public `Integration` (Gradiated/grad
+// spec/openapi.yaml), so the console uses one type for both.
 
 export const WORKSPACE_INTEGRATION_PROVIDERS = [
   "langfuse",
@@ -25,16 +25,17 @@ export const WorkspaceIntegrationProviderSchema = z
   .enum(WORKSPACE_INTEGRATION_PROVIDERS)
   .openapi("WorkspaceIntegrationProvider");
 
+// The training subset of the integrations status vocabulary.
 export const WORKSPACE_INTEGRATION_STATUSES = [
-  "ok",
+  "pending",
+  "active",
   "failing",
-  "untested",
 ] as const;
 export const WorkspaceIntegrationStatusSchema = z
   .enum(WORKSPACE_INTEGRATION_STATUSES)
   .openapi("WorkspaceIntegrationStatus", {
     description:
-      "`ok`: the last connection test passed. `failing`: it failed (`last_error` says why). `untested`: not tested since it was created or changed.",
+      "`active`: the last connection test passed. `failing`: it failed (`last_error` says why). `pending`: not tested since it was created or changed.",
   });
 export type WorkspaceIntegrationStatus = z.infer<
   typeof WorkspaceIntegrationStatusSchema
@@ -66,8 +67,7 @@ export const IntegrationNameSchema = z
     example: "langfuse-prod",
   });
 
-// grad's own ids are `int_` and 24 hex characters; the migration keeps them.
-export const IntegrationIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+export const IntegrationIdSchema = UuidSchema;
 
 const utf8 = new TextEncoder();
 
@@ -220,8 +220,8 @@ export const InternalIntegrationSchema = z.object({
   id: IntegrationIdSchema,
   name: IntegrationNameSchema,
   provider: WorkspaceIntegrationProviderSchema,
+  // The only place its credentials may be sent.
   host: z.string().min(1),
-  allowed_hosts: z.array(z.string()),
   status: WorkspaceIntegrationStatusSchema,
   last_error: z.string().nullable(),
   last_checked_at: TimestampSchema.nullable(),
@@ -249,15 +249,13 @@ export const InternalIntegrationPathSchema = z.object({
   id: IntegrationIdSchema,
 });
 
-const HostSchema = z.string().min(1).max(2048);
-const AllowedHostsSchema = z.array(z.string().min(1).max(300)).max(10);
+// Training hosts are https only: credentials never travel in plaintext.
+const HostSchema = z.url({ protocol: /^https$/ }).max(2048);
 
 export const InternalCreateIntegrationSchema = z.strictObject({
-  id: IntegrationIdSchema.optional(),
   name: IntegrationNameSchema,
   provider: WorkspaceIntegrationProviderSchema,
   host: HostSchema,
-  allowed_hosts: AllowedHostsSchema,
   credentials: IntegrationCredentialsSchema,
 });
 export type InternalCreateIntegration = z.infer<
@@ -269,8 +267,6 @@ export const InternalUpdateIntegrationSchema = z.strictObject({
   // host or credentials changed since) is refused with 409 integration_changed.
   version: z.string().min(1).max(64),
   host: HostSchema.optional(),
-  // Accepted for grad's adapter; the API derives allowed hosts from `host`.
-  allowed_hosts: AllowedHostsSchema.optional(),
   // The full set; it replaces the stored one.
   credentials: IntegrationCredentialsSchema.optional(),
   status: WorkspaceIntegrationStatusSchema.optional(),

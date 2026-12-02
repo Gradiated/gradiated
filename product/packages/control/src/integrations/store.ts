@@ -1,10 +1,11 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 
 import {
   GithubInstallationIdSchema,
   GithubIntegrationSettingsSchema,
+  INTEGRATION_PROVIDERS,
   IntegrationStatusSchema,
   SlackChannelIdSchema,
   SlackIntegrationSettingsSchema,
@@ -57,10 +58,15 @@ export type SlackInvitationSettings = z.infer<typeof SlackInvitationSchema>;
 
 const notRevoked = sql`${integrations.status} <> 'revoked'`;
 
+// The table also holds workspace training integrations; this store only ever
+// reads or changes the organization-wide GitHub and Slack installs.
+const installs = inArray(integrations.provider, [...INTEGRATION_PROVIDERS]);
+
 const owned = (organizationId: string, integrationId: string) =>
   and(
     eq(integrations.organizationId, organizationId),
     eq(integrations.id, integrationId),
+    installs,
     notRevoked,
   );
 
@@ -82,7 +88,13 @@ export const createIntegrationStore = (database: ControlDatabase) => {
       const rows = await database
         .select()
         .from(integrations)
-        .where(and(eq(integrations.organizationId, organizationId), notRevoked))
+        .where(
+          and(
+            eq(integrations.organizationId, organizationId),
+            installs,
+            notRevoked,
+          ),
+        )
         .orderBy(asc(integrations.createdAt), asc(integrations.id));
 
       return rows.map((row) => IntegrationRecordSchema.parse(row));

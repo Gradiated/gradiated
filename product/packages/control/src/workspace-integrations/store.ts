@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -8,17 +8,17 @@ import {
   IntegrationNameSchema,
   UuidSchema,
   WorkspaceIntegrationProviderSchema,
+  WORKSPACE_INTEGRATION_PROVIDERS,
   WorkspaceIntegrationStatusSchema,
   type WorkspaceIntegrationProvider,
 } from "@gradiated/contracts";
 
 import type { ControlDatabase } from "../db/client.js";
-import { workspaceIntegrations, workspaces } from "../db/schema/index.js";
+import { integrations, workspaces } from "../db/schema/index.js";
 import { violatesConstraint } from "../errors.js";
 import type { SealedCredentials } from "./cipher.js";
 
-const HostSchema = z.url({ protocol: /^https?$/ }).max(2048);
-const AllowedHostsSchema = z.array(z.string().min(1).max(300)).max(10);
+const HostSchema = z.url({ protocol: /^https$/ }).max(2048);
 
 const SealedSchema = z.object({
   keyId: z.string().min(1).max(2048),
@@ -34,7 +34,6 @@ const RecordSchema = z.object({
   name: IntegrationNameSchema,
   provider: WorkspaceIntegrationProviderSchema,
   host: HostSchema,
-  allowedHosts: AllowedHostsSchema,
   status: WorkspaceIntegrationStatusSchema,
   lastError: z.string().nullable(),
   lastCheckedAt: z.date().nullable(),
@@ -49,17 +48,17 @@ export type WorkspaceIntegrationRecord = z.infer<typeof RecordSchema>;
 const InsertSchema = z.object({
   id: IntegrationIdSchema,
   workspaceId: UuidSchema,
+  // Null when grad creates it (SDK, CLI or API key).
+  createdBy: UuidSchema.nullable(),
   name: IntegrationNameSchema,
   provider: WorkspaceIntegrationProviderSchema,
   host: HostSchema,
-  allowedHosts: AllowedHostsSchema,
   sealed: SealedSchema,
   now: z.date(),
 });
 
 const PatchSchema = z.object({
   host: HostSchema.optional(),
-  allowedHosts: AllowedHostsSchema.optional(),
   sealed: SealedSchema.optional(),
   status: WorkspaceIntegrationStatusSchema.optional(),
   lastError: z.string().max(4000).nullable().optional(),
@@ -67,7 +66,13 @@ const PatchSchema = z.object({
 });
 export type IntegrationRecordPatch = z.input<typeof PatchSchema>;
 
-type Row = typeof workspaceIntegrations.$inferSelect;
+type Row = typeof integrations.$inferSelect;
+
+// Workspace training rows only; the organization-wide GitHub and Slack rows
+// in the same table are never read or changed here.
+const training = inArray(integrations.provider, [
+  ...WORKSPACE_INTEGRATION_PROVIDERS,
+]);
 type Executor =
   | ControlDatabase
   | Parameters<Parameters<ControlDatabase["transaction"]>[0]>[0];
@@ -81,18 +86,21 @@ export const deleteWorkspaceIntegrations = (
   workspaceId: string,
 ) =>
   executor
-    .delete(workspaceIntegrations)
+    .delete(integrations)
     .where(
-      eq(workspaceIntegrations.workspaceId, UuidSchema.parse(workspaceId)),
+      and(
+        eq(integrations.workspaceId, UuidSchema.parse(workspaceId)),
+        training,
+      ),
     );
 
 // Each seal has a fresh nonce, so the host and nonce identify one pairing of
 // host and credentials.
 const versionOf = (row: Row) =>
   createHash("sha256")
-    .update(row.host)
+    .update(row.host ?? "")
     .update("\u0000")
-    .update(row.credentialsNonce)
+    .update(row.credentialsNonce ?? Buffer.alloc(0))
     .digest("hex")
     .slice(0, 24);
 
@@ -103,7 +111,6 @@ const toRecord = (row: Row): WorkspaceIntegrationRecord =>
     name: row.name,
     provider: row.provider,
     host: row.host,
-    allowedHosts: row.allowedHosts,
     status: row.status,
     lastError: row.lastError,
     lastCheckedAt: row.lastCheckedAt,
@@ -149,20 +156,21 @@ export class IntegrationChangedError extends Error {
 }
 
 const isDuplicate = (error: unknown) =>
-  violatesConstraint(error, "workspace_integrations_pkey") ||
-  violatesConstraint(error, "workspace_integrations_workspace_name_unique");
+  violatesConstraint(error, "integrations_pkey") ||
+  violatesConstraint(error, "integrations_workspace_name_unique");
 
 export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
   const owned = (workspaceId: string, id: string) =>
     and(
-      eq(workspaceIntegrations.workspaceId, workspaceId),
-      eq(workspaceIntegrations.id, id),
+      eq(integrations.workspaceId, workspaceId),
+      eq(integrations.id, id),
+      training,
     );
 
   const getRow = async (workspaceId: string, id: string) => {
     const [row] = await database
       .select()
-      .from(workspaceIntegrations)
+      .from(integrations)
       .where(owned(workspaceId, id));
 
     return row;
@@ -180,22 +188,19 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
     ) {
       const rows = await database
         .select()
-        .from(workspaceIntegrations)
+        .from(integrations)
         .where(
           and(
-            eq(workspaceIntegrations.workspaceId, workspaceId),
+            eq(integrations.workspaceId, workspaceId),
+            training,
             filter.provider
-              ? eq(workspaceIntegrations.provider, filter.provider)
+              ? eq(integrations.provider, filter.provider)
               : undefined,
-            filter.name
-              ? eq(workspaceIntegrations.name, filter.name)
-              : undefined,
-            page.cursor
-              ? gt(workspaceIntegrations.name, page.cursor)
-              : undefined,
+            filter.name ? eq(integrations.name, filter.name) : undefined,
+            page.cursor ? gt(integrations.name, page.cursor) : undefined,
           ),
         )
-        .orderBy(asc(workspaceIntegrations.name))
+        .orderBy(asc(integrations.name))
         .limit(page.limit + 1);
       const data = rows.slice(0, page.limit).map(toRecord);
 
@@ -215,11 +220,12 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
     async getByName(workspaceId: string, name: string) {
       const [row] = await database
         .select()
-        .from(workspaceIntegrations)
+        .from(integrations)
         .where(
           and(
-            eq(workspaceIntegrations.workspaceId, workspaceId),
-            eq(workspaceIntegrations.name, name),
+            eq(integrations.workspaceId, workspaceId),
+            eq(integrations.name, name),
+            training,
           ),
         );
 
@@ -233,7 +239,7 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
     },
 
     /**
-     * Throws IntegrationExistsError when the id or the name is taken, and
+     * Throws IntegrationExistsError when the name is taken, and
      * WorkspaceUnusableError when the workspace is missing or archived. The
      * workspace row stays share-locked until the insert commits, so an
      * archive (which updates that row) runs entirely before or after it.
@@ -243,7 +249,7 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
       try {
         return await database.transaction(async (transaction) => {
           const [workspace] = await transaction
-            .select({ id: workspaces.id })
+            .select({ organizationId: workspaces.organizationId })
             .from(workspaces)
             .where(
               and(
@@ -255,16 +261,17 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
           if (!workspace) throw new WorkspaceUnusableError();
 
           const [row] = await transaction
-            .insert(workspaceIntegrations)
+            .insert(integrations)
             .values({
               id: values.id,
+              organizationId: workspace.organizationId,
               workspaceId: values.workspaceId,
+              createdBy: values.createdBy,
               name: values.name,
               provider: values.provider,
               host: values.host,
-              allowedHosts: values.allowedHosts,
               ...sealedColumns(values.sealed),
-              status: "untested",
+              status: "pending",
               createdAt: values.now,
               updatedAt: values.now,
             })
@@ -295,7 +302,7 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
       return database.transaction(async (transaction) => {
         const [current] = await transaction
           .select()
-          .from(workspaceIntegrations)
+          .from(integrations)
           .where(owned(workspaceId, id))
           .for("update");
         if (!current) return undefined;
@@ -311,9 +318,9 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
           patch.lastCheckedAt < current.lastCheckedAt
         ) {
           delete patch.lastCheckedAt;
-          // A new host or credentials still start untested.
+          // A new host or credentials still start pending.
           if (patch.host !== undefined || patch.sealed !== undefined) {
-            patch.status = "untested";
+            patch.status = "pending";
             patch.lastError = null;
           } else {
             delete patch.status;
@@ -322,12 +329,9 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
         }
 
         const [row] = await transaction
-          .update(workspaceIntegrations)
+          .update(integrations)
           .set({
             ...(patch.host !== undefined ? { host: patch.host } : {}),
-            ...(patch.allowedHosts !== undefined
-              ? { allowedHosts: patch.allowedHosts }
-              : {}),
             ...(patch.sealed !== undefined ? sealedColumns(patch.sealed) : {}),
             ...(patch.status !== undefined ? { status: patch.status } : {}),
             ...(patch.lastError !== undefined
@@ -347,9 +351,9 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
 
     async delete(workspaceId: string, id: string) {
       const rows = await database
-        .delete(workspaceIntegrations)
+        .delete(integrations)
         .where(owned(workspaceId, id))
-        .returning({ id: workspaceIntegrations.id });
+        .returning({ id: integrations.id });
 
       return rows.length > 0;
     },

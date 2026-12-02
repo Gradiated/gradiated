@@ -3337,7 +3337,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Changes the host or rotates credentials; the status returns to `untested`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration."
+        "description": "Changes the host or rotates credentials; the status returns to `pending`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration."
       },
       "McpToolList": {
         "type": "object",

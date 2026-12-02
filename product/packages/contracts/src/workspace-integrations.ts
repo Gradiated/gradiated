@@ -188,7 +188,7 @@ export const UpdateWorkspaceIntegrationSchema = z
   })
   .openapi("UpdateWorkspaceIntegration", {
     description:
-      "Changes the host or rotates credentials; the status returns to `untested`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration.",
+      "Changes the host or rotates credentials; the status returns to `pending`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration.",
   });
 export type UpdateWorkspaceIntegration = z.infer<
   typeof UpdateWorkspaceIntegrationSchema

@@ -3337,7 +3337,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Changes the host or rotates credentials; the status returns to `untested`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration."
+        "description": "Changes the host or rotates credentials; the status returns to `pending`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration."
       },
       "McpToolList": {
         "type": "object",
@@ -11911,7 +11911,7 @@
         "x-gradiated-audience": "console",
         "operationId": "createWorkspaceIntegration",
         "summary": "Create an integration",
-        "description": "Connects a provider. Credentials are encrypted and never returned; the status is `untested` until grad's connection test runs.",
+        "description": "Connects a provider. Credentials are encrypted and never returned; the status is `pending` until grad's connection test runs.",
         "tags": [
           "Workspace integrations"
         ],
@@ -12090,7 +12090,7 @@
         "x-gradiated-audience": "console",
         "operationId": "updateWorkspaceIntegration",
         "summary": "Update an integration",
-        "description": "Changes the host or rotates credentials, and resets the status to `untested`. After a rotation the training service resumes the sources it paused; if it can't be told, the answer is 503 with the credentials already saved, and repeating the request is safe.",
+        "description": "Changes the host or rotates credentials, and resets the status to `pending`. After a rotation the training service resumes the sources it paused; if it can't be told, the answer is 503 with the credentials already saved, and repeating the request is safe.",
         "tags": [
           "Workspace integrations"
         ],

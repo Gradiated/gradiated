@@ -77,7 +77,7 @@ const createIntegrationRoute = createRoute({
   operationId: "createWorkspaceIntegration",
   summary: "Create an integration",
   description:
-    "Connects a provider. Credentials are encrypted and never returned; the status is `untested` until grad's connection test runs.",
+    "Connects a provider. Credentials are encrypted and never returned; the status is `pending` until grad's connection test runs.",
   tags: [TAG],
   request: {
     params: WorkspacePathSchema,
@@ -125,7 +125,7 @@ const updateRoute = createRoute({
   operationId: "updateWorkspaceIntegration",
   summary: "Update an integration",
   description:
-    "Changes the host or rotates credentials, and resets the status to `untested`. After a rotation the training service resumes the sources it paused; if it can't be told, the answer is 503 with the credentials already saved, and repeating the request is safe.",
+    "Changes the host or rotates credentials, and resets the status to `pending`. After a rotation the training service resumes the sources it paused; if it can't be told, the answer is 503 with the credentials already saved, and repeating the request is safe.",
   tags: [TAG],
   request: {
     params: WorkspaceIntegrationPathSchema,

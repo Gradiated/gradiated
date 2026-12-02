@@ -35,6 +35,13 @@ type ArchiveStorage = Pick<
   "bucket" | "head" | "checksum" | "signDownload" | "read" | "stream" | "put"
 >;
 
+export const ADAPTER_WEIGHTS_PREFIX = "adapter-weights/";
+// The legacy prefix is still read, and written while the new one is not writable.
+const adapterWeightsPrefixes = (versionId: string, runId: string) => [
+  `${ADAPTER_WEIGHTS_PREFIX}${versionId}/`,
+  `runs/${runId}/output/adapter-weights/`,
+];
+
 // Bump when the summary changes so cached summaries are recomputed.
 const WEIGHTS_VERSION = "v1";
 // Bounds the one-time CPU cost of a summary; uploads are capped at 512 MiB.
@@ -226,11 +233,13 @@ export const createAdapterDownloads = (
         );
       const { storage: source, key } = archive;
       const cache = storage;
-      // The cache lives outside `runs/`, which goes with the old training
-      // stack. Summaries cached under the legacy key are still read, and
-      // written there while the new prefix cannot be written.
-      const cacheKey = `adapter-weights/${versionId}/${sha256}.${WEIGHTS_VERSION}.json`;
-      const legacyCacheKey = `runs/${runId}/output/adapter-weights/${sha256}.${WEIGHTS_VERSION}.json`;
+      const [cacheKey, legacyCacheKey] = adapterWeightsPrefixes(
+        versionId,
+        runId,
+      ).map((prefix) => `${prefix}${sha256}.${WEIGHTS_VERSION}.json`) as [
+        string,
+        string,
+      ];
       const pending = inFlight.get(cacheKey);
       if (pending) return pending;
 

@@ -184,6 +184,7 @@ export {
   deleteRetiredTrainingSchedules,
 } from "./training/artifact-cleanup.js";
 export { deleteArchivedTasks } from "./training/archived-tasks.js";
+export { deleteOrphanedWeightSummaries } from "./training/adapter-weights-cleanup.js";
 
 export {
   createTrainingService,

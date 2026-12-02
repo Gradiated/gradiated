@@ -9,6 +9,7 @@ import {
   createTraceCleanup,
   createTrainingArtifactCleanup,
   deleteArchivedTasks,
+  deleteOrphanedWeightSummaries,
   createGenerationSettlementReader,
   createGenerationSettlementStore,
   createGenerationWriter,
@@ -221,8 +222,10 @@ if (environment.TRAINING_ARTIFACTS_BUCKET) {
   );
 }
 
-// Deletes the tasks of deleted workspaces once their runs and Version files
-// are gone. Needs only Postgres, so it runs everywhere.
+// Deletes the tasks of deleted workspaces, then weight summaries of deleted Versions.
+const artifactObjects = environment.TRAINING_ARTIFACTS_BUCKET
+  ? createContentStore(environment.TRAINING_ARTIFACTS_BUCKET)
+  : undefined;
 supervisors.push(
   supervise({
     loop: "archived_task_cleanup",
@@ -233,6 +236,8 @@ supervisors.push(
       while (!signal.aborted) {
         const start = performance.now();
         await deleteArchivedTasks(database);
+        if (artifactObjects)
+          await deleteOrphanedWeightSummaries(database, artifactObjects);
         metrics.recordPass(
           "archived_task_cleanup",
           (performance.now() - start) / 1000,

@@ -65,7 +65,7 @@ export const OrganizationIntegrations = ({
         <div className="divide-y rounded-xl border bg-card">
           <GithubRow
             recorded={onboarding.data?.github_installations ?? null}
-            visible={github.data?.installations ?? []}
+            visible={github.data?.installations ?? null}
             submitted={Boolean(onboarding.data?.submitted_at)}
             organizationId={organizationId}
             failed={onboarding.isError || github.isError}
@@ -150,26 +150,29 @@ export const GithubRow = ({
   onRetry,
 }: {
   recorded: readonly RecordedGithubInstallation[] | null;
-  visible: readonly GithubInstallation[];
+  visible: readonly GithubInstallation[] | null;
   submitted: boolean;
   organizationId: string;
   failed: boolean;
   retrying: boolean;
   onRetry: () => void;
 }) => {
-  const live = new Map(visible.map((item) => [item.id, item]));
+  const live = new Map((visible ?? []).map((item) => [item.id, item]));
   const connected = (recorded?.length ?? 0) > 0;
+  const verifiedCount = recorded?.filter((item) => live.has(item.id)).length;
 
   return (
     <Row
       icon={<GitHubIcon className="size-4" />}
       name="GitHub"
       status={
-        recorded ? (
+        recorded && !connected ? (
+          <StatusBadge label="Not connected" tone="neutral" />
+        ) : connected && visible ? (
           <StatusBadge
-            {...(connected
+            {...(verifiedCount
               ? INTEGRATION_STATUS.active
-              : { label: "Not connected", tone: "neutral" as const })}
+              : { label: "Can't verify", tone: "warning" as const })}
           />
         ) : null
       }
@@ -207,6 +210,13 @@ export const GithubRow = ({
                   : current
                     ? repositoryCount(current.repository_count)
                     : "selected repositories"}
+                {visible && !current ? (
+                  <>
+                    {" "}
+                    · not found on your GitHub account (uninstalled, suspended
+                    or not shared with you)
+                  </>
+                ) : null}
                 {current ? (
                   <>
                     {" "}

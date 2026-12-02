@@ -102,6 +102,27 @@ describe("organization integrations on Settings → Integrations", () => {
     expect(row([{ id: 9, account: "other" }])).not.toContain(
       "Manage on GitHub",
     );
+    // Uninstalled or suspended since onboarding: GitHub no longer lists it.
+    const gone = row([{ id: 9, account: "other" }]);
+    expect(gone).toContain("Can&#x27;t verify");
+    expect(gone).toContain("not found on your GitHub account");
+    expect(gone).not.toContain("Connected");
+    // While GitHub's answer loads, no verdict.
+    const loading = renderToStaticMarkup(
+      createElement(GithubRow, {
+        recorded: [
+          { id: 4201, account: "acme", repository_selection: "selected" },
+        ],
+        visible: null,
+        submitted: true,
+        organizationId: "org_1",
+        failed: false,
+        retrying: false,
+        onRetry: () => {},
+      }),
+    );
+    expect(loading).not.toContain("Connected");
+    expect(loading).not.toContain("verify");
 
     const slack = (status: "pending" | "active" | null) =>
       renderToStaticMarkup(

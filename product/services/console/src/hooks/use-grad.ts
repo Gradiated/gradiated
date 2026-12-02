@@ -20,6 +20,13 @@ import {
   trainingTokenQuery,
   type GradSession,
 } from "@/api/grad";
+import {
+  createIntegration,
+  deleteIntegration,
+  listIntegrations,
+  testIntegration,
+  updateIntegration,
+} from "@/api/integrations";
 import { useProductContext } from "@/hooks/use-product-context";
 import {
   GRAD_API_URL,
@@ -90,11 +97,14 @@ export const useGrad = () => {
   return { workspaceId, session, queryClient };
 };
 
-const requireSession = (session: GradSession | undefined) => {
+const requireGradSession = (session: GradSession | undefined) => {
   if (!session) throw new Error("No workspace is selected.");
 
-  return session.grad.api;
+  return session;
 };
+
+const requireSession = (session: GradSession | undefined) =>
+  requireGradSession(session).grad.api;
 
 export const useRuns = () => {
   const { workspaceId, session } = useGrad();
@@ -402,62 +412,16 @@ export const useDownloadEnvironmentBundle = () => {
   });
 };
 
-/** Reads every cursor page of a list endpoint. */
-export const fetchAllPages = async <T>(
-  list: (
-    params: { limit: number; cursor?: string },
-    opts?: { signal?: AbortSignal },
-  ) => Promise<{ data: T[]; nextCursor?: string | null | undefined }>,
-  signal?: AbortSignal,
-): Promise<T[]> => {
-  const all: T[] = [];
-  const seenCursors = new Set<string>();
-  let cursor: string | undefined;
-  for (;;) {
-    const page = await list(
-      { limit: 200, ...(cursor ? { cursor } : {}) },
-      signal ? { signal } : undefined,
-    );
-    all.push(...page.data);
-    const next = page.nextCursor ?? undefined;
-    if (!next || seenCursors.has(next)) break;
-    seenCursors.add(next);
-    cursor = next;
-  }
-  return all;
-};
-
-// The integrations operations of the generated transport, typed locally until
-// @gradiated/grad ships them.
-interface IntegrationsApi {
-  listIntegrations(
-    params: { limit: number; cursor?: string },
-    options?: { signal?: AbortSignal },
-  ): Promise<{ data: Integration[]; nextCursor?: string | null }>;
-  createIntegration(body: CreateIntegrationRequest): Promise<Integration>;
-  updateIntegration(
-    name: string,
-    body: UpdateIntegrationRequest,
-  ): Promise<Integration>;
-  deleteIntegration(name: string): Promise<void>;
-  testIntegration(name: string): Promise<Integration>;
-}
-
-const integrationsApi = (session: GradSession | undefined) =>
-  requireSession(session) as unknown as IntegrationsApi;
-
+// Integrations are workspace settings: the main API stores them, and grad
+// (where the provider adapters live) tests them.
 export const useIntegrations = () => {
-  const { workspaceId, session } = useGrad();
+  const { workspaceId } = useProductContext();
+  const available = useTrainingAvailable() === true;
 
   return useQuery({
     queryKey: gradKeys.integrations(workspaceId),
-    queryFn: ({ signal }) =>
-      fetchAllPages(
-        (params, opts) =>
-          integrationsApi(session).listIntegrations(params, opts),
-        signal,
-      ),
-    enabled: Boolean(session),
+    queryFn: ({ signal }) => listIntegrations(workspaceId, signal),
+    enabled: available && Boolean(workspaceId),
     retry: false,
   });
 };
@@ -478,16 +442,15 @@ const useInvalidateIntegrations = () => {
 
 /** Creates an integration and tests it, returning the tested integration. */
 export const useCreateIntegration = () => {
-  const { session } = useGrad();
+  const { workspaceId, session } = useGrad();
   const invalidate = useInvalidateIntegrations();
 
   return useMutation({
     mutationKey: GRAD_KEY,
     mutationFn: async (body: CreateIntegrationRequest) => {
-      const api = integrationsApi(session);
-      const created = await api.createIntegration(body);
+      const created = await createIntegration(workspaceId, body);
 
-      return api.testIntegration(created.name);
+      return testIntegration(requireGradSession(session), created.name);
     },
     onSettled: invalidate,
   });
@@ -495,7 +458,7 @@ export const useCreateIntegration = () => {
 
 /** Rotates credentials or changes the host, then tests the integration. */
 export const useUpdateIntegration = () => {
-  const { session } = useGrad();
+  const { workspaceId, session } = useGrad();
   const invalidate = useInvalidateIntegrations();
 
   return useMutation({
@@ -507,10 +470,9 @@ export const useUpdateIntegration = () => {
       name: string;
       body: UpdateIntegrationRequest;
     }) => {
-      const api = integrationsApi(session);
-      await api.updateIntegration(name, body);
+      await updateIntegration(workspaceId, name, body);
 
-      return api.testIntegration(name);
+      return testIntegration(requireGradSession(session), name);
     },
     onSettled: invalidate,
   });
@@ -523,20 +485,20 @@ export const useTestIntegration = () => {
   return useMutation({
     mutationKey: GRAD_KEY,
     mutationFn: (name: string) =>
-      integrationsApi(session).testIntegration(name),
+      testIntegration(requireGradSession(session), name),
     onSettled: invalidate,
   });
 };
 
+/** Deletes an integration; IntegrationInUseError (409) carries what uses it. */
 export const useDeleteIntegration = () => {
-  const { session } = useGrad();
+  const { workspaceId } = useGrad();
   const invalidate = useInvalidateIntegrations();
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: (name: string) =>
-      integrationsApi(session).deleteIntegration(name),
-    onSuccess: invalidate,
+    mutationFn: (name: string) => deleteIntegration(workspaceId, name),
+    onSettled: invalidate,
   });
 };
 

@@ -26,6 +26,8 @@ import {
 import { handlers } from "@/stories/handlers";
 
 const API = "/grad-api/v1";
+// The main API owns integrations; grad only tests them.
+const INTEGRATIONS = "/api/v1/workspaces/:workspaceId/integrations";
 
 const noUsage: Integration["usedBy"] = {
   count: 0,
@@ -315,8 +317,8 @@ export const gradHandlers = ({
           })
         : problem(404, "not_found", "Environment not found");
     }),
-    http.get(`${API}/integrations`, () => page(integrations)),
-    http.post(`${API}/integrations`, async ({ request }) => {
+    http.get(INTEGRATIONS, () => page(integrations)),
+    http.post(INTEGRATIONS, async ({ request }) => {
       const body = (await request.json().catch(() => ({}))) as {
         provider?: Integration["provider"];
         name?: string;
@@ -347,13 +349,13 @@ export const gradHandlers = ({
         lastCheckedAt: "2026-11-26T12:00:05Z",
       });
     }),
-    http.patch(`${API}/integrations/:name`, ({ params }) => {
+    http.patch(`${INTEGRATIONS}/:name`, ({ params }) => {
       const found = integrations.find((i) => i.name === params.name);
       return found
         ? json({ ...found, updatedAt: "2026-11-26T12:00:00Z" })
         : problem(404, "not_found", "Integration not found");
     }),
-    http.delete(`${API}/integrations/:name`, ({ params }) => {
+    http.delete(`${INTEGRATIONS}/:name`, ({ params }) => {
       const found = integrations.find((i) => i.name === params.name);
       return found && found.usedBy.count > 0
         ? HttpResponse.json(

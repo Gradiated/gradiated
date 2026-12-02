@@ -1,4 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
+import { http, HttpResponse } from "msw";
 import { userEvent, within } from "storybook/test";
 
 import { gradStoryHandlers } from "@/stories/grad-handlers";
@@ -39,6 +40,47 @@ export const AddIntegration: PageStory = {
       await body.findByRole("button", { name: /Weights & Biases/ }),
     );
     await body.findByLabelText("API key");
+  },
+};
+// The list said nothing used `hf`, but a source started using it before the
+// delete: the main API refuses with 409 and the grad sources that use it.
+export const DeleteIntegrationInUse: PageStory = {
+  args: { path: "/settings/workspace/integrations" },
+  tags: ["request-failure"],
+  parameters: {
+    msw: [
+      http.delete("/api/v1/workspaces/:workspaceId/integrations/:name", () =>
+        HttpResponse.json(
+          {
+            type: "about:blank",
+            status: 409,
+            code: "integration_in_use",
+            detail: "Integration 'hf' is used by sources src_hf (support-hf).",
+            used_by: {
+              count: 1,
+              sources: [{ id: "src_hf", dataset: "support-hf" }],
+              imports: [],
+              runs: [],
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+      ...gradStoryHandlers(),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    const canvas = within(canvasElement);
+    const deletes = await canvas.findAllByRole("button", { name: "Delete" });
+    await userEvent.click(
+      deletes.find((button) => !button.hasAttribute("disabled"))!,
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await body.findByRole("button", { name: "Delete integration" }),
+    );
+    await body.findByText(/1 source \(support-hf\)/);
   },
 };
 export const Organization: PageStory = {

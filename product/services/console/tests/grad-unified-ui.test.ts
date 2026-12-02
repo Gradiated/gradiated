@@ -33,6 +33,14 @@ vi.hoisted(() => {
   }
 });
 
+import {
+  createIntegration,
+  deleteIntegration,
+  IntegrationInUseError,
+  listIntegrations,
+  testIntegration,
+  updateIntegration,
+} from "@/api/integrations";
 import { sidebarNavGroups, TRAINING_ITEMS } from "@/components/app-sidebar";
 import { ModelLabel, resolvedModelDisplayName } from "@/components/model-label";
 import {
@@ -53,7 +61,7 @@ import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
-import { fetchAllPages, hasBusyTrainerInPages } from "@/hooks/use-grad";
+import { hasBusyTrainerInPages } from "@/hooks/use-grad";
 import {
   environmentByoRolloutSnippet,
   environmentDescription,
@@ -63,6 +71,7 @@ import {
   formatTaskTimeout,
   resolveEnvironmentRef,
 } from "@/lib/grad/environments";
+import { httpStatus } from "@/lib/errors";
 import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
 import { recordStats, recordToTraceView } from "@/lib/grad/records";
@@ -810,18 +819,110 @@ describe("integrations settings and the add-source form", () => {
     ).not.toBeNull();
   });
 
-  it("loads every cursor page in fetchAllPages", async () => {
-    const pages = [
-      { data: [integrations[0]!], nextCursor: "cursor_page_2" },
-      { data: [integrations[1]!], nextCursor: null },
-    ];
-    const cursors: Array<string | undefined> = [];
-    const loaded = await fetchAllPages(async ({ cursor }) => {
-      cursors.push(cursor);
-      return pages[cursors.length - 1]!;
+  it("talks to the main API for integrations and to grad for the test", async () => {
+    const wire = (name: string, status = "untested") => ({
+      id: `int_${name}`,
+      workspace_id: "ws_1",
+      name,
+      provider: "langfuse",
+      host: "https://cloud.langfuse.com",
+      status,
+      last_error: null,
+      last_checked_at: null,
+      used_by: { count: 0, sources: [], imports: [], runs: [] },
+      created_at: "2026-12-02T12:00:00Z",
+      updated_at: "2026-12-02T12:00:00Z",
     });
-    expect(cursors).toEqual([undefined, "cursor_page_2"]);
-    expect(loaded.map((i) => i.name)).toEqual(["langfuse", "posthog"]);
+    const calls: Array<{ url: string; method: string; body?: unknown }> = [];
+    const respond = (status: number, body?: unknown) =>
+      new Response(body === undefined ? null : JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      });
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        calls.push({
+          url,
+          method,
+          ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}),
+        });
+        if (method === "GET" && !url.includes("cursor="))
+          return respond(200, { data: [wire("langfuse")], next_cursor: "c2" });
+        if (method === "GET")
+          return respond(200, {
+            data: [wire("langfuse-2")],
+            next_cursor: null,
+          });
+        if (method === "POST") return respond(201, wire("langfuse"));
+        if (method === "PATCH") return respond(200, wire("langfuse"));
+        return respond(409, {
+          code: "integration_in_use",
+          detail: "Integration 'langfuse' is used by sources src_1 (support).",
+          used_by: {
+            count: 1,
+            sources: [{ id: "src_1", dataset: "support" }],
+            imports: [],
+            runs: [],
+          },
+        });
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const listed = await listIntegrations("ws_1");
+      expect(listed.map((i) => i.name)).toEqual(["langfuse", "langfuse-2"]);
+      expect(listed[0]).toMatchObject({ workspaceId: "ws_1", lastError: null });
+      expect(calls[0]!.url).toBe(
+        "/api/v1/workspaces/ws_1/integrations?limit=200",
+      );
+      expect(calls[1]!.url).toContain("cursor=c2");
+
+      await createIntegration("ws_1", {
+        provider: "langfuse",
+        credentials: { publicKey: "pk", secretKey: "sk" },
+      });
+      expect(calls.at(-1)).toMatchObject({
+        url: "/api/v1/workspaces/ws_1/integrations",
+        method: "POST",
+        body: {
+          provider: "langfuse",
+          credentials: { public_key: "pk", secret_key: "sk" },
+        },
+      });
+
+      await updateIntegration("ws_1", "langfuse", {
+        credentials: { secretKey: "sk2" },
+      });
+      expect(calls.at(-1)).toMatchObject({
+        url: "/api/v1/workspaces/ws_1/integrations/langfuse",
+        method: "PATCH",
+        body: { credentials: { secret_key: "sk2" } },
+      });
+
+      const refused = await deleteIntegration("ws_1", "langfuse").catch(
+        (error: unknown) => error,
+      );
+      expect(refused).toBeInstanceOf(IntegrationInUseError);
+      expect(httpStatus(refused)).toBe(409);
+      expect(integrationUsage(refused as IntegrationInUseError)).toBe(
+        "1 source (support)",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const gradFetch = vi.fn(async () => respond(200, wire("langfuse", "ok")));
+    const tested = await testIntegration(
+      { baseURL: "https://grad.example.com/", fetch: gradFetch },
+      "langfuse",
+    );
+    expect(tested.status).toBe("ok");
+    expect(gradFetch).toHaveBeenCalledWith(
+      "https://grad.example.com/v1/integrations/langfuse/test",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 });
 

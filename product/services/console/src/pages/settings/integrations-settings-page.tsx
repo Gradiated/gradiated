@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { IntegrationInUseError } from "@/api/integrations";
 import { Timestamp } from "@/components/timestamp";
 import {
   IntegrationFields,
@@ -62,6 +63,7 @@ import {
   type IntegrationFormValues,
   type ProviderSpec,
 } from "@/lib/grad/integrations";
+import { canManageOrganization } from "@/lib/roles";
 import { LoadFailed } from "@/pages/console-page";
 import { SettingsHeader } from "@/pages/settings/settings-layout";
 
@@ -83,12 +85,16 @@ const IntegrationsSettingsBody = () => {
   const [adding, setAdding] = useState(false);
   const [rotating, setRotating] = useState<Integration | null>(null);
   const [deleting, setDeleting] = useState<Integration | null>(null);
+  // What the server said uses the integration when it refused the delete.
+  const [inUse, setInUse] = useState<string | null>(null);
+  const { selectedOrganization } = useProductContext();
 
   const forbidden =
     integrations.isError && httpStatus(integrations.error) === 403;
   const unavailable =
     integrations.isError && isIntegrationsUnavailableError(integrations.error);
-  const canManage = !integrations.isError;
+  const canManage =
+    !integrations.isError && canManageOrganization(selectedOrganization);
 
   return (
     <section aria-label="Integrations">
@@ -122,7 +128,10 @@ const IntegrationsSettingsBody = () => {
                     ),
                 }),
               onRotate: setRotating,
-              onDelete: setDeleting,
+              onDelete: (integration: Integration) => {
+                setInUse(null);
+                setDeleting(integration);
+              },
             }
           : {})}
       />
@@ -157,6 +166,15 @@ const IntegrationsSettingsBody = () => {
               training loggers can no longer use it.
             </DialogDescription>
           </DialogHeader>
+          {inUse ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+            >
+              It can&apos;t be deleted while it&apos;s in use: {inUse}. Remove
+              those first.
+            </div>
+          ) : null}
           <DialogFooter>
             <Button
               type="button"
@@ -168,7 +186,7 @@ const IntegrationsSettingsBody = () => {
             <Button
               type="button"
               variant="destructive"
-              disabled={remove.isPending || !deleting}
+              disabled={remove.isPending || !deleting || inUse !== null}
               onClick={() => {
                 if (!deleting) return;
                 const name = deleting.name;
@@ -177,13 +195,21 @@ const IntegrationsSettingsBody = () => {
                     setDeleting(null);
                     toast.success(`Deleted ${name}`);
                   },
-                  onError: (error) =>
+                  onError: (error) => {
+                    if (error instanceof IntegrationInUseError) {
+                      setInUse(
+                        integrationUsage({ usedBy: error.usedBy }) ??
+                          "something in this workspace",
+                      );
+                      return;
+                    }
                     toast.error(
                       gradErrorMessage(
                         error,
                         "Could not delete the integration.",
                       ),
-                    ),
+                    );
+                  },
                 });
               }}
             >

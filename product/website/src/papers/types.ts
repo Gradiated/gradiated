@@ -1,12 +1,10 @@
-export type PaperCategory =
-  | "RL & Reasoning"
-  | "Preference Alignment"
-  | "Distillation & Compression"
-  | "Reward Models & Verifiers"
-  | "Agents & Tool Use"
-  | "Routing, Inference & Steering"
-  | "PEFT, Merging & Safety"
-  | "Embeddings, Calibration & Multimodal";
+export const paperCategories = [
+  "RL & Reasoning",
+  "Distillation",
+  "Inference-time reasoning",
+] as const;
+
+export type PaperCategory = (typeof paperCategories)[number];
 
 export type ManagedRecipeKind =
   | "sft"
@@ -146,14 +144,3 @@ export type PaperGuide = {
   benchmarkCharts: PaperBenchmarkChart[];
   bibtex: string;
 };
-
-export const paperCategories: PaperCategory[] = [
-  "RL & Reasoning",
-  "Preference Alignment",
-  "Distillation & Compression",
-  "Reward Models & Verifiers",
-  "Agents & Tool Use",
-  "Routing, Inference & Steering",
-  "PEFT, Merging & Safety",
-  "Embeddings, Calibration & Multimodal",
-];

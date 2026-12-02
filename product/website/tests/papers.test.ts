@@ -12,7 +12,7 @@ vi.mock("../src/models", () => ({ models: [] }));
 
 import { getPageMetadata, getStructuredData } from "../src/metadata";
 import { PaperDetailPage, PapersIndexPage } from "../src/pages/PapersPages";
-import { paperBySlug, papers } from "../src/papers";
+import { paperBySlug, papers, type PaperGuide } from "../src/papers";
 import {
   buildAgentPrompt,
   buildOneClickConsoleUrl,
@@ -33,26 +33,63 @@ import {
 
 const websitePublicDir = join(import.meta.dirname, "..", "public");
 
-const dpoPaper = paperBySlug("dpo")!;
 const grpoPaper = paperBySlug("grpo")!;
-const genrmPaper = paperBySlug("genrm")!;
+const dpoPaper: PaperGuide = {
+  ...grpoPaper,
+  slug: "dpo",
+  shortTitle: "DPO",
+  arxivId: "2305.18290",
+  computeTier: "One-click 1× GPU",
+  oneClick: {
+    recipe: "dpo",
+    model: "qwen/qwen3-8b",
+    gpuLabel: "1× H100 80 GB",
+    minGpuMemoryGb: 36,
+    hfDataset: "HuggingFaceH4/ultrafeedback_binarized",
+    hfSplit: "train_prefs",
+    hfRevision: "3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
+    hfLimit: 4000,
+    datasetName: "ultrafeedback-dpo",
+    runName: "dpo-qwen3-8b",
+    maxCostUsd: 5.0,
+    estMinutes: 12,
+    estUsd: 1.2,
+    cliCommand:
+      "grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --revision 3949bf5f8c17c394422ccfab0c31ea9c20bdeb85 --limit 4000 --name ultrafeedback-dpo && grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait",
+    recipeParams: {
+      beta: 0.1,
+    },
+    recipeNote:
+      "Managed DPORecipe keeps chosen/rejected pairs atomic across train/eval splits and anchors KL automatically to the starting checkpoint (or SFT artifact passed via model=).",
+  },
+  cliQuickstart: `grad login
+grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_prefs --revision 3949bf5f8c17c394422ccfab0c31ea9c20bdeb85 --limit 4000 --name ultrafeedback-dpo
+grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait
+grad artifacts download dpo-qwen3-8b@latest --output ./dpo-qwen3-8b`,
+};
 const s1Paper = paperBySlug("s1")!;
-const setfitPaper = paperBySlug("setfit")!;
 const trainerPaper = paperBySlug("cispo")!;
-const managedCliPaper = paperBySlug("cartridges")!;
-const referencePaper = papers.find(
-  (p) => p.oneClick === null && p.computeTier === "Research reference",
-)!;
 
 describe("papers catalog invariants", () => {
-  it("contains all 50 unique papers with strictly honest 1-GPU one-click eligibility", () => {
-    expect(papers.length).toBe(50);
+  it("contains the curated papers with strictly honest 1-GPU one-click eligibility", () => {
+    expect(papers.length).toBe(10);
 
     const slugs = new Set(papers.map((p) => p.slug));
-    expect(slugs.size).toBe(50);
+    expect([...slugs]).toEqual([
+      "grpo",
+      "dapo",
+      "dr-grpo",
+      "gspo",
+      "cispo",
+      "rloo",
+      "vapo",
+      "gkd",
+      "minillm",
+      "s1",
+    ]);
 
     const oneClickPapers = papers.filter((p) => p.oneClick !== null);
-    expect(oneClickPapers.map((p) => p.slug)).toEqual(["dpo"]);
+    expect(oneClickPapers.map((p) => p.slug)).toEqual([]);
 
     for (const paper of papers) {
       expect(paper.cliQuickstart).not.toContain("grad run ");
@@ -116,7 +153,7 @@ describe("papers catalog invariants", () => {
     );
   });
 
-  it("provides valid whenToUse, relatedPapers, dataset URLs, provider icons, and numeric benchmark charts for all 50 papers", () => {
+  it("provides valid whenToUse, relatedPapers, dataset URLs, provider icons, and numeric benchmark charts for all papers", () => {
     const slugs = new Set(papers.map((p) => p.slug));
 
     for (const paper of papers) {
@@ -279,12 +316,8 @@ describe("papers helpers", () => {
     );
     expect(defaultUrl.searchParams.get("hf_limit")).toBe("4000");
 
-    expect(buildOneClickConsoleUrl(genrmPaper)).toBeNull();
     expect(buildOneClickConsoleUrl(s1Paper)).toBeNull();
-    expect(buildOneClickConsoleUrl(setfitPaper)).toBeNull();
-    expect(buildOneClickConsoleUrl(managedCliPaper)).toBeNull();
     expect(buildOneClickConsoleUrl(trainerPaper)).toBeNull();
-    expect(buildOneClickConsoleUrl(referencePaper)).toBeNull();
   });
 
   it("updates the CLI command when a different single-GPU model is chosen", () => {
@@ -305,16 +338,6 @@ describe("papers helpers", () => {
     expect(dpoSteps[1].command).toBe("grad login");
     expect(dpoSteps[2].command).toContain("--model qwen/qwen3-4b");
     expect(dpoSteps[2].note).toBeUndefined();
-
-    const cartridgesSteps = buildPaperRunSteps(managedCliPaper);
-    expect(cartridgesSteps.map((step) => step.title)).toEqual([
-      "Install grad",
-      "Log in",
-      "Run",
-    ]);
-    expect(cartridgesSteps[0].command).toBe("brew install gradiated/tap/grad");
-    expect(cartridgesSteps[2].command).not.toContain("grad login");
-    expect(cartridgesSteps[2].command).toContain("grad train");
 
     const grpoSteps = buildPaperRunSteps(grpoPaper);
     expect(grpoSteps.map((step) => step.title)).toEqual([
@@ -380,7 +403,7 @@ describe("papers helpers", () => {
   });
 
   it("filters by search query and category", () => {
-    const oneClickFiltered = filterPapers(papers, {
+    const oneClickFiltered = filterPapers([...papers, dpoPaper], {
       category: "All",
       oneClickOnly: true,
       query: "",
@@ -392,21 +415,21 @@ describe("papers helpers", () => {
       category: "RL & Reasoning",
       query: "",
     });
-    expect(rlFiltered.length).toBe(8);
+    expect(rlFiltered.length).toBe(7);
     expect(rlFiltered.every((p) => p.category === "RL & Reasoning")).toBe(true);
 
     expect(
       filterPapers(papers, {
         category: "All",
-        query: referencePaper.arxivId,
+        query: s1Paper.arxivId,
       }),
-    ).toEqual([referencePaper]);
+    ).toEqual([s1Paper]);
   });
 
   it("computes library stats and single-GPU model filters", () => {
     const stats = computeLibraryStats(papers);
-    expect(stats.total).toBe(50);
-    expect(stats.oneClickCount).toBe(1);
+    expect(stats.total).toBe(10);
+    expect(stats.oneClickCount).toBe(0);
     expect(stats.medianLoc).toBeGreaterThan(0);
 
     const singleGpu = singleGpuModelsFor(dpoPaper);
@@ -417,7 +440,7 @@ describe("papers helpers", () => {
 });
 
 describe("papers pages SSR", () => {
-  it("renders decluttered /papers/ index view with whole-row links, arXiv links, and Launch button", () => {
+  it("renders decluttered /papers/ index view with whole-row links, and arXiv links", () => {
     const html = renderToString(
       createElement(
         StaticRouter,
@@ -431,19 +454,19 @@ describe("papers pages SSR", () => {
     expect(html).toContain(
       "Post-training papers, explained and implemented with",
     );
-    expect(html).toContain(dpoPaper.shortTitle);
+    expect(html).toContain(grpoPaper.shortTitle);
     expect(html).toContain(trainerPaper.shortTitle);
-    expect(html).toContain(referencePaper.shortTitle);
+    expect(html).toContain(s1Paper.shortTitle);
 
-    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(50);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(10);
 
-    expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(1);
-    expect(html).toContain(">Launch<svg");
+    expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
+    expect(html).not.toContain(">Launch<svg");
     expect(html).not.toContain("Launch 1× GPU");
 
-    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(50);
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(10);
     expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).not.toContain(`>${dpoPaper.arxivId}<`);
+    expect(html).not.toContain(`>${grpoPaper.arxivId}<`);
 
     expect(html).not.toContain("One-click 1× GPU");
     expect(html).not.toContain("Median grad LoC");
@@ -462,11 +485,11 @@ describe("papers pages SSR", () => {
       ),
     );
 
-    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(50);
-    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(50);
-    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(50);
-    expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(1);
-    expect(html).toContain(dpoPaper.authors);
+    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(10);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(10);
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(10);
+    expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
+    expect(html).toContain(grpoPaper.authors);
     expect(html).toContain(trainerPaper.authors);
     expect(html).not.toContain("Launch 1× GPU");
     expect(html).not.toContain("Effortless");
@@ -508,9 +531,7 @@ describe("papers pages SSR", () => {
 
     expect(html).toContain('src="/model-providers/qwen.svg"');
     expect(html).toContain("Qwen3 8B");
-    expect(html).toContain(
-      'href="https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized"',
-    );
+    expect(html).toContain(`href="${dpoPaper.datasets[0].sourceUrl}"`);
     expect(html).not.toContain("qwen/qwen3-8b (recommended · 36 GB)");
 
     for (const model of singleGpuModelsFor(dpoPaper)) {
@@ -519,9 +540,9 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain('value="qwen/qwen3-32b"');
   });
 
-  it("renders all 49 non-one-click paper pages with calm Run with grad sidebar, no Launch CTA, and zero KaTeX errors", () => {
+  it("renders all published paper pages with calm Run with grad sidebar, no Launch CTA, and zero KaTeX errors", () => {
     const nonOneClick = papers.filter((p) => p.oneClick === null);
-    expect(nonOneClick.length).toBe(49);
+    expect(nonOneClick.length).toBe(10);
 
     for (const paper of nonOneClick) {
       const html = renderToString(
@@ -559,12 +580,12 @@ describe("papers pages SSR", () => {
     expect(indexMeta.index).toBe(true);
     expect(indexMeta.title).toBe("Paper library");
 
-    const detailMeta = getPageMetadata(`/papers/${dpoPaper.slug}/`);
+    const detailMeta = getPageMetadata(`/papers/${grpoPaper.slug}/`);
     expect(detailMeta.index).toBe(true);
     expect(detailMeta.kind).toBe("documentation");
-    expect(detailMeta.title).toContain(dpoPaper.shortTitle);
+    expect(detailMeta.title).toContain(grpoPaper.shortTitle);
 
-    const ld = getStructuredData(`/papers/${dpoPaper.slug}/`);
+    const ld = getStructuredData(`/papers/${grpoPaper.slug}/`);
     expect(ld.length).toBeGreaterThanOrEqual(3);
   });
 

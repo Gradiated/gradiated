@@ -234,8 +234,8 @@ export const PapersIndexPage = ({
 
             <p className="gr-lede gr-muted gr-papers-lede">
               Post-training papers, explained and implemented with{" "}
-              <code className="gr-code-inline">grad</code>. Read the math, copy
-              the code, or launch a run.
+              <code className="gr-code-inline">grad</code>. Read the math and
+              run the examples.
             </p>
           </header>
 

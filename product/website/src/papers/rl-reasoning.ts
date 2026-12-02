@@ -518,10 +518,6 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
         slug: "dapo",
         note: "Uses token-level loss normalization across the batch and asymmetric clipping to solve entropy collapse on long CoT.",
       },
-      {
-        slug: "kimi-k1-5",
-        note: "Adds an explicit group-relative length reward to actively compress long chains of thought rather than just removing length bias.",
-      },
     ],
     smoothness: {
       rating: "Effortless",
@@ -981,10 +977,6 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
         slug: "grpo",
         note: "Baseline on-policy clipped surrogate that CISPO outperforms in convergence speed on long reasoning tasks.",
       },
-      {
-        slug: "kimi-k1-5",
-        note: "Uses length-regularized RL with policy-gradient clipping to shorten long chains of thought without losing accuracy.",
-      },
     ],
     smoothness: {
       rating: "Effortless",
@@ -1180,16 +1172,12 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
       "Use RLOO when rollout generation is expensive (long contexts, slow sandboxes, or tool calls) and you want an unbiased critic-free baseline with just $K=4$ samples per prompt. For larger groups ($G \\ge 8$) with multiple PPO epochs per batch, GRPO or Dr. GRPO is a better fit.",
     relatedPapers: [
       {
+        slug: "dr-grpo",
+        note: "Examines how group reward normalization affects the policy gradient.",
+      },
+      {
         slug: "grpo",
         note: "Includes sample $i$ in the group mean and divides by group std; RLOO keeps the baseline strictly leave-one-out and unscaled.",
-      },
-      {
-        slug: "reinforce-plus-plus",
-        note: "Works all the way down to $n=1$ sample per prompt by whitening advantages across the full prompt batch.",
-      },
-      {
-        slug: "prime",
-        note: "Combines RLOO outcome baselines with an online implicit process reward model for dense token-level credit.",
       },
     ],
     smoothness: {
@@ -1379,219 +1367,6 @@ Estimate  ~18 min · ~$1.45 · max_steps=80 · warnings: 0`,
 }`,
   },
   {
-    slug: "reinforce-plus-plus",
-    shortTitle: "REINFORCE++",
-    title: "REINFORCE++: A Simple and Efficient Approach for Aligning LLMs",
-    authors: "Hu et al.",
-    year: 2025,
-    arxivId: "2501.03262",
-    arxivUrl: "https://arxiv.org/abs/2501.03262",
-    category: "RL & Reasoning",
-    oneLiner:
-      "Stabilize critic-free RL even at group_size=1 by shaping per-token KL rewards and whitening advantages globally across the whole batch.",
-    story:
-      "GRPO needs 8–16 rollouts per prompt to estimate a group baseline, which gets painfully expensive when each rollout requires running a long coding sandbox or multi-turn agent. REINFORCE++ shows you can drop down to 1 rollout per prompt by folding per-token KL directly into the reward stream and whitening advantages across the entire batch.",
-    insight:
-      "At every generated token $t$, shape the step reward with per-token KL $$r_t = \\mathbf{1}_{t=T}\\, r_{\\text{outcome}} - \\beta \\log \\frac{\\pi_\\theta(y_t \\mid x, y_{<t})}{\\pi_{\\text{ref}}(y_t \\mid x, y_{<t})}$$ Compute backward cumulative returns, whiten all active token advantages globally across the batch, and step with PPO clipping.",
-    whyGrad:
-      "`trainer.forward(raw_datums, weights='initial')` computes exact reference logprobs on the same GPU lease with zero extra deployment, `Datum` accepts dense per-token advantages of length $T$, and built-in `losses.PPO()` runs the clipped update with zero custom backward code.",
-    whenToUse:
-      "Use REINFORCE++ when prompts are long or expensive enough that sampling even $K=4$ completions per prompt blows your latency budget, so you want stable critic-free RL at $n=1$ rollout per prompt. If you can afford $G \\ge 4$ rollouts per prompt, per-prompt baselines (RLOO or Dr. GRPO) reduce variance further.",
-    relatedPapers: [
-      {
-        slug: "rloo",
-        note: "Computes per-prompt leave-one-out baselines requiring $K \\ge 2$ samples per prompt rather than global batch whitening.",
-      },
-      {
-        slug: "grpo",
-        note: "Normalizes rewards within each prompt group instead of whitening token advantages globally across the batch.",
-      },
-      {
-        slug: "vapo",
-        note: "Adds a learned value critic and positive NLL anchoring when global baselines are too coarse for very long CoT.",
-      },
-    ],
-    smoothness: {
-      rating: "Clean",
-      verdict:
-        "Single-sample snapshot sampling + `weights='initial'` forward pass + dense per-token `Datum` advantages implement REINFORCE++ cleanly on 1× GPU.",
-    },
-    computeTier: "1× GPU · Interactive Trainer",
-    oneClick: null,
-    walkthrough: [
-      {
-        title: "Sample 1 rollout per prompt across a wide batch",
-        explanation:
-          "Use `trainer.snapshot().sample(prompts, num_samples=1, ...)` across 64 prompts so global whitening has low variance. Wide prompt batches ($B \\ge 64$) keep the global advantage mean and variance estimates stable at $n=1$.",
-        gradCall:
-          "snap.sample(prompts, num_samples=1, max_tokens=1024, temperature=1.0).result()",
-      },
-      {
-        title: "Score initial-weight reference logprobs on the same trainer",
-        explanation:
-          "Call `trainer.forward(raw_datums, weights='initial', temperature=1.0)` to get aligned per-token reference logprobs with no second model server. Evaluating `weights='initial'` on the live trainer gives exact token-level KL penalties with zero extra model hosting.",
-        gradCall:
-          "trainer.forward(raw_datums, weights='initial', temperature=1.0).result().logprobs",
-      },
-      {
-        title: "Accumulate backward KL-shaped returns and whiten globally",
-        explanation:
-          "Whiten ONLY active generated tokens ($w_t > 0$), attach per-token advantages to `Datum`, and step with built-in `losses.PPO()`. Masking prompt tokens before whitening ensures zero-padded positions do not distort batch statistics.",
-        gradCall:
-          "trainer.forward_backward(datums, loss=losses.PPO(clip_low=0.2, clip_high=0.2), temperature=1.0)",
-      },
-    ],
-    gotchas: [
-      "Whiten ONLY over tokens where `weights[i] > 0` — including prompt zeros biases both the batch mean and standard deviation.",
-      "Because `num_samples=1`, keep the prompt batch size wide (64–128 prompts) so the global whitening baseline stays stable.",
-      "Check the active-token count before whitening: if a batch contains mostly short refusals or truncated responses, global variance shrinks and raw advantages can blow up unless clipped to $[-5, 5]$.",
-    ],
-    linesOfCode: 53,
-    typicalBaselineLoc: "~1,200 LOC OpenRLHF REINFORCE++",
-    mode: "Custom loop",
-    entrypoint: "train.py",
-    models: [
-      {
-        id: "qwen/qwen3-8b",
-        label: "qwen/qwen3-8b (recommended · 36 GB)",
-        compute: "1× H100 80 GB",
-        duration: "~16 min",
-        estCost: "~$1.30",
-        singleGpu: true,
-      },
-      {
-        id: "qwen/qwen3-4b",
-        label: "qwen/qwen3-4b (fast smoke run · 20 GB)",
-        compute: "1× H100 80 GB",
-        duration: "~8 min",
-        estCost: "~$0.65",
-        singleGpu: true,
-      },
-    ],
-    datasets: [
-      {
-        id: "openai/gsm8k",
-        label: "GSM8K Math",
-        source: "Hugging Face (public)",
-        sourceUrl: "https://huggingface.co/datasets/openai/gsm8k",
-        sourceLabel: "Hugging Face",
-        examples: "7,473 train / 1,319 test",
-      },
-    ],
-    primitives: [
-      {
-        label: "Trainer.forward(weights='initial')",
-        href: "/docs/training/custom-loops/",
-      },
-      {
-        label: "Advanced RL objectives",
-        href: "/docs/training/advanced-objectives/",
-      },
-      { label: "Rubrics & validators", href: "/docs/training/rubrics/" },
-    ],
-    codeLabel: "train.py",
-    codeLanguage: "python",
-    code: `import statistics
-from grad import Datum, Grad, adapters, losses, optim, validators
-
-client = Grad()
-math_check = validators.MathEquivalence()
-ds = client.datasets.from_hf("openai/gsm8k", config="main", split="train", prompt="question", answer="answer", limit=3840)
-rows = list(ds.records())
-
-total_steps = 60
-with client.trainers.create(
-    model="qwen/qwen3-8b",
-    name="reinforce-pp",
-    adapter=adapters.LoRA(rank=32),
-    total_steps=total_steps,
-    max_cost_usd=8.0,
-) as trainer:
-    for step in range(1, total_steps + 1):
-        chunk = rows[((step - 1) * 64) % len(rows) : ((step - 1) * 64) % len(rows) + 64]
-        prompts = [r["messages"][:1] for r in chunk]
-        with trainer.snapshot() as snap:
-            sampled = snap.sample(prompts, num_samples=1, max_tokens=1024, temperature=1.0).result().results
-
-        raw_datums = [Datum.from_sample(p, p.samples[0], advantage=0.0) for p in sampled]
-        ref_lps = trainer.forward(raw_datums, weights="initial", temperature=1.0).result().logprobs
-
-        raw_rets, active, scores = [], [], []
-        for d, p, r, rlp in zip(raw_datums, sampled, chunk, ref_lps):
-            score = math_check(p.samples[0].text, r["expected_output"])
-            scores.append(score)
-            ret, running = [0.0] * len(d.tokens), score
-            for i in range(len(d.tokens) - 1, 0, -1):
-                if d.weights[i] > 0:
-                    running -= 0.01 * (float(d.sampling_logprobs[i]) - float(rlp[i]))
-                    ret[i] = running
-                    active.append(running)
-            raw_rets.append(ret)
-
-        mu = statistics.fmean(active)
-        sd = max(statistics.pstdev(active), 1e-6)
-        datums = [
-            Datum(
-                tokens=d.tokens,
-                weights=d.weights,
-                sampling_logprobs=d.sampling_logprobs,
-                advantages=[(a - mu) / sd if w > 0 else 0.0 for a, w in zip(ret, d.weights)],
-            )
-            for d, ret in zip(raw_datums, raw_rets)
-        ]
-        fb = trainer.forward_backward(datums, loss=losses.PPO(clip_low=0.2, clip_high=0.2), temperature=1.0)
-        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
-        fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"reward": statistics.fmean(scores), "loss": fb_res.loss})
-    artifact = trainer.export(name="reinforce-pp").result().artifact`,
-    cliQuickstart: `pip install grad-sdk
-grad login
-python train.py
-grad runs watch reinforce-pp`,
-    dryRunOutput: `Trainer   reinforce-pp · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
-Dataset   openai/gsm8k (3,840 prompts) · num_samples=1 · batch_size=64
-Loss      losses.PPO(clip=0.2) + weights='initial' per-token KL + global whitening
-Budget    max_cost_usd=$8.00 · total_steps=60 · est. ~16 min (~$1.30)`,
-    benchmarks: [
-      {
-        benchmark: "Stability vs. GRPO at n=1",
-        paperReported:
-          "Matches PPO stability with ~30% faster training and no value critic",
-        templateSetup:
-          "GSM8K · qwen/qwen3-8b · batch_size=64 · num_samples=1 · kl=0.01",
-      },
-    ],
-    benchmarkCharts: [
-      {
-        metric: "Training throughput vs. PPO",
-        context: "Llama-3-8B RLHF (REINFORCE++ vs. critic-based PPO)",
-        unit: "×",
-        baselineLabel: "PPO (policy + critic)",
-        baselineValue: 1,
-        methodLabel: "REINFORCE++ (critic-free)",
-        methodValue: 1.3,
-        deltaLabel: "1.3× faster",
-      },
-      {
-        metric: "GSM8K accuracy",
-        context: "Llama-3-8B math RL (REINFORCE++ vs. SFT baseline)",
-        unit: "%",
-        maxValue: 100,
-        baselineLabel: "SFT baseline",
-        baselineValue: 74.2,
-        methodLabel: "REINFORCE++",
-        methodValue: 81.6,
-        deltaLabel: "+7.4 pts",
-      },
-    ],
-    bibtex: `@article{hu2025reinforcepp,
-  title={REINFORCE++: A Simple and Efficient Approach for Aligning Large Language Models},
-  author={Hu, Jian},
-  journal={arXiv preprint arXiv:2501.03262},
-  year={2025}
-}`,
-  },
-  {
     slug: "vapo",
     shortTitle: "VAPO",
     title: "VAPO: Value-Augmented Policy Optimization for Long Reasoning",
@@ -1614,10 +1389,6 @@ Budget    max_cost_usd=$8.00 · total_steps=60 · est. ~16 min (~$1.30)`,
       {
         slug: "dapo",
         note: "Critic-free predecessor whose Clip-Higher mechanism VAPO extends with a value model and positive-example NLL loss.",
-      },
-      {
-        slug: "vineppo",
-        note: "Estimates step-level values via Monte Carlo prefix branching instead of training a parameterized value critic.",
       },
       {
         slug: "dr-grpo",

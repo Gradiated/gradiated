@@ -120,7 +120,7 @@ const pageMetadata: Record<string, PageMetadataContent> = {
   "/papers/": {
     title: "Paper library",
     description:
-      "Post-training papers, explained and implemented with grad. Read the math, copy the code, or launch a run.",
+      "Post-training papers, explained and implemented with grad. Read the math and run the examples.",
   },
   ...Object.fromEntries(
     paperMeta.map((paper) => [

@@ -1,7 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import {
-  EvaluationJudgeSchema,
   GradArtifactIdSchema,
   UuidSchema,
   type TaskVersionAdapter,
@@ -46,7 +45,7 @@ export const createPublishStore = (database: ControlDatabase) => ({
     return database
       .transaction(async (tx) => {
         const [workspace] = await tx
-          .select({ judge: workspaces.defaultJudgeModel })
+          .select({ id: workspaces.id })
           .from(workspaces)
           .where(eq(workspaces.id, UuidSchema.parse(input.workspaceId)));
         if (!workspace)
@@ -65,9 +64,7 @@ export const createPublishStore = (database: ControlDatabase) => ({
               name: input.task,
               baseModelId: input.baseModelId,
               comparisonModelId: null,
-              judgeModelId: EvaluationJudgeSchema.parse(workspace.judge),
               productionVersionId: null,
-              trainingSchedule: null,
             }),
           )
           .onConflictDoNothing();

@@ -71,8 +71,8 @@ release. No release PR or workflow approval is required.
 
 One shared Argo Rollouts installation manages API, gateway and proxy in
 `gradiated` and GPU models in `gpu-inference`. Its controller runs with three
-replicas in `gpu-inference` and watches the cluster. Worker, Temporal worker and
-collector remain Deployments. GPU model Rollouts retain their SDK qualification.
+replicas in `gpu-inference` and watches the cluster. Worker and collector
+remain Deployments. GPU model Rollouts retain their SDK qualification.
 Host bundles are managed by the GPU host controller, independently of these
 application Rollouts.
 

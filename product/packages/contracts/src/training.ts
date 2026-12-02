@@ -1,11 +1,9 @@
 import { WorkloadBenchmarkSchema } from "./workload-benchmark.js";
-import { CronExpressionParser } from "cron-parser";
 import { z } from "@hono/zod-openapi";
 
 import { ModelIdSchema, TimestampSchema, UuidSchema } from "./common.js";
 
 import { isEvaluationModelId } from "./model-catalog.js";
-import { RUN_STAGES, TERMINAL_RUN_STAGES } from "./training-stages.js";
 
 export * from "./training-stages.js";
 
@@ -18,58 +16,8 @@ export type EvaluationJudge = z.infer<typeof EvaluationJudgeSchema>;
 export const TRAINING_TRIGGERS = ["automation", "manual"] as const;
 export const TASK_VERSION_STATUSES = ["available", "unavailable"] as const;
 
-export const RunStageSchema = z.enum(RUN_STAGES).openapi("RunStage");
-
-const TerminalStageSchema = z.enum(TERMINAL_RUN_STAGES);
 const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 const CountSchema = z.number().int().nonnegative();
-const FractionSchema = z.number().min(0).max(1);
-
-export const RunDatasetSummarySchema = z
-  .object({
-    oldest_trace_at: TimestampSchema.optional(),
-    newest_trace_at: TimestampSchema.optional(),
-    eligible_examples: CountSchema,
-    duplicates_removed: CountSchema,
-    train: CountSchema,
-    validation: CountSchema,
-    test: CountSchema,
-    evaluation_examples: CountSchema.optional(),
-  })
-  .openapi("RunDatasetSummary");
-export type RunDatasetSummary = z.infer<typeof RunDatasetSummarySchema>;
-
-const JudgeOutcomeSchema = z.object({
-  comparator_model_id: ModelIdSchema,
-  win: FractionSchema,
-  tie: FractionSchema,
-  loss: FractionSchema,
-  unresolved: FractionSchema,
-});
-
-const PairSchema = z.object({
-  fine_tuned: z.number().nonnegative(),
-  comparison: z.number().nonnegative(),
-});
-
-export const RunEvaluationSchema = z
-  .object({
-    judging_method: z.enum(["randomized_single", "both_orders"]).optional(),
-    holdout_groups: CountSchema,
-    holdout_examples: CountSchema,
-    comparison_model_id: ModelIdSchema,
-    judge_model_id: EvaluationJudgeSchema,
-    vs_comparison: JudgeOutcomeSchema,
-    cost_per_request_nano_usd: PairSchema.nullable(),
-    cost_basis: z
-      .enum(["placeholder_output_only", "catalog_token_estimate"])
-      .optional(),
-    output_tokens_per_second: PairSchema,
-    error_rate: FractionSchema,
-  })
-  .openapi("RunEvaluation");
-export type RunEvaluation = z.infer<typeof RunEvaluationSchema>;
-
 export const GRAD_ARTIFACT_BUNDLE = "grad.artifact/1";
 export const DEPLOYABLE_ARTIFACT_FORMATS = ["peft_lora", "cartridge"] as const;
 export const PLANNED_ARTIFACT_FORMATS = [
@@ -158,165 +106,6 @@ export type TaskVersionAdapter = z.infer<typeof TaskVersionAdapterSchema>;
 export type PeftLoraAdapter = z.infer<typeof PeftLoraAdapterSchema>;
 export type CartridgeAdapter = z.infer<typeof CartridgeAdapterSchema>;
 
-const GpuSchema = z.object({
-  type: z.string(),
-  count: z.number().int().positive(),
-});
-
-export const TrainingMetricsSchema = z
-  .record(z.string().min(1).max(128), z.number())
-  .refine(
-    (metrics) => Object.keys(metrics).length <= 64,
-    "At most 64 metrics per event",
-  )
-  .describe(
-    "Additional finite numeric measurements; metric names are extensible.",
-  );
-
-export const RunProgressSchema = z
-  .object({
-    step: CountSchema.describe(
-      "Completed optimizer updates, cumulative across checkpoint resumes.",
-    ),
-    total_steps: z.number().int().positive().optional(),
-    train_loss: z
-      .number()
-      .optional()
-      .describe(
-        "Primary training objective loss for this logging interval; its definition and aggregation belong to the training recipe.",
-      ),
-    tokens_per_second: z
-      .number()
-      .nonnegative()
-      .optional()
-      .describe(
-        "Non-padding input tokens per second across all training devices in this logging interval.",
-      ),
-    eta_seconds: z.number().nonnegative().optional(),
-    metrics: TrainingMetricsSchema.optional(),
-  })
-  .openapi("RunProgress");
-export type RunProgress = z.infer<typeof RunProgressSchema>;
-
-export const TrainerObservationSchema = z
-  .object({
-    name: z.string().min(1).max(128),
-    message: z.string().min(1),
-    level: z.enum(["debug", "info", "warning", "error"]).optional(),
-    step: CountSchema.optional(),
-    metrics: TrainingMetricsSchema.optional(),
-    details: z.record(z.string(), z.unknown()).optional(),
-  })
-  .openapi("TrainerObservation");
-export type TrainerObservation = z.infer<typeof TrainerObservationSchema>;
-
-const event = <Type extends string, Shape extends z.ZodRawShape>(
-  type: Type,
-  shape: Shape,
-) => z.object({ type: z.literal(type), ...shape });
-
-export const TrainerEventPayloadSchema = z.discriminatedUnion("type", [
-  event("trainer_progress", RunProgressSchema.shape),
-  event("trainer_observation", TrainerObservationSchema.shape),
-  event("trainer_checkpoint", {
-    step: CountSchema,
-    key: z.string().min(1),
-    sha256: Sha256Schema,
-    size_bytes: z.number().int().positive(),
-  }),
-]);
-export type TrainerEventPayload = z.infer<typeof TrainerEventPayloadSchema>;
-
-export const TrainingRunEventPayloadSchema = z
-  .discriminatedUnion("type", [
-    event("run_created", {
-      trigger: z.enum(TRAINING_TRIGGERS),
-      requested_by: UuidSchema.nullable(),
-      base_model_id: ModelIdSchema,
-    }),
-    event("stage_entered", { stage: RunStageSchema }),
-    event("dataset_built", RunDatasetSummarySchema.shape),
-    event("capacity_granted", { host_id: z.string(), gpu: GpuSchema }),
-    event("job_submitted", {
-      runner: z.string(),
-      provider_job_id: z.string(),
-      host_id: z.string(),
-      gpu: GpuSchema,
-    }),
-    event("job_status", {
-      state: z.enum(["running", "complete", "lost", "failed"]),
-      message: z.string().optional(),
-    }),
-    event("artifact_verified", {
-      version_id: UuidSchema,
-      sha256: Sha256Schema,
-      size_bytes: CountSchema,
-    }),
-    event("adapter_loaded", { host_id: z.string() }),
-    event("evaluation_progress", {
-      completed: CountSchema,
-      total: CountSchema,
-    }),
-    event("evaluation_completed", {
-      judge: EvaluationJudgeSchema,
-      groups: CountSchema,
-      win: FractionSchema,
-      tie: FractionSchema,
-      loss: FractionSchema,
-      unresolved: FractionSchema,
-    }),
-    event("published", { version_id: UuidSchema, name: z.string() }),
-    event("cancel_requested", { requested_by: UuidSchema }),
-    event("run_finished", {
-      stage: TerminalStageSchema,
-      error_code: z.enum(["internal", "attempt_deadline"]).optional(),
-      message: z.string().optional(),
-    }),
-    event("note", {
-      level: z.enum(["info", "warning", "error"]),
-      message: z.string(),
-    }),
-    ...TrainerEventPayloadSchema.options,
-  ])
-  .openapi("TrainingRunEventPayload");
-export type TrainingRunEventPayload = z.infer<
-  typeof TrainingRunEventPayloadSchema
->;
-
-export const TrainingRunEventSchema = z
-  .object({
-    id: z.number().int().positive(),
-    at: TimestampSchema,
-    source: z
-      .string()
-      .regex(/^[a-z][a-z0-9_-]{0,63}$/)
-      .describe(
-        "Service that emitted the event, such as api, worker or trainer.",
-      ),
-    attempt: z.number().int().positive(),
-    payload: TrainingRunEventPayloadSchema,
-  })
-  .openapi("TrainingRunEvent");
-
-export const TrainingRunSchema = z
-  .object({
-    id: UuidSchema,
-    task: z.string(),
-    trigger: z.enum(TRAINING_TRIGGERS),
-    requested_by: UuidSchema.nullable(),
-    stage: RunStageSchema,
-    base_model_id: ModelIdSchema,
-    input_cutoff: TimestampSchema,
-    dataset: RunDatasetSummarySchema.nullable(),
-    evaluation: RunEvaluationSchema.nullable(),
-    version_id: UuidSchema.nullable(),
-    cancel_requested_at: TimestampSchema.nullable(),
-    created_at: TimestampSchema,
-    finished_at: TimestampSchema.nullable(),
-  })
-  .openapi("TrainingRun");
-export type TrainingRun = z.infer<typeof TrainingRunSchema>;
-
 export const TaskVersionSchema = z
   .object({
     id: UuidSchema,
@@ -348,35 +137,6 @@ export const PublishedTaskVersionSchema = TaskVersionSchema.extend({
     })
     .describe("The serving check run after publishing."),
 }).openapi("PublishedTaskVersion");
-
-export const TaskTrainingScheduleSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(256)
-  .refine((expression) => {
-    const fields = expression.split(/\s+/);
-    const numeric = expression
-      .toUpperCase()
-      .replace(
-        /JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|SUN|MON|TUE|WED|THU|FRI|SAT/g,
-        "1",
-      );
-    if (fields.length !== 5 || !/^[\d*,/\-\s]+$/.test(numeric)) return false;
-
-    try {
-      CronExpressionParser.parse(expression, { tz: "UTC" });
-      return true;
-    } catch {
-      return false;
-    }
-  }, "Provide a valid five-field cron expression.")
-  .nullable()
-  .describe(
-    "Automatic training cron in UTC (minute, hour, day of month, month, day of week). Supports lists, ranges, steps and month/day names. Day of month and day of week must both match when restricted. Null disables automatic training.",
-  )
-  .openapi("TaskTrainingSchedule");
-export type TaskTrainingSchedule = z.infer<typeof TaskTrainingScheduleSchema>;
 
 export const TaskSchema = z
   .object({
@@ -490,42 +250,6 @@ export const AdapterDownloadSchema = z
     ),
   })
   .openapi("AdapterDownload");
-const EvaluationPredictionSchema = z.object({
-  cost_nano_usd: CountSchema.optional().describe(
-    "Saved token cost estimate in nano-USD.",
-  ),
-  text: z.string(),
-  tokens: z.number().int().nonnegative(),
-  seconds: z.number().positive(),
-  usage: z
-    .object({
-      input_tokens: CountSchema,
-      output_tokens: CountSchema,
-      cached_input_tokens: CountSchema.optional(),
-      cache_write_tokens: CountSchema.optional(),
-    })
-    .optional(),
-});
-const EvaluationPairSchema = z.object({
-  id: z.string(),
-  group: z.string(),
-  fine_tuned: EvaluationPredictionSchema,
-  comparison: EvaluationPredictionSchema,
-});
-export const EvaluationResultsSchema = z
-  .array(
-    z.union([
-      EvaluationPairSchema.extend({
-        judgment: z.string(),
-        fine_tuned_first: z.boolean(),
-      }),
-      EvaluationPairSchema.extend({ judgments: z.array(z.string()).length(2) }),
-    ]),
-  )
-  .min(1)
-  .max(64)
-  .openapi("EvaluationResults");
-
 export const MAX_UPLOADED_ADAPTER_RANK = 32;
 export const MAX_ADAPTER_BYTES = 512 * 1024 * 1024;
 export const MAX_CARTRIDGE_BYTES = 4 * 1024 * 1024 * 1024;

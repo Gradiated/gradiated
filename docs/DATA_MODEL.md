@@ -995,20 +995,16 @@ PostgreSQL directly and never discovers or creates tasks from trace storage.
 
 Migration 0009 adds a nullable `training_schedule` cron expression to each task.
 Expressions have five fields and use UTC; null disables automatic training.
-Defaults are weekly, with minute, hour and weekday sampled once at insertion
-and stored durably. Task updates save the PostgreSQL configuration and directly
-attempt to create, update or delete the per-task Temporal Schedule. Temporal
-failures are logged without rolling back PostgreSQL; resubmitting task settings
-retries the schedule update. Workspace and organization eligibility is checked
-when the scheduled workflow runs.
+Defaults are weekly, with minute, hour and weekday sampled once at insertion.
+Scheduled training is retired with the old training stack: nothing reads or
+writes `training_schedule` or `judge_model_id` any more, and a later migration
+drops both columns.
 
 `training_runs` belong to a task and record the trigger, requester, base model,
-input cutoff, stage, dataset summary and evaluation summary. The internal
-`workflow_id` records the exact Temporal execution identity for cancellation;
-older records use the per-task workflow ID fallback. A partial unique index
-permits only one unfinished run per task and arbitrates concurrent manual and
-scheduled admission. Training reads reject archived
-workspaces immediately, before reading traces or tasks.
+input cutoff, stage, dataset summary and evaluation summary. They were written
+by the retired Temporal training worker and are kept, read only by
+archived-workspace cleanup, until a later migration drops them with
+`training_run_events`.
 
 `training_run_events` belong to a run and have monotonically increasing IDs for
 pagination. Their source names the emitting service. Workflow lifecycle events

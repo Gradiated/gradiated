@@ -7,8 +7,7 @@ and alert resources live under
 Application metrics contain no organization, workspace, API-key, generation,
 prompt, or completion labels.
 
-Application metrics for API, gateway, proxy, collector, worker, and Temporal
-worker are scraped every 5 seconds with a 5-second timeout. Canary analysis
+Application metrics for API, gateway, proxy, collector and worker are scraped every 5 seconds with a 5-second timeout. Canary analysis
 queries Prometheus every 15 seconds after a 30-second initial delay; its
 90-second error window normally contains about eighteen samples per series.
 Infrastructure exporters and public probes keep their separate scrape cadences.
@@ -438,8 +437,8 @@ no critical-priority rule is changed:
 
 - `Contact K8S API Server From Container` ignores controllers in `argocd`,
   `tailscale-inference`, `keda`, `external-secrets`, `kyverno`, `trivy-system`,
-  `falco`, `observability` and `gpu-inference`, and the product `worker` and
-  `temporal-worker` containers, which manage GPU model deployments. Other product
+  `falco`, `observability` and `gpu-inference`, and the product `worker`
+  container, which manages GPU model deployments. Other product
   pods still report.
 - `Packet socket created in container` ignores `tailscaled`, which opens an
   AF_PACKET socket for NAT traversal in kernel mode.
@@ -694,7 +693,6 @@ when adding a new critical rule or upgrading the monitoring charts.
 | `SettlementBackpressure` | critical | 1m | At least five admission rejections per minute sustained for one minute; a recovered one-off does not page. |
 | `SettlementLagging` | critical | 2m | Leader settlement lag exceeds five minutes for two minutes. |
 | `SettlementLeaderMissing` | critical | 2m | No settlement leader across the observed worker fleet for two minutes. |
-| `TemporalWorkerUnavailable` | critical | 5m | Enabled Temporal worker deployment has zero available replicas for five minutes. |
 | `TopUpChargeStuckPending` | warning | 5m | An individual charge remaining pending is a payment-reconciliation diagnostic, not proof of fleet-wide downtime. |
 | `WorkerLoopDown` | critical | 2m | No observed worker has the loop running for two minutes; probe-monitoring outage suppresses its duplicate. |
 | `WorkerLoopFailing` | warning | 1m | Per-pod supervised retries can recover or have healthy neighbors; stalled progress remains critical. |

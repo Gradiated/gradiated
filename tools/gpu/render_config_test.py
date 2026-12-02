@@ -647,10 +647,6 @@ class RenderTests(unittest.TestCase):
         requested = sum(int(templates[name]['containers'][0]['resources']['requests']['nvidia.com/gpu'])
                         * pools[name]['floor'] for name in templates)
         self.assertEqual(requested, 8)
-        # Training Jobs tolerate a training reservation if a host is ever given one.
-        trainer = (renderer.ROOT / 'product/services/temporal-worker/src/training/kubernetes-host.ts').read_text()
-        self.assertIn('key: "gradiated.com/reserved"', trainer)
-        self.assertIn('value: "training"', trainer)
 
     def test_deepseek_is_one_public_pool_that_serves_head_adapters(self):
         models, runtimes, hosts = self.fleet()

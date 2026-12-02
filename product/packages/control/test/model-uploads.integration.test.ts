@@ -458,8 +458,6 @@ describe("model uploads", () => {
       upload.id,
     );
     expect(result.task.name).toBe("new-task");
-    expect(result.task.trainingSchedule).toBeNull();
-    expect(result.task.judgeModelId).toBe("Qwen/Qwen3-0.6B");
   });
   it("rejects cross-workspace completion, non-admin uploads, invalid weights and expired sessions", async () => {
     const { member, stage, service, body, objects } = await setup();

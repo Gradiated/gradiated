@@ -16,9 +16,8 @@ repository (see [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)).
 ## The product
 
 - **Post-training on production workloads:** turn captured production traces into
-  task-specific fine-tuned and RL-trained open-weight models using Temporal
-  orchestration, GPU training runtimes, and
-  [`Gradiated/autotrain`](https://github.com/Gradiated/autotrain).
+  task-specific fine-tuned and RL-trained open-weight models with grad
+  ([TRAINING_CLOUD_INTEGRATION.md](docs/TRAINING_CLOUD_INTEGRATION.md)).
 - **Provider relay and trace capture:** call Anthropic, OpenAI, or open-weight
   models through a Rust proxy with task-scoped trace capture for dataset
   curation and evaluation.

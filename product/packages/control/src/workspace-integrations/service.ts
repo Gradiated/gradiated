@@ -27,6 +27,7 @@ import {
   createWorkspaceIntegrationStore,
   IntegrationChangedError,
   IntegrationExistsError,
+  WorkspaceUnusableError,
   type IntegrationRecordPatch,
   type WorkspaceIntegrationRecord,
 } from "./store.js";
@@ -286,21 +287,28 @@ export const createWorkspaceIntegrationService = (
       allowedHosts: string[];
       credentials: IntegrationCredentials;
     },
-  ) =>
-    store.insert({
-      ...input,
+  ) => {
+    const sealed = await cipher().seal(
       workspaceId,
-      sealed: await cipher().seal(workspaceId, input.id, input.credentials),
-      now: new Date(),
-    });
-
-  const requireUsableWorkspace = async (workspaceId: string) => {
-    if (!(await store.workspaceIsUsable(workspaceId)))
-      throw new WorkspaceIntegrationError(
-        404,
-        "workspace_not_found",
-        `Workspace '${workspaceId}' does not exist or is archived.`,
-      );
+      input.id,
+      input.credentials,
+    );
+    try {
+      return await store.insert({
+        ...input,
+        workspaceId,
+        sealed,
+        now: new Date(),
+      });
+    } catch (error) {
+      if (error instanceof WorkspaceUnusableError)
+        throw new WorkspaceIntegrationError(
+          404,
+          "workspace_not_found",
+          `Workspace '${workspaceId}' does not exist or is archived.`,
+        );
+      throw error;
+    }
   };
 
   return {
@@ -383,6 +391,7 @@ export const createWorkspaceIntegrationService = (
       const found = await store.getSealed(workspaceId, named.id);
       if (!found) throw notFound(name);
       const { record } = found;
+      if (record.version !== named.version) throw changed(name);
       const current = await cipher().open(workspaceId, record.id, found.sealed);
       const hostChanged = host !== record.host;
 
@@ -443,7 +452,6 @@ export const createWorkspaceIntegrationService = (
       get: (workspaceId, id) => store.get(workspaceId, id),
 
       async create(workspaceId, input) {
-        await requireUsableWorkspace(workspaceId);
         try {
           return await insert(workspaceId, {
             id: input.id ?? newIntegrationId(),
@@ -451,11 +459,7 @@ export const createWorkspaceIntegrationService = (
             provider: input.provider,
             host: input.host,
             allowedHosts: allowedHostsOf(input.host),
-            credentials: checkCredentials(
-              input.provider,
-              input.credentials,
-              true,
-            ),
+            credentials: checkCredentials(input.provider, input.credentials),
           });
         } catch (error) {
           if (error instanceof IntegrationExistsError) throw exists(input.name);
@@ -466,6 +470,16 @@ export const createWorkspaceIntegrationService = (
       async update(workspaceId, id, input) {
         const record = await store.get(workspaceId, id);
         if (!record) return undefined;
+        if (
+          input.host !== undefined &&
+          input.host !== record.host &&
+          input.credentials === undefined
+        )
+          throw new WorkspaceIntegrationError(
+            422,
+            "integration_credentials_required",
+            `Moving integration '${record.name}' to another host needs its credentials in the same request.`,
+          );
         try {
           return await store.update(
             workspaceId,

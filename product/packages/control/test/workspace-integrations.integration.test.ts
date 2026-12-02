@@ -555,7 +555,7 @@ describe("workspace integrations", () => {
         provider: "langfuse",
         host: "https://cloud.langfuse.com",
         allowed_hosts: ["cloud.langfuse.com"],
-        credentials: {},
+        credentials: langfuse.credentials,
       }),
     ).rejects.toMatchObject({ status: 409, code: "integration_exists" });
 
@@ -717,5 +717,68 @@ describe("workspace integrations", () => {
       service.delete(userId, workspaceId, "langfuse"),
     ).rejects.toMatchObject({ status: 409, code: "integration_in_use" });
     expect(await rawRow(created.id)).toBeDefined();
+  });
+  it("never lets an integration land in a workspace being archived", async () => {
+    const service = serviceWith();
+    const { workspaceId } = await admin();
+    const archive = await db.pool.connect();
+    try {
+      await archive.query("begin");
+      await archive.query(
+        "update workspaces set archived_at = now() where id = $1",
+        [workspaceId],
+      );
+      const created = service.internal.create(workspaceId, {
+        name: "langfuse",
+        provider: "langfuse",
+        host: "https://cloud.langfuse.com",
+        allowed_hosts: ["cloud.langfuse.com"],
+        credentials: langfuse.credentials,
+      });
+      // The insert waits on the workspace row until the archive commits.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await archive.query(
+        "delete from workspace_integrations where workspace_id = $1",
+        [workspaceId],
+      );
+      await archive.query("commit");
+
+      await expect(created).rejects.toMatchObject({
+        status: 404,
+        code: "workspace_not_found",
+      });
+    } finally {
+      archive.release();
+    }
+    const { rows } = await db.pool.query(
+      "select count(*)::int as n from workspace_integrations where workspace_id = $1",
+      [workspaceId],
+    );
+    expect(rows[0]?.n).toBe(0);
+  });
+
+  it("needs credentials from grad to move a host, and complete ones to create", async () => {
+    const service = serviceWith();
+    const { userId, workspaceId } = await admin();
+    const created = await service.create(userId, workspaceId, langfuse);
+
+    await expect(
+      service.internal.update(workspaceId, created.id, {
+        version: created.version,
+        host: "https://langfuse.example.com",
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: "integration_credentials_required",
+    });
+    await expect(
+      service.internal.create(workspaceId, {
+        name: "partial",
+        provider: "langfuse",
+        host: "https://cloud.langfuse.com",
+        allowed_hosts: ["cloud.langfuse.com"],
+        credentials: { public_key: PUBLIC_KEY },
+      }),
+    ).rejects.toMatchObject({ code: "integration_credentials_invalid" });
   });
 });

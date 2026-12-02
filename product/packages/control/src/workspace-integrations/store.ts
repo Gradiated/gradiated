@@ -68,6 +68,23 @@ const PatchSchema = z.object({
 export type IntegrationRecordPatch = z.input<typeof PatchSchema>;
 
 type Row = typeof workspaceIntegrations.$inferSelect;
+type Executor =
+  | ControlDatabase
+  | Parameters<Parameters<ControlDatabase["transaction"]>[0]>[0];
+
+/**
+ * Deletes a workspace's integrations inside the transaction that archives it.
+ * Inserts lock the workspace row first, so none can land after this.
+ */
+export const deleteWorkspaceIntegrations = (
+  executor: Executor,
+  workspaceId: string,
+) =>
+  executor
+    .delete(workspaceIntegrations)
+    .where(
+      eq(workspaceIntegrations.workspaceId, UuidSchema.parse(workspaceId)),
+    );
 
 // Each seal has a fresh nonce, so the host and nonce identify one pairing of
 // host and credentials.
@@ -114,6 +131,13 @@ export class IntegrationExistsError extends Error {
   constructor() {
     super("An integration with this name or id already exists.");
     this.name = "IntegrationExistsError";
+  }
+}
+
+export class WorkspaceUnusableError extends Error {
+  constructor() {
+    super("The workspace does not exist or is archived.");
+    this.name = "WorkspaceUnusableError";
   }
 }
 
@@ -208,39 +232,46 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
       return row ? { record: toRecord(row), sealed: sealedOf(row) } : undefined;
     },
 
-    /** Whether the workspace exists and is not archived. */
-    async workspaceIsUsable(workspaceId: string) {
-      const [workspace] = await database
-        .select({ id: workspaces.id })
-        .from(workspaces)
-        .where(
-          and(eq(workspaces.id, workspaceId), isNull(workspaces.archivedAt)),
-        );
-
-      return workspace !== undefined;
-    },
-
-    /** Throws IntegrationExistsError when the id or the name is taken. */
+    /**
+     * Throws IntegrationExistsError when the id or the name is taken, and
+     * WorkspaceUnusableError when the workspace is missing or archived. The
+     * workspace row stays share-locked until the insert commits, so an
+     * archive (which updates that row) runs entirely before or after it.
+     */
     async insert(input: z.input<typeof InsertSchema>) {
       const values = InsertSchema.parse(input);
       try {
-        const [row] = await database
-          .insert(workspaceIntegrations)
-          .values({
-            id: values.id,
-            workspaceId: values.workspaceId,
-            name: values.name,
-            provider: values.provider,
-            host: values.host,
-            allowedHosts: values.allowedHosts,
-            ...sealedColumns(values.sealed),
-            status: "untested",
-            createdAt: values.now,
-            updatedAt: values.now,
-          })
-          .returning();
+        return await database.transaction(async (transaction) => {
+          const [workspace] = await transaction
+            .select({ id: workspaces.id })
+            .from(workspaces)
+            .where(
+              and(
+                eq(workspaces.id, values.workspaceId),
+                isNull(workspaces.archivedAt),
+              ),
+            )
+            .for("share");
+          if (!workspace) throw new WorkspaceUnusableError();
 
-        return toRecord(row as Row);
+          const [row] = await transaction
+            .insert(workspaceIntegrations)
+            .values({
+              id: values.id,
+              workspaceId: values.workspaceId,
+              name: values.name,
+              provider: values.provider,
+              host: values.host,
+              allowedHosts: values.allowedHosts,
+              ...sealedColumns(values.sealed),
+              status: "untested",
+              createdAt: values.now,
+              updatedAt: values.now,
+            })
+            .returning();
+
+          return toRecord(row as Row);
+        });
       } catch (error) {
         if (isDuplicate(error)) throw new IntegrationExistsError();
 

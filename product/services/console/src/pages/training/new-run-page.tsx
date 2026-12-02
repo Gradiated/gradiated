@@ -24,12 +24,23 @@ export const NewRunPage = () => {
     model: search.model ?? paper?.model,
   });
   const paperCommand = paper ? paperCliCommand(paper) : null;
+  const continuingFrom = !paper && search.model ? search.model : null;
 
   return (
     <ConsolePage
       page="training"
-      title={paper ? `Reproduce ${paper.title}` : "Start a run"}
-      description="Launch managed training runs and interactive post-training loops directly from the grad CLI or Python SDK."
+      title={
+        paper
+          ? `Reproduce ${paper.title}`
+          : continuingFrom
+            ? "Continue training"
+            : "Start a run"
+      }
+      description={
+        continuingFrom
+          ? `Starts from ${continuingFrom} with a fresh optimizer. Works for SFT and DPO runs.`
+          : "Launch managed training runs and interactive post-training loops directly from the grad CLI or Python SDK."
+      }
       back={<BackLink to="/training/runs">Runs</BackLink>}
     >
       <div className="space-y-5">

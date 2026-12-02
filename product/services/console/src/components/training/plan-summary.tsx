@@ -15,6 +15,7 @@ import {
   formatCost,
   formatCount,
   formatDuration,
+  formatSci,
   formatTokens,
 } from "@/lib/grad/format";
 import type { PlanRunResponse, RouterPlanSummary } from "@/lib/grad/types";
@@ -66,7 +67,7 @@ export const PlanSummary = ({ plan }: { plan: PlanRunResponse }) => {
           },
           {
             label: "Learning rate",
-            value: `${config.lr.toExponential(1)} (${config.lrSource})`,
+            value: `${formatSci(config.lr)} (${config.lrSource})`,
           },
           {
             label: "Checkpoint selection",

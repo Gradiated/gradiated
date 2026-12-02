@@ -26,6 +26,7 @@ import {
 import { useDatasetRecords } from "@/hooks/use-grad";
 import { formatCount } from "@/lib/grad/format";
 import {
+  recordDetails,
   recordPreview,
   recordScores,
   recordStats,
@@ -34,6 +35,132 @@ import {
 import type { DatasetRecord } from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 import { LoadFailed } from "@/pages/console-page";
+
+const ROLE_LABEL: Partial<Record<NonNullable<DatasetRecord["role"]>, string>> =
+  {
+    desirable: "Desirable",
+    undesirable: "Undesirable",
+    rollout: "Rollout",
+    anchor: "Anchor",
+    positive: "Positive",
+    negative: "Negative",
+  };
+
+const formatValue = (value: number) =>
+  Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/0+$/, "");
+
+const RecordDetailsStrip = ({ record }: { record: DatasetRecord }) => {
+  const details = recordDetails(record);
+  const role = record.role ? ROLE_LABEL[record.role] : undefined;
+  const chips = [
+    ...details.scores.map(([name, value]) => ({ name, value, kind: "score" })),
+    ...details.metrics.map(([name, value]) => ({
+      name,
+      value,
+      kind: "metric",
+    })),
+  ];
+
+  if (
+    !chips.length &&
+    !role &&
+    !details.expectedOutput &&
+    !details.tools.length
+  )
+    return null;
+
+  return (
+    <div className="space-y-3">
+      {chips.length || role ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {role ? <Badge variant="outline">{role}</Badge> : null}
+          {chips.map((chip) => (
+            <span
+              key={`${chip.kind}:${chip.name}`}
+              title={chip.kind === "score" ? "Score" : "Metric"}
+              className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-0.5 text-xs"
+            >
+              <span className="text-muted-foreground">{chip.name}</span>
+              <span className="font-medium tabular-nums">
+                {formatValue(chip.value)}
+              </span>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {details.expectedOutput ? (
+        <div className="rounded-lg border bg-muted/30 px-3 py-2">
+          <p className="text-[11px] font-medium text-muted-foreground">
+            Reference answer
+          </p>
+          <pre className="mt-1 max-h-40 overflow-auto font-mono text-xs whitespace-pre-wrap">
+            {details.expectedOutput}
+          </pre>
+        </div>
+      ) : null}
+      {details.tools.length ? (
+        <details className="rounded-lg border bg-card px-3 py-2">
+          <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
+            <Wrench className="size-3" />
+            {formatCount(details.tools.length)} tool
+            {details.tools.length === 1 ? "" : "s"} available
+          </summary>
+          <ul className="mt-2 space-y-1.5">
+            {details.tools.map((tool, index) => (
+              <li key={`${tool.name}-${index}`} className="text-xs">
+                <code className="font-mono">{tool.name}</code>
+                {tool.description ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {tool.description}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  );
+};
+
+const RetrievalView = ({
+  query,
+  positive,
+  negatives,
+}: {
+  query: string;
+  positive: string | null;
+  negatives: readonly string[];
+}) => (
+  <div className="space-y-3 rounded-xl border bg-card/70 p-4">
+    <div>
+      <p className="text-[11px] font-medium text-muted-foreground">Query</p>
+      <p className="mt-1 text-sm">{query}</p>
+    </div>
+    {positive ? (
+      <div className="rounded-lg border border-[#7a9a1f]/40 bg-[#7a9a1f]/5 px-3 py-2">
+        <p className="text-[11px] font-medium text-[#5b6f19]">Match</p>
+        <p className="mt-1 text-sm">{positive}</p>
+      </div>
+    ) : null}
+    {negatives.length ? (
+      <div className="space-y-1.5">
+        <p className="text-[11px] font-medium text-muted-foreground">
+          Non-matches ({formatCount(negatives.length)})
+        </p>
+        {negatives.map((negative, index) => (
+          <p
+            key={index}
+            className="rounded-lg border px-3 py-2 text-sm text-muted-foreground"
+          >
+            {negative}
+          </p>
+        ))}
+      </div>
+    ) : null}
+  </div>
+);
 
 export const RecordInspectorPanel = ({
   record,
@@ -44,11 +171,12 @@ export const RecordInspectorPanel = ({
 }) => {
   const [viewMode, setViewMode] = useState<"trace" | "json">(defaultView);
   const trace = recordToTraceView(record);
-  const hasMessages =
-    trace.kind === "preference"
+  const hasView =
+    trace.kind === "retrieval" ||
+    (trace.kind === "preference"
       ? trace.chosen.length > 0 || trace.rejected.length > 0
-      : trace.messages.length > 0;
-  const activeMode = hasMessages ? viewMode : "json";
+      : trace.messages.length > 0);
+  const activeMode = hasView ? viewMode : "json";
   const modelMeta =
     typeof record.metadata?.model === "string" ? record.metadata.model : null;
 
@@ -71,7 +199,7 @@ export const RecordInspectorPanel = ({
             <span className="font-mono text-[11px]">{modelMeta}</span>
           ) : null}
         </div>
-        {hasMessages ? (
+        {hasView ? (
           <div
             role="tablist"
             aria-label="Record view mode"
@@ -90,7 +218,7 @@ export const RecordInspectorPanel = ({
               )}
             >
               <MessagesSquare className="size-3" />
-              Trajectory
+              {trace.kind === "retrieval" ? "Record" : "Trajectory"}
             </button>
             <button
               type="button"
@@ -111,10 +239,18 @@ export const RecordInspectorPanel = ({
         ) : null}
       </div>
 
+      <RecordDetailsStrip record={record} />
+
       {activeMode === "json" ? (
         <pre className="max-h-96 overflow-auto rounded-lg border bg-card p-3 font-mono text-xs leading-5 whitespace-pre-wrap">
           {JSON.stringify(record, null, 2)}
         </pre>
+      ) : trace.kind === "retrieval" ? (
+        <RetrievalView
+          query={trace.query}
+          positive={trace.positive}
+          negatives={trace.negatives}
+        />
       ) : trace.kind === "preference" ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-2 rounded-xl border bg-card/70 p-4">
@@ -124,18 +260,18 @@ export const RecordInspectorPanel = ({
             >
               Chosen
             </Badge>
-            <TraceView messages={trace.chosen} />
+            <TraceView messages={trace.chosen} untrained={trace.untrained} />
           </div>
           <div className="space-y-2 rounded-xl border bg-card/70 p-4">
             <Badge variant="outline" className="font-medium">
               Rejected
             </Badge>
-            <TraceView messages={trace.rejected} />
+            <TraceView messages={trace.rejected} untrained={trace.untrained} />
           </div>
         </div>
       ) : (
         <div className="rounded-xl border bg-card/70 p-4">
-          <TraceView messages={trace.messages} />
+          <TraceView messages={trace.messages} untrained={trace.untrained} />
         </div>
       )}
     </div>

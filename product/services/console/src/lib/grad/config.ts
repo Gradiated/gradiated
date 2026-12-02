@@ -42,15 +42,10 @@ export const gradKeys = {
   datasets: (workspaceId: string) => ["grad", workspaceId, "datasets"] as const,
   imports: (workspaceId: string) => ["grad", workspaceId, "imports"] as const,
   sources: (workspaceId: string) => ["grad", workspaceId, "sources"] as const,
-  environments: (workspaceId: string) =>
-    ["grad", workspaceId, "environments"] as const,
-  environment: (workspaceId: string, ref: string) =>
-    ["grad", workspaceId, "environment", ref] as const,
   artifacts: (workspaceId: string) =>
     ["grad", workspaceId, "artifacts"] as const,
   artifact: (workspaceId: string, id: string | null) =>
     ["grad", workspaceId, "artifact", id] as const,
-  evals: (workspaceId: string) => ["grad", workspaceId, "evals"] as const,
   integrations: (workspaceId: string) =>
     ["grad", workspaceId, "integrations"] as const,
 };

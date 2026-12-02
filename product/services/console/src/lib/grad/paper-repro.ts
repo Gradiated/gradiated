@@ -87,6 +87,9 @@ export const TRUSTED_PAPER_CATALOG: Readonly<Record<string, TrustedPaperSpec>> =
     },
   };
 
+const ARTIFACT_ID_PATTERN =
+  /^[a-z0-9][a-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
 const cleanString = (value: unknown, maxLength = 200): string | undefined => {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
@@ -108,7 +111,9 @@ export const parseNewRunSearch = (
   const model =
     spec && modelRaw && Object.hasOwn(spec.modelRunNames, modelRaw)
       ? modelRaw
-      : undefined;
+      : !spec && modelRaw && ARTIFACT_ID_PATTERN.test(modelRaw)
+        ? modelRaw
+        : undefined;
 
   return {
     ...(dataset ? { dataset } : {}),

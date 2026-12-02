@@ -1,5 +1,4 @@
-import { Link } from "@tanstack/react-router";
-import { Download, LoaderCircle, MessagesSquare, Rocket } from "lucide-react";
+import { Download, LoaderCircle, Rocket } from "lucide-react";
 import { useState } from "react";
 
 import { ModelLabel } from "@/components/model-label";
@@ -55,17 +54,6 @@ export const ArtifactCard = ({
       description={`${artifact.name}@${artifact.version}`}
       actions={
         <>
-          {artifact.format === "peft_lora" ? (
-            <Button asChild variant="outline" size="sm">
-              <Link
-                to="/training/playground"
-                search={{ artifact: artifact.id }}
-              >
-                <MessagesSquare />
-                Chat in Playground
-              </Link>
-            </Button>
-          ) : null}
           <Button
             variant="outline"
             size="sm"

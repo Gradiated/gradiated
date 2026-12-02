@@ -1,7 +1,9 @@
 import {
   formatBytes,
+  formatCost,
   formatCount,
   formatDateTime,
+  formatSci,
   formatTokens,
 } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
@@ -227,4 +229,332 @@ export const parseCustomTtl = (
     };
   }
   return { ok: true, seconds: n };
+};
+
+export type TrainerActivityTone =
+  "neutral" | "red" | "amber" | "blue" | "green";
+
+export interface TrainerActivity {
+  label: string;
+  detail: string;
+  tone: TrainerActivityTone;
+  live: boolean;
+}
+
+export const trainerActivity = (
+  t: Pick<
+    Trainer,
+    | "status"
+    | "step"
+    | "totalSteps"
+    | "pendingOps"
+    | "sampleQueue"
+    | "closing"
+    | "queueMessage"
+    | "error"
+    | "model"
+  >,
+  ops: readonly TrainerOp[] = [],
+): TrainerActivity => {
+  const stepLabel = t.totalSteps
+    ? `step ${formatCount(t.step)} / ${formatCount(t.totalSteps)}`
+    : `step ${formatCount(t.step)}`;
+
+  if (t.status === "closed") {
+    return {
+      label: "Closed",
+      detail: `Final state saved at ${stepLabel}; GPU released`,
+      tone: "neutral",
+      live: false,
+    };
+  }
+  if (t.status === "failed") {
+    return {
+      label: "Failed",
+      detail: t.error ?? `Failed at ${stepLabel}`,
+      tone: "red",
+      live: false,
+    };
+  }
+  if (t.status === "parked") {
+    return {
+      label: "Paused",
+      detail: `${TRAINER_PAUSED_TOOLTIP} · ${stepLabel}`,
+      tone: "amber",
+      live: false,
+    };
+  }
+  if (t.status === "queued") {
+    return {
+      label: "Queued",
+      detail: t.queueMessage ?? "Waiting for a GPU worker",
+      tone: "amber",
+      live: true,
+    };
+  }
+  if (t.status === "loading") {
+    return {
+      label: "Loading model",
+      detail: `Loading ${t.model} and the LoRA weights`,
+      tone: "blue",
+      live: true,
+    };
+  }
+  if (t.closing) {
+    return {
+      label: "Closing",
+      detail: "Draining submitted ops and saving the final state",
+      tone: "amber",
+      live: true,
+    };
+  }
+
+  const countOps = (status: TrainerOp["status"]) =>
+    ops.filter((o) => o.type === "sample" && o.status === status).length;
+  const running = Math.max(t.sampleQueue?.running ?? 0, countOps("running"));
+  const queued = Math.max(t.sampleQueue?.queued ?? 0, countOps("queued"));
+  const pendingTrain =
+    t.pendingOps > 0
+      ? ` · ${formatCount(t.pendingOps)} train op${t.pendingOps === 1 ? "" : "s"} pending`
+      : "";
+
+  if (running > 0 || queued > 0) {
+    return {
+      label: `Sampling · ${formatCount(running)} running, ${formatCount(queued)} queued`,
+      detail: `${stepLabel}${pendingTrain}`,
+      tone: "blue",
+      live: true,
+    };
+  }
+
+  const activeTrainOp = ops.find(
+    (o) =>
+      o.status === "running" &&
+      (o.type === "forward_backward" ||
+        o.type === "optim_step" ||
+        o.type === "forward"),
+  );
+
+  if (activeTrainOp || t.pendingOps > 0 || t.step > 0) {
+    return {
+      label: `Training · ${stepLabel}`,
+      detail: activeTrainOp
+        ? `Running ${activeTrainOp.type}${pendingTrain}`
+        : t.pendingOps > 0
+          ? `${formatCount(t.pendingOps)} train op${t.pendingOps === 1 ? "" : "s"} queued`
+          : "On a GPU, ready for the next op",
+      tone: "blue",
+      live: true,
+    };
+  }
+
+  return {
+    label: "Ready",
+    detail: "On a GPU, waiting for the first op",
+    tone: "green",
+    live: true,
+  };
+};
+
+export interface TrainerMetricSeries {
+  id: string;
+  title: string;
+  source: "op" | "logged";
+  points: { x: number; y: number }[];
+  format: (value: number) => string;
+  smooth: boolean;
+}
+
+const metricNum = (value: number, digits = 4): string =>
+  value !== 0 && Math.abs(value) < 1e-3
+    ? formatSci(value)
+    : Number(value.toFixed(digits)).toString();
+
+const formatPctMetric = (value: number): string =>
+  `${(value * 100).toFixed(1).replace(/\.0$/, "")}%`;
+
+const LOGGED_KEY_ORDER = [
+  "mean_reward",
+  "mean_turns",
+  "kl_policy_ref",
+  "kl_policy_ref_v2",
+  "groups_used",
+  "groups_skipped",
+];
+
+const METRIC_ACRONYMS = new Set(["kl", "lr", "ppo", "grpo"]);
+
+const metricTitle = (key: string): string =>
+  key
+    .split(/[._/]+/)
+    .map((word, i) =>
+      METRIC_ACRONYMS.has(word.toLowerCase())
+        ? word.toUpperCase()
+        : i === 0
+          ? word.charAt(0).toUpperCase() + word.slice(1)
+          : word,
+    )
+    .join(" ");
+
+const pushPoint = (
+  points: { x: number; y: number }[],
+  x: number,
+  y: number | null | undefined,
+) => {
+  if (y === null || y === undefined || !Number.isFinite(y)) return;
+
+  const prev = points.at(-1)?.x;
+  points.push({ x: prev !== undefined && x <= prev ? prev + 1 : x, y });
+};
+
+/** Op-derived series are keyed by optimizer step; ops before the first optim_step fall back to their order. */
+export const trainerMetricSeries = (
+  trainer: Pick<Trainer, "loggedMetrics">,
+  ops: readonly TrainerOp[],
+): TrainerMetricSeries[] => {
+  const ordered = ops
+    .filter((o) => o.status === "done")
+    .sort(
+      (a, b) =>
+        (a.seq ?? Number.MAX_SAFE_INTEGER) -
+          (b.seq ?? Number.MAX_SAFE_INTEGER) ||
+        Date.parse(a.createdAt) - Date.parse(b.createdAt),
+    );
+
+  const series = {
+    loss: [] as { x: number; y: number }[],
+    gradNorm: [] as { x: number; y: number }[],
+    lr: [] as { x: number; y: number }[],
+    entropy: [] as { x: number; y: number }[],
+    clipFraction: [] as { x: number; y: number }[],
+    klSampleTrain: [] as { x: number; y: number }[],
+    cost: [] as { x: number; y: number }[],
+  };
+
+  let step = 0;
+  let cost = 0;
+
+  ordered.forEach((op, index) => {
+    const r = op.result;
+    const x = step > 0 ? step : index + 1;
+
+    if (r?.type === "optim_step") {
+      step = r.step;
+      if (!r.skipped) {
+        pushPoint(series.gradNorm, step, r.gradNorm);
+        pushPoint(series.lr, step, r.lr);
+      }
+    } else if (r?.type === "forward_backward") {
+      pushPoint(series.loss, x, r.loss);
+      pushPoint(series.entropy, x, r.metrics.entropy);
+      pushPoint(series.clipFraction, x, r.metrics.clipFraction);
+      pushPoint(series.klSampleTrain, x, r.metrics.klSampleTrain);
+    }
+
+    if (Number.isFinite(op.usage.costUsd) && op.usage.costUsd > 0) {
+      cost += op.usage.costUsd;
+      pushPoint(series.cost, step > 0 ? step : index + 1, cost);
+    }
+  });
+
+  const builtIn: TrainerMetricSeries[] = [
+    {
+      id: "loss",
+      title: "Loss",
+      source: "op",
+      smooth: true,
+      points: series.loss,
+      format: (v) => metricNum(v),
+    },
+    {
+      id: "grad_norm",
+      title: "Grad norm",
+      source: "op",
+      smooth: true,
+      points: series.gradNorm,
+      format: (v) => metricNum(v, 3),
+    },
+    {
+      id: "lr",
+      title: "Learning rate",
+      source: "op",
+      smooth: false,
+      points: series.lr,
+      format: formatSci,
+    },
+    {
+      id: "entropy",
+      title: "Entropy",
+      source: "op",
+      smooth: true,
+      points: series.entropy,
+      format: (v) => metricNum(v, 3),
+    },
+    {
+      id: "clip_fraction",
+      title: "Clip fraction",
+      source: "op",
+      smooth: true,
+      points: series.clipFraction,
+      format: formatPctMetric,
+    },
+    {
+      id: "kl_sample_train",
+      title: "KL (sample → train)",
+      source: "op",
+      smooth: true,
+      points: series.klSampleTrain,
+      format: (v) => metricNum(v),
+    },
+    {
+      id: "cost",
+      title: "Cumulative cost",
+      source: "op",
+      smooth: false,
+      points: series.cost,
+      format: formatCost,
+    },
+  ];
+
+  const logged = trainer.loggedMetrics ?? [];
+  const keys = new Set<string>();
+
+  for (const point of logged) {
+    for (const [key, value] of Object.entries(point.metrics ?? {})) {
+      if (typeof value === "number" && Number.isFinite(value)) keys.add(key);
+    }
+  }
+
+  const rank = (key: string) => {
+    const i = LOGGED_KEY_ORDER.indexOf(key);
+    return i === -1 ? LOGGED_KEY_ORDER.length : i;
+  };
+  const loggedSeries = [...keys]
+    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+    .map((key): TrainerMetricSeries => {
+      const points: { x: number; y: number }[] = [];
+      for (const point of logged) {
+        pushPoint(points, point.step, point.metrics?.[key]);
+      }
+      return {
+        id: `logged:${key}`,
+        title: metricTitle(key),
+        source: "logged",
+        smooth: true,
+        points,
+        format: (v) => metricNum(v),
+      };
+    });
+
+  return [...loggedSeries, ...builtIn].filter((s) => s.points.length > 0);
+};
+
+/** TensorBoard-style debiased exponential moving average. */
+export const smoothValues = (values: readonly number[], weight = 0.7) => {
+  let acc = 0;
+
+  return values.map((value, i) => {
+    acc = acc * weight + value * (1 - weight);
+    return acc / (1 - weight ** (i + 1));
+  });
 };

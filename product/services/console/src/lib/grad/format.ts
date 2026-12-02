@@ -29,6 +29,15 @@ export const formatCount = (value: number) => value.toLocaleString("en-US");
 
 export const formatTokens = (value: number) => compact.format(value);
 
+export const formatSci = (value: number) => {
+  if (!Number.isFinite(value)) return "—";
+  if (value === 0) return "0";
+
+  const [mantissa = "0", exponent = "0"] = value.toExponential(3).split("e");
+
+  return `${Number(mantissa)}e${Number(exponent)}`;
+};
+
 export const formatCost = (usd: number) =>
   usd > 0 && usd < 0.01
     ? "<$0.01"

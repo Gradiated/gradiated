@@ -1,5 +1,4 @@
-import { MessagesSquare, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { Trash2 } from "lucide-react";
 
 import { Timestamp } from "@/components/timestamp";
 import {
@@ -34,98 +33,71 @@ import { cn } from "@/lib/utils";
 export const TrainerSnapshotsCard = ({
   trainer,
   snapshots,
-  loading,
-  error,
-  onRetry,
   onRelease,
 }: {
-  trainer: Pick<Trainer, "status" | "maxSnapshots">;
+  trainer: Pick<Trainer, "status">;
   snapshots: readonly Snapshot[];
-  loading: boolean;
-  error?: boolean;
-  onRetry?: () => void;
   onRelease?: (snapshot: Snapshot) => void;
 }) => {
   const ended = isEndedTrainer(trainer);
-  const liveCount = snapshots.filter((s) => s.status !== "released").length;
 
   return (
     <SectionCard
       title="Snapshots"
-      description={
-        snapshots.length
-          ? `${formatCount(liveCount)} active of ${formatCount(trainer.maxSnapshots)} max frozen adapter slots.`
-          : "Frozen copies of the adapter for concurrent sampling while training continues."
-      }
+      description="Frozen copies of the weights your code samples from while training continues."
       contentClassName="p-0"
     >
-      {error ? (
-        <div className="flex items-center justify-between gap-3 p-5 text-sm text-muted-foreground">
-          <span>Could not load snapshots.</span>
-          {onRetry ? (
-            <Button variant="outline" size="sm" onClick={onRetry}>
-              Retry
-            </Button>
-          ) : null}
-        </div>
-      ) : !loading && !snapshots.length ? (
-        <p className="p-5 text-sm text-muted-foreground">
-          No snapshots taken yet.
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader className="bg-muted/40">
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-5">Seq</TableHead>
-                <TableHead>Step</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead>Last sampled</TableHead>
-                <TableHead className="pr-5 text-right">Action</TableHead>
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader className="bg-muted/40">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-5">Seq</TableHead>
+              <TableHead>Step</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Created</TableHead>
+              <TableHead>Last sampled</TableHead>
+              <TableHead className="pr-5 text-right">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {snapshots.map((snapshot) => (
+              <TableRow key={snapshot.seq}>
+                <TableCell className="pl-5 font-mono text-xs">
+                  @{formatCount(snapshot.seq)}
+                </TableCell>
+                <TableCell className="tabular-nums">
+                  {snapshot.step !== null ? formatCount(snapshot.step) : "—"}
+                </TableCell>
+                <TableCell>
+                  <SnapshotStatusBadge status={snapshot.status} />
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  <Timestamp value={snapshot.createdAt} />
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  <Timestamp value={snapshot.lastSampleAt} fallback="Never" />
+                </TableCell>
+                <TableCell className="pr-5 text-right">
+                  {!ended && snapshot.status !== "released" && onRelease ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => onRelease(snapshot)}
+                    >
+                      <Trash2 />
+                      Release
+                    </Button>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? <SkeletonRows columns={6} rows={2} /> : null}
-              {snapshots.map((snapshot) => (
-                <TableRow key={snapshot.seq}>
-                  <TableCell className="pl-5 font-mono text-xs">
-                    @{formatCount(snapshot.seq)}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    {snapshot.step !== null ? formatCount(snapshot.step) : "—"}
-                  </TableCell>
-                  <TableCell>
-                    <SnapshotStatusBadge status={snapshot.status} />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    <Timestamp value={snapshot.createdAt} />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    <Timestamp value={snapshot.lastSampleAt} fallback="Never" />
-                  </TableCell>
-                  <TableCell className="pr-5 text-right">
-                    {!ended && snapshot.status !== "released" && onRelease ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => onRelease(snapshot)}
-                      >
-                        <Trash2 />
-                        Release
-                      </Button>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </SectionCard>
   );
 };
@@ -138,7 +110,6 @@ export const TrainerOpsTable = ({
   loadingMore,
   onLoadMore,
   onRetry,
-  renderPlaygroundLink,
 }: {
   ops: readonly TrainerOp[];
   loading: boolean;
@@ -147,11 +118,10 @@ export const TrainerOpsTable = ({
   loadingMore?: boolean;
   onLoadMore?: () => void;
   onRetry?: () => void;
-  renderPlaygroundLink?: (checkpointId: string) => ReactNode;
 }) => (
   <SectionCard
     title="Ops"
-    description="Train-lane and snapshot sample operations, newest first."
+    description="Each call your code made to this run, such as training steps, samples and saves, newest first."
     contentClassName="p-0"
   >
     {error ? (
@@ -172,7 +142,7 @@ export const TrainerOpsTable = ({
             <TableHeader className="bg-muted/40">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="pl-5">Seq</TableHead>
-                <TableHead>Lane</TableHead>
+                <TableHead>Type</TableHead>
                 <TableHead>Op</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Outcome</TableHead>
@@ -185,10 +155,6 @@ export const TrainerOpsTable = ({
               {loading ? <SkeletonRows columns={8} rows={4} /> : null}
               {ops.map((op) => {
                 const outcome = opOutcome(op);
-                const savedCkpt =
-                  op.result?.type === "save_state"
-                    ? op.result.checkpoint
-                    : null;
                 const timing =
                   op.finishedAt && op.createdAt
                     ? formatDurationMs(
@@ -236,27 +202,6 @@ export const TrainerOpsTable = ({
                         >
                           {outcome}
                         </span>
-                        {savedCkpt ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            {renderPlaygroundLink ? (
-                              renderPlaygroundLink(savedCkpt.id)
-                            ) : (
-                              <Button
-                                asChild
-                                variant="outline"
-                                size="sm"
-                                className="h-7 px-2 text-xs"
-                              >
-                                <a
-                                  href={`/training/playground?checkpoint=${encodeURIComponent(savedCkpt.id)}`}
-                                >
-                                  <MessagesSquare className="size-3" />
-                                  Chat in Playground
-                                </a>
-                              </Button>
-                            )}
-                          </span>
-                        ) : null}
                       </div>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">

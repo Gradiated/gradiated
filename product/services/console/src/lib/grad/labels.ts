@@ -1,5 +1,4 @@
 import type {
-  EnvironmentFormat,
   EvalStatus,
   InterruptionReason,
   RecipeKind,
@@ -39,8 +38,7 @@ export const IMPORT_STATUS = {
   failed: { label: "Failed", tone: "danger" },
 } as const satisfies Record<string, { label: string; tone: Tone }>;
 
-export const TRAINER_PAUSED_TOOLTIP =
-  "Idle — state saved, no GPU held; resumes automatically on next step";
+export const TRAINER_PAUSED_TOOLTIP = "State saved; resumes on the next op";
 
 export const TRAINER_STATUS: Record<
   TrainerStatus,
@@ -50,7 +48,7 @@ export const TRAINER_STATUS: Record<
   loading: { label: "Loading", tone: "active" },
   ready: { label: "Ready", tone: "active" },
   parked: {
-    label: "Paused ($0/hr)",
+    label: "Paused",
     tone: "neutral",
     title: TRAINER_PAUSED_TOOLTIP,
   },
@@ -156,11 +154,6 @@ export const FORMAT_LABEL: Record<string, string> = {
   decision_bundle: "Decision bundle",
   reward_bundle: "Reward bundle",
   reference: "Reference",
-};
-
-export const ENVIRONMENT_FORMAT_LABEL: Record<EnvironmentFormat, string> = {
-  harbor: "Harbor",
-  sandbox: "Container bundle",
 };
 
 export const DEPLOYABLE_FORMATS: ReadonlySet<string> = new Set([

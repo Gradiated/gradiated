@@ -4,7 +4,6 @@ import type {
   Checkpoint,
   Dataset,
   DatasetRecord,
-  Environment,
   EvalRun,
   EvalTaskOutcome,
   ImportJob,
@@ -1249,6 +1248,18 @@ export const usageSummary = (groupBy: string) => {
   };
 };
 
+const RL_STEPS = 48;
+
+const rlLoggedMetrics = Array.from({ length: RL_STEPS }, (_, i) => ({
+  step: i + 1,
+  metrics: {
+    mean_reward:
+      0.18 + 0.5 * (1 - Math.exp(-i / 18)) + 0.04 * Math.sin(i * 1.7),
+    kl_policy_ref: 0.002 + 0.0004 * i + 0.001 * Math.abs(Math.sin(i)),
+  },
+  timestamp: `2026-11-26T10:${String(15 + Math.floor(i / 2)).padStart(2, "0")}:00Z`,
+}));
+
 export const readyTrainer: Trainer = {
   id: "trn_0123456789abcdef01234567",
   name: "rl-math-grpo",
@@ -1289,10 +1300,12 @@ export const readyTrainer: Trainer = {
   error: null,
   createdAt: day("26", "10:15:00"),
   closedAt: null,
+  loggedMetrics: rlLoggedMetrics,
 };
 
 export const pausedTrainer: Trainer = {
   ...readyTrainer,
+  loggedMetrics: [],
   id: "trn_abcdef0123456789abcdef01",
   name: "coding-agent-loop",
   status: "parked",
@@ -1409,44 +1422,121 @@ export const trainerOps: TrainerOp[] = [
   },
 ];
 
-export const environments: Environment[] = [
+const int32Tensor = (count: number) => ({
+  dtype: "int32" as const,
+  b64: "A".repeat(4 * Math.ceil((count * 4) / 3)),
+});
+
+const historyOp = (seq: number, minute: number) => ({
+  id: `op_history_${String(seq).padStart(4, "0")}`,
+  trainerId: readyTrainer.id,
+  seq,
+  lane: "train" as const,
+  snapshotSeq: null,
+  requestKey: null,
+  status: "done" as const,
+  resultUrl: null,
+  error: null,
+  createdAt: `2026-11-26T10:${String(15 + Math.floor(minute)).padStart(2, "0")}:00Z`,
+  startedAt: `2026-11-26T10:${String(15 + Math.floor(minute)).padStart(2, "0")}:00Z`,
+  finishedAt: `2026-11-26T10:${String(15 + Math.floor(minute)).padStart(2, "0")}:01Z`,
+});
+
+const rlTrainOps: TrainerOp[] = Array.from(
+  { length: RL_STEPS - 1 },
+  (_, i): TrainerOp[] => {
+    const step = i + 1;
+    const wobble = Math.sin(step * 1.3);
+
+    return [
+      {
+        ...historyOp(step * 2 - 1, step / 2),
+        type: "forward_backward",
+        result: {
+          type: "forward_backward",
+          loss: 0.95 * Math.exp(-step / 30) + 0.35 + 0.05 * wobble,
+          lossSum: 0,
+          weightSum: 8192,
+          metrics: {
+            tokens: 16_384,
+            trainedTokens: 8_192,
+            tokenAccuracy: 0.6 + step / 240,
+            klSampleTrain: 0.004 + 0.0002 * step + 0.002 * Math.abs(wobble),
+            entropy: 0.92 - step / 160 + 0.03 * wobble,
+            clipFraction: 0.03 + 0.05 * Math.abs(Math.sin(step / 5)),
+          },
+        },
+        usage: { tokens: 16_384, costUsd: 0.032 },
+        computeMs: 1_100 + 60 * Math.abs(wobble),
+      },
+      {
+        ...historyOp(step * 2, step / 2),
+        type: "optim_step",
+        result: {
+          type: "optim_step",
+          step,
+          gradNorm: 1.4 * Math.exp(-step / 25) + 0.3 + 0.1 * Math.abs(wobble),
+          skipped: false,
+          lr: step < 10 ? (5e-5 * step) / 10 : 5e-5,
+        },
+        usage: { tokens: 0, costUsd: 0 },
+        computeMs: 180,
+      },
+    ];
+  },
+).flat();
+
+const rlSampleOps: TrainerOp[] = [
   {
-    id: "env_0123456789abcdef01234567",
-    workspaceId,
-    name: "support-triage-tasks",
-    version: "2026-11-26-1",
-    format: "harbor",
-    bundleSha256: "7a4f".padEnd(64, "0"),
-    bundleBytes: 4_820_000,
-    taskCount: 24,
-    tasksMeta: [
-      {
-        name: "refund-escalation",
-        instructionSummary:
-          "Resolve a multi-turn billing dispute using the workspace support tools.",
-        timeoutS: 180,
-        cpus: 2,
-        memoryMb: 4096,
-        requiresCompose: false,
-      },
-      {
-        name: "webhook-replay",
-        instructionSummary:
-          "Diagnose failed webhook retries and replay missing events safely.",
-        timeoutS: 300,
-        cpus: 4,
-        memoryMb: 8192,
-        requiresCompose: true,
-      },
-    ],
-    defaultSpec: {
-      description: "Customer support tool-use task suite",
-      max_turns: 8,
+    ...historyOp(95, 47),
+    lane: "sample",
+    snapshotSeq: 90,
+    type: "sample",
+    result: {
+      type: "sample",
+      results: [
+        {
+          promptTokens: int32Tensor(96),
+          reset: false,
+          samples: [
+            {
+              tokens: int32Tensor(42),
+              logprobs: { dtype: "float32", b64: "" },
+              text: "The sum of the first 10 odd numbers is 10^2 = 100.",
+              finishReason: "stop",
+              message: {
+                role: "assistant",
+                content: "The sum of the first 10 odd numbers is 10^2 = 100.",
+                reasoningContent:
+                  "The first n odd numbers sum to n^2, so for n = 10 the answer is 100.",
+              },
+              parsed: true,
+            },
+            {
+              tokens: int32Tensor(512),
+              logprobs: { dtype: "float32", b64: "" },
+              text: "Let's add them one at a time: 1 + 3 = 4, 4 + 5 = 9, 9 + 7 = 16, 16 + 9 = 25, ...",
+              finishReason: "length",
+              message: {
+                role: "assistant",
+                content:
+                  "Let's add them one at a time: 1 + 3 = 4, 4 + 5 = 9, 9 + 7 = 16, 16 + 9 = 25, ...",
+              },
+              parsed: true,
+            },
+          ],
+        },
+      ],
     },
-    requiresCompose: true,
-    createdAt: day("26", "09:10:00"),
+    usage: { tokens: 650, costUsd: 0.0013, sampledTokens: 554 },
+    computeMs: 2_300,
   },
 ];
+
+export const trainerHistoryOps: TrainerOp[] = [
+  ...rlSampleOps,
+  ...rlTrainOps,
+].sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0));
 
 export const integrations: Integration[] = [
   {

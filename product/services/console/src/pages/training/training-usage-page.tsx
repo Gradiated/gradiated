@@ -271,14 +271,7 @@ const UsageBody = ({
                 }
           }
         />
-        <TopTable
-          title="Top evals and labeling"
-          rows={summary.topEvals}
-          link={(row) => ({
-            to: "/training/evals/$evalId",
-            params: { evalId: row.id },
-          })}
-        />
+        <TopTable title="Top evals and labeling" rows={summary.topEvals} />
       </div>
     </div>
   );
@@ -291,12 +284,11 @@ const TopTable = ({
 }: {
   title: string;
   rows: UsageSummary["topRuns"];
-  link: (
+  link?: (
     row: UsageSummary["topRuns"][number],
   ) =>
     | { to: "/training/runs/$runId"; params: { runId: string } }
-    | { to: "/training/trainers/$trainerId"; params: { trainerId: string } }
-    | { to: "/training/evals/$evalId"; params: { evalId: string } };
+    | { to: "/training/trainers/$trainerId"; params: { trainerId: string } };
 }) => (
   <SectionCard title={title} contentClassName="p-0">
     {rows.length ? (
@@ -313,12 +305,16 @@ const TopTable = ({
           {rows.map((row) => (
             <TableRow key={row.id}>
               <TableCell className="pl-5 font-medium">
-                <Link
-                  {...link(row)}
-                  className="underline-offset-4 hover:underline"
-                >
-                  {row.name ?? row.id}
-                </Link>
+                {link ? (
+                  <Link
+                    {...link(row)}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {row.name ?? row.id}
+                  </Link>
+                ) : (
+                  (row.name ?? row.id)
+                )}
               </TableCell>
               <TableCell className="text-muted-foreground">
                 {USAGE_KIND_LABEL[row.kind] ?? row.kind}

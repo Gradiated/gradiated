@@ -3,7 +3,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { completedRun, evals, plan, records } from "@/stories/grad-fixtures";
 import { Canvas } from "@/stories/states";
 import { EvalReportCard } from "./eval-report-card";
-import { EvalSummaryTable } from "./eval-summary-table";
 import { PlanSummary } from "./plan-summary";
 import { RecordsTable } from "./records-preview";
 
@@ -161,17 +160,6 @@ export const EvalReports: Story = {
         checkpointEvals={[]}
       />
       <EvalReportCard kind="cartridge" report={null} checkpointEvals={[]} />
-    </Canvas>
-  ),
-};
-
-export const EvalSummary: Story = {
-  render: () => (
-    <Canvas>
-      <EvalSummaryTable
-        summaries={evals[0]?.summary ?? []}
-        baseline={evals[0]?.baseline ?? null}
-      />
     </Canvas>
   ),
 };

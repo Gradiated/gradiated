@@ -79,15 +79,6 @@ import {
   saveNewIntegration,
   testSaved,
 } from "@/hooks/use-grad";
-import {
-  environmentByoRolloutSnippet,
-  environmentDescription,
-  environmentDisplayRef,
-  environmentQuickStartSnippet,
-  formatTaskMemory,
-  formatTaskTimeout,
-  resolveEnvironmentRef,
-} from "@/lib/grad/environments";
 import { ApiError } from "@/api/client";
 import { httpStatus } from "@/lib/errors";
 import { integrationSaveMessage } from "@/lib/grad/errors";
@@ -136,7 +127,6 @@ import { createConsoleRouter } from "@/router";
 import {
   agenticTrajectoryRecord,
   completedRun,
-  environments,
   integrations,
   pausedTrainer,
   plan,
@@ -150,25 +140,19 @@ import {
 } from "@/stories/grad-fixtures";
 
 describe("sidebar navigation, unified settings/usage, and redirects", () => {
-  it("renames Research to Training and replaces /tasks with the 6 grad items when enabled", () => {
+  it("renames Research to Training and replaces /tasks with the 3 grad items when enabled", () => {
     expect(TRAINING_ITEMS.map((item) => [item.label, item.to])).toEqual([
       ["Datasets", "/training/datasets"],
-      ["Environments", "/training/environments"],
       ["Runs", "/training/runs"],
-      ["Evals", "/training/evals"],
       ["Artifacts", "/training/artifacts"],
-      ["Playground", "/training/playground"],
     ]);
 
     const gradGroups = sidebarNavGroups(true);
     expect(gradGroups.map((g) => g.label)).toEqual(["Training", "Inference"]);
     expect(gradGroups[0]!.items.map((item) => item.to)).toEqual([
       "/training/datasets",
-      "/training/environments",
       "/training/runs",
-      "/training/evals",
       "/training/artifacts",
-      "/training/playground",
     ]);
     expect(gradGroups[0]!.items.some((item) => item.to === "/tasks")).toBe(
       false,
@@ -233,7 +217,7 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
   });
 });
 
-describe("unified runs filtering, sorting, and Paused ($0/hr) copy", () => {
+describe("unified runs filtering, sorting, and Paused copy", () => {
   it("validates ?kind query param", () => {
     expect(parseRunsSearch({})).toEqual({});
     expect(parseRunsSearch({ kind: "managed" })).toEqual({ kind: "managed" });
@@ -297,11 +281,11 @@ describe("unified runs filtering, sorting, and Paused ($0/hr) copy", () => {
     ]);
   });
 
-  it("renders Paused ($0/hr) badge and tooltip for parked status without stale Parked copy", () => {
+  it("renders Paused badge and tooltip for parked status without stale Parked copy", () => {
     const html = renderToStaticMarkup(
       createElement(TrainerStatusBadge, { status: "parked" }),
     );
-    expect(html).toContain("Paused ($0/hr)");
+    expect(html).toContain("Paused");
     expect(html).toContain(TRAINER_PAUSED_TOOLTIP);
     expect(html).not.toMatch(/\bParked\b/i);
 
@@ -529,7 +513,6 @@ describe("interactive run detail helpers and views", () => {
       createElement(TrainerSnapshotsCard, {
         trainer: readyTrainer,
         snapshots: trainerSnapshots,
-        loading: false,
         onRelease: () => {},
       }),
     );
@@ -544,7 +527,6 @@ describe("interactive run detail helpers and views", () => {
     );
     expect(opsHtml).toContain("save_state");
     expect(opsHtml).not.toContain("Edit TTL");
-    expect(opsHtml).toContain("Chat in Playground");
     expect(opsHtml).toContain("forward_backward");
   });
 
@@ -622,34 +604,6 @@ describe("interactive run detail helpers and views", () => {
     expect(startRunSnippet("python-interactive").code).toContain(
       "client.trainers.create(",
     );
-  });
-});
-
-describe("environments helpers", () => {
-  it("resolves refs and emits clean grad envs / grad proxy snippets with no sandboxd or Firecracker", () => {
-    expect(resolveEnvironmentRef("my-env")).toBe("my-env@latest");
-    expect(resolveEnvironmentRef("my-env@2026-11-26-1")).toBe(
-      "my-env@2026-11-26-1",
-    );
-    expect(resolveEnvironmentRef("env_0123456789abcdef01234567")).toBe(
-      "env_0123456789abcdef01234567",
-    );
-
-    const env = environments[0]!;
-    expect(environmentDisplayRef(env)).toBe(
-      "support-triage-tasks@2026-11-26-1",
-    );
-    expect(environmentDescription(env)).toBe(
-      "Customer support tool-use task suite",
-    );
-    expect(formatTaskTimeout(180)).toBe("3m");
-    expect(formatTaskMemory(4096)).toBe("4 GiB");
-
-    const quick = environmentQuickStartSnippet(environmentDisplayRef(env));
-    const byo = environmentByoRolloutSnippet(env.name, env.version);
-    expect(quick).toContain("grad envs");
-    expect(byo).toContain("grad proxy");
-    expect(`${quick}\n${byo}`).not.toMatch(/sandboxd|firecracker/i);
   });
 });
 
@@ -1168,7 +1122,7 @@ describe("rich router EvalReportCard and PlanSummary rendering", () => {
         checkpointEvals: [],
       }),
     );
-    expect(legacyHtml).toContain("Eval report");
+    expect(legacyHtml).toContain("Training results");
     expect(legacyHtml).not.toContain("Candidate breakdown");
   });
 

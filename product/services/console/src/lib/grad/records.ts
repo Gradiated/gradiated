@@ -164,6 +164,7 @@ const toEvalMessage = (raw: unknown, index: number): EvalMessage | null => {
 const coerceMessages = (
   value: string | readonly unknown[] | undefined,
   defaultRole: EvalMessage["role"],
+  untrained?: Set<EvalMessage>,
 ): EvalMessage[] => {
   if (typeof value === "string") {
     return value.trim() ? [{ role: defaultRole, content: value }] : [];
@@ -172,14 +173,28 @@ const coerceMessages = (
   const out: EvalMessage[] = [];
   value.forEach((entry, idx) => {
     const msg = toEvalMessage(entry, idx);
-    if (msg) out.push(msg);
+    if (!msg) return;
+
+    out.push(msg);
+    if ((entry as { train?: unknown }).train === false) untrained?.add(msg);
   });
   return out;
 };
 
 export type RecordTraceView =
-  | { kind: "trace"; messages: EvalMessage[] }
-  | { kind: "preference"; chosen: EvalMessage[]; rejected: EvalMessage[] };
+  | { kind: "trace"; messages: EvalMessage[]; untrained: Set<EvalMessage> }
+  | {
+      kind: "preference";
+      chosen: EvalMessage[];
+      rejected: EvalMessage[];
+      untrained: Set<EvalMessage>;
+    }
+  | {
+      kind: "retrieval";
+      query: string;
+      positive: string | null;
+      negatives: string[];
+    };
 
 /**
  * Converts any `grad` DatasetRecord (agentic chat trajectories with tool calls/reasoning,
@@ -187,41 +202,83 @@ export type RecordTraceView =
  * into structured `EvalMessage[]` for Console's `TraceView`.
  */
 export const recordToTraceView = (record: DatasetRecord): RecordTraceView => {
+  const untrained = new Set<EvalMessage>();
   const promptPrefix = [
-    ...coerceMessages(record.messages, "user"),
-    ...coerceMessages(record.input?.messages, "user"),
-    ...coerceMessages(record.prompt, "user"),
+    ...coerceMessages(record.messages, "user", untrained),
+    ...coerceMessages(record.input?.messages, "user", untrained),
+    ...coerceMessages(record.prompt, "user", untrained),
   ];
 
   if (record.chosen !== undefined || record.rejected !== undefined) {
     return {
       kind: "preference",
-      chosen: [...promptPrefix, ...coerceMessages(record.chosen, "assistant")],
+      chosen: [
+        ...promptPrefix,
+        ...coerceMessages(record.chosen, "assistant", untrained),
+      ],
       rejected: [
         ...promptPrefix,
-        ...coerceMessages(record.rejected, "assistant"),
+        ...coerceMessages(record.rejected, "assistant", untrained),
       ],
+      untrained,
     };
   }
 
   const messages: EvalMessage[] = [...promptPrefix];
   if (record.output?.turns?.length) {
-    messages.push(...coerceMessages(record.output.turns, "assistant"));
+    messages.push(
+      ...coerceMessages(record.output.turns, "assistant", untrained),
+    );
   }
   if (record.completion !== undefined) {
-    messages.push(...coerceMessages(record.completion, "assistant"));
+    messages.push(...coerceMessages(record.completion, "assistant", untrained));
   }
-  if (messages.length === 0 && (record.query || record.positive)) {
-    if (record.query) {
-      messages.push({ role: "user", content: record.query });
-    }
-    if (record.positive) {
-      messages.push({ role: "assistant", content: record.positive });
-    }
+  if (messages.length === 0 && record.query) {
+    return {
+      kind: "retrieval",
+      query: record.query,
+      positive: record.positive ?? null,
+      negatives: record.negatives ?? [],
+    };
   }
 
-  return { kind: "trace", messages };
+  return { kind: "trace", messages, untrained };
 };
+
+export interface RecordDetails {
+  scores: [string, number][];
+  metrics: [string, number][];
+  expectedOutput: string | null;
+  tools: { name: string; description: string | null }[];
+}
+
+const asText = (value: unknown): string | null => {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "string") return value;
+  return JSON.stringify(value, null, 2);
+};
+
+const toolOf = (raw: Record<string, unknown>) => {
+  const fn =
+    typeof raw.function === "object" && raw.function !== null
+      ? (raw.function as Record<string, unknown>)
+      : raw;
+
+  return {
+    name: typeof fn.name === "string" && fn.name ? fn.name : "tool",
+    description:
+      typeof fn.description === "string" && fn.description
+        ? fn.description
+        : null,
+  };
+};
+
+export const recordDetails = (record: DatasetRecord): RecordDetails => ({
+  scores: Object.entries(record.scores ?? {}),
+  metrics: Object.entries(record.metrics ?? {}),
+  expectedOutput: asText(record.expectedOutput),
+  tools: [...(record.tools ?? []), ...(record.input?.tools ?? [])].map(toolOf),
+});
 
 export interface RecordStats {
   kind: "trace" | "preference";
@@ -233,6 +290,10 @@ export interface RecordStats {
 /** Summarizes structural properties of a record (tool calls, turns, preference pair) for row badges. */
 export const recordStats = (record: DatasetRecord): RecordStats => {
   const view = recordToTraceView(record);
+  if (view.kind === "retrieval") {
+    return { kind: "trace", turns: 0, toolCalls: 0, hasReasoning: false };
+  }
+
   const allMessages =
     view.kind === "preference"
       ? [...view.chosen, ...view.rejected]

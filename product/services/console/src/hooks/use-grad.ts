@@ -274,6 +274,21 @@ export const useTrainerSnapshots = (id: string, trainer?: Trainer) => {
   });
 };
 
+export const useSaveCheckpoint = () => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      requireSession(session).promoteCheckpoint(id, { name }),
+    meta: { errorMessage: "Could not save the checkpoint as an artifact." },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: gradKeys.artifacts(workspaceId),
+      }),
+  });
+};
+
 export const useCloseTrainer = (id: string) => {
   const { workspaceId, session, queryClient } = useGrad();
 
@@ -356,38 +371,6 @@ export const useUpdateCheckpoint = () => {
         queryKey: gradKeys.trainers(workspaceId),
       });
     },
-  });
-};
-
-export const useEnvironments = (q?: string) => {
-  const { workspaceId, session } = useGrad();
-  const trimmed = q?.trim() || undefined;
-
-  return useInfiniteQuery({
-    queryKey: [...gradKeys.environments(workspaceId), trimmed ?? ""],
-    queryFn: ({ pageParam, signal }) =>
-      requireSession(session).listEnvironments(
-        {
-          limit: LIST_LIMIT,
-          ...(trimmed ? { q: trimmed } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
-        },
-        { signal },
-      ),
-    initialPageParam: "",
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: Boolean(session),
-  });
-};
-
-export const useEnvironment = (ref: string) => {
-  const { workspaceId, session } = useGrad();
-
-  return useQuery({
-    queryKey: gradKeys.environment(workspaceId, ref),
-    queryFn: ({ signal }) =>
-      requireSession(session).getEnvironment(ref, undefined, { signal }),
-    enabled: Boolean(session && ref),
   });
 };
 
@@ -730,63 +713,6 @@ export const usePaperImports = (
       )
         ? ACTIVE_POLL_MS / 2
         : false,
-  });
-};
-
-export const useEvals = () => {
-  const { workspaceId, session } = useGrad();
-
-  return useInfiniteQuery({
-    queryKey: gradKeys.evals(workspaceId),
-    queryFn: ({ pageParam, signal }) =>
-      requireSession(session).listEvals(
-        { limit: LIST_LIMIT, ...(pageParam ? { cursor: pageParam } : {}) },
-        { signal },
-      ),
-    initialPageParam: "",
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: Boolean(session),
-    refetchInterval: (query) =>
-      query.state.data?.pages.some((page) =>
-        page.data.some((evaluation) => !isTerminalEval(evaluation.status)),
-      )
-        ? ACTIVE_POLL_MS
-        : false,
-  });
-};
-
-export const useEval = (id: string) => {
-  const { workspaceId, session } = useGrad();
-
-  return useQuery({
-    queryKey: [...gradKeys.evals(workspaceId), "detail", id],
-    queryFn: ({ signal }) => requireSession(session).getEval(id, { signal }),
-    enabled: Boolean(session && id),
-    refetchInterval: (query) =>
-      query.state.data && !isTerminalEval(query.state.data.status)
-        ? ACTIVE_POLL_MS
-        : false,
-  });
-};
-
-export const useEvalFailures = (
-  id: string,
-  model: string | undefined,
-  enabled: boolean,
-) => {
-  const { workspaceId, session } = useGrad();
-
-  return useQuery({
-    queryKey: [...gradKeys.evals(workspaceId), "failures", id, model],
-    queryFn: async ({ signal }) =>
-      (
-        await requireSession(session).listEvalFailures(
-          id,
-          { limit: 50, ...(model ? { model } : {}) },
-          { signal },
-        )
-      ).data,
-    enabled: Boolean(session && id && enabled),
   });
 };
 

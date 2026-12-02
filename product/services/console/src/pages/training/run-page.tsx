@@ -40,7 +40,7 @@ import {
 import { useProductContext } from "@/hooks/use-product-context";
 import { useRunEvents, type RunEventsState } from "@/hooks/use-run-events";
 import { formatMetric } from "@/lib/grad/eval-report";
-import { formatCost, formatTokens } from "@/lib/grad/format";
+import { formatCost, formatSci, formatTokens } from "@/lib/grad/format";
 import { canResumeRun, isTerminalRun, RECIPE_LABEL } from "@/lib/grad/labels";
 import { lossSeries } from "@/lib/grad/run-events";
 import type { Run } from "@/lib/grad/types";
@@ -244,6 +244,9 @@ const RunDetail = ({ run }: { run: Run }) => {
             <CheckpointsTable
               checkpoints={checkpoints.data ?? []}
               loading={checkpoints.isPending}
+              runName={run.name}
+              datasetName={run.datasetName}
+              canDeploy={canManageOrganization(selectedOrganization)}
             />
             <SectionCard title="Configuration">
               <DetailList
@@ -258,7 +261,7 @@ const RunDetail = ({ run }: { run: Run }) => {
                     label: "Learning rate",
                     value: (
                       <span className="tabular-nums">
-                        {run.resolvedConfig.lr}
+                        {formatSci(run.resolvedConfig.lr)}
                       </span>
                     ),
                   },

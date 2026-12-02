@@ -1,9 +1,7 @@
 import NiceModal from "@ebay/nice-modal-react";
 import { Link, useMatchRoute, type LinkProps } from "@tanstack/react-router";
 import {
-  Boxes,
   Building2,
-  ChartColumn,
   ChartNoAxesCombined,
   Check,
   ChevronsUpDown,
@@ -76,16 +74,13 @@ interface NavGroup {
 
 export const TRAINING_ITEMS: NavGroup["items"] = [
   { to: "/training/datasets", label: "Datasets", icon: Database },
-  { to: "/training/environments", label: "Environments", icon: Boxes },
   {
     to: "/training/runs",
     label: "Runs",
     icon: FlaskRound,
     activeRoutes: ["/training/runs", "/training/trainers"],
   },
-  { to: "/training/evals", label: "Evals", icon: ChartColumn },
   { to: "/training/artifacts", label: "Artifacts", icon: Package },
-  { to: "/training/playground", label: "Playground", icon: MessagesSquare },
 ];
 
 const NAV_GROUPS: NavGroup[] = [

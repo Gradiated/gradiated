@@ -7,7 +7,6 @@ import {
   baseModels,
   checkpoints,
   datasets,
-  environments,
   evalFailures,
   evals,
   imports,
@@ -18,6 +17,7 @@ import {
   runEvents,
   runs,
   sources,
+  trainerHistoryOps,
   trainerOps,
   trainers,
   trainerSnapshots,
@@ -241,9 +241,13 @@ export const gradHandlers = ({
         status: "released",
       }),
     ),
-    http.get(`${API}/trainers/:id/ops`, () => page(trainerOps)),
+    http.get(`${API}/trainers/:id/ops`, () =>
+      page([...trainerOps, ...trainerHistoryOps]),
+    ),
     http.get(`${API}/trainers/:id/ops/:opId`, ({ params }) => {
-      const found = trainerOps.find((op) => op.id === params.opId);
+      const found = [...trainerOps, ...trainerHistoryOps].find(
+        (op) => op.id === params.opId,
+      );
 
       return found ? json(found) : problem(404, "not_found", "Op not found");
     }),
@@ -266,6 +270,19 @@ export const gradHandlers = ({
         createdAt: "2026-11-26T10:45:00Z",
       }),
     ),
+    http.post(`${API}/checkpoints/:id/promote`, async ({ request }) => {
+      const body = (await request.json().catch(() => ({}))) as {
+        name?: string;
+      };
+      const name = body.name ?? artifact.name;
+
+      return json({
+        ...artifact,
+        id: `${name}@2026-12-02-1`,
+        name,
+        version: "2026-12-02-1",
+      });
+    }),
     http.patch(`${API}/checkpoints/:id`, ({ params }) =>
       json({
         id: String(params.id),
@@ -295,28 +312,6 @@ export const gradHandlers = ({
         createdAt: "2026-11-26T11:00:00Z",
       }),
     ),
-    http.get(`${API}/environments`, async () => {
-      if (loading) await delay("infinite");
-
-      return page(environments);
-    }),
-    http.get(`${API}/environments/:id`, ({ params }) => {
-      const ref = decodeURIComponent(String(params.id));
-      const found = environments.find(
-        (env) =>
-          env.id === ref ||
-          `${env.name}@${env.version}` === ref ||
-          `${env.name}@latest` === ref ||
-          env.name === ref,
-      );
-
-      return found
-        ? json({
-            ...found,
-            bundleUrl: "https://storage.example.com/env.tar.gz",
-          })
-        : problem(404, "not_found", "Environment not found");
-    }),
     http.get(INTEGRATIONS, () => page(integrations)),
     http.post(INTEGRATIONS, async ({ request }) => {
       const body = (await request.json().catch(() => ({}))) as {

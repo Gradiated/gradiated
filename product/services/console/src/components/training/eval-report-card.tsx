@@ -27,6 +27,13 @@ import type {
   RecipeKind,
 } from "@/lib/grad/types";
 
+const HEADLINE_LABEL: Record<string, string> = {
+  eval_loss: "Held-out loss",
+  eval_kl: "Held-out KL",
+  preference_accuracy: "Preference accuracy",
+  mrr: "Retrieval MRR",
+};
+
 const formatOptionalShare = (value: number | null) =>
   value === null ? "—" : formatShare(value);
 
@@ -47,12 +54,10 @@ export const EvalReportCard = ({
 }) => {
   if (!report) {
     return (
-      <SectionCard
-        title="Eval report"
-        description={`${RECIPE_LABEL[kind]} recipe`}
-      >
+      <SectionCard title="Training results">
         <p className="text-sm text-muted-foreground">
-          The report is written when the run completes.
+          Part of your dataset is held back from training to score each eval
+          step. Results appear when the run completes.
         </p>
       </SectionCard>
     );
@@ -65,14 +70,13 @@ export const EvalReportCard = ({
 
   return (
     <SectionCard
-      title="Eval report"
-      description={`${RECIPE_LABEL[kind]} recipe · ${formatCount(report.trainRecords)} train and ${formatCount(report.evalRecords)} held-out records`}
+      title="Training results"
+      description={`Scored on ${formatCount(report.evalRecords)} records held back from training. Step ${formatCount(report.selectedStep)} was kept as the run's result.`}
     >
       <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
         <div>
           <p className="text-xs text-muted-foreground">
-            {headline.name} (
-            {headline.mode === "min" ? "lower is better" : "higher is better"})
+            {HEADLINE_LABEL[report.metricName] ?? headline.name}
           </p>
           <p className="mt-1 text-3xl font-semibold tracking-[-0.035em] tabular-nums">
             {headline.value === null
@@ -80,25 +84,22 @@ export const EvalReportCard = ({
               : headline.share
                 ? formatShare(headline.value)
                 : formatMetric(headline.value)}
+            <span className="ml-2 text-xs font-normal tracking-normal text-muted-foreground">
+              {headline.mode === "min" ? "lower is better" : "higher is better"}
+            </span>
           </p>
         </div>
         <p className="pb-1 text-sm text-muted-foreground">
-          Selected step {formatCount(report.selectedStep)}
+          {report.bestStep !== null
+            ? `Best at step ${formatCount(report.bestStep)}`
+            : null}
           {report.bestStep !== null && report.bestStep !== report.selectedStep
-            ? ` · best ${formatCount(report.bestStep)}`
-            : ""}{" "}
-          · final {formatCount(report.finalStep)}
+            ? ` · kept step ${formatCount(report.selectedStep)}`
+            : ""}
+          {report.bestStep !== null ? " · " : ""}
+          trained to step {formatCount(report.finalStep)}
         </p>
       </div>
-
-      {rows.length ? <DetailList className="mt-5" items={rows} /> : null}
-
-      {routerDiag ? (
-        <RouterDiagnosticsSection
-          diagnostics={routerDiag}
-          fallbackModel={report.fallbackModel}
-        />
-      ) : null}
 
       {report.warnings.length ? (
         <ul className="mt-5 space-y-2">
@@ -111,42 +112,75 @@ export const EvalReportCard = ({
         </ul>
       ) : null}
 
+      {rows.length || routerDiag ? (
+        <details className="group mt-5">
+          <summary className="cursor-pointer text-sm font-medium text-muted-foreground select-none hover:text-foreground">
+            Details
+          </summary>
+          <DetailList
+            className="mt-3"
+            items={[
+              {
+                label: "Recipe",
+                value: RECIPE_LABEL[kind],
+              },
+              {
+                label: "Records",
+                value: `${formatCount(report.trainRecords)} train · ${formatCount(report.evalRecords)} held out`,
+              },
+              ...rows,
+            ]}
+          />
+          {routerDiag ? (
+            <RouterDiagnosticsSection
+              diagnostics={routerDiag}
+              fallbackModel={report.fallbackModel}
+            />
+          ) : null}
+        </details>
+      ) : null}
+
       {checkpointEvals.length ? (
-        <div className="mt-5 overflow-x-auto rounded-lg border">
-          <Table>
-            <TableHeader className="bg-muted/40">
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-4">Checkpoint eval</TableHead>
-                <TableHead>Step</TableHead>
-                <TableHead>Dataset</TableHead>
-                <TableHead>Score</TableHead>
-                <TableHead className="pr-4">Cost</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {checkpointEvals.map((result) => (
-                <TableRow key={`${result.name}-${result.step}`}>
-                  <TableCell className="pl-4 font-medium">
-                    {result.name}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    {formatCount(result.step)}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {result.dataset} v{result.datasetVersion}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    {result.score === null
-                      ? (result.error ?? result.status)
-                      : formatMetric(result.score)}
-                  </TableCell>
-                  <TableCell className="pr-4 tabular-nums text-muted-foreground">
-                    {formatCost(result.costUsd)}
-                  </TableCell>
+        <div className="mt-5">
+          <h3 className="text-xs font-medium text-muted-foreground">
+            Evals on each checkpoint
+          </h3>
+          <div className="mt-2 overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader className="bg-muted/40">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="pl-4">Eval</TableHead>
+                  <TableHead>Step</TableHead>
+                  <TableHead>Dataset</TableHead>
+                  <TableHead>Score</TableHead>
+                  <TableHead className="pr-4">Cost</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {checkpointEvals.map((result) => (
+                  <TableRow key={`${result.name}-${result.step}`}>
+                    <TableCell className="pl-4 font-medium">
+                      {result.name}
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {formatCount(result.step)}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {result.dataset} v{result.datasetVersion}
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {result.score === null
+                        ? (result.error ?? result.status)
+                        : formatMetric(result.score)}
+                    </TableCell>
+                    <TableCell className="pr-4 tabular-nums text-muted-foreground">
+                      {formatCost(result.costUsd)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </div>
       ) : null}
     </SectionCard>

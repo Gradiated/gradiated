@@ -256,24 +256,6 @@ const trainingTrainerRoute = createRoute({
   ),
 });
 
-const trainingEnvironmentsRoute = createRoute({
-  getParentRoute: () => trainingRoute,
-  path: "/training/environments",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/environments-page"),
-    "EnvironmentsPage",
-  ),
-});
-
-const trainingEnvironmentRoute = createRoute({
-  getParentRoute: () => trainingRoute,
-  path: "/training/environments/$name",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/environment-page"),
-    "EnvironmentPage",
-  ),
-});
-
 const trainingArtifactsRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/artifacts",
@@ -294,31 +276,6 @@ const trainingArtifactRoute = createRoute({
   component: lazyRouteComponent(
     () => import("@/pages/training/artifact-page"),
     "ArtifactPage",
-  ),
-});
-
-const trainingPlaygroundRoute = createRoute({
-  getParentRoute: () => trainingRoute,
-  path: "/training/playground",
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...(typeof search.checkpoint === "string" && search.checkpoint
-      ? { checkpoint: search.checkpoint }
-      : {}),
-    ...(typeof search.artifact === "string" && search.artifact
-      ? { artifact: search.artifact }
-      : {}),
-    ...(typeof search.model === "string" && search.model
-      ? { model: search.model }
-      : {}),
-    ...(search.compare === true ||
-    search.compare === "true" ||
-    search.compare === "1"
-      ? { compare: true }
-      : {}),
-  }),
-  component: lazyRouteComponent(
-    () => import("@/pages/training/training-playground-page"),
-    "TrainingPlaygroundPage",
   ),
 });
 
@@ -356,24 +313,6 @@ const trainingDatasetRoute = createRoute({
   component: lazyRouteComponent(
     () => import("@/pages/training/dataset-page"),
     "DatasetPage",
-  ),
-});
-
-const trainingEvalsRoute = createRoute({
-  getParentRoute: () => trainingRoute,
-  path: "/training/evals",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/evals-page"),
-    "EvalsPage",
-  ),
-});
-
-const trainingEvalRoute = createRoute({
-  getParentRoute: () => trainingRoute,
-  path: "/training/evals/$evalId",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/eval-page"),
-    "EvalPage",
   ),
 });
 
@@ -519,18 +458,13 @@ const routeTree = rootRoute.addChildren([
     trainingIndexRoute,
     trainingDatasetsRoute,
     trainingDatasetRoute,
-    trainingEnvironmentsRoute,
-    trainingEnvironmentRoute,
     trainingRunsRoute,
     trainingNewRunRoute,
     trainingRunRoute,
     trainingTrainersRedirectRoute,
     trainingTrainerRoute,
-    trainingEvalsRoute,
-    trainingEvalRoute,
     trainingArtifactsRoute,
     trainingArtifactRoute,
-    trainingPlaygroundRoute,
     trainingUsageRoute,
     trainingSettingsRoute,
   ]),

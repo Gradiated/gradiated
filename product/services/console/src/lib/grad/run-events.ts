@@ -143,6 +143,12 @@ export interface TimelineEntry {
 }
 
 // Phases that repeat during training are summarised by the step counter, not listed.
+// Most GPU names already state their memory ("NVIDIA H100 80GB").
+const gpuLabel = (gpu: { name: string; memoryGb: number }) =>
+  gpu.name.replace(/\s+/g, "").includes(`${gpu.memoryGb}GB`)
+    ? gpu.name
+    : `${gpu.name} ${gpu.memoryGb} GB`;
+
 const REPEATING_PHASES: ReadonlySet<RunPhase> = new Set([
   "evaluating",
   "checkpointing",
@@ -175,7 +181,7 @@ export const runTimeline = (events: readonly RunEvent[]): TimelineEntry[] => {
         ...base,
         title: PHASE_LABEL[event.phase],
         ...(event.gpu
-          ? { detail: `${event.gpu.name} · ${event.gpu.memoryGb} GB` }
+          ? { detail: gpuLabel(event.gpu) }
           : stopping && event.message
             ? { detail: event.message }
             : event.phase === "training" && event.step > 0
@@ -257,30 +263,4 @@ export const runTimeline = (events: readonly RunEvent[]): TimelineEntry[] => {
   }
 
   return entries;
-};
-
-export const PHASE_STEPS = [
-  { key: "queued", label: "Queued", phases: ["queued", "waiting_for_compute"] },
-  { key: "starting", label: "Starting", phases: ["starting", "loading_model"] },
-  {
-    key: "training",
-    label: "Training",
-    phases: ["training", "evaluating", "checkpointing"],
-  },
-  { key: "uploading", label: "Uploading", phases: ["uploading", "completing"] },
-] as const satisfies readonly {
-  key: string;
-  label: string;
-  phases: readonly RunPhase[];
-}[];
-
-export const phaseStepIndex = (phase: RunPhase | null) => {
-  if (phase === null) return 0;
-  if (phase === "stopping") return PHASE_STEPS.length - 1;
-
-  const index = PHASE_STEPS.findIndex((step) =>
-    (step.phases as readonly RunPhase[]).includes(phase),
-  );
-
-  return index === -1 ? 0 : index;
 };

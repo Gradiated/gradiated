@@ -1,20 +1,16 @@
-import { Link, useParams } from "@tanstack/react-router";
-import {
-  AlertCircle,
-  Check,
-  CircleStop,
-  Copy,
-  Info,
-  LoaderCircle,
-  MessagesSquare,
-} from "lucide-react";
-import { useState } from "react";
+import { useParams } from "@tanstack/react-router";
+import { AlertCircle, CircleStop, Info, LoaderCircle } from "lucide-react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { ModelLabel } from "@/components/model-label";
 import { Timestamp } from "@/components/timestamp";
 import { CopyIdChip } from "@/components/training/cli-command-dialogs";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
+import {
+  TrainerActivityBar,
+  TrainerMetricCharts,
+} from "@/components/training/trainer-charts";
 import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
@@ -38,8 +34,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  useCheckpoint,
   useCloseTrainer,
   useReleaseTrainerSnapshot,
   useTrainer,
@@ -48,13 +45,11 @@ import {
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatCost, formatCount, formatTokens } from "@/lib/grad/format";
-import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
 import {
   adapterLabel,
-  busyFraction,
-  formatSecs,
   formatTtl,
   isEndedTrainer,
+  trainerMetricSeries,
 } from "@/lib/grad/trainers";
 import type { Snapshot, Trainer } from "@/lib/grad/types";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -130,30 +125,37 @@ const TrainerDetail = ({
   const snapshots = useTrainerSnapshots(trainer.id, trainer);
   const close = useCloseTrainer(trainer.id);
   const releaseSnapshot = useReleaseTrainerSnapshot(trainer.id);
-  const { state: ckptCopyState, copy: copyCkpt } = useCopyToClipboard();
-  const copiedCkpt = ckptCopyState === "copied";
 
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
   const [abortPending, setAbortPending] = useState(false);
   const [releasingSnapshot, setReleasingSnapshot] = useState<Snapshot | null>(
     null,
   );
+  const [activityTab, setActivityTab] = useState("ops");
 
   const ended = isEndedTrainer(trainer);
   const mode = trainer.mode ?? "train";
   const committed = trainer.usage.costUsd + trainer.reservedCostUsd;
-  const util = trainer.utilization ?? { trainS: 0, sampleS: 0, readyS: 0 };
-  const busy = busyFraction(util);
   const sq = trainer.sampleQueue ?? { queued: 0, running: 0 };
-  const sqTotal = sq.queued + sq.running;
   const totalQueued = trainer.pendingOps + sq.queued;
-  const opRows = ops.data?.pages.flatMap((page) => page.data) ?? [];
-  const showSampled =
-    mode === "sample" ||
-    (trainer.usage.sampledTokens !== undefined &&
-      trainer.usage.sampledTokens > 0);
-  const spendRatio =
-    trainer.maxCostUsd > 0 ? Math.min(1, committed / trainer.maxCostUsd) : 0;
+  const opRows = useMemo(
+    () => ops.data?.pages.flatMap((page) => page.data) ?? [],
+    [ops.data],
+  );
+  const snapshotRows = snapshots.data ?? [];
+  const loss = useMemo(
+    () =>
+      trainerMetricSeries(trainer, opRows).find(
+        (series) => series.id === "loss",
+      ) ?? { format: String, points: [] },
+    [trainer, opRows],
+  );
+  const lossFirst = loss.points.at(0);
+  const lossLatest = loss.points.at(-1);
+  const lastSaved = useCheckpoint(
+    trainer.lastCheckpoint ?? "",
+    Boolean(trainer.lastCheckpoint),
+  );
 
   return (
     <ConsolePage
@@ -175,18 +177,7 @@ const TrainerDetail = ({
       }
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <CopyIdChip id={trainer.id} label="Copy session ID" />
-          {trainer.lastCheckpoint ? (
-            <Button asChild variant="outline">
-              <Link
-                to="/training/playground"
-                search={{ checkpoint: trainer.lastCheckpoint }}
-              >
-                <MessagesSquare />
-                Chat in Playground
-              </Link>
-            </Button>
-          ) : null}
+          <CopyIdChip id={trainer.id} label="Copy run ID" />
           {!ended ? (
             <Button
               variant="outline"
@@ -197,7 +188,7 @@ const TrainerDetail = ({
               }}
             >
               <CircleStop />
-              Stop session
+              Stop run
             </Button>
           ) : null}
         </div>
@@ -236,23 +227,6 @@ const TrainerDetail = ({
           </div>
         ) : null}
 
-        {trainer.status === "queued" && trainer.queueMessage ? (
-          <div className="flex items-start gap-2.5 rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-            <Info className="mt-0.5 size-4 shrink-0" />
-            <p>{trainer.queueMessage}</p>
-          </div>
-        ) : null}
-
-        {trainer.status === "parked" ? (
-          <div className="flex items-start gap-2.5 rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-            <Info className="mt-0.5 size-4 shrink-0" />
-            <p>
-              Paused ($0/hr) after {formatTtl(trainer.idleTimeoutS)} without an
-              op. {TRAINER_PAUSED_TOOLTIP}.
-            </p>
-          </div>
-        ) : null}
-
         {!ended &&
         trainer.maxCostUsd > 0 &&
         committed >= trainer.maxCostUsd * 0.85 ? (
@@ -267,6 +241,8 @@ const TrainerDetail = ({
           </div>
         ) : null}
 
+        <TrainerActivityBar trainer={trainer} ops={opRows} />
+
         <StatGrid>
           <Stat
             label="Step"
@@ -275,98 +251,44 @@ const TrainerDetail = ({
                 ? `${formatCount(trainer.step)} / ${formatCount(trainer.totalSteps)}`
                 : formatCount(trainer.step)
             }
-            detail={`Next seq ${formatCount(trainer.nextSeq)} · ${formatCount(trainer.pendingOps)} pending`}
-          />
-          <Stat
-            label="Sample queue"
-            value={formatCount(sqTotal)}
-            detail={`${formatCount(sq.running)} running · ${formatCount(sq.queued)} queued`}
-          />
-          <Stat
-            label="GPU busy"
-            value={busy !== null ? `${Math.round(busy * 100)}%` : "—"}
-            detail={`train ${formatSecs(util.trainS)} · sample ${formatSecs(util.sampleS)} · ready ${formatSecs(util.readyS)}`}
-          />
-          <Stat
-            label="Tokens"
-            value={formatTokens(trainer.usage.tokens)}
             detail={
-              showSampled
-                ? `${formatTokens(trainer.usage.sampledTokens ?? 0)} sampled · ${formatCost(trainer.pricePerMillionTokens)}/M`
-                : `${formatCost(trainer.pricePerMillionTokens)} per million`
+              trainer.pendingOps > 0
+                ? `${formatCount(trainer.pendingOps)} ops pending`
+                : undefined
+            }
+          />
+          <Stat
+            label="Cost"
+            value={formatCost(trainer.usage.costUsd)}
+            detail={`${trainer.maxCostUsd > 0 ? `of ${formatCost(trainer.maxCostUsd)} cap · ` : ""}${formatTokens(trainer.usage.tokens)} tokens`}
+          />
+          <Stat
+            label="Loss"
+            value={lossLatest ? loss.format(lossLatest.y) : "—"}
+            detail={
+              lossFirst && lossLatest && lossFirst !== lossLatest
+                ? `from ${loss.format(lossFirst.y)} at step ${formatCount(lossFirst.x)}`
+                : lossLatest
+                  ? `step ${formatCount(lossLatest.x)}`
+                  : "After the first training step"
+            }
+          />
+          <Stat
+            label="Last saved"
+            value={
+              lastSaved.data ? `Step ${formatCount(lastSaved.data.step)}` : "—"
+            }
+            detail={
+              lastSaved.data ? (
+                <Timestamp value={lastSaved.data.createdAt} />
+              ) : trainer.lastCheckpoint ? undefined : (
+                "Nothing saved yet"
+              )
             }
           />
         </StatGrid>
 
-        <div className="grid gap-5 lg:grid-cols-2">
-          <div className="rounded-xl border bg-card p-5 shadow-xs">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">Spend vs cap</h2>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {Math.round(spendRatio * 100)}% of{" "}
-                {formatCost(trainer.maxCostUsd)}
-              </span>
-            </div>
-            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">
-              {formatCost(trainer.usage.costUsd)}
-              {trainer.reservedCostUsd > 0 ? (
-                <span className="ml-2 text-sm font-normal text-muted-foreground">
-                  + {formatCost(trainer.reservedCostUsd)} reserved
-                </span>
-              ) : null}
-            </p>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-[#7a9a1f]"
-                style={{ width: `${Math.round(spendRatio * 100)}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="rounded-xl border bg-card p-5 shadow-xs">
-            <h2 className="text-sm font-semibold">Last checkpoint</h2>
-            {trainer.lastCheckpoint ? (
-              <div className="mt-3 space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <code className="rounded bg-muted px-2 py-1 font-mono text-xs">
-                    {trainer.lastCheckpoint}
-                  </code>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 px-2 text-xs"
-                    onClick={() => void copyCkpt(trainer.lastCheckpoint ?? "")}
-                  >
-                    {copiedCkpt ? (
-                      <Check className="size-3 text-[#5b6f19]" />
-                    ) : (
-                      <Copy className="size-3" />
-                    )}
-                    {copiedCkpt ? "Copied" : "Copy"}
-                  </Button>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button asChild variant="outline" size="sm">
-                    <Link
-                      to="/training/playground"
-                      search={{ checkpoint: trainer.lastCheckpoint }}
-                    >
-                      <MessagesSquare />
-                      Chat in Playground
-                    </Link>
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">
-                No checkpoint saved yet. Call{" "}
-                <code className="font-mono text-xs">save_state</code> or wait
-                for an autosave.
-              </p>
-            )}
-          </div>
-        </div>
+        <TrainerMetricCharts trainer={trainer} ops={opRows} />
 
         <SectionCard title="Configuration">
           <DetailList
@@ -432,40 +354,54 @@ const TrainerDetail = ({
           />
         </SectionCard>
 
-        <TrainerSnapshotsCard
-          trainer={trainer}
-          snapshots={snapshots.data ?? []}
-          loading={snapshots.isPending}
-          error={snapshots.isError}
-          onRetry={() => void snapshots.refetch()}
-          onRelease={(snapshot) => setReleasingSnapshot(snapshot)}
-        />
-
-        <TrainerOpsTable
-          ops={opRows}
-          loading={ops.isPending}
-          error={ops.isError}
-          hasMore={ops.hasNextPage}
-          loadingMore={ops.isFetchingNextPage}
-          onLoadMore={() => void ops.fetchNextPage()}
-          onRetry={() => void ops.refetch()}
-          renderPlaygroundLink={(checkpointId) => (
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="h-7 px-2 text-xs"
-            >
-              <Link
-                to="/training/playground"
-                search={{ checkpoint: checkpointId }}
-              >
-                <MessagesSquare className="size-3" />
-                Chat in Playground
-              </Link>
-            </Button>
-          )}
-        />
+        <Tabs
+          value={
+            activityTab === "snapshots" && !snapshotRows.length
+              ? "ops"
+              : activityTab
+          }
+          onValueChange={setActivityTab}
+        >
+          <TabsList>
+            <TabsTrigger value="ops">
+              Ops
+              {opRows.length ? (
+                <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
+                  {formatCount(opRows.length)}
+                  {ops.hasNextPage ? "+" : ""}
+                </span>
+              ) : null}
+            </TabsTrigger>
+            {snapshotRows.length ? (
+              <TabsTrigger value="snapshots">
+                Snapshots
+                <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
+                  {formatCount(snapshotRows.length)}
+                </span>
+              </TabsTrigger>
+            ) : null}
+          </TabsList>
+          <TabsContent value="ops" className="pt-4">
+            <TrainerOpsTable
+              ops={opRows}
+              loading={ops.isPending}
+              error={ops.isError}
+              hasMore={ops.hasNextPage}
+              loadingMore={ops.isFetchingNextPage}
+              onLoadMore={() => void ops.fetchNextPage()}
+              onRetry={() => void ops.refetch()}
+            />
+          </TabsContent>
+          {snapshotRows.length ? (
+            <TabsContent value="snapshots" className="pt-4">
+              <TrainerSnapshotsCard
+                trainer={trainer}
+                snapshots={snapshotRows}
+                onRelease={(snapshot) => setReleasingSnapshot(snapshot)}
+              />
+            </TabsContent>
+          ) : null}
+        </Tabs>
       </div>
 
       <Dialog open={closeDialogOpen} onOpenChange={setCloseDialogOpen}>
@@ -476,7 +412,7 @@ const TrainerDetail = ({
               {abortPending
                 ? "Fails ops the worker has not started (trainer_closed); the running op finishes. Saves the final state as a checkpoint and releases the GPU."
                 : "Runs the ops already submitted, saves the final state as a checkpoint, and releases the GPU."}{" "}
-              A closed session takes no more ops.
+              A stopped run takes no more ops.
             </DialogDescription>
           </DialogHeader>
           {totalQueued > 0 ? (
@@ -516,7 +452,7 @@ const TrainerDetail = ({
               {close.isPending ? (
                 <LoaderCircle className="animate-spin" />
               ) : null}
-              {abortPending ? "Abort and stop" : "Stop session"}
+              {abortPending ? "Abort and stop" : "Stop run"}
             </Button>
           </DialogFooter>
         </DialogContent>

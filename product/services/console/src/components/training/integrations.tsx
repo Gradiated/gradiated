@@ -1,6 +1,3 @@
-import { Activity, Boxes, FlaskConical } from "lucide-react";
-import type { ReactNode } from "react";
-
 import { Timestamp } from "@/components/timestamp";
 import { StatusBadge } from "@/components/training/status-badge";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -15,111 +12,19 @@ import {
 import type { Tone } from "@/lib/grad/labels";
 import { cn } from "@/lib/utils";
 
-const LangfuseIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <path d="M5 5v14h14" />
-    <path d="M9 14l4-5 3 3 3-4" />
-  </svg>
-);
-
-const PostHogIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <path d="M4 15c0-4 3.5-7 8-7s8 3 8 7" />
-    <path d="M4 15h16" />
-    <path d="M7 8l1-3m4 3V4m5 4 1-3" />
-    <circle cx="15.5" cy="12" r="0.8" fill="currentColor" />
-  </svg>
-);
-
-const LangSmithIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <rect x="4" y="4" width="6" height="6" rx="1.5" />
-    <rect x="14" y="14" width="6" height="6" rx="1.5" />
-    <path d="M10 7h3a2 2 0 0 1 2 2v5" />
-    <path d="M7 10v5a2 2 0 0 0 2 2h5" />
-  </svg>
-);
-
-const BraintrustIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <circle cx="12" cy="12" r="8" />
-    <path d="M9 9.5c0-1.1.9-2 2-2h1.5a2 2 0 0 1 0 4H10" />
-    <path d="M10 11.5h2.2a2.2 2.2 0 0 1 0 4.5H9.5" />
-    <path d="M9.5 7.5v8.5" />
-  </svg>
-);
-
-const PhoenixIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <path d="M12 3c2 3 5 4.5 5 8.5a5 5 0 0 1-10 0C7 7.5 10 6 12 3Z" />
-    <path d="M12 11v7" />
-    <path d="M9.5 16.5L12 18l2.5-1.5" />
-  </svg>
-);
-
-const lucide = (Icon: typeof Activity) => {
-  const Wrapped = () => (
-    <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.8} />
-  );
-
-  return Wrapped;
+const PROVIDER_LOGO: Record<IntegrationProvider, string> = {
+  langfuse: "/integrations/langfuse.svg",
+  posthog: "/integrations/posthog.svg",
+  langsmith: "/integrations/langsmith.svg",
+  braintrust: "/integrations/braintrust.svg",
+  phoenix: "/integrations/phoenix.svg",
+  huggingface: "/integrations/huggingface.svg",
+  wandb: "/integrations/wandb.svg",
+  mlflow: "/integrations/mlflow.svg",
 };
 
-const PROVIDER_ICON: Record<IntegrationProvider, () => ReactNode> = {
-  langfuse: LangfuseIcon,
-  posthog: PostHogIcon,
-  langsmith: LangSmithIcon,
-  braintrust: BraintrustIcon,
-  phoenix: PhoenixIcon,
-  huggingface: lucide(Boxes),
-  wandb: lucide(Activity),
-  mlflow: lucide(FlaskConical),
-};
+// Phoenix's logo is full colour; the others are single-colour and need inverting in dark mode.
+const FULL_COLOUR_LOGOS = new Set<IntegrationProvider>(["phoenix"]);
 
 export const ProviderIcon = ({
   provider,
@@ -128,7 +33,7 @@ export const ProviderIcon = ({
   provider: IntegrationProvider;
   className?: string;
 }) => {
-  const Icon = PROVIDER_ICON[provider] ?? PROVIDER_ICON.langfuse;
+  const src = PROVIDER_LOGO[provider] ?? PROVIDER_LOGO.langfuse;
 
   return (
     <span
@@ -137,7 +42,15 @@ export const ProviderIcon = ({
         className,
       )}
     >
-      <Icon />
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        className={cn(
+          "size-5 shrink-0",
+          !FULL_COLOUR_LOGOS.has(provider) && "dark:invert",
+        )}
+      />
     </span>
   );
 };

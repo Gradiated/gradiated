@@ -17,13 +17,6 @@ import {
   isSeqConflictError,
 } from "@/lib/grad/errors";
 import {
-  bestModel,
-  deltaTone,
-  formatDelta,
-  formatInterval,
-  passAtK,
-} from "@/lib/grad/evals";
-import {
   formatBytes,
   formatCost,
   formatDuration,
@@ -168,44 +161,6 @@ describe("eval reports", () => {
     expect(formatMetric(0.412345)).toBe("0.4123");
     expect(formatMetric(1.5)).toBe("1.5");
     expect(formatMetric(1234.56)).toBe("1,234.6");
-  });
-});
-
-describe("eval summaries", () => {
-  const summary = (model: string, overall: number): EvalModelSummary => ({
-    model,
-    overall,
-    ciLow: overall - 0.02,
-    ciHigh: overall + 0.02,
-    passAtK: { "3": 0.9, "1": 0.7 },
-    vsBaseline: null,
-    tasks: 10,
-    errors: 0,
-    tokensPerTask: 100,
-    costPer1kTasksUsd: null,
-  });
-
-  it("calls a difference only when its interval excludes zero", () => {
-    expect(deltaTone({ delta: 0.05, ciLow: 0.02, ciHigh: 0.08 })).toBe(
-      "success",
-    );
-    expect(deltaTone({ delta: -0.05, ciLow: -0.08, ciHigh: -0.01 })).toBe(
-      "danger",
-    );
-    expect(deltaTone({ delta: 0.01, ciLow: -0.02, ciHigh: 0.04 })).toBe(
-      "neutral",
-    );
-    expect(formatDelta(-0.0884)).toBe("−0.088");
-    expect(formatInterval(-0.12, -0.057)).toBe("−0.120 to −0.057");
-  });
-
-  it("sorts pass@k and picks the best model", () => {
-    expect(passAtK(summary("a", 0.5))).toEqual([
-      { k: 1, value: 0.7 },
-      { k: 3, value: 0.9 },
-    ]);
-    expect(bestModel([summary("a", 0.5), summary("b", 0.8)])?.model).toBe("b");
-    expect(bestModel([])).toBeUndefined();
   });
 });
 
@@ -454,7 +409,7 @@ describe("alpha.11 labels, benchmarks, validators, and paused copy", () => {
     expect(PHASE_LABEL.stopping).toBe("Stopping");
     expect(USAGE_KIND_LABEL.trainer).toBe("Interactive");
     expect(TRAINER_STATUS.parked).toEqual({
-      label: "Paused ($0/hr)",
+      label: "Paused",
       tone: "neutral",
       title: TRAINER_PAUSED_TOOLTIP,
     });

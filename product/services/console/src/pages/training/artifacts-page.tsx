@@ -1,5 +1,5 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { MessagesSquare, Package, Search, X } from "lucide-react";
+import { Package, Search, X } from "lucide-react";
 import { useState } from "react";
 
 import { ModelLabel } from "@/components/model-label";
@@ -62,15 +62,6 @@ const ArtifactsPageBody = () => {
             description={checkpointParam}
             actions={
               <>
-                <Button asChild size="sm">
-                  <Link
-                    to="/training/playground"
-                    search={{ checkpoint: checkpointParam }}
-                  >
-                    <MessagesSquare />
-                    Chat in Playground
-                  </Link>
-                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -186,12 +177,11 @@ export const ArtifactsTable = ({
           <TableHead className="h-11">Base model</TableHead>
           <TableHead className="h-11">Source</TableHead>
           <TableHead className="h-11 text-right">Size</TableHead>
-          <TableHead className="h-11">Created</TableHead>
-          <TableHead className="h-11 pr-5 text-right">Action</TableHead>
+          <TableHead className="h-11 pr-5">Created</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {loading ? <SkeletonRows columns={7} /> : null}
+        {loading ? <SkeletonRows columns={6} /> : null}
         {artifacts.map((artifact) => (
           <TableRow
             key={artifact.id}
@@ -233,31 +223,8 @@ export const ArtifactsTable = ({
             <TableCell className="text-right tabular-nums text-muted-foreground">
               {formatBytes(artifact.sizeBytes)}
             </TableCell>
-            <TableCell className="text-muted-foreground">
+            <TableCell className="pr-5 text-muted-foreground">
               <Timestamp value={artifact.createdAt} />
-            </TableCell>
-            <TableCell
-              className="pr-5 text-right"
-              onClick={(event) => event.stopPropagation()}
-            >
-              {artifact.format === "peft_lora" ? (
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                >
-                  <Link
-                    to="/training/playground"
-                    search={{ artifact: artifact.id }}
-                  >
-                    <MessagesSquare className="size-3" />
-                    Chat in Playground
-                  </Link>
-                </Button>
-              ) : (
-                <span className="text-muted-foreground">—</span>
-              )}
             </TableCell>
           </TableRow>
         ))}

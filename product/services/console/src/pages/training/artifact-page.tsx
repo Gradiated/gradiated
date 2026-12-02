@@ -1,12 +1,8 @@
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 
 import { ModelLabel } from "@/components/model-label";
 import { ArtifactCard } from "@/components/training/artifact-card";
-import {
-  BackLink,
-  DetailList,
-  SectionCard,
-} from "@/components/training/training-ui";
+import { BackLink, SectionCard } from "@/components/training/training-ui";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useArtifact } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
@@ -60,8 +56,6 @@ const ArtifactPageBody = ({ id }: { id: string }) => {
 
 const ArtifactDetail = ({ artifact }: { artifact: Artifact }) => {
   const { selectedOrganization } = useProductContext();
-  const runId = artifact.provenance.runId ?? artifact.runId;
-
   return (
     <ConsolePage
       page="training"
@@ -87,82 +81,6 @@ const ArtifactDetail = ({ artifact }: { artifact: Artifact }) => {
           loading={false}
           canDeploy={canManageOrganization(selectedOrganization)}
         />
-
-        <SectionCard title="Provenance">
-          <DetailList
-            items={[
-              { label: "Source", value: artifact.provenance.source },
-              ...(runId
-                ? [
-                    {
-                      label: "Training run",
-                      value: (
-                        <Link
-                          to="/training/runs/$runId"
-                          params={{ runId }}
-                          className="font-mono text-xs underline-offset-4 hover:underline"
-                        >
-                          {runId}
-                        </Link>
-                      ),
-                    },
-                  ]
-                : []),
-              ...(artifact.provenance.trainerId
-                ? [
-                    {
-                      label: "Interactive run",
-                      value: (
-                        <Link
-                          to="/training/trainers/$trainerId"
-                          params={{ trainerId: artifact.provenance.trainerId }}
-                          className="font-mono text-xs underline-offset-4 hover:underline"
-                        >
-                          {artifact.provenance.trainerId}
-                        </Link>
-                      ),
-                    },
-                  ]
-                : []),
-              ...(artifact.provenance.uploader
-                ? [
-                    {
-                      label: "Uploader",
-                      value: (
-                        <code className="font-mono text-xs">
-                          {artifact.provenance.uploader}
-                        </code>
-                      ),
-                    },
-                  ]
-                : []),
-              ...(artifact.provenance.uri
-                ? [
-                    {
-                      label: "Origin URI",
-                      value: (
-                        <code className="font-mono text-xs">
-                          {artifact.provenance.uri}
-                        </code>
-                      ),
-                    },
-                  ]
-                : []),
-              ...(artifact.checkpointId
-                ? [
-                    {
-                      label: "Checkpoint",
-                      value: (
-                        <code className="font-mono text-xs">
-                          {artifact.checkpointId}
-                        </code>
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </SectionCard>
 
         {Object.keys(artifact.manifest ?? {}).length > 0 ? (
           <SectionCard title="Manifest">

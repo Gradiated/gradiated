@@ -13,9 +13,6 @@ on:
       - product/inference/engine/**
       - product/inference/.dockerignore
       - product/inference/bundles/**
-      - product/inference/training/**
-      - product/packages/autotrain
-      - product/packages/autotrain/**
       - product/packages/contracts/src/training-recipe.json
       - product/inference/runtimes/decider/**
       - product/inference/runtimes/linden/**
@@ -86,18 +83,6 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node tools/models/verify-inputs.mjs "$BASE_SHA"
-      - name: Read pinned autotrain revision
-        id: autotrain
-        if: contains(steps.verification.outputs.targets, 'verify-training')
-        run: echo "revision=$(git rev-parse HEAD:product/packages/autotrain)" >> "$GITHUB_OUTPUT"
-      - name: Check out public training library
-        if: contains(steps.verification.outputs.targets, 'verify-training')
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Gradiated/autotrain
-          ref: ${{ steps.autotrain.outputs.revision }}
-          path: product/packages/autotrain
-          persist-credentials: false
       - run: |
           node --test tools/images/*.test.mjs tools/models/*.test.mjs
       - name: Check runtime configuration before native builds
@@ -153,16 +138,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Read pinned autotrain revision
-        id: autotrain
-        run: echo "revision=$(git rev-parse HEAD:product/packages/autotrain)" >> "$GITHUB_OUTPUT"
-      - name: Check out public training library
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Gradiated/autotrain
-          ref: ${{ steps.autotrain.outputs.revision }}
-          path: product/packages/autotrain
-          persist-credentials: false
       - name: Wait for the source infrastructure prerequisite
         if: vars.RELEASE_STATE_REPO != 'infrastructure'
         env:
@@ -184,8 +159,8 @@ jobs:
         uses: depot/build-push-action@98e78adca7817480b8185f474a400b451d74e287 # v1.18.0
         with:
           project: ${{ vars.DEPOT_PROJECT_ID }}
-          context: ${{ matrix.bundle == 'host' && '.' || (matrix.bundle == 'training' && 'product' || 'product/inference') }}
-          file: ${{ matrix.bundle == 'training' && 'product/inference/training/Dockerfile' || format('product/inference/bundles/{0}/Dockerfile', matrix.bundle) }}
+          context: ${{ matrix.bundle == 'host' && '.' || 'product/inference' }}
+          file: ${{ format('product/inference/bundles/{0}/Dockerfile', matrix.bundle) }}
           platforms: linux/amd64
           build-contexts: runtime-base=docker-image://${{ env.BASE_IMAGE }}
           target: artifact

@@ -34,11 +34,6 @@ export const bundles = {
     "tools/virtual-kubelet/host_agent_test.py",
     "tools/virtual-kubelet/host_state_test.py",
   ],
-  training: [
-    "product/inference/training",
-    "product/packages/autotrain",
-    "product/packages/contracts/src/training-recipe.json",
-  ],
   "glm-5-3-flash-sglang": [
     "product/inference/bundles/glm-5-3-flash-sglang",
     "product/inference/runtimes/glm-sglang",

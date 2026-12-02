@@ -38,12 +38,6 @@ target "verify-jeeves-sglang" {
   dockerfile = "bundles/jeeves-sglang/Dockerfile"
 }
 
-target "verify-training" {
-  inherits   = ["bundle"]
-  context    = "product"
-  dockerfile = "inference/training/Dockerfile"
-}
-
 target "verify-host" {
   inherits   = ["bundle"]
   context    = "."

@@ -196,7 +196,6 @@ healthy. S3 versioning keeps previous entry points for recovery.
   - Gradiated CI (contents write, no bypass): screenshot commits on PR branches.
   - Gradiated Docs (contents and pull requests write, no bypass): the daily
     developer docs pull request from `.github/workflows/docs-refresh.yml`.
-  - Gradiated Autotrain Reader (contents read on `autotrain`): runtime builds.
   - Gradiated Argo CD (contents read): the
     `gradiated/prod/gitops/argocd-github-app` repository credential.
     To rotate a key, generate a new one on the app's settings page, pipe it into

@@ -416,6 +416,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/organizations/{organization_id}/github-installations/{installation_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Connect a GitHub App installation to the organization
+     * @description Verifies the installation with GitHub using the signed-in admin's linked GitHub account, as starting a project does, then records it for the organization. Connecting it again refreshes the recorded account and repository selection.
+     */
+    put: operations["connectGithubInstallation"];
+    post?: never;
+    /**
+     * Disconnect a GitHub App installation from the organization
+     * @description Removes the organization's record of the installation, so Gradiated no longer uses it. The app stays installed on GitHub until it is uninstalled there. Disconnecting an installation that is not connected changes nothing.
+     */
+    delete: operations["disconnectGithubInstallation"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/organizations/{organization_id}/engineer-onboarding": {
     parameters: {
       query?: never;
@@ -2679,7 +2703,6 @@ export interface components {
       | "langsmith"
       | "braintrust"
       | "posthog"
-      | "phoenix"
       | "huggingface"
       | "wandb"
       | "mlflow";
@@ -2695,17 +2718,17 @@ export interface components {
        * @example langfuse-prod
        */
       name?: string;
-      /** @description The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. */
+      /** @description The provider's base URL (https). Defaults to its public host. Required for mlflow (the tracking URI). Credentials are only ever sent to this host. */
       host?: string;
       credentials?: components["schemas"]["WorkspaceIntegrationCredentials"];
     };
-    /** @description Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; phoenix `api_key` (optional); huggingface `token`; mlflow `token` (optional). */
+    /** @description Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; huggingface `token`; mlflow `token` (optional). */
     WorkspaceIntegrationCredentials: {
       /** @description Langfuse public key (`pk-lf-...`). */
       public_key?: string;
       /** @description Langfuse secret key (`sk-lf-...`). */
       secret_key?: string;
-      /** @description LangSmith, Braintrust or W&B API key; Phoenix API key (optional). */
+      /** @description LangSmith, Braintrust or W&B API key. */
       api_key?: string;
       /** @description PostHog personal API key (`phx_...`). */
       personal_api_key?: string;
@@ -2714,7 +2737,7 @@ export interface components {
     };
     /** @description Changes the host or rotates credentials; the status returns to `pending`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration. */
     UpdateWorkspaceIntegration: {
-      /** @description The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Required with `credentials`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request. */
+      /** @description The provider's base URL (https). Defaults to its public host. Required for mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Required with `credentials`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request. */
       host?: string | null;
       credentials?: components["schemas"]["WorkspaceIntegrationCredentials"];
     };
@@ -5782,6 +5805,137 @@ export interface operations {
         };
       };
       /** @description Slack is not configured or did not confirm the request. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  connectGithubInstallation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The customer organization. */
+        organization_id: string;
+        /** @description The GitHub App installation. */
+        installation_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The installation is connected. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EngineerOnboarding"];
+        };
+      };
+      /** @description A signed-in user is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description A verified organization admin is required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description github_authorization_required, github_installation_unverified or github_repositories_required; conflict when the installation belongs to another organization. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Invalid installation ID. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description A provider is not configured or unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  disconnectGithubInstallation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The customer organization. */
+        organization_id: string;
+        /** @description The GitHub App installation. */
+        installation_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The installation is not connected. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EngineerOnboarding"];
+        };
+      };
+      /** @description A signed-in user is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description A verified organization admin is required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Invalid installation ID. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description A provider is not configured or unavailable. */
       503: {
         headers: {
           [name: string]: unknown;

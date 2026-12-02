@@ -34,8 +34,21 @@ export const ALL_INTEGRATION_PROVIDERS = [
   ...WORKSPACE_INTEGRATION_PROVIDERS,
 ] as const;
 
+// The CHECK as migration 0048 created it. It still allows 'phoenix', a
+// provider removed before any row used it, so the constraint stays as it is.
 const TRAINING_PROVIDERS_SQL = sql.raw(
-  WORKSPACE_INTEGRATION_PROVIDERS.map((provider) => `'${provider}'`).join(", "),
+  [
+    "langfuse",
+    "langsmith",
+    "braintrust",
+    "posthog",
+    "phoenix",
+    "huggingface",
+    "wandb",
+    "mlflow",
+  ]
+    .map((provider) => `'${provider}'`)
+    .join(", "),
 );
 
 // One table for every provider. GitHub and Slack rows are organization-wide

@@ -76,6 +76,7 @@ describe("organization integrations on Settings → Integrations", () => {
           })),
           visible: [visible],
           submitted,
+          organizationId: "org_1",
           failed: false,
           retrying: false,
           onRetry: () => {},
@@ -84,6 +85,8 @@ describe("organization integrations on Settings → Integrations", () => {
     // What onboarding recorded for the organization, with the admin's manage link.
     const github = row([{ id: 4201, account: "acme" }]);
     expect(github).toContain("Connected");
+    // Repository access comes from GitHub, not the onboarding snapshot.
+    expect(github).toContain("3 repositories");
     expect(github).toContain(
       'href="https://github.com/organizations/acme/settings/installations/4201"',
     );
@@ -93,6 +96,9 @@ describe("organization integrations on Settings → Integrations", () => {
     expect(row([])).toContain("Not connected");
     expect(row([])).not.toContain("acme");
     expect(row([], false)).toContain("Set up GitHub");
+    expect(row([], false)).toContain(
+      'href="/onboarding?journey=post-training&amp;from=%2Fsettings%2Fworkspace%2Fintegrations&amp;organization=org_1"',
+    );
     expect(row([{ id: 9, account: "other" }])).not.toContain(
       "Manage on GitHub",
     );
@@ -126,8 +132,10 @@ describe("organization integrations on Settings → Integrations", () => {
       );
     expect(slack(null)).toContain("Not connected");
     expect(slack(null)).toContain("Invite to Slack");
-    expect(slack("pending")).toContain("Invited");
-    expect(slack("pending")).toContain("Resend invite");
+    // Pending: the channel exists but no invitation went out.
+    expect(slack("pending")).toContain("Invite not sent");
+    expect(slack("pending")).toContain("Send invite");
+    expect(slack("pending")).not.toContain("invitation sent to");
     // Slack accepted the invitation request; the customer may not have yet.
     expect(slack("active")).toContain("Invite sent");
     expect(slack("active")).toContain("#ext-acme-gradiated");

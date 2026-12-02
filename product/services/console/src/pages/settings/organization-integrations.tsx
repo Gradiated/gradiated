@@ -19,11 +19,12 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   engineerOnboardingKey,
-  POST_TRAINING_ONBOARDING_PATH,
   proposedSlackChannel,
+  repositoryCount,
   SLACK_CHANNEL_PATTERN,
   slackInvitationProblem,
 } from "@/lib/engineer-onboarding";
+import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
 import { LoadFailed } from "@/pages/console-page";
 
 export const OrganizationIntegrations = ({
@@ -66,9 +67,13 @@ export const OrganizationIntegrations = ({
             recorded={onboarding.data?.github_installations ?? null}
             visible={github.data?.installations ?? []}
             submitted={Boolean(onboarding.data?.submitted_at)}
-            failed={onboarding.isError}
-            retrying={onboarding.isFetching}
-            onRetry={() => void onboarding.refetch()}
+            organizationId={organizationId}
+            failed={onboarding.isError || github.isError}
+            retrying={onboarding.isFetching || github.isFetching}
+            onRetry={() => {
+              void onboarding.refetch();
+              void github.refetch();
+            }}
           />
           <SlackRow
             // Its form starts from the loaded invitation; remount when it changes.
@@ -126,12 +131,20 @@ export interface RecordedGithubInstallation {
   repository_selection: "all" | "selected";
 }
 
+export const githubSetupHref = (organizationId: string) =>
+  `/onboarding?${new URLSearchParams({
+    journey: POST_TRAINING_JOURNEY,
+    from: "/settings/workspace/integrations",
+    organization: organizationId,
+  })}`;
+
 // Lists what onboarding recorded for the organization; manage links come from
 // the admin's own GitHub view, which only has the installations they can see.
 export const GithubRow = ({
   recorded,
   visible,
   submitted,
+  organizationId,
   failed,
   retrying,
   onRetry,
@@ -139,11 +152,12 @@ export const GithubRow = ({
   recorded: readonly RecordedGithubInstallation[] | null;
   visible: readonly GithubInstallation[];
   submitted: boolean;
+  organizationId: string;
   failed: boolean;
   retrying: boolean;
   onRetry: () => void;
 }) => {
-  const manageUrl = new Map(visible.map((item) => [item.id, item.manage_url]));
+  const live = new Map(visible.map((item) => [item.id, item]));
   const connected = (recorded?.length ?? 0) > 0;
 
   return (
@@ -162,7 +176,7 @@ export const GithubRow = ({
       action={
         recorded && !connected && !submitted ? (
           <Button asChild variant="outline" size="sm">
-            <a href={POST_TRAINING_ONBOARDING_PATH}>Set up GitHub</a>
+            <a href={githubSetupHref(organizationId)}>Set up GitHub</a>
           </Button>
         ) : null
       }
@@ -178,7 +192,8 @@ export const GithubRow = ({
       ) : connected ? (
         <ul className="space-y-1">
           {recorded.map((item) => {
-            const url = manageUrl.get(item.id);
+            // The record is a snapshot from onboarding; GitHub has the current access.
+            const current = live.get(item.id);
 
             return (
               <li key={item.id} className="text-xs text-muted-foreground">
@@ -186,15 +201,18 @@ export const GithubRow = ({
                   {item.account}
                 </span>{" "}
                 ·{" "}
-                {item.repository_selection === "all"
+                {(current?.repository_selection ??
+                  item.repository_selection) === "all"
                   ? "all repositories"
-                  : "selected repositories"}
-                {url ? (
+                  : current
+                    ? repositoryCount(current.repository_count)
+                    : "selected repositories"}
+                {current ? (
                   <>
                     {" "}
                     ·{" "}
                     <a
-                      href={url}
+                      href={current.manage_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
@@ -300,7 +318,10 @@ export const SlackRow = ({
               : { label: "Not connected", tone: "neutral" as const })}
             {...(slack
               ? {
-                  label: slack.status === "pending" ? "Invited" : "Invite sent",
+                  label:
+                    slack.status === "pending"
+                      ? "Invite not sent"
+                      : "Invite sent",
                 }
               : {})}
           />
@@ -314,7 +335,11 @@ export const SlackRow = ({
             size="sm"
             onClick={() => setInviting(true)}
           >
-            {slack ? "Resend invite" : "Invite to Slack"}
+            {slack?.status === "active"
+              ? "Resend invite"
+              : slack
+                ? "Send invite"
+                : "Invite to Slack"}
           </Button>
         ) : null
       }
@@ -333,7 +358,7 @@ export const SlackRow = ({
           <span className="font-medium text-foreground">
             #{slack.channel_name}
           </span>
-          {slack.status === "pending" && slack.invited_email
+          {slack.status === "active" && slack.invited_email
             ? `, invitation sent to ${slack.invited_email}`
             : ""}
         </p>

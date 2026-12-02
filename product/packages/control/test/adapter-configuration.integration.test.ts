@@ -76,14 +76,12 @@ describe("adapter configurations", () => {
   });
 
   it("answers not_found for a model without a profile", async () => {
-    const { service } = await setup();
+    const { member, service } = await setup();
     const model = modelInput();
     await createCatalogService(db.database).upsertModel(model);
-    await expect(service.structure(model.id)).rejects.toMatchObject({
-      code: "not_found",
-    });
-    await expect(service.structure("nope/nope")).rejects.toMatchObject({
-      code: "not_found",
-    });
+    for (const id of [model.id, "nope/nope"])
+      await expect(
+        service.configuration(member.userId, member.workspaceId, id),
+      ).rejects.toMatchObject({ code: "not_found" });
   });
 });

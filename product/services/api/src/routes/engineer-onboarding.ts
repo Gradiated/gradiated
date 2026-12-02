@@ -3,9 +3,10 @@ import {
   problemContent,
   TimestampSchema,
 } from "@gradiated/contracts";
-import type {
-  IntegrationService,
-  SlackIntegrationRecord,
+import {
+  ControlServiceError,
+  type IntegrationService,
+  type SlackIntegrationRecord,
 } from "@gradiated/control";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 
@@ -426,11 +427,16 @@ export const registerEngineerOnboardingRoutes = (
         integration.provider === "github" &&
         integration.externalId === String(installation_id)
       )
-        await integrations.revoke(
-          owner.userId,
-          owner.organizationId,
-          integration.id,
-        );
+        // A concurrent disconnect may revoke it first.
+        await integrations
+          .revoke(owner.userId, owner.organizationId, integration.id)
+          .catch((error: unknown) => {
+            if (
+              !(error instanceof ControlServiceError) ||
+              error.code !== "not_found"
+            )
+              throw error;
+          });
 
     return context.json(await state(owner), 200);
   });

@@ -156,6 +156,13 @@ describe("GitHub on Settings → Integrations", () => {
     expect(githubRow({ recorded: null })).toContain("Checking GitHub…");
   });
 
+  it("runs one connect or disconnect at a time", () => {
+    const disabledDisconnect =
+      /<button[^>]*disabled=""[^>]*>Disconnect<\/button>/;
+    expect(githubRow()).not.toMatch(disabledDisconnect);
+    expect(githubRow({ connecting: 4202 })).toMatch(disabledDisconnect);
+  });
+
   it("shows why a connect failed", () => {
     expect(
       githubRow({ actionError: "Select at least one repository." }),

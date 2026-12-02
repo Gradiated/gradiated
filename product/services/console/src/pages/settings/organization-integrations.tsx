@@ -247,6 +247,9 @@ export const GithubRow = ({
   const live = new Map((visible ?? []).map((item) => [item.id, item]));
   const connectedIds = (recorded ?? []).map((item) => item.id);
   const connectedKey = connectedIds.join(",");
+  // Each response is a whole onboarding snapshot: one action at a time, so
+  // an older snapshot never lands last.
+  const pending = connecting !== null || disconnecting !== null;
   const connected = connectedIds.length > 0;
   const found = (recorded ?? []).flatMap((item) => live.get(item.id) ?? []);
   const usableCount = found.filter(hasRepositoryAccess).length;
@@ -257,11 +260,11 @@ export const GithubRow = ({
     !connectedIds.includes(selected.id);
 
   useEffect(() => {
-    if (!installing || !ready || connecting !== null) return;
+    if (!installing || !ready || pending) return;
 
     setInstalling(false);
     onConnect(selected);
-  }, [installing, ready, selected, connecting, onConnect]);
+  }, [installing, ready, selected, pending, onConnect]);
 
   useEffect(() => {
     if (selected && connectedKey.split(",").includes(String(selected.id))) {
@@ -334,7 +337,7 @@ export const GithubRow = ({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={disconnecting !== null}
+                disabled={pending}
                 onClick={() => setConfirming(item)}
               >
                 {disconnecting === item.id ? (
@@ -392,7 +395,7 @@ export const GithubRow = ({
               <Button
                 type="button"
                 size="sm"
-                disabled={!ready || connecting !== null}
+                disabled={!ready || pending}
                 onClick={() => onConnect(selected)}
               >
                 {connecting === selected.id ? (
@@ -467,7 +470,7 @@ export const GithubRow = ({
             <Button
               type="button"
               variant="destructive"
-              disabled={disconnecting !== null}
+              disabled={pending}
               onClick={() => {
                 if (confirming)
                   onDisconnect(confirming.id, () => setConfirming(null));

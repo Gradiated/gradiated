@@ -1,3 +1,4 @@
+import { ControlServiceError } from "@gradiated/control";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -572,6 +573,17 @@ describe("GitHub installation connection from Settings", () => {
     const again = await disconnect(app);
     expect(again.status).toBe(200);
     expect((await again.json()).github_installations).toEqual([]);
+  });
+
+  it("treats an installation another request just disconnected as disconnected", async () => {
+    const { app, integrations } = setup();
+    await connect(app);
+    integrations.revoke.mockRejectedValueOnce(
+      new ControlServiceError("not_found", "The integration was not found."),
+    );
+
+    const response = await disconnect(app);
+    expect(response.status).toBe(200);
   });
 
   it("leaves other installations and the Slack channel connected", async () => {

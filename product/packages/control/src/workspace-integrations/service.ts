@@ -518,10 +518,13 @@ export const createWorkspaceIntegrationService = (
                   }
                 : {}),
               // A new host or new credentials are untested until grad says otherwise.
-              ...(input.host !== undefined || input.credentials !== undefined
+              ...((input.host !== undefined && input.host !== record.host) ||
+              input.credentials !== undefined
                 ? { status: "untested" as const, lastError: null }
                 : {}),
               ...(input.status !== undefined ? { status: input.status } : {}),
+              // A passing test leaves no error behind.
+              ...(input.status === "ok" ? { lastError: null } : {}),
               ...(input.last_error !== undefined
                 ? { lastError: input.last_error }
                 : {}),

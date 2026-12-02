@@ -814,6 +814,21 @@ describe("workspace integrations", () => {
       last_checked_at: "2026-12-02T13:01:00.000Z",
     });
     expect(failed).toMatchObject({ status: "failing", lastError: "HTTP 401" });
+
+    // The same host is no change; a passing test clears the old error.
+    await expect(
+      service.internal.update(workspaceId, created.id, {
+        version: failed?.version ?? "",
+        host: "https://cloud.langfuse.com",
+      }),
+    ).resolves.toMatchObject({ status: "failing", lastError: "HTTP 401" });
+    await expect(
+      service.internal.update(workspaceId, created.id, {
+        version: failed?.version ?? "",
+        status: "ok",
+        last_checked_at: "2026-12-02T13:02:00.000Z",
+      }),
+    ).resolves.toMatchObject({ status: "ok", lastError: null });
   });
 
   it("binds new credentials to the host the client names", async () => {

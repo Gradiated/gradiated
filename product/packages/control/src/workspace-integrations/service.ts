@@ -377,12 +377,13 @@ export const createWorkspaceIntegrationService = (
         input.host === undefined
           ? named.host
           : integrationHost(named.provider, input.host);
-      const rotating = input.credentials !== undefined;
       const given = checkCredentials(
         named.provider,
         input.credentials ?? {},
         true,
       );
+      // `credentials: {}` changes nothing, like leaving them out.
+      const rotating = Object.keys(given).length > 0;
       // Nothing changes: keep the last test's status and error.
       if (host === named.host && !rotating) return withUsage(named);
 
@@ -498,6 +499,10 @@ export const createWorkspaceIntegrationService = (
                       checkCredentials(record.provider, input.credentials),
                     ),
                   }
+                : {}),
+              // A new host or new credentials are untested until grad says otherwise.
+              ...(input.host !== undefined || input.credentials !== undefined
+                ? { status: "untested" as const, lastError: null }
                 : {}),
               ...(input.status !== undefined ? { status: input.status } : {}),
               ...(input.last_error !== undefined

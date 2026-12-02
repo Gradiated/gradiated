@@ -349,14 +349,17 @@ describe("workspace integrations", () => {
       last_checked_at: "2026-12-02T10:00:00.000Z",
     });
 
-    await expect(
-      service.update(userId, workspaceId, "langfuse", {
-        host: "https://cloud.langfuse.com",
-      }),
-    ).resolves.toMatchObject({
-      status: "failing",
-      lastError: "401 from Langfuse",
-    });
+    for (const unchanged of [
+      { host: "https://cloud.langfuse.com" },
+      { credentials: {} },
+      {},
+    ])
+      await expect(
+        service.update(userId, workspaceId, "langfuse", unchanged),
+      ).resolves.toMatchObject({
+        status: "failing",
+        lastError: "401 from Langfuse",
+      });
     expect(grad.rotated).not.toHaveBeenCalled();
 
     const updated = await service.update(userId, workspaceId, "langfuse", {
@@ -780,5 +783,27 @@ describe("workspace integrations", () => {
         credentials: { public_key: PUBLIC_KEY },
       }),
     ).rejects.toMatchObject({ code: "integration_credentials_invalid" });
+  });
+  it("marks grad's configuration changes untested unless it sends a status", async () => {
+    const service = serviceWith();
+    const { userId, workspaceId } = await admin();
+    const created = await service.create(userId, workspaceId, langfuse);
+    const tested = await service.internal.update(workspaceId, created.id, {
+      version: created.version,
+      status: "ok",
+    });
+
+    const rotated = await service.internal.update(workspaceId, created.id, {
+      version: tested?.version ?? "",
+      credentials: { public_key: "pk-2", secret_key: "sk-2" },
+    });
+    expect(rotated).toMatchObject({ status: "untested", lastError: null });
+
+    const failed = await service.internal.update(workspaceId, created.id, {
+      version: rotated?.version ?? "",
+      status: "failing",
+      last_error: "HTTP 401",
+    });
+    expect(failed).toMatchObject({ status: "failing", lastError: "HTTP 401" });
   });
 });

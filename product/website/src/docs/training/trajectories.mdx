@@ -164,7 +164,7 @@ grad datasets import hf HuggingFaceH4/MATH-500 --split test \
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`answer` populates `expected_output` and `completion` populates the target assistant turn. Preserve extra Hugging Face columns in `record.metadata` with repeatable `--metadata-column KEY=COLUMN` mappings or `--keep-extra-metadata` (useful for benchmark metadata and custom scorers). Pass `limit=N` to cap rows. For private or gated repos, connect Hugging Face once (`grad integrations add huggingface`); imports use it by default, or name one with `integration="hf"` (`--integration hf`). See [Hugging Face imports](/docs/training/integrations/#hugging-face-imports).
+`answer` populates `expected_output` and `completion` populates the target assistant turn. Preserve extra Hugging Face columns in `record.metadata` with repeatable `--metadata-column KEY=COLUMN` mappings or `--keep-extra-metadata` (useful for benchmark metadata and custom scorers). Pass `limit=N` to cap rows. For private or gated repos, connect Hugging Face once (`grad integrations add huggingface`); imports use it by default, and with several Hugging Face integrations you name one (`integration="huggingface"`, `--integration huggingface`). See [Hugging Face imports](/docs/training/integrations/#hugging-face-imports).
 
 ## Push trajectories with metadata
 

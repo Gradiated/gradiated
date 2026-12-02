@@ -31,6 +31,7 @@ import { useProductContext } from "@/hooks/use-product-context";
 import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
 import type { Dataset, ImportJob } from "@/lib/grad/types";
+import { useIntegrationsAvailable } from "@/lib/grad/config";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
@@ -106,6 +107,9 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const [trainOpen, setTrainOpen] = useState(false);
   const [addSourceOpen, setAddSourceOpen] = useState(false);
   const canManage = canManageOrganization(selectedOrganization);
+  // Adding a source connects an integration, hidden behind its flag.
+  const integrations = useIntegrationsAvailable() === true;
+  const canAddSource = canManage && integrations;
   const tab = search.tab ?? "records";
   const version = search.version ?? dataset.version;
   const benchmarkName = benchmarkNameOf(dataset.metadata);
@@ -183,7 +187,8 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
             <SourcesTable
               sources={ownSources}
               canSync={canManage}
-              {...(canManage
+              canEditIntegrations={canAddSource}
+              {...(canAddSource
                 ? { onAddSource: () => setAddSourceOpen(true) }
                 : {})}
             />
@@ -192,9 +197,18 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
               <p className="text-sm text-muted-foreground">
                 No sources feed this dataset yet. Connect Langfuse, PostHog,
                 LangSmith, Braintrust, or Arize Phoenix to sync traces
-                automatically.
+                automatically
+                {integrations ? (
+                  "."
+                ) : (
+                  <>
+                    {" "}
+                    with{" "}
+                    <code className="font-mono text-xs">grad sources add</code>.
+                  </>
+                )}
               </p>
-              {canManage ? (
+              {canAddSource ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -238,7 +252,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         />
       ) : null}
 
-      {addSourceOpen ? (
+      {addSourceOpen && canAddSource ? (
         <AddSourceDialog
           dataset={dataset.name}
           open={addSourceOpen}

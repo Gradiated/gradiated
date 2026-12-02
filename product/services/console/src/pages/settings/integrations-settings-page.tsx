@@ -47,7 +47,7 @@ import {
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { httpStatus } from "@/lib/errors";
-import { useTrainingAvailable } from "@/lib/grad/config";
+import { useIntegrationsAvailable } from "@/lib/grad/config";
 import {
   gradErrorMessage,
   integrationSaveMessage,
@@ -69,7 +69,7 @@ import { LoadFailed } from "@/pages/console-page";
 import { SettingsHeader } from "@/pages/settings/settings-layout";
 
 export const IntegrationsSettingsPage = () => {
-  const available = useTrainingAvailable();
+  const available = useIntegrationsAvailable();
   const { workspaceId } = useProductContext();
 
   if (available === "loading") return null;

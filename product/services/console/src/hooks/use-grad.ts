@@ -5,6 +5,7 @@ import {
 } from "@gradiated/grad";
 import {
   keepPreviousData,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -32,6 +33,7 @@ import {
   GRAD_API_URL,
   GRAD_KEY,
   gradKeys,
+  useIntegrationsAvailable,
   useTrainingAvailable,
 } from "@/lib/grad/config";
 
@@ -400,16 +402,21 @@ export const useDownloadEnvironmentBundle = () => {
 
 // Integrations are workspace settings: the main API stores them, and grad
 // (where the provider adapters live) tests them.
-export const useIntegrations = () => {
-  const { workspaceId } = useProductContext();
-  const available = useTrainingAvailable() === true;
-
-  return useQuery({
+/** The workspace's integrations; never fetched while integrations are hidden. */
+export const integrationsQuery = (workspaceId: string, available: boolean) =>
+  queryOptions({
     queryKey: gradKeys.integrations(workspaceId),
     queryFn: ({ signal }) => listIntegrations(workspaceId, signal),
     enabled: available && Boolean(workspaceId),
     retry: false,
   });
+
+export const useIntegrations = () => {
+  const { workspaceId } = useProductContext();
+
+  return useQuery(
+    integrationsQuery(workspaceId, useIntegrationsAvailable() === true),
+  );
 };
 
 const useInvalidateIntegrations = () => {

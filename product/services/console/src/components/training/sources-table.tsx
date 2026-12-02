@@ -34,10 +34,13 @@ const PROVIDER_LABEL: Record<Source["provider"]["kind"], string> = {
 export const SourcesTable = ({
   sources,
   canSync,
+  canEditIntegrations = false,
   onAddSource,
 }: {
   sources: readonly Source[];
   canSync: boolean;
+  /** Links a paused source to Settings → Integrations (hidden behind its flag). */
+  canEditIntegrations?: boolean;
   onAddSource?: () => void;
 }) => {
   const sync = useSyncSource();
@@ -118,7 +121,8 @@ export const SourcesTable = ({
                         {source.pausedReason}
                       </p>
                     ) : null}
-                    {source.status === "paused" &&
+                    {canEditIntegrations &&
+                    source.status === "paused" &&
                     source.provider.integration ? (
                       <Link
                         to="/settings/workspace/integrations"

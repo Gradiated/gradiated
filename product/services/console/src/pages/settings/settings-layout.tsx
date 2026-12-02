@@ -1,7 +1,7 @@
 import { Link, Outlet, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { useTrainingAvailable } from "@/lib/grad/config";
+import { useIntegrationsAvailable } from "@/lib/grad/config";
 import { ConsolePage } from "@/pages/console-page";
 
 interface SettingsNavGroup {
@@ -13,14 +13,14 @@ interface SettingsNavGroup {
 }
 
 export const settingsNavGroups = (
-  gradTraining: boolean,
+  integrations: boolean,
 ): readonly SettingsNavGroup[] => [
   {
     heading: "Workspace",
     links: [
       { to: "/settings/workspace", label: "General" },
       { to: "/settings/workspace/privacy", label: "Privacy" },
-      ...(gradTraining
+      ...(integrations
         ? [
             {
               to: "/settings/workspace/integrations" as const,
@@ -51,8 +51,7 @@ export const SettingsLayout = () => (
 );
 
 const SettingsNav = () => {
-  const gradTraining = useTrainingAvailable() === true;
-  const groups = settingsNavGroups(gradTraining);
+  const groups = settingsNavGroups(useIntegrationsAvailable() === true);
 
   return (
     <nav

@@ -1,3 +1,4 @@
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -76,11 +77,13 @@ import {
 } from "@/components/training/trainer-views";
 import {
   hasBusyTrainerInPages,
+  integrationsQuery,
   saveNewIntegration,
   testSaved,
 } from "@/hooks/use-grad";
 import { ApiError } from "@/api/client";
 import { httpStatus } from "@/lib/errors";
+import { integrationsAvailability } from "@/lib/grad/config";
 import { integrationSaveMessage } from "@/lib/grad/errors";
 import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
@@ -171,7 +174,7 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
     ]);
   });
 
-  it("includes Integrations in Settings nav only when grad training is enabled", () => {
+  it("includes Integrations in Settings nav only when integrations are available", () => {
     const withGrad = settingsNavGroups(true)[0]!.links.map((l) => l.to);
     expect(withGrad).toEqual([
       "/settings/workspace",
@@ -929,6 +932,50 @@ describe("start-run snippets", () => {
     );
     expect(names.length).toBeGreaterThan(1);
     for (const name of names) expect(name.length).toBeLessThanOrEqual(64);
+  });
+});
+
+describe("the grad-integrations flag", () => {
+  it("makes integrations available only with training and the flag both on", () => {
+    expect(integrationsAvailability(true, true)).toBe(true);
+    expect(integrationsAvailability(true, false)).toBe(false);
+    expect(integrationsAvailability(false, true)).toBe(false);
+    expect(integrationsAvailability("loading", true)).toBe("loading");
+    expect(integrationsAvailability(true, "loading")).toBe("loading");
+    expect(integrationsAvailability("loading", false)).toBe(false);
+  });
+
+  it("makes no integrations request while the flag is off", async () => {
+    const stub = globalThis as unknown as {
+      __apiFetch: { impl: typeof fetch };
+    };
+    const real = stub.__apiFetch.impl;
+    const requested: string[] = [];
+    stub.__apiFetch.impl = async (input) => {
+      requested.push((input as Request).url);
+      return Response.json({ data: [], next_cursor: null });
+    };
+    const client = new QueryClient();
+    const observe = async (available: boolean) => {
+      const observer = new QueryObserver(
+        client,
+        integrationsQuery("ws_1", available),
+      );
+      const unsubscribe = observer.subscribe(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      unsubscribe();
+    };
+    try {
+      await observe(false);
+      expect(requested).toEqual([]);
+
+      await observe(true);
+      expect(requested).toHaveLength(1);
+      expect(requested[0]).toContain("/api/v1/workspaces/ws_1/integrations");
+    } finally {
+      stub.__apiFetch.impl = real;
+      client.clear();
+    }
   });
 });
 

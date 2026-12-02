@@ -852,7 +852,6 @@ export const ReferPage = (): ReactElement => {
         <Module className="gr-module--top" index={0}>
           <div className="gr-job-top">
             <header className="gr-job-head">
-              <p className="gr-label gr-muted">Internal referrals</p>
               <h1 className="gr-job-title">Introduce us to someone great</h1>
               <p className="gr-job-summary gr-muted">
                 Have a friend or former colleague who&apos;d be a good fit at

@@ -30,7 +30,6 @@ export const integrationsAvailability = (
       ? "loading"
       : true;
 
-/** Settings → Integrations (GitHub, Slack and, with training, its connections). */
 export const useIntegrationsPageEnabled = () =>
   useFeatureFlag(INTEGRATIONS_FLAG);
 

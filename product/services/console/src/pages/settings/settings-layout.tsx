@@ -20,9 +20,6 @@ export const settingsNavGroups = (
     links: [
       { to: "/settings/workspace", label: "General" },
       { to: "/settings/workspace/privacy", label: "Privacy" },
-      // Behind grad-integrations. The page lists the organization's GitHub
-      // and Slack, and the workspace's training connections when training
-      // is on.
       ...(integrations
         ? [
             {

@@ -4,11 +4,6 @@ import {
   githubInstallUrl,
 } from "@/lib/engineer-onboarding";
 
-/**
- * The GitHub app's install URL for the signed-in user: GitHub returns to
- * Better Auth's callback, which links the user's GitHub account so the API
- * can verify the installation.
- */
 export const startGithubInstall = async (): Promise<string> => {
   const returnUrl = new URL(
     GITHUB_RETURN_PATH,

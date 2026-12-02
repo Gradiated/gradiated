@@ -85,10 +85,6 @@ import { LoadFailed } from "@/pages/console-page";
 import { OrganizationIntegrations } from "@/pages/settings/organization-integrations";
 import { SettingsHeader } from "@/pages/settings/settings-layout";
 
-/**
- * One page for every integration: the organization's GitHub app and Slack
- * channel, and the workspace's training connections (when training is on).
- */
 export const IntegrationsSettingsPage = () => {
   const enabled = useIntegrationsPageEnabled();
   const available = useIntegrationsAvailable();

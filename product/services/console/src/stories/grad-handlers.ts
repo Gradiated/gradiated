@@ -312,8 +312,6 @@ export const gradHandlers = ({
         createdAt: "2026-11-26T11:00:00Z",
       }),
     ),
-    // The organization's GitHub app and Slack channel, shown with the
-    // workspace's training integrations on Settings → Integrations.
     http.get("/api/v1/organizations/:organizationId/github-installations", () =>
       HttpResponse.json({
         status: "installed",

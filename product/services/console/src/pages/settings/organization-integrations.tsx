@@ -27,10 +27,6 @@ import {
 import { startGithubInstall } from "@/lib/github-install";
 import { LoadFailed } from "@/pages/console-page";
 
-/**
- * The organization's GitHub and Slack integrations, shared by every
- * workspace. They keep the install and invite actions onboarding uses.
- */
 export const OrganizationIntegrations = ({
   organizationId,
   organizationName,
@@ -74,6 +70,8 @@ export const OrganizationIntegrations = ({
             onRetry={() => void github.refetch()}
           />
           <SlackRow
+            // Its form starts from the loaded invitation; remount when it changes.
+            key={slackFormKey(organizationId, onboarding.data)}
             organizationId={organizationId}
             organizationName={organizationName}
             email={email}
@@ -238,6 +236,17 @@ export const GithubRow = ({
     </Row>
   );
 };
+
+export const slackFormKey = (
+  organizationId: string,
+  onboarding: EngineerOnboarding | undefined,
+) =>
+  [
+    organizationId,
+    onboarding ? "loaded" : "loading",
+    onboarding?.slack?.invited_email ?? "",
+    onboarding?.slack?.channel_name ?? "",
+  ].join(":");
 
 export const SlackRow = ({
   organizationId,

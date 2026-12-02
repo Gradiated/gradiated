@@ -134,14 +134,21 @@
       }
     ]
   },
-  "setSecret": {
-    "name": "langfuse",
-    "value": "pk-lf-…:sk-lf-…"
+  "createIntegration": {
+    "provider": "langfuse",
+    "credentials": {
+      "public_key": "pk-lf-…",
+      "secret_key": "sk-lf-…"
+    }
+  },
+  "updateIntegration": {
+    "credentials": {
+      "secret_key": "sk-lf-…"
+    }
   },
   "createDatasetSource": {
     "provider": {
-      "kind": "langfuse",
-      "secret": "langfuse",
+      "integration": "langfuse",
       "filters": {
         "environment": "production",
         "has_feedback": true

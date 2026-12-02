@@ -42,22 +42,15 @@ ls.create_feedback(
 
 ## Connect LangSmith to `grad`
 
-Store a personal access token or service key with read permissions (`lsv2_tr_...` write-only tracing keys cannot sync), then create a source:
+Connect LangSmith with a personal access token or service key that can read (`lsv2_tr_...` write-only tracing keys cannot sync), then add a source. In the console, the dataset's **Add source** dialog does both.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
 
 ```bash
-grad secrets set langsmith-prod   # paste read-capable API key
+grad integrations add langsmith --from-env  # LANGSMITH_API_KEY, LANGSMITH_ENDPOINT
 
-grad sources create langsmith \
-  --dataset support-prod \
-  --host https://api.smith.langchain.com \
-  --secret langsmith-prod \
-  --project support-bot \
-  --schedule "*/30 * * * *"
-
-grad sources list
+grad sources add support-prod --from langsmith --project support-bot --schedule "*/30 * * * *"
 grad sources sync src_01J9X --wait
 ```
 
@@ -65,17 +58,19 @@ grad sources sync src_01J9X --wait
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad, sources
+import os
+from grad import Grad
 
 client = Grad()
-dataset = client.datasets.get("support-prod")
+integration = client.integrations.create(
+    "langsmith",
+    credentials={"api_key": os.environ["LANGSMITH_API_KEY"]},
+)
+print(integration.test().status)
 
-source = dataset.add_source(
-    provider=sources.LangSmith(
-        host="https://api.smith.langchain.com",
-        secret=client.secrets.get("langsmith-prod"),
-        project="support-bot",
-    ),
+source = client.datasets.get("support-prod").add_source(
+    integration="langsmith",
+    project="support-bot",
     schedule="*/30 * * * *",
 )
 source.sync().wait()
@@ -85,17 +80,19 @@ source.sync().wait()
   <DocsCodeTab label="TypeScript">
 
 ```ts
-import { Grad, sources } from "@gradiated/grad";
+import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-const dataset = await grad.datasets.get("support-prod");
+const integration = await grad.integrations.create({
+  provider: "langsmith",
+  credentials: { apiKey: process.env.LANGSMITH_API_KEY! },
+});
+console.log((await integration.test()).status);
 
+const dataset = await grad.datasets.get("support-prod");
 const source = await dataset.addSource({
-  provider: sources.langsmith({
-    host: "https://api.smith.langchain.com",
-    secret: await grad.secrets.get("langsmith-prod"),
-    project: "support-bot",
-  }),
+  integration: "langsmith",
+  project: "support-bot",
   schedule: "*/30 * * * *",
 });
 await source.sync().wait();
@@ -105,18 +102,25 @@ await source.sync().wait();
   <DocsCodeTab label="Go">
 
 ```go
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-secret, _ := client.Secrets.Get(ctx, "langsmith-prod")
+integration, _ := client.Integrations.Create(ctx, grad.IntegrationParams{
+	Provider:    "langsmith",
+	Credentials: grad.Credentials{APIKey: os.Getenv("LANGSMITH_API_KEY")},
+})
+_ = integration.Test(ctx)
 
+dataset, _ := client.Datasets.Get(ctx, "support-prod")
 source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Provider: grad.LangSmithSource{Host: "https://api.smith.langchain.com", Secret: secret, Project: "support-bot"},
-	Schedule: "*/30 * * * *",
+	Integration: grad.IntegrationName("langsmith"),
+	Project:     "support-bot",
+	Schedule:    "*/30 * * * *",
 })
 _, _ = source.Sync(ctx).Wait(ctx)
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
+
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update langsmith` or **Settings → Integrations** in the console; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

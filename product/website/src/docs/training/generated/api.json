@@ -3364,11 +3364,11 @@
    ]
   },
   {
-   "id": "setSecret",
+   "id": "createIntegration",
    "method": "POST",
-   "path": "/v1/secrets",
-   "tag": "Secrets",
-   "summary": "Create or replace a workspace secret (the value is write-only)",
+   "path": "/v1/integrations",
+   "tag": "Integrations",
+   "summary": "Connect a provider (credentials are write-only)",
    "description": "",
    "params": [
     {
@@ -3382,16 +3382,16 @@
     }
    ],
    "body": {
-    "$ref": "SetSecretRequest"
+    "$ref": "CreateIntegrationRequest"
    },
    "bodyRequired": true,
    "responses": [
     {
-     "status": 200,
-     "description": "The secret's metadata (never the value).",
+     "status": 201,
+     "description": "The new integration (untested).",
      "contentType": "application/json",
      "schema": {
-      "$ref": "Secret"
+      "$ref": "Integration"
      }
     }
    ],
@@ -3408,11 +3408,11 @@
    ]
   },
   {
-   "id": "listSecrets",
+   "id": "listIntegrations",
    "method": "GET",
-   "path": "/v1/secrets",
-   "tag": "Secrets",
-   "summary": "List workspace secrets (names and metadata only)",
+   "path": "/v1/integrations",
+   "tag": "Integrations",
+   "summary": "List integrations",
    "description": "",
    "params": [
     {
@@ -3437,6 +3437,24 @@
       "minLength": 1,
       "maxLength": 512
      }
+    },
+    {
+     "name": "provider",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "enum": [
+       "langfuse",
+       "langsmith",
+       "braintrust",
+       "posthog",
+       "phoenix",
+       "huggingface",
+       "wandb",
+       "mlflow"
+      ]
+     }
     }
    ],
    "body": null,
@@ -3444,7 +3462,7 @@
    "responses": [
     {
      "status": 200,
-     "description": "Secrets.",
+     "description": "Integrations.",
      "contentType": "application/json",
      "schema": {
       "type": "object",
@@ -3456,7 +3474,7 @@
        "data": {
         "type": "array",
         "items": {
-         "$ref": "Secret"
+         "$ref": "Integration"
         }
        },
        "next_cursor": {
@@ -3482,21 +3500,19 @@
    ]
   },
   {
-   "id": "getSecret",
+   "id": "getIntegration",
    "method": "GET",
-   "path": "/v1/secrets/{name}",
-   "tag": "Secrets",
-   "summary": "Get a secret's metadata (never the value)",
+   "path": "/v1/integrations/{name}",
+   "tag": "Integrations",
+   "summary": "Get an integration (never its credentials)",
    "description": "",
    "params": [
     {
      "name": "name",
      "in": "path",
      "required": true,
-     "description": "Lowercase letters, digits, '.', '_' and '-'; unique per workspace.",
      "schema": {
       "type": "string",
-      "description": "Lowercase letters, digits, '.', '_' and '-'; unique per workspace.",
       "minLength": 1,
       "maxLength": 64,
       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
@@ -3508,10 +3524,10 @@
    "responses": [
     {
      "status": 200,
-     "description": "Secret metadata.",
+     "description": "The integration.",
      "contentType": "application/json",
      "schema": {
-      "$ref": "Secret"
+      "$ref": "Integration"
      }
     }
    ],
@@ -3527,21 +3543,65 @@
    ]
   },
   {
-   "id": "deleteSecret",
-   "method": "DELETE",
-   "path": "/v1/secrets/{name}",
-   "tag": "Secrets",
-   "summary": "Delete a secret (409 while a source uses it)",
+   "id": "updateIntegration",
+   "method": "PATCH",
+   "path": "/v1/integrations/{name}",
+   "tag": "Integrations",
+   "summary": "Rotate credentials or change the host (resumes paused sources that use it)",
    "description": "",
    "params": [
     {
      "name": "name",
      "in": "path",
      "required": true,
-     "description": "Lowercase letters, digits, '.', '_' and '-'; unique per workspace.",
      "schema": {
       "type": "string",
-      "description": "Lowercase letters, digits, '.', '_' and '-'; unique per workspace.",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+     }
+    }
+   ],
+   "body": {
+    "$ref": "UpdateIntegrationRequest"
+   },
+   "bodyRequired": true,
+   "responses": [
+    {
+     "status": 200,
+     "description": "The updated integration.",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Integration"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    501,
+    503
+   ]
+  },
+  {
+   "id": "deleteIntegration",
+   "method": "DELETE",
+   "path": "/v1/integrations/{name}",
+   "tag": "Integrations",
+   "summary": "Delete an integration (409 integration_in_use, with `used_by`, while anything uses it)",
+   "description": "",
+   "params": [
+    {
+     "name": "name",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
       "minLength": 1,
       "maxLength": 64,
       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
@@ -3566,6 +3626,59 @@
     409,
     422,
     500,
+    503
+   ]
+  },
+  {
+   "id": "testIntegration",
+   "method": "POST",
+   "path": "/v1/integrations/{name}/test",
+   "tag": "Integrations",
+   "summary": "Test the connection: one cheap authenticated call to the provider; updates status",
+   "description": "",
+   "params": [
+    {
+     "name": "name",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+     }
+    },
+    {
+     "name": "Idempotency-Key",
+     "in": "header",
+     "required": false,
+     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
+     "schema": {
+      "$ref": "IdempotencyKey"
+     }
+    }
+   ],
+   "body": null,
+   "bodyRequired": false,
+   "responses": [
+    {
+     "status": 200,
+     "description": "The integration with the test's status (`ok` or `failing`, and `last_error`).",
+     "contentType": "application/json",
+     "schema": {
+      "$ref": "Integration"
+     }
+    }
+   ],
+   "errors": [
+    400,
+    401,
+    403,
+    404,
+    409,
+    422,
+    500,
+    501,
     503
    ]
   },
@@ -5616,8 +5729,8 @@
     "artifacts:read",
     "artifacts:write",
     "artifacts:pin",
-    "secrets:read",
-    "secrets:write",
+    "integrations:read",
+    "integrations:write",
     "sources:read",
     "sources:write",
     "deployments:write",
@@ -5821,7 +5934,8 @@
       "kind",
       "upload_id",
       "repo",
-      "revision"
+      "revision",
+      "integration"
      ],
      "properties": {
       "kind": {
@@ -5849,6 +5963,13 @@
         "null"
        ],
        "description": "HF imports: the requested revision, then the pinned commit once imported."
+      },
+      "integration": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "HF imports: the huggingface integration used, if any."
       }
      }
     },
@@ -5935,9 +6056,9 @@
        "maxLength": 128,
        "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._/-]*$"
       },
-      "secret": {
+      "integration": {
        "type": "string",
-       "description": "Name of a workspace secret holding a Hugging Face token, for gated or private repos.",
+       "description": "A huggingface integration whose token reads gated or private repos. Default: the workspace's only huggingface integration; with none, public access.",
        "minLength": 1,
        "maxLength": 64,
        "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
@@ -6804,6 +6925,32 @@
       "langsmith"
      ],
      "default": "auto"
+    }
+   }
+  },
+  "CreateIntegrationRequest": {
+   "type": "object",
+   "required": [
+    "provider"
+   ],
+   "properties": {
+    "provider": {
+     "$ref": "IntegrationProvider"
+    },
+    "name": {
+     "type": "string",
+     "description": "Unique per workspace; how sources, imports and loggers refer to it. Default: the provider (`langfuse`), then `langfuse-2`, `langfuse-3`, ...",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "host": {
+     "type": "string",
+     "description": "The provider's base URL (https). Defaults to its public host: https://cloud.langfuse.com, https://api.smith.langchain.com, https://api.braintrust.dev, https://us.posthog.com, https://huggingface.co, https://api.wandb.ai. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host.",
+     "maxLength": 2048
+    },
+    "credentials": {
+     "$ref": "IntegrationCredentials"
     }
    }
   },
@@ -9466,9 +9613,9 @@
        "minimum": 1,
        "maximum": 10000000
       },
-      "secret": {
+      "integration": {
        "type": "string",
-       "description": "Name of a workspace secret holding a Hugging Face token, for gated or private datasets. The worker receives the token at claim time.",
+       "description": "A huggingface integration whose token reads gated or private datasets. Default: the workspace's only huggingface integration; with none, public access.",
        "minLength": 1,
        "maxLength": 64,
        "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
@@ -9525,6 +9672,204 @@
     "completed",
     "failed"
    ]
+  },
+  "Integration": {
+   "type": "object",
+   "description": "A connection to a provider (Langfuse, Hugging Face, W&B, ...), used by sources, HF imports and training loggers. Its credentials are write-only.",
+   "required": [
+    "id",
+    "workspace_id",
+    "name",
+    "provider",
+    "host",
+    "status",
+    "last_error",
+    "last_checked_at",
+    "used_by",
+    "created_at",
+    "updated_at"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Integration id (`int_` and 24 hex characters).",
+     "minLength": 1
+    },
+    "workspace_id": {
+     "type": "string",
+     "minLength": 1
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "provider": {
+     "$ref": "IntegrationProvider"
+    },
+    "host": {
+     "type": "string",
+     "description": "Where its credentials go: the provider's base URL.",
+     "minLength": 1
+    },
+    "status": {
+     "$ref": "IntegrationStatus"
+    },
+    "last_error": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Why the last connection test failed (null otherwise)."
+    },
+    "last_checked_at": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "date-time",
+     "description": "When the connection was last tested."
+    },
+    "used_by": {
+     "$ref": "IntegrationUsage"
+    },
+    "created_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updated_at": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
+  },
+  "IntegrationCredentials": {
+   "type": "object",
+   "description": "Write-only: stored encrypted and never returned. Each provider takes its own fields: langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; phoenix `api_key` (optional); huggingface `token`; mlflow `token` (optional). Any other field is 422 integration_credentials_invalid.",
+   "properties": {
+    "public_key": {
+     "type": "string",
+     "description": "Langfuse public key (`pk-lf-...`).",
+     "minLength": 1
+    },
+    "secret_key": {
+     "type": "string",
+     "description": "Langfuse secret key (`sk-lf-...`).",
+     "minLength": 1
+    },
+    "api_key": {
+     "type": "string",
+     "description": "LangSmith, Braintrust or W&B API key; Phoenix API key (optional).",
+     "minLength": 1
+    },
+    "personal_api_key": {
+     "type": "string",
+     "description": "PostHog personal API key (`phx_...`).",
+     "minLength": 1
+    },
+    "token": {
+     "type": "string",
+     "description": "Hugging Face access token; MLflow tracking-server bearer token (optional).",
+     "minLength": 1
+    }
+   }
+  },
+  "IntegrationProvider": {
+   "type": "string",
+   "enum": [
+    "langfuse",
+    "langsmith",
+    "braintrust",
+    "posthog",
+    "phoenix",
+    "huggingface",
+    "wandb",
+    "mlflow"
+   ]
+  },
+  "IntegrationStatus": {
+   "type": "string",
+   "description": "`ok`: the last connection test passed. `failing`: it failed (`last_error` says why). `untested`: never tested since it was created or changed.",
+   "enum": [
+    "ok",
+    "failing",
+    "untested"
+   ]
+  },
+  "IntegrationUsage": {
+   "type": "object",
+   "required": [
+    "count",
+    "sources",
+    "imports",
+    "runs"
+   ],
+   "properties": {
+    "count": {
+     "type": "integer",
+     "description": "Everything that uses the integration: sources, plus imports and runs that have not finished. At most 100 of each kind are listed.",
+     "minimum": 0
+    },
+    "sources": {
+     "type": "array",
+     "description": "Sources syncing through it.",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "dataset"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1
+       },
+       "dataset": {
+        "type": "string",
+        "minLength": 1
+       }
+      }
+     }
+    },
+    "imports": {
+     "type": "array",
+     "description": "Queued or running HF imports.",
+     "items": {
+      "type": "object",
+      "required": [
+       "id"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1
+       }
+      }
+     }
+    },
+    "runs": {
+     "type": "array",
+     "description": "Queued or running runs logging through it.",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       }
+      }
+     }
+    }
+   }
   },
   "InterruptionReason": {
    "type": "string",
@@ -9681,8 +10026,7 @@
      "type": "object",
      "required": [
       "kind",
-      "project",
-      "secret"
+      "project"
      ],
      "properties": {
       "kind": {
@@ -9701,14 +10045,9 @@
        "minLength": 1,
        "maxLength": 128
       },
-      "host": {
+      "integration": {
        "type": "string",
-       "format": "uri",
-       "description": "W&B server (default https://api.wandb.ai)."
-      },
-      "secret": {
-       "type": "string",
-       "description": "Workspace secret holding the W&B API key.",
+       "description": "The wandb integration (API key and host). Default: the workspace's only wandb integration.",
        "minLength": 1,
        "maxLength": 64,
        "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
@@ -9724,8 +10063,7 @@
     {
      "type": "object",
      "required": [
-      "kind",
-      "tracking_uri"
+      "kind"
      ],
      "properties": {
       "kind": {
@@ -9734,18 +10072,14 @@
         "mlflow"
        ]
       },
-      "tracking_uri": {
-       "type": "string",
-       "format": "uri"
-      },
       "experiment": {
        "type": "string",
        "minLength": 1,
        "maxLength": 256
       },
-      "secret": {
+      "integration": {
        "type": "string",
-       "description": "Workspace secret holding a bearer token for the tracking server, if it needs one.",
+       "description": "The mlflow integration (tracking URI and optional token). Default: the workspace's only mlflow integration.",
        "minLength": 1,
        "maxLength": 64,
        "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
@@ -13190,76 +13524,6 @@
     }
    }
   },
-  "Secret": {
-   "type": "object",
-   "description": "A workspace secret's metadata. The value is never returned.",
-   "required": [
-    "name",
-    "workspace_id",
-    "allowed_hosts",
-    "created_at",
-    "updated_at"
-   ],
-   "properties": {
-    "name": {
-     "type": "string",
-     "description": "Lowercase letters, digits, '.', '_' and '-'; unique per workspace.",
-     "minLength": 1,
-     "maxLength": 64,
-     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-    },
-    "workspace_id": {
-     "type": "string",
-     "minLength": 1
-    },
-    "allowed_hosts": {
-     "type": "array",
-     "description": "The hosts this secret may be sent to.",
-     "items": {
-      "type": "string"
-     }
-    },
-    "created_at": {
-     "type": "string",
-     "format": "date-time"
-    },
-    "updated_at": {
-     "type": "string",
-     "format": "date-time"
-    }
-   }
-  },
-  "SetSecretRequest": {
-   "type": "object",
-   "required": [
-    "name",
-    "value"
-   ],
-   "properties": {
-    "name": {
-     "type": "string",
-     "description": "Lowercase letters, digits, '.', '_' and '-'; unique per workspace.",
-     "minLength": 1,
-     "maxLength": 64,
-     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-    },
-    "value": {
-     "type": "string",
-     "description": "Write-only: stored encrypted and never returned by any endpoint.",
-     "minLength": 1
-    },
-    "allowed_hosts": {
-     "type": "array",
-     "description": "Hosts (`host[:port]`, or URLs) this secret may be sent to: a source's host, huggingface.co for HF imports, a logger's host. Default: the public hosts of the supported providers (cloud.langfuse.com, us.cloud.langfuse.com, api.smith.langchain.com, eu.api.smith.langchain.com, api.braintrust.dev, us.posthog.com, eu.posthog.com, app.phoenix.arize.com, huggingface.co, api.wandb.ai). A secret for a self-hosted tool must name its host. Replacing a secret replaces its hosts.",
-     "maxItems": 32,
-     "items": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 260
-     }
-    }
-   }
-  },
   "SimpoLoss": {
    "type": "object",
    "description": "Simple Preference Optimization over paired chosen/rejected datums (`[chosen_0, rejected_0, ...]`). Uses length-normalized average log-probs `avg_lp = sum(w * lp) / sum(w)` with per-pair loss `-log_sigmoid(beta * (avg_lp_chosen - avg_lp_rejected) - gamma)`. Reads `weights` (or chat datums).",
@@ -13565,8 +13829,7 @@
      "type": "object",
      "required": [
       "kind",
-      "host",
-      "secret",
+      "integration",
       "project",
       "filters"
      ],
@@ -13582,17 +13845,12 @@
         "gradiated"
        ]
       },
-      "host": {
+      "integration": {
        "type": [
         "string",
         "null"
-       ]
-      },
-      "secret": {
-       "type": [
-        "string",
-        "null"
-       ]
+       ],
+       "description": "The integration it reads through (null for 'gradiated')."
       },
       "project": {
        "type": [
@@ -13657,7 +13915,7 @@
     },
     "status": {
      "type": "string",
-     "description": "`paused` after 10 consecutive failed syncs: the schedule stops firing. A manual sync, or setting a new value for the source's secret, resumes it.",
+     "description": "`paused` after 10 consecutive failed syncs: the schedule stops firing. A manual sync, or rotating its integration's credentials, resumes it.",
      "enum": [
       "active",
       "paused"
@@ -13725,31 +13983,16 @@
   },
   "SourceProvider": {
    "type": "object",
-   "required": [
-    "kind"
-   ],
    "properties": {
     "kind": {
      "type": "string",
-     "description": "One of langfuse, langsmith, braintrust, posthog, phoenix, gradiated; anything else is 422 source_provider_unsupported.",
+     "description": "One of langfuse, langsmith, braintrust, posthog, phoenix, gradiated; anything else is 422 source_provider_unsupported. Optional with `integration` (the integration's provider); one of the two is required.",
      "minLength": 1,
      "maxLength": 40
     },
-    "host": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "format": "uri",
-     "description": "The provider's API host (https). Optional for providers with one public host; not used by 'gradiated'.",
-     "maxLength": 2048
-    },
-    "secret": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "Name of the workspace secret holding the provider key. Not used by 'gradiated'.",
+    "integration": {
+     "type": "string",
+     "description": "Name of the integration to read through (its host and credentials). Optional when the workspace has exactly one integration of this provider; with several, 422 integration_ambiguous lists them. Not used by 'gradiated'.",
      "minLength": 1,
      "maxLength": 64,
      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
@@ -15243,6 +15486,23 @@
      "type": "object",
      "description": "Replacement user metadata JSON object (at most 16 KiB serialized UTF-8).",
      "additionalProperties": {}
+    }
+   }
+  },
+  "UpdateIntegrationRequest": {
+   "type": "object",
+   "description": "Changes the host or rotates credentials; the status returns to `untested`. Credential fields left out keep their value (send only `secret_key` to rotate a Langfuse secret key). Rotating resumes every paused source that uses the integration.",
+   "properties": {
+    "host": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "The provider's base URL (https). Defaults to its public host: https://cloud.langfuse.com, https://api.smith.langchain.com, https://api.braintrust.dev, https://us.posthog.com, https://huggingface.co, https://api.wandb.ai. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Changing the host of an integration that holds credentials needs every credential again, in this request.",
+     "maxLength": 2048
+    },
+    "credentials": {
+     "$ref": "IntegrationCredentials"
     }
    }
   },

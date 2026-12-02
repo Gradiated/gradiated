@@ -99,13 +99,12 @@
   "createDatasetSource": {
    "status": 201,
    "body": {
-    "id": "src_c204c08dcb5b86aecbf62110",
-    "workspace_id": "local",
+    "id": "src_f53f8a531ca1e8266ead6fd8",
+    "workspace_id": "ws_e2e",
     "dataset": "support-prod",
     "provider": {
      "kind": "langfuse",
-     "host": null,
-     "secret": "langfuse",
+     "integration": "langfuse",
      "project": null,
      "filters": {
       "environment": [
@@ -121,7 +120,7 @@
     "records_today": 0,
     "version_interval": 900,
     "pending_records": 0,
-    "next_sync_at": "2026-11-28T20:45:00.000Z",
+    "next_sync_at": "2026-12-02T12:15:00.000Z",
     "status": "active",
     "paused_reason": null,
     "last_error": null,
@@ -130,8 +129,8 @@
     "pending_full": false,
     "last_synced_at": null,
     "last_sync": null,
-    "created_at": "2026-11-28T20:33:34.510Z",
-    "updated_at": "2026-11-28T20:33:34.510Z"
+    "created_at": "2026-12-02T12:10:52.177Z",
+    "updated_at": "2026-12-02T12:10:52.177Z"
    }
   },
   "createRun": {
@@ -522,29 +521,15 @@
     "finished_at": "2026-11-28T20:33:34.697Z"
    }
   },
-  "getSecret": {
-   "status": 200,
-   "body": {
-    "name": "langfuse",
-    "workspace_id": "local",
-    "allowed_hosts": [
-     "cloud.langfuse.com",
-     "us.cloud.langfuse.com"
-    ],
-    "created_at": "2026-11-28T20:33:34.495Z",
-    "updated_at": "2026-11-28T20:33:34.495Z"
-   }
-  },
   "getSource": {
    "status": 200,
    "body": {
-    "id": "src_c204c08dcb5b86aecbf62110",
-    "workspace_id": "local",
+    "id": "src_f53f8a531ca1e8266ead6fd8",
+    "workspace_id": "ws_e2e",
     "dataset": "support-prod",
     "provider": {
      "kind": "langfuse",
-     "host": null,
-     "secret": "langfuse",
+     "integration": "langfuse",
      "project": null,
      "filters": {
       "environment": [
@@ -560,7 +545,7 @@
     "records_today": 0,
     "version_interval": 900,
     "pending_records": 0,
-    "next_sync_at": "2026-11-28T20:45:00.000Z",
+    "next_sync_at": "2026-12-02T12:15:00.000Z",
     "status": "active",
     "paused_reason": null,
     "last_error": null,
@@ -569,16 +554,16 @@
     "pending_full": false,
     "last_synced_at": null,
     "last_sync": {
-     "import_id": "imp_68460be36093392b54878e5d",
+     "import_id": "imp_17d5a0a83f1d7c91edc5e89b",
      "status": "running",
      "full": false,
      "dataset_version": null,
      "error": null,
-     "created_at": "2026-11-28T20:33:34.530Z",
+     "created_at": "2026-12-02T12:10:52.193Z",
      "finished_at": null
     },
-    "created_at": "2026-11-28T20:33:34.510Z",
-    "updated_at": "2026-11-28T20:33:34.532Z"
+    "created_at": "2026-12-02T12:10:52.177Z",
+    "updated_at": "2026-12-02T12:10:52.196Z"
    }
   },
   "getUsageSummary": {
@@ -1306,36 +1291,17 @@
     "next_cursor": null
    }
   },
-  "listSecrets": {
-   "status": 200,
-   "body": {
-    "data": [
-     {
-      "name": "langfuse",
-      "workspace_id": "local",
-      "allowed_hosts": [
-       "cloud.langfuse.com",
-       "us.cloud.langfuse.com"
-      ],
-      "created_at": "2026-11-28T20:33:34.495Z",
-      "updated_at": "2026-11-28T20:33:34.495Z"
-     }
-    ],
-    "next_cursor": null
-   }
-  },
   "listSources": {
    "status": 200,
    "body": {
     "data": [
      {
-      "id": "src_c204c08dcb5b86aecbf62110",
-      "workspace_id": "local",
+      "id": "src_f53f8a531ca1e8266ead6fd8",
+      "workspace_id": "ws_e2e",
       "dataset": "support-prod",
       "provider": {
        "kind": "langfuse",
-       "host": null,
-       "secret": "langfuse",
+       "integration": "langfuse",
        "project": null,
        "filters": {
         "environment": [
@@ -1351,7 +1317,7 @@
       "records_today": 0,
       "version_interval": 900,
       "pending_records": 0,
-      "next_sync_at": "2026-11-28T20:45:00.000Z",
+      "next_sync_at": "2026-12-02T12:15:00.000Z",
       "status": "active",
       "paused_reason": null,
       "last_error": null,
@@ -1360,16 +1326,16 @@
       "pending_full": false,
       "last_synced_at": null,
       "last_sync": {
-       "import_id": "imp_68460be36093392b54878e5d",
+       "import_id": "imp_17d5a0a83f1d7c91edc5e89b",
        "status": "running",
        "full": false,
        "dataset_version": null,
        "error": null,
-       "created_at": "2026-11-28T20:33:34.530Z",
+       "created_at": "2026-12-02T12:10:52.193Z",
        "finished_at": null
       },
-      "created_at": "2026-11-28T20:33:34.510Z",
-      "updated_at": "2026-11-28T20:33:34.532Z"
+      "created_at": "2026-12-02T12:10:52.177Z",
+      "updated_at": "2026-12-02T12:10:52.196Z"
      }
     ],
     "next_cursor": null
@@ -1764,31 +1730,117 @@
     "completed_at": null
    }
   },
-  "setSecret": {
+  "createIntegration": {
+   "status": 201,
+   "body": {
+    "id": "int_b9e91118668f06f059e8aa7e",
+    "workspace_id": "ws_e2e",
+    "name": "langfuse",
+    "provider": "langfuse",
+    "host": "https://cloud.langfuse.com",
+    "status": "untested",
+    "last_error": null,
+    "last_checked_at": null,
+    "used_by": {
+     "count": 0,
+     "sources": [],
+     "imports": [],
+     "runs": []
+    },
+    "created_at": "2026-12-02T12:10:52.134Z",
+    "updated_at": "2026-12-02T12:10:52.134Z"
+   }
+  },
+  "listIntegrations": {
    "status": 200,
    "body": {
-    "name": "langfuse",
-    "workspace_id": "local",
-    "allowed_hosts": [
-     "cloud.langfuse.com",
-     "us.cloud.langfuse.com"
+    "data": [
+     {
+      "id": "int_b9e91118668f06f059e8aa7e",
+      "workspace_id": "ws_e2e",
+      "name": "langfuse",
+      "provider": "langfuse",
+      "host": "https://cloud.langfuse.com",
+      "status": "untested",
+      "last_error": null,
+      "last_checked_at": null,
+      "used_by": {
+       "count": 1,
+       "sources": [
+        {
+         "id": "src_f53f8a531ca1e8266ead6fd8",
+         "dataset": "support-prod"
+        }
+       ],
+       "imports": [],
+       "runs": []
+      },
+      "created_at": "2026-12-02T12:10:52.134Z",
+      "updated_at": "2026-12-02T12:10:52.166Z"
+     }
     ],
-    "created_at": "2026-11-28T20:33:34.495Z",
-    "updated_at": "2026-11-28T20:33:34.495Z"
+    "next_cursor": null
+   }
+  },
+  "getIntegration": {
+   "status": 200,
+   "body": {
+    "id": "int_b9e91118668f06f059e8aa7e",
+    "workspace_id": "ws_e2e",
+    "name": "langfuse",
+    "provider": "langfuse",
+    "host": "https://cloud.langfuse.com",
+    "status": "untested",
+    "last_error": null,
+    "last_checked_at": null,
+    "used_by": {
+     "count": 1,
+     "sources": [
+      {
+       "id": "src_f53f8a531ca1e8266ead6fd8",
+       "dataset": "support-prod"
+      }
+     ],
+     "imports": [],
+     "runs": []
+    },
+    "created_at": "2026-12-02T12:10:52.134Z",
+    "updated_at": "2026-12-02T12:10:52.166Z"
+   }
+  },
+  "updateIntegration": {
+   "status": 200,
+   "body": {
+    "id": "int_b9e91118668f06f059e8aa7e",
+    "workspace_id": "ws_e2e",
+    "name": "langfuse",
+    "provider": "langfuse",
+    "host": "https://cloud.langfuse.com",
+    "status": "untested",
+    "last_error": null,
+    "last_checked_at": null,
+    "used_by": {
+     "count": 0,
+     "sources": [],
+     "imports": [],
+     "runs": []
+    },
+    "created_at": "2026-12-02T12:10:52.134Z",
+    "updated_at": "2026-12-02T12:10:52.166Z"
    }
   },
   "syncSource": {
    "status": 202,
    "body": {
-    "id": "imp_68460be36093392b54878e5d",
-    "workspace_id": "local",
+    "id": "imp_17d5a0a83f1d7c91edc5e89b",
+    "workspace_id": "ws_e2e",
     "dataset": "support-prod",
     "status": "queued",
     "source": {
      "full": false,
      "kind": "provider",
      "provider": "langfuse",
-     "source_id": "src_c204c08dcb5b86aecbf62110"
+     "source_id": "src_f53f8a531ca1e8266ead6fd8"
     },
     "connector": "auto",
     "attempt": 0,
@@ -1798,20 +1850,19 @@
     "drop_reasons": [],
     "dataset_version": null,
     "error": null,
-    "created_at": "2026-11-28T20:33:34.530Z",
-    "updated_at": "2026-11-28T20:33:34.530Z"
+    "created_at": "2026-12-02T12:10:52.193Z",
+    "updated_at": "2026-12-02T12:10:52.193Z"
    }
   },
   "updateSource": {
    "status": 200,
    "body": {
-    "id": "src_c204c08dcb5b86aecbf62110",
-    "workspace_id": "local",
+    "id": "src_f53f8a531ca1e8266ead6fd8",
+    "workspace_id": "ws_e2e",
     "dataset": "support-prod",
     "provider": {
      "kind": "langfuse",
-     "host": null,
-     "secret": "langfuse",
+     "integration": "langfuse",
      "project": null,
      "filters": {
       "environment": [
@@ -1827,7 +1878,7 @@
     "records_today": 0,
     "version_interval": 900,
     "pending_records": 0,
-    "next_sync_at": "2026-11-28T20:45:00.000Z",
+    "next_sync_at": "2026-12-02T12:15:00.000Z",
     "status": "active",
     "paused_reason": null,
     "last_error": null,
@@ -1836,8 +1887,8 @@
     "pending_full": false,
     "last_synced_at": null,
     "last_sync": null,
-    "created_at": "2026-11-28T20:33:34.510Z",
-    "updated_at": "2026-11-28T20:33:34.518Z"
+    "created_at": "2026-12-02T12:10:52.177Z",
+    "updated_at": "2026-12-02T12:10:52.183Z"
    }
   }
  }

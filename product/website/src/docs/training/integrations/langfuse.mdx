@@ -44,21 +44,15 @@ You can also post scores from any backend via `POST /api/public/scores` using Ba
 
 ## Connect Langfuse to `grad`
 
-Store your project key pair as `PUBLIC_KEY:SECRET_KEY` (`pk-lf-...:sk-lf-...`), then create a source:
+Connect a Langfuse project with its public and secret keys (`pk-lf-...` and `sk-lf-...`), then add a source. In the console, the dataset's **Add source** dialog does both.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
 
 ```bash
-grad secrets set langfuse-prod   # paste PUBLIC_KEY:SECRET_KEY
+grad integrations add langfuse --from-env   # LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_HOST
 
-grad sources create langfuse \
-  --dataset support-prod \
-  --host https://cloud.langfuse.com \
-  --secret langfuse-prod \
-  --schedule "*/30 * * * *"
-
-grad sources list
+grad sources add support-prod --from langfuse --schedule "*/30 * * * *"
 grad sources sync src_01J9X --wait
 ```
 
@@ -66,16 +60,21 @@ grad sources sync src_01J9X --wait
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad, sources
+import os
+from grad import Grad
 
 client = Grad()
-dataset = client.datasets.get("support-prod")
+integration = client.integrations.create(
+    "langfuse",
+    credentials={
+        "public_key": os.environ["LANGFUSE_PUBLIC_KEY"],
+        "secret_key": os.environ["LANGFUSE_SECRET_KEY"],
+    },
+)
+print(integration.test().status)
 
-source = dataset.add_source(
-    provider=sources.Langfuse(
-        host="https://cloud.langfuse.com",
-        secret=client.secrets.get("langfuse-prod"),
-    ),
+source = client.datasets.get("support-prod").add_source(
+    integration="langfuse",
     schedule="*/30 * * * *",
 )
 source.sync().wait()
@@ -85,16 +84,21 @@ source.sync().wait()
   <DocsCodeTab label="TypeScript">
 
 ```ts
-import { Grad, sources } from "@gradiated/grad";
+import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-const dataset = await grad.datasets.get("support-prod");
+const integration = await grad.integrations.create({
+  provider: "langfuse",
+  credentials: {
+    publicKey: process.env.LANGFUSE_PUBLIC_KEY!,
+    secretKey: process.env.LANGFUSE_SECRET_KEY!,
+  },
+});
+console.log((await integration.test()).status);
 
+const dataset = await grad.datasets.get("support-prod");
 const source = await dataset.addSource({
-  provider: sources.langfuse({
-    host: "https://cloud.langfuse.com",
-    secret: await grad.secrets.get("langfuse-prod"),
-  }),
+  integration: "langfuse",
   schedule: "*/30 * * * *",
 });
 await source.sync().wait();
@@ -104,18 +108,24 @@ await source.sync().wait();
   <DocsCodeTab label="Go">
 
 ```go
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-secret, _ := client.Secrets.Get(ctx, "langfuse-prod")
+integration, _ := client.Integrations.Create(ctx, grad.IntegrationParams{
+	Provider:    "langfuse",
+	Credentials: grad.Credentials{PublicKey: os.Getenv("LANGFUSE_PUBLIC_KEY"), SecretKey: os.Getenv("LANGFUSE_SECRET_KEY")},
+})
+_ = integration.Test(ctx)
 
+dataset, _ := client.Datasets.Get(ctx, "support-prod")
 source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Provider: grad.LangfuseSource{Host: "https://cloud.langfuse.com", Secret: secret},
-	Schedule: "*/30 * * * *",
+	Integration: grad.IntegrationName("langfuse"),
+	Schedule:    "*/30 * * * *",
 })
 _, _ = source.Sync(ctx).Wait(ctx)
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
+
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update langfuse` or **Settings → Integrations** in the console; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

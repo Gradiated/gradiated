@@ -113,7 +113,7 @@ An integration's status is `ok`, `failing` (with the provider's error) or `untes
 
 A **source** reads traces from one integration into one dataset on a UTC cron schedule (or on demand). Your application keeps logging traces and feedback through the provider's SDK; `grad` pulls new traces and late feedback into immutable dataset versions.
 
-In the console, open the dataset's **Sources** tab and choose **Add source**: pick the provider, pick or connect the integration, set filters, schedule and sampling, and the first sync starts right away. From code, name the integration. With exactly one integration of a provider, `--from`/`integration` can be left out; with several, the request fails with `422 integration_ambiguous` listing their names.
+In the console, open the dataset's **Sources** tab and choose **Add source**: pick the provider, pick or connect the integration, set filters, schedule and sampling, and the first sync starts right away. From code, name the integration. With exactly one integration of a provider you can name the provider instead (`--provider langfuse`, `provider=sources.Langfuse()`); with several, that fails with `422 integration_ambiguous` listing their names, and with neither an integration nor a provider, `422 source_provider_required`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">

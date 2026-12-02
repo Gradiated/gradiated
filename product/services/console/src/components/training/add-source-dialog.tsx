@@ -55,7 +55,6 @@ import {
   sourceFormError,
   type SourceFormValues,
 } from "@/lib/grad/source-form";
-import type { Source } from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 
 type Step = "provider" | "integration" | "configure";
@@ -170,7 +169,7 @@ export const AddSourceDialog = ({
       await createSource.mutateAsync({
         dataset,
         provider: {
-          kind: spec.id as Source["provider"]["kind"],
+          kind: spec.id,
           integration: choice,
           ...(project ? { project } : {}),
           filters: sourceFilters(source),

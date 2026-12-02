@@ -142,6 +142,8 @@ export const RECIPE_LABEL: Record<RecipeKind, string> = {
   distill: "Distillation",
   reward: "Reward model",
   grpo: "GRPO",
+  rl: "RL",
+  trainer: "Interactive trainer",
 };
 
 export const FORMAT_LABEL: Record<string, string> = {

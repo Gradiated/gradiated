@@ -19,6 +19,15 @@ export type EvalRun = models.EvalRun;
 export type EvalStatus = models.EvalStatus;
 export type EvalTaskOutcome = models.EvalTaskOutcome;
 export type ImportJob = models.ImportJob;
+// The main API's workspace integrations speak this same contract.
+export type Integration = models.Integration;
+export type IntegrationCredentials = models.IntegrationCredentials;
+export type IntegrationProvider = models.IntegrationProvider;
+export type IntegrationStatus = models.IntegrationStatus;
+export type IntegrationUsage = models.IntegrationUsage;
+export type CreateIntegrationRequest = models.CreateIntegrationRequest;
+export type CreateSourceRequest = models.CreateSourceRequest;
+export type UpdateIntegrationRequest = models.UpdateIntegrationRequest;
 export type InterruptionReason = models.InterruptionReason;
 export type MediaMime = models.MediaMime;
 export type MediaObject = models.MediaObject;
@@ -60,61 +69,6 @@ export type UsageGroupBy = models.UsageGroupBy;
 export type UsageKind = models.UsageKind;
 export type UsageRecord = models.UsageRecord;
 export type UsageSummary = models.UsageSummary;
-
-// Mirrors the integrations contract (grad 98a28ca5) until @gradiated/grad
-// ships it; then these become models.* aliases.
-export type IntegrationProvider =
-  | "langfuse"
-  | "langsmith"
-  | "braintrust"
-  | "posthog"
-  | "phoenix"
-  | "huggingface"
-  | "wandb"
-  | "mlflow";
-
-export type IntegrationStatus = "ok" | "failing" | "untested";
-
-export interface IntegrationUsage {
-  count: number;
-  sources: { id: string; dataset: string }[];
-  imports: { id: string }[];
-  runs: { id: string; name: string }[];
-}
-
-export interface Integration {
-  id: string;
-  workspaceId: string;
-  name: string;
-  provider: IntegrationProvider;
-  host: string;
-  status: IntegrationStatus;
-  lastError: string | null;
-  lastCheckedAt: string | null;
-  usedBy: IntegrationUsage;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface IntegrationCredentials {
-  publicKey?: string | undefined;
-  secretKey?: string | undefined;
-  apiKey?: string | undefined;
-  personalApiKey?: string | undefined;
-  token?: string | undefined;
-}
-
-export interface CreateIntegrationRequest {
-  provider: IntegrationProvider;
-  name?: string | undefined;
-  host?: string | undefined;
-  credentials?: IntegrationCredentials | undefined;
-}
-
-export interface UpdateIntegrationRequest {
-  host?: string | null | undefined;
-  credentials?: IntegrationCredentials | undefined;
-}
 
 /** Additive pre-flight router data health summary from `POST /v1/runs/plan`. */
 export interface RouterModelSummary {

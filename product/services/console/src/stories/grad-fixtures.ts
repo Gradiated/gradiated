@@ -876,8 +876,7 @@ export const sources: Source[] = [
     dataset: "support-traces",
     provider: {
       kind: "langfuse",
-      host: "https://cloud.langfuse.com",
-      secret: "langfuse-key",
+      integration: "langfuse",
       project: "support-bot",
       filters: {},
     },
@@ -909,8 +908,7 @@ export const sources: Source[] = [
     dataset: "support-traces",
     provider: {
       kind: "posthog",
-      host: "https://us.posthog.com",
-      secret: "posthog-key",
+      integration: "posthog",
       project: "48213",
       filters: {},
     },

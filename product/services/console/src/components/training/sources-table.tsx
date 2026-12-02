@@ -31,10 +31,6 @@ const PROVIDER_LABEL: Record<Source["provider"]["kind"], string> = {
   gradiated: "Gradiated traces",
 };
 
-// The integration a source reads through (null for Gradiated traces).
-const sourceIntegration = (source: Source) =>
-  (source.provider as { integration?: string | null }).integration ?? null;
-
 export const SourcesTable = ({
   sources,
   canSync,
@@ -90,7 +86,7 @@ export const SourcesTable = ({
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {[
-                        sourceIntegration(source),
+                        source.provider.integration,
                         source.provider.project ?? "All projects",
                       ]
                         .filter(Boolean)
@@ -122,12 +118,13 @@ export const SourcesTable = ({
                         {source.pausedReason}
                       </p>
                     ) : null}
-                    {source.status === "paused" && sourceIntegration(source) ? (
+                    {source.status === "paused" &&
+                    source.provider.integration ? (
                       <Link
                         to="/settings/workspace/integrations"
                         className="mt-1 inline-block text-xs font-medium underline-offset-4 hover:underline"
                       >
-                        Update {sourceIntegration(source)} credentials
+                        Update {source.provider.integration} credentials
                       </Link>
                     ) : null}
                   </TableCell>

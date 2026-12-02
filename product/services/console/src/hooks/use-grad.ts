@@ -41,6 +41,7 @@ import { isBusyTrainer, isEndedTrainer } from "@/lib/grad/trainers";
 import type {
   CloseTrainerRequest,
   CreateIntegrationRequest,
+  CreateSourceRequest,
   ImportJob,
   Integration,
   PlanRunRequest,
@@ -817,17 +818,7 @@ export const useSyncSource = () => {
   });
 };
 
-export interface NewSource {
-  dataset: string;
-  provider: {
-    kind: Source["provider"]["kind"];
-    integration: string;
-    project?: string;
-    filters: Record<string, unknown>;
-  };
-  schedule: string | null;
-  sampleRate: number;
-}
+export type NewSource = CreateSourceRequest & { dataset: string };
 
 /** Creates a source on a dataset and starts its first sync right away. */
 export const useCreateSource = () => {
@@ -837,11 +828,9 @@ export const useCreateSource = () => {
     mutationKey: GRAD_KEY,
     mutationFn: async ({ dataset, ...body }: NewSource) => {
       const api = requireSession(session);
-      const source = await api.createDatasetSource(
-        dataset,
-        body as unknown as Parameters<typeof api.createDatasetSource>[1],
-        { idempotencyKey: newIdempotencyKey() },
-      );
+      const source = await api.createDatasetSource(dataset, body, {
+        idempotencyKey: newIdempotencyKey(),
+      });
       await api.syncSource(source.id, {});
 
       return source;

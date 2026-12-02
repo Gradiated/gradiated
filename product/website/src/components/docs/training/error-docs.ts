@@ -853,12 +853,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   integrations_unavailable: {
     area: cloud,
     means:
-      "Gradiated Cloud's integrations store couldn't be reached; scheduled syncs retry without counting a failure.",
+      "Gradiated Cloud's integrations store couldn't be reached or answered with an error; scheduled syncs retry without counting a failure.",
     fix: "Retry shortly.",
-  },
-  integrations_upstream_error: {
-    area: cloud,
-    means: "Gradiated Cloud's integrations store answered with an error.",
   },
   secrets_unavailable: {
     area: src,

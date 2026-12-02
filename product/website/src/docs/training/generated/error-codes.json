@@ -226,9 +226,6 @@
   "integrations_unavailable": [
    503
   ],
-  "integrations_upstream_error": [
-   502
-  ],
   "internal_error": [
    500
   ],

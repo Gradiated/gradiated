@@ -69,10 +69,6 @@ async function fixture() {
     `image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product:old\n`,
   );
   await writeFile(
-    path.join(workloads, "temporal-worker.yaml"),
-    `image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product:old\n`,
-  );
-  await writeFile(
     path.join(workloads, "gateway.yaml"),
     `image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/gateway:old\n`,
   );
@@ -132,11 +128,6 @@ test("updates one complete production release", async () => {
     await readFile(path.join(workloads, "mcp.yaml"), "utf8"),
     new RegExp(`product@${PRODUCT_DIGEST}`),
   );
-  const temporalWorker = await readFile(
-    path.join(workloads, "temporal-worker.yaml"),
-    "utf8",
-  );
-  assert.match(temporalWorker, new RegExp(`product@${PRODUCT_DIGEST}`));
   const ops = await readFile(
     path.join(workloads, "../operations/ops-mcp/workload.yaml"),
     "utf8",

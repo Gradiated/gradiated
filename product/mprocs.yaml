@@ -5,7 +5,7 @@ procs:
       send-keys: ["<C-c>"]
   api:
     # The repository .env may carry deployed auth origins; local sign-in keeps these.
-    shell: "scripts/with-root-env.sh GPU_CONTROL_HOST GPU_CONTROL_PROVIDERS GPU_CONTROL_PORT BETTER_AUTH_URL TRUSTED_ORIGINS DATABASE_URL VALKEY_URL TRAINING_EXECUTOR TEMPORAL_ADDRESS TEMPORAL_NAMESPACE CONTENTS_BUCKET TRAINING_ARTIFACTS_BUCKET AWS_ENDPOINT_URL_S3 AWS_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN -- mise exec -- env -u AWS_PROFILE -u AWS_DEFAULT_PROFILE pnpm --filter @gradiated/api dev"
+    shell: "scripts/with-root-env.sh GPU_CONTROL_HOST GPU_CONTROL_PROVIDERS GPU_CONTROL_PORT BETTER_AUTH_URL TRUSTED_ORIGINS DATABASE_URL VALKEY_URL CONTENTS_BUCKET TRAINING_ARTIFACTS_BUCKET AWS_ENDPOINT_URL_S3 AWS_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN -- mise exec -- env -u AWS_PROFILE -u AWS_DEFAULT_PROFILE pnpm --filter @gradiated/api dev"
     env:
       <<: &contents_env
         CONTENTS_BUCKET: gradiated-local-contents
@@ -28,10 +28,7 @@ procs:
       GPU_CONTROL_PORT: "3005"
       # The playground reaches the local MCP server on loopback.
       MCP_PROXY_ALLOW_PRIVATE_NETWORKS: "true"
-      TRAINING_EXECUTOR: mock
       MCP_RESOURCE_URL: http://127.0.0.1:3007/mcp
-      TEMPORAL_ADDRESS: localhost:7233
-      TEMPORAL_NAMESPACE: default
       VALKEY_URL: &valkey_url redis://127.0.0.1:6379
       CLICKHOUSE_DATABASE: &clickhouse_database gradiated
       CLICKHOUSE_HOST: &clickhouse_host 127.0.0.1
@@ -63,20 +60,6 @@ procs:
       MCP_PUBLIC_URL: http://127.0.0.1:3007
       CONSOLE_URL: http://127.0.0.1:5173
       AUTHORIZATION_SERVER_URL: http://localhost:3000/api/auth
-  temporal-ui:
-    shell: "./scripts/run-temporal-ui-local.sh"
-    autostart: false
-    stop: SIGTERM
-  temporal-worker:
-    shell: "mise exec -- env -u AWS_PROFILE -u AWS_DEFAULT_PROFILE pnpm --filter @gradiated/temporal-worker dev"
-    autostart: false
-    env:
-      <<: *contents_env
-      DATABASE_URL: *database_url
-      TRAINING_EXECUTOR: mock
-      TEMPORAL_ADDRESS: localhost:7233
-      TEMPORAL_NAMESPACE: default
-      METRICS_PORT: "9466"
   gateway:
     shell: "mise exec -- cargo run --manifest-path services/gateway/Cargo.toml --locked"
     env:

@@ -16,9 +16,8 @@ repository (see [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)).
 ## The product
 
 - **Post-training on production workloads:** turn captured production traces into
-  task-specific fine-tuned and RL-trained open-weight models using Temporal
-  orchestration, GPU training runtimes, and
-  [`Gradiated/autotrain`](https://github.com/Gradiated/autotrain).
+  task-specific fine-tuned and RL-trained open-weight models with grad
+  ([TRAINING_CLOUD_INTEGRATION.md](docs/TRAINING_CLOUD_INTEGRATION.md)).
 - **Provider relay and trace capture:** call Anthropic, OpenAI, or open-weight
   models through a Rust proxy with task-scoped trace capture for dataset
   curation and evaluation.
@@ -35,16 +34,16 @@ the [wizard](product/services/wizard/README.md).
 
 ## Monorepo map
 
-| Path | Contents |
-| --- | --- |
-| [`product/services/`](product/services/) | Management API, workers, console, Rust gateway/proxy/collector, setup CLI, and operations MCP. |
-| [`product/packages/`](product/packages/) | Shared contracts, configuration, control-plane logic, and datastore integrations. |
-| [`product/website/`](product/website/) | Public website, developer documentation, and articles. |
-| [`product/inference/`](product/inference/) | Native C++/CUDA engine, serving and training runtimes, runtime bundles, and benchmarks. |
+| Path                                               | Contents                                                                                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| [`product/services/`](product/services/)           | Management API, workers, console, Rust gateway/proxy/collector, setup CLI, and operations MCP.                                 |
+| [`product/packages/`](product/packages/)           | Shared contracts, configuration, control-plane logic, and datastore integrations.                                              |
+| [`product/website/`](product/website/)             | Public website, developer documentation, and articles.                                                                         |
+| [`product/inference/`](product/inference/)         | Native C++/CUDA engine, serving and training runtimes, runtime bundles, and benchmarks.                                        |
 | [`docs/INFRASTRUCTURE.md`](docs/INFRASTRUCTURE.md) | Pointer to the private `Gradiated/infrastructure` repo (Terraform/Terragrunt, Kubernetes/Argo CD, and GPU host configuration). |
-| [`research/`](research/) | Model analysis, simulation, validation, and research tooling. |
-| [`tools/`](tools/) | Development checks, browser automation, and model/operations utilities. |
-| [`docs/`](docs/) | Architecture, data contracts, deployment guides, and feature plans. |
+| [`research/`](research/)                           | Model analysis, simulation, validation, and research tooling.                                                                  |
+| [`tools/`](tools/)                                 | Development checks, browser automation, and model/operations utilities.                                                        |
+| [`docs/`](docs/)                                   | Architecture, data contracts, deployment guides, and feature plans.                                                            |
 
 All paths in this table are relative to the repository root.
 

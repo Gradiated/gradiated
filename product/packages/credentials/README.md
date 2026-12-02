@@ -42,10 +42,8 @@ revoking the old key. Keep one loader per service so calls share the cache.
 The gateway loads the Baseten or Modal key on each fallback attempt. Slot changes
 take effect within the cache lifetime.
 
-The Temporal worker loads these keys before training allocation and when calling
-the selected comparison or judge provider. Production uses Secrets Manager; local
-evaluation can use `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. Grant `GetSecretValue`
-on the specific provider secret and `kms:Decrypt` on its KMS key when adding a consumer.
+Production uses Secrets Manager. Grant `GetSecretValue` on the specific provider
+secret and `kms:Decrypt` on its KMS key when adding a consumer.
 The customer-key proxy continues to use the key supplied with each request.
 
 Run `pnpm --filter @gradiated/credentials check` from `product/` to check both

@@ -23,10 +23,7 @@ import {
   type EvaluationJudge,
   TASK_VERSION_STATUSES,
   TRAINING_TRIGGERS,
-  type RunDatasetSummary,
-  type RunEvaluation,
   type TaskVersionAdapter,
-  type TrainingRunEventPayload,
 } from "@gradiated/contracts";
 
 import { users } from "./auth.js";
@@ -115,8 +112,8 @@ export const trainingRuns = pgTable(
       withTimezone: true,
       mode: "date",
     }).notNull(),
-    dataset: jsonb("dataset").$type<RunDatasetSummary>(),
-    evaluation: jsonb("evaluation").$type<RunEvaluation>(),
+    dataset: jsonb("dataset").$type<Record<string, unknown>>(),
+    evaluation: jsonb("evaluation").$type<Record<string, unknown>>(),
     cancelRequestedAt: timestamp("cancel_requested_at", {
       withTimezone: true,
       mode: "date",
@@ -153,7 +150,7 @@ export const trainingRunEvents = pgTable(
     at: timestamp("at", { withTimezone: true, mode: "date" }).notNull(),
     source: text("source").notNull(),
     attempt: integer("attempt").notNull(),
-    payload: jsonb("payload").$type<TrainingRunEventPayload>().notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
   },
   (table) => [
     check(

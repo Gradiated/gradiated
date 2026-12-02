@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  tasks,
-  trainingRuns,
-  trainingRunEvents,
-} from "../src/db/schema/index.js";
-import { createRunReads } from "./support/run-reads.js";
-import { createTrainingRunStore } from "../src/training/run-store.js";
+import { taskVersions } from "../src/db/schema/index.js";
+import { createTrainingStore } from "../src/training/store.js";
 import { createTestDatabase, type TestDatabase } from "./support/postgres.js";
 import { seedTrainingTask, trainingAdapter } from "./support/training.js";
 
@@ -18,179 +12,42 @@ describe("training record store", () => {
   });
   afterAll(() => db.dispose());
 
-  const seedRun = async (
-    taskId: string,
-    overrides: Partial<typeof trainingRuns.$inferInsert> = {},
-  ) => {
-    const [task] = await db.database
-      .select()
-      .from(tasks)
-      .where(eq(tasks.id, taskId));
-    const [run] = await db.database
-      .insert(trainingRuns)
-      .values({
-        id: randomUUID(),
-        taskId,
-        baseModelId: task!.baseModelId!,
-        trigger: "manual",
-        stage: "succeeded",
-        inputCutoff: new Date("2026-09-20T00:00:00Z"),
-        finishedAt: new Date(),
-        ...overrides,
-      })
-      .returning();
-    return run!;
-  };
-
-  it("scopes task, run and admission lookups to the workspace and task filter", async () => {
-    const own = await seedTrainingTask(db.database);
-    const other = await seedTrainingTask(db.database);
-    const reads = createRunReads(db.database);
-    const first = await seedRun(own.task.id);
-    const foreign = await seedRun(other.task.id);
-
-    expect(await reads.getTask(own.workspaceId, own.task.name)).toMatchObject({
-      id: own.task.id,
-    });
-    expect(
-      await reads.getTaskById(own.workspaceId, other.task.id),
-    ).toBeUndefined();
-    expect(await reads.getRun(own.workspaceId, foreign.id)).toBeUndefined();
-    expect(
-      (await reads.listRuns(own.workspaceId, {})).map((run) => run.id),
-    ).toEqual([first.id]);
-    expect(
-      await reads.listRuns(own.workspaceId, { task_id: other.task.id }),
-    ).toEqual([]);
-    expect(
-      await reads.admissionContext({
-        workspaceId: own.workspaceId,
-        name: own.task.name,
-      }),
-    ).toMatchObject({
-      task: { id: own.task.id },
-      workspace: { id: own.workspaceId },
-    });
-    expect(
-      await reads.admissionContext({
-        workspaceId: own.workspaceId,
-        name: "unknown",
-      }),
-    ).toBeUndefined();
-    expect(await reads.admissionContext(other.task.id)).toMatchObject({
-      task: { id: other.task.id },
-    });
-  });
-
-  it("finds only unfinished runs and takes the greatest successful input cutoff", async () => {
-    const own = await seedTrainingTask(db.database);
-    const other = await seedTrainingTask(db.database);
-    const reads = createRunReads(db.database);
-    expect(await reads.lastSuccessfulCutoff(own.task.id)).toBeNull();
-    await seedRun(own.task.id, {
-      inputCutoff: new Date("2026-09-22T00:00:00Z"),
-      createdAt: new Date("2026-09-23T00:00:00Z"),
-    });
-    await seedRun(own.task.id, {
-      inputCutoff: new Date("2026-09-24T00:00:00Z"),
-      createdAt: new Date("2026-09-21T00:00:00Z"),
-    });
-    await seedRun(own.task.id, {
-      stage: "failed",
-      inputCutoff: new Date("2026-09-29T00:00:00Z"),
-    });
-    await seedRun(other.task.id, {
-      inputCutoff: new Date("2026-09-30T00:00:00Z"),
-    });
-
-    expect(await reads.lastSuccessfulCutoff(own.task.id)).toEqual(
-      new Date("2026-09-24T00:00:00Z"),
-    );
-    expect(await reads.activeRun(own.task.id)).toBeUndefined();
-    const active = await seedRun(own.task.id, {
-      stage: "training",
-      finishedAt: null,
-    });
-    expect(await reads.activeRun(own.task.id)).toMatchObject({ id: active.id });
-    expect(await reads.activeRun(other.task.id)).toBeUndefined();
-  });
-
-  it("pages events with an exclusive cursor without including another run's events", async () => {
-    const own = await seedTrainingTask(db.database);
-    const run = await seedRun(own.task.id);
-    const other = await seedRun(own.task.id);
-    for (const [runId, stage] of [
-      [run.id, "queued"],
-      [other.id, "failed"],
-      [run.id, "training"],
-      [run.id, "succeeded"],
-    ] as const)
-      await db.database.insert(trainingRunEvents).values({
-        runId,
-        at: new Date(),
-        source: "trainer",
-        attempt: 1,
-        payload: { type: "stage_entered", stage },
-      });
-    const reads = createRunReads(db.database);
-    const first = await reads.listRunEvents(run.id, { limit: 2 });
-    const last = await reads.listRunEvents(run.id, {
-      after: first[1]!.id,
-      limit: 2,
-    });
-
-    expect([...first, ...last].map((event) => event.payload)).toEqual([
-      { type: "stage_entered", stage: "queued" },
-      { type: "stage_entered", stage: "training" },
-      { type: "stage_entered", stage: "succeeded" },
-    ]);
-    expect(await reads.listRunEvents(run.id, { after: last[0]!.id })).toEqual(
-      [],
-    );
-  });
-
   it("preserves omitted settings", async () => {
     const own = await seedTrainingTask(db.database);
-    const reads = createRunReads(db.database);
-    await reads.updateTask(own.task.id, {
+    const store = createTrainingStore(db.database);
+    await store.updateTask(own.task.id, {
       comparison_model_id: "openai/gpt-5",
     });
-    expect(await reads.getTaskById(own.workspaceId, own.task.id)).toMatchObject(
-      {
-        baseModelId: own.input.baseModelId,
-        comparisonModelId: "openai/gpt-5",
-        trainingSchedule: "0 3 * * 1",
-      },
-    );
+    expect(await store.getTask(own.workspaceId, own.task.name)).toMatchObject({
+      baseModelId: own.input.baseModelId,
+      comparisonModelId: "openai/gpt-5",
+    });
   });
 
-  it("joins published versions into run views and scopes version reads by task", async () => {
+  it("lists versions and scopes version reads by task", async () => {
     const own = await seedTrainingTask(db.database);
     const other = await seedTrainingTask(db.database);
-    const writes = createTrainingRunStore(db.database);
-    const reads = createRunReads(db.database);
-    const id = randomUUID();
-    await writes.create(id, own.input);
-    await writes.transition(id, "publishing");
-    const versionId = await writes.publish(
-      id,
-      own.input,
-      trainingAdapter,
-      "available",
-    );
-
-    expect(await reads.getRun(own.workspaceId, id)).toMatchObject({
-      versionId,
+    const store = createTrainingStore(db.database);
+    const versionId = randomUUID();
+    await db.database.insert(taskVersions).values({
+      id: versionId,
+      workspaceId: own.workspaceId,
+      taskId: own.task.id,
+      name: "2026-09-30",
+      baseModelId: own.input.baseModelId,
+      adapter: trainingAdapter,
+      status: "available",
     });
+
     expect(
-      (await reads.listTasks(own.workspaceId))[0]?.latestVersion,
+      (await store.listTasks(own.workspaceId))[0]?.latestVersion,
     ).toMatchObject({ id: versionId, name: "2026-09-30" });
-    expect(await reads.getVersion(other.task.id, versionId)).toBeUndefined();
+    expect(await store.getVersion(other.task.id, versionId)).toBeUndefined();
     expect(
-      (await reads.listVersions(own.task.id)).map((version) => version.id),
+      (await store.listVersions(own.task.id)).map((version) => version.id),
     ).toEqual([versionId]);
     expect(
-      await reads.setProductionVersion(own.task.id, versionId),
+      await store.setProductionVersion(own.task.id, versionId),
     ).toMatchObject({ productionVersionId: versionId });
   });
 });

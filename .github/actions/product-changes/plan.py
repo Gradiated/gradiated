@@ -123,10 +123,9 @@ def unit_matrix(packages):
     groups = [{"name": name.rsplit("/", 1)[-1], "packages": [name], "rust": True, "target_minutes": 10}
               for name in packages if name in rust]
     remaining = [name for name in packages if name not in rust]
-    for name in ("@gradiated/temporal-worker", "@gradiated/control"):
-        if name in remaining:
-            groups.append({"name": name.rsplit("/", 1)[-1], "packages": [name], "rust": False, "target_minutes": 5})
-            remaining.remove(name)
+    if "@gradiated/control" in remaining:
+        groups.append({"name": "control", "packages": ["@gradiated/control"], "rust": False, "target_minutes": 5})
+        remaining.remove("@gradiated/control")
     for index in range(min(2, len(remaining))):
         groups.append({"name": f"typescript-{index + 1}", "packages": remaining[index::2], "rust": False, "target_minutes": 5})
     return {"include": groups}

@@ -1,7 +1,3 @@
-import {
-  MODEL_CATALOG,
-  type CatalogEntry,
-} from "@gradiated/contracts/model-catalog";
 import type { ControlDatabase } from "../db/client.js";
 import type { ContentStore } from "../traces/storage.js";
 import { createModelUploadStore } from "./upload-store.js";
@@ -11,7 +7,6 @@ import {
   versionFileUploadKey,
 } from "./version-file-store.js";
 import { createTrainingStore } from "./store.js";
-import type { TrainingEngine } from "./types.js";
 
 // Upload grants last two hours; a workflow times out after 24 hours.
 const FINISHED_GRACE_MILLISECONDS = 3 * 60 * 60 * 1000;
@@ -66,55 +61,4 @@ export const createTrainingArtifactCleanup = (
 
     await store.deleteRun(runId);
   };
-};
-
-export const deleteRetiredTrainingSchedules = async (
-  database: ControlDatabase,
-  engine: Pick<TrainingEngine, "updateSchedule">,
-) => {
-  const retired = (MODEL_CATALOG as readonly CatalogEntry[])
-    .filter(
-      (model) => model.training && !model.supportedUses.includes("training"),
-    )
-    .map((model) => model.id);
-  if (!retired.length) return;
-
-  const store = createTrainingStore(database);
-  const errors: unknown[] = [];
-  let cursor: string | undefined;
-  for (;;) {
-    const ids = await store.tasksForTrainingBases(retired, cursor);
-    for (const id of ids) {
-      try {
-        await engine.updateSchedule(id, null);
-        await store.clearTrainingScheduleForBases(id, retired);
-        const savedSchedule = (
-          row: Awaited<ReturnType<typeof store.admissionContext>>,
-        ) =>
-          row &&
-          !row.workspace.archivedAt &&
-          !retired.includes(row.task.baseModelId ?? "")
-            ? row.task.trainingSchedule
-            : null;
-        let desired = savedSchedule(await store.admissionContext(id));
-        if (desired) {
-          for (;;) {
-            await engine.updateSchedule(id, desired);
-            const latest = savedSchedule(await store.admissionContext(id));
-            if (latest === desired) break;
-            desired = latest;
-          }
-        }
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    if (ids.length < 100) break;
-    cursor = ids.at(-1);
-  }
-  if (errors.length)
-    throw new AggregateError(
-      errors,
-      "Retired training schedule cleanup failed.",
-    );
 };

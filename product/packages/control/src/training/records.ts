@@ -1,11 +1,7 @@
 import { z } from "zod";
 import {
-  EvaluationJudgeSchema,
   TaskSchema,
-  TaskTrainingScheduleSchema,
   TaskVersionSchema,
-  TrainingRunSchema,
-  TrainingRunEventSchema,
   UuidSchema,
 } from "@gradiated/contracts";
 
@@ -18,26 +14,7 @@ export const TaskRecordSchema = z.object({
   name: TaskSchema.shape.name,
   baseModelId: TaskSchema.shape.base_model_id,
   comparisonModelId: TaskSchema.shape.comparison_model_id,
-  // Old training columns, read only by the temporal worker until step 5.
-  judgeModelId: EvaluationJudgeSchema,
   productionVersionId: TaskSchema.shape.production_version_id,
-  trainingSchedule: TaskTrainingScheduleSchema,
-  ...timestamps,
-});
-
-export const RunRecordSchema = z.object({
-  workflowId: z.string().min(1).nullable().default(null),
-  id: TrainingRunSchema.shape.id,
-  taskId: UuidSchema,
-  trigger: TrainingRunSchema.shape.trigger,
-  requestedBy: TrainingRunSchema.shape.requested_by,
-  stage: TrainingRunSchema.shape.stage,
-  baseModelId: TrainingRunSchema.shape.base_model_id,
-  inputCutoff: z.date(),
-  dataset: TrainingRunSchema.shape.dataset,
-  evaluation: TrainingRunSchema.shape.evaluation,
-  cancelRequestedAt: z.date().nullable(),
-  finishedAt: z.date().nullable(),
   ...timestamps,
 });
 
@@ -53,35 +30,6 @@ export const VersionRecordSchema = z.object({
   ...timestamps,
 });
 
-export const EventRecordSchema = z.object({
-  id: TrainingRunEventSchema.shape.id,
-  runId: UuidSchema,
-  at: z.date(),
-  source: TrainingRunEventSchema.shape.source,
-  attempt: TrainingRunEventSchema.shape.attempt,
-  payload: TrainingRunEventSchema.shape.payload,
-});
-
-export const RunInsertSchema = RunRecordSchema.pick({
-  workflowId: true,
-  id: true,
-  taskId: true,
-  trigger: true,
-  requestedBy: true,
-  stage: true,
-  baseModelId: true,
-  inputCutoff: true,
-});
-export const RunUpdateSchema = RunRecordSchema.omit({
-  workflowId: true,
-  id: true,
-  taskId: true,
-  createdAt: true,
-}).partial();
-export const RunResultFieldSchema = RunRecordSchema.pick({
-  dataset: true,
-  evaluation: true,
-}).keyof();
 export const VersionInsertSchema = VersionRecordSchema.omit({
   createdAt: true,
   updatedAt: true,
@@ -90,19 +38,12 @@ export const VersionUpdateSchema = VersionRecordSchema.pick({
   status: true,
   updatedAt: true,
 });
-export const EventInsertSchema = EventRecordSchema.omit({ id: true });
 export const TaskUpdateSchema = TaskRecordSchema.pick({
   baseModelId: true,
   comparisonModelId: true,
-  judgeModelId: true,
   productionVersionId: true,
-  trainingSchedule: true,
   updatedAt: true,
 }).partial();
 
 export type TaskRecord = z.infer<typeof TaskRecordSchema>;
 export type TaskVersionRecord = z.infer<typeof VersionRecordSchema>;
-export type TrainingRunRecord = z.infer<typeof RunRecordSchema> & {
-  task: string;
-  versionId: string | null;
-};

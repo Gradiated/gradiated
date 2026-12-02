@@ -300,9 +300,7 @@ export const seedAdapterDemos = async ({
             name: demo.task,
             baseModelId: demo.baseModelId,
             comparisonModelId: null,
-            judgeModelId: workspace.defaultJudgeModel,
             productionVersionId: null,
-            trainingSchedule: null,
           }),
         );
         await tx.insert(taskVersions).values(

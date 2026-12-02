@@ -16,10 +16,6 @@
       "types": "./dist/training-stages.d.ts",
       "default": "./dist/training-stages.js"
     },
-    "./training-schedule": {
-      "types": "./dist/training-schedule.d.ts",
-      "default": "./dist/training-schedule.js"
-    },
     "./adapter-shapes": {
       "types": "./dist/adapter-shapes.d.ts",
       "default": "./dist/adapter-shapes.js"
@@ -31,7 +27,6 @@
   },
   "dependencies": {
     "@hono/zod-openapi": "1.6.0",
-    "cron-parser": "5.4.0",
     "zod": "4.6.6"
   }
 }

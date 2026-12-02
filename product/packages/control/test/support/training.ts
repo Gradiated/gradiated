@@ -4,7 +4,6 @@ import type { ControlDatabase } from "../../src/db/client.js";
 import { eq } from "drizzle-orm";
 import { tasks, workspaces } from "../../src/db/schema/index.js";
 import { createCatalogService } from "../../src/catalog/service.js";
-import type { TrainingInput } from "../../src/training/types.js";
 import { modelInput, seedMember } from "./fixtures.js";
 
 export const trainingAdapter: PeftLoraAdapter = {
@@ -40,7 +39,7 @@ export const seedTrainingTask = async (
       trainingSchedule: "0 3 * * 1",
     })
     .returning();
-  const input: TrainingInput = {
+  const input = {
     taskId: task!.id,
     workspaceId: member.workspaceId,
     name: task!.name,
@@ -48,7 +47,7 @@ export const seedTrainingTask = async (
     comparisonModelId: "openai/gpt-5",
     judgeModelId: "openai/gpt-5",
     inputCutoff: "2026-09-30T12:00:00.000Z",
-    trigger: "manual",
+    trigger: "manual" as const,
     requestedBy: member.userId,
   };
 

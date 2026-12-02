@@ -7,7 +7,7 @@ from plan import changed_paths, plan, plan_changed_paths
 
 
 class ProductChangesTest(unittest.TestCase):
-    @patch("plan.expand_lockfile", return_value=["product/services/temporal-worker/package.json"])
+    @patch("plan.expand_lockfile", return_value=["product/services/worker/package.json"])
     def test_backend_lockfile_change_still_builds_the_full_lockfile_console_artifact(self, expand):
         result = plan_changed_paths(["product/pnpm-lock.yaml"], "base")
         self.assertTrue(result["console_build"])

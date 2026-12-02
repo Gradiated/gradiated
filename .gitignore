@@ -140,7 +140,6 @@ product/inference/build/
 /.github/workflows/aws-control-inventory.yml
 /.github/workflows/gpu-pins.yml
 /.github/workflows/falco-images.yml
-/.github/workflows/temporal-ui-images.yml
 /.github/actions/relevant/kubernetes.json
 /tools/security/drata_evidence.yml
 /tools/security/requirements-policy-sync.txt

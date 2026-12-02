@@ -8,7 +8,7 @@ and the executable API schemas in `services/api`.
 The product side is deliberately small:
 
 - Vite/React/shadcn console;
-- TypeScript/Node API, background worker and separate Temporal worker from the shared product image;
+- TypeScript/Node API and background worker from the shared product image;
 - PostgreSQL for product and financial authority;
 - generated OpenAPI 3.1 contracts and clients;
 - customer-key provider relay through the Rust proxy;
@@ -23,7 +23,6 @@ Turborepo orchestrates the deployable `services/` and shared `packages/`:
 
 - `services/api`: TypeScript/Hono Management API;
 - `services/worker`: TypeScript ingestion, settlement and reconciliation loops;
-- `services/temporal-worker`: dedicated Temporal workflows and activities, with SDK metrics and independent deployment;
 - `services/console`: Vite/React/shadcn customer console;
 - `services/gateway`: Rust inference data plane;
 - `services/proxy`: public inference front door and customer-key relay;
@@ -346,38 +345,9 @@ in Resend before deploying the sender change. Sending requests time out after
 10 seconds. Provider errors do not include email bodies, codes, or API keys.
 Test mode keeps its in-memory transport and does not call Resend.
 
-### Temporal worker
+### Tasks and training
 
-Run `pnpm --filter @gradiated/temporal-worker dev` with `DATABASE_URL`,
-`CONTENTS_BUCKET` and explicit `TRAINING_EXECUTOR=mock` for local orchestration
-tests. The optional mprocs process supplies those local settings. Temporal runs
-in Docker Compose on port 7233; the API also needs `TRAINING_EXECUTOR=mock` to
-accept starts. Production requires the Temporal connection/encryption variables
-documented in the run contract. The production deployment remains at zero
-replicas until a real executor is configured. Its SDK Prometheus endpoint exports
-queue wait (schedule-to-start), execution latency and failure metrics independently
-of the existing worker. The ordinary worker needs no Temporal credentials.
-
-The dev server runs headless. Start the **temporal-ui** pane manually in mprocs
-(or run `gradctl product temporal-ui-local`) to open
-[Temporal UI](http://localhost:8233). It is off by default and binds only to
-loopback. The launcher downloads the pinned UI Server 2.54.1 native release,
-checks its SHA-256 and caches it under `.agents/runtime/temporal-ui`; macOS and
-Linux on arm64/x86_64 are supported. Docker Compose still owns the Temporal
-server and its persisted state, while stopping the UI leaves that server running.
-Local UI connects only to `127.0.0.1:7233` / namespace `default`, uses no Cloud
-credentials and permits local workflow actions. Start the datastore pane first.
-An existing Compose dev server must be recreated once to pick up `--headless`
-and release port 8233; preserve the `temporal-data` volume.
-
-Training schedules are stored on tasks in PostgreSQL (`training_schedule`: a
-five-field UTC cron expression, or null to disable automatic training). Defaults
-are weekly with persisted random minutes, hours and weekdays. Task PATCH requests
-save settings and then create or update `training-task-<task_id>` directly;
-clearing the cron deletes the schedule. Temporal failures are logged and leave
-the saved settings intact. Resubmitting those settings retries the schedule
-update. Scheduled workflows check task, workspace and organization eligibility
-before admission; workspace changes do not require schedule updates.
-The collector registers task rows at
-capture time and retries PostgreSQL outages from a local queue; it never contacts
-Temporal. Task listing reads PostgreSQL without scanning trace storage.
+Training runs in grad ([TRAINING_CLOUD_INTEGRATION.md](../docs/TRAINING_CLOUD_INTEGRATION.md));
+the old Temporal training stack is retired. The collector registers task rows at
+capture time and retries PostgreSQL outages from a local queue. Task listing
+reads PostgreSQL without scanning trace storage.

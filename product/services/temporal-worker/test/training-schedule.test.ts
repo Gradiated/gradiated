@@ -17,6 +17,7 @@ import {
   createTemporalTrainingEngine,
   createTrainingService,
   createTrainingRunStore,
+  deleteTrainingSchedules,
   trainingScheduleId,
 } from "@gradiated/control";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -292,6 +293,55 @@ it("starts and shuts down the worker with encrypted clients and PostgreSQL run s
     await db.dispose();
   }
 }, 60_000);
+
+it("deletes every training-task schedule and nothing else when runs are disabled", async () => {
+  const engine = createTemporalTrainingEngine(environment.client);
+  const taskIds = [randomUUID(), randomUUID()];
+  for (const taskId of taskIds)
+    await engine.updateSchedule(taskId, "15 3 * * 2");
+  const otherId = `other-${randomUUID()}`;
+  await environment.client.schedule.create({
+    scheduleId: otherId,
+    spec: { cronExpressions: ["0 0 * * *"] },
+    action: {
+      type: "startWorkflow",
+      workflowType: "unrelated",
+      taskQueue: randomUUID(),
+      args: [],
+    },
+  });
+  const other = environment.client.schedule.getHandle(otherId);
+
+  try {
+    // Visibility is eventually consistent; wait until the list shows both.
+    await vi.waitFor(
+      async () => {
+        const listed: string[] = [];
+        for await (const schedule of environment.client.schedule.list())
+          listed.push(schedule.scheduleId);
+        expect(listed).toEqual(
+          expect.arrayContaining(taskIds.map(trainingScheduleId)),
+        );
+      },
+      { timeout: 10_000, interval: 200 },
+    );
+    expect(
+      await deleteTrainingSchedules(environment.client),
+    ).toBeGreaterThanOrEqual(2);
+    for (const taskId of taskIds)
+      await expect(
+        environment.client.schedule
+          .getHandle(trainingScheduleId(taskId))
+          .describe(),
+      ).rejects.toThrow();
+    await expect(other.describe()).resolves.toMatchObject({
+      scheduleId: otherId,
+    });
+  } finally {
+    await other.delete();
+    for (const taskId of taskIds) await engine.updateSchedule(taskId, null);
+  }
+}, 30_000);
 
 it("stores the SFT run workflow on a per-task cron schedule", async () => {
   const taskId = randomUUID();

@@ -16,7 +16,7 @@ Today `POST /api/v1/workspaces/{ws}/model-uploads` plus `PUT …/model-uploads/{
 ## Steps
 
 1. **Publish from artifacts (this stack, PR 1).** `POST …/tasks/{task}/versions {artifact}` resolves the artifact, checks its S3 `HeadObject` full-object SHA-256, and reads bundles in place on GPU hosts.
-2. **Close new uploads (this PR).** With `MODEL_UPLOADS_CLOSED=true` the API answers `POST …/model-uploads` with `410 use_grad_artifacts_upload`, naming `grad artifacts upload`. `PUT …/model-uploads/{id}/version` keeps working for uploads already started: they expire one hour after their grant, so no window longer than that is needed. Default off; turn it on once the console upload page uses grad (P8).
+2. **Close new uploads (this PR).** With `MODEL_UPLOADS_CLOSED=true` the API answers `POST …/model-uploads` with `410 use_grad_artifacts_upload`, naming `grad artifacts upload`. `PUT …/model-uploads/{id}/version` keeps working for uploads already started: they expire one hour after their grant, so no window longer than that is needed. On by default since the old training stack was switched off (2026-12-02); `MODEL_UPLOADS_CLOSED=false` reopens it.
 3. **Backfill existing uploaded Versions** (one-shot job, below). Versions keep their IDs, names, and production pointers.
 4. **Retire the old path** (in the retirement PR, after 3 has run in production and `SELECT count(*) FROM task_versions WHERE NOT adapter ? 'source'` is 0): delete the `model-uploads` routes, `uploads.ts`, `upload-store.ts`, `adapter-upload.ts`'s archive writer, the `model_uploads` table, and the product bucket's `runs/` and `cartridges/` prefixes (30-day noncurrent versions stay as the undo).
 

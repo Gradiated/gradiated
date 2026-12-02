@@ -4,6 +4,7 @@ import {
   ModelUploadsClosedError,
   PublishError,
   TrainingAdmissionError,
+  TrainingRunsDisabledError,
   WorkspaceIntegrationError,
   type PublishErrorCode,
 } from "@gradiated/control";
@@ -244,6 +245,14 @@ export const toApiProblem = (error: unknown): ApiProblem | undefined => {
       type: problemType(error.code),
       title: "Training cannot start",
       status: error.code === "already_training" ? 409 : 422,
+      code: error.code,
+      detail: error.message,
+    });
+  if (error instanceof TrainingRunsDisabledError)
+    return new ApiProblem({
+      type: problemType("training-moved-to-grad"),
+      title: "Training moved to grad",
+      status: 410,
       code: error.code,
       detail: error.message,
     });

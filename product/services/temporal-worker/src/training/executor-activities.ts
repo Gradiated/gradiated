@@ -119,6 +119,8 @@ export const createTrainingExecutorActivities = (options: {
   host: TrainingHostConfig;
   evaluationModels?: EvaluationModel;
   evaluationPricing?: ReturnType<typeof createEvaluationPricing>;
+  // Scheduled runs are refused; a run already admitted finishes.
+  runsDisabled?: boolean;
 }) => {
   const { database, artifacts } = options;
   const store = createTrainingRunStore(database);
@@ -191,6 +193,7 @@ export const createTrainingExecutorActivities = (options: {
   return {
     prepareTrainingRun: (taskId: string) =>
       heartbeat(async () => {
+        if (options.runsDisabled) return null;
         try {
           return validateSftInput(
             await prepareTraining(

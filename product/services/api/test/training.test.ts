@@ -2,6 +2,7 @@ import {
   ControlServiceError,
   type TrainingRunRecord,
   TrainingAdmissionError,
+  TrainingRunsDisabledError,
 } from "@gradiated/control";
 import type { AdapterWeights } from "@gradiated/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -482,6 +483,92 @@ it("accepts a manual run and returns the workflow execution ID", async () => {
   expect(response.status).toBe(202);
   expect(await response.json()).toEqual({ id: runId });
   expect(startRun).toHaveBeenCalledWith(expect.any(String), workspaceId, runId);
+});
+
+describe("with old-stack training disabled", () => {
+  const disabled = vi.fn(async () => {
+    throw new TrainingRunsDisabledError();
+  });
+
+  it("answers 410 training_moved_to_grad to a new run", async () => {
+    const app = createTestApp({
+      auth: authenticated,
+      services: { training: { startRun: disabled } },
+    });
+    const response = await app.request(`${path}/training-runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ task_id: runId }),
+    });
+    expect(response.status).toBe(410);
+    expect(response.headers.get("content-type")).toContain(
+      "application/problem+json",
+    );
+    const problem = await response.json();
+    expect(problem).toMatchObject({
+      status: 410,
+      code: "training_moved_to_grad",
+      title: "Training moved to grad",
+    });
+    expect(problem.detail).toContain("https://gradiated.com/docs/training");
+  });
+
+  it("answers 410 training_moved_to_grad to a schedule change", async () => {
+    const app = createTestApp({
+      auth: authenticated,
+      services: { training: { updateTask: disabled } },
+    });
+    const response = await request(app, `${path}/tasks/Billing%20Questions`, {
+      training_schedule: "0 3 * * MON",
+    });
+    expect(response.status).toBe(410);
+    expect(await response.json()).toMatchObject({
+      code: "training_moved_to_grad",
+    });
+  });
+
+  it("still serves tasks, versions and promotion", async () => {
+    const version = {
+      id: runId,
+      taskId: runId,
+      workspaceId,
+      name: "v1",
+      baseModelId: "gradiated/base",
+      status: "available" as const,
+      adapter: {
+        format: "peft_lora" as const,
+        artifact_uri: "s3://bucket/key",
+        sha256: "a".repeat(64),
+        size_bytes: 1,
+        rank: 16,
+      },
+      trainingRunId: null,
+      createdAt: at,
+      updatedAt: at,
+    };
+    const app = createTestApp({
+      auth: authenticated,
+      services: {
+        training: {
+          startRun: disabled,
+          updateTask: disabled,
+          listVersions: vi.fn(async () => ({ task, versions: [version] })),
+          promote: vi.fn(async () => ({ ...task, productionVersionId: runId })),
+        },
+      },
+    });
+    const versions = await app.request(
+      `${path}/tasks/Billing%20Questions/versions`,
+    );
+    expect(versions.status).toBe(200);
+    const promoted = await request(
+      app,
+      `${path}/tasks/Billing%20Questions/production`,
+      { version_id: "v1" },
+      "PUT",
+    );
+    expect(promoted.status).toBe(200);
+  });
 });
 
 it("requests cancellation of the exact run", async () => {

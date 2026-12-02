@@ -16,6 +16,7 @@ import {
   ObjectStorage,
   deleteArchivedTasks,
   deleteRetiredTrainingSchedules,
+  deleteTrainingSchedules,
   type ControlDatabase,
   type ContentStore,
 } from "@gradiated/control";
@@ -39,13 +40,17 @@ export const runTrainingWorker = async (input: {
   );
   const useTrainingExecutor =
     input.environment.TRAINING_EXECUTOR === "qwen-sft";
+  const runsDisabled = input.environment.TRAINING_RUNS_DISABLED !== "false";
   const activities = createMockTrainingActivities(
     input.database,
     input.contents,
-    !useTrainingExecutor,
+    !useTrainingExecutor && !runsDisabled,
   );
   let cleanUpJobs: (() => Promise<void>) | undefined;
-  const configureTrainingExecutor = (engine: TrainingEngine) => {
+  const configureTrainingExecutor = (
+    engine: TrainingEngine,
+    client: Parameters<typeof deleteTrainingSchedules>[0],
+  ) => {
     const config = trainingConfiguration(input.environment);
     const request = createKubernetesRequest(input.signal);
     cleanUpJobs = async () => {
@@ -56,7 +61,10 @@ export const runTrainingWorker = async (input: {
           readRun: createTrainingRunStore(input.database).get,
         }),
         deleteArchivedTasks(input.database, engine),
-        deleteRetiredTrainingSchedules(input.database, engine),
+        // Disabled: delete every schedule and stop re-syncing them.
+        runsDisabled
+          ? deleteTrainingSchedules(client)
+          : deleteRetiredTrainingSchedules(input.database, engine),
       ]);
       const failed = results.find((result) => result.status === "rejected");
       if (failed) throw failed.reason;
@@ -74,6 +82,7 @@ export const runTrainingWorker = async (input: {
         new ObjectStorage(config.TRAINING_ARTIFACTS_BUCKET),
       ),
       request,
+      runsDisabled,
       podIds: config.TRAINING_POD_IDS,
       host: {
         bundleUrl: config.TRAINING_BUNDLE_URL,
@@ -96,6 +105,7 @@ export const runTrainingWorker = async (input: {
       ...(temporal
         ? configureTrainingExecutor(
             createTemporalTrainingEngine(temporal.client),
+            temporal.client,
           )
         : {}),
     };

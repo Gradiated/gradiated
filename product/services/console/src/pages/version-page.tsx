@@ -29,7 +29,7 @@ import {
   getVersionFileContent,
   getVersionFileDownload,
   listVersionFiles,
-} from "@/api/training";
+} from "@/api/tasks";
 import {
   VersionActionDialog,
   type VersionAction,
@@ -50,11 +50,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProductContext } from "@/hooks/use-product-context";
 import {
-  trainingKey,
+  tasksKey,
   useTask,
-  useTaskHistory,
-  useTrainingMutation,
-} from "@/hooks/use-training";
+  useTaskVersions,
+  useTaskActions,
+} from "@/hooks/use-tasks";
 import { errorMessage } from "@/lib/errors";
 import { formatFileSize } from "@/lib/format";
 import { usePrivateModelName } from "@/hooks/use-private-model-name";
@@ -114,8 +114,8 @@ const VersionView = ({
   task: TaskRow;
   versionId: string;
 }) => {
-  const history = useTaskHistory(task);
-  const versions = history.data?.versions ?? [];
+  const history = useTaskVersions(task.name);
+  const versions = history.data ?? [];
   const version = versions.find((candidate) => candidate.id === versionId);
 
   if (history.isPending)
@@ -167,7 +167,7 @@ const VersionReport = ({
   const exploreWeights = useFeatureFlag("explore-weights");
   const modelName = usePrivateModelName();
   const { workspaceId, user } = useProductContext();
-  const { canEdit } = useTrainingMutation(task.name);
+  const { canEdit } = useTaskActions(task.name);
   const client = useQueryClient();
   const [action, setAction] = useState<VersionAction | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -180,7 +180,7 @@ const VersionReport = ({
     task: task.name,
     version_id: version.id,
   };
-  const filesKey = [...trainingKey(workspaceId), "files", version.id];
+  const filesKey = [...tasksKey(workspaceId), "files", version.id];
   const files = useQuery({
     queryKey: filesKey,
     queryFn: ({ signal }) => listVersionFiles(path, signal),
@@ -438,7 +438,7 @@ const VersionReport = ({
             ) : null}
             <ShareMenu
               path={path}
-              queryKey={[...trainingKey(workspaceId), "share", version.id]}
+              queryKey={[...tasksKey(workspaceId), "share", version.id]}
             />
           </div>
 

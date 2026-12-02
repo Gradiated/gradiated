@@ -6,7 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { ArrowUpRight, Download } from "lucide-react";
 import { useState } from "react";
 
-import { getAdapterDownload } from "@/api/training";
+import { getAdapterDownload } from "@/api/tasks";
 import { CodeSnippet } from "@/components/code-snippet";
 import { CopyStateIcon } from "@/components/copy-state-icon";
 import { ModelOption, modelOption } from "@/components/model-label";

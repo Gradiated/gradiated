@@ -1,9 +1,8 @@
 import { UploadModelDialog } from "@/components/fine-tuning/upload-model-dialog";
 import { Upload } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "sonner";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, RotateCw } from "lucide-react";
+import { ArrowLeft, FlaskRound } from "lucide-react";
 import { useState } from "react";
 
 import { TaskModelTab } from "@/components/fine-tuning/task-model-tab";
@@ -12,12 +11,8 @@ import {
   type VersionAction,
 } from "@/components/fine-tuning/version-actions";
 import { ConsolePage } from "@/pages/console-page";
-import {
-  useTask,
-  useTaskHistory,
-  useTrainingMutation,
-} from "@/hooks/use-training";
-import { isTerminalStage, type TaskRow } from "@/store/fine-tuning-types";
+import { useTask, useTaskActions } from "@/hooks/use-tasks";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { Button } from "@/components/ui/button";
 import { QueryState } from "@/components/fine-tuning/query-state";
 import { useProductContext } from "@/hooks/use-product-context";
@@ -48,7 +43,7 @@ const TaskPageBody = () => {
   const query = useTask(taskId);
   const task = query.data;
   const [uploadOpen, setUploadOpen] = useState(false);
-  const { canEdit } = useTrainingMutation(taskId);
+  const { canEdit } = useTaskActions(taskId);
   const [versionAction, setVersionAction] = useState<VersionAction | null>(
     null,
   );
@@ -57,7 +52,7 @@ const TaskPageBody = () => {
 
   if (query.error) {
     return (
-      <ConsolePage page="tasks" title="Training">
+      <ConsolePage page="tasks" title="Model">
         <QueryState query={query} />
       </ConsolePage>
     );
@@ -78,16 +73,24 @@ const TaskPageBody = () => {
       page="tasks"
       title={task.name}
       actions={
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            disabled={!canEdit}
-            onClick={() => setUploadOpen(true)}
-          >
-            <Upload className="size-4" />
-            Upload version
-          </Button>
-        </div>
+        TRAINING_AVAILABLE ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" asChild>
+              <Link to="/training/runs/new">
+                <FlaskRound className="size-4" />
+                Train a model
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              disabled={!canEdit}
+              onClick={() => setUploadOpen(true)}
+            >
+              <Upload className="size-4" />
+              Upload version
+            </Button>
+          </div>
+        ) : undefined
       }
       back={
         <Link
@@ -112,50 +115,5 @@ const TaskPageBody = () => {
         />
       ) : null}
     </ConsolePage>
-  );
-};
-
-// Hidden while models are delivered by the Gradiated team.
-export const TrainButton = ({ task }: { task: TaskRow }) => {
-  const history = useTaskHistory(task);
-  const { start, canEdit } = useTrainingMutation(task.name);
-  const [acceptedId, setAcceptedId] = useState<string | null>(null);
-  const runs = history.data?.runs ?? [];
-  const training = runs.some((run) => !isTerminalStage(run.stage));
-  const starting =
-    acceptedId !== null && !runs.some((run) => run.id === acceptedId);
-
-  return (
-    <div className="space-y-2 text-right">
-      <Button
-        variant={history.data?.versions.length ? "outline" : "default"}
-        disabled={
-          !canEdit ||
-          history.isPending ||
-          Boolean(history.error) ||
-          start.isPending ||
-          starting ||
-          training
-        }
-        onClick={() =>
-          start.mutate(task.id, {
-            onSuccess: ({ id }) => setAcceptedId(id),
-            onError: (error) =>
-              toast.error("Could not start training", {
-                description: error.message,
-              }),
-          })
-        }
-      >
-        <RotateCw className={`size-4 ${training ? "animate-spin" : ""}`} />
-        {start.isPending || starting
-          ? "Starting…"
-          : training
-            ? "Re-training…"
-            : runs.length
-              ? "Re-train"
-              : "Train now"}
-      </Button>
-    </div>
   );
 };

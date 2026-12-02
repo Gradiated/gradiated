@@ -151,31 +151,10 @@ const errorCode = (error: unknown): string | undefined => {
   return typeof error.code === "string" && error.code ? error.code : undefined;
 };
 
-export const isModelUploadsClosedError = (error: unknown): boolean =>
-  httpStatus(error) === 410 || errorCode(error) === "use_grad_artifacts_upload";
-
 export const isAbortError = (error: unknown): boolean =>
   (error instanceof DOMException && error.name === "AbortError") ||
   (error instanceof Error &&
     (error.name === "AbortError" || error.name === "APIUserAbortError"));
-
-const shellSafeArg = (value: string) =>
-  /^[A-Za-z0-9._/@:-]+$/.test(value)
-    ? value
-    : `'${value.replace(/'/g, "'\\''")}'`;
-
-export const gradUploadCliCommand = ({
-  baseModel,
-  taskName,
-}: {
-  baseModel: string;
-  taskName: string;
-}): string => {
-  const base = baseModel.trim() || "<base-model>";
-  const name = gradArtifactName(taskName);
-
-  return `grad artifacts upload ./adapter --base ${shellSafeArg(base)} --name ${name}`;
-};
 
 export class ArtifactImportError extends Error {
   readonly code: string;
@@ -537,52 +516,6 @@ export const uploadAdapterViaGrad = async (
   };
 };
 
-export type ModelUploadOutcome =
-  | { outcome: "uploaded"; version: UploadedModelVersion }
-  | { outcome: "closed"; command: string; detail: string };
-
-export const executeModelUpload = async ({
-  useGrad,
-  canFallbackToGrad,
-  taskName,
-  cliBaseModel,
-  runLegacy,
-  runGrad,
-}: {
-  useGrad: boolean;
-  canFallbackToGrad: boolean;
-  taskName: string;
-  cliBaseModel: string;
-  runLegacy: () => Promise<UploadedModelVersion>;
-  runGrad: () => Promise<UploadedModelVersion>;
-}): Promise<ModelUploadOutcome> => {
-  if (useGrad) {
-    return {
-      outcome: "uploaded",
-      version: await runGrad(),
-    };
-  }
-
-  try {
-    return { outcome: "uploaded", version: await runLegacy() };
-  } catch (error) {
-    if (!isModelUploadsClosedError(error)) throw error;
-
-    if (canFallbackToGrad) {
-      return {
-        outcome: "uploaded",
-        version: await runGrad(),
-      };
-    }
-
-    return {
-      outcome: "closed",
-      command: gradUploadCliCommand({ baseModel: cliBaseModel, taskName }),
-      detail: errorMessage(error, "Model uploads moved to grad artifacts."),
-    };
-  }
-};
-
 export interface UploadSuccessNotice {
   kind: "success" | "warning";
   title: string;
@@ -593,14 +526,6 @@ export const uploadSuccessNotice = (
   version: UploadedModelVersion,
   fullModelName: string,
 ): UploadSuccessNotice => {
-  if (!version.artifactId) {
-    return {
-      kind: "success",
-      title: "Model version uploaded",
-      description: `Adapter compatibility checks passed. Model name: ${fullModelName}`,
-    };
-  }
-
   if (version.qualification?.outcome === "passed") {
     return {
       kind: "success",

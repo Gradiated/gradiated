@@ -10,10 +10,10 @@ import {
   completeVersionFile,
   createVersionFile,
   deleteVersionFile,
-} from "@/api/training";
+} from "@/api/tasks";
 import { useWorkloadBenchmark } from "@/hooks/use-workload-benchmark";
 import { useProductContext } from "@/hooks/use-product-context";
-import { trainingKey, useTrainingMutation } from "@/hooks/use-training";
+import { tasksKey, useTaskActions } from "@/hooks/use-tasks";
 import {
   benchmarkRatios,
   benchmarkValues,
@@ -34,10 +34,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { ModelLabel } from "@/components/model-label";
-import {
-  OutcomeBar,
-  RatioLabel,
-} from "@/components/fine-tuning/evaluation-panel";
+import { OutcomeBar, RatioLabel } from "@/components/fine-tuning/outcome-bar";
 import {
   Tooltip,
   TooltipContent,
@@ -117,7 +114,7 @@ export const WorkloadBenchmarkCard = ({
 }) => {
   const query = useWorkloadBenchmark(task, versionId);
   const [editing, setEditing] = useState(false);
-  const { canEdit } = useTrainingMutation(task);
+  const { canEdit } = useTaskActions(task);
   const { user } = useProductContext();
   const canManage = Boolean(
     canEdit &&
@@ -314,7 +311,7 @@ const BenchmarkEditor = ({
     },
     onSuccess: async () => {
       await client.invalidateQueries({
-        queryKey: trainingKey(query.path.workspace_id),
+        queryKey: tasksKey(query.path.workspace_id),
       });
       onClose();
     },

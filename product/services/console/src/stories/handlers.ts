@@ -254,51 +254,12 @@ const task = {
   training_schedule: null,
 } satisfies components["schemas"]["Task"];
 
-const evaluation = {
-  judging_method: "randomized_single",
-  holdout_groups: 100,
-  holdout_examples: 100,
-  comparison_model_id: task.comparison_model_id,
-  judge_model_id: task.judge_model_id,
-  vs_comparison: {
-    comparator_model_id: task.comparison_model_id,
-    win: 72,
-    tie: 18,
-    loss: 10,
-    unresolved: 0,
-  },
-  cost_per_request_nano_usd: { fine_tuned: 300000, comparison: 600000 },
-  output_tokens_per_second: { fine_tuned: 80, comparison: 45 },
-  error_rate: 0,
-} satisfies NonNullable<components["schemas"]["RunEvaluation"]>;
-
-const run = {
-  id: "storybook-run",
-  task: task.name,
-  trigger: "manual",
-  requested_by: user.id,
-  stage: "succeeded",
-  base_model_id: task.base_model_id,
-  input_cutoff: createdAt,
-  dataset: {
-    eligible_examples: 1200,
-    duplicates_removed: 0,
-    train: 1000,
-    validation: 100,
-    test: 100,
-  },
-  evaluation,
-  version_id: "storybook-version",
-  cancel_requested_at: null,
-  created_at: createdAt,
-  finished_at: "2026-09-01T12:20:00Z",
-} satisfies components["schemas"]["TrainingRun"];
-
+// A version the retired training stack produced; it is still served.
 export const version = {
-  id: run.version_id,
+  id: "storybook-version",
   name: "support-assistant-v1",
   task: task.name,
-  training_run_id: run.id,
+  training_run_id: "storybook-run",
   base_model_id: task.base_model_id,
   adapter: {
     format: "peft_lora",
@@ -349,61 +310,6 @@ const traceContent = {
     },
   },
 } satisfies components["schemas"]["TraceContent"];
-
-const evaluationResults = [
-  {
-    id: "storybook-evaluation",
-    group: "password-reset",
-    fine_tuned: {
-      text: "Select Forgot password on the sign-in page. We will email you a link to reset it.",
-      tokens: 22,
-      seconds: 0.28,
-      cost_nano_usd: 300000,
-    },
-    comparison: {
-      text: "Contact support for help resetting your password.",
-      tokens: 9,
-      seconds: 0.2,
-      cost_nano_usd: 600000,
-    },
-    judgment: "A",
-    fine_tuned_first: true,
-  },
-] satisfies components["schemas"]["EvaluationResults"];
-
-const events = [
-  {
-    id: 1,
-    at: createdAt,
-    source: "api",
-    attempt: 1,
-    payload: {
-      type: "run_created",
-      trigger: "manual",
-      requested_by: user.id,
-      base_model_id: task.base_model_id,
-    },
-  },
-  ...(
-    [
-      "building_dataset",
-      "awaiting_capacity",
-      "training",
-      "verifying",
-      "publishing",
-      "evaluating",
-      "succeeded",
-    ] as const
-  ).map((stage, index) => ({
-    id: index + 2,
-    at: new Date(
-      new Date(createdAt).getTime() + (index + 1) * 120000,
-    ).toISOString(),
-    source: "worker",
-    attempt: 1,
-    payload: { type: "stage_entered" as const, stage },
-  })),
-] satisfies components["schemas"]["TrainingRunEvent"][];
 
 const generation = {
   id: "storybook-generation",
@@ -776,7 +682,7 @@ const sharedHandlers = [
       list({
         ...task,
         latest_version: version,
-        latest_run: { ...run, version_name: version.name },
+        latest_run: null,
       }),
     ),
   ),
@@ -787,21 +693,17 @@ const sharedHandlers = [
     HttpResponse.json(list(version)),
   ),
   http.get(
-    "/api/v1/workspaces/:workspaceId/tasks/:task/versions/:versionId/evaluation",
-    () => HttpResponse.json(evaluationResults),
+    "/api/v1/workspaces/:workspaceId/tasks/:task/versions/:versionId/files",
+    () => HttpResponse.json({ data: [] }),
   ),
-  http.get("/api/v1/workspaces/:workspaceId/training-runs", () =>
-    HttpResponse.json(list(run)),
-  ),
-  http.get(
-    "/api/v1/workspaces/:workspaceId/training-runs/:runId/events",
-    ({ request }) => {
-      const after = Number(new URL(request.url).searchParams.get("after") ?? 0);
-
-      return HttpResponse.json(
-        list(...events.filter((event) => event.id > after)),
-      );
-    },
+  http.get("/api/v1/organizations/:organizationId/engineer-onboarding", () =>
+    HttpResponse.json({
+      nda: null,
+      slack: null,
+      github_installations: [],
+      contact_channel: null,
+      submitted_at: null,
+    }),
   ),
   http.all("/api/*", () =>
     HttpResponse.json(

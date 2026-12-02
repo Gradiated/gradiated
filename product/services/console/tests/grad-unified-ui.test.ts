@@ -61,7 +61,7 @@ import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
-import { hasBusyTrainerInPages } from "@/hooks/use-grad";
+import { hasBusyTrainerInPages, testSaved } from "@/hooks/use-grad";
 import {
   environmentByoRolloutSnippet,
   environmentDescription,
@@ -922,6 +922,29 @@ describe("integrations settings and the add-source form", () => {
     expect(gradFetch).toHaveBeenCalledWith(
       "https://grad.example.com/v1/integrations/langfuse/test",
       expect.objectContaining({ method: "POST" }),
+    );
+  });
+});
+
+describe("integration tests that fail to run", () => {
+  it("keeps the saved integration, reported as failing, when the test request fails", async () => {
+    const saved = integrations[2]!;
+    const session = {
+      baseURL: "https://grad.example.com",
+      fetch: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      grad: {} as never,
+    };
+    const result = await testSaved(session, saved);
+    expect(result).toMatchObject({
+      name: saved.name,
+      status: "failing",
+      lastError: "Failed to fetch",
+    });
+
+    expect(pushDatasetSnippet("cli", "support-traces").code).toContain(
+      "grad datasets import hf org/dataset-repo --name support-traces",
     );
   });
 });

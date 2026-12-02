@@ -36,6 +36,7 @@ import {
 } from "@/lib/grad/config";
 
 export { gradKeys };
+import { gradErrorMessage } from "@/lib/grad/errors";
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
 import { isBusyTrainer, isEndedTrainer } from "@/lib/grad/trainers";
 import type {
@@ -441,6 +442,27 @@ const useInvalidateIntegrations = () => {
   };
 };
 
+/**
+ * Tests a saved integration. A test request that fails (grad unreachable,
+ * auth, 5xx) reports the integration as failing with that error instead of
+ * rejecting, so the caller keeps the saved integration and a retry rotates it
+ * rather than creating another.
+ */
+export const testSaved = async (
+  session: GradSession | undefined,
+  saved: Integration,
+): Promise<Integration> => {
+  try {
+    return await testIntegration(requireGradSession(session), saved.name);
+  } catch (error) {
+    return {
+      ...saved,
+      status: "failing",
+      lastError: gradErrorMessage(error, "The connection test didn't run."),
+    };
+  }
+};
+
 /** Creates an integration and tests it, returning the tested integration. */
 export const useCreateIntegration = () => {
   const { workspaceId, session } = useGrad();
@@ -449,9 +471,7 @@ export const useCreateIntegration = () => {
   return useMutation({
     mutationKey: GRAD_KEY,
     mutationFn: async (body: CreateIntegrationRequest) => {
-      const created = await createIntegration(workspaceId, body);
-
-      return testIntegration(requireGradSession(session), created.name);
+      return testSaved(session, await createIntegration(workspaceId, body));
     },
     onSettled: invalidate,
   });
@@ -471,9 +491,10 @@ export const useUpdateIntegration = () => {
       name: string;
       body: UpdateIntegrationRequest;
     }) => {
-      await updateIntegration(workspaceId, name, body);
-
-      return testIntegration(requireGradSession(session), name);
+      return testSaved(
+        session,
+        await updateIntegration(workspaceId, name, body),
+      );
     },
     onSettled: invalidate,
   });
@@ -820,7 +841,11 @@ export const useSyncSource = () => {
 
 export type NewSource = CreateSourceRequest & { dataset: string };
 
-/** Creates a source on a dataset and starts its first sync right away. */
+/**
+ * Creates a source on a dataset and starts its first sync. A sync that fails
+ * to start comes back as `syncError` with the created source, so a retry
+ * never creates the source twice (its schedule, or Sync now, picks it up).
+ */
 export const useCreateSource = () => {
   const { workspaceId, session, queryClient } = useGrad();
 
@@ -831,9 +856,13 @@ export const useCreateSource = () => {
       const source = await api.createDatasetSource(dataset, body, {
         idempotencyKey: newIdempotencyKey(),
       });
-      await api.syncSource(source.id, {});
+      try {
+        await api.syncSource(source.id, {});
 
-      return source;
+        return { source, syncError: null };
+      } catch (syncError) {
+        return { source, syncError };
+      }
     },
     onSettled: async () => {
       await queryClient.invalidateQueries({

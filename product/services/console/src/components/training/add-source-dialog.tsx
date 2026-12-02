@@ -166,7 +166,7 @@ export const AddSourceDialog = ({
     setError(null);
     const project = source.project.trim();
     try {
-      await createSource.mutateAsync({
+      const { syncError } = await createSource.mutateAsync({
         dataset,
         provider: {
           kind: spec.id,
@@ -177,7 +177,16 @@ export const AddSourceDialog = ({
         schedule: source.schedule === "manual" ? null : source.schedule,
         sampleRate: sampleRate(source),
       });
-      toast.success(`${spec.name} source added; the first sync has started`);
+      if (syncError) {
+        toast.warning(
+          `${spec.name} source added, but its first sync didn't start: ${gradErrorMessage(
+            syncError,
+            "try Sync now.",
+          )}`,
+        );
+      } else {
+        toast.success(`${spec.name} source added; the first sync has started`);
+      }
       onOpenChange(false);
     } catch (err) {
       setError(gradErrorMessage(err, "Could not create the source."));

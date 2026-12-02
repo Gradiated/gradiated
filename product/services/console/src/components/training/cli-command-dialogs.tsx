@@ -38,7 +38,7 @@ export const pushDatasetSnippet = (
       `grad datasets push ${name} ./records.jsonl`,
       "",
       "# Or import a dataset from Hugging Face",
-      `grad datasets import-hf ${name} org/dataset-repo`,
+      `grad datasets import hf org/dataset-repo --name ${name}`,
     ].join("\n"),
   };
 };

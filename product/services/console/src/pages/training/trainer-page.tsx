@@ -40,8 +40,10 @@ import {
   useCloseTrainer,
   useReleaseTrainerSnapshot,
   useTrainer,
+  useTrainerOpHistory,
   useTrainerOps,
   useTrainerSnapshots,
+  TRAINER_OP_HISTORY_MAX,
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatCost, formatCount, formatTokens } from "@/lib/grad/format";
@@ -122,6 +124,7 @@ const TrainerDetail = ({
   onRefresh: () => void;
 }) => {
   const ops = useTrainerOps(trainer.id, trainer);
+  const history = useTrainerOpHistory(trainer.id, trainer);
   const snapshots = useTrainerSnapshots(trainer.id, trainer);
   const close = useCloseTrainer(trainer.id);
   const releaseSnapshot = useReleaseTrainerSnapshot(trainer.id);
@@ -142,13 +145,17 @@ const TrainerDetail = ({
     () => ops.data?.pages.flatMap((page) => page.data) ?? [],
     [ops.data],
   );
+  // The loss summary and charts read the whole history; until it loads,
+  // the loaded table pages stand in.
+  const metricOps = history.data?.ops ?? opRows;
   const snapshotRows = snapshots.data ?? [];
+  const showSnapshots = snapshotRows.length > 0 || snapshots.isError;
   const loss = useMemo(
     () =>
-      trainerMetricSeries(trainer, opRows).find(
+      trainerMetricSeries(trainer, metricOps).find(
         (series) => series.id === "loss",
       ) ?? { format: String, points: [] },
-    [trainer, opRows],
+    [trainer, metricOps],
   );
   const lossFirst = loss.points.at(0);
   const lossLatest = loss.points.at(-1);
@@ -288,7 +295,12 @@ const TrainerDetail = ({
           />
         </StatGrid>
 
-        <TrainerMetricCharts trainer={trainer} ops={opRows} />
+        <TrainerMetricCharts trainer={trainer} ops={metricOps} />
+        {history.data?.capped ? (
+          <p className="text-xs text-muted-foreground">
+            Charts show the latest {formatCount(TRAINER_OP_HISTORY_MAX)} ops.
+          </p>
+        ) : null}
 
         <SectionCard title="Configuration">
           <DetailList
@@ -356,9 +368,7 @@ const TrainerDetail = ({
 
         <Tabs
           value={
-            activityTab === "snapshots" && !snapshotRows.length
-              ? "ops"
-              : activityTab
+            activityTab === "snapshots" && !showSnapshots ? "ops" : activityTab
           }
           onValueChange={setActivityTab}
         >
@@ -372,12 +382,14 @@ const TrainerDetail = ({
                 </span>
               ) : null}
             </TabsTrigger>
-            {snapshotRows.length ? (
+            {showSnapshots ? (
               <TabsTrigger value="snapshots">
                 Snapshots
-                <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
-                  {formatCount(snapshotRows.length)}
-                </span>
+                {snapshotRows.length ? (
+                  <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
+                    {formatCount(snapshotRows.length)}
+                  </span>
+                ) : null}
               </TabsTrigger>
             ) : null}
           </TabsList>
@@ -392,13 +404,22 @@ const TrainerDetail = ({
               onRetry={() => void ops.refetch()}
             />
           </TabsContent>
-          {snapshotRows.length ? (
+          {showSnapshots ? (
             <TabsContent value="snapshots" className="pt-4">
-              <TrainerSnapshotsCard
-                trainer={trainer}
-                snapshots={snapshotRows}
-                onRelease={(snapshot) => setReleasingSnapshot(snapshot)}
-              />
+              {snapshots.isError ? (
+                <LoadFailed
+                  subject="snapshots"
+                  retrying={snapshots.isFetching}
+                  onRetry={() => void snapshots.refetch()}
+                  className="rounded-xl border bg-card"
+                />
+              ) : (
+                <TrainerSnapshotsCard
+                  trainer={trainer}
+                  snapshots={snapshotRows}
+                  onRelease={(snapshot) => setReleasingSnapshot(snapshot)}
+                />
+              )}
             </TabsContent>
           ) : null}
         </Tabs>

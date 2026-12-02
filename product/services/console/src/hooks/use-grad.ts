@@ -51,6 +51,7 @@ import type {
   PlanRunRequest,
   Source,
   Trainer,
+  TrainerOp,
   UpdateCheckpointRequest,
   IntegrationCredentials,
 } from "@/lib/grad/types";
@@ -59,6 +60,7 @@ import type { UsageGroupBy } from "@/lib/grad/usage";
 
 const LIST_LIMIT = 50;
 const ACTIVE_POLL_MS = 10_000;
+const IDLE_POLL_MS = 30_000;
 
 const sessions = new WeakMap<QueryClient, Map<string, GradSession>>();
 
@@ -205,6 +207,16 @@ export const hasBusyTrainerInPages = (
     pages?.some((page) => page.data.some((trainer) => isBusyTrainer(trainer))),
   );
 
+/** True when any loaded trainers page contains a trainer that hasn't ended. */
+export const hasLiveTrainerInPages = (
+  pages: ReadonlyArray<{ data: readonly Trainer[] }> | undefined,
+): boolean =>
+  Boolean(
+    pages?.some((page) =>
+      page.data.some((trainer) => !isEndedTrainer(trainer)),
+    ),
+  );
+
 export const useTrainers = () => {
   const { workspaceId, session } = useGrad();
 
@@ -218,10 +230,14 @@ export const useTrainers = () => {
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(session),
+    // Busy trainers change fast; idle and parked ones can still be woken by
+    // an SDK, so keep watching every trainer that hasn't ended, slower.
     refetchInterval: (query) =>
       hasBusyTrainerInPages(query.state.data?.pages)
         ? ACTIVE_POLL_MS / 2
-        : false,
+        : hasLiveTrainerInPages(query.state.data?.pages)
+          ? IDLE_POLL_MS
+          : false,
   });
 };
 
@@ -257,6 +273,57 @@ export const useTrainerOps = (id: string, trainer?: Trainer) => {
     refetchInterval: () => {
       if (!trainer || isEndedTrainer(trainer)) return false;
       return isBusyTrainer(trainer) ? 3_000 : false;
+    },
+  });
+};
+
+// The metric charts read every op, not just the pages the Ops table loaded.
+export const TRAINER_OP_HISTORY_MAX = 5_000;
+
+/** Every op of a trainer, oldest pages included, up to TRAINER_OP_HISTORY_MAX. */
+export const fetchTrainerOpHistory = async (
+  list: (
+    params: { limit: number; cursor?: string },
+    opts?: { signal?: AbortSignal },
+  ) => Promise<{ data: TrainerOp[]; nextCursor?: string | null }>,
+  signal?: AbortSignal,
+): Promise<{ ops: TrainerOp[]; capped: boolean }> => {
+  const ops: TrainerOp[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await list(
+      { limit: 200, ...(cursor ? { cursor } : {}) },
+      signal ? { signal } : undefined,
+    );
+    ops.push(...page.data);
+    const next = page.nextCursor ?? undefined;
+    if (ops.length >= TRAINER_OP_HISTORY_MAX)
+      return {
+        ops: ops.slice(0, TRAINER_OP_HISTORY_MAX),
+        capped: Boolean(next),
+      };
+    if (!next || seen.has(next)) return { ops, capped: false };
+    seen.add(next);
+    cursor = next;
+  }
+};
+
+export const useTrainerOpHistory = (id: string, trainer?: Trainer) => {
+  const { workspaceId, session } = useGrad();
+
+  return useQuery({
+    queryKey: [...gradKeys.trainerOps(workspaceId, id), "history"],
+    queryFn: ({ signal }) =>
+      fetchTrainerOpHistory(
+        (params, opts) =>
+          requireSession(session).listTrainerOps(id, params, opts),
+        signal,
+      ),
+    enabled: Boolean(session && id),
+    refetchInterval: () => {
+      if (!trainer || isEndedTrainer(trainer)) return false;
+      return isBusyTrainer(trainer) ? ACTIVE_POLL_MS : false;
     },
   });
 };
@@ -402,10 +469,18 @@ export const useDownloadEnvironmentBundle = () => {
 
 // Integrations are workspace settings: the main API stores them, and grad
 // (where the provider adapters live) tests them.
+/**
+ * Integrations live in the main (product) API, so their keys are product
+ * keys: a 401 there means the console session expired and is handled like
+ * any other product request. Only the connection test goes to grad.
+ */
+export const integrationsKey = (workspaceId: string) =>
+  ["workspace-integrations", workspaceId] as const;
+
 /** The workspace's integrations; never fetched while integrations are hidden. */
 export const integrationsQuery = (workspaceId: string, available: boolean) =>
   queryOptions({
-    queryKey: gradKeys.integrations(workspaceId),
+    queryKey: integrationsKey(workspaceId),
     queryFn: ({ signal }) => listIntegrations(workspaceId, signal),
     enabled: available && Boolean(workspaceId),
     retry: false,
@@ -424,7 +499,7 @@ const useInvalidateIntegrations = () => {
 
   return async () => {
     await queryClient.invalidateQueries({
-      queryKey: gradKeys.integrations(workspaceId),
+      queryKey: integrationsKey(workspaceId),
     });
     // Rotating credentials resumes the sources that use the integration.
     await queryClient.invalidateQueries({
@@ -500,7 +575,6 @@ export const useCreateIntegration = () => {
   const unsure = useRef(new Set<string>());
 
   return useMutation({
-    mutationKey: GRAD_KEY,
     mutationFn: async (body: CreateIntegrationRequest & { name: string }) =>
       testSaved(
         session,
@@ -520,7 +594,6 @@ export const useUpdateIntegration = () => {
   const invalidate = useInvalidateIntegrations();
 
   return useMutation({
-    mutationKey: GRAD_KEY,
     mutationFn: async ({
       integration,
       host,
@@ -560,7 +633,6 @@ export const useDeleteIntegration = () => {
   const invalidate = useInvalidateIntegrations();
 
   return useMutation({
-    mutationKey: GRAD_KEY,
     mutationFn: (name: string) => deleteIntegration(workspaceId, name),
     onSettled: invalidate,
   });

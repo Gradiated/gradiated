@@ -17,6 +17,7 @@ import {
 } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -60,6 +61,7 @@ const RunsPageBody = () => {
   const navigate = useNavigate();
   const search = useSearch({ from: "/_training/training/runs" });
   const kind: RunsKindFilter = search.kind ?? "all";
+  const showSamples = search.samples === true;
   const [newRunOpen, setNewRunOpen] = useState(false);
 
   const runs = useRuns();
@@ -80,11 +82,18 @@ const RunsPageBody = () => {
         runs: managedRows,
         trainers: trainerRows,
         kind,
-        showSamples: false,
+        showSamples,
         runsHasNextPage: Boolean(runs.hasNextPage),
         trainersHasNextPage: Boolean(trainers.hasNextPage),
       }),
-    [managedRows, trainerRows, kind, runs.hasNextPage, trainers.hasNextPage],
+    [
+      managedRows,
+      trainerRows,
+      kind,
+      showSamples,
+      runs.hasNextPage,
+      trainers.hasNextPage,
+    ],
   );
   const { items, heldBackCount, advanceFeeds } = merged;
 
@@ -100,7 +109,10 @@ const RunsPageBody = () => {
   const setKind = (next: RunsKindFilter) => {
     void navigate({
       to: "/training/runs",
-      search: next === "all" ? {} : { kind: next },
+      search: {
+        ...(next === "all" ? {} : { kind: next }),
+        ...(showSamples ? { samples: true as const } : {}),
+      },
       replace: true,
     });
   };
@@ -147,6 +159,25 @@ const RunsPageBody = () => {
               </button>
             ))}
           </div>
+          {kind === "managed" ? null : (
+            <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <Switch
+                checked={showSamples}
+                aria-label="Show sample sessions"
+                onCheckedChange={(checked) =>
+                  void navigate({
+                    to: "/training/runs",
+                    search: {
+                      ...(kind === "all" ? {} : { kind }),
+                      ...(checked ? { samples: true as const } : {}),
+                    },
+                    replace: true,
+                  })
+                }
+              />
+              Sample sessions
+            </label>
+          )}
         </div>
 
         <RunsFeedContent
@@ -276,6 +307,18 @@ export const RunsFeedContent = ({
         onRetry={retryFailed}
         className="rounded-xl border bg-card"
       />
+    );
+  }
+
+  // A page of hidden sample sessions can be empty while later pages aren't.
+  if (!loading && items.length === 0 && hasMore) {
+    return (
+      <div className="space-y-3 rounded-xl border bg-card p-5 text-center">
+        <p className="text-sm text-muted-foreground">
+          Nothing to show on the loaded pages.
+        </p>
+        <LoadMore hasMore loading={loadingMore} onLoad={onLoadMore} />
+      </div>
     );
   }
 

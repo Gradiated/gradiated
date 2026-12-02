@@ -183,6 +183,14 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         <TabsContent value="sources">
           {sources.isPending ? (
             <Skeleton className="h-40 w-full rounded-xl" />
+          ) : sources.isError ? (
+            // Not "no sources": adding one now could duplicate one that exists.
+            <LoadFailed
+              subject="sources"
+              retrying={sources.isFetching}
+              onRetry={() => void sources.refetch()}
+              className="rounded-xl border bg-card"
+            />
           ) : ownSources.length ? (
             <SourcesTable
               sources={ownSources}

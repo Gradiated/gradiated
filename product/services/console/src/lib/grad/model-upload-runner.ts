@@ -18,7 +18,6 @@ import {
 export interface RunGradModelUploadInput extends UploadAdapterViaGradInput {
   apiUrl: string;
   queryClient: QueryClient;
-  isFallback?: boolean;
 }
 
 // Dynamically imported by UploadModelDialog only when uploading via grad so
@@ -26,7 +25,6 @@ export interface RunGradModelUploadInput extends UploadAdapterViaGradInput {
 export const runGradModelUpload = async ({
   apiUrl,
   queryClient,
-  isFallback = false,
   ...uploadInput
 }: RunGradModelUploadInput): Promise<UploadedModelVersion> => {
   const tokenQuery = trainingTokenQuery(uploadInput.workspaceId);
@@ -56,13 +54,10 @@ export const runGradModelUpload = async ({
       idempotencyKey: newIdempotencyKey,
     });
   } catch (error) {
-    // On a 410 fallback from the legacy mutation (which does not carry GRAD_KEY),
-    // avoid exposing a grad-originated 401 status that would sign the member out.
-    if (
-      isFallback &&
-      !(error instanceof ApiError) &&
-      httpStatus(error) === 401
-    ) {
+    // A 401 from grad means the training token was refused; it says nothing
+    // about the console session, so it must not reach the console's session
+    // recovery. A product API 401 (ApiError, e.g. from publishing) must.
+    if (!(error instanceof ApiError) && httpStatus(error) === 401) {
       throw new Error(
         errorMessage(
           error,

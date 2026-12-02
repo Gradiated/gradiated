@@ -22,8 +22,10 @@ import {
   uploadAdapterViaGrad,
   uploadSuccessNotice,
   type GradArtifactImportJob,
+  type ArtifactImportRequest,
   type GradArtifactUploadClient,
   type ModelUploadStage,
+  type PendingArtifactImport,
 } from "@/lib/grad/model-upload";
 import { sha256Hex } from "@/lib/grad/upload";
 
@@ -673,16 +675,36 @@ describe("uploadAdapterViaGrad", () => {
     expect(result.artifactId).toBe("support-triage@2026-11-30-2");
   });
 
-  it("reuses the import idempotency key after an ambiguous createArtifactImport failure and clears it on success or definitive 4xx", async () => {
-    let persistedKey: string | null = null;
-    let importCalls = 0;
+  it("replays the original import request after an ambiguous createArtifactImport failure and clears it on success or definitive 4xx", async () => {
+    let persisted: PendingArtifactImport | null = null;
+    let uploadSeq = 0;
     let keySeq = 0;
-    const seenKeys: (string | undefined)[] = [];
+    const seenRequests: {
+      body: ArtifactImportRequest;
+      key: string | undefined;
+    }[] = [];
+    // grad stores the first body under each key and rejects a reuse with a
+    // different body, so a retry only recovers if it sends the same request.
+    const committed = new Map<string, string>();
     const client = makeClient({
-      createArtifactImport: vi.fn(async (_body, options) => {
-        importCalls += 1;
-        seenKeys.push(options?.idempotencyKey);
-        if (importCalls === 1) {
+      createUpload: vi.fn(async () => ({
+        uploadId: `upl_${++uploadSeq}`,
+        method: "PUT",
+        url: "https://bucket.s3.amazonaws.com/uploads/ws/abc?X-Amz-Signature=sig",
+        headers: {},
+      })),
+      createArtifactImport: vi.fn(async (body, options) => {
+        const key = options?.idempotencyKey ?? "";
+        seenRequests.push({ body, key: options?.idempotencyKey });
+        const stored = committed.get(key);
+        if (stored !== undefined && stored !== JSON.stringify(body)) {
+          throw new ApiError(422, {
+            code: "idempotency_key_reused",
+            detail: "Idempotency-Key was reused with a different request.",
+          });
+        }
+        committed.set(key, JSON.stringify(body));
+        if (seenRequests.length === 1) {
           throw new Error("Connection reset before response");
         }
         return {
@@ -699,57 +721,60 @@ describe("uploadAdapterViaGrad", () => {
       name: "v1",
       qualification: { outcome: "passed" as const },
     }));
-
-    await expect(
-      uploadAdapterViaGrad(
-        {
-          workspaceId: "ws_1",
-          taskName: "support-triage",
-          versionName: "v1",
-          baseModelId: "Qwen/Qwen3-8B",
-          config: sampleConfig(),
-          weights: sampleWeights(),
-          onImportIdempotencyKeyChange: (key) => {
-            persistedKey = key;
-          },
-        },
-        {
-          client,
-          publishVersion,
-          fetch: vi.fn(async () => new Response(null, { status: 200 })),
-          idempotencyKey: () => `idem-${++keySeq}`,
-        },
-      ),
-    ).rejects.toThrow("Connection reset before response");
-
-    expect(persistedKey).toBe("idem-1");
-
-    const retried = await uploadAdapterViaGrad(
-      {
-        workspaceId: "ws_1",
-        taskName: "support-triage",
-        versionName: "v1",
-        baseModelId: "Qwen/Qwen3-8B",
-        config: sampleConfig(),
-        weights: sampleWeights(),
-        ...(persistedKey ? { existingImportIdempotencyKey: persistedKey } : {}),
-        onImportIdempotencyKeyChange: (key) => {
-          persistedKey = key;
-        },
+    const uploadFetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response(null, { status: 200 }),
+    );
+    const baseInput = {
+      workspaceId: "ws_1",
+      taskName: "support-triage",
+      versionName: "v1",
+      baseModelId: "Qwen/Qwen3-8B",
+      config: sampleConfig(),
+      weights: sampleWeights(),
+      onPendingImportChange: (pending: PendingArtifactImport | null) => {
+        persisted = pending;
       },
-      {
-        client,
-        publishVersion,
-        fetch: vi.fn(async () => new Response(null, { status: 200 })),
-        idempotencyKey: () => `idem-${++keySeq}`,
-      },
+    };
+    const deps = {
+      client,
+      publishVersion,
+      fetch: uploadFetch,
+      idempotencyKey: () => `idem-${++keySeq}`,
+    };
+
+    await expect(uploadAdapterViaGrad(baseInput, deps)).rejects.toThrow(
+      "Connection reset before response",
     );
 
-    expect(seenKeys).toEqual(["idem-1", "idem-1"]);
-    expect(persistedKey).toBeNull();
+    const firstRequest = {
+      source: { kind: "upload", uploadId: "upl_1" },
+      baseModel: "qwen/qwen3-8b",
+      format: "peft_lora",
+      name: "support-triage",
+    };
+    expect(persisted).toEqual({ idempotencyKey: "idem-1", body: firstRequest });
+
+    const stages: ModelUploadStage[] = [];
+    const retried = await uploadAdapterViaGrad(
+      {
+        ...baseInput,
+        ...(persisted ? { existingImport: persisted } : {}),
+        onStage: (stage) => stages.push(stage),
+      },
+      deps,
+    );
+
+    expect(seenRequests).toEqual([
+      { body: firstRequest, key: "idem-1" },
+      { body: firstRequest, key: "idem-1" },
+    ]);
+    expect(client.createUpload).toHaveBeenCalledTimes(1);
+    expect(uploadFetch).toHaveBeenCalledTimes(1);
+    expect(stages).toEqual(["importing", "publishing"]);
+    expect(persisted).toBeNull();
     expect(retried.artifactId).toBe("support-triage@2026-11-30-1");
 
-    const clientErrorKeys: (string | null)[] = [];
+    const clientErrorChanges: (PendingArtifactImport | null)[] = [];
     const rejectingClient = makeClient({
       createArtifactImport: vi.fn(async () => {
         throw new ApiError(422, {
@@ -762,23 +787,16 @@ describe("uploadAdapterViaGrad", () => {
     await expect(
       uploadAdapterViaGrad(
         {
-          workspaceId: "ws_1",
-          taskName: "support-triage",
-          versionName: "v1",
-          baseModelId: "Qwen/Qwen3-8B",
-          config: sampleConfig(),
-          weights: sampleWeights(),
-          onImportIdempotencyKeyChange: (key) => clientErrorKeys.push(key),
+          ...baseInput,
+          onPendingImportChange: (pending) => clientErrorChanges.push(pending),
         },
-        {
-          client: rejectingClient,
-          publishVersion,
-          fetch: vi.fn(async () => new Response(null, { status: 200 })),
-          idempotencyKey: () => `idem-${++keySeq}`,
-        },
+        { ...deps, client: rejectingClient },
       ),
     ).rejects.toMatchObject({ status: 422 });
-    expect(clientErrorKeys).toEqual(["idem-3", null]);
+    expect(clientErrorChanges).toEqual([
+      expect.objectContaining({ idempotencyKey: "idem-3" }),
+      null,
+    ]);
   });
 
   it("stops polling immediately when aborted via AbortSignal", async () => {
@@ -1086,7 +1104,7 @@ describe("executeModelUpload", () => {
     });
 
     expect(runLegacy).not.toHaveBeenCalled();
-    expect(runGrad).toHaveBeenCalledWith({ isFallback: false });
+    expect(runGrad).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({
       outcome: "uploaded",
       version: {
@@ -1140,7 +1158,7 @@ describe("executeModelUpload", () => {
       runGrad,
     });
 
-    expect(runGrad).toHaveBeenCalledWith({ isFallback: true });
+    expect(runGrad).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({
       outcome: "uploaded",
       version: {

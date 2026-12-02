@@ -53,17 +53,14 @@ import {
 } from "@/components/fine-tuning/adapter-layer-map";
 import { errorMessage } from "@/lib/errors";
 import { formatFileSize } from "@/lib/format";
-import {
-  GRAD_API_URL,
-  GRAD_KEY,
-  useTrainingAvailable,
-} from "@/lib/grad/config";
+import { GRAD_API_URL, useTrainingAvailable } from "@/lib/grad/config";
 import {
   MODEL_UPLOAD_STAGE_LABEL,
   executeModelUpload,
   isAbortError,
   uploadSuccessNotice,
   type ModelUploadOutcome,
+  type PendingArtifactImport,
 } from "@/lib/grad/model-upload";
 import { slugifyTaskInput } from "@/lib/task-slug";
 
@@ -93,7 +90,7 @@ export const UploadModelDialog = ({
   const pendingImport = useRef<{
     input: string;
     jobId?: string;
-    idempotencyKey?: string;
+    request?: PendingArtifactImport;
   } | null>(null);
   const completedArtifact = useRef<{
     input: string;
@@ -324,8 +321,9 @@ export const UploadModelDialog = ({
     ? metadata?.base_model_name_or_path
     : undefined;
 
+  // No grad mutation key: the runner keeps grad's 401s from looking like an
+  // expired session, so a 401 from the product API still recovers the session.
   const upload = useMutation({
-    ...(useGradUpload ? { mutationKey: GRAD_KEY } : {}),
     mutationFn: async (): Promise<ModelUploadOutcome> => {
       if (!canEdit || !config || !weights || !draft.success || fileError)
         throw new Error("Choose both adapter files to continue.");
@@ -383,7 +381,7 @@ export const UploadModelDialog = ({
           setProgress("Checking adapter compatibility…");
           return completeModelUpload(workspaceId, grant.id);
         },
-        runGrad: async ({ isFallback }) => {
+        runGrad: async () => {
           if (!GRAD_API_URL) {
             throw new Error(
               "Grad uploads are not configured in this environment.",
@@ -400,12 +398,11 @@ export const UploadModelDialog = ({
               ? pendingImport.current
               : undefined;
           const existingImportJobId = matchingPendingImport?.jobId;
-          const existingImportIdempotencyKey =
-            matchingPendingImport?.idempotencyKey;
+          const existingImport = matchingPendingImport?.request;
           setProgress(
             existingArtifactId
               ? MODEL_UPLOAD_STAGE_LABEL.publishing
-              : existingImportJobId
+              : existingImportJobId || existingImport
                 ? MODEL_UPLOAD_STAGE_LABEL.importing
                 : MODEL_UPLOAD_STAGE_LABEL.packing,
           );
@@ -415,7 +412,6 @@ export const UploadModelDialog = ({
           return runGradModelUpload({
             apiUrl: GRAD_API_URL,
             queryClient: client,
-            isFallback,
             workspaceId,
             taskName: draft.data.task,
             versionName: draft.data.name,
@@ -426,13 +422,11 @@ export const UploadModelDialog = ({
               : {}),
             config,
             weights,
-            ...(existingImportIdempotencyKey
-              ? { existingImportIdempotencyKey }
-              : {}),
+            ...(existingImport ? { existingImport } : {}),
             ...(existingImportJobId ? { existingImportJobId } : {}),
             ...(existingArtifactId ? { existingArtifactId } : {}),
             onStage: (stage) => setProgress(MODEL_UPLOAD_STAGE_LABEL[stage]),
-            onImportIdempotencyKeyChange: (key) => {
+            onPendingImportChange: (request) => {
               const current =
                 pendingImport.current?.input === artifactInputKey
                   ? pendingImport.current
@@ -440,10 +434,9 @@ export const UploadModelDialog = ({
               const next = {
                 input: artifactInputKey,
                 ...(current?.jobId ? { jobId: current.jobId } : {}),
-                ...(key ? { idempotencyKey: key } : {}),
+                ...(request ? { request } : {}),
               };
-              pendingImport.current =
-                next.jobId || next.idempotencyKey ? next : null;
+              pendingImport.current = next.jobId || next.request ? next : null;
             },
             onImportJobChange: (jobId) => {
               const current =
@@ -453,12 +446,9 @@ export const UploadModelDialog = ({
               const next = {
                 input: artifactInputKey,
                 ...(jobId ? { jobId } : {}),
-                ...(current?.idempotencyKey
-                  ? { idempotencyKey: current.idempotencyKey }
-                  : {}),
+                ...(current?.request ? { request: current.request } : {}),
               };
-              pendingImport.current =
-                next.jobId || next.idempotencyKey ? next : null;
+              pendingImport.current = next.jobId || next.request ? next : null;
             },
             onArtifactImported: (artifactId) => {
               pendingImport.current = null;

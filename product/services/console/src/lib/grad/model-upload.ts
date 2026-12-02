@@ -197,6 +197,21 @@ export interface GradArtifactImportJob {
   errorCode: string | null;
 }
 
+export interface ArtifactImportRequest {
+  source: { kind: "upload"; uploadId: string };
+  baseModel: string;
+  format: "peft_lora";
+  name: string;
+}
+
+// An import request whose outcome is unknown (the response was lost). grad
+// rejects a reused Idempotency-Key with a different body, so a retry replays
+// this exact body, upload ID included, instead of uploading again.
+export interface PendingArtifactImport {
+  idempotencyKey: string;
+  body: ArtifactImportRequest;
+}
+
 export interface GradArtifactUploadClient {
   baseURL: string;
   listBaseModels: (options?: {
@@ -217,12 +232,7 @@ export interface GradArtifactUploadClient {
     headers: Record<string, string>;
   }>;
   createArtifactImport: (
-    body: {
-      source: { kind: "upload"; uploadId: string };
-      baseModel: string;
-      format: "peft_lora";
-      name: string;
-    },
+    body: ArtifactImportRequest,
     options?: { idempotencyKey?: string; signal?: AbortSignal },
   ) => Promise<GradArtifactImportJob>;
   getArtifactImport: (
@@ -248,11 +258,11 @@ export interface UploadAdapterViaGradInput {
   adapterBaseModel?: string;
   config: Blob;
   weights: Blob;
-  existingImportIdempotencyKey?: string;
+  existingImport?: PendingArtifactImport;
   existingImportJobId?: string;
   existingArtifactId?: string;
   onStage?: (stage: ModelUploadStage) => void;
-  onImportIdempotencyKeyChange?: (key: string | null) => void;
+  onPendingImportChange?: (pending: PendingArtifactImport | null) => void;
   onImportJobChange?: (importJobId: string | null) => void;
   onArtifactImported?: (artifactId: string) => void;
   signal?: AbortSignal;
@@ -305,6 +315,70 @@ const defaultIdempotencyKey = () =>
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
+// Packs and uploads the adapter, then returns the import request to send.
+const uploadArchive = async (
+  input: UploadAdapterViaGradInput,
+  client: GradArtifactUploadClient,
+  uploadFetch: typeof globalThis.fetch,
+  idempotencyKey: () => string,
+): Promise<PendingArtifactImport> => {
+  const requestOptions = input.signal ? { signal: input.signal } : undefined;
+
+  input.onStage?.("packing");
+  const archive = packUstarTar([
+    { name: "adapter_config.json", blob: input.config },
+    { name: "adapter_model.safetensors", blob: input.weights },
+  ]);
+  const sha256 = await sha256Hex(archive);
+  throwIfAborted(input.signal);
+
+  input.onStage?.("uploading");
+  const ticket = await client.createUpload(
+    {
+      purpose: "artifact_import",
+      filename: "adapter.tar",
+      sizeBytes: archive.size,
+      sha256,
+    },
+    requestOptions,
+  );
+  const put = await uploadFetch(uploadTarget(ticket.url, client.baseURL), {
+    method: ticket.method,
+    headers: uploadHeaders(ticket.headers),
+    body: archive,
+    credentials: "omit",
+    ...(input.signal ? { signal: input.signal } : {}),
+  });
+  if (!put.ok) {
+    throw new Error(
+      `File upload failed (HTTP ${put.status}). Please try again.`,
+    );
+  }
+  throwIfAborted(input.signal);
+
+  input.onStage?.("importing");
+  let gradBaseModels: readonly Pick<TrainableModel, "id" | "hfRepo">[] = [];
+  try {
+    gradBaseModels = (await client.listBaseModels(requestOptions)).data;
+  } catch (error) {
+    if (input.signal?.aborted) throw error;
+  }
+
+  return {
+    idempotencyKey: idempotencyKey(),
+    body: {
+      source: { kind: "upload", uploadId: ticket.uploadId },
+      baseModel: resolveGradBaseModel(gradBaseModels, [
+        input.baseRepository,
+        input.adapterBaseModel,
+        input.baseModelId,
+      ]),
+      format: "peft_lora",
+      name: gradArtifactName(input.taskName),
+    },
+  };
+};
+
 export const uploadAdapterViaGrad = async (
   input: UploadAdapterViaGradInput,
   deps: UploadAdapterViaGradDeps,
@@ -345,82 +419,29 @@ export const uploadAdapterViaGrad = async (
     }
 
     if (!job) {
-      input.onStage?.("packing");
-      const archive = packUstarTar([
-        { name: "adapter_config.json", blob: input.config },
-        { name: "adapter_model.safetensors", blob: input.weights },
-      ]);
-      const sha256 = await sha256Hex(archive);
-      throwIfAborted(input.signal);
-
-      input.onStage?.("uploading");
-      const ticket = await client.createUpload(
-        {
-          purpose: "artifact_import",
-          filename: "adapter.tar",
-          sizeBytes: archive.size,
-          sha256,
-        },
-        requestOptions,
-      );
-      const put = await uploadFetch(uploadTarget(ticket.url, client.baseURL), {
-        method: ticket.method,
-        headers: uploadHeaders(ticket.headers),
-        body: archive,
-        credentials: "omit",
-        ...(input.signal ? { signal: input.signal } : {}),
-      });
-      if (!put.ok) {
-        throw new Error(
-          `File upload failed (HTTP ${put.status}). Please try again.`,
-        );
-      }
-      throwIfAborted(input.signal);
-
-      input.onStage?.("importing");
-      const candidates = [
-        input.baseRepository,
-        input.adapterBaseModel,
-        input.baseModelId,
-      ];
-      let gradBaseModels: readonly Pick<TrainableModel, "id" | "hfRepo">[] = [];
-      try {
-        gradBaseModels = (await client.listBaseModels(requestOptions)).data;
-      } catch (error) {
-        if (input.signal?.aborted) throw error;
-        gradBaseModels = [];
-      }
-
-      const baseModel = resolveGradBaseModel(gradBaseModels, candidates);
-      const importIdempotencyKey =
-        input.existingImportIdempotencyKey ?? idempotencyKey();
-      input.onImportIdempotencyKeyChange?.(importIdempotencyKey);
+      const pending =
+        input.existingImport ??
+        (await uploadArchive(input, client, uploadFetch, idempotencyKey));
+      if (input.existingImport) input.onStage?.("importing");
+      input.onPendingImportChange?.(pending);
 
       try {
-        job = await client.createArtifactImport(
-          {
-            source: { kind: "upload", uploadId: ticket.uploadId },
-            baseModel,
-            format: "peft_lora",
-            name: gradArtifactName(input.taskName),
-          },
-          {
-            idempotencyKey: importIdempotencyKey,
-            ...(input.signal ? { signal: input.signal } : {}),
-          },
-        );
+        job = await client.createArtifactImport(pending.body, {
+          idempotencyKey: pending.idempotencyKey,
+          ...(input.signal ? { signal: input.signal } : {}),
+        });
       } catch (error) {
         if (
           isClientError(error) &&
           httpStatus(error) !== 408 &&
           httpStatus(error) !== 429
         ) {
-          input.onImportIdempotencyKeyChange?.(null);
+          input.onPendingImportChange?.(null);
         }
         throw error;
       }
 
-      input.onImportIdempotencyKeyChange?.(null);
+      input.onPendingImportChange?.(null);
       if (job.status !== "completed" && job.status !== "failed") {
         input.onImportJobChange?.(job.id);
       }
@@ -505,12 +526,12 @@ export const executeModelUpload = async ({
   taskName: string;
   cliBaseModel: string;
   runLegacy: () => Promise<UploadedModelVersion>;
-  runGrad: (options: { isFallback: boolean }) => Promise<UploadedModelVersion>;
+  runGrad: () => Promise<UploadedModelVersion>;
 }): Promise<ModelUploadOutcome> => {
   if (useGrad) {
     return {
       outcome: "uploaded",
-      version: await runGrad({ isFallback: false }),
+      version: await runGrad(),
     };
   }
 
@@ -522,7 +543,7 @@ export const executeModelUpload = async ({
     if (canFallbackToGrad) {
       return {
         outcome: "uploaded",
-        version: await runGrad({ isFallback: true }),
+        version: await runGrad(),
       };
     }
 

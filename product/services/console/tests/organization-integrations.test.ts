@@ -107,6 +107,34 @@ describe("organization integrations on Settings → Integrations", () => {
     expect(gone).toContain("Can&#x27;t verify");
     expect(gone).toContain("not found on your GitHub account");
     expect(gone).not.toContain("Connected");
+    const render = (patch: Record<string, unknown>) =>
+      renderToStaticMarkup(
+        createElement(GithubRow, {
+          recorded: [
+            { id: 4201, account: "acme", repository_selection: "selected" },
+          ],
+          visible: [visible],
+          submitted: true,
+          organizationId: "org_1",
+          failed: false,
+          retrying: false,
+          onRetry: () => {},
+          ...patch,
+        }),
+      );
+    // No linked GitHub account: nothing can be checked, so offer to link one.
+    const unlinked = render({ visible: [], authorizationRequired: true });
+    expect(unlinked).toContain("Can&#x27;t verify");
+    expect(unlinked).toContain("Link GitHub account");
+    expect(unlinked).not.toContain("not found on your GitHub account");
+    // Repository access cut to zero is not a working connection.
+    const empty = render({
+      visible: [{ ...visible, repository_count: 0 }],
+    });
+    expect(empty).toContain("No repositories");
+    expect(empty).toContain("no repositories selected");
+    expect(empty).not.toContain("Connected");
+
     // While GitHub's answer loads, no verdict.
     const loading = renderToStaticMarkup(
       createElement(GithubRow, {

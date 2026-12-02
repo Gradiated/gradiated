@@ -11,6 +11,7 @@ import {
   type EngineerOnboarding,
   type GithubInstallation,
 } from "@/api/engineer-onboarding";
+import { authClient } from "@/auth";
 import { GitHubIcon } from "@/components/icons";
 import { StatusBadge } from "@/components/training/status-badge";
 import { INTEGRATION_STATUS } from "@/components/training/integrations";
@@ -66,6 +67,9 @@ export const OrganizationIntegrations = ({
           <GithubRow
             recorded={onboarding.data?.github_installations ?? null}
             visible={github.data?.installations ?? null}
+            authorizationRequired={
+              github.data?.status === "authorization_required"
+            }
             submitted={Boolean(onboarding.data?.submitted_at)}
             organizationId={organizationId}
             failed={onboarding.isError || github.isError}
@@ -143,6 +147,7 @@ export const githubSetupHref = (organizationId: string) =>
 export const GithubRow = ({
   recorded,
   visible,
+  authorizationRequired = false,
   submitted,
   organizationId,
   failed,
@@ -151,15 +156,30 @@ export const GithubRow = ({
 }: {
   recorded: readonly RecordedGithubInstallation[] | null;
   visible: readonly GithubInstallation[] | null;
+  authorizationRequired?: boolean;
   submitted: boolean;
   organizationId: string;
   failed: boolean;
   retrying: boolean;
   onRetry: () => void;
 }) => {
+  const [linkError, setLinkError] = useState("");
   const live = new Map((visible ?? []).map((item) => [item.id, item]));
   const connected = (recorded?.length ?? 0) > 0;
-  const verifiedCount = recorded?.filter((item) => live.has(item.id)).length;
+  const found = (recorded ?? []).flatMap((item) => live.get(item.id) ?? []);
+  const usableCount = found.filter(hasRepositoryAccess).length;
+
+  const linkGithub = async () => {
+    setLinkError("");
+    const result = await authClient.linkSocial({
+      provider: "github",
+      callbackURL: window.location.href,
+    });
+    if (result.error)
+      setLinkError(
+        result.error.message ?? "Could not link your GitHub account.",
+      );
+  };
 
   return (
     <Row
@@ -170,14 +190,27 @@ export const GithubRow = ({
           <StatusBadge label="Not connected" tone="neutral" />
         ) : connected && visible ? (
           <StatusBadge
-            {...(verifiedCount
-              ? INTEGRATION_STATUS.active
-              : { label: "Can't verify", tone: "warning" as const })}
+            {...(authorizationRequired
+              ? { label: "Can't verify", tone: "warning" as const }
+              : usableCount
+                ? INTEGRATION_STATUS.active
+                : found.length
+                  ? { label: "No repositories", tone: "warning" as const }
+                  : { label: "Can't verify", tone: "warning" as const })}
           />
         ) : null
       }
       action={
-        recorded && !connected && !submitted ? (
+        connected && authorizationRequired ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void linkGithub()}
+          >
+            Link GitHub account
+          </Button>
+        ) : recorded && !connected && !submitted ? (
           <Button asChild variant="outline" size="sm">
             <a href={githubSetupHref(organizationId)}>Set up GitHub</a>
           </Button>
@@ -210,7 +243,10 @@ export const GithubRow = ({
                   : current
                     ? repositoryCount(current.repository_count)
                     : "selected repositories"}
-                {visible && !current ? (
+                {current && !hasRepositoryAccess(current) ? (
+                  <> · no repositories selected</>
+                ) : null}
+                {visible && !current && !authorizationRequired ? (
                   <>
                     {" "}
                     · not found on your GitHub account (uninstalled, suspended
@@ -243,9 +279,21 @@ export const GithubRow = ({
             : "Install the Gradiated GitHub app while setting up your post-training project."}
         </p>
       )}
+      {connected && authorizationRequired ? (
+        <p className="text-xs text-muted-foreground">
+          Link your GitHub account to check the current access.
+        </p>
+      ) : null}
+      {linkError ? (
+        <p className="text-xs text-destructive">{linkError}</p>
+      ) : null}
     </Row>
   );
 };
+
+const hasRepositoryAccess = (installation: GithubInstallation) =>
+  installation.repository_selection === "all" ||
+  installation.repository_count > 0;
 
 export const slackFormKey = (
   organizationId: string,

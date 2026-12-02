@@ -54,6 +54,35 @@ it.each([
   },
 );
 
+it("refuses scheduled runs without admitting them when old-stack runs are disabled", async () => {
+  const current = vi.spyOn(Context, "current").mockReturnValue({
+    heartbeat: vi.fn(),
+    cancellationSignal: new AbortController().signal,
+  } as unknown as Context);
+  vi.mocked(prepareTraining).mockClear();
+  const activities = createTrainingExecutorActivities({
+    database: {} as ControlDatabase,
+    engine: {} as TrainingEngine,
+    artifacts: {} as TrainingArtifacts,
+    contents: createMemoryContentStore(new Map()),
+    request: vi.fn(),
+    runsDisabled: true,
+    podIds: [],
+    host: {
+      bundleUrl: "test",
+      bundleSha256: "a".repeat(64),
+      baseId: "test",
+      gpuType: "H100",
+    },
+  });
+  try {
+    await expect(activities.prepareTrainingRun("task-id")).resolves.toBeNull();
+    expect(prepareTraining).not.toHaveBeenCalled();
+  } finally {
+    current.mockRestore();
+  }
+});
+
 it("makes legacy mock schedules a no-op when scheduled mock runs are disabled", async () => {
   const activities = createMockTrainingActivities(
     {} as ControlDatabase,

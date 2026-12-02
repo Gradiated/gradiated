@@ -181,13 +181,21 @@ const updateTask = createRoute({
   path: `${base}/tasks/{task}`,
   operationId: "updateTask",
   summary: "Update task",
-  description: "Changes a task's settings.",
+  description:
+    "Changes a task's settings. Setting a `training_schedule` answers 410 `training_moved_to_grad`: training moved to grad.",
   tags: ["Training"],
   request: {
     params: TaskPathSchema,
     body: { content: { "application/json": { schema: UpdateTaskSchema } } },
   },
-  responses: { 200: json(TaskSchema, "The updated task."), ...errors },
+  responses: {
+    200: json(TaskSchema, "The updated task."),
+    410: {
+      description: "Scheduled training moved to grad.",
+      content: problemContent,
+    },
+    ...errors,
+  },
 });
 const listRuns = createRoute({
   method: "get",
@@ -207,7 +215,8 @@ const startRun = createRoute({
   path: `${base}/training-runs`,
   operationId: "startTrainingRun",
   summary: "Start training run",
-  description: "Starts training a task.",
+  description:
+    "Starts training a task. Answers 410 `training_moved_to_grad`: training moved to grad.",
   tags: ["Training"],
   request: {
     params: WorkspacePathSchema,
@@ -220,6 +229,10 @@ const startRun = createRoute({
     ...errors,
     202: json(StartTrainingRunResponseSchema, "Training accepted."),
     409: { description: "Already training.", content: problemContent },
+    410: {
+      description: "Training moved to grad.",
+      content: problemContent,
+    },
     422: {
       description: "Training prerequisites are not met.",
       content: problemContent,

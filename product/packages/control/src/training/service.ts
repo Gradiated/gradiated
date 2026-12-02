@@ -28,7 +28,11 @@ import { createTrainingStore } from "./store.js";
 import type { TaskVersionRecord } from "./records.js";
 import type { GradArtifacts } from "./grad.js";
 import { createArtifactPublisher, type ServingBases } from "./publish.js";
-import { TrainingAdmissionError, type TrainingEngine } from "./types.js";
+import {
+  TrainingAdmissionError,
+  TrainingRunsDisabledError,
+  type TrainingEngine,
+} from "./types.js";
 
 export type {
   TaskRecord,
@@ -55,10 +59,13 @@ export const createTrainingService = (
     grad?: GradArtifacts;
     bundles?: Pick<ObjectStorage, "head" | "uri">;
     uploadsClosed?: boolean;
+    // Old-stack runs and schedules answer 410; cancelling an open run still works.
+    runsDisabled?: boolean;
     servingBases?: ServingBases;
   } = {},
 ) => {
   const records = createTrainingStore(database);
+  const runsDisabled = artifacts.runsDisabled ?? false;
   const publisher = createArtifactPublisher({
     database,
     ...(artifacts.grad ? { grad: artifacts.grad } : {}),
@@ -151,6 +158,7 @@ export const createTrainingService = (
     shares,
     async startRun(userId: string, workspaceId: string, taskId: string) {
       await requireWorkspaceEditor(database, { userId, workspaceId });
+      if (runsDisabled) throw new TrainingRunsDisabledError();
       const task = await records.getTaskById(workspaceId, taskId);
       if (!task) throw notFound("task");
 
@@ -230,6 +238,8 @@ export const createTrainingService = (
       input: UpdateTask,
     ) {
       await requireWorkspaceEditor(database, { userId, workspaceId });
+      if (runsDisabled && input.training_schedule)
+        throw new TrainingRunsDisabledError();
       const task = await findTask(workspaceId, name);
 
       for (const id of [input.comparison_model_id, input.judge_model_id]) {
@@ -255,6 +265,7 @@ export const createTrainingService = (
           ? task.trainingSchedule
           : input.training_schedule;
       if (
+        !runsDisabled &&
         schedule &&
         baseModelId &&
         catalogModel(baseModelId) &&
@@ -275,7 +286,8 @@ export const createTrainingService = (
         task.id,
         preserveSchedule ? { ...input, training_schedule: schedule } : input,
       );
-      if (engine || input.training_schedule !== undefined) {
+      // With runs disabled the worker deletes every schedule; nothing re-syncs.
+      if (!runsDisabled && (engine || input.training_schedule !== undefined)) {
         try {
           if (!engine) throw new Error("Training engine unavailable");
 

@@ -993,7 +993,7 @@ export interface paths {
     put?: never;
     /**
      * Start training run
-     * @description Starts training a task.
+     * @description Starts training a task. Answers 410 `training_moved_to_grad`: training moved to grad.
      */
     post: operations["startTrainingRun"];
     delete?: never;
@@ -1065,7 +1065,7 @@ export interface paths {
     head?: never;
     /**
      * Update task
-     * @description Changes a task's settings.
+     * @description Changes a task's settings. Setting a `training_schedule` answers 410 `training_moved_to_grad`: training moved to grad.
      */
     patch: operations["updateTask"];
     trace?: never;
@@ -8201,6 +8201,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description Training moved to grad. */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Training prerequisites are not met. */
       422: {
         headers: {
@@ -8582,6 +8591,15 @@ export interface operations {
       };
       /** @description Upload conflict or invalid adapter. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Scheduled training moved to grad. */
+      410: {
         headers: {
           [name: string]: unknown;
         };

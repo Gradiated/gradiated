@@ -19,6 +19,23 @@ describe("Temporal worker configuration", () => {
       }).TRAINING_EXECUTOR,
     ).toBe("qwen-sft");
   });
+  it("disables old-stack runs unless explicitly re-enabled", () => {
+    expect(
+      parseTemporalWorkerEnvironment(environment).TRAINING_RUNS_DISABLED,
+    ).toBe(true);
+    expect(
+      parseTemporalWorkerEnvironment({
+        ...environment,
+        TRAINING_RUNS_DISABLED: "",
+      }).TRAINING_RUNS_DISABLED,
+    ).toBe(true);
+    expect(
+      parseTemporalWorkerEnvironment({
+        ...environment,
+        TRAINING_RUNS_DISABLED: "false",
+      }).TRAINING_RUNS_DISABLED,
+    ).toBe(false);
+  });
   it("requires an explicitly enabled executor", () => {
     expect(() =>
       parseTemporalWorkerEnvironment({

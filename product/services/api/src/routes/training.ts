@@ -516,7 +516,6 @@ export const registerTrainingRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   training: TrainingService,
 ) => {
-  // Old-stack training runs, their events and evaluations moved to grad.
   const gone = async (c: Context<ApiEnvironment>) => {
     await requireUser(c);
     throw new TrainingRunsDisabledError();

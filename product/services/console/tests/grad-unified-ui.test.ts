@@ -74,7 +74,11 @@ import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
-import { hasBusyTrainerInPages, testSaved } from "@/hooks/use-grad";
+import {
+  hasBusyTrainerInPages,
+  saveNewIntegration,
+  testSaved,
+} from "@/hooks/use-grad";
 import {
   environmentByoRolloutSnippet,
   environmentDescription,
@@ -955,6 +959,61 @@ describe("integrations settings and the add-source form", () => {
         credentials: {},
       }),
     ).toBe("Tracking URI must be a URL starting with https://");
+  });
+});
+
+describe("retrying a create that may have been saved", () => {
+  it("updates the integration a lost create saved instead of creating another", async () => {
+    const stub = globalThis as unknown as {
+      __apiFetch: { impl: typeof fetch };
+    };
+    const real = stub.__apiFetch.impl;
+    const methods: string[] = [];
+    let saved = false;
+    const wire = {
+      id: "int_1",
+      workspace_id: "ws_1",
+      name: "langfuse",
+      provider: "langfuse",
+      host: "https://cloud.langfuse.com",
+      status: "untested",
+      last_error: null,
+      last_checked_at: null,
+      used_by: { count: 0, sources: [], imports: [], runs: [] },
+      created_at: "2026-12-02T12:00:00Z",
+      updated_at: "2026-12-02T12:00:00Z",
+    };
+    stub.__apiFetch.impl = async (input) => {
+      const request = input as Request;
+      methods.push(request.method);
+      if (request.method === "POST") {
+        saved = true;
+        throw new TypeError("Failed to fetch"); // committed, answer lost
+      }
+      if (request.method === "GET")
+        return saved
+          ? Response.json(wire)
+          : Response.json({ code: "integration_not_found" }, { status: 404 });
+      return Response.json(wire); // PATCH
+    };
+    try {
+      const unsure = new Set<string>();
+      const body = {
+        provider: "langfuse" as const,
+        name: "langfuse",
+        credentials: { publicKey: "pk", secretKey: "sk" },
+      };
+      await expect(saveNewIntegration("ws_1", body, unsure)).rejects.toThrow(
+        "Failed to fetch",
+      );
+      expect(unsure.has("langfuse")).toBe(true);
+      const retried = await saveNewIntegration("ws_1", body, unsure);
+      expect(retried.name).toBe("langfuse");
+      expect(methods).toEqual(["POST", "GET", "PATCH"]);
+      expect(unsure.size).toBe(0);
+    } finally {
+      stub.__apiFetch.impl = real;
+    }
   });
 });
 

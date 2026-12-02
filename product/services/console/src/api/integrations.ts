@@ -103,6 +103,21 @@ export const listIntegrations = async (
   }
 };
 
+/** One integration, or null when the workspace has none by that name. */
+export const getIntegration = async (
+  workspaceId: string,
+  name: string,
+): Promise<Integration | null> => {
+  const { data, error, response } = await api.GET(
+    "/api/v1/workspaces/{workspace_id}/integrations/{name}",
+    named(workspaceId, name),
+  );
+  if (response.status === 404) return null;
+  if (!data) throw problem(response, error);
+
+  return fromWire(data);
+};
+
 export const createIntegration = async (
   workspaceId: string,
   body: CreateIntegrationRequest,

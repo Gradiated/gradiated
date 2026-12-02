@@ -139,7 +139,7 @@ export const AddSourceDialog = ({
           })
         : await createIntegration.mutateAsync({
             provider: spec.id,
-            ...(form.name.trim() ? { name: form.name.trim() } : {}),
+            name: form.name.trim() || defaultIntegrationName(spec.id, all),
             ...(host ? { host } : {}),
             credentials,
           });

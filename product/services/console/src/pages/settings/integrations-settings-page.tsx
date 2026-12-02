@@ -472,7 +472,8 @@ const AddIntegrationDialog = ({
         ? await update.mutateAsync({ integration: created, host, credentials })
         : await create.mutateAsync({
             provider: spec.id,
-            ...(values.name.trim() ? { name: values.name.trim() } : {}),
+            name:
+              values.name.trim() || defaultIntegrationName(spec.id, existing),
             ...(host ? { host } : {}),
             credentials,
           });

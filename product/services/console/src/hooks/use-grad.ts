@@ -11,7 +11,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
 import {
   createGradSession,
@@ -23,6 +23,7 @@ import {
 import {
   createIntegration,
   deleteIntegration,
+  getIntegration,
   listIntegrations,
   updateIntegration,
 } from "@/api/integrations";
@@ -35,6 +36,7 @@ import {
 } from "@/lib/grad/config";
 
 export { gradKeys };
+import { httpStatus } from "@/lib/errors";
 import { gradErrorMessage } from "@/lib/grad/errors";
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
 import { isBusyTrainer, isEndedTrainer } from "@/lib/grad/trainers";
@@ -462,16 +464,58 @@ export const testSaved = async (
   }
 };
 
-/** Creates an integration and tests it, returning the tested integration. */
+/**
+ * Saves a new integration. `unsure` holds the names whose create failed
+ * without an answer (network error or 5xx) and so may have been saved: for
+ * those, an integration found under the name with the same provider gets the
+ * credentials as an update instead of a second create.
+ */
+export const saveNewIntegration = async (
+  workspaceId: string,
+  body: CreateIntegrationRequest & { name: string },
+  unsure: Set<string>,
+): Promise<Integration> => {
+  if (unsure.has(body.name)) {
+    const saved = await getIntegration(workspaceId, body.name);
+    if (saved?.provider === body.provider) {
+      unsure.delete(body.name);
+      return updateIntegration(workspaceId, saved.name, {
+        host: body.host || saved.host,
+        ...(body.credentials ? { credentials: body.credentials } : {}),
+      });
+    }
+  }
+  try {
+    const created = await createIntegration(workspaceId, body);
+    unsure.delete(body.name);
+
+    return created;
+  } catch (error) {
+    const status = httpStatus(error);
+    if (status === undefined || status >= 500) unsure.add(body.name);
+    throw error;
+  }
+};
+
+/**
+ * Creates an integration (callers always name it) and tests it, returning
+ * the tested integration. The main API takes no idempotency key, so a create
+ * that failed without an answer (network error or 5xx) may have been saved:
+ * the retry looks the name up first and, finding that integration, updates
+ * it with the credentials instead of creating another.
+ */
 export const useCreateIntegration = () => {
   const { workspaceId, session } = useGrad();
   const invalidate = useInvalidateIntegrations();
+  const unsure = useRef(new Set<string>());
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: async (body: CreateIntegrationRequest) => {
-      return testSaved(session, await createIntegration(workspaceId, body));
-    },
+    mutationFn: async (body: CreateIntegrationRequest & { name: string }) =>
+      testSaved(
+        session,
+        await saveNewIntegration(workspaceId, body, unsure.current),
+      ),
     onSettled: invalidate,
   });
 };

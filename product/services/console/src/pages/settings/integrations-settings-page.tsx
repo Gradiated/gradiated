@@ -1,6 +1,6 @@
 import { Navigate } from "@tanstack/react-router";
 import {
-  ArrowLeft,
+  ExternalLink,
   Info,
   LoaderCircle,
   MoreHorizontal,
@@ -13,14 +13,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { IntegrationInUseError } from "@/api/integrations";
+import { Timestamp } from "@/components/timestamp";
 import {
   IntegrationFields,
   IntegrationStatus,
   integrationUsage,
   ProviderIcon,
-  ProviderPicker,
+  USE_LABEL,
 } from "@/components/training/integrations";
-import { SkeletonRows, TableCard } from "@/components/training/training-ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -37,14 +37,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
   TooltipContent,
@@ -52,12 +45,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-  useCreateIntegration,
   useDeleteIntegration,
   useIntegrations,
   useTestIntegration,
   useUpdateIntegration,
 } from "@/hooks/use-grad";
+import { useIntegrationConnection } from "@/hooks/use-integration-connection";
 import { useProductContext } from "@/hooks/use-product-context";
 import { httpStatus } from "@/lib/errors";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
@@ -67,10 +60,10 @@ import {
   isIntegrationsUnavailableError,
 } from "@/lib/grad/errors";
 import {
-  defaultIntegrationName,
   emptyFormValues,
   enteredCredentials,
   integrationFormError,
+  integrationsFor,
   PROVIDERS,
   providerSpec,
   type Integration,
@@ -113,7 +106,7 @@ const WorkspaceIntegrations = () => {
   const test = useTestIntegration();
   const remove = useDeleteIntegration();
 
-  const [adding, setAdding] = useState(false);
+  const [connecting, setConnecting] = useState<ProviderSpec | null>(null);
   const [rotating, setRotating] = useState<Integration | null>(null);
   const [deleting, setDeleting] = useState<Integration | null>(null);
   // What the server said uses the integration when it refused the delete.
@@ -129,22 +122,14 @@ const WorkspaceIntegrations = () => {
 
   return (
     <section aria-labelledby="workspace-integrations" className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="workspace-integrations" className="text-sm font-semibold">
-            This workspace
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Training connections for dataset sources, Hugging Face imports and
-            training loggers.
-          </p>
-        </div>
-        {canManage && integrations.data?.length ? (
-          <Button type="button" size="sm" onClick={() => setAdding(true)}>
-            <Plus />
-            Add integration
-          </Button>
-        ) : null}
+      <div>
+        <h2 id="workspace-integrations" className="text-sm font-semibold">
+          Workspace
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Training connections for dataset sources, Hugging Face imports and
+          training loggers.
+        </p>
       </div>
       <IntegrationsSection
         integrations={integrations.data ?? []}
@@ -157,7 +142,7 @@ const WorkspaceIntegrations = () => {
         testing={test.isPending ? (test.variables ?? null) : null}
         {...(canManage
           ? {
-              onAdd: () => setAdding(true),
+              onConnect: setConnecting,
               onTest: (integration: Integration) =>
                 test.mutate(integration.name, {
                   onSuccess: (tested) =>
@@ -180,10 +165,13 @@ const WorkspaceIntegrations = () => {
           : {})}
       />
 
-      {adding ? (
-        <AddIntegrationDialog
+      {connecting ? (
+        <ConnectIntegrationDialog
+          spec={connecting}
           existing={integrations.data ?? []}
-          onOpenChange={setAdding}
+          onOpenChange={(open) => {
+            if (!open) setConnecting(null);
+          }}
         />
       ) : null}
 
@@ -283,6 +271,11 @@ const Notice = ({ children }: { children: React.ReactNode }) => (
   </div>
 );
 
+/**
+ * Every provider the workspace can connect, grouped by what training uses it
+ * for. Connected integrations sit under their provider with their status,
+ * last error, usage and actions.
+ */
 export const IntegrationsSection = ({
   integrations,
   loading,
@@ -292,7 +285,7 @@ export const IntegrationsSection = ({
   retrying,
   testing,
   onRetry,
-  onAdd,
+  onConnect,
   onTest,
   onRotate,
   onDelete,
@@ -305,7 +298,7 @@ export const IntegrationsSection = ({
   retrying?: boolean;
   testing?: string | null;
   onRetry?: () => void;
-  onAdd?: () => void;
+  onConnect?: (spec: ProviderSpec) => void;
   onTest?: (integration: Integration) => void;
   onRotate?: (integration: Integration) => void;
   onDelete?: (integration: Integration) => void;
@@ -335,96 +328,168 @@ export const IntegrationsSection = ({
       />
     );
   }
-  if (!loading && integrations.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-xl border bg-card px-5 py-10 text-center">
-        <PlugZap className="size-5 text-muted-foreground" />
-        <p className="text-sm font-medium">No integrations yet</p>
-        <p className="max-w-md text-xs text-muted-foreground">
-          Connect Langfuse, LangSmith, Braintrust, PostHog or Arize Phoenix to
-          sync traces, Hugging Face for private imports, or Weights &amp; Biases
-          and MLflow to log training runs.
-        </p>
-        {onAdd ? (
-          <Button type="button" size="sm" className="mt-2" onClick={onAdd}>
-            <Plus />
-            Add integration
-          </Button>
-        ) : null}
-      </div>
-    );
-  }
 
-  const hasActions = Boolean(onTest ?? onRotate ?? onDelete);
+  const groups = (Object.keys(USE_LABEL) as ProviderSpec["use"][]).map(
+    (use) => ({ use, specs: PROVIDERS.filter((spec) => spec.use === use) }),
+  );
 
   return (
-    <TableCard label="Integrations">
-      <Table>
-        <TableHeader className="bg-muted/40">
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="pl-5">Integration</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Used by</TableHead>
-            {hasActions ? (
-              <TableHead className="w-12 pr-5">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            ) : null}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {loading ? (
-            <SkeletonRows columns={hasActions ? 4 : 3} rows={3} />
-          ) : null}
-          {integrations.map((integration) => {
-            const spec = providerSpec(integration.provider);
-            const usage = integrationUsage(integration);
-            const host = integration.host?.replace(/^https?:\/\//, "");
+    <div className="space-y-5">
+      {groups.map((group) => (
+        <div key={group.use} className="space-y-1.5">
+          <h3 className="text-xs font-medium text-muted-foreground">
+            {USE_LABEL[group.use]}
+          </h3>
+          <ul
+            aria-label={USE_LABEL[group.use]}
+            className="divide-y rounded-xl border bg-card"
+          >
+            {group.specs.map((spec) => (
+              <ProviderRow
+                key={spec.id}
+                spec={spec}
+                connected={integrationsFor(integrations, spec.id)}
+                loading={loading}
+                testing={testing ?? null}
+                {...(onConnect ? { onConnect } : {})}
+                {...(onTest ? { onTest } : {})}
+                {...(onRotate ? { onRotate } : {})}
+                {...(onDelete ? { onDelete } : {})}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+};
 
-            return (
-              <TableRow key={integration.name}>
-                <TableCell className="pl-5">
-                  <div className="flex items-center gap-3">
-                    <ProviderIcon provider={integration.provider} />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
-                        {integration.name}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {spec.name}
-                        {host ? ` · ${host}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell className="max-w-56">
-                  <IntegrationStatus integration={integration} compact />
-                </TableCell>
-                <TableCell className="text-xs">
-                  {usage ? (
-                    <UsageTooltip integration={integration} usage={usage} />
-                  ) : (
-                    <span className="text-muted-foreground">Not used</span>
-                  )}
-                </TableCell>
-                {hasActions ? (
-                  <TableCell className="pr-5 text-right">
-                    <IntegrationActions
-                      integration={integration}
-                      usage={usage}
-                      testing={testing === integration.name}
-                      {...(onTest ? { onTest } : {})}
-                      {...(onRotate ? { onRotate } : {})}
-                      {...(onDelete ? { onDelete } : {})}
-                    />
-                  </TableCell>
-                ) : null}
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </TableCard>
+const ProviderRow = ({
+  spec,
+  connected,
+  loading,
+  testing,
+  onConnect,
+  onTest,
+  onRotate,
+  onDelete,
+}: {
+  spec: ProviderSpec;
+  connected: readonly Integration[];
+  loading: boolean;
+  testing: string | null;
+  onConnect?: (spec: ProviderSpec) => void;
+  onTest?: (integration: Integration) => void;
+  onRotate?: (integration: Integration) => void;
+  onDelete?: (integration: Integration) => void;
+}) => (
+  <li className="space-y-3 px-4 py-3">
+    <div className="flex items-center gap-3">
+      <ProviderIcon provider={spec.id} />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{spec.name}</p>
+        <p className="text-xs text-muted-foreground">{spec.description}</p>
+      </div>
+      {onConnect ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          // The list must load first: the form proposes a name no other
+          // integration has.
+          disabled={loading}
+          aria-label={
+            connected.length
+              ? `Connect another ${spec.name} account`
+              : `Connect ${spec.name}`
+          }
+          onClick={() => onConnect(spec)}
+        >
+          {connected.length ? <Plus /> : null}
+          Connect
+        </Button>
+      ) : null}
+    </div>
+    {loading ? (
+      <Skeleton className="h-4 w-40 sm:ml-11" />
+    ) : connected.length ? (
+      <ul
+        aria-label={`${spec.name} integrations`}
+        className="space-y-2 sm:pl-11"
+      >
+        {connected.map((integration) => (
+          <ConnectedIntegration
+            key={integration.name}
+            integration={integration}
+            testing={testing === integration.name}
+            {...(onTest ? { onTest } : {})}
+            {...(onRotate ? { onRotate } : {})}
+            {...(onDelete ? { onDelete } : {})}
+          />
+        ))}
+      </ul>
+    ) : null}
+  </li>
+);
+
+const ConnectedIntegration = ({
+  integration,
+  testing,
+  onTest,
+  onRotate,
+  onDelete,
+}: {
+  integration: Integration;
+  testing: boolean;
+  onTest?: (integration: Integration) => void;
+  onRotate?: (integration: Integration) => void;
+  onDelete?: (integration: Integration) => void;
+}) => {
+  const usage = integrationUsage(integration);
+  const host = integration.host?.replace(/^https?:\/\//, "");
+  const error = integration.status === "failing" ? integration.lastError : null;
+
+  return (
+    <li className="flex items-start gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-mono text-xs font-medium">
+            {integration.name}
+          </span>
+          <IntegrationStatus integration={integration} compact />
+          {host ? (
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
+              {host}
+            </span>
+          ) : null}
+        </div>
+        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        <p className="text-xs text-muted-foreground">
+          {usage ? (
+            <>
+              Used by <UsageTooltip integration={integration} usage={usage} />
+            </>
+          ) : (
+            "Not used"
+          )}
+          {integration.lastCheckedAt ? (
+            <>
+              {" · "}Checked <Timestamp value={integration.lastCheckedAt} />
+            </>
+          ) : null}
+        </p>
+      </div>
+      {(onTest ?? onRotate ?? onDelete) ? (
+        <IntegrationActions
+          integration={integration}
+          usage={usage}
+          testing={testing}
+          {...(onTest ? { onTest } : {})}
+          {...(onRotate ? { onRotate } : {})}
+          {...(onDelete ? { onDelete } : {})}
+        />
+      ) : null}
+    </li>
   );
 };
 
@@ -448,7 +513,7 @@ const UsageTooltip = ({
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="cursor-help underline decoration-dotted underline-offset-4">
+          <span className="cursor-help text-foreground underline decoration-dotted underline-offset-4">
             {usage}
           </span>
         </TooltipTrigger>
@@ -552,118 +617,80 @@ const FormError = ({ error }: { error: string | null }) =>
     </div>
   ) : null;
 
-const AddIntegrationDialog = ({
+/** One provider's typed form: saved, then tested at once. */
+export const ConnectIntegrationDialog = ({
+  spec,
   existing,
   onOpenChange,
 }: {
+  spec: ProviderSpec;
   existing: readonly Integration[];
   onOpenChange: (open: boolean) => void;
 }) => {
-  const create = useCreateIntegration();
-  const update = useUpdateIntegration();
-  const [spec, setSpec] = useState<ProviderSpec | null>(null);
-  // The generated name is fixed when the provider is picked, so a retry after
-  // a lost create sends the same name (and finds what that create saved).
-  const [generatedName, setGeneratedName] = useState("");
-  const [values, setValues] = useState<IntegrationFormValues>(emptyFormValues);
-  // Set once a created integration failed its test, so a retry rotates it.
-  const [created, setCreated] = useState<Integration | null>(null);
+  const connection = useIntegrationConnection({ spec, existing });
   const [error, setError] = useState<string | null>(null);
-  const saving = create.isPending || update.isPending;
 
   const submit = async () => {
-    if (!spec) return;
-    const problem = integrationFormError(spec, values, Boolean(created));
-    if (problem) {
-      setError(problem);
+    setError(null);
+    const result = await connection.connect(spec);
+    if (result.error !== undefined) {
+      setError(result.error);
       return;
     }
-    setError(null);
-    const host = values.host.trim();
-    const credentials = enteredCredentials(spec, values);
-    try {
-      const tested = created
-        ? await update.mutateAsync({ integration: created, host, credentials })
-        : await create.mutateAsync({
-            provider: spec.id,
-            name: values.name.trim() || generatedName,
-            ...(host ? { host } : {}),
-            credentials,
-          });
-      if (tested.status === "failing") {
-        setCreated(tested);
-        setError(
-          `Saved as ${tested.name}, but the connection test failed: ${
-            tested.lastError ?? "the provider rejected the credentials."
-          } Fix the credentials and retry, or close and fix it later.`,
-        );
-        return;
-      }
-      toast.success(`Connected ${spec.name} as ${tested.name}`);
-      onOpenChange(false);
-    } catch (err) {
-      setError(integrationSaveMessage(err, `Could not connect ${spec.name}.`));
-    }
+    toast.success(`Connected ${spec.name} as ${result.integration.name}`);
+    onOpenChange(false);
   };
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>
-            {spec ? `Connect ${spec.name}` : "Add integration"}
-          </DialogTitle>
+          <div className="flex items-center gap-3">
+            <ProviderIcon provider={spec.id} />
+            <DialogTitle>Connect {spec.name}</DialogTitle>
+          </div>
           <DialogDescription>
-            {spec
-              ? "The connection is tested as soon as it is saved."
-              : "Choose the tool to connect."}
+            {spec.description} The connection is tested as soon as it is saved.
           </DialogDescription>
         </DialogHeader>
         <FormError error={error} />
-        {spec ? (
-          <IntegrationFields
-            spec={spec}
-            values={values}
-            onChange={setValues}
-            rotating={Boolean(created)}
-            namePlaceholder={generatedName}
-          />
-        ) : (
-          <ProviderPicker
-            providers={PROVIDERS}
-            onPick={(next) => {
-              setSpec(next);
-              setGeneratedName(defaultIntegrationName(next.id, existing));
-              setValues(emptyFormValues());
-              setError(null);
-            }}
-          />
-        )}
-        {spec ? (
-          <DialogFooter>
-            {created ? null : (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setSpec(null);
-                  setError(null);
-                }}
-              >
-                <ArrowLeft />
-                Back
-              </Button>
-            )}
+        <IntegrationFields
+          spec={spec}
+          values={connection.values}
+          onChange={connection.setValues}
+          rotating={Boolean(connection.created)}
+          namePlaceholder={connection.generatedName}
+        />
+        <DialogFooter className="flex flex-wrap items-center justify-between gap-2 sm:justify-between">
+          <a
+            href={spec.docsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            {spec.name} setup guide
+            <ExternalLink aria-hidden="true" className="size-3" />
+          </a>
+          <div className="flex gap-2">
             <Button
               type="button"
-              disabled={saving}
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              {connection.created ? "Close" : "Cancel"}
+            </Button>
+            <Button
+              type="button"
+              disabled={connection.saving}
               onClick={() => void submit()}
             >
-              {saving ? <LoaderCircle className="animate-spin" /> : null}
-              {created ? "Retry connection" : "Connect and test"}
+              {connection.saving ? (
+                <LoaderCircle className="animate-spin" />
+              ) : null}
+              {connection.created ? "Retry connection" : "Connect and test"}
             </Button>
-          </DialogFooter>
-        ) : null}
+          </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

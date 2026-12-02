@@ -3248,7 +3248,6 @@
           "langsmith",
           "braintrust",
           "posthog",
-          "phoenix",
           "huggingface",
           "wandb",
           "mlflow"
@@ -3278,7 +3277,7 @@
           "host": {
             "type": "string",
             "maxLength": 2048,
-            "description": "The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host."
+            "description": "The provider's base URL (https). Defaults to its public host. Required for mlflow (the tracking URI). Credentials are only ever sent to this host."
           },
           "credentials": {
             "$ref": "#/components/schemas/WorkspaceIntegrationCredentials"
@@ -3305,7 +3304,7 @@
           "api_key": {
             "type": "string",
             "minLength": 1,
-            "description": "LangSmith, Braintrust or W&B API key; Phoenix API key (optional)."
+            "description": "LangSmith, Braintrust or W&B API key."
           },
           "personal_api_key": {
             "type": "string",
@@ -3319,7 +3318,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; phoenix `api_key` (optional); huggingface `token`; mlflow `token` (optional)."
+        "description": "Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; huggingface `token`; mlflow `token` (optional)."
       },
       "UpdateWorkspaceIntegration": {
         "type": "object",
@@ -3330,7 +3329,7 @@
               "null"
             ],
             "maxLength": 2048,
-            "description": "The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Required with `credentials`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request."
+            "description": "The provider's base URL (https). Defaults to its public host. Required for mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Required with `credentials`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request."
           },
           "credentials": {
             "$ref": "#/components/schemas/WorkspaceIntegrationCredentials"
@@ -9916,6 +9915,188 @@
           },
           "503": {
             "description": "Slack is not configured or did not confirm the request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organization_id}/github-installations/{installation_id}": {
+      "put": {
+        "x-gradiated-audience": "console",
+        "operationId": "connectGithubInstallation",
+        "tags": [
+          "GitHub installations"
+        ],
+        "summary": "Connect a GitHub App installation to the organization",
+        "description": "Verifies the installation with GitHub using the signed-in admin's linked GitHub account, as starting a project does, then records it for the organization. Connecting it again refreshes the recorded account and repository selection.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The customer organization."
+            },
+            "required": true,
+            "description": "The customer organization.",
+            "name": "organization_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The GitHub App installation."
+            },
+            "required": true,
+            "description": "The GitHub App installation.",
+            "name": "installation_id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The installation is connected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineerOnboarding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A signed-in user is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A verified organization admin is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "github_authorization_required, github_installation_unverified or github_repositories_required; conflict when the installation belongs to another organization.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid installation ID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider is not configured or unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "x-gradiated-audience": "console",
+        "operationId": "disconnectGithubInstallation",
+        "tags": [
+          "GitHub installations"
+        ],
+        "summary": "Disconnect a GitHub App installation from the organization",
+        "description": "Removes the organization's record of the installation, so Gradiated no longer uses it. The app stays installed on GitHub until it is uninstalled there. Disconnecting an installation that is not connected changes nothing.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The customer organization."
+            },
+            "required": true,
+            "description": "The customer organization.",
+            "name": "organization_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "The GitHub App installation."
+            },
+            "required": true,
+            "description": "The GitHub App installation.",
+            "name": "installation_id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The installation is not connected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineerOnboarding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A signed-in user is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A verified organization admin is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid installation ID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A provider is not configured or unavailable.",
             "content": {
               "application/problem+json": {
                 "schema": {

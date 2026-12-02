@@ -1,5 +1,7 @@
 import type { models } from "@gradiated/grad";
 
+import type { components } from "@/api/schema";
+
 export type Artifact = models.Artifact;
 export type ArtifactFormat = models.ArtifactFormat;
 export type ArtifactProvenance = models.ArtifactProvenance;
@@ -22,7 +24,10 @@ export type Integration = models.Integration;
 export type IntegrationCredentials = models.IntegrationCredentials;
 export type IntegrationProvider = models.IntegrationProvider;
 export type IntegrationUsage = models.IntegrationUsage;
-export type CreateIntegrationRequest = models.CreateIntegrationRequest;
+/** A create the main API accepts: only the providers it offers. */
+export type CreateIntegrationRequest = models.CreateIntegrationRequest & {
+  provider: components["schemas"]["WorkspaceIntegrationProvider"];
+};
 export type CreateSourceRequest = models.CreateSourceRequest;
 export type UpdateIntegrationRequest = models.UpdateIntegrationRequest;
 export type InterruptionReason = models.InterruptionReason;

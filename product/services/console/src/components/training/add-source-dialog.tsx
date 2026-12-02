@@ -29,22 +29,13 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useCreateSource, useIntegrations } from "@/hooks/use-grad";
+import { useIntegrationConnection } from "@/hooks/use-integration-connection";
+import { gradErrorMessage } from "@/lib/grad/errors";
 import {
-  useCreateIntegration,
-  useCreateSource,
-  useIntegrations,
-  useUpdateIntegration,
-} from "@/hooks/use-grad";
-import { gradErrorMessage, integrationSaveMessage } from "@/lib/grad/errors";
-import {
-  defaultIntegrationName,
-  emptyFormValues,
-  enteredCredentials,
-  integrationFormError,
   integrationsFor,
   SOURCE_PROVIDERS,
   type Integration,
-  type IntegrationFormValues,
   type ProviderSpec,
 } from "@/lib/grad/integrations";
 import {
@@ -89,19 +80,12 @@ export const AddSourceDialog = ({
   onOpenChange: (open: boolean) => void;
 }) => {
   const integrations = useIntegrations();
-  const createIntegration = useCreateIntegration();
-  const updateIntegration = useUpdateIntegration();
+  const connection = useIntegrationConnection();
   const createSource = useCreateSource();
 
   const [step, setStep] = useState<Step>("provider");
   const [spec, setSpec] = useState<ProviderSpec | null>(null);
   const [choice, setChoice] = useState<string>(NEW);
-  // Set once the inline form created an integration whose test failed, so a
-  // retry rotates that integration instead of creating another.
-  const [created, setCreated] = useState<Integration | null>(null);
-  const [form, setForm] = useState<IntegrationFormValues>(emptyFormValues);
-  // Fixed when the provider is picked, so retries send the same name.
-  const [generatedName, setGeneratedName] = useState("");
   const [source, setSource] = useState<SourceFormValues>(emptySourceForm);
   // One idempotency key per logical create: the same inputs (after Back,
   // or a retry after a lost response) reuse it; changed inputs get another.
@@ -110,15 +94,12 @@ export const AddSourceDialog = ({
 
   const all = integrations.data ?? [];
   const existing = spec ? integrationsFor(all, spec.id) : [];
-  const connecting = createIntegration.isPending || updateIntegration.isPending;
 
   const pickProvider = (next: ProviderSpec) => {
     const own = integrationsFor(all, next.id);
     setSpec(next);
-    setGeneratedName(defaultIntegrationName(next.id, all));
+    connection.start(next, all);
     setChoice(own[0]?.name ?? NEW);
-    setCreated(null);
-    setForm(emptyFormValues());
     setSource(emptySourceForm());
     setError(null);
     setStep("integration");
@@ -136,44 +117,15 @@ export const AddSourceDialog = ({
       setStep("configure");
       return;
     }
-    const problem = integrationFormError(spec, form, Boolean(created));
-    if (problem) {
-      setError(problem);
+    setError(null);
+    const result = await connection.connect(spec);
+    if (result.error !== undefined) {
+      setError(result.error);
       return;
     }
-    setError(null);
-    const host = form.host.trim();
-    const credentials = enteredCredentials(spec, form);
-    try {
-      const tested = created
-        ? await updateIntegration.mutateAsync({
-            integration: created,
-            host,
-            credentials,
-          })
-        : await createIntegration.mutateAsync({
-            provider: spec.id,
-            name: form.name.trim() || generatedName,
-            ...(host ? { host } : {}),
-            credentials,
-          });
-      if (tested.status === "failing") {
-        setCreated(tested);
-        setError(
-          `Saved as ${tested.name}, but the connection test failed: ${
-            tested.lastError ?? "the provider rejected the credentials."
-          } Check the credentials and try again.`,
-        );
-        return;
-      }
-      toast.success(`Connected ${spec.name} as ${tested.name}`);
-      setChoice(tested.name);
-      setCreated(null);
-      setForm(emptyFormValues());
-      setStep("configure");
-    } catch (err) {
-      setError(integrationSaveMessage(err, `Could not connect ${spec.name}.`));
-    }
+    toast.success(`Connected ${spec.name} as ${result.integration.name}`);
+    setChoice(result.integration.name);
+    setStep("configure");
   };
 
   const create = async () => {
@@ -284,10 +236,10 @@ export const AddSourceDialog = ({
             {choice === NEW ? (
               <IntegrationFields
                 spec={spec}
-                values={form}
-                onChange={setForm}
-                rotating={Boolean(created)}
-                namePlaceholder={generatedName}
+                values={connection.values}
+                onChange={connection.setValues}
+                rotating={Boolean(connection.created)}
+                namePlaceholder={connection.generatedName}
                 idPrefix="source-integration"
               />
             ) : null}
@@ -330,12 +282,14 @@ export const AddSourceDialog = ({
             {step === "integration" ? (
               <Button
                 type="button"
-                disabled={connecting || integrations.isPending}
+                disabled={connection.saving || integrations.isPending}
                 onClick={() => void connect()}
               >
-                {connecting ? <LoaderCircle className="animate-spin" /> : null}
+                {connection.saving ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : null}
                 {choice === NEW
-                  ? created
+                  ? connection.created
                     ? "Retry connection"
                     : "Connect and test"
                   : "Continue"}

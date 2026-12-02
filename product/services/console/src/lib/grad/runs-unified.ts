@@ -4,8 +4,6 @@ export type RunsKindFilter = "all" | "managed" | "interactive";
 
 export interface RunsSearch {
   kind?: "managed" | "interactive" | undefined;
-  /** Also list sample-only sessions (`?samples=1`). */
-  samples?: true | undefined;
 }
 
 export const parseRunsSearch = (
@@ -16,13 +14,7 @@ export const parseRunsSearch = (
       ? search.kind
       : undefined;
 
-  const samples =
-    search.samples === true || search.samples === "1" || search.samples === 1;
-
-  return {
-    ...(kind ? { kind } : {}),
-    ...(samples ? { samples: true as const } : {}),
-  };
+  return kind ? { kind } : {};
 };
 
 export type UnifiedRunItem =
@@ -42,18 +34,6 @@ export interface PaginatedUnifiedRuns {
   };
 }
 
-export const isSampleTrainer = (trainer: Pick<Trainer, "mode">): boolean =>
-  trainer.mode === "sample";
-
-export const countHiddenSampleSessions = (
-  trainers: readonly Trainer[],
-  kind: RunsKindFilter,
-  showSamples: boolean,
-): number => {
-  if (kind === "managed" || showSamples) return 0;
-  return trainers.filter(isSampleTrainer).length;
-};
-
 const oldestTimestampMs = (
   items: readonly { createdAt: string }[],
 ): number | null => {
@@ -68,8 +48,7 @@ const oldestTimestampMs = (
 
 /**
  * Merges managed recipe runs and interactive trainer sessions into a single
- * globally ordered chronological list (newest first), honoring `kind` and
- * `showSamples`.
+ * globally ordered chronological list (newest first), honoring `kind`.
  *
  * When `kind === "all"` and one or both feeds still have unfetched pages
  * (`runsHasNextPage` / `trainersHasNextPage`), computes a watermark across
@@ -81,14 +60,12 @@ export const mergePaginatedUnifiedRuns = ({
   runs,
   trainers,
   kind,
-  showSamples,
   runsHasNextPage = false,
   trainersHasNextPage = false,
 }: {
   runs: readonly Run[];
   trainers: readonly Trainer[];
   kind: RunsKindFilter;
-  showSamples: boolean;
   runsHasNextPage?: boolean;
   trainersHasNextPage?: boolean;
 }): PaginatedUnifiedRuns => {
@@ -107,7 +84,6 @@ export const mergePaginatedUnifiedRuns = ({
 
   if (kind === "all" || kind === "interactive") {
     for (const trainer of trainers) {
-      if (!showSamples && isSampleTrainer(trainer)) continue;
       allItems.push({
         kind: "interactive",
         id: trainer.id,
@@ -189,5 +165,4 @@ export const mergeUnifiedRuns = (args: {
   runs: readonly Run[];
   trainers: readonly Trainer[];
   kind: RunsKindFilter;
-  showSamples: boolean;
 }): UnifiedRunItem[] => mergePaginatedUnifiedRuns(args).items;

@@ -3815,6 +3815,38 @@ a.gr-read-author-name:focus-visible {
   text-align: center;
 }
 
+/* The referral page: "How it works" beside the form, both starting on the
+   rule under the head. The form fills its column and reads from the left,
+   rather than centring under a heading the way it does at the foot of a
+   posting. */
+.gr-refer-body .gr-job-section {
+  position: sticky;
+  top: calc(var(--nav-h) + var(--u));
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.gr-root .gr-refer-note {
+  margin: 0;
+  font-size: var(--text-note);
+  line-height: 1.5;
+}
+
+.gr-root .gr-refer-form .gr-apply-form {
+  margin: 0;
+  max-width: none;
+}
+
+.gr-root .gr-refer-form .gr-apply-form-submit {
+  text-align: start;
+}
+
+@media (max-width: 60rem) {
+  .gr-refer-body .gr-job-section {
+    position: static;
+  }
+}
+
 .gr-root .gr-job-apply-title {
   margin-block: calc(0.5 * var(--u)) var(--u);
   font-family: var(--font-title);

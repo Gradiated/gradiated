@@ -29,18 +29,6 @@ const API = "/grad-api/v1";
 // The main API owns integrations; grad only tests them.
 const INTEGRATIONS = "/api/v1/workspaces/:workspaceId/integrations";
 
-// The main API's integration rows speak pending | active | failing; the
-// fixtures (and grad 0.2.0-alpha.15's test answers) use untested | ok.
-const mainApiIntegration = (integration: Integration) => ({
-  ...integration,
-  status:
-    integration.status === "ok"
-      ? "active"
-      : integration.status === "untested"
-        ? "pending"
-        : integration.status,
-});
-
 const noUsage: Integration["usedBy"] = {
   count: 0,
   sources: [],
@@ -324,7 +312,41 @@ export const gradHandlers = ({
         createdAt: "2026-11-26T11:00:00Z",
       }),
     ),
-    http.get(INTEGRATIONS, () => page(integrations.map(mainApiIntegration))),
+    http.get("/api/v1/organizations/:organizationId/github-installations", () =>
+      HttpResponse.json({
+        status: "installed",
+        installations: [
+          {
+            id: 4201,
+            account: "acme",
+            account_type: "Organization",
+            manage_url:
+              "https://github.com/organizations/acme/settings/installations/4201",
+            repository_selection: "selected",
+            repository_count: 3,
+            repositories: ["acme/trainer", "acme/eval-harness", "acme/data"],
+          },
+        ],
+      }),
+    ),
+    http.get("/api/v1/organizations/:organizationId/engineer-onboarding", () =>
+      HttpResponse.json({
+        nda: null,
+        slack: {
+          channel_id: "C0STORYBOOK",
+          channel_name: "ext-acme-gradiated",
+          status: "pending",
+          invited_email: "alex@acme.com",
+          invited_at: "2026-11-26T10:00:00.000Z",
+        },
+        github_installations: [
+          { id: 4201, account: "acme", repository_selection: "selected" },
+        ],
+        contact_channel: "slack",
+        submitted_at: "2026-11-26T10:30:00.000Z",
+      }),
+    ),
+    http.get(INTEGRATIONS, () => page(integrations)),
     http.post(INTEGRATIONS, async ({ request }) => {
       const body = (await request.json().catch(() => ({}))) as {
         provider?: Integration["provider"];
@@ -351,7 +373,7 @@ export const gradHandlers = ({
       const found = integrations.find((i) => i.name === name);
       return json({
         ...(found ?? { ...integrations[0]!, name, usedBy: noUsage }),
-        status: "ok",
+        status: "active",
         lastError: null,
         lastCheckedAt: "2026-11-26T12:00:05Z",
       });
@@ -370,10 +392,7 @@ export const gradHandlers = ({
           "Send the integration's host with its new credentials.",
         );
       return found
-        ? json({
-            ...mainApiIntegration(found),
-            updatedAt: "2026-11-26T12:00:00Z",
-          })
+        ? json({ ...found, updatedAt: "2026-11-26T12:00:00Z" })
         : problem(404, "not_found", "Integration not found");
     }),
     http.delete(`${INTEGRATIONS}/:name`, ({ params }) => {

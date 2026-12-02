@@ -114,6 +114,12 @@ cached per workspace; the query cache renews it a minute before expiry and
 once after a 401, and sign-out clears it. A 401 from grad never signs the
 member out of the console. Presigned storage URLs never get the token.
 
+Settings → Integrations comes with the training pages. It lists the
+organization's GitHub app and Slack channel and the workspace's training
+connections (Langfuse, Hugging Face, W&B and the rest), which the main API
+stores at `/api/v1/workspaces/{workspace_id}/integrations`; Test connection
+calls grad. A dataset's Add source dialog connects one without leaving it.
+
 Run pages follow the run's event stream over SSE and resume after the last
 event with `Last-Event-ID`. Interruptions are worded as compute reclaimed,
 worker lost, worker error or out of GPU memory. Deploy publishes the run's

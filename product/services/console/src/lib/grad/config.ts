@@ -15,27 +15,6 @@ export const trainingAvailability = (
 export const useTrainingAvailable = () =>
   trainingAvailability(useFeatureFlag(TRAINING_FLAG), GRAD_API_URL);
 
-// Integrations (Settings → Integrations, Add source, integration pickers)
-// stay hidden until the main API's integration routes and the matching grad
-// release ship. With the flag off nothing calls those routes.
-export const INTEGRATIONS_FLAG = "grad-integrations";
-
-export const integrationsAvailability = (
-  training: FeatureFlagState,
-  flag: FeatureFlagState,
-): FeatureFlagState =>
-  training === false || flag === false
-    ? false
-    : training === "loading" || flag === "loading"
-      ? "loading"
-      : true;
-
-export const useIntegrationsAvailable = () =>
-  integrationsAvailability(
-    useTrainingAvailable(),
-    useFeatureFlag(INTEGRATIONS_FLAG),
-  );
-
 // Every grad query and mutation key starts with this. A 401 from grad means
 // the training token was refused or could not be minted; it says nothing
 // about the console session, so it never signs the member out. (Keys, not

@@ -13,14 +13,8 @@ import type {
 // contract, snake_case on the wire.
 
 type WireIntegration = components["schemas"]["WorkspaceIntegration"];
-type WireCredentials = components["schemas"]["WorkspaceIntegrationCredentials"];
 
-// The main API speaks pending | active | failing; this UI still uses grad
-// 0.2.0-alpha.15's words until it moves to the new vocabulary with alpha.16.
-const STATUS_FROM_WIRE: Record<
-  WireIntegration["status"],
-  Integration["status"]
-> = { pending: "untested", active: "ok", failing: "failing" };
+type WireCredentials = components["schemas"]["WorkspaceIntegrationCredentials"];
 
 export const fromWire = (wire: WireIntegration): Integration => ({
   id: wire.id,
@@ -28,7 +22,7 @@ export const fromWire = (wire: WireIntegration): Integration => ({
   name: wire.name,
   provider: wire.provider,
   host: wire.host,
-  status: STATUS_FROM_WIRE[wire.status],
+  status: wire.status,
   lastError: wire.last_error,
   lastCheckedAt: wire.last_checked_at,
   usedBy: wire.used_by,

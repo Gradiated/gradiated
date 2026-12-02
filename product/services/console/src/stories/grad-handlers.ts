@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 
-import type { Run, RunEvent } from "@/lib/grad/types";
+import { defaultIntegrationName, providerSpec } from "@/lib/grad/integrations";
+import type { Integration, Run, RunEvent } from "@/lib/grad/types";
 import {
   artifact,
   baseModels,
@@ -10,22 +11,28 @@ import {
   evalFailures,
   evals,
   imports,
+  integrations,
   plan,
   readyTrainer,
   records,
   runEvents,
   runs,
-  secrets,
   sources,
   trainerOps,
   trainers,
   trainerSnapshots,
   usageSummary,
-  whoamiFixture,
 } from "@/stories/grad-fixtures";
 import { handlers } from "@/stories/handlers";
 
 const API = "/grad-api/v1";
+
+const noUsage: Integration["usedBy"] = {
+  count: 0,
+  sources: [],
+  imports: [],
+  runs: [],
+};
 
 // Digits do not follow one rule on the wire (`recall_at_10` but `quality_drop_ci95`).
 const WIRE_NAMES: Record<string, string> = {
@@ -308,28 +315,59 @@ export const gradHandlers = ({
           })
         : problem(404, "not_found", "Environment not found");
     }),
-    http.get(`${API}/secrets`, () => page(secrets)),
-    http.post(`${API}/secrets`, async ({ request }) => {
+    http.get(`${API}/integrations`, () => page(integrations)),
+    http.post(`${API}/integrations`, async ({ request }) => {
       const body = (await request.json().catch(() => ({}))) as {
+        provider?: Integration["provider"];
         name?: string;
-        allowed_hosts?: string[];
+        host?: string;
       };
+      const provider = body.provider ?? "langfuse";
       return json({
-        name: body.name ?? "new_secret",
+        id: "int_0000000000000000000000ff",
         workspaceId: "00000000-0000-4000-8000-000000000002",
-        allowedHosts: body.allowed_hosts ?? [],
+        name: body.name ?? defaultIntegrationName(provider, integrations),
+        provider,
+        host: body.host ?? providerSpec(provider).defaultHost ?? "",
+        status: "untested",
+        lastError: null,
+        lastCheckedAt: null,
+        usedBy: noUsage,
         createdAt: "2026-11-26T12:00:00Z",
         updatedAt: "2026-11-26T12:00:00Z",
+      } satisfies Integration);
+    }),
+    http.post(`${API}/integrations/:name/test`, ({ params }) => {
+      const name = String(params.name);
+      const found = integrations.find((i) => i.name === name);
+      return json({
+        ...(found ?? { ...integrations[0]!, name, usedBy: noUsage }),
+        status: "ok",
+        lastError: null,
+        lastCheckedAt: "2026-11-26T12:00:05Z",
       });
     }),
-    http.delete(
-      `${API}/secrets/:name`,
-      () => new HttpResponse(null, { status: 204 }),
-    ),
-    http.get(`${API}/whoami`, () => json(whoamiFixture)),
-    http.get("/grad-api/health/ready", () =>
-      HttpResponse.json({ status: "ok" }),
-    ),
+    http.patch(`${API}/integrations/:name`, ({ params }) => {
+      const found = integrations.find((i) => i.name === params.name);
+      return found
+        ? json({ ...found, updatedAt: "2026-11-26T12:00:00Z" })
+        : problem(404, "not_found", "Integration not found");
+    }),
+    http.delete(`${API}/integrations/:name`, ({ params }) => {
+      const found = integrations.find((i) => i.name === params.name);
+      return found && found.usedBy.count > 0
+        ? HttpResponse.json(
+            {
+              type: "about:blank",
+              status: 409,
+              code: "integration_in_use",
+              detail: `Integration '${found.name}' is in use.`,
+              used_by: toWire(found.usedBy),
+            },
+            { status: 409 },
+          )
+        : new HttpResponse(null, { status: 204 });
+    }),
     http.get(`${API}/base-models`, () => json({ data: baseModels })),
     http.get(`${API}/datasets`, async () => {
       if (loading) await delay("infinite");
@@ -358,6 +396,9 @@ export const gradHandlers = ({
     }),
     http.get(`${API}/sources`, () => page(sources)),
     http.post(`${API}/sources/:id/sync`, () => json(imports[0])),
+    http.post(`${API}/datasets/:name/sources`, ({ params }) =>
+      json({ ...sources[0]!, id: "src_new", dataset: String(params.name) }),
+    ),
     http.get(`${API}/imports`, () => page(imports)),
     http.post(`${API}/uploads`, () =>
       json({

@@ -1,4 +1,5 @@
 import type {
+  Integration,
   Artifact,
   Checkpoint,
   Dataset,
@@ -11,13 +12,11 @@ import type {
   ResolvedRunConfig,
   Run,
   RunEvent,
-  Secret,
   Snapshot,
   Source,
   TrainableModel,
   Trainer,
   TrainerOp,
-  WhoamiResponse,
 } from "@/lib/grad/types";
 
 const workspaceId = "00000000-0000-4000-8000-000000000002";
@@ -920,7 +919,7 @@ export const sources: Source[] = [
     nextSyncAt: null,
     status: "paused",
     pausedReason:
-      "Paused after 10 failed syncs in a row. Sync now or update the secret to resume.",
+      "Paused after 10 failed syncs in a row. Sync now or update the posthog integration to resume.",
     lastError: "PostHog returned 401: the personal API key was revoked.",
     lastErrorAt: day("25", "23:30:00"),
     consecutiveFailures: 10,
@@ -1451,29 +1450,54 @@ export const environments: Environment[] = [
   },
 ];
 
-export const secrets: Secret[] = [
+export const integrations: Integration[] = [
   {
-    name: "langfuse_prod",
+    id: "int_000000000000000000000001",
     workspaceId,
-    allowedHosts: ["cloud.langfuse.com"],
+    name: "langfuse",
+    provider: "langfuse",
+    host: "https://cloud.langfuse.com",
+    status: "ok",
+    lastError: null,
+    lastCheckedAt: day("26", "06:00:00"),
+    usedBy: {
+      count: 1,
+      sources: [{ id: "src_langfuse", dataset: "support-traces" }],
+      imports: [],
+      runs: [],
+    },
     createdAt: day("15", "08:00:00"),
     updatedAt: day("24", "14:20:00"),
   },
   {
-    name: "hf_private_token",
+    id: "int_000000000000000000000002",
     workspaceId,
-    allowedHosts: ["huggingface.co"],
+    name: "posthog",
+    provider: "posthog",
+    host: "https://us.posthog.com",
+    status: "failing",
+    lastError: "PostHog returned 401: the personal API key was revoked.",
+    lastCheckedAt: day("25", "23:30:05"),
+    usedBy: {
+      count: 1,
+      sources: [{ id: "src_posthog", dataset: "support-traces" }],
+      imports: [],
+      runs: [],
+    },
+    createdAt: day("15", "09:00:00"),
+    updatedAt: day("15", "09:00:00"),
+  },
+  {
+    id: "int_000000000000000000000003",
+    workspaceId,
+    name: "hf",
+    provider: "huggingface",
+    host: "https://huggingface.co",
+    status: "untested",
+    lastError: null,
+    lastCheckedAt: null,
+    usedBy: { count: 0, sources: [], imports: [], runs: [] },
     createdAt: day("18", "10:00:00"),
     updatedAt: day("18", "10:00:00"),
   },
 ];
-
-export const whoamiFixture: WhoamiResponse = {
-  workspaceId,
-  workspaceName: "Acme Production",
-  authKind: "session",
-  deploymentMode: "cloud",
-  capabilities: {
-    inferenceEvals: true,
-  },
-};

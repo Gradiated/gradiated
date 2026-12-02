@@ -1,5 +1,5 @@
-import { ExternalLink, LoaderCircle, Plus, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { LoaderCircle, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Timestamp } from "@/components/timestamp";
@@ -9,13 +9,6 @@ import {
 } from "@/components/training/status-badge";
 import { TableCard } from "@/components/training/training-ui";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -38,188 +31,9 @@ const PROVIDER_LABEL: Record<Source["provider"]["kind"], string> = {
   gradiated: "Gradiated traces",
 };
 
-const LangfuseIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <path d="M5 5v14h14" />
-    <path d="M9 14l4-5 3 3 3-4" />
-  </svg>
-);
-
-const PostHogIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <path d="M4 15c0-4 3.5-7 8-7s8 3 8 7" />
-    <path d="M4 15h16" />
-    <path d="M7 8l1-3m4 3V4m5 4 1-3" />
-    <circle cx="15.5" cy="12" r="0.8" fill="currentColor" />
-  </svg>
-);
-
-const LangSmithIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <rect x="4" y="4" width="6" height="6" rx="1.5" />
-    <rect x="14" y="14" width="6" height="6" rx="1.5" />
-    <path d="M10 7h3a2 2 0 0 1 2 2v5" />
-    <path d="M7 10v5a2 2 0 0 0 2 2h5" />
-  </svg>
-);
-
-const BraintrustIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <circle cx="12" cy="12" r="8" />
-    <path d="M9 9.5c0-1.1.9-2 2-2h1.5a2 2 0 0 1 0 4H10" />
-    <path d="M10 11.5h2.2a2.2 2.2 0 0 1 0 4.5H9.5" />
-    <path d="M9.5 7.5v8.5" />
-  </svg>
-);
-
-const PhoenixIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className="size-4 shrink-0"
-  >
-    <path d="M12 3c2 3 5 4.5 5 8.5a5 5 0 0 1-10 0C7 7.5 10 6 12 3Z" />
-    <path d="M12 11v7" />
-    <path d="M9.5 16.5L12 18l2.5-1.5" />
-  </svg>
-);
-
-export interface SourceIntegrationOption {
-  id: "langfuse" | "posthog" | "langsmith" | "braintrust" | "phoenix";
-  name: string;
-  description: string;
-  docsUrl: string;
-  icon: () => ReactNode;
-}
-
-export const SOURCE_INTEGRATIONS: readonly SourceIntegrationOption[] = [
-  {
-    id: "langfuse",
-    name: "Langfuse",
-    description: "Sync LLM traces, generations, and human/LLM scores.",
-    docsUrl: "https://gradiated.com/docs/training/integrations/langfuse",
-    icon: LangfuseIcon,
-  },
-  {
-    id: "posthog",
-    name: "PostHog",
-    description: "Import AI generation events and product outcome signals.",
-    docsUrl: "https://gradiated.com/docs/training/integrations/posthog",
-    icon: PostHogIcon,
-  },
-  {
-    id: "langsmith",
-    name: "LangSmith",
-    description: "Pull LangChain and LangGraph runs with feedback tags.",
-    docsUrl: "https://gradiated.com/docs/training/integrations/langsmith",
-    icon: LangSmithIcon,
-  },
-  {
-    id: "braintrust",
-    name: "Braintrust",
-    description: "Ingest logged experiment traces and evaluation scores.",
-    docsUrl: "https://gradiated.com/docs/training/integrations/braintrust",
-    icon: BraintrustIcon,
-  },
-  {
-    id: "phoenix",
-    name: "Arize Phoenix",
-    description: "Connect OpenInference spans and trace annotations.",
-    docsUrl: "https://gradiated.com/docs/training/integrations/phoenix",
-    icon: PhoenixIcon,
-  },
-];
-
-export const AddSourceDialog = ({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) => (
-  <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="sm:max-w-lg">
-      <DialogHeader>
-        <DialogTitle>Add a trace source</DialogTitle>
-        <DialogDescription>
-          Choose an observability provider to view the setup guide and connect
-          automatic syncing to this dataset.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="divide-y rounded-lg border">
-        {SOURCE_INTEGRATIONS.map((integration) => {
-          const Icon = integration.icon;
-          return (
-            <a
-              key={integration.id}
-              href={integration.docsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-3 px-4 py-3 text-left transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-muted/50"
-            >
-              <span className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted/40 text-foreground">
-                <Icon />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">
-                  {integration.name}
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  {integration.description}
-                </span>
-              </span>
-              <ExternalLink
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-muted-foreground"
-              />
-            </a>
-          );
-        })}
-      </div>
-    </DialogContent>
-  </Dialog>
-);
+// The integration a source reads through (null for Gradiated traces).
+const sourceIntegration = (source: Source) =>
+  (source.provider as { integration?: string | null }).integration ?? null;
 
 export const SourcesTable = ({
   sources,
@@ -275,9 +89,12 @@ export const SourcesTable = ({
                       {PROVIDER_LABEL[source.provider.kind]}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {[source.provider.project, source.provider.host]
+                      {[
+                        sourceIntegration(source),
+                        source.provider.project ?? "All projects",
+                      ]
                         .filter(Boolean)
-                        .join(" · ") || "Default project"}
+                        .join(" · ")}
                     </p>
                   </TableCell>
                   <TableCell className="max-w-sm py-3 whitespace-normal">
@@ -304,6 +121,14 @@ export const SourcesTable = ({
                       <p className="mt-1 text-xs text-muted-foreground">
                         {source.pausedReason}
                       </p>
+                    ) : null}
+                    {source.status === "paused" && sourceIntegration(source) ? (
+                      <Link
+                        to="/settings/workspace/integrations"
+                        className="mt-1 inline-block text-xs font-medium underline-offset-4 hover:underline"
+                      >
+                        Update {sourceIntegration(source)} credentials
+                      </Link>
                     ) : null}
                   </TableCell>
                   <TableCell className="py-3">

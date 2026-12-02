@@ -13,7 +13,7 @@ import {
   gradErrorCode,
   gradErrorMessage,
   isCheckpointExpiredError,
-  isSecretsUnavailableError,
+  isIntegrationsUnavailableError,
   isSeqConflictError,
 } from "@/lib/grad/errors";
 import {
@@ -539,8 +539,8 @@ describe("gradErrorMessage", () => {
       true,
     );
     expect(
-      isSecretsUnavailableError(
-        apiError(501, "secrets_unavailable", "Secrets disabled"),
+      isIntegrationsUnavailableError(
+        apiError(501, "secrets_unavailable", "No credential store"),
       ),
     ).toBe(true);
   });

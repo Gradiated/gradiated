@@ -30,16 +30,17 @@ import {
 
 export { gradKeys };
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
-import { probeHealthReady, probeWhoami } from "@/lib/grad/settings";
 import { isBusyTrainer, isEndedTrainer } from "@/lib/grad/trainers";
 import type {
   CloseTrainerRequest,
+  CreateIntegrationRequest,
   ImportJob,
+  Integration,
   PlanRunRequest,
-  Secret,
-  SetSecretRequest,
+  Source,
   Trainer,
   UpdateCheckpointRequest,
+  UpdateIntegrationRequest,
 } from "@/lib/grad/types";
 import { sha256Hex, uploadHeaders, uploadTarget } from "@/lib/grad/upload";
 import type { UsageGroupBy } from "@/lib/grad/usage";
@@ -401,19 +402,19 @@ export const useDownloadEnvironmentBundle = () => {
   });
 };
 
-/** Iterates through all cursor pages of `listSecrets` so workspaces with >200 secrets are never truncated. */
-export const fetchAllSecrets = async (
-  listSecrets: (
+/** Reads every cursor page of a list endpoint. */
+export const fetchAllPages = async <T>(
+  list: (
     params: { limit: number; cursor?: string },
     opts?: { signal?: AbortSignal },
-  ) => Promise<{ data: Secret[]; nextCursor?: string | null | undefined }>,
+  ) => Promise<{ data: T[]; nextCursor?: string | null | undefined }>,
   signal?: AbortSignal,
-): Promise<Secret[]> => {
-  const all: Secret[] = [];
+): Promise<T[]> => {
+  const all: T[] = [];
   const seenCursors = new Set<string>();
   let cursor: string | undefined;
   for (;;) {
-    const page = await listSecrets(
+    const page = await list(
       { limit: 200, ...(cursor ? { cursor } : {}) },
       signal ? { signal } : undefined,
     );
@@ -426,14 +427,34 @@ export const fetchAllSecrets = async (
   return all;
 };
 
-export const useSecrets = () => {
+// The integrations operations of the generated transport, typed locally until
+// @gradiated/grad ships them.
+interface IntegrationsApi {
+  listIntegrations(
+    params: { limit: number; cursor?: string },
+    options?: { signal?: AbortSignal },
+  ): Promise<{ data: Integration[]; nextCursor?: string | null }>;
+  createIntegration(body: CreateIntegrationRequest): Promise<Integration>;
+  updateIntegration(
+    name: string,
+    body: UpdateIntegrationRequest,
+  ): Promise<Integration>;
+  deleteIntegration(name: string): Promise<void>;
+  testIntegration(name: string): Promise<Integration>;
+}
+
+const integrationsApi = (session: GradSession | undefined) =>
+  requireSession(session) as unknown as IntegrationsApi;
+
+export const useIntegrations = () => {
   const { workspaceId, session } = useGrad();
 
   return useQuery({
-    queryKey: gradKeys.secrets(workspaceId),
+    queryKey: gradKeys.integrations(workspaceId),
     queryFn: ({ signal }) =>
-      fetchAllSecrets(
-        (params, opts) => requireSession(session).listSecrets(params, opts),
+      fetchAllPages(
+        (params, opts) =>
+          integrationsApi(session).listIntegrations(params, opts),
         signal,
       ),
     enabled: Boolean(session),
@@ -441,60 +462,81 @@ export const useSecrets = () => {
   });
 };
 
-export const useSetSecret = () => {
-  const { workspaceId, session, queryClient } = useGrad();
+const useInvalidateIntegrations = () => {
+  const { workspaceId, queryClient } = useGrad();
+
+  return async () => {
+    await queryClient.invalidateQueries({
+      queryKey: gradKeys.integrations(workspaceId),
+    });
+    // Rotating credentials resumes the sources that use the integration.
+    await queryClient.invalidateQueries({
+      queryKey: gradKeys.sources(workspaceId),
+    });
+  };
+};
+
+/** Creates an integration and tests it, returning the tested integration. */
+export const useCreateIntegration = () => {
+  const { session } = useGrad();
+  const invalidate = useInvalidateIntegrations();
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: (body: SetSecretRequest) =>
-      requireSession(session).setSecret(body),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: gradKeys.secrets(workspaceId),
-      });
+    mutationFn: async (body: CreateIntegrationRequest) => {
+      const api = integrationsApi(session);
+      const created = await api.createIntegration(body);
+
+      return api.testIntegration(created.name);
     },
+    onSettled: invalidate,
   });
 };
 
-export const useDeleteSecret = () => {
-  const { workspaceId, session, queryClient } = useGrad();
+/** Rotates credentials or changes the host, then tests the integration. */
+export const useUpdateIntegration = () => {
+  const { session } = useGrad();
+  const invalidate = useInvalidateIntegrations();
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: (name: string) => requireSession(session).deleteSecret(name),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: gradKeys.secrets(workspaceId),
-      });
+    mutationFn: async ({
+      name,
+      body,
+    }: {
+      name: string;
+      body: UpdateIntegrationRequest;
+    }) => {
+      const api = integrationsApi(session);
+      await api.updateIntegration(name, body);
+
+      return api.testIntegration(name);
     },
+    onSettled: invalidate,
   });
 };
 
-export const useWhoami = () => {
-  const { workspaceId, session } = useGrad();
+export const useTestIntegration = () => {
+  const { session } = useGrad();
+  const invalidate = useInvalidateIntegrations();
 
-  return useQuery({
-    queryKey: gradKeys.whoami(workspaceId),
-    queryFn: ({ signal }) => {
-      if (!session) throw new Error("No workspace is selected.");
-      return probeWhoami(session.baseURL, session.fetch, signal);
-    },
-    enabled: Boolean(session),
-    retry: false,
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: (name: string) =>
+      integrationsApi(session).testIntegration(name),
+    onSettled: invalidate,
   });
 };
 
-export const useGradHealthReady = () => {
-  const { workspaceId, session } = useGrad();
+export const useDeleteIntegration = () => {
+  const { session } = useGrad();
+  const invalidate = useInvalidateIntegrations();
 
-  return useQuery({
-    queryKey: gradKeys.healthReady(workspaceId),
-    queryFn: ({ signal }) => {
-      if (!session) throw new Error("No workspace is selected.");
-      return probeHealthReady(session.baseURL, session.fetch, signal);
-    },
-    enabled: Boolean(session),
-    retry: false,
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: (name: string) =>
+      integrationsApi(session).deleteIntegration(name),
+    onSuccess: invalidate,
   });
 };
 
@@ -813,6 +855,46 @@ export const useSyncSource = () => {
   });
 };
 
+export interface NewSource {
+  dataset: string;
+  provider: {
+    kind: Source["provider"]["kind"];
+    integration: string;
+    project?: string;
+    filters: Record<string, unknown>;
+  };
+  schedule: string | null;
+  sampleRate: number;
+}
+
+/** Creates a source on a dataset and starts its first sync right away. */
+export const useCreateSource = () => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: async ({ dataset, ...body }: NewSource) => {
+      const api = requireSession(session);
+      const source = await api.createDatasetSource(
+        dataset,
+        body as unknown as Parameters<typeof api.createDatasetSource>[1],
+        { idempotencyKey: newIdempotencyKey() },
+      );
+      await api.syncSource(source.id, {});
+
+      return source;
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.sources(workspaceId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.imports(workspaceId),
+      });
+    },
+  });
+};
+
 export type ImportStage = "hashing" | "uploading" | "importing";
 
 export const useImportFile = () => {
@@ -885,9 +967,11 @@ export const useImportHuggingFace = () => {
       split,
       revision,
       limit,
+      integration,
     }: {
       dataset: string;
       repo: string;
+      integration?: string | undefined;
       config?: string | undefined;
       split?: string | undefined;
       revision?: string | undefined;
@@ -914,6 +998,7 @@ export const useImportHuggingFace = () => {
             ...(split ? { split } : {}),
             ...(revision ? { revision } : {}),
             ...(limit !== undefined ? { limit } : {}),
+            ...(integration ? { integration } : {}),
           },
         },
         { idempotencyKey: newIdempotencyKey() },

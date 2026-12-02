@@ -72,7 +72,27 @@ export const AddSource: PageStory = {
       await within(canvasElement).findByRole("button", { name: "Add source" }),
     );
     const body = within(canvasElement.ownerDocument.body);
-    await body.findByText("Arize Phoenix");
+    await userEvent.click(
+      await body.findByRole("button", { name: /Langfuse/ }),
+    );
+    await body.findByRole("radio", { name: /langfuse/ });
+    await userEvent.click(body.getByRole("button", { name: "Continue" }));
+    await body.findByText("Only traces with feedback");
+  },
+};
+
+export const AddSourceNewIntegration: PageStory = {
+  args: { path: `${datasetPath}?tab=sources` },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: "Add source" }),
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await body.findByRole("button", { name: /LangSmith/ }),
+    );
+    await body.findByLabelText("API key");
   },
 };
 

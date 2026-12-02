@@ -326,7 +326,7 @@ const trainingSettingsRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/settings",
   beforeLoad: () => {
-    throw redirect({ to: "/settings/workspace/training" });
+    throw redirect({ to: "/settings/workspace/integrations" });
   },
 });
 
@@ -451,12 +451,12 @@ const workspacePrivacySettingsRoute = createRoute({
   ),
 });
 
-const workspaceTrainingSettingsRoute = createRoute({
+const workspaceIntegrationsSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "workspace/training",
+  path: "workspace/integrations",
   component: lazyRouteComponent(
-    () => import("@/pages/training/training-settings-page"),
-    "WorkspaceTrainingSettingsPage",
+    () => import("@/pages/settings/integrations-settings-page"),
+    "IntegrationsSettingsPage",
   ),
 });
 
@@ -541,7 +541,7 @@ const routeTree = rootRoute.addChildren([
     settingsIndexRoute,
     workspaceSettingsRoute,
     workspacePrivacySettingsRoute,
-    workspaceTrainingSettingsRoute,
+    workspaceIntegrationsSettingsRoute,
     organizationSettingsRoute,
     membersSettingsRoute,
   ]),

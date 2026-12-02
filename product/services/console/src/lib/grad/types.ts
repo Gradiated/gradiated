@@ -36,8 +36,6 @@ export type RunPhase = models.RunPhase;
 export type RunStatus = models.RunStatus;
 export type SampleRequest = models.SampleRequest;
 export type SampleResult = models.SampleResult;
-export type Secret = models.Secret;
-export type SetSecretRequest = models.SetSecretRequest;
 export type Snapshot = models.Snapshot;
 export type SnapshotStatus = models.SnapshotStatus;
 export type Source = models.Source;
@@ -63,18 +61,59 @@ export type UsageKind = models.UsageKind;
 export type UsageRecord = models.UsageRecord;
 export type UsageSummary = models.UsageSummary;
 
-/** Additive response from `GET /v1/whoami` (omitted on 404 for older servers). */
-export interface WhoamiCapabilities {
-  inferenceEvals: boolean;
-  [key: string]: boolean | undefined;
+// Mirrors the integrations contract (grad 98a28ca5) until @gradiated/grad
+// ships it; then these become models.* aliases.
+export type IntegrationProvider =
+  | "langfuse"
+  | "langsmith"
+  | "braintrust"
+  | "posthog"
+  | "phoenix"
+  | "huggingface"
+  | "wandb"
+  | "mlflow";
+
+export type IntegrationStatus = "ok" | "failing" | "untested";
+
+export interface IntegrationUsage {
+  count: number;
+  sources: { id: string; dataset: string }[];
+  imports: { id: string }[];
+  runs: { id: string; name: string }[];
 }
 
-export interface WhoamiResponse {
+export interface Integration {
+  id: string;
   workspaceId: string;
-  workspaceName: string | null;
-  authKind: string;
-  deploymentMode: "cloud" | "self-hosted" | string;
-  capabilities: WhoamiCapabilities;
+  name: string;
+  provider: IntegrationProvider;
+  host: string;
+  status: IntegrationStatus;
+  lastError: string | null;
+  lastCheckedAt: string | null;
+  usedBy: IntegrationUsage;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IntegrationCredentials {
+  publicKey?: string | undefined;
+  secretKey?: string | undefined;
+  apiKey?: string | undefined;
+  personalApiKey?: string | undefined;
+  token?: string | undefined;
+}
+
+export interface CreateIntegrationRequest {
+  provider: IntegrationProvider;
+  name?: string | undefined;
+  host?: string | undefined;
+  credentials?: IntegrationCredentials | undefined;
+}
+
+export interface UpdateIntegrationRequest {
+  host?: string | null | undefined;
+  credentials?: IntegrationCredentials | undefined;
 }
 
 /** Additive pre-flight router data health summary from `POST /v1/runs/plan`. */

@@ -47,13 +47,13 @@ import {
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { PlanSummary } from "@/components/training/plan-summary";
 import { RecordInspectorPanel } from "@/components/training/records-preview";
-import { SOURCE_INTEGRATIONS } from "@/components/training/sources-table";
+import { integrationUsage } from "@/components/training/integrations";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
 import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
-import { fetchAllSecrets, hasBusyTrainerInPages } from "@/hooks/use-grad";
+import { fetchAllPages, hasBusyTrainerInPages } from "@/hooks/use-grad";
 import {
   environmentByoRolloutSnippet,
   environmentDescription,
@@ -73,11 +73,18 @@ import {
   parseRunsSearch,
 } from "@/lib/grad/runs-unified";
 import {
-  parseAllowedHosts,
-  parseWhoamiResponse,
-  probeHealthReady,
-  probeWhoami,
-} from "@/lib/grad/settings";
+  defaultIntegrationName,
+  enteredCredentials,
+  integrationFormError,
+  providerSpec,
+  SOURCE_PROVIDERS,
+} from "@/lib/grad/integrations";
+import {
+  emptySourceForm,
+  sampleRate,
+  sourceFilters,
+  sourceFormError,
+} from "@/lib/grad/source-form";
 import {
   adapterLabel,
   busyFraction,
@@ -96,26 +103,22 @@ import {
   RunsFeedContent,
   RunsPartialFailureBanner,
 } from "@/pages/training/runs-page";
-import {
-  ConnectionCapabilitiesCard,
-  WorkspaceSecretsSection,
-} from "@/pages/training/training-settings-page";
+import { IntegrationsSection } from "@/pages/settings/integrations-settings-page";
 import { createConsoleRouter } from "@/router";
 import {
   agenticTrajectoryRecord,
   completedRun,
   environments,
+  integrations,
   pausedTrainer,
   plan,
   preferencePairRecord,
   readyTrainer,
   runningRun,
   sampleTrainer,
-  secrets,
   trainerOps,
   trainers,
   trainerSnapshots,
-  whoamiFixture,
 } from "@/stories/grad-fixtures";
 
 describe("sidebar navigation, unified settings/usage, and redirects", () => {
@@ -156,12 +159,12 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
     ]);
   });
 
-  it("includes Workspace Training in Settings nav only when grad training is enabled", () => {
+  it("includes Integrations in Settings nav only when grad training is enabled", () => {
     const withGrad = settingsNavGroups(true)[0]!.links.map((l) => l.to);
     expect(withGrad).toEqual([
       "/settings/workspace",
       "/settings/workspace/privacy",
-      "/settings/workspace/training",
+      "/settings/workspace/integrations",
     ]);
 
     const withoutGrad = settingsNavGroups(false)[0]!.links.map((l) => l.to);
@@ -194,7 +197,7 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
       options: { to: "/training/runs", search: { kind: "interactive" } },
     });
     expect(readRedirect("/training/settings")).toMatchObject({
-      options: { to: "/settings/workspace/training" },
+      options: { to: "/settings/workspace/integrations" },
     });
     expect(readRedirect("/training/usage")).toMatchObject({
       options: { to: "/usage", search: { tab: "training" } },
@@ -565,7 +568,7 @@ describe("interactive run detail helpers and views", () => {
     expect(prefHtml).toContain("Chosen");
     expect(prefHtml).toContain("Rejected");
 
-    expect(SOURCE_INTEGRATIONS.map((i) => [i.name, i.docsUrl])).toEqual([
+    expect(SOURCE_PROVIDERS.map((i) => [i.name, i.docsUrl])).toEqual([
       ["Langfuse", "https://gradiated.com/docs/training/integrations/langfuse"],
       ["PostHog", "https://gradiated.com/docs/training/integrations/posthog"],
       [
@@ -622,151 +625,203 @@ describe("environments helpers", () => {
   });
 });
 
-describe("training settings: secrets, whoami probe, and readiness", () => {
-  it("parses allowed hosts and whoami payloads and omits whoami cleanly on 404", async () => {
-    expect(
-      parseAllowedHosts("cloud.langfuse.com, api.wandb.ai\ncloud.langfuse.com"),
-    ).toEqual(["cloud.langfuse.com", "api.wandb.ai"]);
-
-    expect(
-      parseWhoamiResponse({
-        workspace_id: "ws_123",
-        workspace_name: "Prod",
-        auth_kind: "session",
-        deployment_mode: "cloud",
-        capabilities: { inference_evals: false },
-      }),
-    ).toEqual({
-      workspaceId: "ws_123",
-      workspaceName: "Prod",
-      authKind: "session",
-      deploymentMode: "cloud",
-      capabilities: { inferenceEvals: false },
-    });
-
-    const fetch404 = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(new Response(null, { status: 404 }));
-    await expect(
-      probeWhoami("https://grad.example.com", fetch404),
-    ).resolves.toBeNull();
-
-    const fetch200 = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          workspace_id: "ws_123",
-          workspace_name: "Prod",
-          auth_kind: "api_key",
-          deployment_mode: "cloud",
-          capabilities: { inference_evals: true },
-        }),
-        { status: 200 },
-      ),
-    );
-    await expect(
-      probeWhoami("https://grad.example.com", fetch200),
-    ).resolves.toMatchObject({
-      workspaceId: "ws_123",
-      deploymentMode: "cloud",
-      capabilities: { inferenceEvals: true },
-    });
-
-    const fetchReady = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(
-        new Response(JSON.stringify({ ok: true }), { status: 200 }),
-      );
-    await expect(
-      probeHealthReady("https://grad.example.com", fetchReady),
-    ).resolves.toEqual({ ok: true, detail: "Ready" });
-  });
-
-  it("renders WorkspaceSecretsSection (normal, 403, 501) and ConnectionCapabilitiesCard", () => {
-    const listHtml = renderToStaticMarkup(
-      createElement(WorkspaceSecretsSection, {
-        secrets,
+describe("integrations settings and the add-source form", () => {
+  it("renders integrations with status, usage, and delete disabled while in use", () => {
+    const html = renderToStaticMarkup(
+      createElement(IntegrationsSection, {
+        integrations,
         loading: false,
         error: null,
         forbidden: false,
         unavailable: false,
         onAdd: () => {},
-        onEdit: () => {},
+        onTest: () => {},
+        onRotate: () => {},
         onDelete: () => {},
       }),
     );
-    expect(listHtml).toContain("langfuse_prod");
-    expect(listHtml).toContain("cloud.langfuse.com");
-    expect(listHtml).toContain("hf_private_token");
+    expect(html).toContain("langfuse");
+    expect(html).toContain("Connected");
+    expect(html).toContain("Failing");
+    expect(html).toContain("personal API key was revoked");
+    expect(html).toContain("Not tested");
+    expect(html).toContain("1 source (support-traces)");
+    expect(html).toContain("Not used");
+    expect(html).toContain(
+      "In use by 1 source (support-traces). Remove those first.",
+    );
+    // No secret names, allowed hosts, or PK:SK formats anywhere.
+    expect(html).not.toMatch(/secret|allowed host|pk:sk/i);
 
     const forbiddenHtml = renderToStaticMarkup(
-      createElement(WorkspaceSecretsSection, {
-        secrets: [],
+      createElement(IntegrationsSection, {
+        integrations: [],
         loading: false,
         error: new Error("Forbidden"),
         forbidden: true,
         unavailable: false,
       }),
     );
-    expect(forbiddenHtml).toContain("secrets:read");
+    expect(forbiddenHtml).toContain("Ask a workspace admin");
 
     const unavailableHtml = renderToStaticMarkup(
-      createElement(WorkspaceSecretsSection, {
-        secrets: [],
+      createElement(IntegrationsSection, {
+        integrations: [],
         loading: false,
         error: new Error("Not implemented"),
         forbidden: false,
         unavailable: true,
       }),
     );
-    expect(unavailableHtml).toContain("secrets_unavailable");
+    expect(unavailableHtml).toContain("not enabled on this training server");
 
-    const capsHtml = renderToStaticMarkup(
-      createElement(ConnectionCapabilitiesCard, {
-        baseURL: "https://api.gradiated.com",
-        whoami: whoamiFixture,
-        health: { ok: true, detail: "Ready" },
+    const emptyHtml = renderToStaticMarkup(
+      createElement(IntegrationsSection, {
+        integrations: [],
+        loading: false,
+        error: null,
+        forbidden: false,
+        unavailable: false,
+        onAdd: () => {},
       }),
     );
-    expect(capsHtml).toContain(whoamiFixture.workspaceId);
-    expect(capsHtml).toContain("Cloud");
-    expect(capsHtml).toContain("Inference evals");
-    expect(capsHtml).toContain("Ready");
-
-    const legacyCapsHtml = renderToStaticMarkup(
-      createElement(ConnectionCapabilitiesCard, {
-        baseURL: "https://api.gradiated.com",
-        whoami: null,
-        health: { ok: true, detail: "Ready" },
-      }),
-    );
-    expect(legacyCapsHtml).toContain("Ready");
-    expect(legacyCapsHtml).not.toContain("Deployment mode");
-    expect(legacyCapsHtml).not.toContain("Could not verify workspace identity");
-
-    const errorCapsHtml = renderToStaticMarkup(
-      createElement(ConnectionCapabilitiesCard, {
-        baseURL: "https://api.gradiated.com",
-        whoami: null,
-        whoamiError: new Error("Unauthorized (401)"),
-        health: { ok: true, detail: "Ready" },
-      }),
-    );
-    expect(errorCapsHtml).toContain("Could not verify workspace identity");
-    expect(errorCapsHtml).toContain("Unauthorized (401)");
+    expect(emptyHtml).toContain("No integrations yet");
+    expect(emptyHtml).toContain("Add integration");
   });
 
-  it("loads every cursor page of workspace secrets in fetchAllSecrets", async () => {
+  it("summarizes usage across sources, imports, and runs", () => {
+    const usedBy = {
+      count: 5,
+      sources: [
+        { id: "src_a", dataset: "support" },
+        { id: "src_b", dataset: "support" },
+      ],
+      imports: [{ id: "imp_c" }],
+      runs: [{ id: "run_d", name: "nightly-sft" }],
+    };
+    expect(integrationUsage({ usedBy })).toBe(
+      "2 sources (support), 1 running import, 1 run (nightly-sft), 1 more",
+    );
+    expect(
+      integrationUsage({
+        usedBy: { count: 0, sources: [], imports: [], runs: [] },
+      }),
+    ).toBeNull();
+  });
+
+  it("validates the typed provider forms and sends only entered credentials", () => {
+    const langfuse = providerSpec("langfuse");
+    const mlflow = providerSpec("mlflow");
+    const blank = { name: "", host: "", credentials: {} };
+
+    expect(integrationFormError(langfuse, blank)).toBe(
+      "Public key is required.",
+    );
+    expect(
+      integrationFormError(langfuse, {
+        ...blank,
+        credentials: { publicKey: "pk", secretKey: "sk" },
+      }),
+    ).toBeNull();
+    expect(
+      integrationFormError(langfuse, {
+        ...blank,
+        name: "Langfuse Prod",
+        credentials: { publicKey: "pk", secretKey: "sk" },
+      }),
+    ).toBe("Use lowercase letters, digits, dots, dashes and underscores.");
+    expect(integrationFormError(mlflow, blank)).toBe(
+      "Tracking URI is required for MLflow.",
+    );
+    expect(
+      integrationFormError(mlflow, { ...blank, host: "mlflow.internal" }),
+    ).toBe("Tracking URI must be a URL starting with https://");
+    expect(
+      integrationFormError(mlflow, {
+        ...blank,
+        host: "https://mlflow.internal",
+      }),
+    ).toBeNull();
+    // Rotating sends only what was typed, but a new host needs every credential.
+    expect(integrationFormError(mlflow, blank, true)).toBeNull();
+    expect(
+      integrationFormError(
+        langfuse,
+        { ...blank, credentials: { secretKey: "sk" } },
+        true,
+      ),
+    ).toBeNull();
+    expect(
+      integrationFormError(
+        langfuse,
+        {
+          ...blank,
+          host: "https://langfuse.internal",
+          credentials: { secretKey: "sk" },
+        },
+        true,
+      ),
+    ).toBe("A new host needs every credential again: enter the public key.");
+    expect(integrationFormError(providerSpec("phoenix"), blank)).toBe(
+      "Phoenix URL is required for Arize Phoenix.",
+    );
+
+    expect(
+      enteredCredentials(langfuse, {
+        ...blank,
+        credentials: { publicKey: " pk ", secretKey: "" },
+      }),
+    ).toEqual({ publicKey: "pk" });
+
+    expect(defaultIntegrationName("langfuse", [])).toBe("langfuse");
+    expect(
+      defaultIntegrationName("langfuse", [
+        { name: "langfuse" },
+        { name: "langfuse-2" },
+      ]),
+    ).toBe("langfuse-3");
+  });
+
+  it("builds source filters, schedule, and sampling from the form", () => {
+    const form = {
+      ...emptySourceForm(),
+      tags: "prod, support ,",
+      environment: " production ",
+      hasFeedback: true,
+      minScore: "0.5",
+      samplePercent: "25",
+    };
+    expect(sourceFilters(form)).toEqual({
+      tags: ["prod", "support"],
+      environment: "production",
+      has_feedback: true,
+      min_score: 0.5,
+    });
+    expect(sourceFilters(emptySourceForm())).toEqual({});
+    expect(sampleRate(form)).toBe(0.25);
+    expect(sourceFormError("langfuse", form)).toBeNull();
+    expect(sourceFormError("posthog", form)).toBe("Project ID is required.");
+    expect(sourceFormError("posthog", { ...form, project: "abc" })).toBe(
+      "The PostHog project ID is a number.",
+    );
+    expect(sourceFormError("braintrust", form)).toBe("Project is required.");
+    expect(
+      sourceFormError("langfuse", { ...form, samplePercent: "0" }),
+    ).not.toBeNull();
+  });
+
+  it("loads every cursor page in fetchAllPages", async () => {
     const pages = [
-      { data: [secrets[0]!], nextCursor: "cursor_page_2" },
-      { data: [secrets[1]!], nextCursor: null },
+      { data: [integrations[0]!], nextCursor: "cursor_page_2" },
+      { data: [integrations[1]!], nextCursor: null },
     ];
     const cursors: Array<string | undefined> = [];
-    const loaded = await fetchAllSecrets(async ({ cursor }) => {
+    const loaded = await fetchAllPages(async ({ cursor }) => {
       cursors.push(cursor);
       return pages[cursors.length - 1]!;
     });
     expect(cursors).toEqual([undefined, "cursor_page_2"]);
-    expect(loaded.map((s) => s.name)).toEqual(secrets.map((s) => s.name));
+    expect(loaded.map((i) => i.name)).toEqual(["langfuse", "posthog"]);
   });
 });
 

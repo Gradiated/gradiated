@@ -21,7 +21,12 @@ export const settingsNavGroups = (
       { to: "/settings/workspace", label: "General" },
       { to: "/settings/workspace/privacy", label: "Privacy" },
       ...(gradTraining
-        ? [{ to: "/settings/workspace/training" as const, label: "Training" }]
+        ? [
+            {
+              to: "/settings/workspace/integrations" as const,
+              label: "Integrations",
+            },
+          ]
         : []),
     ],
   },

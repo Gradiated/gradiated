@@ -9,8 +9,8 @@ import {
   StartRunDialog,
 } from "@/components/training/cli-command-dialogs";
 import { RecordsPreview } from "@/components/training/records-preview";
+import { AddSourceDialog } from "@/components/training/add-source-dialog";
 import {
-  AddSourceDialog,
   ImportsTable,
   SourcesTable,
 } from "@/components/training/sources-table";
@@ -105,6 +105,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const [pushOpen, setPushOpen] = useState(false);
   const [trainOpen, setTrainOpen] = useState(false);
   const [addSourceOpen, setAddSourceOpen] = useState(false);
+  const canManage = canManageOrganization(selectedOrganization);
   const tab = search.tab ?? "records";
   const version = search.version ?? dataset.version;
   const benchmarkName = benchmarkNameOf(dataset.metadata);
@@ -181,8 +182,10 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
           ) : ownSources.length ? (
             <SourcesTable
               sources={ownSources}
-              canSync={canManageOrganization(selectedOrganization)}
-              onAddSource={() => setAddSourceOpen(true)}
+              canSync={canManage}
+              {...(canManage
+                ? { onAddSource: () => setAddSourceOpen(true) }
+                : {})}
             />
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
@@ -191,15 +194,17 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
                 LangSmith, Braintrust, or Arize Phoenix to sync traces
                 automatically.
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setAddSourceOpen(true)}
-              >
-                <Plus />
-                Add source
-              </Button>
+              {canManage ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAddSourceOpen(true)}
+                >
+                  <Plus />
+                  Add source
+                </Button>
+              ) : null}
             </div>
           )}
         </TabsContent>
@@ -234,7 +239,11 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
       ) : null}
 
       {addSourceOpen ? (
-        <AddSourceDialog open={addSourceOpen} onOpenChange={setAddSourceOpen} />
+        <AddSourceDialog
+          dataset={dataset.name}
+          open={addSourceOpen}
+          onOpenChange={setAddSourceOpen}
+        />
       ) : null}
     </ConsolePage>
   );

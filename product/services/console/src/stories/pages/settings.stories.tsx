@@ -1,4 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
+import { userEvent, within } from "storybook/test";
 
 import { gradStoryHandlers } from "@/stories/grad-handlers";
 import { settle } from "@/stories/grad-story";
@@ -15,10 +16,30 @@ export const Workspace: PageStory = {
   args: { path: "/settings/workspace" },
   parameters: { nameField: "Workspace name" },
 };
-export const WorkspaceTraining: PageStory = {
-  args: { path: "/settings/workspace/training" },
+export const Integrations: PageStory = {
+  args: { path: "/settings/workspace/integrations" },
   parameters: { msw: gradStoryHandlers() },
-  play: async ({ canvasElement }) => settle(canvasElement),
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    await within(canvasElement).findByText(/personal API key was revoked/);
+  },
+};
+export const AddIntegration: PageStory = {
+  args: { path: "/settings/workspace/integrations" },
+  parameters: { msw: gradStoryHandlers() },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", {
+        name: "Add integration",
+      }),
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await body.findByRole("button", { name: /Weights & Biases/ }),
+    );
+    await body.findByLabelText("API key");
+  },
 };
 export const Organization: PageStory = {
   args: { path: "/settings/organization" },

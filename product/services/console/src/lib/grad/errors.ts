@@ -12,7 +12,7 @@ export const GRAD_ERROR_GUIDANCE = {
   sample_only_trainer:
     "This trainer session was opened in sample-only mode and cannot run training operations.",
   inference_unavailable:
-    "Server-side inference evaluations and model judges are not enabled for this workspace. Submit local model outputs or check workspace capabilities in Training Settings.",
+    "Server-side inference evaluations and model judges are not enabled for this workspace. Submit local model outputs instead.",
 } as const satisfies Record<string, string>;
 
 export type GradKnownErrorCode = keyof typeof GRAD_ERROR_GUIDANCE;
@@ -34,8 +34,9 @@ export const isCheckpointExpiredError = (error: unknown): boolean =>
 export const isSeqConflictError = (error: unknown): boolean =>
   httpStatus(error) === 409 && gradErrorCode(error) === "seq_conflict";
 
-export const isSecretsUnavailableError = (error: unknown): boolean =>
-  httpStatus(error) === 501 || gradErrorCode(error) === "secrets_unavailable";
+// 501: this training server has no encrypted credential store configured.
+export const isIntegrationsUnavailableError = (error: unknown): boolean =>
+  httpStatus(error) === 501;
 
 /** True when an HTTP 4xx (except 408/429) indicates a definite client error that should not be retried blindly. */
 export const isDefiniteClientError = (error: unknown): boolean => {

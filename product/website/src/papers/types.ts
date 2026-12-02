@@ -1,5 +1,5 @@
 export const paperCategories = [
-  "RL & Reasoning",
+  "Reinforcement Learning",
   "Distillation",
   "Inference-time reasoning",
 ] as const;

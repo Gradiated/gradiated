@@ -9,7 +9,7 @@ export const rlReasoningPapers: PaperGuide[] = [
     year: 2024,
     arxivId: "2402.03300",
     arxivUrl: "https://arxiv.org/abs/2402.03300",
-    category: "RL & Reasoning",
+    category: "Reinforcement Learning",
     oneLiner:
       "Drop the giant PPO value critic completely — sample a group of G completions per prompt and normalize rewards against the group mean and standard deviation.",
     story:
@@ -264,7 +264,7 @@ Estimate  ~28 min · ~$2.20 · max_steps=80 · warnings: 0`,
     year: 2025,
     arxivId: "2503.14476",
     arxivUrl: "https://arxiv.org/abs/2503.14476",
-    category: "RL & Reasoning",
+    category: "Reinforcement Learning",
     oneLiner:
       "Fix GRPO's entropy collapse and noisy gradients with asymmetric Clip-Higher (0.28), dynamic zero-variance sampling, and soft overlong reward shaping.",
     story:
@@ -498,7 +498,7 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
     year: 2025,
     arxivId: "2503.20783",
     arxivUrl: "https://arxiv.org/abs/2503.20783",
-    category: "RL & Reasoning",
+    category: "Reinforcement Learning",
     oneLiner:
       "Remove two hidden biases in GRPO — response-length normalization and std-division — so models stop bloating wrong answers to dilute negative gradients.",
     story:
@@ -733,7 +733,7 @@ Estimate  ~24 min · ~$1.90 · max_steps=80 · warnings: 0`,
     year: 2025,
     arxivId: "2507.18071",
     arxivUrl: "https://arxiv.org/abs/2507.18071",
-    category: "RL & Reasoning",
+    category: "Reinforcement Learning",
     oneLiner:
       "Replace noisy per-token importance ratios with a sequence-level geometric mean ratio so MoE models and long multi-turn RL runs stop diverging.",
     story:
@@ -957,7 +957,7 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
     year: 2025,
     arxivId: "2506.13585",
     arxivUrl: "https://arxiv.org/abs/2506.13585",
-    category: "RL & Reasoning",
+    category: "Reinforcement Learning",
     oneLiner:
       "Clip the importance weight with stop-gradient instead of zeroing out the policy gradient — keeping rare 'Aha!' reflection tokens alive while overlapping rollouts with training.",
     story:
@@ -1159,7 +1159,7 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
     year: 2024,
     arxivId: "2402.14740",
     arxivUrl: "https://arxiv.org/abs/2402.14740",
-    category: "RL & Reasoning",
+    category: "Reinforcement Learning",
     oneLiner:
       "When group size is small (K=2 or K=4), use the unbiased leave-one-out baseline instead of noisy group standard deviation.",
     story:
@@ -1374,7 +1374,7 @@ Estimate  ~18 min · ~$1.45 · max_steps=80 · warnings: 0`,
     year: 2025,
     arxivId: "2504.05118",
     arxivUrl: "https://arxiv.org/abs/2504.05118",
-    category: "RL & Reasoning",
+    category: "Reinforcement Learning",
     oneLiner:
       "Stabilize long-CoT reasoning RL with asymmetric Clip-Higher (0.20 / 0.28), length-adaptive discounted credit assignment, and positive-example NLL anchoring.",
     story:

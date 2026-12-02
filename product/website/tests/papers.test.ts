@@ -412,11 +412,13 @@ describe("papers helpers", () => {
     expect(oneClickFiltered.every((p) => p.oneClick !== null)).toBe(true);
 
     const rlFiltered = filterPapers(papers, {
-      category: "RL & Reasoning",
+      category: "Reinforcement Learning",
       query: "",
     });
     expect(rlFiltered.length).toBe(7);
-    expect(rlFiltered.every((p) => p.category === "RL & Reasoning")).toBe(true);
+    expect(
+      rlFiltered.every((p) => p.category === "Reinforcement Learning"),
+    ).toBe(true);
 
     expect(
       filterPapers(papers, {

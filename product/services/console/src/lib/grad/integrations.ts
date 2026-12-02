@@ -30,6 +30,7 @@ export interface ProviderSpec {
 }
 
 const DOCS = "https://gradiated.com/docs/training/integrations";
+// Hugging Face, W&B and MLflow are sections of the integrations overview.
 
 // The console's view of each provider: labels, the typed credential fields the
 // server accepts, and which use it serves. The server owns host defaults,
@@ -103,7 +104,7 @@ export const PROVIDERS: readonly ProviderSpec[] = [
     defaultHost: "https://huggingface.co",
     fixedHost: true,
     hostLabel: "Host",
-    docsUrl: `${DOCS}/huggingface`,
+    docsUrl: `${DOCS}/#hugging-face-imports`,
   },
   {
     id: "wandb",
@@ -113,7 +114,7 @@ export const PROVIDERS: readonly ProviderSpec[] = [
     credentials: [{ key: "apiKey", label: "API key" }],
     defaultHost: "https://api.wandb.ai",
     hostLabel: "Host",
-    docsUrl: `${DOCS}/wandb`,
+    docsUrl: `${DOCS}/#training-loggers`,
   },
   {
     id: "mlflow",
@@ -123,7 +124,7 @@ export const PROVIDERS: readonly ProviderSpec[] = [
     credentials: [{ key: "token", label: "Token", optional: true }],
     hostLabel: "Tracking URI",
     hostPlaceholder: "https://mlflow.example.com",
-    docsUrl: `${DOCS}/mlflow`,
+    docsUrl: `${DOCS}/#training-loggers`,
   },
 ];
 

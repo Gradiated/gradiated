@@ -727,12 +727,15 @@ describe("workspace integrations", () => {
         "update workspaces set archived_at = now() where id = $1",
         [workspaceId],
       );
-      const created = service.internal.create(workspaceId, {
-        name: "langfuse",
-        provider: "langfuse",
-        host: "https://cloud.langfuse.com",
-        credentials: langfuse.credentials,
-      });
+      // Settled from the start, so its rejection is never unhandled.
+      const created = Promise.allSettled([
+        service.internal.create(workspaceId, {
+          name: "langfuse",
+          provider: "langfuse",
+          host: "https://cloud.langfuse.com",
+          credentials: langfuse.credentials,
+        }),
+      ]);
       // The insert waits on the workspace row until the archive commits.
       await new Promise((resolve) => setTimeout(resolve, 200));
       await archive.query("delete from integrations where workspace_id = $1", [
@@ -740,9 +743,10 @@ describe("workspace integrations", () => {
       ]);
       await archive.query("commit");
 
-      await expect(created).rejects.toMatchObject({
-        status: 404,
-        code: "workspace_not_found",
+      const [outcome] = await created;
+      expect(outcome).toMatchObject({
+        status: "rejected",
+        reason: { status: 404, code: "workspace_not_found" },
       });
     } finally {
       archive.release();
@@ -883,6 +887,30 @@ describe("workspace integrations", () => {
     });
     expect(rotated).toMatchObject({
       status: "pending",
+      lastError: null,
+      lastCheckedAt: new Date("2026-12-02T12:00:02.000Z"),
+    });
+  });
+  it("keeps a newer status when grad sends the current host with a stale result", async () => {
+    const service = serviceWith();
+    const { userId, workspaceId } = await admin();
+    const created = await service.create(userId, workspaceId, langfuse);
+    await service.internal.update(workspaceId, created.id, {
+      version: created.version,
+      status: "active",
+      last_checked_at: "2026-12-02T12:00:02.000Z",
+    });
+
+    await expect(
+      service.internal.update(workspaceId, created.id, {
+        version: created.version,
+        host: "https://cloud.langfuse.com",
+        status: "failing",
+        last_error: "HTTP 503",
+        last_checked_at: "2026-12-02T12:00:01.000Z",
+      }),
+    ).resolves.toMatchObject({
+      status: "active",
       lastError: null,
       lastCheckedAt: new Date("2026-12-02T12:00:02.000Z"),
     });

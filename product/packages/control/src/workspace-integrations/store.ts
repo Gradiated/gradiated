@@ -319,7 +319,10 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
         ) {
           delete patch.lastCheckedAt;
           // A new host or credentials still start pending.
-          if (patch.host !== undefined || patch.sealed !== undefined) {
+          if (
+            (patch.host !== undefined && patch.host !== current.host) ||
+            patch.sealed !== undefined
+          ) {
             patch.status = "pending";
             patch.lastError = null;
           } else {

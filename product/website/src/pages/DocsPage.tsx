@@ -322,7 +322,6 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
     heading: "Training",
     items: [
       "training-overview",
-      "recipe-router",
       "training-trajectories",
       "training-recipes",
       "training-rubrics",
@@ -335,51 +334,26 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
   },
   {
     heading: "Recipe guides",
-    items: [
-      "recipe-decision-model",
-      "recipe-sft",
-      "recipe-dpo",
-      "recipe-rl-agents",
-      "recipe-traces-to-environments",
-      "recipe-distillation",
-      "recipe-cartridges",
-      "recipe-reward-models",
-      "recipe-embeddings",
-    ],
+    items: ["recipe-router", "recipe-decision-model", "recipe-sft"],
   },
   {
-    heading: "Trace integrations",
+    heading: "Import data",
     items: [
       "integrations-overview",
       "integration-langfuse",
       "integration-langsmith",
       "integration-braintrust",
       "integration-posthog",
-      "integration-phoenix",
     ],
   },
   {
     heading: "Advanced",
-    items: [
-      "training-custom-loops",
-      "training-advanced-objectives",
-      "training-tuning-troubleshooting",
-      "training-errors",
-      "training-self-hosting",
-      "training-observability",
-    ],
+    items: ["training-self-hosting"],
   },
   { heading: "Integrations", items: ["opencode", "codex", "claude-code"] },
   {
     heading: "Reference",
-    items: [
-      "api-reference",
-      "training-api-reference",
-      "primitives-reference",
-      "training-parameters-reference",
-      "cli-reference",
-      "training-changelog",
-    ],
+    items: ["api-reference"],
   },
 ];
 

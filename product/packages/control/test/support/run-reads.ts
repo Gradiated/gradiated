@@ -14,8 +14,6 @@ import {
 } from "../../src/training/records.js";
 import { createTrainingStore } from "../../src/training/store.js";
 
-// Old-stack run reads, kept for the temporal worker's run-store tests until
-// step 5 of the retirement plan removes the worker. The API no longer has them.
 const RunViewSchema = RunRecordSchema.extend({
   task: TaskSchema.shape.name,
   versionId: UuidSchema.nullable(),

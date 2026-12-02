@@ -18,7 +18,6 @@ export const TaskRecordSchema = z.object({
   name: TaskSchema.shape.name,
   baseModelId: TaskSchema.shape.base_model_id,
   comparisonModelId: TaskSchema.shape.comparison_model_id,
-  // Old training columns, read only by the temporal worker until step 5.
   judgeModelId: EvaluationJudgeSchema,
   productionVersionId: TaskSchema.shape.production_version_id,
   trainingSchedule: TaskTrainingScheduleSchema,

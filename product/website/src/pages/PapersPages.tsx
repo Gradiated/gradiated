@@ -333,7 +333,6 @@ export const PapersIndexPage = ({
               role="region"
             >
               <div aria-hidden="true" className="gr-papers-index-head">
-                <span className="gr-label">Year</span>
                 <span className="gr-label">Paper</span>
                 <span className="gr-label">Category</span>
               </div>
@@ -343,20 +342,6 @@ export const PapersIndexPage = ({
 
                 return (
                   <article className="gr-papers-row" key={paper.slug}>
-                    <div className="gr-papers-col-id">
-                      <span className="gr-papers-year">{paper.year}</span>
-                      <a
-                        aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
-                        className="gr-papers-arxiv"
-                        href={paper.arxivUrl}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        <span>arXiv</span>
-                        <ExternalArrowIcon />
-                      </a>
-                    </div>
-
                     <div className="gr-papers-col-paper">
                       <Link
                         className="gr-papers-title-link gr-papers-stretched-link"
@@ -367,7 +352,21 @@ export const PapersIndexPage = ({
                       <p className="gr-papers-oneliner">
                         <RichMathText inline text={paper.oneLiner} />
                       </p>
-                      <span className="gr-papers-authors">{paper.authors}</span>
+                      <div className="gr-papers-row-meta">
+                        <span>{paper.authors}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{paper.year}</span>
+                        <a
+                          aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
+                          className="gr-papers-arxiv"
+                          href={paper.arxivUrl}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                        >
+                          <span>arXiv</span>
+                          <ExternalArrowIcon />
+                        </a>
+                      </div>
                     </div>
 
                     <div className="gr-papers-col-category">

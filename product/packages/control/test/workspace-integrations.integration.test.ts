@@ -872,5 +872,18 @@ describe("workspace integrations", () => {
         status: "ok",
       }),
     ).rejects.toMatchObject({ status: 422 });
+
+    // A stale result sent with new credentials still leaves them untested.
+    const rotated = await service.internal.update(workspaceId, created.id, {
+      version: created.version,
+      credentials: { public_key: "pk-3", secret_key: "sk-3" },
+      status: "ok",
+      last_checked_at: "2026-12-02T12:00:00.000Z",
+    });
+    expect(rotated).toMatchObject({
+      status: "untested",
+      lastError: null,
+      lastCheckedAt: new Date("2026-12-02T12:00:02.000Z"),
+    });
   });
 });

@@ -310,9 +310,15 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
           current.lastCheckedAt &&
           patch.lastCheckedAt < current.lastCheckedAt
         ) {
-          delete patch.status;
-          delete patch.lastError;
           delete patch.lastCheckedAt;
+          // A new host or credentials still start untested.
+          if (patch.host !== undefined || patch.sealed !== undefined) {
+            patch.status = "untested";
+            patch.lastError = null;
+          } else {
+            delete patch.status;
+            delete patch.lastError;
+          }
         }
 
         const [row] = await transaction

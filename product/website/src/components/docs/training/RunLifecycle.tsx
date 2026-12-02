@@ -25,7 +25,7 @@ const STATIONS: Station[] = [
     id: "traces",
     name: "Traces",
     gives: "records",
-    what: "Production logs or labeled examples, as chat records. Push a file, import from Hugging Face, or sync Langfuse, LangSmith, Braintrust, PostHog or Phoenix on a schedule.",
+    what: "Production logs or labeled examples, as chat records. Push a file, import from Hugging Face, or sync Langfuse, LangSmith, Braintrust or PostHog on a schedule.",
     cli: "grad import ./traces.jsonl --dataset support-prod",
     sdk: {
       Python: 'client.datasets.push("support-prod", "./traces.jsonl")',

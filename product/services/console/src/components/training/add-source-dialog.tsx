@@ -1,3 +1,4 @@
+import { newIdempotencyKey } from "@gradiated/grad";
 import {
   ArrowLeft,
   Check,
@@ -56,6 +57,7 @@ import {
   type SourceFormValues,
 } from "@/lib/grad/source-form";
 import { cn } from "@/lib/utils";
+import { LoadFailed } from "@/pages/console-page";
 
 type Step = "provider" | "integration" | "configure";
 
@@ -88,6 +90,7 @@ export const AddSourceDialog = ({
   const [created, setCreated] = useState<Integration | null>(null);
   const [form, setForm] = useState<IntegrationFormValues>(emptyFormValues);
   const [source, setSource] = useState<SourceFormValues>(emptySourceForm);
+  const [sourceKey, setSourceKey] = useState(newIdempotencyKey);
   const [error, setError] = useState<string | null>(null);
 
   const all = integrations.data ?? [];
@@ -101,6 +104,7 @@ export const AddSourceDialog = ({
     setCreated(null);
     setForm(emptyFormValues());
     setSource(emptySourceForm());
+    setSourceKey(newIdempotencyKey());
     setError(null);
     setStep("integration");
   };
@@ -114,6 +118,7 @@ export const AddSourceDialog = ({
     if (!spec) return;
     if (choice !== NEW) {
       setError(null);
+      setSourceKey(newIdempotencyKey());
       setStep("configure");
       return;
     }
@@ -151,6 +156,7 @@ export const AddSourceDialog = ({
       setChoice(tested.name);
       setCreated(null);
       setForm(emptyFormValues());
+      setSourceKey(newIdempotencyKey());
       setStep("configure");
     } catch (err) {
       setError(integrationSaveMessage(err, `Could not connect ${spec.name}.`));
@@ -169,6 +175,7 @@ export const AddSourceDialog = ({
     try {
       const { syncError } = await createSource.mutateAsync({
         dataset,
+        idempotencyKey: sourceKey,
         provider: {
           kind: spec.id,
           integration: choice,
@@ -228,6 +235,14 @@ export const AddSourceDialog = ({
               <Skeleton className="h-14 w-full" />
               <Skeleton className="h-14 w-full" />
             </div>
+          ) : integrations.isError ? (
+            // Without the list, the next step would hide saved accounts and
+            // invite a duplicate integration.
+            <LoadFailed
+              subject="integrations"
+              retrying={integrations.isFetching}
+              onRetry={() => void integrations.refetch()}
+            />
           ) : (
             <ProviderPicker
               providers={SOURCE_PROVIDERS}
@@ -263,7 +278,16 @@ export const AddSourceDialog = ({
         ) : null}
 
         {step === "configure" && spec ? (
-          <SourceFields spec={spec} values={source} onChange={setSource} />
+          <SourceFields
+            spec={spec}
+            values={source}
+            onChange={(next) => {
+              // New inputs are a new create; a retry of the same ones reuses
+              // its key, so a lost response can't add the source twice.
+              setSourceKey(newIdempotencyKey());
+              setSource(next);
+            }}
+          />
         ) : null}
 
         <DialogFooter className="flex flex-wrap items-center justify-between gap-2">

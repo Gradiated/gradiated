@@ -847,7 +847,11 @@ export const useSyncSource = () => {
   });
 };
 
-export type NewSource = CreateSourceRequest & { dataset: string };
+export type NewSource = CreateSourceRequest & {
+  dataset: string;
+  /** One per logical create: the same key on a retry returns the first source. */
+  idempotencyKey: string;
+};
 
 /**
  * Creates a source on a dataset and starts its first sync. A sync that fails
@@ -859,10 +863,10 @@ export const useCreateSource = () => {
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: async ({ dataset, ...body }: NewSource) => {
+    mutationFn: async ({ dataset, idempotencyKey, ...body }: NewSource) => {
       const api = requireSession(session);
       const source = await api.createDatasetSource(dataset, body, {
-        idempotencyKey: newIdempotencyKey(),
+        idempotencyKey,
       });
       try {
         await api.syncSource(source.id, {});

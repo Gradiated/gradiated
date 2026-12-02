@@ -587,9 +587,7 @@ describe("GitHub installation connection from Settings", () => {
     expect((await response.json()).github_installations).toEqual([
       { id: 43, account: "other", repository_selection: "selected" },
     ]);
-    expect(rows.find((row) => row.provider === "slack")?.status).toBe(
-      "active",
-    );
+    expect(rows.find((row) => row.provider === "slack")?.status).toBe("active");
   });
 
   it.each(["PUT", "DELETE"])(

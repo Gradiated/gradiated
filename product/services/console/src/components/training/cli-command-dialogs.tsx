@@ -53,8 +53,11 @@ export const startRunSnippet = (
 ): { code: string; language: "bash" | "python" } => {
   const dataset = options?.dataset?.trim() || "support-traces";
   const recipe = options?.recipe?.trim() || "sft";
-  const model = options?.model?.trim() || "qwen3-8b";
-  const runName = `${dataset.replace(/[^a-z0-9-]+/gi, "-").replace(/^-|-$/g, "") || "my"}-${recipe}`;
+  const model = options?.model?.trim() || "qwen/qwen3-8b";
+  // Run names are at most 64 characters; leave room for "-loop".
+  const slug =
+    dataset.replace(/[^a-z0-9-]+/gi, "-").replace(/^-|-$/g, "") || "my";
+  const runName = `${slug.slice(0, 64 - 5 - recipe.length - 1).replace(/-$/, "")}-${recipe}`;
 
   if (tab === "python-managed") {
     return {

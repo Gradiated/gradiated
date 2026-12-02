@@ -916,6 +916,22 @@ describe("integrations settings and the add-source form", () => {
   });
 });
 
+describe("start-run snippets", () => {
+  it("use the catalog model id and run names the API accepts", () => {
+    const cli = startRunSnippet("cli", { dataset: "d".repeat(64) }).code;
+    expect(cli).toContain("qwen/qwen3-8b");
+    const names = [...cli.matchAll(/--name (\S+)/g)].map((m) => m[1]!);
+    const interactive = startRunSnippet("python-interactive", {
+      dataset: "d".repeat(64),
+    }).code;
+    names.push(
+      ...[...interactive.matchAll(/name="([^"]+)"/g)].map((m) => m[1]!),
+    );
+    expect(names.length).toBeGreaterThan(1);
+    for (const name of names) expect(name.length).toBeLessThanOrEqual(64);
+  });
+});
+
 describe("retrying a create that may have been saved", () => {
   it("updates the integration a lost create saved instead of creating another", async () => {
     const stub = globalThis as unknown as {

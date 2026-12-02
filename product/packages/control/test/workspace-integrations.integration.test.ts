@@ -363,6 +363,7 @@ describe("workspace integrations", () => {
     expect(grad.rotated).not.toHaveBeenCalled();
 
     const updated = await service.update(userId, workspaceId, "langfuse", {
+      host: "https://cloud.langfuse.com",
       credentials: { secret_key: "sk-lf-rotated" },
     });
 
@@ -436,6 +437,7 @@ describe("workspace integrations", () => {
 
     await expect(
       service.update(userId, workspaceId, "langfuse", {
+        host: "https://cloud.langfuse.com",
         credentials: { secret_key: "sk-lf-saved" },
       }),
     ).rejects.toMatchObject({ status: 503, code: "training_unavailable" });
@@ -447,6 +449,7 @@ describe("workspace integrations", () => {
     rotated.mockResolvedValueOnce(undefined);
     await expect(
       service.update(userId, workspaceId, "langfuse", {
+        host: "https://cloud.langfuse.com",
         credentials: { secret_key: "sk-lf-saved" },
       }),
     ).resolves.toMatchObject({ name: "langfuse" });
@@ -591,6 +594,7 @@ describe("workspace integrations", () => {
       service.internal.update(workspaceId, id, {
         version: created.version,
         status: "ok",
+        last_checked_at: "2026-12-02T13:00:00.000Z",
       }),
     ).resolves.toBeUndefined();
   });
@@ -602,6 +606,7 @@ describe("workspace integrations", () => {
 
     await expect(
       service.update(userId, workspaceId, "langfuse", {
+        host: "https://cloud.langfuse.com",
         credentials: { secret_key: "sk-new" },
       }),
     ).resolves.toMatchObject({ usedBy: unused });
@@ -637,6 +642,7 @@ describe("workspace integrations", () => {
       });
     await expect(
       service.update(userId, workspaceId, "langfuse", {
+        host: "https://cloud.langfuse.com",
         credentials: { secret_key: "sk-for-old-host" },
       }),
     ).rejects.toMatchObject({ status: 409, code: "integration_changed" });
@@ -701,6 +707,7 @@ describe("workspace integrations", () => {
     const tested = await service.internal.update(workspaceId, created.id, {
       version: moved.version,
       status: "ok",
+      last_checked_at: "2026-12-02T13:00:00.000Z",
     });
     expect(tested?.version).toBe(moved.version);
   });
@@ -791,6 +798,7 @@ describe("workspace integrations", () => {
     const tested = await service.internal.update(workspaceId, created.id, {
       version: created.version,
       status: "ok",
+      last_checked_at: "2026-12-02T13:00:00.000Z",
     });
 
     const rotated = await service.internal.update(workspaceId, created.id, {
@@ -803,7 +811,66 @@ describe("workspace integrations", () => {
       version: rotated?.version ?? "",
       status: "failing",
       last_error: "HTTP 401",
+      last_checked_at: "2026-12-02T13:01:00.000Z",
     });
     expect(failed).toMatchObject({ status: "failing", lastError: "HTTP 401" });
+  });
+
+  it("binds new credentials to the host the client names", async () => {
+    const grad = fakeGrad();
+    const service = serviceWith(grad);
+    const { userId, workspaceId } = await admin();
+    await service.create(userId, workspaceId, langfuse);
+
+    await expect(
+      service.update(userId, workspaceId, "langfuse", {
+        credentials: { secret_key: "sk-no-host" },
+      }),
+    ).rejects.toMatchObject({ status: 422, code: "integration_host_required" });
+
+    // Another admin moves it; a retried rotation for the old host can't land there.
+    await service.update(userId, workspaceId, "langfuse", {
+      host: "https://langfuse.example.com",
+      credentials: { public_key: "pk-b", secret_key: "sk-b" },
+    });
+    await expect(
+      service.update(userId, workspaceId, "langfuse", {
+        host: "https://cloud.langfuse.com",
+        credentials: { secret_key: "sk-for-a" },
+      }),
+    ).rejects.toMatchObject({ code: "integration_credentials_invalid" });
+    await expect(
+      service.get(userId, workspaceId, "langfuse"),
+    ).resolves.toMatchObject({ host: "https://langfuse.example.com" });
+  });
+
+  it("keeps the newest connection-test result", async () => {
+    const service = serviceWith();
+    const { userId, workspaceId } = await admin();
+    const created = await service.create(userId, workspaceId, langfuse);
+
+    await service.internal.update(workspaceId, created.id, {
+      version: created.version,
+      status: "ok",
+      last_error: null,
+      last_checked_at: "2026-12-02T12:00:02.000Z",
+    });
+    const older = await service.internal.update(workspaceId, created.id, {
+      version: created.version,
+      status: "failing",
+      last_error: "HTTP 503",
+      last_checked_at: "2026-12-02T12:00:01.000Z",
+    });
+    expect(older).toMatchObject({
+      status: "ok",
+      lastError: null,
+      lastCheckedAt: new Date("2026-12-02T12:00:02.000Z"),
+    });
+    await expect(
+      service.internal.update(workspaceId, created.id, {
+        version: created.version,
+        status: "ok",
+      }),
+    ).rejects.toMatchObject({ status: 422 });
   });
 });

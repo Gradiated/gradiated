@@ -2710,7 +2710,7 @@ export interface components {
     };
     /** @description Changes the host or rotates credentials; the status returns to `untested`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration. */
     UpdateWorkspaceIntegration: {
-      /** @description The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Changing the host of an integration that holds credentials needs every credential again, in this request. */
+      /** @description The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Required with `credentials`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request. */
       host?: string | null;
       credentials?: components["schemas"]["WorkspaceIntegrationCredentials"];
     };

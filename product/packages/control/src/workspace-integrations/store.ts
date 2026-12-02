@@ -304,6 +304,16 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
           versionOf(current) !== expectedVersion
         )
           throw new IntegrationChangedError();
+        // A test result older than the stored one doesn't replace it.
+        if (
+          patch.lastCheckedAt &&
+          current.lastCheckedAt &&
+          patch.lastCheckedAt < current.lastCheckedAt
+        ) {
+          delete patch.status;
+          delete patch.lastError;
+          delete patch.lastCheckedAt;
+        }
 
         const [row] = await transaction
           .update(workspaceIntegrations)

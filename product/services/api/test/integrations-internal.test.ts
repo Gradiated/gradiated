@@ -153,6 +153,7 @@ describe("internal integration routes for grad", () => {
         await call("PATCH", `${base}/${id}`, {
           version: record.version,
           status: "ok",
+          last_checked_at: "2026-12-02T13:00:00.000Z",
         })
       ).status,
     ).toBe(404);

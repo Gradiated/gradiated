@@ -182,7 +182,7 @@ export const UpdateWorkspaceIntegrationSchema = z
       .nullable()
       .optional()
       .openapi({
-        description: `${HOST_DESCRIPTION} Null resets it to the provider's public host. Changing the host of an integration that holds credentials needs every credential again, in this request.`,
+        description: `${HOST_DESCRIPTION} Null resets it to the provider's public host. Required with \`credentials\`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request.`,
       }),
     credentials: IntegrationCredentialsSchema.optional(),
   })

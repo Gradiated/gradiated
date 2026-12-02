@@ -384,6 +384,14 @@ export const createWorkspaceIntegrationService = (
       );
       // `credentials: {}` changes nothing, like leaving them out.
       const rotating = Object.keys(given).length > 0;
+      // New credentials name the host they are for, so a retry after someone
+      // else moved the integration can't attach them to the new host.
+      if (rotating && input.host === undefined)
+        throw new WorkspaceIntegrationError(
+          422,
+          "integration_host_required",
+          "Send the integration's host with its new credentials: the host they are for.",
+        );
       // Nothing changes: keep the last test's status and error.
       if (host === named.host && !rotating) return withUsage(named);
 
@@ -469,6 +477,15 @@ export const createWorkspaceIntegrationService = (
       },
 
       async update(workspaceId, id, input) {
+        if (
+          (input.status === "ok" || input.status === "failing") &&
+          !input.last_checked_at
+        )
+          throw new WorkspaceIntegrationError(
+            422,
+            "validation_failed",
+            "A connection-test status needs last_checked_at.",
+          );
         const record = await store.get(workspaceId, id);
         if (!record) return undefined;
         if (

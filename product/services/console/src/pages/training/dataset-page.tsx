@@ -203,8 +203,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
               <p className="text-sm text-muted-foreground">
                 No sources feed this dataset yet. Connect Langfuse, PostHog,
-                LangSmith, Braintrust, or Arize Phoenix to sync traces
-                automatically
+                LangSmith or Braintrust to sync traces automatically
                 {integrations ? (
                   "."
                 ) : (

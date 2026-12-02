@@ -3,9 +3,10 @@ import {
   problemContent,
   TimestampSchema,
 } from "@gradiated/contracts";
-import type {
-  IntegrationService,
-  SlackIntegrationRecord,
+import {
+  ControlServiceError,
+  type IntegrationService,
+  type SlackIntegrationRecord,
 } from "@gradiated/control";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 
@@ -159,6 +160,59 @@ const submit = createRoute({
   },
 });
 
+const installationParams = params.extend({
+  installation_id: z.coerce
+    .number()
+    .int()
+    .positive()
+    .describe("The GitHub App installation."),
+});
+
+const connectGithub = createRoute({
+  ...consoleOnly,
+  method: "put",
+  path: "/api/v1/organizations/{organization_id}/github-installations/{installation_id}",
+  operationId: "connectGithubInstallation",
+  tags: ["GitHub installations"],
+  summary: "Connect a GitHub App installation to the organization",
+  description:
+    "Verifies the installation with GitHub using the signed-in admin's linked GitHub account, as starting a project does, then records it for the organization. Connecting it again refreshes the recorded account and repository selection.",
+  request: { params: installationParams },
+  responses: {
+    200: {
+      description: "The installation is connected.",
+      content: { "application/json": { schema: EngineerOnboardingSchema } },
+    },
+    409: {
+      description:
+        "github_authorization_required, github_installation_unverified or github_repositories_required; conflict when the installation belongs to another organization.",
+      content: problemContent,
+    },
+    422: { description: "Invalid installation ID.", content: problemContent },
+    ...errors,
+  },
+});
+
+const disconnectGithub = createRoute({
+  ...consoleOnly,
+  method: "delete",
+  path: "/api/v1/organizations/{organization_id}/github-installations/{installation_id}",
+  operationId: "disconnectGithubInstallation",
+  tags: ["GitHub installations"],
+  summary: "Disconnect a GitHub App installation from the organization",
+  description:
+    "Removes the organization's record of the installation, so Gradiated no longer uses it. The app stays installed on GitHub until it is uninstalled there. Disconnecting an installation that is not connected changes nothing.",
+  request: { params: installationParams },
+  responses: {
+    200: {
+      description: "The installation is not connected.",
+      content: { "application/json": { schema: EngineerOnboardingSchema } },
+    },
+    422: { description: "Invalid installation ID.", content: problemContent },
+    ...errors,
+  },
+});
+
 export const registerEngineerOnboardingRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   dependencies: {
@@ -240,7 +294,7 @@ export const registerEngineerOnboardingRoutes = (
       throw new ApiProblem(
         problems.onboardingConflict(
           "github_authorization_required",
-          "Connect your GitHub account before starting the project.",
+          "Link your GitHub account, then try again.",
         ),
       );
 
@@ -330,6 +384,62 @@ export const registerEngineerOnboardingRoutes = (
 
     return current;
   };
+
+  app.openapi(connectGithub, async (context) => {
+    context.header("Cache-Control", "no-store");
+    const { organization_id, installation_id } = context.req.valid("param");
+    const { owner } = await requireOnboardingAdmin(
+      context,
+      organizations,
+      organization_id,
+    );
+    const installation = await verifyInstallation(
+      context.req.raw.headers,
+      installation_id,
+    );
+    await integrations.recordGithubInstallation(
+      owner.userId,
+      owner.organizationId,
+      {
+        id: installation.id,
+        account_login: installation.account,
+        repository_selection: installation.repository_selection,
+      },
+    );
+
+    return context.json(await state(owner), 200);
+  });
+
+  app.openapi(disconnectGithub, async (context) => {
+    context.header("Cache-Control", "no-store");
+    const { organization_id, installation_id } = context.req.valid("param");
+    const { owner } = await requireOnboardingAdmin(
+      context,
+      organizations,
+      organization_id,
+    );
+    const connected = await integrations.list(
+      owner.userId,
+      owner.organizationId,
+    );
+    for (const integration of connected)
+      if (
+        integration.provider === "github" &&
+        integration.externalId === String(installation_id)
+      )
+        // A concurrent disconnect may revoke it first.
+        await integrations
+          .revoke(owner.userId, owner.organizationId, integration.id)
+          .catch((error: unknown) => {
+            if (
+              !(error instanceof ControlServiceError) ||
+              error.code !== "not_found"
+            )
+              throw error;
+          });
+
+    return context.json(await state(owner), 200);
+  });
 
   app.openapi(read, async (context) => {
     context.header("Cache-Control", "no-store");

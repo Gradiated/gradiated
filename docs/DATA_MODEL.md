@@ -209,7 +209,7 @@ An invitation is pending until it is accepted or revoked; expiry is derived from
 One table for every connection to an external provider:
 
 - **Installs** (`github`, `slack`) are organization-wide (`workspace_id` null). No credentials are stored: Slack uses Gradiated's bot token from configuration and GitHub App tokens are minted on demand.
-- **Training integrations** (`langfuse`, `langsmith`, `braintrust`, `posthog`, `phoenix`, `huggingface`, `wandb`, `mlflow`) belong to one workspace and hold a name, an https host and sealed credentials. grad uses them as trace sources, for Hugging Face imports and as training loggers, and references them by `id` from its own database.
+- **Training integrations** (`langfuse`, `langsmith`, `braintrust`, `posthog`, `huggingface`, `wandb`, `mlflow`) belong to one workspace and hold a name, an https host and sealed credentials. grad uses them as trace sources, for Hugging Face imports and as training loggers, and references them by `id` from its own database.
 
 | Field                     | Type        | Null | Rules                                                                                |
 | ------------------------- | ----------- | ---- | ------------------------------------------------------------------------------------ |

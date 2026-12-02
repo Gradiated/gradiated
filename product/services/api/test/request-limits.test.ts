@@ -99,6 +99,8 @@ describe("API request limits", () => {
     { method: "GET", path: "engineer-onboarding", limit: 60 },
     { method: "POST", path: "engineer-onboarding/submission", limit: 5 },
     { method: "GET", path: "github-installations", limit: 30 },
+    { method: "PUT", path: "github-installations/42", limit: 30 },
+    { method: "DELETE", path: "github-installations/42", limit: 30 },
   ])(
     "limits engineer onboarding route $method $path per IP",
     async ({ method, path, limit }) => {

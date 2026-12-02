@@ -36,6 +36,11 @@ const ApiOnlyEnvironmentSchema = z.object({
   // adapters: {"qwen/qwen3-8b": {"model_id", "repository", "revision"}}. Bases
   // not listed fall back to the catalog's training profiles.
   GRAD_SERVING_BASES: z.string().min(2).optional(),
+  // Workspace integration credentials are sealed with data keys from this KMS
+  // key (ARN or alias). Locally, INTEGRATIONS_ENCRYPTION_KEY (32 random bytes
+  // in base64) seals them instead. With neither, integrations answer 503.
+  INTEGRATIONS_KMS_KEY_ID: OptionalSecret,
+  INTEGRATIONS_ENCRYPTION_KEY: OptionalSecret,
   CONTENTS_BUCKET: z.string().min(1).optional(),
   METRICS_PORT: PortSchema.default(9_464),
   MCP_RESOURCE_URL: z.url().default("https://mcp.gradiated.com/mcp"),
@@ -96,6 +101,11 @@ export const parseApiEnvironment = (
   if (own.TRAINING_INTERNAL_TOKEN_PREVIOUS && !own.TRAINING_INTERNAL_TOKEN)
     throw new Error(
       "TRAINING_INTERNAL_TOKEN_PREVIOUS needs TRAINING_INTERNAL_TOKEN.",
+    );
+
+  if (environment.NODE_ENV === "production" && own.INTEGRATIONS_ENCRYPTION_KEY)
+    throw new Error(
+      "INTEGRATIONS_ENCRYPTION_KEY is for local development; production uses INTEGRATIONS_KMS_KEY_ID.",
     );
 
   const shared = parseEnvironment(environment);

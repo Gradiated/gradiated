@@ -35,6 +35,9 @@ const publicRoutes = new Set([
 ]);
 
 const validInputs: Record<string, { query?: string; body?: unknown }> = {
+  "POST /api/v1/workspaces/:workspace_id/integrations": {
+    body: { provider: "langfuse" },
+  },
   "POST /api/v1/organizations/:organization_id/slack-invitations": {
     body: {},
   },
@@ -137,6 +140,7 @@ const pathParameters: Record<string, string> = {
   version_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b8e",
   run_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b8d",
   task: "support-triage",
+  name: "langfuse",
   user_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b8f",
   invitation_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b90",
 };

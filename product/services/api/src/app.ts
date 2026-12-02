@@ -41,6 +41,7 @@ import { registerTrainingTokenRoutes } from "./routes/training-tokens.js";
 import { registerOAuthDeviceRoutes } from "./routes/oauth-device.js";
 import { registerOAuthTokenExchangeRoutes } from "./routes/oauth-token-exchange.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
+import { registerWorkspaceIntegrationRoutes } from "./routes/workspace-integrations.js";
 import { registerPlaygroundMcpRoutes } from "./routes/playground-mcp.js";
 import { createOutboundFetch } from "./mcp/outbound.js";
 import { createMcpProxy, type McpProxy } from "./mcp/proxy.js";
@@ -270,6 +271,7 @@ export const createApp = ({
     apiKeys: services.workspaces,
   });
   registerWorkspaceRoutes(app, services.workspaces);
+  registerWorkspaceIntegrationRoutes(app, services.workspaceIntegrations);
   registerPlaygroundMcpRoutes(app, services.workspaces, mcpProxy);
   registerGenerationRoutes(app, services.usage, services.traces);
   registerTrainingRoutes(app, services.training);

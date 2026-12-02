@@ -160,4 +160,25 @@ describe("service logging", () => {
       event: "request_failed",
     });
   });
+  it("never suppresses audit events and keeps their integration fields", () => {
+    const { log, entries } = recordingLogger();
+
+    for (let i = 0; i < 15; i++)
+      log("info", "integration_resolved", {
+        audit: true,
+        integration_id: "int_0123456789abcdef01234567",
+        use: "langfuse source",
+      });
+    log("info", "integration_resolved", {
+      audit: true,
+      integration_id: "int bad/../id",
+    });
+
+    expect(entries()).toHaveLength(16);
+    expect(entries()[14]).toMatchObject({
+      integration_id: "int_0123456789abcdef01234567",
+      use: "langfuse source",
+    });
+    expect(entries()[15]).not.toHaveProperty("integration_id");
+  });
 });

@@ -14,12 +14,14 @@ import {
   UsageEventRejectedError,
   type PriceListRecord,
   type TrainingBillingService,
+  type WorkspaceIntegrationService,
 } from "@gradiated/control";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { requestId } from "hono/request-id";
 
 import { problemResponse, problems, toApiProblem } from "./http/problems.js";
+import { registerInternalIntegrationRoutes } from "./integrations-internal.js";
 import { serviceLog } from "./logging.js";
 import type { ApiEnvironment } from "./types.js";
 
@@ -27,6 +29,8 @@ export interface TrainingInternalDependencies {
   // The current token and, during a rotation, the previous one.
   tokens: readonly string[];
   billing: TrainingBillingService;
+  // Workspace integrations grad proxies and resolves on Cloud.
+  integrations?: WorkspaceIntegrationService["internal"];
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -152,6 +156,7 @@ const etagOf = (version: string) => `"${version}"`;
 export const createTrainingInternalApp = ({
   tokens,
   billing,
+  integrations,
 }: TrainingInternalDependencies) => {
   const authorized = createTokenCheck(tokens);
   const app = new OpenAPIHono<ApiEnvironment>({
@@ -223,6 +228,8 @@ export const createTrainingInternalApp = ({
       );
     }
   });
+
+  if (integrations) registerInternalIntegrationRoutes(app, integrations);
 
   app.onError((error, context) => {
     const problem = toApiProblem(error);

@@ -30,7 +30,7 @@ the new one. It has no per-IP rate limit.
 ## Workspace integrations
 
 On Gradiated Cloud a workspace's connections to the tools training uses
-(Langfuse, LangSmith, Braintrust, PostHog, Phoenix, Hugging Face, W&B, MLflow)
+(Langfuse, LangSmith, Braintrust, PostHog, Hugging Face, W&B, MLflow)
 are workspace rows of the `integrations` table, beside the organization's
 GitHub and Slack installs; see [DATA_MODEL.md](../../../docs/DATA_MODEL.md). The console manages them through
 `/api/v1/workspaces/{workspace_id}/integrations[/{name}]` with grad's public

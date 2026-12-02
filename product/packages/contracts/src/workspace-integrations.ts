@@ -13,7 +13,6 @@ export const WORKSPACE_INTEGRATION_PROVIDERS = [
   "langsmith",
   "braintrust",
   "posthog",
-  "phoenix",
   "huggingface",
   "wandb",
   "mlflow",
@@ -85,9 +84,7 @@ export const IntegrationCredentialsSchema = z
   .strictObject({
     public_key: credential("Langfuse public key (`pk-lf-...`)."),
     secret_key: credential("Langfuse secret key (`sk-lf-...`)."),
-    api_key: credential(
-      "LangSmith, Braintrust or W&B API key; Phoenix API key (optional).",
-    ),
+    api_key: credential("LangSmith, Braintrust or W&B API key."),
     personal_api_key: credential("PostHog personal API key (`phx_...`)."),
     token: credential(
       "Hugging Face access token; MLflow tracking-server bearer token (optional).",
@@ -95,7 +92,7 @@ export const IntegrationCredentialsSchema = z
   })
   .openapi("WorkspaceIntegrationCredentials", {
     description:
-      "Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; phoenix `api_key` (optional); huggingface `token`; mlflow `token` (optional).",
+      "Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; huggingface `token`; mlflow `token` (optional).",
   });
 
 export const IntegrationUsageSchema = z
@@ -124,7 +121,7 @@ export const IntegrationUsageSchema = z
 export type IntegrationUsage = z.infer<typeof IntegrationUsageSchema>;
 
 const HOST_DESCRIPTION =
-  "The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host.";
+  "The provider's base URL (https). Defaults to its public host. Required for mlflow (the tracking URI). Credentials are only ever sent to this host.";
 
 export const WorkspaceIntegrationSchema = z
   .object({

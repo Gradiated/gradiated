@@ -103,6 +103,7 @@ export interface GradStoryOptions {
   deploy?: "unavailable" | "published";
   planError?: boolean;
   loading?: boolean;
+  integrations?: readonly Integration[];
 }
 
 export const gradHandlers = ({
@@ -113,6 +114,7 @@ export const gradHandlers = ({
   deploy = "unavailable",
   planError = false,
   loading = false,
+  integrations: integrationRows = integrations,
 }: GradStoryOptions = {}) => {
   const findRun = (id: unknown) => runRows.find((run) => run.id === id);
 
@@ -346,7 +348,7 @@ export const gradHandlers = ({
         submitted_at: "2026-11-26T10:30:00.000Z",
       }),
     ),
-    http.get(INTEGRATIONS, () => page(integrations)),
+    http.get(INTEGRATIONS, () => page(integrationRows)),
     http.post(INTEGRATIONS, async ({ request }) => {
       const body = (await request.json().catch(() => ({}))) as {
         provider?: Integration["provider"];
@@ -357,7 +359,7 @@ export const gradHandlers = ({
       return json({
         id: "int_0000000000000000000000ff",
         workspaceId: "00000000-0000-4000-8000-000000000002",
-        name: body.name ?? defaultIntegrationName(provider, integrations),
+        name: body.name ?? defaultIntegrationName(provider, integrationRows),
         provider,
         host: body.host ?? providerSpec(provider).defaultHost ?? "",
         status: "pending",
@@ -370,7 +372,7 @@ export const gradHandlers = ({
     }),
     http.post(`${API}/integrations/:name/test`, ({ params }) => {
       const name = String(params.name);
-      const found = integrations.find((i) => i.name === name);
+      const found = integrationRows.find((i) => i.name === name);
       return json({
         ...(found ?? { ...integrations[0]!, name, usedBy: noUsage }),
         status: "active",
@@ -379,7 +381,7 @@ export const gradHandlers = ({
       });
     }),
     http.patch(`${INTEGRATIONS}/:name`, async ({ params, request }) => {
-      const found = integrations.find((i) => i.name === params.name);
+      const found = integrationRows.find((i) => i.name === params.name);
       const body = (await request.json().catch(() => ({}))) as {
         host?: string;
         credentials?: Record<string, string>;
@@ -396,7 +398,7 @@ export const gradHandlers = ({
         : problem(404, "not_found", "Integration not found");
     }),
     http.delete(`${INTEGRATIONS}/:name`, ({ params }) => {
-      const found = integrations.find((i) => i.name === params.name);
+      const found = integrationRows.find((i) => i.name === params.name);
       return found && found.usedBy.count > 0
         ? HttpResponse.json(
             {

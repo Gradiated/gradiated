@@ -222,6 +222,8 @@ export const TOOL_CONFIG: Record<OperationId, ToolConfig> = {
   getNdaDocument: { enabled: false, reason: CONSOLE },
   createNdaSigningSession: { enabled: false, reason: CONSOLE },
   getGithubInstallations: { enabled: false, reason: CONSOLE },
+  connectGithubInstallation: { enabled: false, reason: CONSOLE },
+  disconnectGithubInstallation: { enabled: false, reason: CONSOLE },
   createSlackInvitation: { enabled: false, reason: CONSOLE },
   getEngineerOnboarding: { enabled: false, reason: CONSOLE },
   submitEngineerOnboarding: { enabled: false, reason: CONSOLE },

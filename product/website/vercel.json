@@ -132,6 +132,11 @@
       "source": "/docs/usage/",
       "destination": "/docs/",
       "permanent": true
+    },
+    {
+      "source": "/docs/training/integrations/phoenix/",
+      "destination": "/docs/training/integrations/",
+      "permanent": true
     }
   ],
   "rewrites": [

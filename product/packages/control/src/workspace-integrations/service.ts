@@ -370,6 +370,8 @@ export const createWorkspaceIntegrationService = (
         input.credentials ?? {},
         true,
       );
+      // Nothing changes: keep the last test's status and error.
+      if (!hostChanged && !rotating) return withUsage(record);
 
       const patch: IntegrationRecordPatch = {
         status: "untested",

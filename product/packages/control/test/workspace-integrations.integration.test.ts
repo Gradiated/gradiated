@@ -348,6 +348,16 @@ describe("workspace integrations", () => {
       last_checked_at: "2026-12-02T10:00:00.000Z",
     });
 
+    await expect(
+      service.update(userId, workspaceId, "langfuse", {
+        host: "https://cloud.langfuse.com",
+      }),
+    ).resolves.toMatchObject({
+      status: "failing",
+      lastError: "401 from Langfuse",
+    });
+    expect(grad.rotated).not.toHaveBeenCalled();
+
     const updated = await service.update(userId, workspaceId, "langfuse", {
       credentials: { secret_key: "sk-lf-rotated" },
     });

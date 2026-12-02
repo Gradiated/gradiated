@@ -611,7 +611,7 @@ describe("interactive run detail helpers and views", () => {
 });
 
 describe("integrations settings and the add-source form", () => {
-  it("renders integrations with status, usage, and delete disabled while in use", () => {
+  it("renders integrations with status, usage, and an actions menu", () => {
     const html = renderToStaticMarkup(
       createElement(IntegrationsSection, {
         integrations,
@@ -628,13 +628,13 @@ describe("integrations settings and the add-source form", () => {
     expect(html).toContain("langfuse");
     expect(html).toContain("Connected");
     expect(html).toContain("Failing");
-    expect(html).toContain("personal API key was revoked");
+    // The failing reason is a tooltip, not inline text.
+    expect(html).not.toContain("personal API key was revoked");
     expect(html).toContain("Not tested");
-    expect(html).toContain("1 source (support-traces)");
+    expect(html).toContain("1 source");
+    expect(html).not.toContain("(support-traces)");
     expect(html).toContain("Not used");
-    expect(html).toContain(
-      "In use by 1 source (support-traces). Remove those first.",
-    );
+    expect(html).toContain('aria-label="Actions for langfuse"');
     // No secret names, allowed hosts, or PK:SK formats anywhere.
     expect(html).not.toMatch(/secret|allowed host|pk:sk/i);
 
@@ -685,7 +685,7 @@ describe("integrations settings and the add-source form", () => {
       runs: [{ id: "run_d", name: "nightly-sft" }],
     };
     expect(integrationUsage({ usedBy })).toBe(
-      "2 sources (support), 1 running import, 1 run (nightly-sft), 1 more",
+      "2 sources, 1 running import, 1 run, 1 more",
     );
     expect(
       integrationUsage({
@@ -889,7 +889,7 @@ describe("integrations settings and the add-source form", () => {
       expect(refused).toBeInstanceOf(IntegrationInUseError);
       expect(httpStatus(refused)).toBe(409);
       expect(integrationUsage(refused as IntegrationInUseError)).toBe(
-        "1 source (support)",
+        "1 source",
       );
     } finally {
       stub.__apiFetch.impl = real;

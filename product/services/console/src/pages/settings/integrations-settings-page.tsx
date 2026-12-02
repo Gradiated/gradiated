@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Info,
   LoaderCircle,
+  MoreHorizontal,
   Pencil,
   PlugZap,
   Plus,
@@ -12,7 +13,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { IntegrationInUseError } from "@/api/integrations";
-import { Timestamp } from "@/components/timestamp";
 import {
   IntegrationFields,
   IntegrationStatus,
@@ -31,6 +31,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Table,
   TableBody,
   TableCell,
@@ -38,6 +45,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   useCreateIntegration,
   useDeleteIntegration,
@@ -102,6 +115,16 @@ const IntegrationsSettingsBody = () => {
       <SettingsHeader
         title="Integrations"
         description="Connect observability, dataset and experiment-tracking tools once, then use them for dataset sources, Hugging Face imports and training loggers."
+        {...(canManage && integrations.data?.length
+          ? {
+              actions: (
+                <Button type="button" size="sm" onClick={() => setAdding(true)}>
+                  <Plus />
+                  Add integration
+                </Button>
+              ),
+            }
+          : {})}
       />
       <IntegrationsSection
         integrations={integrations.data ?? []}
@@ -312,124 +335,192 @@ export const IntegrationsSection = ({
     );
   }
 
-  return (
-    <div className="space-y-3">
-      {onAdd ? (
-        <div className="flex justify-end">
-          <Button type="button" size="sm" onClick={onAdd}>
-            <Plus />
-            Add integration
-          </Button>
-        </div>
-      ) : null}
-      <TableCard label="Integrations">
-        <Table>
-          <TableHeader className="bg-muted/40">
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="h-11 pl-5">Integration</TableHead>
-              <TableHead className="h-11">Status</TableHead>
-              <TableHead className="h-11">Used by</TableHead>
-              <TableHead className="h-11 pr-5 text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? <SkeletonRows columns={4} rows={3} /> : null}
-            {integrations.map((integration) => {
-              const spec = providerSpec(integration.provider);
-              const usage = integrationUsage(integration);
+  const hasActions = Boolean(onTest ?? onRotate ?? onDelete);
 
-              return (
-                <TableRow key={integration.name} className="align-top">
-                  <TableCell className="py-3 pl-5">
-                    <div className="flex items-start gap-3">
-                      <ProviderIcon provider={integration.provider} />
-                      <div className="min-w-0">
-                        <p className="font-mono text-xs font-medium">
-                          {integration.name}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {spec.name}
-                          {integration.host ? ` · ${integration.host}` : ""}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Updated <Timestamp value={integration.updatedAt} />
-                        </p>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className="max-w-xs py-3 whitespace-normal">
-                    <IntegrationStatus integration={integration} />
-                  </TableCell>
-                  <TableCell className="py-3 text-xs">
-                    {usage ?? (
-                      <span className="text-muted-foreground">Not used</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="py-3 pr-5 text-right">
-                    <span className="inline-flex flex-wrap justify-end gap-1.5">
-                      {onTest ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2 text-xs"
-                          disabled={testing === integration.name}
-                          onClick={() => onTest(integration)}
-                        >
-                          {testing === integration.name ? (
-                            <LoaderCircle className="size-3 animate-spin" />
-                          ) : (
-                            <PlugZap className="size-3" />
-                          )}
-                          Test
-                        </Button>
-                      ) : null}
-                      {onRotate ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => onRotate(integration)}
-                        >
-                          <Pencil className="size-3" />
-                          Update
-                        </Button>
-                      ) : null}
-                      {onDelete ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                          disabled={usage !== null}
-                          title={
-                            usage
-                              ? `In use by ${usage}. Remove those first.`
-                              : undefined
-                          }
-                          onClick={() => onDelete(integration)}
-                        >
-                          <Trash2 className="size-3" />
-                          Delete
-                        </Button>
-                      ) : null}
-                    </span>
-                    {onDelete && usage ? (
-                      <p className="mt-1.5 text-[11px] text-muted-foreground">
-                        In use, so it can&apos;t be deleted
+  return (
+    <TableCard label="Integrations">
+      <Table>
+        <TableHeader className="bg-muted/40">
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="pl-5">Integration</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Used by</TableHead>
+            {hasActions ? (
+              <TableHead className="w-12 pr-5">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            ) : null}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {loading ? (
+            <SkeletonRows columns={hasActions ? 4 : 3} rows={3} />
+          ) : null}
+          {integrations.map((integration) => {
+            const spec = providerSpec(integration.provider);
+            const usage = integrationUsage(integration);
+            const host = integration.host?.replace(/^https?:\/\//, "");
+
+            return (
+              <TableRow key={integration.name}>
+                <TableCell className="pl-5">
+                  <div className="flex items-center gap-3">
+                    <ProviderIcon provider={integration.provider} />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">
+                        {integration.name}
                       </p>
-                    ) : null}
+                      <p className="truncate text-xs text-muted-foreground">
+                        {spec.name}
+                        {host ? ` · ${host}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell className="max-w-56">
+                  <IntegrationStatus integration={integration} compact />
+                </TableCell>
+                <TableCell className="text-xs">
+                  {usage ? (
+                    <UsageTooltip integration={integration} usage={usage} />
+                  ) : (
+                    <span className="text-muted-foreground">Not used</span>
+                  )}
+                </TableCell>
+                {hasActions ? (
+                  <TableCell className="pr-5 text-right">
+                    <IntegrationActions
+                      integration={integration}
+                      usage={usage}
+                      testing={testing === integration.name}
+                      {...(onTest ? { onTest } : {})}
+                      {...(onRotate ? { onRotate } : {})}
+                      {...(onDelete ? { onDelete } : {})}
+                    />
                   </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </TableCard>
-    </div>
+                ) : null}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </TableCard>
   );
 };
+
+const UsageTooltip = ({
+  integration,
+  usage,
+}: {
+  integration: Integration;
+  usage: string;
+}) => {
+  const { sources, runs } = integration.usedBy;
+  const datasets = [...new Set(sources.map((s) => s.dataset))];
+  const lines = [
+    ...datasets.map((dataset) => `Source on ${dataset}`),
+    ...runs.map((run) => `Run ${run.name}`),
+  ];
+
+  if (!lines.length) return <>{usage}</>;
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="cursor-help underline decoration-dotted underline-offset-4">
+            {usage}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent className="space-y-0.5">
+          {lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+};
+
+const IntegrationActions = ({
+  integration,
+  usage,
+  testing,
+  onTest,
+  onRotate,
+  onDelete,
+}: {
+  integration: Integration;
+  usage: string | null;
+  testing: boolean;
+  onTest?: (integration: Integration) => void;
+  onRotate?: (integration: Integration) => void;
+  onDelete?: (integration: Integration) => void;
+}) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Actions for ${integration.name}`}
+      >
+        {testing ? (
+          <LoaderCircle className="animate-spin" />
+        ) : (
+          <MoreHorizontal />
+        )}
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-56">
+      {onTest ? (
+        <DropdownMenuItem
+          disabled={testing}
+          onSelect={() => onTest(integration)}
+        >
+          <PlugZap />
+          Test connection
+        </DropdownMenuItem>
+      ) : null}
+      {onRotate ? (
+        <DropdownMenuItem onSelect={() => onRotate(integration)}>
+          <Pencil />
+          Update credentials
+        </DropdownMenuItem>
+      ) : null}
+      {onDelete ? (
+        <>
+          <DropdownMenuSeparator />
+          {usage ? (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div>
+                    <DropdownMenuItem disabled className="text-destructive">
+                      <Trash2 />
+                      Delete
+                    </DropdownMenuItem>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="left">
+                  In use by {usage}. Remove those first.
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          ) : (
+            <DropdownMenuItem
+              className="text-destructive focus:text-destructive"
+              onSelect={() => onDelete(integration)}
+            >
+              <Trash2 />
+              Delete
+            </DropdownMenuItem>
+          )}
+        </>
+      ) : null}
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
 
 const FormError = ({ error }: { error: string | null }) =>
   error ? (

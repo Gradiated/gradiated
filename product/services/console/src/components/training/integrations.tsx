@@ -3,6 +3,12 @@ import { StatusBadge } from "@/components/training/status-badge";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   hostRequired,
   type Integration,
   type IntegrationFormValues,
@@ -55,33 +61,57 @@ export const ProviderIcon = ({
   );
 };
 
-/** A list of providers to choose from; each row is a button. */
+const USE_LABEL: Record<ProviderSpec["use"], string> = {
+  source: "Trace sources",
+  import: "Datasets and models",
+  logger: "Experiment tracking",
+};
+
 export const ProviderPicker = ({
   providers,
   onPick,
 }: {
   providers: readonly ProviderSpec[];
   onPick: (provider: ProviderSpec) => void;
-}) => (
-  <div className="divide-y rounded-lg border">
-    {providers.map((provider) => (
-      <button
-        key={provider.id}
-        type="button"
-        onClick={() => onPick(provider)}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-      >
-        <ProviderIcon provider={provider.id} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium">{provider.name}</span>
-          <span className="block text-xs text-muted-foreground">
-            {provider.description}
-          </span>
-        </span>
-      </button>
-    ))}
-  </div>
-);
+}) => {
+  const groups = (Object.keys(USE_LABEL) as ProviderSpec["use"][])
+    .map((use) => ({ use, items: providers.filter((p) => p.use === use) }))
+    .filter((group) => group.items.length);
+
+  return (
+    <div className="space-y-4">
+      {groups.map((group) => (
+        <div key={group.use} className="space-y-1.5">
+          {groups.length > 1 ? (
+            <h3 className="text-xs font-medium text-muted-foreground">
+              {USE_LABEL[group.use]}
+            </h3>
+          ) : null}
+          <div className="divide-y rounded-lg border">
+            {group.items.map((provider) => (
+              <button
+                key={provider.id}
+                type="button"
+                onClick={() => onPick(provider)}
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+              >
+                <ProviderIcon provider={provider.id} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">
+                    {provider.name}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {provider.description}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const STATUS: Record<Integration["status"], { label: string; tone: Tone }> = {
   ok: { label: "Connected", tone: "success" },
@@ -91,49 +121,62 @@ const STATUS: Record<Integration["status"], { label: string; tone: Tone }> = {
 
 export const IntegrationStatus = ({
   integration,
+  compact = false,
 }: {
   integration: Pick<Integration, "status" | "lastError" | "lastCheckedAt">;
-}) => (
-  <div className="space-y-1">
+  compact?: boolean;
+}) => {
+  const badge = (
     <StatusBadge
       {...(STATUS[integration.status] ?? {
         label: integration.status,
         tone: "neutral",
       })}
     />
-    {integration.status === "failing" && integration.lastError ? (
-      <p className="text-xs text-destructive">{integration.lastError}</p>
-    ) : null}
-    {integration.lastCheckedAt ? (
-      <p className="text-xs text-muted-foreground">
-        Checked <Timestamp value={integration.lastCheckedAt} />
-      </p>
-    ) : null}
-  </div>
-);
+  );
+  const error = integration.status === "failing" ? integration.lastError : null;
+
+  if (compact) {
+    if (!error) return badge;
+
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex cursor-help">{badge}</span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">{error}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  return (
+    <div className="space-y-1">
+      {badge}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      {integration.lastCheckedAt ? (
+        <p className="text-xs text-muted-foreground">
+          Checked <Timestamp value={integration.lastCheckedAt} />
+        </p>
+      ) : null}
+    </div>
+  );
+};
 
 const plural = (count: number, one: string) =>
   `${count} ${one}${count === 1 ? "" : "s"}`;
 
-/**
- * What uses an integration, for the "Used by" column and the reason delete is
- * disabled: "1 source (support-traces), 1 run (nightly-sft)". Null when
- * nothing does.
- */
+// "2 sources, 1 run", or null when nothing uses the integration.
 export const integrationUsage = (
   integration: Pick<Integration, "usedBy">,
 ): string | null => {
   const { count, sources, imports, runs } = integration.usedBy;
   if (count === 0) return null;
-  const datasets = [...new Set(sources.map((s) => s.dataset))];
   const parts = [
-    sources.length
-      ? `${plural(sources.length, "source")} (${datasets.join(", ")})`
-      : null,
+    sources.length ? plural(sources.length, "source") : null,
     imports.length ? plural(imports.length, "running import") : null,
-    runs.length
-      ? `${plural(runs.length, "run")} (${runs.map((r) => r.name).join(", ")})`
-      : null,
+    runs.length ? plural(runs.length, "run") : null,
   ].filter(Boolean);
   // The server lists at most 100 of each kind.
   const listed = sources.length + imports.length + runs.length;

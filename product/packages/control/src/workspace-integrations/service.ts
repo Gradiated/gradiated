@@ -155,6 +155,13 @@ const trainingUnavailable = (message: string, cause?: unknown) =>
     cause,
   );
 
+// Anything grad lists counts, whatever its count says.
+const inUse = (usage: IntegrationUsage) =>
+  usage.count > 0 ||
+  usage.sources.length > 0 ||
+  usage.imports.length > 0 ||
+  usage.runs.length > 0;
+
 const hasCredentials = (credentials: IntegrationCredentials) =>
   Object.values(credentials).some(
     (value) => value !== undefined && value !== "",
@@ -420,7 +427,7 @@ export const createWorkspaceIntegrationService = (
       await requireWorkspaceEditor(database, { userId, workspaceId });
       const record = await load(workspaceId, name);
       const usedBy = await usage(workspaceId, record.id, { required: true });
-      if (usedBy.count > 0)
+      if (inUse(usedBy))
         throw new WorkspaceIntegrationError(
           409,
           "integration_in_use",

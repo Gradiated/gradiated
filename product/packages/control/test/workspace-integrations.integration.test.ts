@@ -701,4 +701,21 @@ describe("workspace integrations", () => {
     });
     expect(tested?.version).toBe(moved.version);
   });
+  it("treats any usage grad lists as in use, whatever its count", async () => {
+    const service = serviceWith(
+      fakeGrad({
+        usage: vi.fn<GradIntegrations["usage"]>(async () => ({
+          ...usedBySource,
+          count: 0,
+        })),
+      }),
+    );
+    const { userId, workspaceId } = await admin();
+    const created = await service.create(userId, workspaceId, langfuse);
+
+    await expect(
+      service.delete(userId, workspaceId, "langfuse"),
+    ).rejects.toMatchObject({ status: 409, code: "integration_in_use" });
+    expect(await rawRow(created.id)).toBeDefined();
+  });
 });

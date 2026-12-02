@@ -138,6 +138,7 @@ export const SlackInviteSent: Story = {
 };
 
 export const SlackChannelTaken: Story = {
+  tags: ["request-failure"],
   parameters: {
     ...scenario({
       installations: [acmeInstallation()],

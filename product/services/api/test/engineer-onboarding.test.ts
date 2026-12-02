@@ -1,3 +1,4 @@
+import { ControlServiceError } from "@gradiated/control";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -504,4 +505,113 @@ describe("local onboarding reset", () => {
     expect((await reset(app)).status).toBe(403);
     expect(organizations.resetOnboardingSubmission).not.toHaveBeenCalled();
   });
+});
+
+describe("GitHub installation connection from Settings", () => {
+  const installationPath = `/api/v1/organizations/${organizationId}/github-installations/42`;
+  const connect = (app: ReturnType<typeof setup>["app"]) =>
+    app.request(installationPath, { method: "PUT" });
+  const disconnect = (app: ReturnType<typeof setup>["app"]) =>
+    app.request(installationPath, { method: "DELETE" });
+
+  it("connects an installation GitHub verifies, without starting a project", async () => {
+    const { app, github, integrations, organizations, notify } = setup();
+    const response = await connect(app);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      github_installations: [
+        { id: 42, account: "example", repository_selection: "selected" },
+      ],
+      submitted_at: null,
+    });
+    expect(github.list).toHaveBeenCalledWith("user-token", 42);
+    expect(integrations.recordGithubInstallation).toHaveBeenCalledWith(
+      user.id,
+      organizationId,
+      { id: 42, account_login: "example", repository_selection: "selected" },
+    );
+    expect(organizations.claimOnboardingSubmission).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { options: { token: null }, code: "github_authorization_required" },
+    { options: { installations: [] }, code: "github_installation_unverified" },
+    {
+      options: {
+        installations: [
+          { ...installation, repository_count: 0, repositories: [] },
+        ],
+      },
+      code: "github_repositories_required",
+    },
+  ])(
+    "records nothing GitHub doesn't confirm: $code",
+    async ({ options, code }) => {
+      const { app, integrations } = setup(options);
+      const response = await connect(app);
+
+      expect(response.status).toBe(409);
+      expect((await response.json()).code).toBe(code);
+      expect(integrations.recordGithubInstallation).not.toHaveBeenCalled();
+    },
+  );
+
+  it("disconnects the installation and repeats harmlessly", async () => {
+    const { app, rows } = setup();
+    await connect(app);
+
+    const first = await disconnect(app);
+    expect(first.status).toBe(200);
+    expect((await first.json()).github_installations).toEqual([]);
+    expect(rows.find((row) => row.provider === "github")?.status).toBe(
+      "revoked",
+    );
+
+    const again = await disconnect(app);
+    expect(again.status).toBe(200);
+    expect((await again.json()).github_installations).toEqual([]);
+  });
+
+  it("treats an installation another request just disconnected as disconnected", async () => {
+    const { app, integrations } = setup();
+    await connect(app);
+    integrations.revoke.mockRejectedValueOnce(
+      new ControlServiceError("not_found", "The integration was not found."),
+    );
+
+    const response = await disconnect(app);
+    expect(response.status).toBe(200);
+  });
+
+  it("leaves other installations and the Slack channel connected", async () => {
+    const { app, rows } = setup({
+      installations: [{ ...installation, id: 43, account: "other" }],
+    });
+    await app.request(
+      `/api/v1/organizations/${organizationId}/github-installations/43`,
+      { method: "PUT" },
+    );
+
+    const response = await disconnect(app);
+    expect((await response.json()).github_installations).toEqual([
+      { id: 43, account: "other", repository_selection: "selected" },
+    ]);
+    expect(rows.find((row) => row.provider === "slack")?.status).toBe("active");
+  });
+
+  it.each(["PUT", "DELETE"])(
+    "requires an organization admin to %s an installation",
+    async (method) => {
+      const { app, github, integrations } = setup({ role: "member" });
+
+      expect((await app.request(installationPath, { method })).status).toBe(
+        403,
+      );
+      expect(github.list).not.toHaveBeenCalled();
+      expect(integrations.revoke).not.toHaveBeenCalled();
+    },
+  );
 });

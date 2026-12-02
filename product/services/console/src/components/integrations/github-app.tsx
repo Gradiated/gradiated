@@ -1,5 +1,11 @@
 import { Clock, ExternalLink, TriangleAlert } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   getGithubInstallations,
@@ -8,6 +14,7 @@ import {
 import { authClient } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
+import { httpStatus } from "@/lib/errors";
 import {
   GITHUB_RETURN_PATH,
   githubInstallUrl,
@@ -29,14 +36,16 @@ export const GithubAppInstallation = ({
   organizationId,
   selectedId,
   onChange,
+  hiddenIds = [],
+  onInstallStarted,
 }: {
   organizationId: string;
   selectedId: number | null;
   onChange: (installation: GithubInstallation | null, accounts: number) => void;
+  hiddenIds?: readonly number[];
+  onInstallStarted?: (seenIds: number[]) => void;
 }) => {
-  const [installations, setInstallations] = useState<
-    GithubInstallation[] | null
-  >(null);
+  const [visible, setVisible] = useState<GithubInstallation[] | null>(null);
   const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,21 +55,29 @@ export const GithubAppInstallation = ({
   callback.current = onChange;
   const selected = useRef(selectedId);
   selected.current = selectedId;
+  const hidden = useRef(hiddenIds);
+  hidden.current = hiddenIds;
+  const installations =
+    visible?.filter((item) => !hiddenIds.includes(item.id)) ?? null;
 
   const check = useCallback(async () => {
+    let found: GithubInstallation[];
     try {
-      const result = await getGithubInstallations(organizationId);
-      setError("");
-      setInstallations(result.installations);
-      callback.current(
-        choose(result.installations, selected.current),
-        result.installations.length,
-      );
+      found = (await getGithubInstallations(organizationId)).installations;
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not check GitHub.",
-      );
+      // A revoked GitHub token answers 403: installing again relinks it.
+      if (httpStatus(cause) !== 403) {
+        setError(
+          cause instanceof Error ? cause.message : "Could not check GitHub.",
+        );
+        return;
+      }
+      found = [];
     }
+    setError("");
+    setVisible(found);
+    const shown = found.filter((item) => !hidden.current.includes(item.id));
+    callback.current(choose(shown, selected.current), shown.length);
   }, [organizationId]);
 
   useEffect(() => {
@@ -111,6 +128,7 @@ export const GithubAppInstallation = ({
 
       const url = githubInstallUrl(result.data.url);
       setOpened(true);
+      onInstallStarted?.((visible ?? []).map((item) => item.id));
       if (popup) popup.location.href = url;
       else setInstallUrl(url);
     } catch (cause) {
@@ -247,7 +265,7 @@ export const GithubAppInstallation = ({
   );
 };
 
-const AccountAvatar = ({ account }: { account: string }) => (
+export const AccountAvatar = ({ account }: { account: string }) => (
   <span
     aria-hidden="true"
     className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold uppercase text-primary-foreground"
@@ -256,10 +274,12 @@ const AccountAvatar = ({ account }: { account: string }) => (
   </span>
 );
 
-const InstallationCard = ({
+export const InstallationCard = ({
   installation,
+  action,
 }: {
   installation: GithubInstallation;
+  action?: ReactNode;
 }) => {
   const empty = installation.repository_count === 0;
   const more = installation.repository_count - installation.repositories.length;
@@ -298,6 +318,7 @@ const InstallationCard = ({
         >
           {empty ? "Choose repositories" : "Manage on GitHub"}
         </a>
+        {action}
       </div>
       {empty ? (
         <p className="border-t px-4 py-3 text-sm text-muted-foreground">

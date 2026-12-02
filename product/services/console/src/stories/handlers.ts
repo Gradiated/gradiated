@@ -39,6 +39,19 @@ const user = {
 type CurrentUser = components["schemas"]["CurrentUser"];
 
 export const staffUser = { ...user, is_staff: true } satisfies CurrentUser;
+export const twoOrganizationAdmin = {
+  ...user,
+  organizations: [
+    organization,
+    {
+      ...organization,
+      id: "00000000-0000-4000-8000-000000000003",
+      name: "Acme Labs",
+      slug: "acme-labs",
+      default_workspace_id: "00000000-0000-4000-8000-000000000004",
+    },
+  ],
+} satisfies CurrentUser;
 type CurrentOrganization = CurrentUser["organizations"][number];
 
 const acmeUser = (

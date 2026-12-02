@@ -129,7 +129,6 @@ export const createReportShares = (
     },
 
     shared,
-    sharedVersion,
 
     async sharedContent(versionId: string, signature: string, fileId: string) {
       return readVersionFileText(

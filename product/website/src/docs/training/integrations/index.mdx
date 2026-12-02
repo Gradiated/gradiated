@@ -11,15 +11,15 @@ An **integration** is your workspace's connection to one provider: its host and 
 - **[Hugging Face imports](#hugging-face-imports)** read gated or private datasets and model repos.
 - **[Training loggers](#training-loggers)** send a run's metrics to Weights &amp; Biases or MLflow.
 
-| Provider                                              | Used for         | Credentials                       | `--from-env` reads                                            |
-| ----------------------------------------------------- | ---------------- | --------------------------------- | ------------------------------------------------------------- |
-| [Langfuse](/docs/training/integrations/langfuse/)     | Sources          | Public key and secret key         | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` |
-| [LangSmith](/docs/training/integrations/langsmith/)   | Sources          | API key                           | `LANGSMITH_API_KEY`, `LANGSMITH_ENDPOINT`                     |
-| [Braintrust](/docs/training/integrations/braintrust/) | Sources          | API key                           | `BRAINTRUST_API_KEY`                                          |
-| [PostHog](/docs/training/integrations/posthog/)       | Sources          | Personal API key                  | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_HOST`                    |
-| [Hugging Face](#hugging-face-imports)                 | Imports          | Access token                      | `HF_TOKEN`                                                    |
-| [Weights &amp; Biases](#training-loggers)             | Training loggers | API key                           | `WANDB_API_KEY`                                               |
-| [MLflow](#training-loggers)                           | Training loggers | Token (optional); host required   | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN`                |
+| Provider                                              | Used for         | Credentials                     | `--from-env` reads                                            |
+| ----------------------------------------------------- | ---------------- | ------------------------------- | ------------------------------------------------------------- |
+| [Langfuse](/docs/training/integrations/langfuse/)     | Sources          | Public key and secret key       | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` |
+| [LangSmith](/docs/training/integrations/langsmith/)   | Sources          | API key                         | `LANGSMITH_API_KEY`, `LANGSMITH_ENDPOINT`                     |
+| [Braintrust](/docs/training/integrations/braintrust/) | Sources          | API key                         | `BRAINTRUST_API_KEY`                                          |
+| [PostHog](/docs/training/integrations/posthog/)       | Sources          | Personal API key                | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_HOST`                    |
+| [Hugging Face](#hugging-face-imports)                 | Imports          | Access token                    | `HF_TOKEN`                                                    |
+| [Weights &amp; Biases](#training-loggers)             | Training loggers | API key                         | `WANDB_API_KEY`                                               |
+| [MLflow](#training-loggers)                           | Training loggers | Token (optional); host required | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN`                |
 
 `LANGFUSE_BASE_URL` works in place of `LANGFUSE_HOST`.
 

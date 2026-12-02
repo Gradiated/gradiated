@@ -489,15 +489,15 @@ grad sources list
 
 ### Supported providers
 
-| Provider                      | File import `--format` | Sync provider (`grad sources create`) | Guide                                                           |
-| ----------------------------- | ---------------------- | ------------------------------------- | --------------------------------------------------------------- |
-| Langfuse                      | `langfuse`             | `langfuse`                            | [Langfuse](/docs/training/integrations/langfuse/)               |
-| LangSmith                     | `langsmith`            | `langsmith`                           | [LangSmith](/docs/training/integrations/langsmith/)             |
-| Braintrust                    | `braintrust`           | `braintrust`                          | [Braintrust](/docs/training/integrations/braintrust/)           |
-| PostHog                       | `posthog`              | `posthog`                             | [PostHog](/docs/training/integrations/posthog/)                 |
-| OpenAI chat fine-tuning       | `openai_chat`          | — (`dataset.push()`)                  |                                                                 |
-| Native schema                 | `grad_trajectories`    | — (`dataset.push()`)                  |                                                                 |
-| Hugging Face Hub              | —                      | — (`grad datasets import hf`)         | [Import a Hugging Face dataset](#import-a-hugging-face-dataset) |
+| Provider                | File import `--format` | Sync provider (`grad sources create`) | Guide                                                           |
+| ----------------------- | ---------------------- | ------------------------------------- | --------------------------------------------------------------- |
+| Langfuse                | `langfuse`             | `langfuse`                            | [Langfuse](/docs/training/integrations/langfuse/)               |
+| LangSmith               | `langsmith`            | `langsmith`                           | [LangSmith](/docs/training/integrations/langsmith/)             |
+| Braintrust              | `braintrust`           | `braintrust`                          | [Braintrust](/docs/training/integrations/braintrust/)           |
+| PostHog                 | `posthog`              | `posthog`                             | [PostHog](/docs/training/integrations/posthog/)                 |
+| OpenAI chat fine-tuning | `openai_chat`          | — (`dataset.push()`)                  |                                                                 |
+| Native schema           | `grad_trajectories`    | — (`dataset.push()`)                  |                                                                 |
+| Hugging Face Hub        | —                      | — (`grad datasets import hf`)         | [Import a Hugging Face dataset](#import-a-hugging-face-dataset) |
 
 Braintrust and PostHog require `--project` (Braintrust project ID/name; numeric PostHog project ID). OpenTelemetry GenAI exports import with `--format otel`. Automatic gateway capture via the `gradiated` source is coming soon on Gradiated Cloud.
 

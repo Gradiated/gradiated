@@ -831,8 +831,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   },
   integration_host_required: {
     area: src,
-    means:
-      "MLflow integrations need `host`: the MLflow tracking URI.",
+    means: "MLflow integrations need `host`: the MLflow tracking URI.",
   },
   integration_host_invalid: {
     area: src,

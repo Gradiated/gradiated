@@ -36,10 +36,10 @@ This opens your browser. New accounts get $5 of free credit, so you don't need a
 </DocsStep>
 <DocsStep title="Import a dataset">
 
-Bring in 500 real chat conversations from Hugging Face:
+Much to learn, your model has. Its first lesson, this data is.
 
 ```bash
-grad datasets import hf HuggingFaceH4/ultrachat_200k --split train_sft --limit 500
+grad datasets import hf dvgodoy/yoda_sentences --split train --column prompt=sentence --column completion=translation_extra
 ```
 
 </DocsStep>
@@ -48,7 +48,7 @@ grad datasets import hf HuggingFaceH4/ultrachat_200k --split train_sft --limit 5
 Nothing runs and nothing is charged yet:
 
 ```bash
-grad train --plan --dataset ultrachat_200k --name my-first-model --recipe sft --model qwen/qwen3-0.6b
+grad train --plan --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off
 ```
 
 </DocsStep>
@@ -57,7 +57,7 @@ grad train --plan --dataset ultrachat_200k --name my-first-model --recipe sft --
 Run the same command without `--plan`. `--max-cost-usd 1` stops it before it spends more than $1:
 
 ```bash
-grad train --dataset ultrachat_200k --name my-first-model --recipe sft --model qwen/qwen3-0.6b --max-cost-usd 1 --wait
+grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 1 --wait
 ```
 
 You can watch it train live in your terminal:
@@ -71,7 +71,7 @@ You can watch it train live in your terminal:
 grad ui
 ```
 
-Open **Artifacts**, pick `my-first-model` and click **Chat in Playground**. Add `qwen/qwen3-0.6b` alongside it to see what training changed.
+Open **Artifacts**, pick `yoda` and click **Chat in Playground**. Type any sentence and it comes back the way Yoda would say it. Add `qwen/qwen3-0.6b` alongside it to see what training changed.
 
 </DocsStep>
 </DocsSteps>

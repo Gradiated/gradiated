@@ -41,6 +41,16 @@ test("public production configuration participates in console build identity", (
     consoleKey("HEAD", { VITE_API_URL: "one", VITE_POSTHOG_KEY: "public" }),
     consoleKey("HEAD", { VITE_API_URL: "two", VITE_POSTHOG_KEY: "public" }),
   );
+  // The training pages are compiled in only with grad's URL, so a build without
+  // it must never be promoted for a release that expects it.
+  assert.notEqual(
+    consoleKey("HEAD", { VITE_API_URL: "one", VITE_POSTHOG_KEY: "public" }),
+    consoleKey("HEAD", {
+      VITE_API_URL: "one",
+      VITE_POSTHOG_KEY: "public",
+      VITE_GRAD_API_URL: "https://api.gradiated.com",
+    }),
+  );
 });
 
 test("release identity tracks build definitions and ignores screenshots and docs", async () => {

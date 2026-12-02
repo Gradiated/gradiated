@@ -105,7 +105,7 @@ under ignored `.agents/runtime/`.
 `/training/runs`, `/training/datasets`, `/training/evals` and `/training/usage`
 are the console pages for grad, the training platform. They exist only when the
 `grad-training` feature flag is on and the build sets `VITE_GRAD_API_URL`
-(unset by default, until `api.gradiated.com` routes grad's `/v1` paths). Off,
+(production builds set it to `https://api.gradiated.com`, which routes grad's `/v1` paths; it is part of the deploy's console build identity in `tools/deployment/console-artifact.mjs`). Off,
 the sidebar hides them, direct URLs go home, and nothing mints a token or calls
 grad. The browser calls grad's public API through the `@gradiated/grad` SDK and
 never reads grad's database. Each request carries a ten-minute JWT

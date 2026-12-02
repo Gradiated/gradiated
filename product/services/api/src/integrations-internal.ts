@@ -113,7 +113,7 @@ const updateRoute = createRoute({
   operationId: "updateTrainingIntegration",
   summary: "Update an integration",
   description:
-    "`credentials` is the full set and replaces the stored one. grad resumes its own paused sources after a rotation it makes, so this does not notify it.",
+    "`version` is the record's version this change is based on; when the host or credentials changed since, the answer is 409 `integration_changed` and nothing is written. `credentials` is the full set and replaces the stored one. grad resumes its own paused sources after a rotation it makes, so this does not notify it.",
   tags: [TAG],
   request: {
     params: InternalIntegrationPathSchema,
@@ -128,6 +128,11 @@ const updateRoute = createRoute({
     200: { description: "The integration.", content: recordContent },
     ...unauthorized,
     ...missing,
+    409: {
+      description:
+        "`integration_changed`: the host or credentials changed since `version`.",
+      content: problemContent,
+    },
   },
 });
 
@@ -189,6 +194,7 @@ const recordResponse = (record: WorkspaceIntegrationRecord) => ({
   last_checked_at: record.lastCheckedAt?.toISOString() ?? null,
   created_at: record.createdAt.toISOString(),
   updated_at: record.updatedAt.toISOString(),
+  version: record.version,
 });
 
 const notFound = problems.notFound("The integration does not exist.");

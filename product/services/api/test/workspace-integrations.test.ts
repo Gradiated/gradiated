@@ -37,6 +37,7 @@ const record: PublicIntegrationRecord = {
   lastCheckedAt: createdAt,
   createdAt,
   updatedAt: createdAt,
+  version: "0123456789abcdef01234567",
   usedBy,
 };
 

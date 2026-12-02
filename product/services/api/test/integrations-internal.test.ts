@@ -100,6 +100,7 @@ describe("internal integration routes for grad", () => {
       last_checked_at: null,
       created_at: expect.any(String),
       updated_at: expect.any(String),
+      version: expect.stringMatching(/^[0-9a-f]{24}$/),
     });
     expect(JSON.stringify(record)).not.toContain("sk-lf-test-secret");
 
@@ -125,10 +126,15 @@ describe("internal integration routes for grad", () => {
     expect(await (await call("GET", `${base}/${id}`)).json()).toEqual(record);
 
     const tested = await call("PATCH", `${base}/${id}`, {
+      version: record.version,
       status: "failing",
       last_error: "HTTP 401 from cloud.langfuse.com",
       last_checked_at: "2026-12-02T12:00:00.000Z",
     });
+    // A PATCH without the version it is based on is refused.
+    expect(
+      (await call("PATCH", `${base}/${id}`, { status: "ok" })).status,
+    ).toBe(422);
     expect(await tested.json()).toMatchObject({
       status: "failing",
       last_error: "HTTP 401 from cloud.langfuse.com",
@@ -143,13 +149,20 @@ describe("internal integration routes for grad", () => {
     });
     expect((await call("DELETE", `${base}/${id}`)).status).toBe(404);
     expect(
-      (await call("PATCH", `${base}/${id}`, { status: "ok" })).status,
+      (
+        await call("PATCH", `${base}/${id}`, {
+          version: record.version,
+          status: "ok",
+        })
+      ).status,
     ).toBe(404);
   });
 
   it("resolves credentials for one use and logs every resolve", async () => {
     const id = "int_00000000000000000000bbbb";
-    await call("POST", base, createBody({ id, name: "lf-resolve" }));
+    const { version } = await (
+      await call("POST", base, createBody({ id, name: "lf-resolve" }))
+    ).json();
     const logs = captureServiceLogs();
 
     const resolved = await call("POST", `${base}/${id}/resolve`, {
@@ -166,9 +179,16 @@ describe("internal integration routes for grad", () => {
     });
 
     const rotated = await call("PATCH", `${base}/${id}`, {
+      version,
       credentials: { public_key: "pk-2", secret_key: "sk-2" },
     });
     expect(rotated.status).toBe(200);
+    const stale = await call("PATCH", `${base}/${id}`, {
+      version,
+      credentials: { public_key: "pk-3", secret_key: "sk-3" },
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: "integration_changed" });
     expect(
       await (
         await call("POST", `${base}/${id}/resolve`, { use: "connection test" })

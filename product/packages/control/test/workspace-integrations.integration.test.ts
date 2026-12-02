@@ -343,6 +343,7 @@ describe("workspace integrations", () => {
     const { userId, workspaceId } = await admin();
     const created = await service.create(userId, workspaceId, langfuse);
     await service.internal.update(workspaceId, created.id, {
+      version: created.version,
       status: "failing",
       last_error: "401 from Langfuse",
       last_checked_at: "2026-12-02T10:00:00.000Z",
@@ -563,6 +564,7 @@ describe("workspace integrations", () => {
     ).resolves.toMatchObject({ data: [{ id }], nextCursor: null });
 
     const tested = await service.internal.update(workspaceId, id, {
+      version: created.version,
       status: "ok",
       last_error: null,
       last_checked_at: "2026-12-02T11:00:00.000Z",
@@ -583,7 +585,10 @@ describe("workspace integrations", () => {
       service.internal.get(workspaceId, id),
     ).resolves.toBeUndefined();
     await expect(
-      service.internal.update(workspaceId, id, { status: "ok" }),
+      service.internal.update(workspaceId, id, {
+        version: created.version,
+        status: "ok",
+      }),
     ).resolves.toBeUndefined();
   });
 
@@ -623,8 +628,8 @@ describe("workspace integrations", () => {
     // A host move lands between this rotation's read and its write.
     interleave = () =>
       service.internal.update(workspaceId, created.id, {
+        version: created.version,
         host: "https://langfuse.example.com",
-        allowed_hosts: ["langfuse.example.com"],
         credentials: { public_key: "pk-moved", secret_key: "sk-moved" },
       });
     await expect(
@@ -648,11 +653,52 @@ describe("workspace integrations", () => {
 
     await expect(
       service.internal.update(workspaceId, created.id, {
+        version: created.version,
         credentials: { secret_key: "sk-only" },
       }),
     ).rejects.toMatchObject({ code: "integration_credentials_invalid" });
     await expect(
       service.internal.resolve(workspaceId, created.id),
     ).resolves.toMatchObject({ credentials: langfuse.credentials });
+  });
+  it("refuses grad writes based on a stale version", async () => {
+    const service = serviceWith();
+    const { userId, workspaceId } = await admin();
+    const created = await service.create(userId, workspaceId, langfuse);
+
+    // The console moves the host while grad still holds the old version.
+    const moved = await service.update(userId, workspaceId, "langfuse", {
+      host: "https://langfuse.example.com",
+      credentials: { public_key: "pk-moved", secret_key: "sk-moved" },
+    });
+    expect(moved.version).not.toBe(created.version);
+
+    await expect(
+      service.internal.update(workspaceId, created.id, {
+        version: created.version,
+        credentials: { public_key: "pk-old", secret_key: "sk-for-old-host" },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "integration_changed" });
+    // A connection test of the old configuration doesn't overwrite the status.
+    await expect(
+      service.internal.update(workspaceId, created.id, {
+        version: created.version,
+        status: "ok",
+        last_checked_at: "2026-12-02T12:00:00.000Z",
+      }),
+    ).rejects.toMatchObject({ code: "integration_changed" });
+    await expect(
+      service.internal.resolve(workspaceId, created.id),
+    ).resolves.toMatchObject({
+      record: { host: "https://langfuse.example.com", status: "untested" },
+      credentials: { public_key: "pk-moved", secret_key: "sk-moved" },
+    });
+
+    // A status-only write keeps the version; credentials change it.
+    const tested = await service.internal.update(workspaceId, created.id, {
+      version: moved.version,
+      status: "ok",
+    });
+    expect(tested?.version).toBe(moved.version);
   });
 });

@@ -139,6 +139,13 @@ const exists = (name: string) =>
     `An integration named '${name}' already exists in this workspace.`,
   );
 
+const changed = (name: string) =>
+  new WorkspaceIntegrationError(
+    409,
+    "integration_changed",
+    `Integration '${name}' changed (host or credentials) since it was read; read it again and retry.`,
+  );
+
 const trainingUnavailable = (message: string, cause?: unknown) =>
   new WorkspaceIntegrationError(
     503,
@@ -393,17 +400,14 @@ export const createWorkspaceIntegrationService = (
 
       let updated: WorkspaceIntegrationRecord | undefined;
       try {
-        updated = await store.update(workspaceId, record.id, patch, {
-          host: record.host,
-          nonce: found.sealed.nonce,
-        });
+        updated = await store.update(
+          workspaceId,
+          record.id,
+          patch,
+          record.version,
+        );
       } catch (error) {
-        if (error instanceof IntegrationChangedError)
-          throw new WorkspaceIntegrationError(
-            409,
-            "integration_changed",
-            `Integration '${name}' changed while this update ran; send it again.`,
-          );
+        if (error instanceof IntegrationChangedError) throw changed(name);
         throw error;
       }
       if (!updated) throw notFound(name);
@@ -439,7 +443,7 @@ export const createWorkspaceIntegrationService = (
             name: input.name,
             provider: input.provider,
             host: input.host,
-            allowedHosts: input.allowed_hosts,
+            allowedHosts: allowedHostsOf(input.host),
             credentials: checkCredentials(
               input.provider,
               input.credentials,
@@ -455,34 +459,45 @@ export const createWorkspaceIntegrationService = (
       async update(workspaceId, id, input) {
         const record = await store.get(workspaceId, id);
         if (!record) return undefined;
-
-        return store.update(workspaceId, id, {
-          ...(input.host !== undefined ? { host: input.host } : {}),
-          ...(input.allowed_hosts !== undefined
-            ? { allowedHosts: input.allowed_hosts }
-            : {}),
-          ...(input.credentials !== undefined
-            ? {
-                sealed: await cipher().seal(
-                  workspaceId,
-                  id,
-                  checkCredentials(record.provider, input.credentials),
-                ),
-              }
-            : {}),
-          ...(input.status !== undefined ? { status: input.status } : {}),
-          ...(input.last_error !== undefined
-            ? { lastError: input.last_error }
-            : {}),
-          ...(input.last_checked_at !== undefined
-            ? {
-                lastCheckedAt:
-                  input.last_checked_at === null
-                    ? null
-                    : new Date(input.last_checked_at),
-              }
-            : {}),
-        });
+        try {
+          return await store.update(
+            workspaceId,
+            id,
+            {
+              // allowed_hosts always follow the host written with them.
+              ...(input.host !== undefined
+                ? { host: input.host, allowedHosts: allowedHostsOf(input.host) }
+                : {}),
+              ...(input.credentials !== undefined
+                ? {
+                    sealed: await cipher().seal(
+                      workspaceId,
+                      id,
+                      // The full set: it replaces the stored one.
+                      checkCredentials(record.provider, input.credentials),
+                    ),
+                  }
+                : {}),
+              ...(input.status !== undefined ? { status: input.status } : {}),
+              ...(input.last_error !== undefined
+                ? { lastError: input.last_error }
+                : {}),
+              ...(input.last_checked_at !== undefined
+                ? {
+                    lastCheckedAt:
+                      input.last_checked_at === null
+                        ? null
+                        : new Date(input.last_checked_at),
+                  }
+                : {}),
+            },
+            input.version,
+          );
+        } catch (error) {
+          if (error instanceof IntegrationChangedError)
+            throw changed(record.name);
+          throw error;
+        }
       },
 
       delete: (workspaceId, id) => store.delete(workspaceId, id),

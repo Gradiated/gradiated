@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 
@@ -38,6 +40,9 @@ const RecordSchema = z.object({
   lastCheckedAt: z.date().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
+  // Changes whenever the host or the credentials do; writers send back the
+  // version they read so a stale write can't pair credentials with another host.
+  version: z.string().regex(/^[0-9a-f]{24}$/),
 });
 export type WorkspaceIntegrationRecord = z.infer<typeof RecordSchema>;
 
@@ -62,14 +67,17 @@ const PatchSchema = z.object({
 });
 export type IntegrationRecordPatch = z.input<typeof PatchSchema>;
 
-// What a credential write expects to replace; another write since then
-// changed the host or sealed new credentials (each seal has a fresh nonce).
-export interface CredentialsVersion {
-  host: string;
-  nonce: Buffer;
-}
-
 type Row = typeof workspaceIntegrations.$inferSelect;
+
+// Each seal has a fresh nonce, so the host and nonce identify one pairing of
+// host and credentials.
+const versionOf = (row: Row) =>
+  createHash("sha256")
+    .update(row.host)
+    .update("\u0000")
+    .update(row.credentialsNonce)
+    .digest("hex")
+    .slice(0, 24);
 
 const toRecord = (row: Row): WorkspaceIntegrationRecord =>
   RecordSchema.parse({
@@ -84,6 +92,7 @@ const toRecord = (row: Row): WorkspaceIntegrationRecord =>
     lastCheckedAt: row.lastCheckedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    version: versionOf(row),
   });
 
 const sealedOf = (row: Row): SealedCredentials =>
@@ -240,51 +249,53 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
     },
 
     /**
-     * Undefined when the integration is gone. With `expected`, throws
-     * IntegrationChangedError when another write replaced its host or
-     * credentials since they were read.
+     * Undefined when the integration is gone. With `expectedVersion`, throws
+     * IntegrationChangedError when its host or credentials changed since
+     * that version was read.
      */
     async update(
       workspaceId: string,
       id: string,
       input: IntegrationRecordPatch,
-      expected?: CredentialsVersion,
+      expectedVersion?: string,
     ) {
       const patch = PatchSchema.parse(input);
-      const [row] = await database
-        .update(workspaceIntegrations)
-        .set({
-          ...(patch.host !== undefined ? { host: patch.host } : {}),
-          ...(patch.allowedHosts !== undefined
-            ? { allowedHosts: patch.allowedHosts }
-            : {}),
-          ...(patch.sealed !== undefined ? sealedColumns(patch.sealed) : {}),
-          ...(patch.status !== undefined ? { status: patch.status } : {}),
-          ...(patch.lastError !== undefined
-            ? { lastError: patch.lastError }
-            : {}),
-          ...(patch.lastCheckedAt !== undefined
-            ? { lastCheckedAt: patch.lastCheckedAt }
-            : {}),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            owned(workspaceId, id),
-            expected
-              ? and(
-                  eq(workspaceIntegrations.host, expected.host),
-                  eq(workspaceIntegrations.credentialsNonce, expected.nonce),
-                )
-              : undefined,
-          ),
-        )
-        .returning();
-      if (row) return toRecord(row);
-      if (expected && (await getRow(workspaceId, id)))
-        throw new IntegrationChangedError();
 
-      return undefined;
+      return database.transaction(async (transaction) => {
+        const [current] = await transaction
+          .select()
+          .from(workspaceIntegrations)
+          .where(owned(workspaceId, id))
+          .for("update");
+        if (!current) return undefined;
+        if (
+          expectedVersion !== undefined &&
+          versionOf(current) !== expectedVersion
+        )
+          throw new IntegrationChangedError();
+
+        const [row] = await transaction
+          .update(workspaceIntegrations)
+          .set({
+            ...(patch.host !== undefined ? { host: patch.host } : {}),
+            ...(patch.allowedHosts !== undefined
+              ? { allowedHosts: patch.allowedHosts }
+              : {}),
+            ...(patch.sealed !== undefined ? sealedColumns(patch.sealed) : {}),
+            ...(patch.status !== undefined ? { status: patch.status } : {}),
+            ...(patch.lastError !== undefined
+              ? { lastError: patch.lastError }
+              : {}),
+            ...(patch.lastCheckedAt !== undefined
+              ? { lastCheckedAt: patch.lastCheckedAt }
+              : {}),
+            updatedAt: new Date(),
+          })
+          .where(owned(workspaceId, id))
+          .returning();
+
+        return toRecord(row as Row);
+      });
     },
 
     async delete(workspaceId: string, id: string) {

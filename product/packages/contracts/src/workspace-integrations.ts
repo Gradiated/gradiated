@@ -227,6 +227,8 @@ export const InternalIntegrationSchema = z.object({
   last_checked_at: TimestampSchema.nullable(),
   created_at: TimestampSchema,
   updated_at: TimestampSchema,
+  // Changes whenever the host or credentials do; send it back on PATCH.
+  version: z.string().min(1).max(64),
 });
 
 export const InternalIntegrationListSchema = z.object({
@@ -263,7 +265,11 @@ export type InternalCreateIntegration = z.infer<
 >;
 
 export const InternalUpdateIntegrationSchema = z.strictObject({
+  // The `version` of the record this change is based on: a stale write (the
+  // host or credentials changed since) is refused with 409 integration_changed.
+  version: z.string().min(1).max(64),
   host: HostSchema.optional(),
+  // Accepted for grad's adapter; the API derives allowed hosts from `host`.
   allowed_hosts: AllowedHostsSchema.optional(),
   // The full set; it replaces the stored one.
   credentials: IntegrationCredentialsSchema.optional(),

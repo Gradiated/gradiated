@@ -796,6 +796,12 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
       "Sources, running imports or running training jobs use this integration; the message and `used_by` list them.",
     fix: "Remove those sources first, or wait for the imports and runs to finish.",
   },
+  integration_changed: {
+    area: src,
+    means:
+      "Gradiated Cloud: the integration's host or credentials changed while this request ran, so nothing was written.",
+    fix: "Read the integration again and retry.",
+  },
   integration_required: {
     area: src,
     means:

@@ -186,6 +186,9 @@
   "integration_ambiguous": [
    422
   ],
+  "integration_changed": [
+   409
+  ],
   "integration_credentials_invalid": [
    422
   ],

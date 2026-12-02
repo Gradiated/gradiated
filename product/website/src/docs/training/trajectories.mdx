@@ -164,7 +164,7 @@ grad datasets import hf HuggingFaceH4/MATH-500 --split test \
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`answer` populates `expected_output` and `completion` populates the target assistant turn. Preserve extra Hugging Face columns in `record.metadata` with repeatable `--metadata-column KEY=COLUMN` mappings or `--keep-extra-metadata` (useful for benchmark metadata and custom scorers). Pass `limit=N` to cap rows. For private or gated repos, store your token once (`grad secrets set hf-token`) and pass `secret=client.secrets.get("hf-token")` (`--secret hf-token`).
+`answer` populates `expected_output` and `completion` populates the target assistant turn. Preserve extra Hugging Face columns in `record.metadata` with repeatable `--metadata-column KEY=COLUMN` mappings or `--keep-extra-metadata` (useful for benchmark metadata and custom scorers). Pass `limit=N` to cap rows. For private or gated repos, connect Hugging Face once (`grad integrations add huggingface`); imports use it by default, or name one with `integration="hf"` (`--integration hf`). See [Hugging Face imports](/docs/training/integrations/#hugging-face-imports).
 
 ## Push trajectories with metadata
 
@@ -410,22 +410,18 @@ short_chats = dataset.filter(lambda t: len(t.input.messages) <= 6)
 
 ## Sync from observability providers
 
-Connect your observability provider to pull new traces and late feedback on a UTC cron schedule. Store the provider API key once as a workspace secret (`grad secrets set langfuse-prod`) — values are encrypted at rest, never returned by the API, and sent only to allowed hosts (provider public hosts by default; pass `--allowed-host` for self-hosted tools).
+Connect your observability provider once as an [integration](/docs/training/integrations/), then add a source to pull new traces and late feedback on a UTC cron schedule. Credentials are encrypted at rest, never returned by the API, and only sent to the integration's host. In the console, the dataset's **Add source** dialog connects the provider and creates the source in one step.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad, sources
+from grad import Grad
 
 client = Grad()
 dataset = client.datasets.get("support-prod")
-secret = client.secrets.get("langfuse-prod")
 
-source = dataset.add_source(
-    provider=sources.Langfuse(host="https://cloud.langfuse.com", secret=secret),
-    schedule="*/15 * * * *",
-)
+source = dataset.add_source(integration="langfuse", schedule="*/15 * * * *")
 source.sync().wait()
 ```
 
@@ -433,14 +429,13 @@ source.sync().wait()
   <DocsCodeTab label="TypeScript">
 
 ```ts
-import { Grad, sources } from "@gradiated/grad";
+import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
 const dataset = await grad.datasets.get("support-prod");
-const secret = await grad.secrets.get("langfuse-prod");
 
 const source = await dataset.addSource({
-  provider: sources.langfuse({ host: "https://cloud.langfuse.com", secret }),
+  integration: "langfuse",
   schedule: "*/15 * * * *",
 });
 await source.sync().wait();
@@ -451,10 +446,9 @@ await source.sync().wait();
 
 ```go
 dataset, _ := client.Datasets.Get(ctx, "support-prod")
-secret, _ := client.Secrets.Get(ctx, "langfuse-prod")
 
 source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Provider: grad.LangfuseSource{Host: "https://cloud.langfuse.com", Secret: secret},
+	Integration: grad.IntegrationName("langfuse"),
 	Schedule: "*/15 * * * *",
 })
 _, _ = source.Sync(ctx).Wait(ctx)
@@ -464,14 +458,10 @@ _, _ = source.Sync(ctx).Wait(ctx)
   <DocsCodeTab label="CLI">
 
 ```bash
-# Store key once from stdin (PUBLIC_KEY:SECRET_KEY for Langfuse)
-grad secrets set langfuse-prod
+# Reads LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST, then tests the connection
+grad integrations add langfuse --from-env
 
-grad sources create langfuse \
-  --dataset support-prod \
-  --host https://cloud.langfuse.com \
-  --secret langfuse-prod \
-  --schedule "*/15 * * * *"
+grad sources add support-prod --from langfuse --schedule "*/15 * * * *"
 
 grad sources sync src_01J9X --wait
 ```
@@ -489,7 +479,7 @@ grad sources sync src_01J9X --wait
 
 ### When a sync fails
 
-A failed sync leaves the dataset and watermark untouched so no records are skipped. Failed scheduled sources back off exponentially (up to 1 hour) and pause after 10 consecutive failures; running `grad sources sync <id>` or updating the secret resumes them.
+A failed sync leaves the dataset and watermark untouched so no records are skipped. Failed scheduled sources back off exponentially (up to 1 hour) and pause after 10 consecutive failures; running `grad sources sync <id>` or rotating the integration's keys (`grad integrations update NAME`, or **Settings → Integrations** in the console) resumes them.
 
 ```bash
 grad sources list

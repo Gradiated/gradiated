@@ -45,22 +45,15 @@ Client().spans.add_span_annotation(
 
 ## Connect Phoenix to `grad`
 
-Store your Phoenix API key (required for Phoenix Cloud and authenticated self-hosted servers), then create a source (`--host` is required):
+Connect Phoenix with its URL (your Phoenix Cloud space or self-hosted server; required) and an API key (required for Phoenix Cloud and authenticated self-hosted servers), then add a source. In the console, the dataset's **Add source** dialog does both.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
 
 ```bash
-grad secrets set phoenix-prod   # paste Phoenix API key
+grad integrations add phoenix --host https://app.phoenix.arize.com/s/your-space --from-env   # PHOENIX_API_KEY
 
-grad sources create phoenix \
-  --dataset support-prod \
-  --host https://app.phoenix.arize.com/s/your-space \
-  --secret phoenix-prod \
-  --project support-bot \
-  --schedule "*/30 * * * *"
-
-grad sources list
+grad sources add support-prod --from phoenix --project support-bot --schedule "*/30 * * * *"
 grad sources sync src_01J9X --wait
 ```
 
@@ -68,17 +61,20 @@ grad sources sync src_01J9X --wait
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad, sources
+import os
+from grad import Grad
 
 client = Grad()
-dataset = client.datasets.get("support-prod")
+integration = client.integrations.create(
+    "phoenix",
+    host="https://app.phoenix.arize.com/s/your-space",
+    credentials={"api_key": os.environ["PHOENIX_API_KEY"]},
+)
+print(integration.test().status)
 
-source = dataset.add_source(
-    provider=sources.Phoenix(
-        host="https://app.phoenix.arize.com/s/your-space",
-        secret=client.secrets.get("phoenix-prod"),
-        project="support-bot",
-    ),
+source = client.datasets.get("support-prod").add_source(
+    integration="phoenix",
+    project="support-bot",
     schedule="*/30 * * * *",
 )
 source.sync().wait()
@@ -88,17 +84,20 @@ source.sync().wait()
   <DocsCodeTab label="TypeScript">
 
 ```ts
-import { Grad, sources } from "@gradiated/grad";
+import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-const dataset = await grad.datasets.get("support-prod");
+const integration = await grad.integrations.create({
+  provider: "phoenix",
+  host: "https://app.phoenix.arize.com/s/your-space",
+  credentials: { apiKey: process.env.PHOENIX_API_KEY! },
+});
+console.log((await integration.test()).status);
 
+const dataset = await grad.datasets.get("support-prod");
 const source = await dataset.addSource({
-  provider: sources.phoenix({
-    host: "https://app.phoenix.arize.com/s/your-space",
-    secret: await grad.secrets.get("phoenix-prod"),
-    project: "support-bot",
-  }),
+  integration: "phoenix",
+  project: "support-bot",
   schedule: "*/30 * * * *",
 });
 await source.sync().wait();
@@ -108,18 +107,26 @@ await source.sync().wait();
   <DocsCodeTab label="Go">
 
 ```go
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-secret, _ := client.Secrets.Get(ctx, "phoenix-prod")
+integration, _ := client.Integrations.Create(ctx, grad.IntegrationParams{
+	Provider:    "phoenix",
+	Host:        "https://app.phoenix.arize.com/s/your-space",
+	Credentials: grad.Credentials{APIKey: os.Getenv("PHOENIX_API_KEY")},
+})
+_ = integration.Test(ctx)
 
+dataset, _ := client.Datasets.Get(ctx, "support-prod")
 source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Provider: grad.PhoenixSource{Host: "https://app.phoenix.arize.com/s/your-space", Secret: secret, Project: "support-bot"},
-	Schedule: "*/30 * * * *",
+	Integration: grad.IntegrationName("phoenix"),
+	Project:     "support-bot",
+	Schedule:    "*/30 * * * *",
 })
 _, _ = source.Sync(ctx).Wait(ctx)
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
+
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update phoenix` or **Settings → Integrations** in the console; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

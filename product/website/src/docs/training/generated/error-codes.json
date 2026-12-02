@@ -183,6 +183,52 @@
   "insufficient_paired_tasks": [
    422
   ],
+  "integration_ambiguous": [
+   422
+  ],
+  "integration_changed": [
+   409
+  ],
+  "integration_credentials_invalid": [
+   422
+  ],
+  "integration_credentials_required": [
+   422
+  ],
+  "integration_deleted": [
+   409
+  ],
+  "integration_exists": [
+   409
+  ],
+  "integration_host_invalid": [
+   422
+  ],
+  "integration_host_not_allowed": [
+   422
+  ],
+  "integration_host_required": [
+   422
+  ],
+  "integration_in_use": [
+   409
+  ],
+  "integration_not_found": [
+   404,
+   422
+  ],
+  "integration_provider_mismatch": [
+   422
+  ],
+  "integration_required": [
+   422
+  ],
+  "integration_unreadable": [
+   409
+  ],
+  "integrations_unavailable": [
+   503
+  ],
   "internal_error": [
    500
   ],
@@ -360,22 +406,6 @@
   "scorer_sandbox_unavailable": [
    422
   ],
-  "secret_host_invalid": [
-   422
-  ],
-  "secret_host_not_allowed": [
-   422
-  ],
-  "secret_in_use": [
-   409
-  ],
-  "secret_not_found": [
-   404,
-   422
-  ],
-  "secret_unreadable": [
-   409
-  ],
   "secrets_unavailable": [
    501
   ],
@@ -397,7 +427,7 @@
   "source_filter_unsupported": [
    422
   ],
-  "source_host_required": [
+  "source_integration_unsupported": [
    422
   ],
   "source_not_found": [
@@ -406,14 +436,14 @@
   "source_project_required": [
    422
   ],
+  "source_provider_required": [
+   422
+  ],
   "source_provider_unsupported": [
    422
   ],
   "source_removed": [
    409
-  ],
-  "source_secret_required": [
-   422
   ],
   "source_unavailable": [
    501

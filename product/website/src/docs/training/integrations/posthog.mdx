@@ -50,22 +50,15 @@ posthog.capture(
 
 ## Connect PostHog to `grad`
 
-Store a PostHog **personal API key** with **Query Read** permission (project ingestion keys cannot query), then create a source with your numeric `--project` ID:
+Connect PostHog with a **personal API key** that has **Query Read** permission (project ingestion keys cannot query), then add a source with your numeric project ID. In the console, the dataset's **Add source** dialog does both.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
 
 ```bash
-grad secrets set posthog-prod   # paste personal API key with Query Read
+grad integrations add posthog --from-env    # POSTHOG_PERSONAL_API_KEY, POSTHOG_HOST
 
-grad sources create posthog \
-  --dataset support-prod \
-  --host https://us.posthog.com \
-  --secret posthog-prod \
-  --project 12345 \
-  --schedule "*/30 * * * *"
-
-grad sources list
+grad sources add support-prod --from posthog --project 12345 --schedule "*/30 * * * *"
 grad sources sync src_01J9X --wait
 ```
 
@@ -73,17 +66,19 @@ grad sources sync src_01J9X --wait
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad, sources
+import os
+from grad import Grad
 
 client = Grad()
-dataset = client.datasets.get("support-prod")
+integration = client.integrations.create(
+    "posthog",
+    credentials={"personal_api_key": os.environ["POSTHOG_PERSONAL_API_KEY"]},
+)
+print(integration.test().status)
 
-source = dataset.add_source(
-    provider=sources.PostHog(
-        host="https://us.posthog.com",
-        secret=client.secrets.get("posthog-prod"),
-        project="12345",
-    ),
+source = client.datasets.get("support-prod").add_source(
+    integration="posthog",
+    project="12345",
     schedule="*/30 * * * *",
 )
 source.sync().wait()
@@ -93,17 +88,19 @@ source.sync().wait()
   <DocsCodeTab label="TypeScript">
 
 ```ts
-import { Grad, sources } from "@gradiated/grad";
+import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-const dataset = await grad.datasets.get("support-prod");
+const integration = await grad.integrations.create({
+  provider: "posthog",
+  credentials: { personalApiKey: process.env.POSTHOG_PERSONAL_API_KEY! },
+});
+console.log((await integration.test()).status);
 
+const dataset = await grad.datasets.get("support-prod");
 const source = await dataset.addSource({
-  provider: sources.posthog({
-    host: "https://us.posthog.com",
-    secret: await grad.secrets.get("posthog-prod"),
-    project: "12345",
-  }),
+  integration: "posthog",
+  project: "12345",
   schedule: "*/30 * * * *",
 });
 await source.sync().wait();
@@ -113,18 +110,25 @@ await source.sync().wait();
   <DocsCodeTab label="Go">
 
 ```go
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-secret, _ := client.Secrets.Get(ctx, "posthog-prod")
+integration, _ := client.Integrations.Create(ctx, grad.IntegrationParams{
+	Provider:    "posthog",
+	Credentials: grad.Credentials{PersonalAPIKey: os.Getenv("POSTHOG_PERSONAL_API_KEY")},
+})
+_ = integration.Test(ctx)
 
+dataset, _ := client.Datasets.Get(ctx, "support-prod")
 source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Provider: grad.PostHogSource{Host: "https://us.posthog.com", Secret: secret, Project: "12345"},
-	Schedule: "*/30 * * * *",
+	Integration: grad.IntegrationName("posthog"),
+	Project:     "12345",
+	Schedule:    "*/30 * * * *",
 })
 _, _ = source.Sync(ctx).Wait(ctx)
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
+
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update posthog` or **Settings → Integrations** in the console; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

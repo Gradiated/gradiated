@@ -12,10 +12,6 @@
       "types": "./dist/model-catalog.d.ts",
       "default": "./dist/model-catalog.js"
     },
-    "./training-stages": {
-      "types": "./dist/training-stages.d.ts",
-      "default": "./dist/training-stages.js"
-    },
     "./adapter-shapes": {
       "types": "./dist/adapter-shapes.d.ts",
       "default": "./dist/adapter-shapes.js"

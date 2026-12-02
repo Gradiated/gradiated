@@ -1,4 +1,6 @@
-export const RUN_STAGE_ORDER = [
+// Stages of the retired training_runs table, kept for its enum until the
+// table is dropped.
+export const RUN_STAGES = [
   "queued",
   "building_dataset",
   "awaiting_capacity",
@@ -6,24 +8,8 @@ export const RUN_STAGE_ORDER = [
   "verifying",
   "publishing",
   "evaluating",
-] as const;
-
-export const TERMINAL_RUN_STAGES = [
+  "cancelling",
   "succeeded",
   "failed",
   "cancelled",
 ] as const;
-
-export const RUN_STAGES = [
-  ...RUN_STAGE_ORDER,
-  "cancelling",
-  ...TERMINAL_RUN_STAGES,
-] as const;
-
-export type RunStage = (typeof RUN_STAGES)[number];
-export type TerminalRunStage = (typeof TERMINAL_RUN_STAGES)[number];
-
-export const isTerminalRunStage = (
-  stage: RunStage,
-): stage is TerminalRunStage =>
-  TERMINAL_RUN_STAGES.some((terminal) => terminal === stage);

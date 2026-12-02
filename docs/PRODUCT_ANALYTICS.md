@@ -65,8 +65,6 @@ and `workspace_id`. Common properties above apply to every row.
 | `api_key_revoked`                     | API     | workspace, `api_key_id`                 | Revocation succeeds.                                                           |
 | `billing_checkout_started`            | API     | org, `amount_nano_usd`, `currency: USD` | Checkout created; integer-string amount, not payment completion.               |
 | `task_settings_updated`               | API     | workspace, `task_id`, `changed_fields`  | Task PATCH succeeds; field names only.                                         |
-| `training_run_requested`              | API     | workspace, `task_id`, `run_id`          | Manual request accepted, not actual execution start.                           |
-| `training_run_cancellation_requested` | API     | workspace, `run_id`                     | Cancellation accepted, not actual termination.                                 |
 | `task_version_promoted`               | API     | workspace, `task_id`, `version_id`      | Production version update succeeds.                                            |
 | `sign_in_started`                     | Console | `method: google                         | github                                                                         | magic_link` | Sign-in initiated. |
 | `sign_in_link_sent`                   | Console | `method: magic_link`                    | Magic-link request succeeds.                                                   |
@@ -176,7 +174,6 @@ These are proposed, not emitted or accepted by the current schemas.
 | `model_created`                                 | API/control mutation      | `model_id`, `model_kind`; workspace/org for private models. Current catalogue API is read-only.          |
 | `invitation_created`, `invitation_accepted`     | API                       | org, `invitation_id`, `role`; no invite token/email.                                                     |
 | `billing_top_up_completed`                      | Billing webhook           | org, `balance_transaction_id`, `amount_nano_usd`, `currency`; deduplicate by transaction.                |
-| `training_run_completed`, `training_run_failed` | Training lifecycle/worker | workspace, `task_id`, `run_id`, optional `version_id`, bounded failure category; include scheduled runs. |
 | `first_inference_completed`                     | Settlement/worker         | workspace, `model_id`, first generation ID; durable once-per-workspace milestone.                        |
 | `connect_snippet_copied`                        | Console                   | workspace, language, integration method; no snippet contents.                                            |
 

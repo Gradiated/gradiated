@@ -682,7 +682,7 @@ describe("integrations settings and the add-source form", () => {
         unavailable: true,
       }),
     );
-    expect(unavailableHtml).toContain("not enabled on this training server");
+    expect(unavailableHtml).toContain("Integrations aren&#x27;t available yet");
 
     const emptyHtml = renderToStaticMarkup(
       createElement(IntegrationsSection, {

@@ -34,9 +34,11 @@ export const isCheckpointExpiredError = (error: unknown): boolean =>
 export const isSeqConflictError = (error: unknown): boolean =>
   httpStatus(error) === 409 && gradErrorCode(error) === "seq_conflict";
 
-// 501: this training server has no encrypted credential store configured.
+// The main API has no encryption key for integration credentials (503
+// integrations_unavailable), or a server without a credential store (501).
 export const isIntegrationsUnavailableError = (error: unknown): boolean =>
-  httpStatus(error) === 501;
+  httpStatus(error) === 501 ||
+  gradErrorCode(error) === "integrations_unavailable";
 
 /** True when an HTTP 4xx (except 408/429) indicates a definite client error that should not be retried blindly. */
 export const isDefiniteClientError = (error: unknown): boolean => {

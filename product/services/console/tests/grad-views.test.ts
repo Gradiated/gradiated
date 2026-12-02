@@ -543,6 +543,16 @@ describe("gradErrorMessage", () => {
         apiError(501, "secrets_unavailable", "No credential store"),
       ),
     ).toBe(true);
+    expect(
+      isIntegrationsUnavailableError(
+        apiError(503, "integrations_unavailable", "No encryption key"),
+      ),
+    ).toBe(true);
+    expect(
+      isIntegrationsUnavailableError(
+        apiError(503, "training_unavailable", "grad is down"),
+      ),
+    ).toBe(false);
   });
 
   it("keeps inference_unavailable guidance Cloud-safe and strips self-hosted env hints", () => {

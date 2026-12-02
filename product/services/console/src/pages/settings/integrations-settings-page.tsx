@@ -273,8 +273,8 @@ export const IntegrationsSection = ({
   if (unavailable) {
     return (
       <Notice>
-        Integrations are not enabled on this training server: it has no
-        encrypted credential store configured.
+        Integrations aren&apos;t available yet: the server has no encryption key
+        configured for their credentials.
       </Notice>
     );
   }

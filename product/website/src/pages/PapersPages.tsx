@@ -333,6 +333,7 @@ export const PapersIndexPage = ({
               role="region"
             >
               <div aria-hidden="true" className="gr-papers-index-head">
+                <span className="gr-label">Year</span>
                 <span className="gr-label">Paper</span>
                 <span className="gr-label">Category</span>
               </div>
@@ -342,6 +343,7 @@ export const PapersIndexPage = ({
 
                 return (
                   <article className="gr-papers-row" key={paper.slug}>
+                    <span className="gr-papers-year">{paper.year}</span>
                     <div className="gr-papers-col-paper">
                       <Link
                         className="gr-papers-title-link gr-papers-stretched-link"
@@ -354,8 +356,6 @@ export const PapersIndexPage = ({
                       </p>
                       <div className="gr-papers-row-meta">
                         <span>{paper.authors}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{paper.year}</span>
                         <a
                           aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
                           className="gr-papers-arxiv"

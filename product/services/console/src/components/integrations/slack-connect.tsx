@@ -38,14 +38,7 @@ const useResendCountdown = (invitedAt: string | null | undefined) => {
   return seconds;
 };
 
-/**
- * Opens the organization's Slack Connect channel and invites an email to it,
- * then shows the invitation and resends it. Post-training onboarding and
- * Settings → Integrations share it; each keeps the email and channel name.
- *
- * `channelName` is null until a new channel needs another name (the proposed
- * one was taken); the first invitation creates the channel.
- */
+// `channelName` stays null until the proposed channel name turns out taken.
 export const SlackConnectInvite = ({
   organizationId,
   company,

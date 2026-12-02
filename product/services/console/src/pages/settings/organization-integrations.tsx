@@ -49,17 +49,24 @@ const githubInstallationsKey = (organizationId: string) => [
   organizationId,
 ];
 
-export const OrganizationIntegrations = ({
-  organizationId,
-  organizationName,
-  email,
-  canManage,
-}: {
+interface OrganizationIntegrationsProps {
   organizationId: string;
   organizationName: string;
   email: string;
   canManage: boolean;
-}) => {
+}
+
+// Nothing started for one organization (an install, a selection) carries over.
+export const OrganizationIntegrations = (
+  props: OrganizationIntegrationsProps,
+) => <OrganizationIntegrationsBody key={props.organizationId} {...props} />;
+
+const OrganizationIntegrationsBody = ({
+  organizationId,
+  organizationName,
+  email,
+  canManage,
+}: OrganizationIntegrationsProps) => {
   const queryClient = useQueryClient();
   const github = useQuery({
     queryKey: githubInstallationsKey(organizationId),
@@ -202,12 +209,6 @@ export interface RecordedGithubInstallation {
 const hasRepositoryAccess = (installation: GithubInstallation) =>
   installation.repository_count > 0;
 
-/**
- * The organization's GitHub connection: the installations it has connected,
- * with their current access from the admin's own GitHub view, and the
- * onboarding installer to connect another. Connecting verifies the
- * installation with GitHub; disconnecting leaves the app installed there.
- */
 export const GithubRow = ({
   recorded,
   visible,
@@ -262,7 +263,6 @@ export const GithubRow = ({
     onConnect(selected);
   }, [installing, ready, selected, connecting, onConnect]);
 
-  // A connected installation closes the installer.
   useEffect(() => {
     if (selected && connectedKey.split(",").includes(String(selected.id))) {
       setSelected(null);
@@ -501,7 +501,6 @@ const SLACK_STATUS = {
   active: { label: "Invite sent", tone: "success" },
 } as const;
 
-/** The organization's Slack Connect channel, with onboarding's invite form. */
 export const SlackRow = ({
   organizationId,
   organizationName,

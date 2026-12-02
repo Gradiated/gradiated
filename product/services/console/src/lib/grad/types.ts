@@ -24,7 +24,6 @@ export type Integration = models.Integration;
 export type IntegrationCredentials = models.IntegrationCredentials;
 export type IntegrationProvider = models.IntegrationProvider;
 export type IntegrationUsage = models.IntegrationUsage;
-/** A create the main API accepts: only the providers it offers. */
 export type CreateIntegrationRequest = models.CreateIntegrationRequest & {
   provider: components["schemas"]["WorkspaceIntegrationProvider"];
 };

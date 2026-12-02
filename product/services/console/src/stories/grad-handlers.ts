@@ -103,7 +103,6 @@ export interface GradStoryOptions {
   deploy?: "unavailable" | "published";
   planError?: boolean;
   loading?: boolean;
-  /** The workspace's integrations; the fixtures by default. */
   integrations?: readonly Integration[];
 }
 

@@ -16,11 +16,6 @@ export type ConnectResult =
   | { integration: Integration; error?: undefined }
   | { integration?: undefined; error: string };
 
-/**
- * One provider's connect form: create the integration, then test it. A test
- * that fails keeps what was saved, so a retry rotates that integration rather
- * than creating another. Settings → Integrations and Add source share it.
- */
 export const useIntegrationConnection = (
   initial: {
     spec: ProviderSpec;
@@ -38,7 +33,6 @@ export const useIntegrationConnection = (
     initial ? defaultIntegrationName(initial.spec.id, initial.existing) : "",
   );
 
-  /** Starts a fresh form for `spec`. */
   const start = (spec: ProviderSpec, existing: readonly Integration[]) => {
     setGeneratedName(defaultIntegrationName(spec.id, existing));
     setValues(emptyFormValues());

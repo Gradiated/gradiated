@@ -50,6 +50,7 @@ import { ApiError } from "@/api/client";
 import {
   GithubRow,
   needsGithubLink,
+  OrganizationIntegrations,
   SlackRow,
   slackFormKey,
 } from "@/pages/settings/organization-integrations";
@@ -248,5 +249,21 @@ describe("the Slack invite form", () => {
     expect(invited).not.toBe(loading);
     expect(slackFormKey("org_1", pending("alex@acme.com"))).not.toBe(invited);
     expect(slackFormKey("org_2", pending("sam@acme.com"))).not.toBe(invited);
+  });
+});
+
+describe("switching organization", () => {
+  it("starts the organization's integrations afresh", () => {
+    const props = {
+      organizationName: "Acme",
+      email: "alex@acme.com",
+      canManage: true,
+    };
+    expect(
+      OrganizationIntegrations({ ...props, organizationId: "org_1" }).key,
+    ).toBe("org_1");
+    expect(
+      OrganizationIntegrations({ ...props, organizationId: "org_2" }).key,
+    ).toBe("org_2");
   });
 });

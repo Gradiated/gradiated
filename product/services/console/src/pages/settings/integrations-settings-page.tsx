@@ -271,11 +271,6 @@ const Notice = ({ children }: { children: React.ReactNode }) => (
   </div>
 );
 
-/**
- * Every provider the workspace can connect, grouped by what training uses it
- * for. Connected integrations sit under their provider with their status,
- * last error, usage and actions.
- */
 export const IntegrationsSection = ({
   integrations,
   loading,
@@ -617,7 +612,6 @@ const FormError = ({ error }: { error: string | null }) =>
     </div>
   ) : null;
 
-/** One provider's typed form: saved, then tested at once. */
 export const ConnectIntegrationDialog = ({
   spec,
   existing,

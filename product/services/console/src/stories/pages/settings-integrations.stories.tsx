@@ -9,7 +9,7 @@ import type {
 import type { Integration } from "@/lib/grad/integrations";
 import { gradStoryHandlers } from "@/stories/grad-handlers";
 import { settle } from "@/stories/grad-story";
-import { acmeMember } from "@/stories/handlers";
+import { acmeMember, twoOrganizationAdmin } from "@/stories/handlers";
 import {
   acmeInstallation,
   invitedSlack,
@@ -17,6 +17,7 @@ import {
   notStarted,
 } from "@/stories/onboarding-handlers";
 import { Page, pageMeta, type PageStory } from "@/stories/page-story";
+import { useWorkspaceSelection } from "@/store/workspace-selection";
 
 const meta = {
   ...pageMeta,
@@ -55,8 +56,7 @@ interface Scenario {
   integrations?: readonly Integration[];
 }
 
-/* Settings → Integrations for Acme's admin: the organization's GitHub and
-   Slack state, then the workspace's integrations. Earlier handlers win. */
+// Earlier handlers win.
 const integrationsHandlers = ({
   onboarding = connected,
   installations = [acmeInstallation()],
@@ -163,7 +163,6 @@ const scenario = (options?: Scenario) => ({
 const section = (canvasElement: HTMLElement, name: string) =>
   within(canvasElement).findByRole("region", { name });
 
-// Everything connected: GitHub, the Slack channel and the fixture integrations.
 export const Overview: PageStory = {
   args,
   parameters: scenario(),
@@ -497,5 +496,43 @@ export const AsMember: PageStory = {
     await expect(
       canvas.queryByRole("button", { name: "Connect Langfuse" }),
     ).toBeNull();
+  },
+};
+
+// An install started for one organization must not connect to the next one.
+export const SwitchOrganization: PageStory = {
+  args,
+  beforeEach: () => useWorkspaceSelection.getState().reset(),
+  parameters: {
+    msw: [
+      http.get("/api/v1/me", () => HttpResponse.json(twoOrganizationAdmin)),
+      ...integrationsHandlers({
+        onboarding: { ...connected, github_installations: [] },
+        installations: [],
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    window.open = () => null;
+    await userEvent.click(
+      await canvas.findByRole("button", { name: /Install GitHub app/ }),
+    );
+    await canvas.findByText("Waiting for GitHub…");
+
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Account menu" }),
+    );
+    await userEvent.hover(
+      await body.findByRole("menuitem", { name: "Change organization" }),
+    );
+    await userEvent.click(
+      await body.findByRole("menuitem", { name: /Acme Labs/ }),
+    );
+    await canvas.findByText("Shared by every workspace in Acme Labs.");
+    await canvas.findByRole("button", { name: /Install GitHub app/ });
+    await expect(canvas.queryByText("Waiting for GitHub…")).toBeNull();
   },
 };

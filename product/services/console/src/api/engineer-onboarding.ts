@@ -52,7 +52,6 @@ const installation = (organizationId: string, installationId: number) => ({
   },
 });
 
-/** Verifies an installation with GitHub and connects it to the organization. */
 export const connectGithubInstallation = (
   organizationId: string,
   installationId: number,
@@ -64,7 +63,6 @@ export const connectGithubInstallation = (
     ),
   );
 
-/** Stops the organization using an installation; it stays installed on GitHub. */
 export const disconnectGithubInstallation = (
   organizationId: string,
   installationId: number,

@@ -32,11 +32,6 @@ const choose = (
   installations.find((item) => item.id === selectedId) ??
   (installations.length === 1 ? installations[0]! : null);
 
-/**
- * Installs the Gradiated GitHub app and picks one of the installations the
- * signed-in user can see. Post-training onboarding and Settings → Integrations
- * share it. `hiddenIds` leaves out installations already connected.
- */
 export const GithubAppInstallation = ({
   organizationId,
   selectedId,

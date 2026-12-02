@@ -1202,24 +1202,6 @@
   background: var(--color-code-surface);
 }
 
-.gr-dx-replay-cmd {
-  display: flex;
-  gap: 0.6em;
-  padding: 0.75em var(--u);
-  border-block-end: 1px solid var(--color-code-border);
-  color: var(--color-code-muted);
-  font-family: var(--font-code);
-  font-size: 0.8125rem;
-}
-
-.gr-dx-replay-cmd code {
-  padding: 0;
-  overflow-wrap: anywhere;
-  background: none;
-  color: var(--color-code-text);
-  font-size: inherit;
-}
-
 .gr-dx-replay-screen {
   container-type: inline-size;
   padding: calc(0.6 * var(--u)) calc(0.8 * var(--u));
@@ -1319,50 +1301,6 @@
   gap: 0.6em var(--u);
   padding: 0.75em var(--u) 0.6em;
   border-block-start: 1px solid var(--color-code-border);
-}
-
-.gr-dx-replay-controls > button:nth-child(2) {
-  margin-inline-start: -0.6em;
-}
-
-.gr-dx-replay-scrub {
-  position: relative;
-  flex: 1 1 14rem;
-  min-width: 10rem;
-  padding-block-end: 0.7em;
-}
-
-.gr-dx-replay-scrub input {
-  width: 100%;
-  margin: 0;
-  accent-color: var(--color-code-text);
-}
-
-.gr-dx-replay-marks span {
-  position: absolute;
-  bottom: 0.1em;
-  width: 1px;
-  height: 0.55em;
-  background: var(--color-code-muted);
-}
-
-.gr-dx-replay .gr-dx-check {
-  color: var(--color-code-text);
-}
-
-.gr-dx-replay .gr-dx-caption {
-  margin: 0;
-  padding: 0 var(--u) var(--u);
-}
-
-@container (max-width: 34rem) {
-  .gr-dx-replay-marks {
-    display: none;
-  }
-
-  .gr-dx-replay-scrub {
-    padding-block-end: 0;
-  }
 }
 
 /* -- token mask ------------------------------------------------------------- */
@@ -2462,44 +2400,6 @@
 
 /* -- tutorial steps -------------------------------------------------------- */
 
-.gr-root .gr-doc-steps-progress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4em 0.9em;
-  margin-block: var(--u);
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.gr-doc-steps-bar {
-  position: relative;
-  flex: 1 1 8rem;
-  max-width: 14rem;
-  height: 3px;
-  background: var(--color-rule);
-}
-
-.gr-doc-steps-bar::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--done, 0%);
-  background: var(--color-interactive);
-  transition: width var(--dur-fast) var(--ease-response);
-}
-
-.gr-doc-steps-progress button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .gr-root .gr-doc-steps-list {
   margin: 0;
   padding: 0;
@@ -2546,27 +2446,6 @@
   font-weight: 600;
   line-height: 1;
   transform: translateY(0.15em);
-}
-
-.gr-doc-step[data-done] .gr-doc-step-number {
-  border-color: var(--color-interactive);
-  background: var(--color-interactive);
-  color: var(--color-inverse);
-}
-
-.gr-root .gr-doc-step-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45em;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.gr-doc-step-check input {
-  width: 1rem;
-  height: 1rem;
-  accent-color: var(--color-interactive);
 }
 
 @media (max-width: 40rem) {

@@ -322,6 +322,7 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
     heading: "Training",
     items: [
       "training-overview",
+      "recipe-router",
       "training-trajectories",
       "training-recipes",
       "training-rubrics",
@@ -335,7 +336,6 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
   {
     heading: "Recipe guides",
     items: [
-      "recipe-router",
       "recipe-decision-model",
       "recipe-sft",
       "recipe-dpo",

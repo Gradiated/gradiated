@@ -562,7 +562,8 @@ const neighbour = (path: string, step: 1 | -1) => {
 
 /* The SDK picker belongs where samples come in several SDKs. */
 const hasSdkSamples = (path: string): boolean =>
-  path.startsWith("/docs/training/") || path.startsWith("/docs/reference/");
+  path !== "/docs/training/" &&
+  (path.startsWith("/docs/training/") || path.startsWith("/docs/reference/"));
 
 const DocsBody = (): ReactElement => {
   const location = useLocation();

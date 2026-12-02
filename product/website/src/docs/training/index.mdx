@@ -1,530 +1,77 @@
 # Training overview
 
 <DocsLead>
-  Turn production traces and labeled datasets into fast, task-specific models —
-  from routers and decision models to LoRA fine-tunes, cartridges, and RL
-  agents.
+  We built a platform for training task-specific models.
 </DocsLead>
-
-`grad` is Gradiated's open-source training platform ([MIT, on GitHub](https://github.com/Gradiated/grad)). Run it on your laptop with Docker, deploy it on Kubernetes, or connect to Gradiated Cloud (`https://api.gradiated.com`) with the same CLI, SDKs, and OpenAPI contract.
+ 
+  Our recipes, SDKs and CLI are open-source. 
+  Run them locally, self-host or connect to [Gradiated Cloud](https://api.gradiated.com).
 
 ## Quickstart
 
-Go from zero to a fine-tuned, evaluated model on your laptop in five minutes — no GPU required.
+Our quickstart walks you through a few small tasks and uses Gradiated Cloud for convenience.
+Have your agent take a look at [training.md](/docs/training.md), but here is a human overview.
+
+When you're ready to get started, take a look at our Model Router Recipe, or Decision Model Recipe.
+If you prefer to orient yourself locally, head to our Self Hosting page.
 
 <DocsSteps id="training-quickstart">
-<DocsStep title="Install the CLI and an SDK">
-
-Install the `grad` CLI and the SDK for your language:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
+<DocsStep title="Install the CLI">
 
 ```bash
-brew install gradiated/tap/grad   # macOS and Linux
-pip install grad-sdk
+brew install gradiated/tap/grad
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```bash
-brew install gradiated/tap/grad   # macOS and Linux
-npm install @gradiated/grad
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```bash
-brew install gradiated/tap/grad   # macOS and Linux
-go get github.com/Gradiated/grad/sdks/go@latest
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Rust">
-
-```bash
-cargo install --locked grad-cli
-cargo add grad-sdk
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
-
-```bash
-brew install gradiated/tap/grad   # macOS and Linux
-# or download a prebuilt binary from GitHub Releases
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-See [Install and connect](#install-and-connect) for Cargo/release-binary installs and connecting to Gradiated Cloud via OAuth (`grad login` / `grad login --device`).
+Check it worked with `grad --version`.
 
 </DocsStep>
-<DocsStep title="Start a local stack">
-
-Requires Docker with the Compose plugin:
+<DocsStep title="Sign in">
 
 ```bash
-grad local up --dev-models
-export GRADIATED_PROFILE=local
-grad doctor
-grad models list
+grad login
 ```
 
-`grad local up` launches the API server, web UI, Playground, trainer, and eval worker locally and saves credentials to the `local` CLI profile. `--dev-models` adds tiny CPU test models (`test/tiny-qwen3`, `test/tiny-judge`) so you can exercise the full train-and-eval loop in seconds. For real model weights, run `grad local up --gpu` on a CUDA machine or deploy to Kubernetes.
+This opens your browser. New accounts get $5 of free credit, so you don't need a card.
 
 </DocsStep>
-<DocsStep title="Fine-tune a model">
+<DocsStep title="Import a dataset">
 
-Push chat examples, preview the resolved config and cost for `$0`, then run training under a hard spend cap:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python title="train.py"
-from grad import Grad
-from grad.recipes import SFTRecipe
-
-client = Grad()  # uses GRADIATED_PROFILE, GRADIATED_API_KEY, or grad login
-
-dataset = client.datasets.push("sql-quickstart", [
-    {"messages": [
-        {"role": "user", "content": "Count active users from yesterday."},
-        {"role": "assistant", "content": "SELECT count(*) FROM users WHERE active_at >= current_date - 1;"},
-    ]},
-    {"messages": [
-        {"role": "user", "content": "Total revenue by plan this month."},
-        {"role": "assistant", "content": "SELECT plan, sum(amount_usd) FROM invoices WHERE created_at >= date_trunc('month', current_date) GROUP BY plan;"},
-    ]},
-])
-
-recipe = SFTRecipe(model="test/tiny-qwen3")  # use qwen/qwen3-8b on a GPU
-
-print(client.runs.plan(dataset=dataset, name="sql-helper", recipe=recipe))  # $0 preview
-
-run = client.runs.create(dataset=dataset, name="sql-helper", recipe=recipe, max_cost_usd=1).wait()
-run.download("./sql-helper")  # SHA-256-verified PEFT LoRA weights
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad, recipes } from "@gradiated/grad";
-
-const grad = new Grad();
-const dataset = await grad.datasets.push("sql-quickstart", [
-  {
-    messages: [
-      { role: "user", content: "Count active users from yesterday." },
-      {
-        role: "assistant",
-        content:
-          "SELECT count(*) FROM users WHERE active_at >= current_date - 1;",
-      },
-    ],
-  },
-  {
-    messages: [
-      { role: "user", content: "Total revenue by plan this month." },
-      {
-        role: "assistant",
-        content: "SELECT plan, sum(amount_usd) FROM invoices GROUP BY plan;",
-      },
-    ],
-  },
-]);
-const recipe = recipes.sft({ model: "test/tiny-qwen3" }); // use qwen/qwen3-8b on a GPU
-
-console.log(await grad.runs.plan({ dataset, name: "sql-helper", recipe })); // $0 preview
-
-const run = await grad.runs
-  .create({ dataset, name: "sql-helper", recipe, maxCostUsd: 1 })
-  .wait();
-await run.download("./sql-helper.grad.tar.gz");
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-client := grad.NewClient()
-dataset, err := client.Datasets.Push(ctx, "sql-quickstart", []grad.Trajectory{
-	{Messages: []grad.Message{{Role: "user", Content: "Count active users from yesterday."}, {Role: "assistant", Content: "SELECT count(*) FROM users WHERE active_at >= current_date - 1;"}}},
-	{Messages: []grad.Message{{Role: "user", Content: "Total revenue by plan this month."}, {Role: "assistant", Content: "SELECT plan, sum(amount_usd) FROM invoices GROUP BY plan;"}}},
-})
-if err != nil {
-	log.Fatal(err)
-}
-params := grad.RunParams{
-	Dataset:    dataset,
-	Name:       "sql-helper",
-	MaxCostUSD: 1,
-	Recipe:     grad.SFTRecipe{Common: grad.Common{Model: "test/tiny-qwen3"}},
-}
-
-plan, err := client.Runs.Plan(ctx, params) // $0 preview
-if err != nil {
-	log.Fatal(err)
-}
-fmt.Println(plan)
-
-run, err := client.Runs.Create(ctx, params).Wait(ctx)
-if err != nil {
-	log.Fatal(err)
-}
-_, _ = run.Download(ctx, "./sql-helper.grad.tar.gz")
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Rust">
-
-```rust
-use grad::{Client, CreateOptions, PlanRunRequest, RecipeKind, RecipeSpec, WaitOptions};
-use serde_json::json;
-
-let client = Client::new();
-client.datasets().push("sql-quickstart", &[
-    json!({"messages": [{"role": "user", "content": "Count active users from yesterday."}, {"role": "assistant", "content": "SELECT count(*) FROM users WHERE active_at >= current_date - 1;"}]}),
-    json!({"messages": [{"role": "user", "content": "Total revenue by plan this month."}, {"role": "assistant", "content": "SELECT plan, sum(amount_usd) FROM invoices GROUP BY plan;"}]}),
-]).await?;
-let recipe = RecipeSpec::new(RecipeKind::Sft).model("test/tiny-qwen3");
-let req = PlanRunRequest::new("sql-quickstart", "sql-helper", recipe).max_cost_usd(1.0);
-
-let plan = client.runs().plan(&req).await?; // $0 preview
-println!("~${:.4} for {} steps", plan.estimated_cost_usd, plan.estimated_steps);
-
-let run = client.runs().create(&req, &CreateOptions::default()).await?;
-let run = client.runs().wait(&run.id, &WaitOptions::default()).await?;
-println!("{} {}", run.status, run.artifact_id.unwrap_or_default());
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
+Bring in 500 real chat conversations from Hugging Face:
 
 ```bash
-printf '%s\n' \
-  '{"messages":[{"role":"user","content":"Count active users from yesterday."},{"role":"assistant","content":"SELECT count(*) FROM users WHERE active_at >= current_date - 1;"}]}' \
-  '{"messages":[{"role":"user","content":"Total revenue by plan this month."},{"role":"assistant","content":"SELECT plan, sum(amount_usd) FROM invoices GROUP BY plan;"}]}' \
-  > sql.jsonl
-grad datasets push sql-quickstart sql.jsonl
-grad runs plan --dataset sql-quickstart --name sql-helper --recipe sft --model test/tiny-qwen3
-grad runs create --dataset sql-quickstart --name sql-helper --recipe sft --model test/tiny-qwen3 --max-cost-usd 1 --wait
-grad artifacts download sql-helper@latest --output ./sql-helper
+grad datasets import hf HuggingFaceH4/ultrachat_200k --split train_sft --limit 500
 ```
 
-  </DocsCodeTab>
-</DocsCodeTabs>
+</DocsStep>
+<DocsStep title="See what training will cost">
 
-The plan warns that two examples are too few for a real model; for production runs, push a JSONL/Parquet file or import from Hugging Face (see [SFT](/docs/training/recipes/sft/)). In a terminal, `--wait` opens a live full-screen dashboard:
+Nothing runs and nothing is charged yet:
+
+```bash
+grad train --plan --dataset ultrachat_200k --name my-first-model --recipe sft --model qwen/qwen3-0.6b
+```
+
+</DocsStep>
+<DocsStep title="Train your model">
+
+Run the same command without `--plan`. `--max-cost-usd 1` stops it before it spends more than $1:
+
+```bash
+grad train --dataset ultrachat_200k --name my-first-model --recipe sft --model qwen/qwen3-0.6b --max-cost-usd 1 --wait
+```
+
+You can watch it train live in your terminal:
 
 <DocsRunReplay />
 
 </DocsStep>
-<DocsStep title="Evaluate against the base model">
-
-Compare your trained adapter against its base model on held-out prompts using a rubric:
+<DocsStep title="Chat with it">
 
 ```bash
-curl -LO https://raw.githubusercontent.com/Gradiated/grad/main/examples/support_traces.jsonl
-grad import ./support_traces.jsonl --dataset support-prod
-grad runs create --dataset support-prod --name support-sft --recipe sft --model test/tiny-qwen3 --max-cost-usd 1 --wait
-printf -- '- name: overlap\n  kind: judge\n  model: test/tiny-judge\n' > rubric.yaml
-grad evals create --name sft-vs-base --models support-sft@latest,test/tiny-qwen3 \
-  --dataset support-prod --rubric rubric.yaml --limit 20 --baseline test/tiny-qwen3 --wait
+grad ui
 ```
 
-`grad evals create --wait` prints each model's mean score, 95% confidence interval, and paired delta against the baseline. In the SDKs, call `ev.summary_table()`; in the browser, run `grad ui` to inspect evals and test models side by side in the Playground.
-
-</DocsStep>
-<DocsStep title="Train a router from traces">
-
-If your traces already carry an outcome score (like `resolved` in `support_traces.jsonl`), train a router to send easy prompts to a cheaper model:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-from grad import Grad
-from grad.recipes import RouterRecipe
-
-client = Grad()
-dataset = client.datasets.create("support-traces")
-dataset.import_file("./support_traces.jsonl").wait()
-
-recipe = RouterRecipe(model="test/tiny-qwen3", rubric="resolved")  # default: qwen/qwen3-0.6b
-run = client.runs.create(dataset=dataset, name="support-router", recipe=recipe, max_cost_usd=1).wait()
-run.download("./support-router")
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad, recipes } from "@gradiated/grad";
-
-const grad = new Grad();
-const dataset = await grad.datasets.create("support-traces");
-await dataset.importFile("./support_traces.jsonl").wait();
-
-const run = await grad.runs
-  .create({
-    dataset,
-    name: "support-router",
-    recipe: recipes.router({ model: "test/tiny-qwen3", rubric: "resolved" }),
-    maxCostUsd: 1,
-  })
-  .wait();
-await run.download("./support-router.grad.tar.gz");
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-client := grad.NewClient()
-dataset, _ := client.Datasets.Create(ctx, "support-traces")
-dataset.ImportFile(ctx, "./support_traces.jsonl").Wait(ctx)
-
-run, _ := client.Runs.Create(ctx, grad.RunParams{
-	Dataset:    dataset,
-	Name:       "support-router",
-	Recipe:     grad.RouterRecipe{Common: grad.Common{Model: "test/tiny-qwen3"}, Rubric: "resolved"},
-	MaxCostUSD: 1,
-}).Wait(ctx)
-_, _ = run.Download(ctx, "./support-router.grad.tar.gz")
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
-
-```bash
-grad import ./support_traces.jsonl --dataset support-traces
-grad runs create --dataset support-traces --name support-router --recipe router \
-  --model test/tiny-qwen3 --rubric resolved --max-cost-usd 1 --wait
-grad artifacts download support-router@latest --output ./support-router
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-The run's `eval_report` reports the router's offload rate and quality delta against always calling the best model. Stop the local stack anytime with `grad local down` (add `--volumes` to remove local data).
+Open **Artifacts**, pick `my-first-model` and click **Chat in Playground**. Add `qwen/qwen3-0.6b` alongside it to see what training changed.
 
 </DocsStep>
 </DocsSteps>
-
-## Pick a starting point
-
-<DocsRecipeFinder />
-
-Reproducing a post-training paper? Browse 50 runnable guides (including one-click single-GPU recipes) in the [Paper library](/papers/).
-
-## The training loop
-
-Every workflow in `grad` — managed recipes and custom loops alike — follows the same versioned lifecycle:
-
-<DocsRunLifecycle />
-
-## Install and connect
-
-`grad` is MIT-licensed at [github.com/Gradiated/grad](https://github.com/Gradiated/grad). Install the CLI and the SDK for your stack:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```bash
-pip install grad-sdk
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```bash
-npm install @gradiated/grad
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```bash
-go get github.com/Gradiated/grad/sdks/go@latest
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Rust">
-
-```bash
-cargo add grad-sdk
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
-
-```bash
-brew install gradiated/tap/grad   # macOS and Linux
-# or: cargo install --locked grad-cli
-# or grab a prebuilt binary from https://github.com/Gradiated/grad/releases
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-The Rust crate is published as `grad-sdk` and imported as `grad` (`use grad::Client;`). Add shell completions with `grad completion bash|zsh|fish`.
-
-### Authenticate
-
-Sign in with OAuth 2.1 or save an API key for a self-hosted server:
-
-```bash
-# Gradiated Cloud (opens browser with OAuth 2.1 PKCE and auto-refresh)
-grad login
-
-# Headless environments (SSH, remote GPUs, containers — RFC 8628 device code)
-grad login --device
-
-# Self-hosted server with an API key (reads from stdin so the key stays out of process argv)
-printf '%s\n' "$GRADIATED_API_KEY" | grad login --base-url https://grad.internal.example.com --api-key-stdin
-```
-
-`grad login` writes credentials to `$XDG_CONFIG_HOME/gradiated/config.json` (mode `0600`), which the **Python, TypeScript, Go, and Rust SDKs** all load automatically — including cross-process file-locked OAuth 2.1 access-token refresh and rotation. Verify your active workspace and server capabilities anytime with `grad whoami` (`client.whoami()`). `grad logout` revokes the OAuth session (if any) and removes the profile's stored credentials.
-
-For local Docker development, `grad local up` creates a `local` profile automatically; select it with `export GRADIATED_PROFILE=local`.
-
-In scripts or CI, pass credentials via environment variables (`GRADIATED_BASE_URL`, `GRADIATED_API_KEY`) or directly to the client constructor:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-import os
-from grad import Grad
-
-client = Grad(base_url=os.environ["GRADIATED_BASE_URL"], api_key=os.environ["GRADIATED_API_KEY"])
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad } from "@gradiated/grad";
-
-const grad = new Grad({
-  baseURL: process.env.GRADIATED_BASE_URL,
-  apiKey: process.env.GRADIATED_API_KEY,
-});
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-client := grad.NewClient(
-	grad.WithBaseURL(os.Getenv("GRADIATED_BASE_URL")),
-	grad.WithAPIKey(os.Getenv("GRADIATED_API_KEY")),
-)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Rust">
-
-```rust
-let client = grad::Client::new()
-    .with_base_url(std::env::var("GRADIATED_BASE_URL")?)
-    .with_api_key(std::env::var("GRADIATED_API_KEY")?);
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-Configuration precedence is identical across the CLI and all four SDKs: explicit constructor/flag arguments → `GRADIATED_PROFILE` → `GRADIATED_API_KEY` / `GRADIATED_BASE_URL` → the `default` profile → `https://api.gradiated.com`. Run `grad config show` to inspect what resolved.
-
-## Two ways to train
-
-| Mode                                             | How it works                                                                                                                                                                                                               | When to use it                                                                                                                     |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| [**Recipes**](/docs/training/recipes/)           | Managed runs (`SFTRecipe`, `DPORecipe`, `GRPORecipe`, `RouterRecipe`, `DecisionModelRecipe`, `CartridgeRecipe`, `EmbeddingRecipe`, `DistillRecipe`, `RewardModelRecipe`), via SDK, CLI, or YAML.                           | Most projects. Calibrated defaults, automatic train/eval splits, held-out evals, checkpoints, and `$0` pre-flight cost plans.      |
-| [**Custom loops**](/docs/training/custom-loops/) | Interactive GPU `Trainer` API (`forward_backward`, `optim_step`, `train_step`, `sample`, `snapshot`, `endpoint`, `save_state`, `export`) with built-in RL/preference losses, `grad.distillation`, or PyTorch `CustomLoss`. | Multi-turn RL against [client-side environments](/docs/training/environments/), on-policy/self-distillation, or custom objectives. |
-
-To train in stages (such as SFT followed by DPO or RL), pass the first run's artifact as `model=` to the next stage: `DPORecipe(model=sft.artifact)` or `client.trainers.create(model=sft.artifact, max_cost_usd=20)`. Export any run's full resolved config to YAML with `grad runs get <run> --yaml > recipe.yaml`.
-
-<DocsCallout label="Metered per token, previewed for $0" tone="tip">
-  Every base model has a fixed per-million-token rate (`grad models list`).
-  `grad runs plan` / `client.runs.plan()` estimates tokens and spend before
-  starting, `max_cost_usd` enforces a hard stop with a saved checkpoint, and
-  `grad usage` breaks down spend by run, trainer, eval, or day.
-</DocsCallout>
-
-## Use your trained model
-
-Every run exports a versioned, immutable, SHA-256-verified artifact. Download a LoRA adapter and serve it directly on vLLM or SGLang:
-
-```bash
-grad artifacts download sql-helper@latest --output ./sql-helper
-vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules sql-helper=./sql-helper
-```
-
-```python
-from openai import OpenAI
-
-oai = OpenAI(base_url="http://localhost:8000/v1", api_key="unused")
-reply = oai.chat.completions.create(
-    model="sql-helper",
-    messages=[{"role": "user", "content": "Count active users from yesterday."}],
-)
-print(reply.choices[0].message.content)
-```
-
-For SGLang, routers, decision models, cartridges, embeddings, and Gradiated Cloud publishing, see [Deploying](/docs/training/deploying/). To feed production outcomes back into your next version, connect your observability tool with a [source](/docs/training/integrations/).
-
-## Using with coding agents
-
-Every docs page is served as plain Markdown at `<url>.md` (and via the top-right **Copy** menu), indexed in [`/llms.txt`](/llms.txt) and `/llms-full.txt`. Every `grad` CLI command accepts `--json` for a single structured envelope on stdout, and `grad runs plan --json` / `grad evals plan --json` validate inputs and price work before launching anything.
-
-### Starter prompts for Claude Code, Codex, or Cursor
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Model router">
-
-```text
-Read https://gradiated.com/docs/training/recipes/router.md and integrate a Gradiated model router into this codebase:
-1. Find where we call LLMs and inspect how we log completed requests and outcomes.
-2. Push or import historical traces into a dataset with `grad import` or `client.datasets.push`.
-3. Run `grad runs plan --dataset <name> --name <router> --recipe router --json` and fix any data warnings.
-4. Train the router with `--max-cost-usd`, verify `eval_report.pareto_summary.quality_drop_ci95` stays inside 2%, and download it with `grad artifacts download <router>@latest`.
-5. Load the router bundle in our serving path (see https://gradiated.com/docs/training/deploying.md) and connect ongoing trace sync with `grad sources create`.
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Fine-tune (SFT & DPO)">
-
-```text
-Read https://gradiated.com/docs/training/recipes/sft.md and https://gradiated.com/docs/training/recipes/dpo.md and build a fine-tuning pipeline:
-1. Export verified passing examples as chat JSONL (`{"messages": [...]}`) and push them with `client.datasets.push(name, path)`.
-2. Preview tokenization and loss masks with `grad render <dataset> --model qwen/qwen3-8b --limit 3`.
-3. Configure `SFTRecipe(model="qwen/qwen3-8b")` with default `lr="auto"`. Validate with `client.runs.plan(...)` or `grad runs plan -f recipe.yaml --json` and fix every warning.
-4. Train under `max_cost_usd=`, optionally follow with `DPORecipe(model=sft.artifact)` on preference pairs, and download the LoRA with `run.download(path)`.
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="RL agent">
-
-```text
-Read https://gradiated.com/docs/training/recipes/rl-agents.md and https://gradiated.com/docs/training/environments.md:
-1. For single-turn verifiable tasks (math, exact match, JSON, regex), launch managed GRPO directly with `grad train --recipe grpo --validator math --model qwen/qwen3-8b --max-cost-usd ... --wait`.
-2. For multi-turn tool agents or custom verifiers, wrap our task in a client-side `grad.Environment` (or `environments.Tools`) and verify locally with `grad evals create --env path/to/env.py:env --models qwen/qwen3-8b ...`.
-3. Run an interactive RL loop with `client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=...)`, `trainer.train_step(batch, loss=losses.StableReinforce(), optim=optim.AdamW(lr="auto", objective="rl"))`, and watch live with `grad runs watch`.
-4. Export the trained adapter with `trainer.export(...)` and gate it against the baseline before deploying.
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-<DocsNext>
-  <a href="/docs/training/trajectories/">
-    <small>Next</small>
-    <strong>Trajectories</strong>
-  </a>
-</DocsNext>

@@ -5,13 +5,14 @@ import {
 } from "@gradiated/grad";
 import {
   keepPreviousData,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import {
   createGradSession,
@@ -20,22 +21,46 @@ import {
   trainingTokenQuery,
   type GradSession,
 } from "@/api/grad";
+import {
+  createIntegration,
+  deleteIntegration,
+  getIntegration,
+  listIntegrations,
+  updateIntegration,
+} from "@/api/integrations";
 import { useProductContext } from "@/hooks/use-product-context";
 import {
   GRAD_API_URL,
   GRAD_KEY,
   gradKeys,
+  useIntegrationsAvailable,
   useTrainingAvailable,
 } from "@/lib/grad/config";
 
 export { gradKeys };
+import { httpStatus } from "@/lib/errors";
+import { gradErrorMessage } from "@/lib/grad/errors";
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
-import type { ImportJob, PlanRunRequest } from "@/lib/grad/types";
+import { isBusyTrainer, isEndedTrainer } from "@/lib/grad/trainers";
+import type {
+  CloseTrainerRequest,
+  CreateIntegrationRequest,
+  CreateSourceRequest,
+  ImportJob,
+  Integration,
+  PlanRunRequest,
+  Source,
+  Trainer,
+  TrainerOp,
+  UpdateCheckpointRequest,
+  IntegrationCredentials,
+} from "@/lib/grad/types";
 import { sha256Hex, uploadHeaders, uploadTarget } from "@/lib/grad/upload";
 import type { UsageGroupBy } from "@/lib/grad/usage";
 
 const LIST_LIMIT = 50;
 const ACTIVE_POLL_MS = 10_000;
+const IDLE_POLL_MS = 30_000;
 
 const sessions = new WeakMap<QueryClient, Map<string, GradSession>>();
 
@@ -79,11 +104,14 @@ export const useGrad = () => {
   return { workspaceId, session, queryClient };
 };
 
-const requireSession = (session: GradSession | undefined) => {
+const requireGradSession = (session: GradSession | undefined) => {
   if (!session) throw new Error("No workspace is selected.");
 
-  return session.grad.api;
+  return session;
 };
+
+const requireSession = (session: GradSession | undefined) =>
+  requireGradSession(session).grad.api;
 
 export const useRuns = () => {
   const { workspaceId, session } = useGrad();
@@ -99,7 +127,9 @@ export const useRuns = () => {
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(session),
     refetchInterval: (query) =>
-      query.state.data?.pages[0]?.data.some((run) => !isTerminalRun(run.status))
+      query.state.data?.pages.some((page) =>
+        page.data.some((run) => !isTerminalRun(run.status)),
+      )
         ? ACTIVE_POLL_MS
         : false,
   });
@@ -140,11 +170,509 @@ export const useArtifact = (id: string | null) => {
   const { workspaceId, session } = useGrad();
 
   return useQuery({
-    queryKey: [...gradKeys.all(workspaceId), "artifact", id],
+    queryKey: gradKeys.artifact(workspaceId, id),
     queryFn: ({ signal }) =>
       requireSession(session).getArtifact(id ?? "", { signal }),
     enabled: Boolean(session && id),
     staleTime: Infinity,
+  });
+};
+
+export const useArtifacts = (q?: string) => {
+  const { workspaceId, session } = useGrad();
+  const trimmed = q?.trim() || undefined;
+
+  return useInfiniteQuery({
+    queryKey: [...gradKeys.artifacts(workspaceId), trimmed ?? ""],
+    queryFn: ({ pageParam, signal }) =>
+      requireSession(session).listArtifacts(
+        {
+          limit: LIST_LIMIT,
+          ...(trimmed ? { q: trimmed } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: Boolean(session),
+  });
+};
+
+/** True when any loaded trainers page contains a busy (`queued`, `loading`, or `ready`) trainer. */
+export const hasBusyTrainerInPages = (
+  pages: ReadonlyArray<{ data: readonly Trainer[] }> | undefined,
+): boolean =>
+  Boolean(
+    pages?.some((page) => page.data.some((trainer) => isBusyTrainer(trainer))),
+  );
+
+/** True when any loaded trainers page contains a trainer that hasn't ended. */
+export const hasLiveTrainerInPages = (
+  pages: ReadonlyArray<{ data: readonly Trainer[] }> | undefined,
+): boolean =>
+  Boolean(
+    pages?.some((page) =>
+      page.data.some((trainer) => !isEndedTrainer(trainer)),
+    ),
+  );
+
+export const useTrainers = () => {
+  const { workspaceId, session } = useGrad();
+
+  return useInfiniteQuery({
+    queryKey: gradKeys.trainers(workspaceId),
+    queryFn: ({ pageParam, signal }) =>
+      requireSession(session).listTrainers(
+        { limit: LIST_LIMIT, ...(pageParam ? { cursor: pageParam } : {}) },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: Boolean(session),
+    // Busy trainers change fast; idle and parked ones can still be woken by
+    // an SDK, so keep watching every trainer that hasn't ended, slower.
+    refetchInterval: (query) =>
+      hasBusyTrainerInPages(query.state.data?.pages)
+        ? ACTIVE_POLL_MS / 2
+        : hasLiveTrainerInPages(query.state.data?.pages)
+          ? IDLE_POLL_MS
+          : false,
+  });
+};
+
+export const useTrainer = (id: string) => {
+  const { workspaceId, session } = useGrad();
+
+  return useQuery({
+    queryKey: gradKeys.trainer(workspaceId, id),
+    queryFn: ({ signal }) => requireSession(session).getTrainer(id, { signal }),
+    enabled: Boolean(session && id),
+    refetchInterval: (query) => {
+      const trainer = query.state.data;
+      if (!trainer || isEndedTrainer(trainer)) return false;
+      return isBusyTrainer(trainer) ? 3_000 : ACTIVE_POLL_MS;
+    },
+  });
+};
+
+export const useTrainerOps = (id: string, trainer?: Trainer) => {
+  const { workspaceId, session } = useGrad();
+
+  return useInfiniteQuery({
+    queryKey: gradKeys.trainerOps(workspaceId, id),
+    queryFn: ({ pageParam, signal }) =>
+      requireSession(session).listTrainerOps(
+        id,
+        { limit: LIST_LIMIT, ...(pageParam ? { cursor: pageParam } : {}) },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: Boolean(session && id),
+    refetchInterval: () => {
+      if (!trainer || isEndedTrainer(trainer)) return false;
+      return isBusyTrainer(trainer) ? 3_000 : false;
+    },
+  });
+};
+
+// The metric charts read every op, not just the pages the Ops table loaded.
+export const TRAINER_OP_HISTORY_MAX = 5_000;
+
+/** Every op of a trainer, oldest pages included, up to TRAINER_OP_HISTORY_MAX. */
+export const fetchTrainerOpHistory = async (
+  list: (
+    params: { limit: number; cursor?: string },
+    opts?: { signal?: AbortSignal },
+  ) => Promise<{ data: TrainerOp[]; nextCursor?: string | null }>,
+  signal?: AbortSignal,
+): Promise<{ ops: TrainerOp[]; capped: boolean }> => {
+  const ops: TrainerOp[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await list(
+      { limit: 200, ...(cursor ? { cursor } : {}) },
+      signal ? { signal } : undefined,
+    );
+    ops.push(...page.data);
+    const next = page.nextCursor ?? undefined;
+    if (ops.length >= TRAINER_OP_HISTORY_MAX)
+      return {
+        ops: ops.slice(0, TRAINER_OP_HISTORY_MAX),
+        capped: Boolean(next),
+      };
+    if (!next || seen.has(next)) return { ops, capped: false };
+    seen.add(next);
+    cursor = next;
+  }
+};
+
+export const useTrainerOpHistory = (id: string, trainer?: Trainer) => {
+  const { workspaceId, session } = useGrad();
+
+  return useQuery({
+    queryKey: [...gradKeys.trainerOps(workspaceId, id), "history"],
+    queryFn: ({ signal }) =>
+      fetchTrainerOpHistory(
+        (params, opts) =>
+          requireSession(session).listTrainerOps(id, params, opts),
+        signal,
+      ),
+    enabled: Boolean(session && id),
+    refetchInterval: () => {
+      if (!trainer || isEndedTrainer(trainer)) return false;
+      return isBusyTrainer(trainer) ? ACTIVE_POLL_MS : false;
+    },
+  });
+};
+
+/** Changes whenever the trainer does work: steps, ops, spend or status. */
+export const trainerActivityKey = (
+  trainer: Pick<
+    Trainer,
+    "status" | "step" | "pendingOps" | "usage" | "sampleQueue"
+  >,
+) =>
+  [
+    trainer.status,
+    trainer.step,
+    trainer.pendingOps,
+    trainer.usage.costUsd,
+    trainer.sampleQueue?.queued ?? 0,
+    trainer.sampleQueue?.running ?? 0,
+  ].join(":");
+
+/**
+ * The trainer summary polls for every trainer that hasn't ended; when it
+ * shows new activity (an SDK op on an idle trainer, say), refetch the
+ * detail queries (ops, op history, snapshots) that only poll while busy.
+ */
+export const useRefreshTrainerDetail = (trainer: Trainer) => {
+  const { workspaceId, queryClient } = useGrad();
+  const key = trainerActivityKey(trainer);
+  const seen = useRef(key);
+
+  useEffect(() => {
+    if (seen.current === key) return;
+    seen.current = key;
+    void queryClient.invalidateQueries({
+      queryKey: gradKeys.trainerOps(workspaceId, trainer.id),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: gradKeys.trainerSnapshots(workspaceId, trainer.id),
+    });
+  }, [key, queryClient, workspaceId, trainer.id]);
+};
+
+export const useTrainerSnapshots = (id: string, trainer?: Trainer) => {
+  const { workspaceId, session } = useGrad();
+
+  return useQuery({
+    queryKey: gradKeys.trainerSnapshots(workspaceId, id),
+    queryFn: async ({ signal }) =>
+      (await requireSession(session).listTrainerSnapshots(id, { signal })).data,
+    enabled: Boolean(session && id),
+    refetchInterval: () => {
+      if (!trainer || isEndedTrainer(trainer)) return false;
+      return isBusyTrainer(trainer) ? 5_000 : false;
+    },
+  });
+};
+
+export const useSaveCheckpoint = () => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      requireSession(session).promoteCheckpoint(id, { name }),
+    meta: { errorMessage: "Could not save the checkpoint as an artifact." },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: gradKeys.artifacts(workspaceId),
+      }),
+  });
+};
+
+export const useCloseTrainer = (id: string) => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: (body: CloseTrainerRequest = {}) =>
+      requireSession(session).closeTrainer(id, body),
+    meta: { errorMessage: "Could not close the interactive run." },
+    onSuccess: (trainer) => {
+      queryClient.setQueryData(gradKeys.trainer(workspaceId, id), trainer);
+    },
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: gradKeys.trainer(workspaceId, id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: gradKeys.trainers(workspaceId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: gradKeys.trainerOps(workspaceId, id),
+        }),
+      ]);
+    },
+  });
+};
+
+export const useReleaseTrainerSnapshot = (trainerId: string) => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: (seq: number) =>
+      requireSession(session).releaseTrainerSnapshot(trainerId, seq),
+    meta: { errorMessage: "Could not release the snapshot." },
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: gradKeys.trainerSnapshots(workspaceId, trainerId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: gradKeys.trainer(workspaceId, trainerId),
+        }),
+      ]);
+    },
+  });
+};
+
+export const useCheckpoint = (id: string, enabled = true) => {
+  const { workspaceId, session } = useGrad();
+
+  return useQuery({
+    queryKey: gradKeys.checkpoint(workspaceId, id),
+    queryFn: ({ signal }) =>
+      requireSession(session).getCheckpoint(id, { signal }),
+    enabled: Boolean(session && id && enabled),
+    staleTime: 0,
+    retry: false,
+  });
+};
+
+export const useUpdateCheckpoint = () => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: ({
+      checkpointId,
+      body,
+    }: {
+      checkpointId: string;
+      body: UpdateCheckpointRequest;
+    }) => requireSession(session).updateCheckpoint(checkpointId, body),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(
+        gradKeys.checkpoint(workspaceId, updated.id),
+        updated,
+      );
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.trainers(workspaceId),
+      });
+    },
+  });
+};
+
+export const useDownloadEnvironmentBundle = () => {
+  const { session } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: async (ref: string) => {
+      const env = await requireSession(session).getEnvironment(ref, {
+        includeBundleUrl: true,
+      });
+      if (!env.bundleUrl) {
+        throw new Error("Bundle download URL is not available.");
+      }
+      if (!/^https?:$/.test(new URL(env.bundleUrl).protocol)) {
+        throw new Error("The download URL is not an HTTP URL.");
+      }
+      const link = document.createElement("a");
+      link.href = env.bundleUrl;
+      link.rel = "noopener";
+      link.click();
+    },
+    meta: { errorMessage: "Could not download the environment bundle." },
+  });
+};
+
+// Integrations are workspace settings: the main API stores them, and grad
+// (where the provider adapters live) tests them.
+/**
+ * Integrations live in the main (product) API, so their keys are product
+ * keys: a 401 there means the console session expired and is handled like
+ * any other product request. Only the connection test goes to grad.
+ */
+export const integrationsKey = (workspaceId: string) =>
+  ["workspace-integrations", workspaceId] as const;
+
+/** The workspace's integrations; never fetched while integrations are hidden. */
+export const integrationsQuery = (workspaceId: string, available: boolean) =>
+  queryOptions({
+    queryKey: integrationsKey(workspaceId),
+    queryFn: ({ signal }) => listIntegrations(workspaceId, signal),
+    enabled: available && Boolean(workspaceId),
+    retry: false,
+  });
+
+export const useIntegrations = () => {
+  const { workspaceId } = useProductContext();
+
+  return useQuery(
+    integrationsQuery(workspaceId, useIntegrationsAvailable() === true),
+  );
+};
+
+const useInvalidateIntegrations = () => {
+  const { workspaceId, queryClient } = useGrad();
+
+  return async () => {
+    await queryClient.invalidateQueries({
+      queryKey: integrationsKey(workspaceId),
+    });
+    // Rotating credentials resumes the sources that use the integration.
+    await queryClient.invalidateQueries({
+      queryKey: gradKeys.sources(workspaceId),
+    });
+  };
+};
+
+/**
+ * Tests a saved integration. A test request that fails (grad unreachable,
+ * auth, 5xx) reports the integration as failing with that error instead of
+ * rejecting, so the caller keeps the saved integration and a retry rotates it
+ * rather than creating another.
+ */
+export const testSaved = async (
+  session: GradSession | undefined,
+  saved: Integration,
+): Promise<Integration> => {
+  try {
+    return await requireSession(session).testIntegration(saved.name);
+  } catch (error) {
+    return {
+      ...saved,
+      status: "failing",
+      lastError: gradErrorMessage(error, "The connection test didn't run."),
+    };
+  }
+};
+
+/**
+ * Saves a new integration. `unsure` holds the names whose create failed
+ * without an answer (network error or 5xx) and so may have been saved: for
+ * those, an integration found under the name with the same provider gets the
+ * credentials as an update instead of a second create.
+ */
+export const saveNewIntegration = async (
+  workspaceId: string,
+  body: CreateIntegrationRequest & { name: string },
+  unsure: Set<string>,
+): Promise<Integration> => {
+  if (unsure.has(body.name)) {
+    const saved = await getIntegration(workspaceId, body.name);
+    if (saved?.provider === body.provider) {
+      unsure.delete(body.name);
+      return updateIntegration(workspaceId, saved.name, {
+        host: body.host || saved.host,
+        ...(body.credentials ? { credentials: body.credentials } : {}),
+      });
+    }
+  }
+  try {
+    const created = await createIntegration(workspaceId, body);
+    unsure.delete(body.name);
+
+    return created;
+  } catch (error) {
+    const status = httpStatus(error);
+    if (status === undefined || status >= 500) unsure.add(body.name);
+    throw error;
+  }
+};
+
+/**
+ * Creates an integration (callers always name it) and tests it, returning
+ * the tested integration. The main API takes no idempotency key, so a create
+ * that failed without an answer (network error or 5xx) may have been saved:
+ * the retry looks the name up first and, finding that integration, updates
+ * it with the credentials instead of creating another.
+ */
+export const useCreateIntegration = () => {
+  const { workspaceId, session } = useGrad();
+  const invalidate = useInvalidateIntegrations();
+  const unsure = useRef(new Set<string>());
+
+  return useMutation({
+    mutationFn: async (body: CreateIntegrationRequest & { name: string }) =>
+      testSaved(
+        session,
+        await saveNewIntegration(workspaceId, body, unsure.current),
+      ),
+    onSettled: invalidate,
+  });
+};
+
+/**
+ * Rotates credentials or changes the host of `integration`, then tests it.
+ * The request always names the host: the new one, or the one shown, so new
+ * credentials can't land on a host someone else moved it to meanwhile.
+ */
+export const useUpdateIntegration = () => {
+  const { workspaceId, session } = useGrad();
+  const invalidate = useInvalidateIntegrations();
+
+  return useMutation({
+    mutationFn: async ({
+      integration,
+      host,
+      credentials,
+    }: {
+      integration: Integration;
+      host?: string | undefined;
+      credentials?: IntegrationCredentials | undefined;
+    }) =>
+      testSaved(
+        session,
+        await updateIntegration(workspaceId, integration.name, {
+          host: host || integration.host,
+          ...(credentials && Object.keys(credentials).length
+            ? { credentials }
+            : {}),
+        }),
+      ),
+    onSettled: invalidate,
+  });
+};
+
+export const useTestIntegration = () => {
+  const { session } = useGrad();
+  const invalidate = useInvalidateIntegrations();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: (name: string) => requireSession(session).testIntegration(name),
+    onSettled: invalidate,
+  });
+};
+
+/** Deletes an integration; IntegrationInUseError (409) carries what uses it. */
+export const useDeleteIntegration = () => {
+  const { workspaceId } = useGrad();
+  const invalidate = useInvalidateIntegrations();
+
+  return useMutation({
+    mutationFn: (name: string) => deleteIntegration(workspaceId, name),
+    onSettled: invalidate,
   });
 };
 
@@ -305,63 +833,6 @@ export const usePaperImports = (
   });
 };
 
-export const useEvals = () => {
-  const { workspaceId, session } = useGrad();
-
-  return useInfiniteQuery({
-    queryKey: gradKeys.evals(workspaceId),
-    queryFn: ({ pageParam, signal }) =>
-      requireSession(session).listEvals(
-        { limit: LIST_LIMIT, ...(pageParam ? { cursor: pageParam } : {}) },
-        { signal },
-      ),
-    initialPageParam: "",
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: Boolean(session),
-    refetchInterval: (query) =>
-      query.state.data?.pages[0]?.data.some(
-        (evaluation) => !isTerminalEval(evaluation.status),
-      )
-        ? ACTIVE_POLL_MS
-        : false,
-  });
-};
-
-export const useEval = (id: string) => {
-  const { workspaceId, session } = useGrad();
-
-  return useQuery({
-    queryKey: [...gradKeys.evals(workspaceId), "detail", id],
-    queryFn: ({ signal }) => requireSession(session).getEval(id, { signal }),
-    enabled: Boolean(session && id),
-    refetchInterval: (query) =>
-      query.state.data && !isTerminalEval(query.state.data.status)
-        ? ACTIVE_POLL_MS
-        : false,
-  });
-};
-
-export const useEvalFailures = (
-  id: string,
-  model: string | undefined,
-  enabled: boolean,
-) => {
-  const { workspaceId, session } = useGrad();
-
-  return useQuery({
-    queryKey: [...gradKeys.evals(workspaceId), "failures", id, model],
-    queryFn: async ({ signal }) =>
-      (
-        await requireSession(session).listEvalFailures(
-          id,
-          { limit: 50, ...(model ? { model } : {}) },
-          { signal },
-        )
-      ).data,
-    enabled: Boolean(session && id && enabled),
-  });
-};
-
 export const useUsageSummary = (
   range: { from: string; to: string },
   groupBy: UsageGroupBy,
@@ -463,6 +934,46 @@ export const useSyncSource = () => {
   });
 };
 
+export type NewSource = CreateSourceRequest & {
+  dataset: string;
+  /** One per logical create: the same key on a retry returns the first source. */
+  idempotencyKey: string;
+};
+
+/**
+ * Creates a source on a dataset and starts its first sync. A sync that fails
+ * to start comes back as `syncError` with the created source, so a retry
+ * never creates the source twice (its schedule, or Sync now, picks it up).
+ */
+export const useCreateSource = () => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  return useMutation({
+    mutationKey: GRAD_KEY,
+    mutationFn: async ({ dataset, idempotencyKey, ...body }: NewSource) => {
+      const api = requireSession(session);
+      const source = await api.createDatasetSource(dataset, body, {
+        idempotencyKey,
+      });
+      try {
+        await api.syncSource(source.id, {});
+
+        return { source, syncError: null };
+      } catch (syncError) {
+        return { source, syncError };
+      }
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.sources(workspaceId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: gradKeys.imports(workspaceId),
+      });
+    },
+  });
+};
+
 export type ImportStage = "hashing" | "uploading" | "importing";
 
 export const useImportFile = () => {
@@ -535,9 +1046,11 @@ export const useImportHuggingFace = () => {
       split,
       revision,
       limit,
+      integration,
     }: {
       dataset: string;
       repo: string;
+      integration?: string | undefined;
       config?: string | undefined;
       split?: string | undefined;
       revision?: string | undefined;
@@ -564,6 +1077,7 @@ export const useImportHuggingFace = () => {
             ...(split ? { split } : {}),
             ...(revision ? { revision } : {}),
             ...(limit !== undefined ? { limit } : {}),
+            ...(integration ? { integration } : {}),
           },
         },
         { idempotencyKey: newIdempotencyKey() },

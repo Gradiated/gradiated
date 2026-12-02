@@ -4,7 +4,9 @@ import { userEvent, within } from "storybook/test";
 import {
   completedRun,
   failedRun,
+  pausedTrainer,
   queuedRun,
+  readyTrainer,
   runningRun,
   stoppedRun,
 } from "@/stories/grad-fixtures";
@@ -25,9 +27,21 @@ const runPath = (id: string) => `/training/runs/${id}`;
 
 export const Runs: PageStory = { args: { path: "/training/runs" } };
 
+export const InteractiveRuns: PageStory = {
+  args: { path: "/training/runs?kind=interactive" },
+};
+
+export const InteractiveRunDetail: PageStory = {
+  args: { path: `/training/trainers/${readyTrainer.id}` },
+};
+
+export const PausedInteractiveRun: PageStory = {
+  args: { path: `/training/trainers/${pausedTrainer.id}` },
+};
+
 export const Empty: PageStory = {
   args: { path: "/training/runs" },
-  parameters: { msw: gradStoryHandlers({ runs: [] }) },
+  parameters: { msw: gradStoryHandlers({ runs: [], trainers: [] }) },
 };
 
 export const Loading: PageStory = {
@@ -100,30 +114,22 @@ export const DeployPublished: PageStory = {
   },
 };
 
-export const NewRun: PageStory = {
-  args: { path: "/training/runs/new?dataset=support-traces" },
+export const StartRunModal: PageStory = {
+  args: { path: "/training/runs" },
   play: async ({ canvasElement }) => {
     await settle(canvasElement);
     await userEvent.click(
-      await within(canvasElement).findByRole("button", {
-        name: "Estimate cost",
-      }),
+      await within(canvasElement).findByRole("button", { name: "New run" }),
     );
-    await within(canvasElement).findByText("$50.80");
+    const body = within(canvasElement.ownerDocument.body);
+    await body.findByText(/grad runs create/);
   },
 };
 
-export const NewRunPlanRefused: PageStory = {
-  tags: ["request-failure"],
+export const NewRunQuickstart: PageStory = {
   args: { path: "/training/runs/new?dataset=support-traces" },
-  parameters: { msw: gradStoryHandlers({ planError: true }) },
   play: async ({ canvasElement }) => {
     await settle(canvasElement);
-    await userEvent.click(
-      await within(canvasElement).findByRole("button", {
-        name: "Estimate cost",
-      }),
-    );
-    await within(canvasElement).findByText(/needs about 96 GB/);
+    await within(canvasElement).findByText(/grad runs create/);
   },
 };

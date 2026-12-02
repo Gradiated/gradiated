@@ -19,7 +19,11 @@ import { SystemPage } from "./pages/SystemPage";
 import { RailShell } from "./components/design/RailShell";
 import { PageMetadata } from "./components/PageMetadata";
 import { ModelDetailPage } from "./pages/ModelDetailPage";
-import { CareersIndexPage, JobDetailPage } from "./pages/CareersPages";
+import {
+  CareersIndexPage,
+  JobDetailPage,
+  ReferPage,
+} from "./pages/CareersPages";
 import { DocsNextPage } from "./pages/DocsNextPage";
 import { HomePage } from "./pages/HomePage";
 import { InferencePage } from "./pages/InferencePage";
@@ -200,6 +204,14 @@ export const AppRoutes = ({
         </Shelled>
       }
       path="/careers/"
+    />
+    <Route
+      element={
+        <Shelled>
+          <ReferPage />
+        </Shelled>
+      }
+      path="/careers/internal-referral/"
     />
     {jobs.map((job) => (
       <Route

@@ -199,10 +199,29 @@ export {
 } from "./training/downloads.js";
 export {
   createGradArtifacts,
+  createGradIntegrations,
   GradArtifactSchema,
   type GradArtifact,
   type GradArtifacts,
+  type GradIntegrations,
+  type GradScope,
 } from "./training/grad.js";
+export {
+  createCredentialsCipher,
+  type CredentialsCipher,
+  type KeyWrapper,
+  type SealedCredentials,
+} from "./workspace-integrations/cipher.js";
+export { WorkspaceIntegrationError } from "./workspace-integrations/errors.js";
+export { createKmsKeyWrapper } from "./workspace-integrations/kms.js";
+export {
+  createWorkspaceIntegrationService,
+  newIntegrationId,
+  type IntegrationPage,
+  type PublicIntegrationRecord,
+  type WorkspaceIntegrationRecord,
+  type WorkspaceIntegrationService,
+} from "./workspace-integrations/service.js";
 export { ModelUploadsClosedError } from "./training/uploads.js";
 export {
   ServingBasesSchema,

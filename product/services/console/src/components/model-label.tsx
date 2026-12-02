@@ -1,11 +1,56 @@
 import {
-  modelProviderIcon,
+  MODEL_CATALOG,
+  catalogModel,
   modelDisplayName,
+  modelProviderIcon,
 } from "@gradiated/contracts/model-catalog";
 import { Boxes } from "lucide-react";
 
 import type { Option } from "@/components/option-select";
 import { cn } from "@/lib/utils";
+
+const resolveModelEntry = (id: string) => {
+  const exact = catalogModel(id);
+  if (exact) return exact;
+  const lower = id.trim().toLowerCase();
+  return MODEL_CATALOG.find((entry) => {
+    const entryLower = entry.id.toLowerCase();
+    if (entryLower === lower) return true;
+    const slash = entryLower.indexOf("/");
+    return slash >= 0 && entryLower.slice(slash + 1) === lower;
+  });
+};
+
+const resolvedProviderIcon = (id: string): string | null => {
+  const direct = modelProviderIcon(id);
+  if (direct) return direct;
+  const entry = resolveModelEntry(id);
+  if (entry?.icon) return entry.icon;
+  const lower = id.trim().toLowerCase();
+  if (lower.startsWith("qwen") || lower.startsWith("qwen/")) {
+    return "/model-providers/qwen.svg";
+  }
+  if (lower.startsWith("deepseek")) return "/model-providers/deepseek.svg";
+  if (lower.startsWith("glm") || lower.startsWith("z-ai/")) {
+    return "/model-providers/zai.svg";
+  }
+  if (lower.startsWith("gpt-") || lower.startsWith("openai/")) {
+    return "/model-providers/openai.svg";
+  }
+  if (lower.startsWith("claude-") || lower.startsWith("anthropic/")) {
+    return "/model-providers/anthropic.svg";
+  }
+  return null;
+};
+
+export const resolvedModelDisplayName = (
+  id: string | null | undefined,
+): string => {
+  if (!id) return "—";
+  const entry = resolveModelEntry(id);
+  if (entry) return entry.displayName;
+  return modelDisplayName(id);
+};
 
 export const ModelIcon = ({
   id,
@@ -14,7 +59,7 @@ export const ModelIcon = ({
   id: string;
   className?: string;
 }) => {
-  const icon = modelProviderIcon(id);
+  const icon = resolvedProviderIcon(id);
 
   return icon ? (
     <img
@@ -30,7 +75,7 @@ export const ModelIcon = ({
 
 export const ModelLabel = ({
   id,
-  label = modelDisplayName(id),
+  label = resolvedModelDisplayName(id),
   className,
   iconClassName,
 }: {

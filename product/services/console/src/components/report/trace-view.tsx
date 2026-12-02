@@ -10,8 +10,10 @@ type CallStep = {
   kind: "call";
   call: ToolCall;
   result?: EvalMessage | undefined;
+  source: EvalMessage;
 };
-type Step = { kind: "message"; message: EvalMessage } | CallStep;
+type Step =
+  { kind: "message"; message: EvalMessage; source: EvalMessage } | CallStep;
 
 const ASK_USER = /^(ask_user|ask_human|request_user_input)$/;
 const GROUP_AFTER = 4;
@@ -73,10 +75,14 @@ const toSteps = (messages: EvalMessage[]) => {
     }
 
     if (message.role !== "assistant" || message.content || message.reasoning)
-      steps.push({ kind: "message", message: { ...message, tool_calls: [] } });
+      steps.push({
+        kind: "message",
+        message: { ...message, tool_calls: [] },
+        source: message,
+      });
 
     for (const call of message.tool_calls ?? []) {
-      const step: CallStep = { kind: "call", call };
+      const step: CallStep = { kind: "call", call, source: message };
       pending.set(call.id, step);
       steps.push(step);
     }
@@ -136,7 +142,7 @@ const Bubble = ({
   </div>
 );
 
-const ToolCard = ({ call, result }: Omit<CallStep, "kind">) => {
+const ToolCard = ({ call, result }: Pick<CallStep, "call" | "result">) => {
   const [open, setOpen] = useState(false);
 
   return (
@@ -233,7 +239,13 @@ const StepView = ({ step }: { step: Step }) => {
 const isPlainCall = (step: Step) =>
   step.kind === "call" && !ASK_USER.test(step.call.function.name);
 
-export const TraceView = ({ messages }: { messages: EvalMessage[] }) => {
+export const TraceView = ({
+  messages,
+  untrained,
+}: {
+  messages: EvalMessage[];
+  untrained?: ReadonlySet<EvalMessage> | undefined;
+}) => {
   const steps = toSteps(messages);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const blocks: ReactNode[] = [];
@@ -245,8 +257,25 @@ export const TraceView = ({ messages }: { messages: EvalMessage[] }) => {
     const start = index;
     const collapsed = end - start > GROUP_AFTER && !expanded.has(start);
     const stop = collapsed ? start + 2 : Math.max(end, start + 1);
-    for (let shown = start; shown < stop; shown++)
-      blocks.push(<StepView key={shown} step={steps[shown]!} />);
+    for (let shown = start; shown < stop; shown++) {
+      const step = steps[shown]!;
+      const view = <StepView key={shown} step={step} />;
+
+      blocks.push(
+        untrained?.has(step.source) ? (
+          <div key={shown} className="flex flex-col gap-1 opacity-55">
+            {step.kind === "message" ? (
+              <span className="text-[11px] text-muted-foreground">
+                Not trained
+              </span>
+            ) : null}
+            {view}
+          </div>
+        ) : (
+          view
+        ),
+      );
+    }
     if (collapsed)
       blocks.push(
         <button

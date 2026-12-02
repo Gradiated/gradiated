@@ -23,6 +23,11 @@ export type ServiceLogFields = {
   version_id?: string;
   model_id?: string;
   reason?: string;
+  integration_id?: string;
+  // What grad resolved integration credentials for ("langfuse source", ...).
+  use?: string;
+  // Audit events are never suppressed by the per-second budget.
+  audit?: boolean;
   error?: unknown;
 };
 
@@ -57,11 +62,13 @@ export const createServiceLogger = (
       budget.windowStart = timestamp;
       budget.emitted = 0;
     }
-    if (budget.emitted >= 10) {
-      budget.suppressed += 1;
-      return;
+    if (!fields.audit) {
+      if (budget.emitted >= 10) {
+        budget.suppressed += 1;
+        return;
+      }
+      budget.emitted += 1;
     }
-    budget.emitted += 1;
 
     const safe: Record<string, string | number | string[] | undefined> = {};
     for (const key of [
@@ -72,6 +79,7 @@ export const createServiceLogger = (
       "signal",
       "reason",
       "model_id",
+      "use",
     ] as const) {
       if (typeof fields[key] === "string")
         safe[key] = fields[key].slice(0, 256);
@@ -104,6 +112,11 @@ export const createServiceLogger = (
       )
         safe[key] = value;
     }
+    if (
+      typeof fields.integration_id === "string" &&
+      /^[A-Za-z0-9_-]{1,64}$/.test(fields.integration_id)
+    )
+      safe.integration_id = fields.integration_id;
     if (fields.context_source === "authenticated_session_requested_resource")
       safe.context_source = fields.context_source;
     if (fields.error !== undefined) {

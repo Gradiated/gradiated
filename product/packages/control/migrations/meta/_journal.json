@@ -337,6 +337,13 @@
       "when": 1796082160964,
       "tag": "0047_encoder_training_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796228763996,
+      "tag": "0048_training_integrations",
+      "breakpoints": true
     }
   ]
 }

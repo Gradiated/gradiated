@@ -1,4 +1,5 @@
 import type {
+  Integration,
   Artifact,
   Checkpoint,
   Dataset,
@@ -10,8 +11,11 @@ import type {
   ResolvedRunConfig,
   Run,
   RunEvent,
+  Snapshot,
   Source,
   TrainableModel,
+  Trainer,
+  TrainerOp,
 } from "@/lib/grad/types";
 
 const workspaceId = "00000000-0000-4000-8000-000000000002";
@@ -24,6 +28,7 @@ export const baseModels: TrainableModel[] = [
     id: "qwen3-8b",
     hfRepo: "Qwen/Qwen3-8B",
     family: "llm",
+    modalities: ["text"],
     adapters: ["lora"],
     recipes: ["sft", "dpo", "distill", "decision", "reward", "cartridge"],
     defaultFor: ["sft", "dpo", "distill"],
@@ -37,6 +42,7 @@ export const baseModels: TrainableModel[] = [
     id: "qwen3-1.7b",
     hfRepo: "Qwen/Qwen3-1.7B",
     family: "llm",
+    modalities: ["text"],
     adapters: ["lora", "frozen_head"],
     recipes: [
       "sft",
@@ -58,6 +64,7 @@ export const baseModels: TrainableModel[] = [
     id: "bge-base-en-v1.5",
     hfRepo: "BAAI/bge-base-en-v1.5",
     family: "encoder",
+    modalities: ["text"],
     adapters: ["encoder_full"],
     recipes: ["embedding"],
     defaultFor: ["embedding"],
@@ -607,6 +614,7 @@ export const checkpoints = (run: Run): Checkpoint[] =>
             id: event.checkpointId,
             workspaceId,
             runId: run.id,
+            trainerId: null,
             attempt: event.attempt,
             step: event.step,
             evalScore: event.evalScore,
@@ -644,6 +652,7 @@ export const artifact: Artifact = {
   provenance: {
     source: "run",
     runId: completedRun.id,
+    trainerId: null,
     uploader: null,
     uri: null,
   },
@@ -683,49 +692,172 @@ export const datasets: Dataset[] = [
   },
 ];
 
-export const records: DatasetRecord[] = [
-  [
-    "How do I reset my password?",
-    "Open Settings → Security and choose Reset password. We email you a link that works for 30 minutes.",
-    { resolved: 1, csat: 5 },
-  ],
-  [
-    "Can I change the billing email on my invoices?",
-    "Yes. An admin can change it under Billing → Invoices and billing details.",
-    { resolved: 1 },
-  ],
-  [
-    "The export to CSV times out for large projects.",
-    "Exports over 100k rows run in the background; you get an email with a download link when it is ready.",
-    { resolved: 1, csat: 4 },
-  ],
-  [
-    "Why was I charged twice this month?",
-    "I'm sorry about that. One charge is a pending authorization that drops off within 3 business days.",
-    { resolved: 0 },
-  ],
-  [
-    "Is there an API rate limit?",
-    "Yes: 600 requests per minute per key. Responses include X-RateLimit-Remaining.",
-    { resolved: 1 },
-  ],
-  [
-    "How do I invite a teammate?",
-    "Go to Settings → Members and choose Invite. They join with the Member role by default.",
-    { resolved: 1, csat: 5 },
-  ],
-].map(([question, answer, scores], index) => ({
-  id: `rec_${String(index + 1).padStart(4, "0")}`,
-  sessionId: `sess_${index + 1}`,
+export const agenticTrajectoryRecord: DatasetRecord = {
+  id: "rec_0001",
+  sessionId: "sess_billing_4821",
   messages: [
-    { role: "system", content: "You are Acme's support assistant." },
-    { role: "user", content: question as string },
-    { role: "assistant", content: answer as string },
-  ],
-  scores: scores as Record<string, number>,
-  metadata: { model: "gpt-4.1-mini" },
-  timestamp: day("25", `0${index}:15:00`),
-}));
+    {
+      role: "system",
+      content:
+        "You are Acme's support agent. Verify billing state with tools before issuing refunds.",
+    },
+    {
+      role: "user",
+      content:
+        "I was charged twice for our Pro workspace this month (inv_9041 and inv_9042). Can you refund the duplicate charge?",
+    },
+    {
+      role: "assistant",
+      content: null,
+      reasoning:
+        "Look up the customer's active subscription and recent invoices first to confirm whether both charges settled or one is a pending authorization.",
+      tool_calls: [
+        {
+          id: "call_sub_1",
+          type: "function",
+          function: {
+            name: "lookup_subscription",
+            arguments: JSON.stringify({ workspace_id: "ws_acme_prod" }),
+          },
+        },
+        {
+          id: "call_inv_2",
+          type: "function",
+          function: {
+            name: "list_invoices",
+            arguments: JSON.stringify({
+              workspace_id: "ws_acme_prod",
+              limit: 3,
+            }),
+          },
+        },
+      ],
+    },
+    {
+      role: "tool",
+      tool_call_id: "call_sub_1",
+      name: "lookup_subscription",
+      content: JSON.stringify({
+        plan: "pro_monthly",
+        seats: 12,
+        amount_usd: 240,
+        status: "active",
+      }),
+    },
+    {
+      role: "tool",
+      tool_call_id: "call_inv_2",
+      name: "list_invoices",
+      content: JSON.stringify([
+        {
+          id: "inv_9042",
+          status: "paid",
+          amount_usd: 240,
+          created_at: "2026-11-24T10:02:14Z",
+          duplicate_of: "inv_9041",
+        },
+        {
+          id: "inv_9041",
+          status: "paid",
+          amount_usd: 240,
+          created_at: "2026-11-24T10:01:58Z",
+        },
+      ]),
+    },
+    {
+      role: "assistant",
+      content: null,
+      reasoning:
+        "Both inv_9041 and inv_9042 are marked paid for $240 within 16 seconds, and inv_9042 is flagged as a duplicate. Issue a full refund for inv_9042 now.",
+      tool_calls: [
+        {
+          id: "call_ref_3",
+          type: "function",
+          function: {
+            name: "issue_refund",
+            arguments: JSON.stringify({
+              invoice_id: "inv_9042",
+              amount_usd: 240,
+              reason: "duplicate_charge",
+            }),
+          },
+        },
+      ],
+    },
+    {
+      role: "tool",
+      tool_call_id: "call_ref_3",
+      name: "issue_refund",
+      content: JSON.stringify({
+        refund_id: "re_01jdx9042",
+        status: "succeeded",
+        amount_usd: 240,
+        eta_business_days: 5,
+      }),
+    },
+    {
+      role: "assistant",
+      content:
+        "Confirmed — **inv_9042** was a duplicate `$240.00` charge alongside **inv_9041**. I have issued a full refund (`re_01jdx9042`); it will return to your card within **3–5 business days**.",
+    },
+  ] as unknown as DatasetRecord["messages"],
+  scores: { resolved: 1, csat: 5, tool_accuracy: 1 },
+  metadata: { model: "qwen3-8b" },
+  timestamp: day("25", "00:15:00"),
+};
+
+export const preferencePairRecord: DatasetRecord = {
+  id: "rec_0002",
+  sessionId: "sess_pref_9102",
+  prompt: "The export to CSV times out for our 250k-row workspace.",
+  chosen:
+    "Exports over 100k rows run asynchronously in the background. Start it from **Reports → Export → Background CSV**, and we will email a signed download link as soon as the job finishes (usually ~2 minutes for 250k rows).",
+  rejected:
+    "Try refreshing the browser page and clicking Export again, or split your date filter into smaller ranges manually.",
+  scores: { preference: 1, helpfulness: 4.8 },
+  metadata: { model: "qwen3-8b" },
+  timestamp: day("25", "01:15:00"),
+};
+
+export const records: DatasetRecord[] = [
+  agenticTrajectoryRecord,
+  preferencePairRecord,
+  ...(
+    [
+      [
+        "How do I reset my password?",
+        "Open Settings → Security and choose Reset password. We email you a link that works for 30 minutes.",
+        { resolved: 1, csat: 5 },
+      ],
+      [
+        "Can I change the billing email on my invoices?",
+        "Yes. An admin can change it under Billing → Invoices and billing details.",
+        { resolved: 1 },
+      ],
+      [
+        "Is there an API rate limit?",
+        "Yes: 600 requests per minute per key. Responses include X-RateLimit-Remaining.",
+        { resolved: 1 },
+      ],
+      [
+        "How do I invite a teammate?",
+        "Go to Settings → Members and choose Invite. They join with the Member role by default.",
+        { resolved: 1, csat: 5 },
+      ],
+    ] as const
+  ).map(([question, answer, scores], index) => ({
+    id: `rec_${String(index + 3).padStart(4, "0")}`,
+    sessionId: `sess_${index + 3}`,
+    messages: [
+      { role: "system" as const, content: "You are Acme's support assistant." },
+      { role: "user" as const, content: question },
+      { role: "assistant" as const, content: answer },
+    ],
+    scores: { ...scores },
+    metadata: { model: "qwen3-8b" },
+    timestamp: day("25", `0${index + 2}:15:00`),
+  })),
+];
 
 const sourceLimits = {
   sampleRate: 1,
@@ -743,8 +875,7 @@ export const sources: Source[] = [
     dataset: "support-traces",
     provider: {
       kind: "langfuse",
-      host: "https://cloud.langfuse.com",
-      secret: "langfuse-key",
+      integration: "langfuse",
       project: "support-bot",
       filters: {},
     },
@@ -776,8 +907,7 @@ export const sources: Source[] = [
     dataset: "support-traces",
     provider: {
       kind: "posthog",
-      host: "https://us.posthog.com",
-      secret: "posthog-key",
+      integration: "posthog",
       project: "48213",
       filters: {},
     },
@@ -786,7 +916,7 @@ export const sources: Source[] = [
     nextSyncAt: null,
     status: "paused",
     pausedReason:
-      "Paused after 10 failed syncs in a row. Sync now or update the secret to resume.",
+      "Paused after 10 failed syncs in a row. Sync now or update the posthog integration to resume.",
     lastError: "PostHog returned 401: the personal API key was revoked.",
     lastErrorAt: day("25", "23:30:00"),
     consecutiveFailures: 10,
@@ -864,6 +994,11 @@ export const evals: EvalRun[] = [
     mode: "eval",
     models: ["support-sft@2026-11-24-1", "qwen3-8b", "gpt-4.1-mini"],
     baseline: "gpt-4.1-mini",
+    baselineEval: null,
+    env: null,
+    gate: null,
+    waitingReason: null,
+    lastOutputAt: day("25", "09:41:00"),
     taskSource: { kind: "dataset", dataset: "support-holdout", version: 1 },
     rubric: [
       { name: "helpful", kind: "judge", weight: 2, model: "claude-sonnet-4-5" },
@@ -929,6 +1064,11 @@ export const evals: EvalRun[] = [
     mode: "eval",
     models: ["support-sft@2026-11-24-1"],
     baseline: null,
+    baselineEval: null,
+    env: null,
+    gate: null,
+    waitingReason: null,
+    lastOutputAt: day("26", "10:30:00"),
     taskSource: { kind: "dataset", dataset: "gsm8k-200", version: 1 },
     rubric: [
       { name: "final_number", kind: "validator", validator: "final_number" },
@@ -1057,6 +1197,7 @@ export const usageSummary = (groupBy: string) => {
     to: "2026-11-27T00:00:00Z",
     cost_usd: 126.6,
     tokens: 88_300_000,
+    sampled_tokens: 420_000,
     records: 548,
     by_kind: [
       { kind: "training", cost_usd: 118.8, tokens: 84_600_000, records: 520 },
@@ -1106,3 +1247,345 @@ export const usageSummary = (groupBy: string) => {
     groups,
   };
 };
+
+const RL_STEPS = 48;
+
+const rlLoggedMetrics = Array.from({ length: RL_STEPS }, (_, i) => ({
+  step: i + 1,
+  metrics: {
+    mean_reward:
+      0.18 + 0.5 * (1 - Math.exp(-i / 18)) + 0.04 * Math.sin(i * 1.7),
+    kl_policy_ref: 0.002 + 0.0004 * i + 0.001 * Math.abs(Math.sin(i)),
+  },
+  timestamp: `2026-11-26T10:${String(15 + Math.floor(i / 2)).padStart(2, "0")}:00Z`,
+}));
+
+export const readyTrainer: Trainer = {
+  id: "trn_0123456789abcdef01234567",
+  name: "rl-math-grpo",
+  model: "qwen3-8b",
+  modalities: ["text"],
+  mode: "train",
+  adapter: { kind: "lora", rank: 32, alpha: 64 },
+  status: "ready",
+  step: 48,
+  totalSteps: 200,
+  nextSeq: 121,
+  pendingOps: 2,
+  closing: false,
+  maxSnapshots: 4,
+  snapshotTtlS: 900,
+  checkpointTtlS: 86_400,
+  sampleQueue: { queued: 3, running: 2 },
+  utilization: { trainS: 412.5, sampleS: 228.0, readyS: 780.0 },
+  usage: {
+    tokens: 3_420_000,
+    costUsd: 6.84,
+    promptTokens: 2_100_000,
+    sampledTokens: 610_000,
+  },
+  maxCostUsd: 25,
+  reservedCostUsd: 0.42,
+  pricePerMillionTokens: 2,
+  calibratedLrs: { sft: 0.0002, rl: 0.00005 },
+  idleTimeoutS: 300,
+  maxSeqLen: 16_384,
+  tokenizer: { repo: "Qwen/Qwen3-8B", revision: "main" },
+  templateRevision: "qwen3-2026-10",
+  stopTokenIds: [151645],
+  queueMessage: null,
+  fromArtifact: null,
+  fromCheckpoint: null,
+  lastCheckpoint: "ckpt_0123456789abcdef01234567",
+  error: null,
+  createdAt: day("26", "10:15:00"),
+  closedAt: null,
+  loggedMetrics: rlLoggedMetrics,
+};
+
+export const pausedTrainer: Trainer = {
+  ...readyTrainer,
+  loggedMetrics: [],
+  id: "trn_abcdef0123456789abcdef01",
+  name: "coding-agent-loop",
+  status: "parked",
+  step: 12,
+  totalSteps: null,
+  nextSeq: 30,
+  pendingOps: 0,
+  sampleQueue: { queued: 0, running: 0 },
+  reservedCostUsd: 0,
+  usage: { tokens: 850_000, costUsd: 1.7, sampledTokens: 120_000 },
+  lastCheckpoint: "ckpt_abcdef0123456789abcdef01",
+  createdAt: day("25", "18:40:00"),
+};
+
+export const sampleTrainer: Trainer = {
+  ...readyTrainer,
+  id: "trn_555555555555555555555555",
+  name: "playground-a",
+  mode: "sample",
+  status: "closed",
+  step: 0,
+  totalSteps: null,
+  nextSeq: 6,
+  pendingOps: 0,
+  sampleQueue: { queued: 0, running: 0 },
+  reservedCostUsd: 0,
+  usage: { tokens: 14_200, costUsd: 0.03, sampledTokens: 2_400 },
+  maxCostUsd: 1,
+  lastCheckpoint: null,
+  createdAt: day("26", "11:05:00"),
+  closedAt: day("26", "11:18:00"),
+};
+
+export const trainers: Trainer[] = [readyTrainer, pausedTrainer, sampleTrainer];
+
+export const trainerSnapshots: Snapshot[] = [
+  {
+    trainerId: readyTrainer.id,
+    seq: 118,
+    step: 48,
+    status: "live",
+    createdAt: day("26", "10:42:00"),
+    lastSampleAt: day("26", "10:49:00"),
+    releasedAt: null,
+  },
+  {
+    trainerId: readyTrainer.id,
+    seq: 90,
+    step: 36,
+    status: "released",
+    createdAt: day("26", "10:25:00"),
+    lastSampleAt: day("26", "10:35:00"),
+    releasedAt: day("26", "10:43:00"),
+  },
+];
+
+export const trainerOps: TrainerOp[] = [
+  {
+    id: "op_0123456789abcdef01234567",
+    trainerId: readyTrainer.id,
+    seq: 120,
+    lane: "train",
+    snapshotSeq: null,
+    requestKey: null,
+    type: "save_state",
+    status: "done",
+    result: {
+      type: "save_state",
+      checkpoint: {
+        id: "ckpt_0123456789abcdef01234567",
+        step: 48,
+        expiresAt: day("27", "10:45:00"),
+        metadata: { tag: "eval-best" },
+      },
+    },
+    resultUrl: null,
+    error: null,
+    usage: { tokens: 0, costUsd: 0 },
+    computeMs: 840,
+    createdAt: day("26", "10:45:00"),
+    startedAt: day("26", "10:45:00"),
+    finishedAt: day("26", "10:45:01"),
+  },
+  {
+    id: "op_0123456789abcdef01234568",
+    trainerId: readyTrainer.id,
+    seq: 119,
+    lane: "train",
+    snapshotSeq: null,
+    requestKey: null,
+    type: "forward_backward",
+    status: "done",
+    result: {
+      type: "forward_backward",
+      loss: 0.412,
+      lossSum: 3375.1,
+      weightSum: 8192,
+      metrics: {
+        tokens: 16_384,
+        trainedTokens: 8_192,
+        tokenAccuracy: 0.81,
+        klSampleTrain: 0.012,
+        entropy: 0.64,
+        clipFraction: 0.08,
+      },
+    },
+    resultUrl: null,
+    error: null,
+    usage: { tokens: 16_384, costUsd: 0.032 },
+    computeMs: 1_240,
+    createdAt: day("26", "10:44:00"),
+    startedAt: day("26", "10:44:00"),
+    finishedAt: day("26", "10:44:02"),
+  },
+];
+
+const int32Tensor = (count: number) => ({
+  dtype: "int32" as const,
+  b64: "A".repeat(4 * Math.ceil((count * 4) / 3)),
+});
+
+const historyOp = (seq: number, minute: number) => ({
+  id: `op_history_${String(seq).padStart(4, "0")}`,
+  trainerId: readyTrainer.id,
+  seq,
+  lane: "train" as const,
+  snapshotSeq: null,
+  requestKey: null,
+  status: "done" as const,
+  resultUrl: null,
+  error: null,
+  createdAt: `2026-11-26T10:${String(15 + Math.floor(minute)).padStart(2, "0")}:00Z`,
+  startedAt: `2026-11-26T10:${String(15 + Math.floor(minute)).padStart(2, "0")}:00Z`,
+  finishedAt: `2026-11-26T10:${String(15 + Math.floor(minute)).padStart(2, "0")}:01Z`,
+});
+
+const rlTrainOps: TrainerOp[] = Array.from(
+  { length: RL_STEPS - 1 },
+  (_, i): TrainerOp[] => {
+    const step = i + 1;
+    const wobble = Math.sin(step * 1.3);
+
+    return [
+      {
+        ...historyOp(step * 2 - 1, step / 2),
+        type: "forward_backward",
+        result: {
+          type: "forward_backward",
+          loss: 0.95 * Math.exp(-step / 30) + 0.35 + 0.05 * wobble,
+          lossSum: 0,
+          weightSum: 8192,
+          metrics: {
+            tokens: 16_384,
+            trainedTokens: 8_192,
+            tokenAccuracy: 0.6 + step / 240,
+            klSampleTrain: 0.004 + 0.0002 * step + 0.002 * Math.abs(wobble),
+            entropy: 0.92 - step / 160 + 0.03 * wobble,
+            clipFraction: 0.03 + 0.05 * Math.abs(Math.sin(step / 5)),
+          },
+        },
+        usage: { tokens: 16_384, costUsd: 0.032 },
+        computeMs: 1_100 + 60 * Math.abs(wobble),
+      },
+      {
+        ...historyOp(step * 2, step / 2),
+        type: "optim_step",
+        result: {
+          type: "optim_step",
+          step,
+          gradNorm: 1.4 * Math.exp(-step / 25) + 0.3 + 0.1 * Math.abs(wobble),
+          skipped: false,
+          lr: step < 10 ? (5e-5 * step) / 10 : 5e-5,
+        },
+        usage: { tokens: 0, costUsd: 0 },
+        computeMs: 180,
+      },
+    ];
+  },
+).flat();
+
+const rlSampleOps: TrainerOp[] = [
+  {
+    ...historyOp(95, 47),
+    lane: "sample",
+    snapshotSeq: 90,
+    type: "sample",
+    result: {
+      type: "sample",
+      results: [
+        {
+          promptTokens: int32Tensor(96),
+          reset: false,
+          samples: [
+            {
+              tokens: int32Tensor(42),
+              logprobs: { dtype: "float32", b64: "" },
+              text: "The sum of the first 10 odd numbers is 10^2 = 100.",
+              finishReason: "stop",
+              message: {
+                role: "assistant",
+                content: "The sum of the first 10 odd numbers is 10^2 = 100.",
+                reasoningContent:
+                  "The first n odd numbers sum to n^2, so for n = 10 the answer is 100.",
+              },
+              parsed: true,
+            },
+            {
+              tokens: int32Tensor(512),
+              logprobs: { dtype: "float32", b64: "" },
+              text: "Let's add them one at a time: 1 + 3 = 4, 4 + 5 = 9, 9 + 7 = 16, 16 + 9 = 25, ...",
+              finishReason: "length",
+              message: {
+                role: "assistant",
+                content:
+                  "Let's add them one at a time: 1 + 3 = 4, 4 + 5 = 9, 9 + 7 = 16, 16 + 9 = 25, ...",
+              },
+              parsed: true,
+            },
+          ],
+        },
+      ],
+    },
+    usage: { tokens: 650, costUsd: 0.0013, sampledTokens: 554 },
+    computeMs: 2_300,
+  },
+];
+
+export const trainerHistoryOps: TrainerOp[] = [
+  ...rlSampleOps,
+  ...rlTrainOps,
+].sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0));
+
+export const integrations: Integration[] = [
+  {
+    id: "int_000000000000000000000001",
+    workspaceId,
+    name: "langfuse",
+    provider: "langfuse",
+    host: "https://cloud.langfuse.com",
+    status: "ok",
+    lastError: null,
+    lastCheckedAt: day("26", "06:00:00"),
+    usedBy: {
+      count: 1,
+      sources: [{ id: "src_langfuse", dataset: "support-traces" }],
+      imports: [],
+      runs: [],
+    },
+    createdAt: day("15", "08:00:00"),
+    updatedAt: day("24", "14:20:00"),
+  },
+  {
+    id: "int_000000000000000000000002",
+    workspaceId,
+    name: "posthog",
+    provider: "posthog",
+    host: "https://us.posthog.com",
+    status: "failing",
+    lastError: "PostHog returned 401: the personal API key was revoked.",
+    lastCheckedAt: day("25", "23:30:05"),
+    usedBy: {
+      count: 1,
+      sources: [{ id: "src_posthog", dataset: "support-traces" }],
+      imports: [],
+      runs: [],
+    },
+    createdAt: day("15", "09:00:00"),
+    updatedAt: day("15", "09:00:00"),
+  },
+  {
+    id: "int_000000000000000000000003",
+    workspaceId,
+    name: "hf",
+    provider: "huggingface",
+    host: "https://huggingface.co",
+    status: "untested",
+    lastError: null,
+    lastCheckedAt: null,
+    usedBy: { count: 0, sources: [], imports: [], runs: [] },
+    createdAt: day("18", "10:00:00"),
+    updatedAt: day("18", "10:00:00"),
+  },
+];

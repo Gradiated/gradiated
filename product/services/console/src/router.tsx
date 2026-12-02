@@ -14,6 +14,7 @@ import { BillingPage } from "@/pages/billing-page";
 import { parseLoginSearch } from "@/lib/login-search";
 import { parseOnboardingSearch } from "@/lib/engineer-onboarding";
 import { parseNewRunSearch } from "@/lib/grad/paper-repro";
+import { parseRunsSearch } from "@/lib/grad/runs-unified";
 import { LoginPage } from "@/pages/login-page";
 import { ModelsPage } from "@/pages/models-page";
 import { OnboardingPage } from "@/pages/onboarding-page";
@@ -209,6 +210,7 @@ const trainingIndexRoute = createRoute({
 const trainingRunsRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/runs",
+  validateSearch: parseRunsSearch,
   component: lazyRouteComponent(
     () => import("@/pages/training/runs-page"),
     "RunsPage",
@@ -232,6 +234,57 @@ const trainingRunRoute = createRoute({
     () => import("@/pages/training/run-page"),
     "RunPage",
   ),
+});
+
+const trainingTrainersRedirectRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/trainers",
+  beforeLoad: () => {
+    throw redirect({
+      to: "/training/runs",
+      search: { kind: "interactive" },
+    });
+  },
+});
+
+const trainingTrainerRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/trainers/$trainerId",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/trainer-page"),
+    "TrainerPage",
+  ),
+});
+
+const trainingArtifactsRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/artifacts",
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.checkpoint === "string" && search.checkpoint
+      ? { checkpoint: search.checkpoint }
+      : {}),
+  }),
+  component: lazyRouteComponent(
+    () => import("@/pages/training/artifacts-page"),
+    "ArtifactsPage",
+  ),
+});
+
+const trainingArtifactRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/artifacts/$artifactId",
+  component: lazyRouteComponent(
+    () => import("@/pages/training/artifact-page"),
+    "ArtifactPage",
+  ),
+});
+
+const trainingSettingsRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/training/settings",
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/workspace/integrations" });
+  },
 });
 
 const trainingDatasetsRoute = createRoute({
@@ -263,31 +316,12 @@ const trainingDatasetRoute = createRoute({
   ),
 });
 
-const trainingEvalsRoute = createRoute({
-  getParentRoute: () => trainingRoute,
-  path: "/training/evals",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/evals-page"),
-    "EvalsPage",
-  ),
-});
-
-const trainingEvalRoute = createRoute({
-  getParentRoute: () => trainingRoute,
-  path: "/training/evals/$evalId",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/eval-page"),
-    "EvalPage",
-  ),
-});
-
 const trainingUsageRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/usage",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/training-usage-page"),
-    "TrainingUsagePage",
-  ),
+  beforeLoad: () => {
+    throw redirect({ to: "/usage", search: { tab: "training" } });
+  },
 });
 
 const billingRoute = createRoute({
@@ -299,6 +333,11 @@ const billingRoute = createRoute({
 const usageRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/usage",
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(search.tab === "inference" || search.tab === "training"
+      ? { tab: search.tab }
+      : {}),
+  }),
   component: lazyRouteComponent(
     () => import("@/pages/usage-page"),
     "UsagePage",
@@ -348,6 +387,15 @@ const workspacePrivacySettingsRoute = createRoute({
   component: lazyRouteComponent(
     () => import("@/pages/settings/workspace-privacy-settings-page"),
     "WorkspacePrivacySettingsPage",
+  ),
+});
+
+const workspaceIntegrationsSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "workspace/integrations",
+  component: lazyRouteComponent(
+    () => import("@/pages/settings/integrations-settings-page"),
+    "IntegrationsSettingsPage",
   ),
 });
 
@@ -408,14 +456,17 @@ const routeTree = rootRoute.addChildren([
   sharedReportRoute,
   trainingRoute.addChildren([
     trainingIndexRoute,
+    trainingDatasetsRoute,
+    trainingDatasetRoute,
     trainingRunsRoute,
     trainingNewRunRoute,
     trainingRunRoute,
-    trainingDatasetsRoute,
-    trainingDatasetRoute,
-    trainingEvalsRoute,
-    trainingEvalRoute,
+    trainingTrainersRedirectRoute,
+    trainingTrainerRoute,
+    trainingArtifactsRoute,
+    trainingArtifactRoute,
     trainingUsageRoute,
+    trainingSettingsRoute,
   ]),
   billingRoute,
   usageRoute,
@@ -424,6 +475,7 @@ const routeTree = rootRoute.addChildren([
     settingsIndexRoute,
     workspaceSettingsRoute,
     workspacePrivacySettingsRoute,
+    workspaceIntegrationsSettingsRoute,
     organizationSettingsRoute,
     membersSettingsRoute,
   ]),

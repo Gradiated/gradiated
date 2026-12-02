@@ -15,6 +15,27 @@ export const trainingAvailability = (
 export const useTrainingAvailable = () =>
   trainingAvailability(useFeatureFlag(TRAINING_FLAG), GRAD_API_URL);
 
+// Integrations (Settings → Integrations, Add source, integration pickers)
+// stay hidden until the main API's integration routes and the matching grad
+// release ship. With the flag off nothing calls those routes.
+export const INTEGRATIONS_FLAG = "grad-integrations";
+
+export const integrationsAvailability = (
+  training: FeatureFlagState,
+  flag: FeatureFlagState,
+): FeatureFlagState =>
+  training === false || flag === false
+    ? false
+    : training === "loading" || flag === "loading"
+      ? "loading"
+      : true;
+
+export const useIntegrationsAvailable = () =>
+  integrationsAvailability(
+    useTrainingAvailable(),
+    useFeatureFlag(INTEGRATIONS_FLAG),
+  );
+
 // Every grad query and mutation key starts with this. A 401 from grad means
 // the training token was refused or could not be minted; it says nothing
 // about the console session, so it never signs the member out. (Keys, not
@@ -30,10 +51,22 @@ export const gradKeys = {
     ["grad", workspaceId, "run-events", id] as const,
   checkpoints: (workspaceId: string, runId: string) =>
     ["grad", workspaceId, "checkpoints", runId] as const,
+  checkpoint: (workspaceId: string, id: string) =>
+    ["grad", workspaceId, "checkpoint", id] as const,
+  trainers: (workspaceId: string) => ["grad", workspaceId, "trainers"] as const,
+  trainer: (workspaceId: string, id: string) =>
+    ["grad", workspaceId, "trainer", id] as const,
+  trainerOps: (workspaceId: string, id: string) =>
+    ["grad", workspaceId, "trainer-ops", id] as const,
+  trainerSnapshots: (workspaceId: string, id: string) =>
+    ["grad", workspaceId, "trainer-snapshots", id] as const,
   datasets: (workspaceId: string) => ["grad", workspaceId, "datasets"] as const,
   imports: (workspaceId: string) => ["grad", workspaceId, "imports"] as const,
   sources: (workspaceId: string) => ["grad", workspaceId, "sources"] as const,
-  evals: (workspaceId: string) => ["grad", workspaceId, "evals"] as const,
+  artifacts: (workspaceId: string) =>
+    ["grad", workspaceId, "artifacts"] as const,
+  artifact: (workspaceId: string, id: string | null) =>
+    ["grad", workspaceId, "artifact", id] as const,
 };
 
 export const isGradKey = (key: readonly unknown[] | undefined) =>

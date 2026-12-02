@@ -87,6 +87,9 @@ importers:
       '@aws-sdk/client-ec2':
         specifier: 3.1135.0
         version: 3.1135.0
+      '@aws-sdk/client-kms':
+        specifier: 3.1135.0
+        version: 3.1135.0
       '@aws-sdk/client-rds':
         specifier: 3.1135.0
         version: 3.1135.0
@@ -273,8 +276,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/contracts
       '@gradiated/grad':
-        specifier: 0.2.0-alpha.4
-        version: 0.2.0-alpha.4
+        specifier: 0.2.0-alpha.15
+        version: 0.2.0-alpha.15
       '@hookform/resolvers':
         specifier: 5.9.1
         version: 5.9.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(react-hook-form@7.88.0(react@19.3.0))(zod@4.6.6)
@@ -829,6 +832,10 @@ packages:
 
   '@aws-sdk/client-ec2@3.1135.0':
     resolution: {integrity: sha512-v5WuFYzCFRAn4ZT97M42PvxBLyfTyHUwN9Cy2HlHe5prD0KqmsLZLtlf++6E/2jHfTA/jLhHbtfLrG9rnw9jqw==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-kms@3.1135.0':
+    resolution: {integrity: sha512-0xdJ/IknnxnGAwYXkvo82LLpk6LRhqj6OvjFRY3mVne8xXSVO4J57VZIxkGDnHPGd6B0zgtHV4N9gRmH3H04Fg==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-rds@3.1135.0':
@@ -1561,8 +1568,8 @@ packages:
   '@fontsource-variable/inter@5.3.0':
     resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
 
-  '@gradiated/grad@0.2.0-alpha.4':
-    resolution: {integrity: sha512-xPfJxFT04bQahhHZH2suwzd+c6wxOIKs3OrgCRhrGY6xqzpwtxIHdsqKQ4LlPrif5PBQiIHk2kdxATj5DxKS8Q==}
+  '@gradiated/grad@0.2.0-alpha.15':
+    resolution: {integrity: sha512-sElywmhq9WrMbZxFbP5Dvw+C/wx4r3AB5AGhj6k8LkqfYpjJavlOCXZiSgklIBwO49HHejICgu14GMJbtB9SFg==}
     engines: {node: '>=20'}
 
   '@grpc/grpc-js@1.14.5':
@@ -7222,6 +7229,17 @@ snapshots:
       '@smithy/types': 4.19.0
       tslib: 2.8.1
 
+  '@aws-sdk/client-kms@3.1135.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.0
+      '@aws-sdk/credential-provider-node': 3.972.83
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.40.0
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.8.1
+
   '@aws-sdk/client-rds@3.1135.0':
     dependencies:
       '@aws-sdk/core': 3.978.0
@@ -8065,7 +8083,7 @@ snapshots:
 
   '@fontsource-variable/inter@5.3.0': {}
 
-  '@gradiated/grad@0.2.0-alpha.4': {}
+  '@gradiated/grad@0.2.0-alpha.15': {}
 
   '@grpc/grpc-js@1.14.5':
     dependencies:

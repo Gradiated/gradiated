@@ -219,23 +219,6 @@ describe("model uploads", () => {
       service.complete(member.userId, member.workspaceId, upload.id),
     ).rejects.toThrow("must match");
   });
-  it("exposes the immutable base configuration to workspace members", async () => {
-    const { member, body, service, loadBaseConfiguration } = await setup();
-    expect(
-      await service.configuration(
-        member.userId,
-        member.workspaceId,
-        body.base_model_id,
-      ),
-    ).toMatchObject({
-      layerCount: 1,
-      projectionShapes: { "0/self_attn.q_proj": [4, 4] },
-    });
-    expect(loadBaseConfiguration).toHaveBeenCalledWith(
-      body.base_model_id,
-      "c1899de289a04d12100db370d81485cdf75e47ca",
-    );
-  });
   it("discovers promoted uploads with only a validated checkpoint revision", async () => {
     const { member, stage, service } = await setup();
     const upload = await stage();

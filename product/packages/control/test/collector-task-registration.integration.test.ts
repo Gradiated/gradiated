@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { DEFAULT_EVALUATION_JUDGE } from "@gradiated/contracts/model-catalog";
 import { eq } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -124,7 +125,7 @@ const send = async (port: number, workspaceId: string, task: string) =>
     }),
   });
 
-it("registers tasks once at capture, preserving existing IDs and training settings", async () => {
+it("registers tasks once at capture, preserving existing IDs and settings", async () => {
   const member = await seedMember(db.database, { role: "admin" });
   await db.database
     .update(workspaces)
@@ -155,9 +156,11 @@ it("registers tasks once at capture, preserving existing IDs and training settin
       "Billing Questions",
       "support-triage",
     ]);
+    // The collector writes only id, workspace, name and base model; the old
+    // training columns keep their defaults and ignore the workspace's judge.
     for (const task of before) {
       expect(task.trainingSchedule).toMatch(/^\d+ \d+ \* \* [0-6]$/);
-      expect(task.judgeModelId).toBe("Qwen/Qwen3-0.6B");
+      expect(task.judgeModelId).toBe(DEFAULT_EVALUATION_JUDGE);
     }
     await db.database
       .update(tasks)
@@ -219,7 +222,7 @@ it("registers tasks once at capture, preserving existing IDs and training settin
       return rows.some(
         (task) =>
           task.name === "new-default-task" &&
-          task.judgeModelId === "openai/gpt-6-sol",
+          task.judgeModelId === DEFAULT_EVALUATION_JUDGE,
       );
     });
   } finally {

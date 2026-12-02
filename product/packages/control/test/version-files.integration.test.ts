@@ -2,10 +2,8 @@ import { createVersionFileStore } from "../src/training/version-file-store.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { v7 as uuidv7 } from "uuid";
 import { eq } from "drizzle-orm";
-import {
-  createTrainingArtifactCleanup,
-  deleteArchivedTasks,
-} from "../src/training/artifact-cleanup.js";
+import { createTrainingArtifactCleanup } from "../src/training/artifact-cleanup.js";
+import { deleteArchivedTasks } from "../src/training/archived-tasks.js";
 import {
   organizationMembers,
   taskVersions,
@@ -315,8 +313,7 @@ describe("version files", () => {
       .update(workspaces)
       .set({ archivedAt: new Date() })
       .where(eq(workspaces.id, member.workspaceId));
-    const engine = { updateSchedule: vi.fn() };
-    await deleteArchivedTasks(db.database, engine);
+    await deleteArchivedTasks(db.database);
     expect(
       await db.database
         .select()
@@ -346,7 +343,7 @@ describe("version files", () => {
     expect(
       objects.has(`version-files/${current.versionId}/${current.id}`),
     ).toBe(false);
-    await deleteArchivedTasks(db.database, engine);
+    await deleteArchivedTasks(db.database);
     expect(
       await db.database
         .select()

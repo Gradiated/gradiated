@@ -181,9 +181,9 @@ export { createTraceService, type TraceService } from "./traces/service.js";
 export { createTraceCleanup } from "./traces/cleanup.js";
 export {
   createTrainingArtifactCleanup,
-  deleteArchivedTasks,
   deleteRetiredTrainingSchedules,
 } from "./training/artifact-cleanup.js";
+export { deleteArchivedTasks } from "./training/archived-tasks.js";
 
 export {
   createTrainingService,

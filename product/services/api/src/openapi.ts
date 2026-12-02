@@ -95,8 +95,8 @@ export const unservedDependencies = (): AppDependencies => ({
       content: unserved("traces.content"),
     },
     training: {
+      adapterConfiguration: unserved("training.adapterConfiguration"),
       uploads: {
-        configuration: unserved("training.uploads.configuration"),
         create: unserved("training.uploads.create"),
         complete: unserved("training.uploads.complete"),
       },

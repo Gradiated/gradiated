@@ -14,7 +14,6 @@ import {
   createTemporalTrainingEngine,
   type TrainingEngine,
   ObjectStorage,
-  deleteArchivedTasks,
   deleteRetiredTrainingSchedules,
   type ControlDatabase,
   type ContentStore,
@@ -55,7 +54,6 @@ export const runTrainingWorker = async (input: {
           engine,
           readRun: createTrainingRunStore(input.database).get,
         }),
-        deleteArchivedTasks(input.database, engine),
         deleteRetiredTrainingSchedules(input.database, engine),
       ]);
       const failed = results.find((result) => result.status === "rejected");

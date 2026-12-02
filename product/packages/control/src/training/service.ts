@@ -5,6 +5,7 @@ import type { ObjectStorage } from "../storage/object-storage.js";
 import { createReportShares } from "./report-shares.js";
 import { createVersionFiles } from "./version-files.js";
 import { createModelUploads } from "./uploads.js";
+import { createAdapterConfigurations } from "./adapter-configuration.js";
 import { catalogModel } from "@gradiated/contracts/model-catalog";
 import {
   TRAINING_BASE_MODELS,
@@ -112,12 +113,10 @@ export const createTrainingService = (
     return engine;
   };
 
-  const { structure, ...uploads } = createModelUploads(
-    database,
-    uploadStorage,
-    undefined,
-    { closed: artifacts.uploadsClosed ?? false },
-  );
+  const configurations = createAdapterConfigurations(database);
+  const uploads = createModelUploads(database, uploadStorage, undefined, {
+    closed: artifacts.uploadsClosed ?? false,
+  });
   const { sharedVersion, ...shares } = createReportShares(
     database,
     uploadStorage,
@@ -141,11 +140,13 @@ export const createTrainingService = (
       version.adapter.size_bytes,
       version.adapter.sha256,
       version.workspaceId,
+      version.id,
     );
   };
 
   return {
     uploads,
+    adapterConfiguration: configurations.configuration,
     artifacts: publisher,
     files: createVersionFiles(database, uploadStorage),
     shares,
@@ -401,7 +402,7 @@ export const createTrainingService = (
 
     async sharedAdapterConfiguration(versionId: string, signature: string) {
       const { version } = await sharedVersion(versionId, signature);
-      return structure(version.baseModelId);
+      return configurations.structure(version.baseModelId);
     },
 
     async getVersion(

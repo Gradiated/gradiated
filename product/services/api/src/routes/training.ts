@@ -636,7 +636,7 @@ export const registerTrainingRoutes = (
     const user = await requireUser(c);
     const { workspace_id, model_id } = c.req.valid("param");
     return c.json(
-      await training.uploads.configuration(user.id, workspace_id, model_id),
+      await training.adapterConfiguration(user.id, workspace_id, model_id),
       200,
     );
   });

@@ -233,7 +233,9 @@ describe("adapter weight summaries", () => {
     ),
   );
   const digest = createHash("sha256").update(gz).digest("hex");
-  const cacheKey = `runs/${run}/output/adapter-weights/${digest}.v1.json`;
+  const cacheKey = `adapter-weights/${run}/${digest}.v1.json`;
+  const legacyCacheKey = `runs/${run}/output/adapter-weights/${digest}.v1.json`;
+  const deniedPrefixes = new Set<string>();
   const body = (bytes: Uint8Array) => ({
     ContentLength: bytes.length,
     Body: {
@@ -258,6 +260,10 @@ describe("adapter weight summaries", () => {
         if (name === "HeadObjectCommand")
           return { ContentLength: archiveBytes.length, VersionId: "published" };
         if (name === "PutObjectCommand") {
+          if ([...deniedPrefixes].some((prefix) => Key.startsWith(prefix)))
+            throw Object.assign(new Error("AccessDenied"), {
+              name: "AccessDenied",
+            });
           objects.set(Key, Body!);
           return {};
         }
@@ -277,7 +283,10 @@ describe("adapter weight summaries", () => {
         String(command.input.Key).endsWith(".tar.gz"),
     );
 
-  beforeEach(() => objects.clear());
+  beforeEach(() => {
+    objects.clear();
+    deniedPrefixes.clear();
+  });
 
   it("summarizes the verified archive version once, then serves the cache", async () => {
     const downloads = storage();
@@ -294,6 +303,55 @@ describe("adapter weight summaries", () => {
     expect(JSON.parse(Buffer.from(objects.get(cacheKey)!).toString())).toEqual(
       first,
     );
+
+    expect(await storage().weights!(uri, run, gz.length, digest)).toEqual(
+      first,
+    );
+    expect(reads()).toHaveLength(1);
+  });
+
+  it("caches under the version ID outside runs/", async () => {
+    const versionId = "0198ae50-94d8-7d4d-a8be-9f9b44b8c775";
+    const summary = await storage().weights!(
+      uri,
+      run,
+      gz.length,
+      digest,
+      undefined,
+      versionId,
+    );
+    expect([...objects.keys()]).toEqual([
+      `adapter-weights/${versionId}/${digest}.v1.json`,
+    ]);
+    expect(
+      await storage().weights!(
+        uri,
+        run,
+        gz.length,
+        digest,
+        undefined,
+        versionId,
+      ),
+    ).toEqual(summary);
+    expect(reads()).toHaveLength(1);
+  });
+
+  it("serves a summary cached under the legacy runs/ key", async () => {
+    const first = await storage().weights!(uri, run, gz.length, digest);
+    objects.set(legacyCacheKey, objects.get(cacheKey)!);
+    objects.delete(cacheKey);
+    send.mockClear();
+
+    expect(await storage().weights!(uri, run, gz.length, digest)).toEqual(
+      first,
+    );
+    expect(reads()).toHaveLength(0);
+  });
+
+  it("caches under the legacy key while the new prefix cannot be written", async () => {
+    deniedPrefixes.add("adapter-weights/");
+    const first = await storage().weights!(uri, run, gz.length, digest);
+    expect([...objects.keys()]).toEqual([legacyCacheKey]);
 
     expect(await storage().weights!(uri, run, gz.length, digest)).toEqual(
       first,

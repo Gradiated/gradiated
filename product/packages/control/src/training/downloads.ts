@@ -25,6 +25,8 @@ export type AdapterDownloads = {
     sizeBytes: number,
     sha256: string,
     workspaceId?: string,
+    // Keys the summary cache; defaults to runId.
+    versionId?: string,
   ): Promise<AdapterWeights>;
 };
 
@@ -208,7 +210,7 @@ export const createAdapterDownloads = (
         );
       }
     },
-    weights(uri, runId, sizeBytes, sha256, workspaceId) {
+    weights(uri, runId, sizeBytes, sha256, workspaceId, versionId = runId) {
       const archive = archiveKey(uri, runId, sha256, workspaceId);
       if (
         !storage ||
@@ -224,16 +226,20 @@ export const createAdapterDownloads = (
         );
       const { storage: source, key } = archive;
       const cache = storage;
-      const cacheKey = `runs/${runId}/output/adapter-weights/${sha256}.${WEIGHTS_VERSION}.json`;
+      // The cache lives outside `runs/`, which goes with the old training
+      // stack. Summaries cached under the legacy key are still read, and
+      // written there while the new prefix cannot be written.
+      const cacheKey = `adapter-weights/${versionId}/${sha256}.${WEIGHTS_VERSION}.json`;
+      const legacyCacheKey = `runs/${runId}/output/adapter-weights/${sha256}.${WEIGHTS_VERSION}.json`;
       const pending = inFlight.get(cacheKey);
       if (pending) return pending;
 
-      const compute = async () => {
+      const cached = async (key: string) => {
         try {
           return AdapterWeightsSchema.parse(
             JSON.parse(
               Buffer.from(
-                await cache.read(cacheKey, {
+                await cache.read(key, {
                   maxBytes: 16 * 1024 * 1024,
                   timeoutMs: 10_000,
                 }),
@@ -242,7 +248,12 @@ export const createAdapterDownloads = (
           );
         } catch {
           // Not cached yet, or cached by an incompatible build: recompute.
+          return undefined;
         }
+      };
+      const compute = async () => {
+        const hit = (await cached(cacheKey)) ?? (await cached(legacyCacheKey));
+        if (hit) return hit;
         const summary = await (queue = queue
           .catch(() => undefined)
           .then(async () => {
@@ -280,13 +291,15 @@ export const createAdapterDownloads = (
 
             return result;
           }) as Promise<AdapterWeights>);
+        const json = Buffer.from(JSON.stringify(summary), "utf8");
         try {
-          await cache.put(
-            cacheKey,
-            Buffer.from(JSON.stringify(summary), "utf8"),
-          );
+          await cache.put(cacheKey, json);
         } catch {
-          // The summary is still correct; the next request recomputes it.
+          try {
+            await cache.put(legacyCacheKey, json);
+          } catch {
+            // The summary is still correct; the next request recomputes it.
+          }
         }
         return summary;
       };

@@ -68,26 +68,6 @@ export const createTrainingArtifactCleanup = (
   };
 };
 
-export const deleteArchivedTasks = async (
-  database: ControlDatabase,
-  engine: Pick<TrainingEngine, "updateSchedule">,
-) => {
-  const store = createTrainingStore(database);
-  const errors: unknown[] = [];
-
-  for (const taskId of await store.archivedTasksWithoutRuns(100)) {
-    try {
-      await engine.updateSchedule(taskId, null);
-      await store.deleteTaskWithoutRuns(taskId);
-    } catch (error) {
-      errors.push(error);
-    }
-  }
-
-  if (errors.length === 1) throw errors[0];
-  if (errors.length) throw new AggregateError(errors, "Task cleanup failed.");
-};
-
 export const deleteRetiredTrainingSchedules = async (
   database: ControlDatabase,
   engine: Pick<TrainingEngine, "updateSchedule">,

@@ -25,7 +25,6 @@ export type AdapterDownloads = {
     sizeBytes: number,
     sha256: string,
     workspaceId?: string,
-    // Keys the summary cache; defaults to runId.
     versionId?: string,
   ): Promise<AdapterWeights>;
 };
@@ -36,7 +35,6 @@ type ArchiveStorage = Pick<
 >;
 
 export const ADAPTER_WEIGHTS_PREFIX = "adapter-weights/";
-// Summaries cached under the legacy prefix are still read, never written.
 const adapterWeightsPrefixes = (versionId: string, runId: string) => [
   `${ADAPTER_WEIGHTS_PREFIX}${versionId}/`,
   `runs/${runId}/output/adapter-weights/`,

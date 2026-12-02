@@ -14,8 +14,6 @@ const task = {
   base_model_id: "Qwen/Qwen3-0.6B",
   comparison_model_id: null,
   production_version_id: null,
-  judge_model_id: "openai/gpt-6.1-sol",
-  training_schedule: null,
 } satisfies components["schemas"]["Task"];
 const version = {
   id: "00000000-0000-4000-8000-000000000004",
@@ -90,7 +88,6 @@ const uploadHandlers = ({
             ? [
                 {
                   ...currentTask(),
-                  latest_run: null,
                   latest_version: completed ? current() : null,
                 },
               ]

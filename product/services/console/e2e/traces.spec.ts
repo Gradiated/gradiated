@@ -7,7 +7,6 @@ test.beforeEach(async ({ page }) => {
     base_model_id: null,
     comparison_model_id: null,
     production_version_id: null,
-    judge_model_id: "Qwen/Qwen3-0.6B",
   };
   await page.route(apiPathEndsWith("/tasks"), (route) =>
     fulfillJson(route, { data: [task] }),

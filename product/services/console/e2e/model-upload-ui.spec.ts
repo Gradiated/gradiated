@@ -12,9 +12,7 @@ const task = {
   name: "support-triage",
   base_model_id: "Qwen/Qwen3-0.6B",
   comparison_model_id: null,
-  judge_model_id: "openai/gpt-6.1-sol",
   production_version_id: null,
-  training_schedule: null,
 };
 const version = {
   id: "00000000-0000-4000-8000-000000000004",
@@ -105,7 +103,7 @@ const setup = async (
             slug: "test-org",
             name: "Test workspace",
             is_default: true,
-            default_judge_model: task.judge_model_id,
+            default_judge_model: "openai/gpt-6.1-sol",
             trace_capture_enabled: true,
             trace_retention_days: 90,
           },
@@ -192,7 +190,6 @@ const setup = async (
         data: [
           {
             ...currentTask(),
-            latest_run: null,
             latest_version: uploaded ? currentVersion() : null,
           },
         ],
@@ -894,7 +891,6 @@ test("switching playground models clears the report version task context", async
           {
             ...task,
             production_version_id: version.id,
-            latest_run: null,
             latest_version: deliveredVersion,
           },
           {
@@ -902,7 +898,6 @@ test("switching playground models clears the report version task context", async
             id: "00000000-0000-4000-8000-000000000007",
             name: "other-model",
             production_version_id: version.id,
-            latest_run: null,
             latest_version: deliveredVersion,
           },
         ],

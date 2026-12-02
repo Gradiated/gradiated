@@ -2,12 +2,7 @@ import { WorkloadBenchmarkSchema } from "./workload-benchmark.js";
 import { CronExpressionParser } from "cron-parser";
 import { z } from "@hono/zod-openapi";
 
-import {
-  ModelIdSchema,
-  pageFields,
-  TimestampSchema,
-  UuidSchema,
-} from "./common.js";
+import { ModelIdSchema, TimestampSchema, UuidSchema } from "./common.js";
 
 import { isEvaluationModelId } from "./model-catalog.js";
 import { RUN_STAGES, TERMINAL_RUN_STAGES } from "./training-stages.js";
@@ -390,8 +385,6 @@ export const TaskSchema = z
     base_model_id: ModelIdSchema.nullable(),
     comparison_model_id: ModelIdSchema.nullable(),
     production_version_id: UuidSchema.nullable(),
-    judge_model_id: EvaluationJudgeSchema,
-    training_schedule: TaskTrainingScheduleSchema,
   })
   .openapi("Task");
 export type Task = z.infer<typeof TaskSchema>;
@@ -407,10 +400,6 @@ export const UpdateTaskSchema = z
     ).describe(
       "The catalog model ID that evaluations compare trained versions against.",
     ),
-    judge_model_id: EvaluationJudgeSchema.describe(
-      "The catalog model ID that judges evaluations.",
-    ),
-    training_schedule: TaskTrainingScheduleSchema,
   })
   .partial()
   .refine(
@@ -473,21 +462,6 @@ export const TaskPathSchema = WorkspacePathSchema.extend({
     "The task's name, as sent in the capture header and shown in the console.",
   ),
 });
-export const TrainingRunPathSchema = WorkspacePathSchema.extend({
-  run_id: UuidSchema,
-});
-export const TrainingRunListQuerySchema = z.object({
-  task_id: UuidSchema.optional().describe(
-    "Filter runs by task ID within this workspace.",
-  ),
-});
-export type TrainingRunListQuery = z.infer<typeof TrainingRunListQuerySchema>;
-
-export const TrainingRunEventsQuerySchema = z.object({
-  after: z.coerce.number().int().nonnegative().optional(),
-  limit: z.coerce.number().int().min(1).max(1_000).default(500),
-});
-
 export const TaskListItemSchema = TaskSchema.extend({
   workload_benchmark: WorkloadBenchmarkSchema.nullable()
     .optional()
@@ -497,24 +471,13 @@ export const TaskListItemSchema = TaskSchema.extend({
   latest_version: TaskVersionSchema.nullable()
     .optional()
     .describe("Latest model version, including externally uploaded adapters."),
-  latest_run: TrainingRunSchema.extend({ version_name: z.string().nullable() })
-    .nullable()
-    .describe(
-      "Latest training run by creation time, with its own recorded evaluation and published version name.",
-    ),
 }).openapi("TaskListItem");
 export const TaskListSchema = z
   .object({ data: z.array(TaskListItemSchema) })
   .openapi("TaskList");
-export const TrainingRunListSchema = z
-  .object({ data: z.array(TrainingRunSchema) })
-  .openapi("TrainingRunList");
 export const TaskVersionListSchema = z
   .object({ data: z.array(TaskVersionSchema) })
   .openapi("TaskVersionList");
-export const TrainingRunEventListSchema = z
-  .object(pageFields(TrainingRunEventSchema))
-  .openapi("TrainingRunEventList");
 
 export const TaskVersionPathSchema = TaskPathSchema.extend({
   version_id: VersionReferenceSchema,
@@ -527,16 +490,6 @@ export const AdapterDownloadSchema = z
     ),
   })
   .openapi("AdapterDownload");
-export const StartTrainingRunSchema = z
-  .object({
-    task_id: UuidSchema.describe("Task to train within this workspace."),
-  })
-  .openapi("StartTrainingRun");
-
-export const StartTrainingRunResponseSchema = z
-  .object({ id: UuidSchema })
-  .openapi("StartTrainingRunResponse");
-
 const EvaluationPredictionSchema = z.object({
   cost_nano_usd: CountSchema.optional().describe(
     "Saved token cost estimate in nano-USD.",

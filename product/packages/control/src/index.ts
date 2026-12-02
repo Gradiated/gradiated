@@ -189,7 +189,6 @@ export {
   createTrainingService,
   type TaskRecord,
   type TaskVersionRecord,
-  type TrainingRunRecord,
   type TrainingService,
 } from "./training/service.js";
 
@@ -255,10 +254,7 @@ export {
 export { prepareTraining } from "./training/admission.js";
 export { countTrainingTraces } from "./training/traces.js";
 export { createTrainingRunStore } from "./training/run-store.js";
-export {
-  createTemporalTrainingEngine,
-  reconcileTrainingRun,
-} from "./training/engine.js";
+export { createTemporalTrainingEngine } from "./training/engine.js";
 export {
   deleteTrainingSchedules,
   trainingScheduleId,

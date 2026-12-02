@@ -21,7 +21,6 @@ import {
   trainingScheduleId,
 } from "@gradiated/control";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { seedTrainingTask } from "../../../packages/control/test/support/training.js";
 import { ScheduleOverlapPolicy } from "@temporalio/client";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { createDataConverter } from "@gradiated/temporal";
@@ -141,56 +140,6 @@ it("creates, updates, disables and re-enables a schedule directly across replica
   }
 }, 30000);
 
-it("writes the Temporal schedule when the task is modified", async () => {
-  const db = await createTestDatabase();
-  const engine = createTemporalTrainingEngine(environment.client);
-  const member = await seedMember(db.database, { role: "admin" });
-  const model = modelInput();
-  await createCatalogService(db.database).upsertModel(model);
-  const taskId = randomUUID();
-  await db.database.insert(tasks).values({
-    id: taskId,
-    workspaceId: member.workspaceId,
-    name: "task",
-    baseModelId: model.id,
-    comparisonModelId: "openai/gpt-5",
-  });
-  const service = createTrainingService(
-    db.database,
-    createMemoryContentStore(new Map()),
-    undefined,
-    engine,
-  );
-  const handle = environment.client.schedule.getHandle(
-    trainingScheduleId(taskId),
-  );
-
-  try {
-    await service.updateTask(member.userId, member.workspaceId, "task", {
-      training_schedule: "30 0 1 * *",
-    });
-    expect((await handle.describe()).spec.calendars?.[0]).toMatchObject({
-      dayOfMonth: [{ start: 1, end: 1, step: 1 }],
-    });
-    await db.database
-      .update(workspaces)
-      .set({ archivedAt: new Date() })
-      .where(eq(workspaces.id, member.workspaceId));
-    expect((await handle.describe()).state.paused).toBe(false);
-    await db.database
-      .update(workspaces)
-      .set({ archivedAt: null })
-      .where(eq(workspaces.id, member.workspaceId));
-    await service.updateTask(member.userId, member.workspaceId, "task", {
-      training_schedule: null,
-    });
-    await expect(handle.describe()).rejects.toThrow();
-  } finally {
-    await engine.updateSchedule(taskId, null);
-    await db.dispose();
-  }
-}, 30000);
-
 it("starts and shuts down the worker with encrypted clients and PostgreSQL run state", async () => {
   const db = await createTestDatabase();
   const abort = new AbortController();
@@ -277,9 +226,9 @@ it("starts and shuts down the worker with encrypted clients and PostgreSQL run s
       .getHandle(`training-${taskId}`, id)
       .result();
     const service = createTrainingService(db.database, contents);
-    expect(
-      await service.getRun(member.userId, member.workspaceId, id),
-    ).toMatchObject({ stage: "succeeded" });
+    expect(await createTrainingRunStore(db.database).get(id)).toMatchObject({
+      stage: "succeeded",
+    });
     expect(
       await service.listVersions(
         member.userId,
@@ -384,59 +333,3 @@ it("cancels the exact scheduled execution using its generated workflow ID", asyn
     await handle.terminate();
   }
 });
-
-it.each(["timeout", "termination"] as const)(
-  "reconciles a hard workflow %s outside workflow cleanup and admits the next run",
-  async (ending) => {
-    const db = await createTestDatabase();
-    try {
-      const own = await seedTrainingTask(db.database);
-      const writes = createTrainingRunStore(db.database);
-      const handle = await environment.client.workflow.start("trainingRunV2", {
-        workflowId: `scheduled-${randomUUID()}`,
-        taskQueue: randomUUID(),
-        args: [own.input],
-        workflowExecutionTimeout: "1 second",
-      });
-      await writes.create(
-        handle.firstExecutionRunId,
-        own.input,
-        handle.workflowId,
-      );
-      if (ending === "termination") await handle.terminate();
-      await expect(handle.result()).rejects.toThrow();
-
-      const service = createTrainingService(
-        db.database,
-        createMemoryContentStore(new Map()),
-        undefined,
-        createTemporalTrainingEngine(environment.client),
-      );
-      const [tasks, runs] = await Promise.all([
-        service.listTasks(own.userId, own.workspaceId),
-        service.listRuns(own.userId, own.workspaceId),
-      ]);
-      expect(tasks[0]?.latestRun).toMatchObject({
-        stage: "failed",
-        finishedAt: expect.any(Date),
-      });
-      expect(runs[0]).toMatchObject({
-        stage: "failed",
-        finishedAt: expect.any(Date),
-      });
-      const events = await service.listRunEvents(
-        own.userId,
-        own.workspaceId,
-        handle.firstExecutionRunId,
-        { limit: 100 },
-      );
-      expect(
-        events.filter(({ payload }) => payload.type === "run_finished"),
-      ).toHaveLength(1);
-      expect(await writes.create(randomUUID(), own.input)).toBe(true);
-    } finally {
-      await db.dispose();
-    }
-  },
-  30_000,
-);

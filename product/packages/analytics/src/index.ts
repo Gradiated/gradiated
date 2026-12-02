@@ -68,24 +68,8 @@ export const eventSchemas = {
     ...workspace,
     task_id: id,
     changed_fields: z
-      .array(
-        z.enum([
-          "judge_model_id",
-          "training_schedule",
-          "base_model_id",
-          "comparison_model_id",
-        ]),
-      )
+      .array(z.enum(["base_model_id", "comparison_model_id"]))
       .min(1),
-  }),
-  training_run_requested: z.strictObject({
-    ...workspace,
-    task_id: id,
-    run_id: id,
-  }),
-  training_run_cancellation_requested: z.strictObject({
-    ...workspace,
-    run_id: id,
   }),
   task_version_promoted: z.strictObject({
     ...workspace,

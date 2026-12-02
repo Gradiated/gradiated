@@ -1,20 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { RunDatasetSummary, RunEvaluation } from "@gradiated/contracts";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  tasks,
-  trainingRuns,
-  trainingRunEvents,
-  taskVersions,
-} from "../src/db/schema/index.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tasks, trainingRuns, taskVersions } from "../src/db/schema/index.js";
 import { createGlm53FlashModelConfiguration } from "../src/catalog/models/glm-5-3-flash.js";
 import { createQwenSftModelConfiguration } from "../src/catalog/models/training.js";
 import { createCatalogService } from "../src/catalog/service.js";
 import { createTrainingService } from "../src/training/service.js";
 import { createMemoryContentStore } from "./support/content-store.js";
 import { createTrainingRunStore } from "../src/training/run-store.js";
-import { createTrainingStore } from "../src/training/store.js";
+import { createRunReads } from "./support/run-reads.js";
 import { seedWorkspace } from "./support/fixtures.js";
 import { createTestDatabase, type TestDatabase } from "./support/postgres.js";
 import { seedTrainingTask, trainingAdapter } from "./support/training.js";
@@ -94,7 +89,7 @@ describe("transactional training run store", () => {
   it("validates and deduplicates trainer observations while rejecting lifecycle events", async () => {
     const own = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     await writes.create(id, own.input);
     const observation = {
@@ -132,7 +127,7 @@ describe("transactional training run store", () => {
   it("creates one run and one initial event pair under concurrent workflow retries", async () => {
     const own = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
 
     await Promise.all(
@@ -174,7 +169,7 @@ describe("transactional training run store", () => {
     );
     expect(admitted.filter(Boolean)).toHaveLength(1);
     const winner = admitted.indexOf(true);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const run = await reads.getRun(own.workspaceId, ids[winner]!);
     expect(run?.workflowId).toBe(workflowIds[winner]);
     expect(await writes.create(ids[winner]!, inputs[winner]!)).toBe(true);
@@ -205,60 +200,12 @@ describe("transactional training run store", () => {
     expect(
       (await createTrainingRunStore(db.database).get(id))?.workflowId,
     ).toBe(workflowId);
-
-    let cancelled: unknown;
-    const service = createTrainingService(
-      db.database,
-      createMemoryContentStore(new Map()),
-      undefined,
-      {
-        start: async () => id,
-        status: async () => "running" as const,
-        updateSchedule: async () => {},
-        cancel: async (...args) => {
-          cancelled = args;
-        },
-      },
-    );
-    await service.cancelRun(own.userId, own.workspaceId, id);
-    expect(cancelled).toEqual([own.input.taskId, id, workflowId]);
-  });
-
-  it("preserves an active run and readable pages when Temporal status is unavailable", async () => {
-    const own = await seedTrainingTask(db.database);
-    const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
-    const id = randomUUID();
-    await writes.create(id, own.input);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const service = createTrainingService(
-      db.database,
-      createMemoryContentStore(new Map()),
-      undefined,
-      {
-        start: async () => id,
-        cancel: async () => {},
-        updateSchedule: async () => {},
-        status: async () => {
-          throw new Error("Temporal unavailable");
-        },
-      },
-    );
-    try {
-      expect(
-        await service.getRun(own.userId, own.workspaceId, id),
-      ).toMatchObject({ stage: "queued", finishedAt: null });
-      expect(await reads.activeRun(own.input.taskId)).toMatchObject({ id });
-      expect(await writes.create(randomUUID(), own.input)).toBe(false);
-    } finally {
-      warn.mockRestore();
-    }
   });
 
   it("records cancellation once under concurrent retries without changing the current stage", async () => {
     const own = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     await writes.create(id, own.input);
     await writes.transition(id, "training");
@@ -284,7 +231,7 @@ describe("transactional training run store", () => {
   it("commits one result and its matching event under concurrent activity retries", async () => {
     const own = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     await writes.create(id, own.input);
     const alternative = { ...dataset, train: 75 };
@@ -318,7 +265,7 @@ describe("transactional training run store", () => {
     async (stage) => {
       const own = await seedTrainingTask(db.database);
       const writes = createTrainingRunStore(db.database);
-      const reads = createTrainingStore(db.database);
+      const reads = createRunReads(db.database);
       const id = randomUUID();
       await writes.create(id, own.input);
       await writes.transition(id, stage);
@@ -344,7 +291,7 @@ describe("transactional training run store", () => {
   it("rejects backward stage transitions and records a terminal event only once", async () => {
     const own = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     await writes.create(id, own.input);
     await writes.transition(id, "training", 2);
@@ -386,9 +333,9 @@ describe("transactional training run store", () => {
     await expect(
       writes.publish(id, input, trainingAdapter, "available"),
     ).rejects.toThrow("retired from training");
-    expect(
-      await createTrainingStore(db.database).listVersions(own.task.id),
-    ).toEqual([]);
+    expect(await createRunReads(db.database).listVersions(own.task.id)).toEqual(
+      [],
+    );
 
     const versionId = randomUUID();
     await db.database.insert(taskVersions).values({
@@ -405,14 +352,14 @@ describe("transactional training run store", () => {
       writes.publish(id, input, trainingAdapter, "available"),
     ).resolves.toBe(versionId);
     expect(
-      await createTrainingStore(db.database).listVersions(own.task.id),
+      await createRunReads(db.database).listVersions(own.task.id),
     ).toHaveLength(1);
   });
 
   it("publishes one adapter and event under concurrent retries, including retries after completion", async () => {
     const own = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     await writes.create(id, own.input);
     await expect(
@@ -450,7 +397,7 @@ describe("transactional training run store", () => {
   it("allocates distinct version names for runs sharing a task and dataset day", async () => {
     const own = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     for (let index = 0; index < 2; index++) {
       const id = randomUUID();
       await writes.create(id, own.input);
@@ -470,7 +417,7 @@ describe("transactional training run store", () => {
     const own = await seedTrainingTask(db.database);
     const other = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     await writes.create(id, own.input);
     await writes.transition(id, "publishing");
@@ -503,7 +450,7 @@ describe("transactional training run store", () => {
   it("rolls back the result update if PostgreSQL rejects its event insert", async () => {
     const own = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     await writes.create(id, own.input);
     await db.pool.query(`
@@ -545,7 +492,7 @@ describe("transactional training run store", () => {
     async (operation) => {
       const own = await seedTrainingTask(db.database);
       const writes = createTrainingRunStore(db.database);
-      const reads = createTrainingStore(db.database);
+      const reads = createRunReads(db.database);
       const id = randomUUID();
       await writes.create(id, own.input);
       await writes.transition(id, "publishing");
@@ -614,7 +561,7 @@ describe("transactional training run store", () => {
   it("persists evaluation independently of dataset results and ignores evaluation retries", async () => {
     const own = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     const evaluation: RunEvaluation = {
       holdout_groups: 10,

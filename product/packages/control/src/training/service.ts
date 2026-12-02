@@ -6,12 +6,7 @@ import { createReportShares } from "./report-shares.js";
 import { createVersionFiles } from "./version-files.js";
 import { createModelUploads } from "./uploads.js";
 import { createAdapterConfigurations } from "./adapter-configuration.js";
-import { catalogModel } from "@gradiated/contracts/model-catalog";
-import {
-  TRAINING_BASE_MODELS,
-  type UpdateTask,
-  type TrainingRunListQuery,
-} from "@gradiated/contracts";
+import { TRAINING_BASE_MODELS, type UpdateTask } from "@gradiated/contracts";
 import {
   requireWorkspaceEditor,
   requireWorkspaceMembership,
@@ -19,26 +14,14 @@ import {
 import type { ControlDatabase } from "../db/client.js";
 import { ControlServiceError } from "../errors.js";
 import type { ContentStore } from "../traces/storage.js";
-import { reconcileTrainingRun } from "./engine.js";
-import { prepareTraining } from "./admission.js";
 import type { AdapterDownloads } from "./downloads.js";
 import { requireLoadableAdapter } from "./hosting.js";
 import type { AdapterQualifier, QualificationLock } from "./qualification.js";
-import { createTrainingRunStore } from "./run-store.js";
 import { createTrainingStore } from "./store.js";
 import type { GradArtifacts } from "./grad.js";
 import { createArtifactPublisher, type ServingBases } from "./publish.js";
-import {
-  TrainingAdmissionError,
-  TrainingRunsDisabledError,
-  type TrainingEngine,
-} from "./types.js";
 
-export type {
-  TaskRecord,
-  TaskVersionRecord,
-  TrainingRunRecord,
-} from "./records.js";
+export type { TaskRecord, TaskVersionRecord } from "./records.js";
 
 export type TrainingService = ReturnType<typeof createTrainingService>;
 
@@ -49,7 +32,6 @@ export const createTrainingService = (
   database: ControlDatabase,
   store: ContentStore,
   downloads?: AdapterDownloads,
-  engine?: TrainingEngine,
   validateEvaluationModel?: (id: string) => Promise<void>,
   uploadStorage?: ObjectStorage,
   qualifyAdapter?: AdapterQualifier,
@@ -59,13 +41,10 @@ export const createTrainingService = (
     grad?: GradArtifacts;
     bundles?: Pick<ObjectStorage, "head" | "uri">;
     uploadsClosed?: boolean;
-    // Old-stack runs and schedules answer 410; cancelling an open run still works.
-    runsDisabled?: boolean;
     servingBases?: ServingBases;
   } = {},
 ) => {
   const records = createTrainingStore(database);
-  const runsDisabled = artifacts.runsDisabled ?? false;
   const publisher = createArtifactPublisher({
     database,
     ...(artifacts.grad ? { grad: artifacts.grad } : {}),
@@ -98,27 +77,6 @@ export const createTrainingService = (
     return row;
   };
 
-  const findRun = async (workspaceId: string, runId: string) => {
-    const row = await records.getRun(workspaceId, runId);
-    if (!row) throw notFound("training run");
-
-    if (await reconcileTrainingRun(database, engine, row)) {
-      const refreshed = await records.getRun(workspaceId, runId);
-      if (!refreshed) throw notFound("training run");
-
-      return refreshed;
-    }
-
-    return row;
-  };
-
-  const requireEngine = () => {
-    if (!engine)
-      throw new ControlServiceError("unavailable", "Training is unavailable.");
-
-    return engine;
-  };
-
   const configurations = createAdapterConfigurations(database);
   const uploads = createModelUploads(database, uploadStorage, undefined, {
     closed: artifacts.uploadsClosed ?? false,
@@ -131,58 +89,10 @@ export const createTrainingService = (
     artifacts: publisher,
     files: createVersionFiles(database, uploadStorage),
     shares,
-    async startRun(userId: string, workspaceId: string, taskId: string) {
-      await requireWorkspaceEditor(database, { userId, workspaceId });
-      if (runsDisabled) throw new TrainingRunsDisabledError();
-      const task = await records.getTaskById(workspaceId, taskId);
-      if (!task) throw notFound("task");
-
-      const executor = requireEngine();
-      const input = await prepareTraining(
-        database,
-        store,
-        task.id,
-        "manual",
-        userId,
-        executor,
-      );
-
-      const id = await executor.start(input);
-      const created = await createTrainingRunStore(database).create(id, input);
-      if (!created)
-        throw new TrainingAdmissionError(
-          "already_training",
-          "Already training.",
-        );
-
-      return { id };
-    },
-
-    async cancelRun(userId: string, workspaceId: string, runId: string) {
-      await requireWorkspaceEditor(database, { userId, workspaceId });
-      const run = await findRun(workspaceId, runId);
-      if (run.finishedAt) return;
-
-      await requireEngine().cancel(
-        run.taskId,
-        runId,
-        run.workflowId ?? undefined,
-      );
-      await createTrainingRunStore(database).requestCancellation(runId, userId);
-    },
-
     async listTasks(userId: string, workspaceId: string) {
       await member(userId, workspaceId);
 
-      const tasks = await records.listTasks(workspaceId);
-      const changed = await Promise.all(
-        tasks.map(({ latestRun }) =>
-          latestRun ? reconcileTrainingRun(database, engine, latestRun) : false,
-        ),
-      );
-      const current = changed.some(Boolean)
-        ? await records.listTasks(workspaceId)
-        : tasks;
+      const current = await records.listTasks(workspaceId);
       const files = await createVersionFileStore(database).listReadyNamed(
         workspaceId,
         current.flatMap((task) =>
@@ -213,13 +123,10 @@ export const createTrainingService = (
       input: UpdateTask,
     ) {
       await requireWorkspaceEditor(database, { userId, workspaceId });
-      if (runsDisabled && input.training_schedule)
-        throw new TrainingRunsDisabledError();
       const task = await findTask(workspaceId, name);
 
-      for (const id of [input.comparison_model_id, input.judge_model_id]) {
-        if (id !== undefined) await validateEvaluationModel?.(id);
-      }
+      if (input.comparison_model_id !== undefined)
+        await validateEvaluationModel?.(input.comparison_model_id);
 
       if (input.base_model_id !== undefined) {
         const model = await records.getModel(input.base_model_id);
@@ -234,88 +141,7 @@ export const createTrainingService = (
           );
       }
 
-      const baseModelId = input.base_model_id ?? task.baseModelId;
-      const schedule =
-        input.training_schedule === undefined
-          ? task.trainingSchedule
-          : input.training_schedule;
-      if (
-        !runsDisabled &&
-        schedule &&
-        baseModelId &&
-        catalogModel(baseModelId) &&
-        !TRAINING_BASE_MODELS.some((base) => base.id === baseModelId)
-      )
-        throw new ControlServiceError(
-          "unavailable",
-          "The base model is unavailable for training.",
-        );
-
-      const preserveSchedule =
-        input.base_model_id !== undefined &&
-        input.training_schedule === undefined &&
-        task.baseModelId &&
-        catalogModel(task.baseModelId) &&
-        !TRAINING_BASE_MODELS.some((base) => base.id === task.baseModelId);
-      const updated = await records.updateTask(
-        task.id,
-        preserveSchedule ? { ...input, training_schedule: schedule } : input,
-      );
-      // With runs disabled the worker deletes every schedule; nothing re-syncs.
-      if (!runsDisabled && (engine || input.training_schedule !== undefined)) {
-        try {
-          if (!engine) throw new Error("Training engine unavailable");
-
-          await engine.updateSchedule(updated.id, updated.trainingSchedule);
-          // Workspace cleanup may have deleted the schedule while this update
-          // was in flight; remove a schedule recreated for a deleted task.
-          if (
-            updated.trainingSchedule &&
-            !(await records.isTaskLive(updated.id))
-          )
-            await engine.updateSchedule(updated.id, null);
-        } catch {
-          throw new ControlServiceError(
-            "unavailable",
-            "The schedule was saved, but automatic training could not be updated. Retry saving the schedule.",
-          );
-        }
-      }
-
-      return updated;
-    },
-
-    async listRuns(
-      userId: string,
-      workspaceId: string,
-      filters: TrainingRunListQuery = {},
-    ) {
-      await member(userId, workspaceId);
-      const runs = await records.listRuns(workspaceId, filters);
-      const changed = await Promise.all(
-        runs.map((run) => reconcileTrainingRun(database, engine, run)),
-      );
-      return changed.some(Boolean)
-        ? records.listRuns(workspaceId, filters)
-        : runs;
-    },
-
-    async getRun(userId: string, workspaceId: string, runId: string) {
-      await member(userId, workspaceId);
-
-      return findRun(workspaceId, runId);
-    },
-
-    async listRunEvents(
-      userId: string,
-      workspaceId: string,
-      runId: string,
-      page: { after?: number | undefined; limit: number },
-    ) {
-      await member(userId, workspaceId);
-      await findRun(workspaceId, runId);
-
-      return records.listRunEvents(runId, page);
+      return records.updateTask(task.id, input);
     },
 
     async listVersions(userId: string, workspaceId: string, name: string) {
@@ -324,26 +150,6 @@ export const createTrainingService = (
       const versions = await records.listVersions(task.id);
 
       return { task, versions };
-    },
-
-    async evaluationResults(
-      userId: string,
-      workspaceId: string,
-      name: string,
-      versionId: string,
-    ) {
-      await member(userId, workspaceId);
-      const task = await findTask(workspaceId, name);
-      const version = await findVersion(task.id, versionId);
-      if (!downloads?.results)
-        throw new ControlServiceError(
-          "unavailable",
-          "Evaluation storage is not configured.",
-        );
-
-      if (!version.trainingRunId) throw notFound("evaluation");
-
-      return downloads.results(version.trainingRunId);
     },
 
     async downloadAdapter(

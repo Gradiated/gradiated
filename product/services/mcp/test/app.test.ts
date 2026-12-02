@@ -319,14 +319,14 @@ describe("the MCP endpoint", () => {
 
     const result = await callTool(app, "update_task", {
       task_name: "Billing questions",
-      judge_model_id: "judge",
+      comparison_model_id: "openai/gpt-5",
     });
 
     expect(result.isError).toBeUndefined();
     expect(echoed(result)).toEqual({
       path: `/api/v1/workspaces/${workspaceId}/tasks/Billing%20questions`,
       query: "",
-      body: JSON.stringify({ judge_model_id: "judge" }),
+      body: JSON.stringify({ comparison_model_id: "openai/gpt-5" }),
     });
     const [, init] = fetchApi.mock.calls.at(-1)!;
     expect(init?.method).toBe("PATCH");

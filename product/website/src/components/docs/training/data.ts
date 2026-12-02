@@ -30,6 +30,7 @@ export type CatalogModel = {
 export type RecipeKind =
   | "sft"
   | "dpo"
+  | "grpo"
   | "router"
   | "decision"
   | "cartridge"
@@ -40,6 +41,7 @@ export type RecipeKind =
 const QWEN3_SMALL: RecipeKind[] = [
   "sft",
   "dpo",
+  "grpo",
   "router",
   "decision",
   "distill",
@@ -48,11 +50,18 @@ const QWEN3_SMALL: RecipeKind[] = [
 const QWEN3_LARGE: RecipeKind[] = [
   "sft",
   "dpo",
+  "grpo",
   "cartridge",
   "distill",
   "reward",
 ];
-const MULTIMODAL_RECIPES: RecipeKind[] = ["sft", "dpo", "distill", "reward"];
+const MULTIMODAL_RECIPES: RecipeKind[] = [
+  "sft",
+  "dpo",
+  "grpo",
+  "distill",
+  "reward",
+];
 
 const model = (
   id: string,
@@ -77,7 +86,7 @@ export const CATALOG: CatalogModel[] = [
   model("qwen/qwen3-0.6b", 0.15, 32_768, 8, "qwen3@3", QWEN3_SMALL, ["router"]),
   model("qwen/qwen3-1.7b", 0.22, 32_768, 12, "qwen3@3", QWEN3_SMALL),
   model("qwen/qwen3-4b", 0.3, 32_768, 20, "qwen3@3", QWEN3_LARGE, ["distill"]),
-  model("qwen/qwen3-8b", 0.4, 32_768, 36, "qwen3@3", QWEN3_LARGE, ["sft", "dpo", "cartridge", "reward"]),
+  model("qwen/qwen3-8b", 0.4, 32_768, 36, "qwen3@3", QWEN3_LARGE, ["sft", "dpo", "grpo", "cartridge", "reward"]),
   model("qwen/qwen3-14b", 0.7, 32_768, 56, "qwen3@3", QWEN3_LARGE),
   model("qwen/qwen3-32b", 1.2, 32_768, 96, "qwen3@3", []),
   model("qwen/qwen3.5-0.8b", 0.15, 262_144, 12, "qwen3.5@1", MULTIMODAL_RECIPES),

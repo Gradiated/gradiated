@@ -313,6 +313,10 @@
       "mean_reward": 0.75
     }
   },
+  "createTrainerEndpointToken": {
+    "ttl_s": 3600,
+    "thinking": "auto"
+  },
   "createEnvironment": {
     "name": "fix-bug",
     "version": "v1",

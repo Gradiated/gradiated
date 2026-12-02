@@ -28,10 +28,10 @@ $$
 }
 ```
 
-Two additional formats work automatically:
+Additional preference layouts work automatically:
 
-- **Logged corrections:** Any record with both an assistant response and an `expected_output` (such as corrections synced from LangSmith, Braintrust, or Langfuse) becomes a pair (`expected_output` = chosen, logged reply = rejected).
-- **Implicit prompts or `group_id` pairs:** TRL full-conversation `chosen`/`rejected` records (shared prefix extracted as prompt) and separate trajectories sharing a `group_id` with `role: "chosen"` / `role: "rejected"`.
+- **Implicit prompts or shared prefixes:** TRL full-conversation `chosen`/`rejected` records automatically extract the shared conversation prefix as the prompt (and strip any duplicated prefix when an explicit `prompt` is also present).
+- **`group_id` pairs:** Separate trajectories sharing a `group_id` with `role: "chosen"` / `role: "rejected"`. (Plain `expected_output` fields are left untouched and never hijack DPO pairs.)
 
 ## Quick start on a public dataset
 
@@ -166,9 +166,9 @@ vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules fast-di
 
 See [Deploying](/docs/training/deploying/) for SGLang and Gradiated Cloud publishing.
 
-## Custom preference losses
+## Other preference losses (SimPO, ORPO, KTO)
 
-Need SimPO, ORPO, or KTO? Implement them with `losses.CustomLoss` on the [Trainer API](/docs/training/custom-loops/#example-2-custom-pytorch-losses-with-losses-customloss); see [Advanced objectives](/docs/training/advanced-objectives/).
+Need SimPO, ORPO, or KTO? `losses.SimPO(beta=2.0, gamma=0.5)`, `losses.ORPO(beta=0.1)`, and `losses.KTO(beta=0.1, desirable_weight=1.0, undesirable_weight=1.0)` are built-in server-side losses on the [Trainer API](/docs/training/custom-loops/#built-in-trainer-losses) (no local PyTorch required), and `losses.CustomLoss` supports any custom objective; see [Advanced objectives](/docs/training/advanced-objectives/).
 
 <DocsNext>
   <a href="/docs/training/recipes/rl-agents/">

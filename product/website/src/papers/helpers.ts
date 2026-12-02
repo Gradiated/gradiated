@@ -36,6 +36,7 @@ const RECIPE_COMPATIBLE_MODELS: Record<
 > = {
   sft: LLM_SFT_DPO_REWARD_DISTILL,
   dpo: LLM_SFT_DPO_REWARD_DISTILL,
+  grpo: LLM_SFT_DPO_REWARD_DISTILL,
   reward: LLM_SFT_DPO_REWARD_DISTILL,
   distill: LLM_SFT_DPO_REWARD_DISTILL,
   router: new Set(["qwen/qwen3-0.6b", "qwen/qwen3-1.7b"]),

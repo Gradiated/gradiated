@@ -62,6 +62,7 @@ export const API = api as unknown as {
 };
 
 export const TAG_ORDER = [
+  "Auth",
   "Datasets",
   "Runs",
   "Trainers",
@@ -348,6 +349,7 @@ const PATH_EXAMPLES: Record<string, string> = {
   holder: "inference:support-v3",
   op_id: "op_3f9c0a1b2c3d4e5f60718293",
   seq: "1",
+  session_id: "ep-1",
 };
 
 export const pathExample = (op: Operation, param: string): string => {

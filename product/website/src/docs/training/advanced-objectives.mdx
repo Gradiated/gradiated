@@ -5,7 +5,7 @@
   on-policy/self-distillation built on the Trainer API.
 </DocsLead>
 
-Start with the [Recipe guides](/docs/training/recipes/) when a managed recipe fits your task. Use the patterns below on the [`Trainer` API](/docs/training/custom-loops/) when you want fine-grained control over RL algorithms, async pipelining, custom PyTorch losses (`grad-sdk[torch]`), or interactive distillation.
+Start with the [Recipe guides](/docs/training/recipes/) when a managed recipe (including server-managed [`GRPORecipe`](/docs/training/recipes/rl-agents/#server-managed-verifiable-rl-grporecipe) for single-turn verifiable GRPO, Dr. GRPO, DAPO Clip-Higher, and RLOO) fits your task. Use the patterns below on the [`Trainer` API](/docs/training/custom-loops/) when you want fine-grained control over RL algorithms, async pipelining, promoted server-side preference/unlearning losses (`SimPO`, `ORPO`, `KTO`, `NPO`, `KLAnchor`), custom PyTorch losses (`grad-sdk[torch]`), or interactive distillation.
 
 ## RL algorithm cookbook
 
@@ -29,7 +29,7 @@ $$
 \mathcal{L}_{\text{clip}}(\theta) = -\mathbb{E}\!\left[\min\!\left(r_t(\theta) A_i,\; \operatorname{clip}\!\left(r_t(\theta),\, 1 - \varepsilon_{\text{low}},\, 1 + \varepsilon_{\text{high}}\right) A_i\right)\right]
 $$
 
-The other losses in the table modify this objective directly: **`losses.CISPO`** applies a stop-gradient clipped weight $-\operatorname{sg}(\operatorname{clip}(r_t, 1 - \varepsilon_{\text{low}}, 1 + \varepsilon_{\text{high}})) A_i \log \pi_\theta(y_t \mid x, y_{<t})$ so out-of-range tokens retain bounded gradients; **`losses.ImportanceSampling()`** (shown for RLOO) uses the unclipped importance-weighted policy gradient; **`losses.DRO(beta=...)`** optimizes Direct Reward Optimization with quadratic log-probability regularization; **`GSPOLoss`** replaces per-token $r_t$ with the sequence-level geometric mean $s_i(\theta) = \exp\!\left(\frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \log r_{i,t}(\theta)\right)$; and **`SimPOLoss`** optimizes the reference-free length-normalized preference margin $-\log\sigma\!\left(\frac{\beta}{|y_w|}\log\pi_\theta(y_w \mid x) - \frac{\beta}{|y_l|}\log\pi_\theta(y_l \mid x) - \gamma\right)$.
+The other losses in the table modify this objective directly: **`losses.CISPO`** applies a stop-gradient clipped weight $-\operatorname{sg}(\operatorname{clip}(r_t, 1 - \varepsilon_{\text{low}}, 1 + \varepsilon_{\text{high}})) A_i \log \pi_\theta(y_t \mid x, y_{<t})$ so out-of-range tokens retain bounded gradients; **`losses.ImportanceSampling()`** (shown for RLOO) uses the unclipped importance-weighted policy gradient; **`losses.DRO(beta=...)`** optimizes Direct Reward Optimization with quadratic log-probability regularization; **`GSPOLoss`** replaces per-token $r_t$ with the sequence-level geometric mean $s_i(\theta) = \exp\!\left(\frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \log r_{i,t}(\theta)\right)$; and **`losses.SimPO(beta=2.0, gamma=0.5)`** (now a built-in server-side Trainer loss alongside `ORPO`, `KTO`, `NPO`, and `KLAnchor`, with zero PyTorch dependency) optimizes the reference-free length-normalized preference margin $-\log\sigma\!\left(\frac{\beta}{|y_w|}\log\pi_\theta(y_w \mid x) - \frac{\beta}{|y_l|}\log\pi_\theta(y_l \mid x) - \gamma\right)$.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Async 1-step overlap">
@@ -108,27 +108,25 @@ class GSPOLoss(losses.CustomLoss):
 ```
 
   </DocsCodeTab>
-  <DocsCodeTab label="SimPO preference loss (CustomLoss)">
+  <DocsCodeTab label="SimPO (built-in server loss)">
 
 ```python
-import torch
-import torch.nn.functional as F
-import grad
-from grad import losses
+from grad import Grad, Record, losses, optim
 
-class SimPOLoss(losses.CustomLoss):
-    outputs = ("logprobs",)
+prompt = [{"role": "user", "content": "Explain tail latency in one sentence."}]
+pair_chats = [
+    Record(messages=[*prompt, {"role": "assistant", "content": "Tail latency is the response time of the slowest few percent of requests."}]),
+    Record(messages=[*prompt, {"role": "assistant", "content": "Latency is when computers wait a long time for packets."}]),
+]
 
-    def __init__(self, beta: float = 2.0, gamma: float = 0.5):
-        self.beta, self.gamma = beta, gamma
-
-    def compute(self, data, out) -> torch.Tensor:
-        terms = []
-        for i in range(0, len(data), 2):
-            c_lp = grad.masked_mean(out.logprobs[i], out.mask(i))
-            r_lp = grad.masked_mean(out.logprobs[i + 1], out.mask(i + 1))
-            terms.append(-F.logsigmoid(self.beta * (c_lp - r_lp) - self.gamma))
-        return torch.stack(terms).mean()
+client = Grad()
+with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
+    step = trainer.train_step(
+        pair_chats,
+        loss=losses.SimPO(beta=2.0, gamma=0.5),  # also built-in: ORPO, KTO, NPO, KLAnchor
+        optim=optim.AdamW(lr="auto", objective="dpo"),
+    )
+    print(f"step={step.step} simpo_loss={step.loss:.4f}")
 ```
 
   </DocsCodeTab>

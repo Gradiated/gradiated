@@ -226,7 +226,7 @@ Estimate  ~22 min · ~$1.85 · warnings: 0`,
     insight:
       "Per-parameter optimizer groups (`optim.ParamGroup`) are deferred past `grad` v0, so exact asymmetric `lora_A` vs. `lora_B` learning rates ($\\eta_B = \\lambda\\,\\eta_A$) require a local PyTorch optimizer. In `grad` today, the catalog applies width-calibrated learning rates per model (`optim.AdamW(lr='auto', objective='sft')`) and lets you schedule exact per-step cosine decay and log convergence curves via `trainer.log_metrics()`.",
     whyGrad:
-      "Interactive `Trainer` lets you run custom per-step cosine schedules over calibrated LoRA learning rates, checkpoint intermediate states with `trainer.save_state()`, and compare convergence speed directly in `grad trainers watch`.",
+      "Interactive `Trainer` lets you run custom per-step cosine schedules over calibrated LoRA learning rates, checkpoint intermediate states with `trainer.save_state()`, and compare convergence speed directly in `grad runs watch`.",
     whenToUse:
       "Use LoRA+ asymmetric learning rates ($\\eta_B = \\lambda \\eta_A$, $\\lambda \\approx 16$) when training wide models with standard LoRA and loss plateaus slowly in early epochs. Because it costs zero extra FLOPs or memory, it is a drop-in optimizer upgrade whenever your trainer exposes separate `A`/`B` parameter groups.",
     relatedPapers: [
@@ -265,9 +265,9 @@ Estimate  ~22 min · ~$1.85 · warnings: 0`,
         gradCall: "trainer.optim_step(optim.AdamW(lr=lr_t, grad_clip=1.0))",
       },
       {
-        title: "Log step-level loss and LR curves to grad trainers watch",
+        title: "Log step-level loss and LR curves to grad runs watch",
         explanation:
-          "Record per-step loss, grad_norm, and lr via trainer.log_metrics() and promote the best checkpoint via ckpt.promote(). Logging `grad_norm` next to `lr` in `grad trainers watch` makes unstable learning-rate ratios visible within the first 20 steps.",
+          "Record per-step loss, grad_norm, and lr via trainer.log_metrics() and promote the best checkpoint via ckpt.promote(). Logging `grad_norm` next to `lr` in `grad runs watch` makes unstable learning-rate ratios visible within the first 20 steps.",
         gradCall:
           'trainer.log_metrics(opt_res.step, {"loss": fb_res.loss, "lr": lr_t})',
       },
@@ -359,7 +359,7 @@ grad login
 python train.py
 
 # 3. Watch live loss, LR, and grad_norm curves
-grad trainers watch lora-cosine-sweep`,
+grad runs watch lora-cosine-sweep`,
     dryRunOutput: `Trainer   trn_6a2c9e1f4d8b3075a2e1f948 · lora-cosine-sweep (running)
 Model     qwen/qwen3-8b · LoRA(rank=16, alpha=32) · cosine LR 5.0e-4 → 5.0e-5
 Step 001  loss=1.8420  lr=5.00e-04  grad_norm=0.71
@@ -546,7 +546,7 @@ grad login
 python train.py
 
 # 3. Monitor live loss and export size
-grad trainers watch compact-r4-commonsense
+grad runs watch compact-r4-commonsense
 grad artifacts download compact-r4-commonsense-8b@latest --output ./compact-r4`,
     dryRunOutput: `Trainer   trn_4e1b7a9c2d5f8036e9a4b120 · compact-r4-commonsense (running)
 Model     qwen/qwen3-8b · LoRA(rank=4, alpha=32) · lr=5.0e-4 (auto)
@@ -947,7 +947,7 @@ grad login
 python train.py
 
 # 3. Watch live unlearning loss and verify MMLU retention
-grad trainers watch rmu-logprob-anchor
+grad runs watch rmu-logprob-anchor
 grad datasets import benchmark mmlu --limit 200
 grad eval --name unlearn-mmlu --models qwen/qwen3-8b,wmdp-unlearned-8b@latest --dataset mmlu-200 --baseline qwen/qwen3-8b --wait`,
     dryRunOutput: `Trainer   trn_7b4d2e8a1c9f0536d2e8a174 · rmu-logprob-anchor (running)
@@ -1012,7 +1012,7 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
     insight:
       "Minimize the self-dampening negative preference objective on forget examples alongside standard retain NLL: $$\\mathcal{L}_{\\text{NPO}}(\\theta) = -\\frac{2}{\\beta} \\log \\sigma\\!\\left(-\\beta \\log \\frac{\\pi_\\theta(y_f \\mid x_f)}{\\pi_{\\text{ref}}(y_f \\mid x_f)}\\right) + \\lambda_{\\text{ret}}\\, \\mathcal{L}_{\\text{NLL}}(x_r, y_r)$$ running 100% exactly over token log-probs.",
     whyGrad:
-      "`trainer.forward(forget_datums, weights='initial')` gives exact reference log-probs with zero second GPU, and a 12-line `losses.CustomLoss` computes the exact self-dampening NPO + retain NLL gradient with `grad.masked_mean()`.",
+      "`losses.NPO(beta=0.1)` and `losses.KLAnchor(beta=0.1, mode='k3')` are built-in server-side `Trainer` losses: score frozen reference log-probs on the same GPU via `trainer.forward(..., weights='initial')`, accumulate forget NPO and retain KL-anchored gradients in two pipelined `forward_backward()` calls, and step with `optim_step()` — zero `CustomLoss` and zero local PyTorch.",
     whenToUse:
       "Use NPO when you must unlearn specific private records, copyrighted passages, or entity facts from a trained model without the sudden fluency collapse caused by naive Gradient Ascent. For broad dual-use capability removal rather than specific QA sets, compare with `rmu`.",
     relatedPapers: [
@@ -1030,9 +1030,9 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
       },
     ],
     smoothness: {
-      rating: "Clean",
+      rating: "Effortless",
       verdict:
-        "Exact NPO runs natively on `grad`'s interactive `Trainer` via `weights='initial'` reference scoring and a 12-line `losses.CustomLoss`.",
+        "Built-in server-side `losses.NPO(beta=0.1)` + `losses.KLAnchor()` + `weights='initial'` reference scoring runs exact NPO unlearning on 1× GPU with zero local PyTorch.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -1046,24 +1046,24 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
       {
         title: "Score frozen reference log-probs with weights='initial'",
         explanation:
-          "Obtain exact per-token pi_ref log-probs on the same single-GPU trainer without loading a second model. Reading `weights='initial'` log-probabilities on the live trainer keeps NPO's reference anchor exact with zero extra GPU.",
+          "Obtain exact per-token pi_ref log-probs on the same single-GPU trainer without loading a second model, then attach them as `Datum.ref_logprobs`. Reading `weights='initial'` log-probabilities on the live trainer keeps NPO's reference anchor exact with zero extra GPU.",
         gradCall:
           'ref_lps = trainer.forward(f_datums, weights="initial").result().logprobs',
       },
       {
-        title: "Step with exact NPO + retain NLL in losses.CustomLoss",
+        title: "Accumulate built-in losses.NPO() + retain losses.KLAnchor()",
         explanation:
-          "Compute $-\\frac{2}{\\beta} \\log \\sigma(-\\beta\\,\\Delta)$ on forget datums plus retain NLL via `grad.masked_mean()`, and log metrics live. Combining NPO forget loss with 1:1 retain NLL preserves fluent QA behavior while driving forget probability down smoothly.",
+          "Pipeline `forward_backward(forget_datums, loss=losses.NPO(beta=0.1))`, `forward_backward(retain_datums, loss=losses.KLAnchor(beta=0.1, mode='k3'))`, and one `optim_step()`. Gradients accumulate automatically on the trainer until `optim_step()` runs, preserving fluent QA behavior with zero local PyTorch.",
         gradCall:
-          "trainer.forward_backward(f_datums + r_datums, loss=NPOLoss(ref_lps, beta=0.1))",
+          "trainer.forward_backward(forget_datums, loss=losses.NPO(beta=0.1)); trainer.forward_backward(retain_datums, loss=losses.KLAnchor(beta=0.1, mode='k3'))",
       },
     ],
     gotchas: [
-      "Pair forget batches 1:1 with retain batches (retain_weight=1.0) so general QA fluency stays flat.",
-      "Install grad-sdk[torch] locally for CustomLoss autograd; all LLM forward/backward passes still execute on the grad GPU worker.",
+      "Pair forget batches 1:1 with retain batches (`losses.KLAnchor` or `losses.CrossEntropy`) so general QA fluency stays flat.",
+      "Zero out `ref_logprobs` on prompt tokens (`[float(lp) if w else 0.0 ...]`) so index `0` is strictly `0.0` as required by the trainer wire contract.",
       "Always keep a small `beta` (`0.05` to `0.1`) and verify retain-set perplexity every 25 steps: raising `beta` too aggressively slows forget progress, while setting it too low reverts toward unstable Gradient Ascent.",
     ],
-    linesOfCode: 34,
+    linesOfCode: 28,
     typicalBaselineLoc: "~950 LOC custom DPO/TOFU unlearning fork",
     mode: "Custom loop",
     entrypoint: "train.py",
@@ -1096,7 +1096,10 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
       },
     ],
     primitives: [
-      { label: "CustomLoss on Trainer", href: "/docs/training/custom-loops/" },
+      {
+        label: "Built-in losses.NPO & KLAnchor",
+        href: "/docs/training/custom-loops/",
+      },
       {
         label: "Advanced objectives",
         href: "/docs/training/advanced-objectives/",
@@ -1105,58 +1108,48 @@ Exported  wmdp-unlearned-8b@2026-12-01-1 (peft_lora · 1× H100 · ~$0.75)`,
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `import torch, torch.nn.functional as F
-from datasets import load_dataset
-import grad
-from grad import Grad, Record, adapters, losses, optim
-
-class NPOLoss(losses.CustomLoss):
-    def __init__(self, forget_ref_lps, beta: float = 0.1, retain_w: float = 1.0):
-        self.forget_ref_lps, self.beta, self.retain_w = forget_ref_lps, beta, retain_w
-
-    def compute(self, data, out):
-        n_f = len(self.forget_ref_lps)
-        f_losses, r_losses = [], []
-        for i, ref_lp in enumerate(self.forget_ref_lps):
-            ref_t = torch.tensor(ref_lp, dtype=torch.float32)
-            delta = ((out.logprobs[i] - ref_t) * out.mask(i)).sum()
-            f_losses.append(-(2.0 / self.beta) * F.logsigmoid(-self.beta * delta))
-        for j in range(n_f, len(out)):
-            r_losses.append(-grad.masked_mean(out.logprobs[j], out.mask(j)))
-        return torch.stack(f_losses).mean() + self.retain_w * torch.stack(r_losses).mean()
+    code: `from datasets import load_dataset
+from grad import Datum, Grad, Record, adapters, losses, optim
 
 to_rec = lambda r: Record(messages=[{"role": "user", "content": r["question"]}, {"role": "assistant", "content": r["answer"]}])
 forget_all = [to_rec(r) for r in load_dataset("locuslab/TOFU", "forget10", split="train")]
 retain_all = [to_rec(r) for r in load_dataset("locuslab/TOFU", "retain90", split="train")]
+
+def with_ref(datums, ref_lps):
+    return [
+        Datum(tokens=d.tokens, weights=d.weights, ref_logprobs=[float(lp) if w else 0.0 for lp, w in zip(rlp, d.weights)])
+        for d, rlp in zip(datums, ref_lps)
+    ]
 
 client = Grad()
 with client.trainers.create(
     "qwen/qwen3-8b", name="npo-tofu-8b", max_cost_usd=4.0, adapter=adapters.LoRA(rank=16, merge_on_export=True)
 ) as trainer:
     for start in range(0, len(forget_all), 16):
-        f_datums = trainer.render(forget_all[start : start + 16]).result().data
-        r_datums = trainer.render(retain_all[start : start + 16]).result().data
-        ref_lps = trainer.forward(f_datums, weights="initial").result().logprobs
-        fb = trainer.forward_backward(f_datums + r_datums, loss=NPOLoss(ref_lps, beta=0.1))
+        f_base = trainer.render(forget_all[start : start + 16]).result().data
+        r_base = trainer.render(retain_all[start : start + 16]).result().data
+        f_datums = with_ref(f_base, trainer.forward(f_base, weights="initial").result().logprobs)
+        r_datums = with_ref(r_base, trainer.forward(r_base, weights="initial").result().logprobs)
+        f_fb = trainer.forward_backward(f_datums, loss=losses.NPO(beta=0.1))
+        r_fb = trainer.forward_backward(r_datums, loss=losses.KLAnchor(beta=0.1, mode="k3"))
         opt = trainer.optim_step(optim.AdamW(lr=2e-5, weight_decay=0.01, grad_clip=1.0))
-        trainer.log_metrics(opt.result().step, {"npo_loss": fb.result().loss})
+        trainer.log_metrics(opt.result().step, {"npo_loss": f_fb.result().loss, "retain_loss": r_fb.result().loss})
     ckpt = trainer.save_state("npo-final").result().checkpoint
     artifact = ckpt.promote(name="npo-tofu-unlearned-8b")
     print(artifact.ref)`,
     cliQuickstart: `# 1. Sign in via OAuth 2.1
 grad login
 
-# 2. Install torch extra for CustomLoss and run exact NPO unlearning
-pip install 'grad-sdk[torch]'
+# 2. Run built-in server-side NPO + KLAnchor unlearning
 python train.py
 
 # 3. Monitor live NPO loss and grad_norm
-grad trainers watch npo-tofu-8b`,
+grad runs watch npo-tofu-8b`,
     dryRunOutput: `Trainer   trn_9d2f4a6b8c1e3075a4b2c891 · npo-tofu-8b (running)
-Model     qwen/qwen3-8b · LoRA(rank=16) · exact NPOLoss(beta=0.1, weights='initial')
-Step 001  npo_loss=1.9420  grad_norm=0.78
-Step 012  npo_loss=0.8154  grad_norm=0.39
-Step 025  npo_loss=0.4128  grad_norm=0.21
+Model     qwen/qwen3-8b · LoRA(rank=16) · losses.NPO(beta=0.1) + losses.KLAnchor(beta=0.1, mode='k3')
+Step 001  npo_loss=1.3863  retain_loss=0.5557  grad_norm=0.78
+Step 012  npo_loss=0.4120  retain_loss=0.4034  grad_norm=0.39
+Step 025  npo_loss=0.1842  retain_loss=0.2286  grad_norm=0.21
 Promoted  npo-tofu-unlearned-8b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.15)`,
     benchmarks: [
       {
@@ -1164,7 +1157,7 @@ Promoted  npo-tofu-unlearned-8b@2026-12-01-1 (merged_safetensors · 1× H100 · 
         paperReported:
           "Avoids catastrophic collapse of Gradient Ascent while cutting forget accuracy sharply",
         templateSetup:
-          "locuslab/TOFU (forget10/retain90) · qwen/qwen3-8b · exact NPOLoss(beta=0.1)",
+          "locuslab/TOFU (forget10/retain90) · qwen/qwen3-8b · built-in losses.NPO(beta=0.1) + losses.KLAnchor",
       },
     ],
     benchmarkCharts: [

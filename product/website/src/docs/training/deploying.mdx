@@ -11,7 +11,7 @@ Every training run exports a versioned, immutable [`Artifact`](/docs/training/ar
 
 ## Serve it yourself
 
-`grad artifacts download` verifies the bundle's SHA-256 and extracts standard weights. SFT, DPO, distillation, and Trainer runs export a Hugging Face PEFT LoRA (`adapter_config.json`, `adapter_model.safetensors`). Pass `--max-lora-rank 32` to match `grad`'s default rank:
+`grad artifacts download` verifies the bundle's SHA-256 and extracts standard weights. SFT, DPO, GRPO, distillation, and Trainer runs export a Hugging Face PEFT LoRA (`adapter_config.json`, `adapter_model.safetensors`, stamped with accurate `recipe_kind`). Pass `--max-lora-rank 32` to match `grad`'s default rank:
 
 <DocsCodeTabs>
   <DocsCodeTab label="vLLM">
@@ -58,7 +58,7 @@ print(art.manifest["base_model_repo"], art.manifest["base_model_revision"])
 - **Merged exports:** Runs trained with `merge_on_export=True` (bases up to 2B) serve directly with `vllm serve ./fast-diff-merge`.
 - **Qwen3.5, Qwen3.6, Qwen3.8, and Gemma 4:** Load language-only LoRAs directly on the published multimodal checkpoint in vLLM (`vllm serve Qwen/Qwen3.5-9B --enable-lora --max-lora-rank 32 --lora-modules support-sft=./support-sft`; add `--limit-mm-per-prompt '{"image": 0, "video": 0, "audio": 0}'` for text-only serving). In `transformers`, load these bases with `AutoModelForImageTextToText` (or the architecture listed in `config.json`), not `AutoModelForCausalLM`.
 - **Thinking mode:** Serve with the model's published chat template; if you trained with `thinking="off"`, pass `chat_template_kwargs={"enable_thinking": false}`.
-- **Non-LoRA bundles:** Routers, decision models, reward models, cartridges, and embedding encoders ship standalone Python loaders in the [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md).
+- **Non-LoRA bundles:** Routers ship with the zero-dependency `RouterPolicy` class in both Python (`from grad import RouterPolicy`) and TypeScript (`import { RouterPolicy } from "@gradiated/grad"`), and routers, decision models, reward models, cartridges, and embedding encoders all have standalone reference loaders in the [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md).
 
 Because every artifact version is immutable, rollbacks simply point your server or traffic router back at the previous version's directory. Log production outcomes to your observability tool and connect a [source](/docs/training/trajectories/#send-feedback-from-production) to close the training loop.
 

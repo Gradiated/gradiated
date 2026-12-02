@@ -34,10 +34,11 @@ import {
 const websitePublicDir = join(import.meta.dirname, "..", "public");
 
 const dpoPaper = paperBySlug("dpo")!;
+const grpoPaper = paperBySlug("grpo")!;
 const genrmPaper = paperBySlug("genrm")!;
 const s1Paper = paperBySlug("s1")!;
 const setfitPaper = paperBySlug("setfit")!;
-const trainerPaper = paperBySlug("grpo")!;
+const trainerPaper = paperBySlug("cispo")!;
 const managedCliPaper = paperBySlug("cartridges")!;
 const referencePaper = papers.find(
   (p) => p.oneClick === null && p.computeTier === "Research reference",
@@ -56,18 +57,13 @@ describe("papers catalog invariants", () => {
     for (const paper of papers) {
       expect(paper.cliQuickstart).not.toContain("grad run ");
       expect(paper.cliQuickstart).not.toContain("grad init ");
-      if (paper.code.includes("trainers.create")) {
-        expect(paper.cliQuickstart).not.toContain("grad runs watch");
-        expect(paper.whyGrad).not.toContain("grad runs watch");
-        for (const step of paper.walkthrough) {
-          expect(step.explanation).not.toContain("grad runs watch");
-        }
-        for (const gotcha of paper.gotchas) {
-          expect(gotcha).not.toContain("grad runs watch");
-        }
-      } else {
-        expect(paper.cliQuickstart).not.toContain("grad trainers watch");
-        expect(paper.whyGrad).not.toContain("grad trainers watch");
+      expect(paper.cliQuickstart).not.toContain("grad trainers");
+      expect(paper.whyGrad).not.toContain("grad trainers");
+      for (const step of paper.walkthrough) {
+        expect(step.explanation).not.toContain("grad trainers");
+      }
+      for (const gotcha of paper.gotchas) {
+        expect(gotcha).not.toContain("grad trainers");
       }
 
       expect(paper.models.length).toBeGreaterThan(0);
@@ -320,20 +316,31 @@ describe("papers helpers", () => {
     expect(cartridgesSteps[2].command).not.toContain("grad login");
     expect(cartridgesSteps[2].command).toContain("grad train");
 
-    const grpoSteps = buildPaperRunSteps(trainerPaper);
+    const grpoSteps = buildPaperRunSteps(grpoPaper);
     expect(grpoSteps.map((step) => step.title)).toEqual([
       "Install grad",
       "Log in",
       "Run",
       "Watch live",
     ]);
-    expect(grpoSteps[0].command).toBe(
+    expect(grpoSteps[0].command).toBe("brew install gradiated/tap/grad");
+    expect(grpoSteps[2].command).toContain("--recipe grpo");
+    expect(grpoSteps[3].command).toBe("grad runs watch grpo-gsm8k");
+
+    const cispoSteps = buildPaperRunSteps(trainerPaper);
+    expect(cispoSteps.map((step) => step.title)).toEqual([
+      "Install grad",
+      "Log in",
+      "Run",
+      "Watch live",
+    ]);
+    expect(cispoSteps[0].command).toBe(
       "brew install gradiated/tap/grad\npip install grad-sdk",
     );
-    expect(grpoSteps[1].command).toBe("grad login");
-    expect(grpoSteps[2].command).toBe("python train.py");
-    expect(grpoSteps[2].href).toBe("#implementation");
-    expect(grpoSteps[3].command).toBe("grad trainers watch grpo-gsm8k");
+    expect(cispoSteps[1].command).toBe("grad login");
+    expect(cispoSteps[2].command).toBe("python train.py");
+    expect(cispoSteps[2].href).toBe("#implementation");
+    expect(cispoSteps[3].command).toBe("grad runs watch cispo-async");
 
     for (const paper of papers) {
       const steps = buildPaperRunSteps(paper);
@@ -543,11 +550,7 @@ describe("papers pages SSR", () => {
       expect(html).toContain("gr-paper-bench-svg");
       expect(html).not.toContain("Copy script");
       expect(html).toContain("Copy agent prompt");
-      if (paper.code.includes("trainers.create")) {
-        expect(html).not.toContain("grad runs watch");
-      } else {
-        expect(html).not.toContain("grad trainers watch");
-      }
+      expect(html).not.toContain("grad trainers");
     }
   });
 

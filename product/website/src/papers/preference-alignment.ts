@@ -261,7 +261,7 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
     insight:
       "Replace DPO's reference log-ratio with a length-normalized average log-probability reward $r_{\\text{SimPO}}(x, y) = \\frac{\\beta}{|y|} \\sum_{t=1}^{|y|} \\log \\pi_\\theta(y_t \\mid x, y_{<t})$ and enforce a target margin $\\gamma$: $$\\mathcal{L}_{\\text{SimPO}}(\\theta) = -\\log \\sigma\\!\\left(r_{\\text{SimPO}}(x, y_w) - r_{\\text{SimPO}}(x, y_l) - \\gamma\\right)$$",
     whyGrad:
-      "Zero reference forward calls — pair chosen and rejected chats at indices $(2k, 2k+1)$ inside a 10-line `losses.CustomLoss` using `grad.masked_mean()` and let the `Trainer` render chat templates and masks automatically.",
+      "`losses.SimPO(beta=2.0, gamma=0.5)` is a built-in server-side `Trainer` loss — zero reference forward calls, zero `CustomLoss` or local PyTorch. Interleave chosen and rejected chats at indices `(2k, 2k+1)` and call `trainer.train_step()` while `grad` renders templates, computes length-normalized margins, and logs `preference_accuracy` automatically.",
     whenToUse:
       "Use SimPO when you want stronger length-controlled preference alignment than DPO without spending forward-pass compute on a reference model. If your task requires strict KL proximity to a base or SFT checkpoint (for example, to preserve tool syntax or safety boundaries), keep DPO or IPO.",
     relatedPapers: [
@@ -281,7 +281,7 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
     smoothness: {
       rating: "Effortless",
       verdict:
-        "Reference-free SimPO is 10 lines of PyTorch in `losses.CustomLoss` with automatic chat rendering and exact token gradients.",
+        "Built-in server-side `losses.SimPO(beta=2.0, gamma=0.5)` + `trainer.train_step()` runs reference-free SimPO with zero local PyTorch.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -289,21 +289,21 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
       {
         title: "Interleave chosen and rejected chats as (2k, 2k+1) pairs",
         explanation:
-          "Pass {'messages': ..., 'train_on': 'last'} dicts directly to trainer.forward_backward() — grad renders the base chat template and masks prompt tokens automatically. Interleaving chosen and rejected examples lets one forward-backward call score both halves of every pair cleanly.",
+          "Pass {'messages': ..., 'train_on': 'last'} dicts directly to trainer.train_step() — grad renders the base chat template, keeps each `(2k, 2k+1)` pair in the same micro-batch, and masks prompt tokens automatically.",
         gradCall: "chats = [chosen_chat, rejected_chat, ...]",
       },
       {
-        title: "Compute length-normalized logprobs with margin gamma",
+        title: "Run built-in server-side losses.SimPO(beta=2.0, gamma=0.5)",
         explanation:
-          "Subclass `losses.CustomLoss`, average logprobs with `grad.masked_mean(out.logprobs[i], out.mask(i))`, and apply `-F.logsigmoid(beta * diff - gamma)`. Averaging log-probabilities over generated tokens aligns the training reward directly with beam/sampling likelihood.",
+          "`losses.SimPO()` averages per-token log-probabilities over assistant tokens on the GPU worker, applies the margin $\\gamma$, and reports `chosen_reward_mean`, `rejected_reward_mean`, `margin_mean`, and `preference_accuracy` with no local PyTorch required.",
         gradCall:
-          "trainer.forward_backward(chats, loss=SimPOLoss(beta=2.0, gamma=0.5))",
+          "trainer.train_step(chats, loss=losses.SimPO(beta=2.0, gamma=0.5), optim=optim.AdamW(lr='auto', objective='dpo'))",
       },
       {
-        title: "Step with calibrated DPO AdamW and export",
+        title: "Watch live preference accuracy and export",
         explanation:
-          "No reference forward pass ever runs — optimize with optim.AdamW(lr='auto', objective='dpo') and export the LoRA artifact. Skipping the reference forward pass cuts per-step memory and wall-clock time roughly in half.",
-        gradCall: "trainer.optim_step(optim.AdamW(lr='auto', objective='dpo'))",
+          "No reference forward pass ever runs — monitor live loss and preference accuracy in `grad runs watch simpo-ultrafeedback`, then export the LoRA artifact.",
+        gradCall: "grad runs watch simpo-ultrafeedback",
       },
     ],
     gotchas: [
@@ -311,7 +311,7 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
       "Tune the margin ratio $\\gamma / \\beta \\in [0.3, 0.6]$; too large a $\\gamma$ causes degenerate repetition.",
       "Always inspect average output length on a held-out prompt set after SimPO: while average log-probability removes DPO's verbosity bias, an oversized margin $\\gamma$ can push generations into terse, repetitive phrasing.",
     ],
-    linesOfCode: 40,
+    linesOfCode: 24,
     typicalBaselineLoc: "~450 LOC forked DPOTrainer",
     mode: "Custom loop",
     entrypoint: "train.py",
@@ -346,7 +346,7 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
     ],
     primitives: [
       {
-        label: "Custom loops & CustomLoss",
+        label: "Built-in losses.SimPO",
         href: "/docs/training/custom-loops/",
       },
       { label: "DPO guide", href: "/docs/training/recipes/dpo/" },
@@ -354,21 +354,7 @@ Estimate  ~12 min · ~$1.20 · max_cost_usd=$5.00 · warnings: 0`,
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `import torch, torch.nn.functional as F
-import grad
-from grad import Grad, adapters, losses, optim
-
-class SimPOLoss(losses.CustomLoss):
-    def __init__(self, beta: float = 2.0, gamma: float = 0.5):
-        self.beta, self.gamma = beta, gamma
-
-    def compute(self, data, out):
-        terms = []
-        for k in range(0, len(out), 2):
-            avg_w = grad.masked_mean(out.logprobs[k], out.mask(k))
-            avg_l = grad.masked_mean(out.logprobs[k + 1], out.mask(k + 1))
-            terms.append(-F.logsigmoid(self.beta * (avg_w - avg_l) - self.gamma))
-        return torch.stack(terms).mean()
+    code: `from grad import Grad, adapters, losses, optim
 
 client = Grad()
 ds = client.datasets.from_hf("HuggingFaceH4/ultrafeedback_binarized", split="train_prefs", limit=2000)
@@ -389,18 +375,19 @@ with client.trainers.create(
             for r in chunk
             for m in (r["chosen"], r["rejected"])
         ]
-        fb = trainer.forward_backward(chats, loss=SimPOLoss(beta=2.0, gamma=0.5))
-        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="dpo"))
-        fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"simpo_loss": fb_res.loss})
+        trainer.train_step(
+            chats,
+            loss=losses.SimPO(beta=2.0, gamma=0.5),
+            optim=optim.AdamW(lr="auto", objective="dpo"),
+        )
     artifact = trainer.export(name="simpo-ultrafeedback").result().artifact`,
-    cliQuickstart: `pip install 'grad-sdk[torch]'
+    cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch simpo-ultrafeedback`,
+grad runs watch simpo-ultrafeedback`,
     dryRunOutput: `Trainer   simpo-ultrafeedback · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   HuggingFaceH4/ultrafeedback_binarized (2,000 pairs · reference-free)
-Loss      SimPOLoss(losses.CustomLoss, beta=2.0, gamma=0.5)
+Loss      losses.SimPO(beta=2.0, gamma=0.5) · server-side paired preference loss
 Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~8 min (~$0.65)`,
     benchmarks: [
       {
@@ -457,7 +444,7 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~8 min (~$0.65)`,
     insight:
       "Combine standard SFT negative log-likelihood on chosen responses with a log-odds preference penalty: $$\\mathcal{L}_{\\text{ORPO}}(\\theta) = \\mathcal{L}_{\\text{SFT}}(y_w) - \\lambda \\log \\sigma\\!\\left(\\log \\frac{\\operatorname{odds}_\\theta(y_w \\mid x)}{\\operatorname{odds}_\\theta(y_l \\mid x)}\\right)$$ where $\\log \\operatorname{odds}_\\theta(y \\mid x) = \\bar{\\ell}_\\theta(y) - \\log(1 - e^{\\bar{\\ell}_\\theta(y)})$. One pass teaches both instruction format and preference separation.",
     whyGrad:
-      "One 12-line `losses.CustomLoss` fuses SFT NLL and log-odds preference alignment in a single reference-free GPU pass on 1× H100.",
+      "`losses.ORPO(beta=0.1)` is a built-in server-side `Trainer` loss that fuses length-normalized SFT NLL and numerically stable log-odds preference alignment in a single reference-free GPU pass — no `CustomLoss`, no local PyTorch, and built-in `sft_loss_mean` / `or_loss_mean` telemetry.",
     whenToUse:
       "Use ORPO when starting from a base or weak instruction checkpoint and you want to fold SFT and preference alignment into one training pass. If you already have a strong SFT model, two-stage SFT followed by DPO or SimPO usually gives cleaner hyperparameter control.",
     relatedPapers: [
@@ -477,36 +464,37 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~8 min (~$0.65)`,
     smoothness: {
       rating: "Effortless",
       verdict:
-        "12 lines of PyTorch in `losses.CustomLoss` — no reference model and no two-stage checkpoint handoff.",
+        "Built-in server-side `losses.ORPO(beta=0.1)` + `trainer.train_step()` — no reference model, no local PyTorch, and no two-stage checkpoint handoff.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
     walkthrough: [
       {
-        title: "Compute mean log-probability for chosen and rejected",
+        title: "Interleave chosen and rejected chats as (2k, 2k+1) pairs",
         explanation:
-          "Use grad.masked_mean(out.logprobs[i], out.mask(i)) to average strictly over assistant tokens. Averaging log-probabilities strictly over assistant tokens keeps prompt length from distorting the odds ratio.",
-        gradCall: "avg_w = grad.masked_mean(out.logprobs[k], out.mask(k))",
+          "Pass `{'messages': ..., 'train_on': 'last'}` dicts directly to `trainer.train_step()`. `grad` keeps each `(chosen, rejected)` pair in the same micro-batch and averages log-probabilities strictly over assistant tokens.",
+        gradCall: "chats = [chosen_chat, rejected_chat, ...]",
       },
       {
-        title: "Convert probabilities to numerically stable log-odds",
+        title: "Run built-in server-side losses.ORPO(beta=0.1)",
         explanation:
-          "Clamp $\\exp(\\bar{\\ell})$ strictly below $1 - 10^{-6}$ before taking $\\log(p / (1 - p))$ so gradients never hit NaN. Clamping $p = \\exp(\\bar{\\ell})$ below $1 - 10^{-6}$ prevents `log(1 - p)` underflow on confident tokens.",
-        gradCall: "avg_lp - torch.log1p(-avg_lp.exp().clamp(max=1.0 - 1e-6))",
+          "`losses.ORPO(beta=0.1)` computes the numerically stable log-odds ratio and chosen SFT NLL directly on the GPU worker (`beta` weights the paper's $\\lambda$ odds-ratio term) while returning `sft_loss_mean`, `or_loss_mean`, and `preference_accuracy`.",
+        gradCall:
+          "trainer.train_step(chats, loss=losses.ORPO(beta=0.1), optim=optim.AdamW(lr=1e-4, grad_clip=1.0))",
       },
       {
-        title: "Add lambda * odds-ratio loss to chosen SFT NLL",
+        title: "Monitor SFT and odds-ratio telemetry in grad runs watch",
         explanation:
-          "Optimize both terms jointly in one pass and stream live loss to grad trainers watch. Jointly minimizing chosen NLL and odds-ratio loss avoids a separate SFT stage and reference forward pass.",
-        gradCall: "trainer.forward_backward(chats, loss=ORPOLoss(lam=0.1))",
+          "Optimize both terms jointly in one pass and stream live loss to `grad runs watch orpo-monolithic`, then export the single-stage LoRA artifact.",
+        gradCall: "grad runs watch orpo-monolithic",
       },
     ],
     gotchas: [
-      "Clamp $\\exp(\\bar{\\ell})$ strictly below $1 - 10^{-6}$ to avoid NaN gradients inside `log1p(-p)` on very confident sequences.",
-      "Start with $\\lambda = 0.1$; values above $0.5$ can under-train the SFT language modeling objective.",
-      "Monitor chosen SFT perplexity and odds-ratio loss separately: if chosen perplexity stops dropping while odds-ratio loss collapses toward zero, reduce $\\lambda$ from `0.1` to `0.05`.",
+      "`losses.ORPO` uses `beta` for the paper's $\\lambda$ odds-ratio weight and clamps probabilities internally so `log(1 - p)` never hits NaN on confident tokens.",
+      "Start with `beta=0.1`; values above `0.5` can under-train the SFT language modeling objective.",
+      "Monitor `sft_loss_mean` and `or_loss_mean` from `step_res.metrics`: if chosen perplexity stops dropping while odds-ratio loss collapses toward zero, reduce `beta` from `0.1` to `0.05`.",
     ],
-    linesOfCode: 43,
+    linesOfCode: 24,
     typicalBaselineLoc: "~500 LOC ORPOTrainer",
     mode: "Custom loop",
     entrypoint: "train.py",
@@ -541,31 +529,14 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~8 min (~$0.65)`,
     ],
     primitives: [
       {
-        label: "Custom loops & CustomLoss",
+        label: "Built-in losses.ORPO",
         href: "/docs/training/custom-loops/",
       },
       { label: "DPO guide", href: "/docs/training/recipes/dpo/" },
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `import torch, torch.nn.functional as F
-import grad
-from grad import Grad, adapters, losses, optim
-
-def _log_odds(avg_lp: torch.Tensor) -> torch.Tensor:
-    return avg_lp - torch.log1p(-avg_lp.exp().clamp(max=1.0 - 1e-6))
-
-class ORPOLoss(losses.CustomLoss):
-    def __init__(self, lam: float = 0.1):
-        self.lam = lam
-
-    def compute(self, data, out):
-        terms = []
-        for k in range(0, len(out), 2):
-            avg_w = grad.masked_mean(out.logprobs[k], out.mask(k))
-            avg_l = grad.masked_mean(out.logprobs[k + 1], out.mask(k + 1))
-            terms.append(-avg_w - self.lam * F.logsigmoid(_log_odds(avg_w) - _log_odds(avg_l)))
-        return torch.stack(terms).mean()
+    code: `from grad import Grad, adapters, losses, optim
 
 client = Grad()
 ds = client.datasets.from_hf("HuggingFaceH4/ultrafeedback_binarized", split="train_prefs", limit=2000)
@@ -586,18 +557,19 @@ with client.trainers.create(
             for r in chunk
             for m in (r["chosen"], r["rejected"])
         ]
-        fb = trainer.forward_backward(chats, loss=ORPOLoss(lam=0.1))
-        opt = trainer.optim_step(optim.AdamW(lr=1e-4, grad_clip=1.0))
-        fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"orpo_loss": fb_res.loss})
+        trainer.train_step(
+            chats,
+            loss=losses.ORPO(beta=0.1),
+            optim=optim.AdamW(lr=1e-4, grad_clip=1.0),
+        )
     artifact = trainer.export(name="orpo-monolithic").result().artifact`,
-    cliQuickstart: `pip install 'grad-sdk[torch]'
+    cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch orpo-monolithic`,
+grad runs watch orpo-monolithic`,
     dryRunOutput: `Trainer   orpo-monolithic · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   HuggingFaceH4/ultrafeedback_binarized (2,000 pairs · single-stage SFT+preference)
-Loss      ORPOLoss(losses.CustomLoss, lam=0.1)
+Loss      losses.ORPO(beta=0.1) · server-side SFT + log-odds ratio loss
 Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~9 min (~$0.70)`,
     benchmarks: [
       {
@@ -654,7 +626,7 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~9 min (~$0.70)`,
     insight:
       "Compute each example's KL-shifted reward $r_\\theta(x, y) = \\beta \\log \\frac{\\pi_\\theta(y \\mid x)}{\\pi_{\\text{ref}}(y \\mid x)}$ against the detached batch mean KL baseline $z_0$, then apply asymmetric loss-aversion weights ($\\lambda_D$ for desirable, $\\lambda_U$ for undesirable): $$\\mathcal{L}_{\\text{KTO}}(\\theta) = \\lambda_y \\left(1 - \\sigma\\!\\left(s_y \\left(r_\\theta(x, y) - z_0\\right)\\right)\\right), \\quad s_y \\in \\{+1, -1\\}$$",
     whyGrad:
-      "`trainer.render()` + `trainer.forward(datums, weights='initial')` scores frozen reference logprobs on the exact same GPU lease with zero extra deployment, and a 13-line `losses.CustomLoss` computes the detached $z_0$ baseline and asymmetric KTO loss.",
+      "`losses.KTO(beta=0.1, desirable_weight=1.0, undesirable_weight=1.33)` is a built-in server-side `Trainer` loss: score frozen reference log-probs on the same GPU via `trainer.forward(datums, weights='initial')`, attach `ref_logprobs` and `+1`/`-1` desirability in `advantages`, and call `trainer.train_step()` — `grad` computes the detached batch-wide $z_0$ KL baseline across micro-batches with zero local PyTorch.",
     whenToUse:
       "Use KTO when your production logs only have binary thumbs-up / thumbs-down signals, acceptance clicks, or pass/fail labels rather than side-by-side preference pairs. If you already have high-quality `(chosen, rejected)` pairs for the same prompt, DPO or IPO extracts a tighter comparative signal.",
     relatedPapers: [
@@ -672,9 +644,9 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~9 min (~$0.70)`,
       },
     ],
     smoothness: {
-      rating: "Clean",
+      rating: "Effortless",
       verdict:
-        "Unpaired binary-labeled chats + `weights='initial'` reference pass + `losses.CustomLoss` require zero pair matching.",
+        "Built-in server-side `losses.KTO()` + `weights='initial'` reference pass + `trainer.train_step()` require zero pair matching and zero local PyTorch.",
     },
     computeTier: "1× GPU · Interactive Trainer",
     oneClick: null,
@@ -682,30 +654,30 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~9 min (~$0.70)`,
       {
         title: "Render unpaired chats and score initial reference logprobs",
         explanation:
-          "Call trainer.render(chats) once per batch, then trainer.forward(datums, weights='initial') to get exact aligned reference logprobs on the same GPU. Scoring `weights='initial'` on the live trainer provides exact reference log-probabilities without a second server.",
+          "Call `trainer.render(chats)` once per batch, then `trainer.forward(datums, weights='initial')` to get exact aligned reference logprobs on the same GPU with no second deployment.",
         gradCall:
           "ref_lps = trainer.forward(datums, weights='initial').result().logprobs",
       },
       {
-        title: "Compute detached KL baseline z_0 and prospect-theoretic loss",
+        title: "Attach ref_logprobs and +1/-1 desirability to each Datum",
         explanation:
-          "Detaching $z_0$ prevents gradients from gaming the KL baseline while asymmetric $\\lambda_D / \\lambda_U$ handles class imbalance. Detaching the batch KL baseline $z_0$ prevents the optimizer from gaming the reference term instead of improving outputs.",
+          "Set `Datum(tokens=..., weights=..., ref_logprobs=..., advantages=...)` with `+1.0` on masked tokens of desirable examples and `-1.0` on undesirable examples (and `0.0` on prompt tokens). `losses.KTO()` computes the detached batch-wide $z_0$ KL baseline automatically across micro-batches.",
         gradCall:
-          "trainer.forward_backward(datums, loss=KTOLoss(ref_lps, labels, beta=0.1))",
+          "trainer.train_step(kto_datums, loss=losses.KTO(beta=0.1, desirable_weight=1.0, undesirable_weight=1.33), optim=optim.AdamW(lr='auto', objective='dpo'))",
       },
       {
-        title: "Step with calibrated DPO AdamW and monitor live metrics",
+        title: "Monitor live KTO loss and kl_ref in grad runs watch",
         explanation:
-          "Track KTO loss per step in grad trainers watch and export the aligned LoRA adapter. Streaming loss and class-balance ratios to `grad trainers watch` makes imbalanced-label issues easy to spot.",
-        gradCall: "trainer.optim_step(optim.AdamW(lr='auto', objective='dpo'))",
+          "Track KTO loss, `kl_ref` ($z_0$), and chosen/rejected reward means in `grad runs watch kto-aligned`, then export the aligned LoRA adapter.",
+        gradCall: "grad runs watch kto-aligned",
       },
     ],
     gotchas: [
-      "Always `.detach()` $z_0$ (the mean batch KL baseline) — backpropagating through $z_0$ destabilizes training.",
-      "Set $\\lambda_D / \\lambda_U$ inversely proportional to class counts (aiming for $n_D \\lambda_D \\approx 1.33\\, n_U \\lambda_U$ per the paper).",
-      "Shuffle batches so every microbatch contains both desirable and undesirable examples; all-positive or all-negative batches skew the detached $z_0$ KL baseline and stall convergence.",
+      "`losses.KTO()` detaches the batch-wide $z_0$ KL baseline server-side across all micro-batches automatically, and requires `advantages` on every masked token to be strictly `+1.0` or `-1.0` (with index `0` set to `0.0`).",
+      "Set `desirable_weight / undesirable_weight` inversely proportional to class counts (aiming for $n_D \\lambda_D \\approx 1.33\\, n_U \\lambda_U$ per the paper).",
+      "Shuffle batches so every step contains both desirable and undesirable examples; all-positive or all-negative batches skew the detached $z_0$ KL baseline and stall convergence.",
     ],
-    linesOfCode: 51,
+    linesOfCode: 34,
     typicalBaselineLoc: "~700 LOC TRL KTOTrainer",
     mode: "Custom loop",
     entrypoint: "train.py",
@@ -739,7 +711,7 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~9 min (~$0.70)`,
     ],
     primitives: [
       {
-        label: "Custom loops & CustomLoss",
+        label: "Built-in losses.KTO",
         href: "/docs/training/custom-loops/",
       },
       {
@@ -749,26 +721,7 @@ Budget    max_cost_usd=$5.00 · total_steps=62 · est. ~9 min (~$0.70)`,
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
-    code: `import torch
-from grad import Grad, adapters, losses, optim
-
-class KTOLoss(losses.CustomLoss):
-    def __init__(self, ref_lps, desirable: list[bool], beta: float = 0.1, lam_d: float = 1.0, lam_u: float = 1.33):
-        self.ref_lps, self.desirable, self.beta, self.lam_d, self.lam_u = ref_lps, desirable, beta, lam_d, lam_u
-
-    def compute(self, data, out):
-        kls = [
-            ((out.logprobs[i] - torch.tensor(self.ref_lps[i], dtype=torch.float32)) * out.mask(i)).sum()
-            for i in range(len(out))
-        ]
-        z0 = torch.stack(kls).detach().mean().clamp(min=0.0)
-        terms = [
-            self.lam_d * (1.0 - torch.sigmoid(self.beta * (kl - z0)))
-            if good
-            else self.lam_u * (1.0 - torch.sigmoid(self.beta * (z0 - kl)))
-            for kl, good in zip(kls, self.desirable)
-        ]
-        return torch.stack(terms).mean()
+    code: `from grad import Datum, Grad, adapters, losses, optim
 
 client = Grad()
 ds = client.datasets.from_hf(
@@ -794,19 +747,28 @@ with client.trainers.create(
         chats = [{"messages": r["messages"], "train_on": "last"} for r in chunk]
         datums = trainer.render(chats).result().data
         ref_lps = trainer.forward(datums, weights="initial").result().logprobs
-        desirable = [bool(r.get("metadata", {}).get("label")) for r in chunk]
-        fb = trainer.forward_backward(datums, loss=KTOLoss(ref_lps, desirable, beta=0.1))
-        opt = trainer.optim_step(optim.AdamW(lr="auto", objective="dpo"))
-        fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"kto_loss": fb_res.loss})
+        kto_datums = [
+            Datum(
+                tokens=d.tokens,
+                weights=d.weights,
+                ref_logprobs=[float(lp) if w else 0.0 for lp, w in zip(ref_lp, d.weights)],
+                advantages=[(1.0 if bool(r.get("metadata", {}).get("label")) else -1.0) if w else 0.0 for w in d.weights],
+            )
+            for d, ref_lp, r in zip(datums, ref_lps, chunk)
+        ]
+        trainer.train_step(
+            kto_datums,
+            loss=losses.KTO(beta=0.1, desirable_weight=1.0, undesirable_weight=1.33),
+            optim=optim.AdamW(lr="auto", objective="dpo"),
+        )
     artifact = trainer.export(name="kto-aligned").result().artifact`,
-    cliQuickstart: `pip install 'grad-sdk[torch]'
+    cliQuickstart: `pip install grad-sdk
 grad login
 python train.py
-grad trainers watch kto-aligned`,
+grad runs watch kto-aligned`,
     dryRunOutput: `Trainer   kto-aligned · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   trl-lib/kto-mix-14k (2,048 unpaired binary examples)
-Loss      KTOLoss(beta=0.1, lam_d=1.0, lam_u=1.33) · weights='initial' ref
+Loss      losses.KTO(beta=0.1, desirable_weight=1.0, undesirable_weight=1.33) · weights='initial' ref
 Budget    max_cost_usd=$6.00 · total_steps=64 · est. ~11 min (~$0.88)`,
     benchmarks: [
       {
@@ -989,7 +951,7 @@ with client.trainers.create(
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login
 python train.py
-grad trainers watch ipo-aligned`,
+grad runs watch ipo-aligned`,
     dryRunOutput: `Trainer   ipo-aligned · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   HuggingFaceH4/ultrafeedback_binarized (2,000 pairs)
 Loss      IPOLoss(tau=0.1, bounded target=5.0) · weights='initial' ref
@@ -1196,7 +1158,7 @@ with client.trainers.create(
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login
 python train.py
-grad trainers watch online-dpo-ifeval`,
+grad runs watch online-dpo-ifeval`,
     dryRunOutput: `Trainer   online-dpo-ifeval · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   ifeval (512 verifiable instruction prompts) · num_samples=2 online pairs
 Loss      OnlineDPOLoss(beta=0.1) · validators.IFEval() · weights='initial' ref
@@ -1388,7 +1350,7 @@ with client.trainers.create(
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login
 python train.py
-grad trainers watch spin-selfplay`,
+grad runs watch spin-selfplay`,
     dryRunOutput: `Trainer   spin-selfplay · qwen/qwen3-8b · LoRA r=32 (36 GB VRAM · 1× H100)
 Dataset   HuggingFaceH4/ultrachat_200k (1,024 gold SFT chats · 3 self-play rounds)
 Loss      SPINLoss(beta=0.1) · weights=opponent (live Snapshot reference)

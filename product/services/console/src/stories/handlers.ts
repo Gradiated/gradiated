@@ -250,8 +250,6 @@ const task = {
   base_model_id: "Qwen/Qwen3-0.6B",
   comparison_model_id: "Qwen/Qwen3-0.6B",
   production_version_id: null,
-  judge_model_id: "Qwen/Qwen3-0.6B",
-  training_schedule: null,
 } satisfies components["schemas"]["Task"];
 
 // A version the retired training stack produced; it is still served.
@@ -682,7 +680,6 @@ const sharedHandlers = [
       list({
         ...task,
         latest_version: version,
-        latest_run: null,
       }),
     ),
   ),

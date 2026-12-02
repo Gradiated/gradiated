@@ -288,7 +288,6 @@ describe("model uploads", () => {
       member.workspaceId,
     );
     expect(tasks[0]?.latestVersion?.id).toBe(result.version.id);
-    expect(tasks[0]?.latestRun).toBeNull();
   });
   it.each([
     "c1899de289a04d12100db370d81485cdf75e47ca",

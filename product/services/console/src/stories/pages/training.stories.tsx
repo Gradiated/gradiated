@@ -352,7 +352,6 @@ export const ManualBenchmarksTable: PageStory = {
               comparison_model_id: "anthropic/claude-sonnet-5-5",
               base_model_id: version.base_model_id,
               latest_version: version,
-              latest_run: null,
               workload_benchmark: JSON.parse(comparedBenchmark),
             },
           ],

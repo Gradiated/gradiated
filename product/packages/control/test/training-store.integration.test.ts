@@ -3,11 +3,10 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   tasks,
-  workspaces,
   trainingRuns,
   trainingRunEvents,
 } from "../src/db/schema/index.js";
-import { createTrainingStore } from "../src/training/store.js";
+import { createRunReads } from "./support/run-reads.js";
 import { createTrainingRunStore } from "../src/training/run-store.js";
 import { createTestDatabase, type TestDatabase } from "./support/postgres.js";
 import { seedTrainingTask, trainingAdapter } from "./support/training.js";
@@ -43,28 +42,10 @@ describe("training record store", () => {
     return run!;
   };
 
-  it("persists the task judge independently of later workspace default changes", async () => {
-    const own = await seedTrainingTask(db.database);
-    const store = createTrainingStore(db.database);
-    await store.updateTask(own.task.id, {
-      judge_model_id: "Qwen/Qwen3-0.6B",
-    });
-    await db.database
-      .update(workspaces)
-      .set({ defaultJudgeModel: "openai/gpt-6-sol" })
-      .where(eq(workspaces.id, own.workspaceId));
-    expect(await store.getTask(own.workspaceId, own.task.name)).toMatchObject({
-      judgeModelId: "Qwen/Qwen3-0.6B",
-    });
-    expect(await store.admissionContext(own.task.id)).toMatchObject({
-      task: { judgeModelId: "Qwen/Qwen3-0.6B" },
-    });
-  });
-
   it("scopes task, run and admission lookups to the workspace and task filter", async () => {
     const own = await seedTrainingTask(db.database);
     const other = await seedTrainingTask(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const first = await seedRun(own.task.id);
     const foreign = await seedRun(other.task.id);
 
@@ -101,38 +82,10 @@ describe("training record store", () => {
     });
   });
 
-  it("uses run ID to break creation-time ties in latest-run task summaries", async () => {
-    const own = await seedTrainingTask(db.database);
-    const createdAt = new Date("2026-09-25T00:00:00Z");
-    await seedRun(own.task.id, {
-      id: "00000000-0000-4000-8000-000000000001",
-      createdAt,
-    });
-    const newest = await seedRun(own.task.id, {
-      id: "00000000-0000-4000-8000-000000000002",
-      createdAt,
-      stage: "failed",
-    });
-    const [empty] = await db.database
-      .insert(tasks)
-      .values({ id: randomUUID(), workspaceId: own.workspaceId, name: "empty" })
-      .returning();
-
-    const listed = await createTrainingStore(db.database).listTasks(
-      own.workspaceId,
-    );
-
-    expect(listed.map((task) => task.name)).toEqual(["empty", "triage"]);
-    expect(listed.find((task) => task.id === empty!.id)?.latestRun).toBeNull();
-    expect(
-      listed.find((task) => task.id === own.task.id)?.latestRun,
-    ).toMatchObject({ id: newest.id, stage: "failed", versionId: null });
-  });
-
   it("finds only unfinished runs and takes the greatest successful input cutoff", async () => {
     const own = await seedTrainingTask(db.database);
     const other = await seedTrainingTask(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     expect(await reads.lastSuccessfulCutoff(own.task.id)).toBeNull();
     await seedRun(own.task.id, {
       inputCutoff: new Date("2026-09-22T00:00:00Z"),
@@ -179,7 +132,7 @@ describe("training record store", () => {
         attempt: 1,
         payload: { type: "stage_entered", stage },
       });
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const first = await reads.listRunEvents(run.id, { limit: 2 });
     const last = await reads.listRunEvents(run.id, {
       after: first[1]!.id,
@@ -196,32 +149,26 @@ describe("training record store", () => {
     );
   });
 
-  it("preserves omitted settings and allows explicit schedule disabling", async () => {
+  it("preserves omitted settings", async () => {
     const own = await seedTrainingTask(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     await reads.updateTask(own.task.id, {
       comparison_model_id: "openai/gpt-5",
     });
     expect(await reads.getTaskById(own.workspaceId, own.task.id)).toMatchObject(
-      { baseModelId: own.input.baseModelId, trainingSchedule: "0 3 * * 1" },
+      {
+        baseModelId: own.input.baseModelId,
+        comparisonModelId: "openai/gpt-5",
+        trainingSchedule: "0 3 * * 1",
+      },
     );
-    await reads.updateTask(own.task.id, { training_schedule: null });
-    expect(await reads.getTaskById(own.workspaceId, own.task.id)).toMatchObject(
-      { trainingSchedule: null, baseModelId: own.input.baseModelId },
-    );
-    await expect(
-      reads.updateTask(own.task.id, { training_schedule: "invalid" }),
-    ).rejects.toMatchObject({ name: "ZodError" });
-    expect(
-      (await reads.getTaskById(own.workspaceId, own.task.id))?.trainingSchedule,
-    ).toBeNull();
   });
 
   it("joins published versions into run views and scopes version reads by task", async () => {
     const own = await seedTrainingTask(db.database);
     const other = await seedTrainingTask(db.database);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     await writes.create(id, own.input);
     await writes.transition(id, "publishing");
@@ -236,8 +183,8 @@ describe("training record store", () => {
       versionId,
     });
     expect(
-      (await reads.listTasks(own.workspaceId))[0]?.latestRun,
-    ).toMatchObject({ id, versionId, versionName: "2026-09-30" });
+      (await reads.listTasks(own.workspaceId))[0]?.latestVersion,
+    ).toMatchObject({ id: versionId, name: "2026-09-30" });
     expect(await reads.getVersion(other.task.id, versionId)).toBeUndefined();
     expect(
       (await reads.listVersions(own.task.id)).map((version) => version.id),

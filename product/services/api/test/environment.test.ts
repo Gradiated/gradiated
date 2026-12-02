@@ -32,33 +32,21 @@ describe("API environment", () => {
     });
   });
 
-  it("closes old-stack uploads and training runs unless explicitly reopened", () => {
+  it("closes old-stack uploads unless explicitly reopened", () => {
     expect(parseApiEnvironment(baseEnvironment)).toMatchObject({
       MODEL_UPLOADS_CLOSED: true,
-      TRAINING_RUNS_DISABLED: true,
     });
     expect(
-      parseApiEnvironment({
-        ...baseEnvironment,
-        MODEL_UPLOADS_CLOSED: "",
-        TRAINING_RUNS_DISABLED: "",
-      }),
-    ).toMatchObject({
-      MODEL_UPLOADS_CLOSED: true,
-      TRAINING_RUNS_DISABLED: true,
-    });
+      parseApiEnvironment({ ...baseEnvironment, MODEL_UPLOADS_CLOSED: "" }),
+    ).toMatchObject({ MODEL_UPLOADS_CLOSED: true });
     expect(
       parseApiEnvironment({
         ...baseEnvironment,
         MODEL_UPLOADS_CLOSED: "false",
-        TRAINING_RUNS_DISABLED: "false",
       }),
-    ).toMatchObject({
-      MODEL_UPLOADS_CLOSED: false,
-      TRAINING_RUNS_DISABLED: false,
-    });
+    ).toMatchObject({ MODEL_UPLOADS_CLOSED: false });
     expect(() =>
-      parseApiEnvironment({ ...baseEnvironment, TRAINING_RUNS_DISABLED: "1" }),
+      parseApiEnvironment({ ...baseEnvironment, MODEL_UPLOADS_CLOSED: "1" }),
     ).toThrow();
   });
 

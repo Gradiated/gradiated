@@ -132,7 +132,6 @@ describe("adapter qualification on promotion", () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       qualify,
       lock,
     );

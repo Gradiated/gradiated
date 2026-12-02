@@ -6,9 +6,7 @@ const task = {
   name: "test-task",
   base_model_id: "Qwen/Qwen3-0.6B",
   comparison_model_id: "Qwen/Qwen3-0.6B",
-  judge_model_id: "Qwen/Qwen3-0.6B",
   production_version_id: null,
-  training_schedule: null,
 };
 for (const initialRows of [0, 35]) {
   // The task page hides its training runs, data and settings tabs while models are delivered by hand.

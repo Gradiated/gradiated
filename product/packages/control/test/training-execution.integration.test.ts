@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { v7 as uuidv7 } from "uuid";
 import { eq } from "drizzle-orm";
-import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { createTestDatabase, type TestDatabase } from "./support/postgres.js";
 import { seedMember, modelInput } from "./support/fixtures.js";
 import { createMemoryContentStore } from "./support/content-store.js";
@@ -15,8 +15,7 @@ import {
 import { prepareTraining } from "../src/training/admission.js";
 import { createTrainingRunStore } from "../src/training/run-store.js";
 import { countTrainingTraces } from "../src/training/traces.js";
-import { createTrainingService } from "../src/training/service.js";
-import { createTrainingStore } from "../src/training/store.js";
+import { createRunReads } from "./support/run-reads.js";
 import type {
   RunDatasetSummary,
   TrainingRunEventPayload,
@@ -127,7 +126,7 @@ describe("training execution", () => {
     async (trigger) => {
       const f = await fixture(500);
       const writes = createTrainingRunStore(db.database);
-      const reads = createTrainingStore(db.database);
+      const reads = createRunReads(db.database);
       const oldId = randomUUID();
       await writes.create(oldId, f.input, "generated-schedule-id");
       const engine = {
@@ -356,7 +355,7 @@ describe("training execution", () => {
   it("persists parsed JSON and parses database JSON again on reads", async () => {
     const f = await fixture(100);
     const writes = createTrainingRunStore(db.database);
-    const reads = createTrainingStore(db.database);
+    const reads = createRunReads(db.database);
     const id = randomUUID();
     await writes.create(id, f.input);
     const dataset = {
@@ -414,165 +413,7 @@ describe("training execution", () => {
       } as unknown as TrainingRunEventPayload,
     });
     await expect(
-      createTrainingStore(db.database).listRunEvents(id, {}),
+      createRunReads(db.database).listRunEvents(id, {}),
     ).rejects.toMatchObject({ name: "ZodError" });
-  });
-
-  it("starts by task ID only within the authorized workspace", async () => {
-    const f = await fixture(100);
-    const outsider = await seedMember(db.database, { role: "admin" });
-    const started: TrainingInput[] = [];
-    const runId = randomUUID();
-    const service = createTrainingService(db.database, f.store, undefined, {
-      start: async (input) => {
-        started.push(input);
-        return runId;
-      },
-      status: async () => "running" as const,
-      updateSchedule: async () => {},
-      cancel: async () => {},
-    });
-    await expect(
-      service.startRun(outsider.userId, outsider.workspaceId, f.taskId),
-    ).rejects.toMatchObject({ code: "not_found" });
-    await expect(
-      service.startRun(f.userId, f.workspaceId, randomUUID()),
-    ).rejects.toMatchObject({ code: "not_found" });
-    expect(started).toEqual([]);
-    await expect(
-      service.startRun(f.userId, f.workspaceId, f.taskId),
-    ).resolves.toEqual({ id: runId });
-    expect(started).toMatchObject([
-      { taskId: f.taskId, workspaceId: f.workspaceId },
-    ]);
-  });
-
-  it("makes an accepted run visible and cancellable before the worker starts", async () => {
-    const f = await fixture(100);
-    const id = randomUUID();
-    const cancelled: string[] = [];
-    const service = createTrainingService(db.database, f.store, undefined, {
-      start: async () => id,
-      status: async () => "running" as const,
-      updateSchedule: async () => {},
-      cancel: async (taskId, runId) => {
-        expect(taskId).toBe(f.taskId);
-        cancelled.push(runId);
-      },
-    });
-    await expect(
-      service.startRun(f.userId, f.workspaceId, f.taskId),
-    ).resolves.toEqual({ id });
-    await expect(
-      service.getRun(f.userId, f.workspaceId, id),
-    ).resolves.toMatchObject({
-      id,
-      stage: "queued",
-    });
-    expect(
-      await service.listRuns(f.userId, f.workspaceId, { task_id: f.taskId }),
-    ).toMatchObject([{ id, stage: "queued" }]);
-    await service.cancelRun(f.userId, f.workspaceId, id);
-    expect(cancelled).toEqual([id]);
-
-    await createTrainingRunStore(db.database).create(id, f.input);
-    const events = await db.database
-      .select()
-      .from(trainingRunEvents)
-      .where(eq(trainingRunEvents.runId, id));
-    expect(
-      events.filter(({ payload }) => payload.type === "run_created"),
-    ).toHaveLength(1);
-    expect(
-      events.filter(({ payload }) => payload.type === "cancel_requested"),
-    ).toHaveLength(1);
-    await expect(
-      service.getRun(f.userId, f.workspaceId, id),
-    ).resolves.toMatchObject({
-      cancelRequestedAt: expect.any(Date),
-    });
-  });
-
-  it("preserves worker progress when the worker creates the run first", async () => {
-    const f = await fixture(100);
-    const id = randomUUID();
-    const runs = createTrainingRunStore(db.database);
-    const service = createTrainingService(db.database, f.store, undefined, {
-      start: async (input) => {
-        await runs.create(id, input);
-        await runs.transition(id, "building_dataset");
-        return id;
-      },
-      status: async () => "running" as const,
-      updateSchedule: async () => {},
-      cancel: async () => {},
-    });
-    await service.startRun(f.userId, f.workspaceId, f.taskId);
-    await expect(
-      service.getRun(f.userId, f.workspaceId, id),
-    ).resolves.toMatchObject({
-      stage: "building_dataset",
-    });
-    const events = await db.database
-      .select()
-      .from(trainingRunEvents)
-      .where(eq(trainingRunEvents.runId, id));
-    expect(
-      events.filter(({ payload }) => payload.type === "run_created"),
-    ).toHaveLength(1);
-  });
-
-  it("persists staggered defaults and rechecks disabled automation at execution time", async () => {
-    const f = await fixture(500);
-    const service = createTrainingService(db.database, f.store, undefined, {
-      start: vi.fn(),
-      cancel: vi.fn(),
-      status: async () => "running" as const,
-      updateSchedule: vi.fn().mockResolvedValue(undefined),
-    });
-    const before = await service.getTask(f.userId, f.workspaceId, "task");
-    expect(before.trainingSchedule).toMatch(/^\d+ \d+ \* \* [0-6]$/);
-    await service.updateTask(f.userId, f.workspaceId, "task", {
-      training_schedule: "0 3 1 * *",
-    });
-    expect(
-      (await service.getTask(f.userId, f.workspaceId, "task")).trainingSchedule,
-    ).toBe("0 3 1 * *");
-    await service.updateTask(f.userId, f.workspaceId, "task", {
-      training_schedule: null,
-    });
-    await expect(
-      prepareTraining(db.database, f.store, f.taskId, "automation", null),
-    ).rejects.toMatchObject({ code: "training_not_configured" });
-    await expect(
-      prepareTraining(db.database, f.store, f.taskId, "manual", f.userId),
-    ).resolves.toMatchObject({ taskId: f.taskId });
-    const after = await service.getTask(f.userId, f.workspaceId, "task");
-    expect(after.trainingSchedule).toBeNull();
-  });
-
-  it("rejects a second active run and confines cancellation to the owning workspace", async () => {
-    const f = await fixture(100);
-    const store = createTrainingRunStore(db.database);
-    const id = randomUUID();
-    await store.create(id, f.input);
-    await expect(
-      prepareTraining(db.database, f.store, f.taskId, "manual", f.userId),
-    ).rejects.toMatchObject({ code: "already_training" });
-    const outsider = await seedMember(db.database, { role: "admin" });
-    const cancelled: string[] = [];
-    const service = createTrainingService(db.database, f.store, undefined, {
-      start: async () => id,
-      status: async () => "running" as const,
-      updateSchedule: async () => {},
-      cancel: async (_taskId, runId) => {
-        cancelled.push(runId);
-      },
-    });
-    await expect(
-      service.cancelRun(outsider.userId, f.workspaceId, id),
-    ).rejects.toMatchObject({ code: "not_found" });
-    await service.cancelRun(f.userId, f.workspaceId, id);
-    expect(cancelled).toEqual([id]);
   });
 });

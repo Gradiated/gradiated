@@ -34,7 +34,6 @@ const CONSOLE = "Console session flow, not a workspace operation.";
 const ORGANIZATION =
   "Organization administration; workspace credentials cannot authorize it.";
 const CREDENTIALS = "Credential management stays in the console.";
-const TRAINING = "Training runs and evaluations are managed in the console.";
 const STAFF = "Staff only.";
 const UPLOAD = "Needs a direct file upload outside MCP.";
 const ARTIFACTS =
@@ -166,12 +165,6 @@ export const TOOL_CONFIG: Record<OperationId, ToolConfig> = {
   createTaskVersionFile: { enabled: false, reason: STAFF },
   completeTaskVersionFile: { enabled: false, reason: STAFF },
   deleteTaskVersionFile: { enabled: false, reason: STAFF },
-  getEvaluationResults: { enabled: false, reason: TRAINING },
-  listTrainingRuns: { enabled: false, reason: TRAINING },
-  getTrainingRun: { enabled: false, reason: TRAINING },
-  listTrainingRunEvents: { enabled: false, reason: TRAINING },
-  startTrainingRun: { enabled: false, reason: TRAINING },
-  cancelTrainingRun: { enabled: false, reason: TRAINING },
   createModelUpload: { enabled: false, reason: UPLOAD },
   completeModelUpload: { enabled: false, reason: UPLOAD },
   updateWorkspace: {

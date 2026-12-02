@@ -9,6 +9,7 @@ import {
   CreateModelUploadSchema,
   EvaluationJudgeSchema,
   UpdateTaskSchema,
+  TaskTrainingScheduleSchema,
   TrainingRunEventSchema,
   TrainerEventPayloadSchema,
 } from "../src/training.js";
@@ -235,9 +236,9 @@ describe("task training cron", () => {
     "0 0 1 JAN,APR,JUL,OCT *",
     null,
   ])("accepts schedule %s", (training_schedule) => {
-    expect(UpdateTaskSchema.parse({ training_schedule })).toEqual({
+    expect(TaskTrainingScheduleSchema.parse(training_schedule)).toBe(
       training_schedule,
-    });
+    );
   });
 
   it.each([
@@ -252,9 +253,9 @@ describe("task training cron", () => {
     "0 0 L * *",
     "0 0 * * MON#2",
   ])("rejects invalid or unsupported schedule %s", (training_schedule) => {
-    expect(UpdateTaskSchema.safeParse({ training_schedule }).success).toBe(
-      false,
-    );
+    expect(
+      TaskTrainingScheduleSchema.safeParse(training_schedule).success,
+    ).toBe(false);
   });
 });
 
@@ -262,10 +263,14 @@ it.each([
   "openai/gpt-4.1-mini",
   "anthropic/claude-haiku-4-5",
   "z-ai/glm-5.3-flash",
-])("allows %s for both comparison and judge", (id) => {
+])("allows %s as a comparison and a workspace judge", (id) => {
+  expect(UpdateTaskSchema.parse({ comparison_model_id: id })).toEqual({
+    comparison_model_id: id,
+  });
   expect(
-    UpdateTaskSchema.parse({ comparison_model_id: id, judge_model_id: id }),
-  ).toMatchObject({ comparison_model_id: id, judge_model_id: id });
+    UpdateTaskSchema.safeParse({ judge_model_id: id, training_schedule: null })
+      .success,
+  ).toBe(false);
   expect(
     UpdateWorkspaceSchema.parse({ default_judge_model: id })
       .default_judge_model,

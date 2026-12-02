@@ -40,9 +40,6 @@ const ApiOnlyEnvironmentSchema = z.object({
   // New model uploads answer 410 and point at `grad artifacts upload`. On by
   // default since grad is the only training path; "false" is the rollback.
   MODEL_UPLOADS_CLOSED: Flag("true"),
-  // Old-stack training runs and schedules answer 410 `training_moved_to_grad`.
-  // On by default; "false" is the rollback. Cancelling an open run still works.
-  TRAINING_RUNS_DISABLED: Flag("true"),
   // JSON map from grad's base model ID to the serving base that hosts its
   // adapters: {"qwen/qwen3-8b": {"model_id", "repository", "revision"}}. Bases
   // not listed fall back to the catalog's training profiles.

@@ -3,7 +3,6 @@ import { createPostHogServer } from "@gradiated/analytics/server";
 import { createApiAnalytics, createSignupHandler } from "./analytics.js";
 import { createEvaluationModelValidator } from "./catalog/evaluation-models.js";
 import { MODEL_CATALOG } from "@gradiated/contracts/model-catalog";
-import { createTrainingEngine } from "./training/engine.js";
 import {
   createAdapterProbe,
   createQualificationLock,
@@ -221,7 +220,6 @@ metrics.initializeAdapterQualifications(
   ),
 );
 
-const trainingEngine = createTrainingEngine(process.env);
 const artifactStorage = environment.TRAINING_ARTIFACTS_BUCKET
   ? new ObjectStorage(environment.TRAINING_ARTIFACTS_BUCKET)
   : undefined;
@@ -283,7 +281,6 @@ const training = createTrainingService(
   database,
   contents,
   adapterDownloads,
-  trainingEngine.engine,
   validateEvaluationModel,
   artifactStorage,
   qualifyAdapter,
@@ -294,7 +291,6 @@ const training = createTrainingService(
     ...(grad ? { grad } : {}),
     ...(gradBundles ? { bundles: gradBundles } : {}),
     uploadsClosed: environment.MODEL_UPLOADS_CLOSED,
-    runsDisabled: environment.TRAINING_RUNS_DISABLED,
     ...(environment.GRAD_SERVING_BASES
       ? {
           servingBases: ServingBasesSchema.parse(
@@ -483,7 +479,6 @@ const shutdown = async (signal: NodeJS.Signals) => {
     if (valkey.isOpen) await valkey.quit();
   });
   await release("clickhouse", () => clickhouse.close());
-  await release("temporal", trainingEngine.close);
   await release("postgres", () => pool.end());
 };
 

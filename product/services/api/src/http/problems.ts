@@ -3,7 +3,6 @@ import {
   ControlServiceError,
   ModelUploadsClosedError,
   PublishError,
-  TrainingAdmissionError,
   TrainingRunsDisabledError,
   WorkspaceIntegrationError,
   type PublishErrorCode,
@@ -240,14 +239,6 @@ const billingProblem = (error: BillingPaymentsError): ApiProblem => {
 
 export const toApiProblem = (error: unknown): ApiProblem | undefined => {
   if (error instanceof ApiProblem) return error;
-  if (error instanceof TrainingAdmissionError)
-    return new ApiProblem({
-      type: problemType(error.code),
-      title: "Training cannot start",
-      status: error.code === "already_training" ? 409 : 422,
-      code: error.code,
-      detail: error.message,
-    });
   if (error instanceof TrainingRunsDisabledError)
     return new ApiProblem({
       type: problemType("training-moved-to-grad"),

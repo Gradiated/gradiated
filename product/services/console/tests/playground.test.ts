@@ -53,8 +53,6 @@ const task = (name: string, production: boolean): TaskRow => ({
   base_model_id: "z-ai/glm-5.3-flash",
   comparison_model_id: null,
   production_version_id: production ? `${name}-version` : null,
-  judge_model_id: "Qwen/Qwen3-0.6B",
-  training_schedule: null,
 });
 
 const settings: PlaygroundSettings = {

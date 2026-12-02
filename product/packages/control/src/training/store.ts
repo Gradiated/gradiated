@@ -15,9 +15,6 @@ import {
 import { z } from "zod";
 import {
   ModelSchema,
-  TaskSchema,
-  TrainingRunListQuerySchema,
-  TrainingRunEventsQuerySchema,
   UpdateTaskSchema,
   UuidSchema,
   WorkspaceSchema,
@@ -30,7 +27,6 @@ import {
   taskVersions,
   taskVersionFiles,
   trainingRuns,
-  trainingRunEvents,
   workspaces,
   organizations,
   ORGANIZATION_STATUSES,
@@ -39,19 +35,11 @@ import {
   TaskRecordSchema,
   RunRecordSchema,
   VersionRecordSchema,
-  EventRecordSchema,
   TaskUpdateSchema,
   VersionUpdateSchema,
 } from "./records.js";
 import { modelNameProblem } from "./model-names.js";
 
-const RunViewSchema = RunRecordSchema.extend({
-  task: TaskSchema.shape.name,
-  versionId: UuidSchema.nullable(),
-});
-const LatestRunSchema = RunViewSchema.extend({
-  versionName: z.string().nullable(),
-});
 const WorkspaceTrainingSchema = z.object({
   id: UuidSchema,
   archivedAt: z.date().nullable(),
@@ -72,22 +60,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
       .select({ id: workspaces.id })
       .from(workspaces)
       .where(isNotNull(workspaces.archivedAt));
-  const selectRuns = () =>
-    database
-      .select({
-        run: trainingRuns,
-        task: tasks.name,
-        versionId: taskVersions.id,
-      })
-      .from(trainingRuns)
-      .innerJoin(tasks, eq(tasks.id, trainingRuns.taskId))
-      .leftJoin(taskVersions, eq(taskVersions.trainingRunId, trainingRuns.id));
-  const flatten = (row: { run: unknown; task: unknown; versionId: unknown }) =>
-    RunViewSchema.parse({
-      ...RunRecordSchema.parse(row.run),
-      task: row.task,
-      versionId: row.versionId,
-    });
 
   return {
     async getTask(workspaceId: string, name: string) {
@@ -157,8 +129,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
           TaskUpdateSchema.parse({
             baseModelId: input.base_model_id,
             comparisonModelId: input.comparison_model_id,
-            judgeModelId: input.judge_model_id,
-            trainingSchedule: input.training_schedule,
             updatedAt: new Date(),
           }),
         )
@@ -249,34 +219,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
           .orderBy(asc(tasks.name)),
       );
 
-      const latest = await database
-        .selectDistinctOn([trainingRuns.taskId], {
-          run: trainingRuns,
-          task: tasks.name,
-          versionId: taskVersions.id,
-          versionName: taskVersions.name,
-        })
-        .from(trainingRuns)
-        .innerJoin(tasks, eq(tasks.id, trainingRuns.taskId))
-        .leftJoin(taskVersions, eq(taskVersions.trainingRunId, trainingRuns.id))
-        .where(eq(tasks.workspaceId, id))
-        .orderBy(
-          asc(trainingRuns.taskId),
-          desc(trainingRuns.createdAt),
-          desc(trainingRuns.id),
-        );
-
-      const byTask = new Map(
-        latest.map((row) => {
-          const run = LatestRunSchema.parse({
-            ...flatten(row),
-            versionName: row.versionName,
-          });
-
-          return [run.taskId, run] as const;
-        }),
-      );
-
       const latestVersions = VersionRecordSchema.array().parse(
         await database
           .selectDistinctOn([taskVersions.taskId])
@@ -294,62 +236,8 @@ export const createTrainingStore = (database: ControlDatabase) => {
 
       return rows.map((task) => ({
         ...task,
-        latestRun: byTask.get(task.id) ?? null,
         latestVersion: versionsByTask.get(task.id) ?? null,
       }));
-    },
-
-    async listRuns(
-      workspaceId: string,
-      value: z.input<typeof TrainingRunListQuerySchema>,
-    ) {
-      const filters = TrainingRunListQuerySchema.parse(value);
-
-      const rows = await selectRuns()
-        .where(
-          and(
-            eq(tasks.workspaceId, UuidSchema.parse(workspaceId)),
-            filters.task_id === undefined
-              ? undefined
-              : eq(trainingRuns.taskId, filters.task_id),
-          ),
-        )
-        .orderBy(desc(trainingRuns.createdAt));
-
-      return rows.map(flatten);
-    },
-
-    async getRun(workspaceId: string, runId: string) {
-      const [row] = await selectRuns().where(
-        and(
-          eq(tasks.workspaceId, UuidSchema.parse(workspaceId)),
-          eq(trainingRuns.id, UuidSchema.parse(runId)),
-        ),
-      );
-
-      return row && flatten(row);
-    },
-
-    async listRunEvents(
-      runId: string,
-      value: z.input<typeof TrainingRunEventsQuerySchema>,
-    ) {
-      const page = TrainingRunEventsQuerySchema.parse(value);
-      return EventRecordSchema.array().parse(
-        await database
-          .select()
-          .from(trainingRunEvents)
-          .where(
-            and(
-              eq(trainingRunEvents.runId, UuidSchema.parse(runId)),
-              page.after === undefined
-                ? undefined
-                : gt(trainingRunEvents.id, page.after),
-            ),
-          )
-          .orderBy(asc(trainingRunEvents.id))
-          .limit(page.limit),
-      );
     },
 
     async listVersions(taskId: string) {

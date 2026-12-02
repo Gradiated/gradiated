@@ -47,7 +47,7 @@ import {
 } from "@/lib/engineer-onboarding";
 import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
 import { cn } from "@/lib/utils";
-import { GithubAppInstallation } from "@/pages/engineer-onboarding/github-installation";
+import { GithubAppInstallation } from "@/components/integrations/github-app";
 import { NdaSigning } from "@/pages/engineer-onboarding/nda-signing";
 import {
   ContextSection,

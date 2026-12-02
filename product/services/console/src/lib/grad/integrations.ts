@@ -1,4 +1,5 @@
 import type {
+  CreateIntegrationRequest,
   Integration,
   IntegrationCredentials,
   IntegrationProvider,
@@ -14,13 +15,13 @@ export interface CredentialField {
 }
 
 export interface ProviderSpec {
-  id: IntegrationProvider;
+  id: CreateIntegrationRequest["provider"];
   name: string;
   description: string;
   use: "source" | "import" | "logger";
   credentials: readonly CredentialField[];
   // The public host the server uses when none is given. Absent means the host
-  // is required (Phoenix spaces, MLflow tracking servers).
+  // is required (MLflow tracking servers).
   defaultHost?: string;
   // Hugging Face has one host; the form doesn't offer it.
   fixedHost?: boolean;
@@ -86,16 +87,6 @@ export const PROVIDERS: readonly ProviderSpec[] = [
     docsUrl: `${DOCS}/braintrust`,
   },
   {
-    id: "phoenix",
-    name: "Arize Phoenix",
-    description: "Connect OpenInference spans and trace annotations.",
-    use: "source",
-    credentials: [{ key: "apiKey", label: "API key", optional: true }],
-    hostLabel: "Phoenix URL",
-    hostPlaceholder: "https://app.phoenix.arize.com/s/your-space",
-    docsUrl: `${DOCS}/phoenix`,
-  },
-  {
     id: "huggingface",
     name: "Hugging Face",
     description: "Import private or gated datasets and model weights.",
@@ -132,7 +123,8 @@ export const SOURCE_PROVIDERS = PROVIDERS.filter((p) => p.use === "source");
 
 export const providerSpec = (id: IntegrationProvider): ProviderSpec =>
   PROVIDERS.find((p) => p.id === id) ?? {
-    id,
+    // A provider the console no longer offers: only its name is shown.
+    id: id as ProviderSpec["id"],
     name: id,
     description: "",
     use: "source",

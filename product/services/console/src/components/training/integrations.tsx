@@ -18,19 +18,16 @@ import {
 import type { Tone } from "@/lib/grad/labels";
 import { cn } from "@/lib/utils";
 
-const PROVIDER_LOGO: Record<IntegrationProvider, string> = {
+// Single-colour logos, inverted in dark mode.
+const PROVIDER_LOGO: Partial<Record<IntegrationProvider, string>> = {
   langfuse: "/integrations/langfuse.svg",
   posthog: "/integrations/posthog.svg",
   langsmith: "/integrations/langsmith.svg",
   braintrust: "/integrations/braintrust.svg",
-  phoenix: "/integrations/phoenix.svg",
   huggingface: "/integrations/huggingface.svg",
   wandb: "/integrations/wandb.svg",
   mlflow: "/integrations/mlflow.svg",
 };
-
-// Phoenix's logo is full colour; the others are single-colour and need inverting in dark mode.
-const FULL_COLOUR_LOGOS = new Set<IntegrationProvider>(["phoenix"]);
 
 export const ProviderIcon = ({
   provider,
@@ -39,7 +36,7 @@ export const ProviderIcon = ({
   provider: IntegrationProvider;
   className?: string;
 }) => {
-  const src = PROVIDER_LOGO[provider] ?? PROVIDER_LOGO.langfuse;
+  const src = PROVIDER_LOGO[provider];
 
   return (
     <span
@@ -48,20 +45,26 @@ export const ProviderIcon = ({
         className,
       )}
     >
-      <img
-        src={src}
-        alt=""
-        aria-hidden="true"
-        className={cn(
-          "size-5 shrink-0",
-          !FULL_COLOUR_LOGOS.has(provider) && "dark:invert",
-        )}
-      />
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          aria-hidden="true"
+          className="size-5 shrink-0 dark:invert"
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          className="text-xs font-semibold uppercase text-muted-foreground"
+        >
+          {provider.slice(0, 1)}
+        </span>
+      )}
     </span>
   );
 };
 
-const USE_LABEL: Record<ProviderSpec["use"], string> = {
+export const USE_LABEL: Record<ProviderSpec["use"], string> = {
   source: "Trace sources",
   import: "Datasets and models",
   logger: "Experiment tracking",

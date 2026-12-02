@@ -40,7 +40,6 @@ export const PROVIDER_SPECS: Readonly<
     optional: [],
     defaultHost: "https://us.posthog.com",
   },
-  phoenix: { fields: ["api_key"], optional: ["api_key"], defaultHost: null },
   huggingface: {
     fields: ["token"],
     optional: [],
@@ -92,9 +91,7 @@ export const integrationHost = (
     if (spec.defaultHost) return spec.defaultHost;
     throw invalid(
       "integration_host_required",
-      provider === "phoenix"
-        ? "A phoenix integration needs a host: your Phoenix Cloud space URL (https://app.phoenix.arize.com/s/SPACE) or your self-hosted Phoenix URL."
-        : "An mlflow integration needs a host: the tracking URI of your MLflow server.",
+      "An mlflow integration needs a host: the tracking URI of your MLflow server.",
     );
   }
   const value = host.trim().replace(/\/+$/, "");

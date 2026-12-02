@@ -92,7 +92,6 @@ import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
 import { recordStats, recordToTraceView } from "@/lib/grad/records";
 import {
-  countHiddenSampleSessions,
   mergePaginatedUnifiedRuns,
   mergeUnifiedRuns,
   parseRunsSearch,
@@ -101,6 +100,7 @@ import {
   defaultIntegrationName,
   enteredCredentials,
   integrationFormError,
+  PROVIDERS,
   providerSpec,
   SOURCE_PROVIDERS,
 } from "@/lib/grad/integrations";
@@ -226,15 +226,14 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
     expect(parseRunsSearch({ kind: "invalid" })).toEqual({});
   });
 
-  it("merges managed and interactive runs chronologically and hides sample sessions by default", () => {
+  it("merges managed and interactive runs chronologically, sample sessions included", () => {
     const allDefault = mergeUnifiedRuns({
       runs: [completedRun, runningRun],
       trainers,
       kind: "all",
-      showSamples: false,
     });
 
-    expect(allDefault.some((item) => item.id === sampleTrainer.id)).toBe(false);
+    expect(allDefault.some((item) => item.id === sampleTrainer.id)).toBe(true);
     expect(allDefault.some((item) => item.id === readyTrainer.id)).toBe(true);
     expect(allDefault.some((item) => item.id === pausedTrainer.id)).toBe(true);
     expect(allDefault.some((item) => item.id === runningRun.id)).toBe(true);
@@ -246,25 +245,10 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
       );
     }
 
-    expect(countHiddenSampleSessions(trainers, "all", false)).toBe(1);
-    expect(countHiddenSampleSessions(trainers, "all", true)).toBe(0);
-    expect(countHiddenSampleSessions(trainers, "managed", false)).toBe(0);
-
-    const allWithSamples = mergeUnifiedRuns({
-      runs: [completedRun, runningRun],
-      trainers,
-      kind: "all",
-      showSamples: true,
-    });
-    expect(allWithSamples.some((item) => item.id === sampleTrainer.id)).toBe(
-      true,
-    );
-
     const managedOnly = mergeUnifiedRuns({
       runs: [completedRun, runningRun],
       trainers,
       kind: "managed",
-      showSamples: true,
     });
     expect(managedOnly.every((item) => item.kind === "managed")).toBe(true);
 
@@ -272,9 +256,9 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
       runs: [completedRun, runningRun],
       trainers,
       kind: "interactive",
-      showSamples: false,
     });
     expect(interactiveOnly.map((item) => item.id)).toEqual([
+      sampleTrainer.id,
       readyTrainer.id,
       pausedTrainer.id,
     ]);
@@ -322,7 +306,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
       runs: page1Runs,
       trainers: allTrainers,
       kind: "all",
-      showSamples: false,
       runsHasNextPage: true,
       trainersHasNextPage: false,
     });
@@ -347,7 +330,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
       ],
       trainers: allTrainers,
       kind: "all",
-      showSamples: false,
       runsHasNextPage: false,
       trainersHasNextPage: false,
     });
@@ -387,7 +369,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
         trainerAt("trn_050", "2026-11-26T07:00:00Z"),
       ],
       kind: "all",
-      showSamples: false,
       runsHasNextPage: true,
       trainersHasNextPage: true,
     });
@@ -588,10 +569,6 @@ describe("interactive run detail helpers and views", () => {
         "Braintrust",
         "https://gradiated.com/docs/training/integrations/braintrust",
       ],
-      [
-        "Arize Phoenix",
-        "https://gradiated.com/docs/training/integrations/phoenix",
-      ],
     ]);
 
     expect(pushDatasetSnippet("cli", "support-traces").code).toContain(
@@ -607,7 +584,7 @@ describe("interactive run detail helpers and views", () => {
 });
 
 describe("integrations settings and the add-source form", () => {
-  it("renders integrations with status, usage, and an actions menu", () => {
+  it("lists every provider, with connected integrations' status, last error, usage and actions", () => {
     const html = renderToStaticMarkup(
       createElement(IntegrationsSection, {
         integrations,
@@ -615,17 +592,26 @@ describe("integrations settings and the add-source form", () => {
         error: null,
         forbidden: false,
         unavailable: false,
-        onAdd: () => {},
+        onConnect: () => {},
         onTest: () => {},
         onRotate: () => {},
         onDelete: () => {},
       }),
     );
+    // Every provider the main API accepts, connected or not.
+    const escaped = (text: string) => text.replaceAll("&", "&amp;");
+    for (const spec of PROVIDERS) {
+      expect(html).toContain(escaped(spec.name));
+      expect(html).toContain(escaped(spec.description));
+    }
+    expect(html).not.toMatch(/phoenix/i);
+    expect(html).toContain('aria-label="Connect Weights &amp; Biases"');
+    expect(html).toContain('aria-label="Connect another Langfuse account"');
     expect(html).toContain("langfuse");
     expect(html).toContain("Connected");
     expect(html).toContain("Failing");
-    // The failing reason is a tooltip, not inline text.
-    expect(html).not.toContain("personal API key was revoked");
+    // The failing reason shows inline.
+    expect(html).toContain("personal API key was revoked");
     expect(html).toContain("Not verified");
     expect(html).toContain("1 source");
     expect(html).not.toContain("(support-traces)");
@@ -656,6 +642,7 @@ describe("integrations settings and the add-source form", () => {
     );
     expect(unavailableHtml).toContain("Integrations aren&#x27;t available yet");
 
+    // Nothing connected: still every provider, each with Connect.
     const emptyHtml = renderToStaticMarkup(
       createElement(IntegrationsSection, {
         integrations: [],
@@ -663,11 +650,25 @@ describe("integrations settings and the add-source form", () => {
         error: null,
         forbidden: false,
         unavailable: false,
-        onAdd: () => {},
+        onConnect: () => {},
       }),
     );
-    expect(emptyHtml).toContain("No integrations yet");
-    expect(emptyHtml).toContain("Add integration");
+    expect(emptyHtml).not.toContain("No integrations yet");
+    expect(emptyHtml.match(/>Connect</g)).toHaveLength(PROVIDERS.length);
+    expect(emptyHtml).not.toContain("Actions for");
+
+    // Members see the list without Connect or actions.
+    const readOnly = renderToStaticMarkup(
+      createElement(IntegrationsSection, {
+        integrations,
+        loading: false,
+        error: null,
+        forbidden: false,
+        unavailable: false,
+      }),
+    );
+    expect(readOnly).not.toContain(">Connect<");
+    expect(readOnly).not.toContain("Actions for");
   });
 
   it("summarizes usage across sources, imports, and runs", () => {
@@ -743,9 +744,6 @@ describe("integrations settings and the add-source form", () => {
         true,
       ),
     ).toBe("A new host needs every credential again: enter the public key.");
-    expect(integrationFormError(providerSpec("phoenix"), blank)).toBe(
-      "Phoenix URL is required for Arize Phoenix.",
-    );
 
     expect(
       enteredCredentials(langfuse, {
@@ -975,15 +973,6 @@ describe("review fixes for the training UI", () => {
     expect(hasLiveTrainerInPages([page("ready")])).toBe(true);
     expect(hasLiveTrainerInPages([page("closed")])).toBe(false);
     expect(hasLiveTrainerInPages(undefined)).toBe(false);
-  });
-
-  it("reads ?samples=1 to show sample sessions", () => {
-    expect(parseRunsSearch({ samples: "1" })).toEqual({ samples: true });
-    expect(parseRunsSearch({ kind: "interactive", samples: true })).toEqual({
-      kind: "interactive",
-      samples: true,
-    });
-    expect(parseRunsSearch({ samples: "no" })).toEqual({});
   });
 
   it("sends small sample percentages as entered", () => {

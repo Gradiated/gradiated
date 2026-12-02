@@ -218,7 +218,7 @@ describe("workspace integrations", () => {
     const { userId, workspaceId } = await admin();
 
     await expect(
-      service.create(userId, workspaceId, { provider: "phoenix" }),
+      service.create(userId, workspaceId, { provider: "mlflow" }),
     ).rejects.toMatchObject({ status: 422, code: "integration_host_required" });
     await expect(
       service.create(userId, workspaceId, {
@@ -379,16 +379,16 @@ describe("workspace integrations", () => {
     const service = serviceWith(grad);
     const { userId, workspaceId } = await admin();
     await service.create(userId, workspaceId, {
-      provider: "phoenix",
-      host: "https://phoenix.example.com",
+      provider: "mlflow",
+      host: "https://mlflow.example.com",
     });
 
-    const moved = await service.update(userId, workspaceId, "phoenix", {
-      host: "https://phoenix2.example.com",
+    const moved = await service.update(userId, workspaceId, "mlflow", {
+      host: "https://mlflow2.example.com",
     });
 
     expect(moved).toMatchObject({
-      host: "https://phoenix2.example.com",
+      host: "https://mlflow2.example.com",
     });
     expect(grad.rotated).not.toHaveBeenCalled();
   });

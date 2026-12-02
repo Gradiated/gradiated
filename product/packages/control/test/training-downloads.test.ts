@@ -348,15 +348,15 @@ describe("adapter weight summaries", () => {
     expect(reads()).toHaveLength(0);
   });
 
-  it("caches under the legacy key while the new prefix cannot be written", async () => {
+  it("never writes the legacy key, even when the new prefix is denied", async () => {
     deniedPrefixes.add("adapter-weights/");
     const first = await storage().weights!(uri, run, gz.length, digest);
-    expect([...objects.keys()]).toEqual([legacyCacheKey]);
+    expect(objects.size).toBe(0);
 
     expect(await storage().weights!(uri, run, gz.length, digest)).toEqual(
       first,
     );
-    expect(reads()).toHaveLength(1);
+    expect(reads()).toHaveLength(2);
   });
 
   it("refuses and does not cache an archive whose bytes differ from the version", async () => {

@@ -29,6 +29,18 @@ const API = "/grad-api/v1";
 // The main API owns integrations; grad only tests them.
 const INTEGRATIONS = "/api/v1/workspaces/:workspaceId/integrations";
 
+// The main API's integration rows speak pending | active | failing; the
+// fixtures (and grad 0.2.0-alpha.15's test answers) use untested | ok.
+const mainApiIntegration = (integration: Integration) => ({
+  ...integration,
+  status:
+    integration.status === "ok"
+      ? "active"
+      : integration.status === "untested"
+        ? "pending"
+        : integration.status,
+});
+
 const noUsage: Integration["usedBy"] = {
   count: 0,
   sources: [],
@@ -312,7 +324,7 @@ export const gradHandlers = ({
         createdAt: "2026-11-26T11:00:00Z",
       }),
     ),
-    http.get(INTEGRATIONS, () => page(integrations)),
+    http.get(INTEGRATIONS, () => page(integrations.map(mainApiIntegration))),
     http.post(INTEGRATIONS, async ({ request }) => {
       const body = (await request.json().catch(() => ({}))) as {
         provider?: Integration["provider"];
@@ -326,13 +338,13 @@ export const gradHandlers = ({
         name: body.name ?? defaultIntegrationName(provider, integrations),
         provider,
         host: body.host ?? providerSpec(provider).defaultHost ?? "",
-        status: "untested",
+        status: "pending",
         lastError: null,
         lastCheckedAt: null,
         usedBy: noUsage,
         createdAt: "2026-11-26T12:00:00Z",
         updatedAt: "2026-11-26T12:00:00Z",
-      } satisfies Integration);
+      });
     }),
     http.post(`${API}/integrations/:name/test`, ({ params }) => {
       const name = String(params.name);
@@ -358,7 +370,10 @@ export const gradHandlers = ({
           "Send the integration's host with its new credentials.",
         );
       return found
-        ? json({ ...found, updatedAt: "2026-11-26T12:00:00Z" })
+        ? json({
+            ...mainApiIntegration(found),
+            updatedAt: "2026-11-26T12:00:00Z",
+          })
         : problem(404, "not_found", "Integration not found");
     }),
     http.delete(`${INTEGRATIONS}/:name`, ({ params }) => {

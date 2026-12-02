@@ -28,7 +28,11 @@ import {
   createTraceService,
   createTrainingService,
   createAdapterDownloads,
+  createCredentialsCipher,
   createGradArtifacts,
+  createGradIntegrations,
+  createKmsKeyWrapper,
+  createWorkspaceIntegrationService,
   ServingBasesSchema,
   createAdapterHostingService,
   createAdapterQualifier,
@@ -239,6 +243,29 @@ const grad = environment.GRAD_SERVER_URL
   : undefined;
 const adapterDownloads = createAdapterDownloads(artifactStorage, gradBundles);
 
+const workspaceIntegrations = createWorkspaceIntegrationService(database, {
+  cipher: createCredentialsCipher({
+    kmsKeyId: environment.INTEGRATIONS_KMS_KEY_ID,
+    kms: environment.INTEGRATIONS_KMS_KEY_ID
+      ? createKmsKeyWrapper()
+      : undefined,
+    localKey: environment.INTEGRATIONS_ENCRYPTION_KEY,
+  }),
+  grad: environment.GRAD_SERVER_URL
+    ? createGradIntegrations({
+        baseUrl: environment.GRAD_SERVER_URL,
+        authorization: async ({ workspaceId, scopes }) =>
+          (
+            await auth.signServiceToken({
+              service: "api",
+              workspaceId,
+              scopes,
+            })
+          ).token,
+      })
+    : undefined,
+});
+
 const deploymentStore = createDeploymentStore(database);
 const qualifyAdapter = createAdapterQualifier({
   targets: (modelId) => deploymentStore.adapterProbeTargets(modelId),
@@ -337,6 +364,7 @@ const app = createApp({
     usage: createUsageService(database, clickhouse),
     waitlist: createWaitlistService(database),
     workspaces: createWorkspaceApiKeyService(database, validateEvaluationModel),
+    workspaceIntegrations,
     oauthDevice: createOAuthDeviceService(database),
     traces: createTraceService(database, contents),
     training,
@@ -406,6 +434,7 @@ const trainingInternalServer = environment.TRAINING_INTERNAL_TOKEN
           database,
           createUsageEventWriter(clickhouse),
         ),
+        integrations: workspaceIntegrations.internal,
       }).fetch,
       hostname: environment.TRAINING_INTERNAL_HOST,
       port: environment.TRAINING_INTERNAL_PORT,

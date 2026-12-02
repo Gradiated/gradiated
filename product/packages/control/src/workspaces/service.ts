@@ -24,6 +24,7 @@ import {
 } from "../db/schema/index.js";
 import { ControlServiceError } from "../errors.js";
 import { requireRow } from "../require-row.js";
+import { deleteWorkspaceIntegrations } from "../workspace-integrations/store.js";
 import { apiKeyDigest, generateApiKeySecret } from "./api-key-secret.js";
 
 export type WorkspaceRecord = typeof workspaces.$inferSelect;
@@ -260,14 +261,18 @@ export const createWorkspaceApiKeyService = (
           "The default workspace cannot be deleted.",
         );
 
-      await database
-        .update(workspaces)
-        .set({
-          archivedAt: new Date(),
-          traceCaptureEnabled: false,
-          updatedAt: new Date(),
-        })
-        .where(eq(workspaces.id, workspaceId));
+      // Archiving deletes the workspace's integrations and their credentials.
+      await database.transaction(async (transaction) => {
+        await transaction
+          .update(workspaces)
+          .set({
+            archivedAt: new Date(),
+            traceCaptureEnabled: false,
+            updatedAt: new Date(),
+          })
+          .where(eq(workspaces.id, workspaceId));
+        await deleteWorkspaceIntegrations(transaction, workspaceId);
+      });
     },
 
     async listApiKeys(userId, workspaceId) {

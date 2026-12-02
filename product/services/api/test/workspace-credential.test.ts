@@ -98,6 +98,8 @@ describe.each([
     ["GET", `/api/v1/workspaces/${otherWorkspaceId}/tasks`],
     ["GET", `/api/v1/workspaces/${workspaceId}/api-keys`],
     ["POST", `/api/v1/workspaces/${workspaceId}/playground-credentials`],
+    ["GET", `/api/v1/workspaces/${workspaceId}/integrations`],
+    ["PATCH", `/api/v1/workspaces/${workspaceId}/integrations/langfuse`],
     ["DELETE", `/api/v1/workspaces/${workspaceId}`],
     ["GET", "/api/v1/me"],
   ])("does not authorize %s %s", async (method, path) => {

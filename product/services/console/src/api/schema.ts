@@ -804,7 +804,7 @@ export interface paths {
     put?: never;
     /**
      * Create an integration
-     * @description Connects a provider. Credentials are encrypted and never returned; the status is `untested` until grad's connection test runs.
+     * @description Connects a provider. Credentials are encrypted and never returned; the status is `pending` until grad's connection test runs.
      */
     post: operations["createWorkspaceIntegration"];
     delete?: never;
@@ -833,7 +833,7 @@ export interface paths {
     head?: never;
     /**
      * Update an integration
-     * @description Changes the host or rotates credentials, and resets the status to `untested`. After a rotation the training service resumes the sources it paused; if it can't be told, the answer is 503 with the credentials already saved, and repeating the request is safe.
+     * @description Changes the host or rotates credentials, and resets the status to `pending`. After a rotation the training service resumes the sources it paused; if it can't be told, the answer is 503 with the credentials already saved, and repeating the request is safe.
      */
     patch: operations["updateWorkspaceIntegration"];
     trace?: never;
@@ -2636,6 +2636,10 @@ export interface components {
     };
     /** @description A workspace's connection to a provider (Langfuse, Hugging Face, W&B, ...), used by training sources, imports and loggers. Its credentials are write-only. */
     WorkspaceIntegration: {
+      /**
+       * Format: uuid
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
       id: string;
       /**
        * Format: uuid
@@ -2680,10 +2684,10 @@ export interface components {
       | "wandb"
       | "mlflow";
     /**
-     * @description `ok`: the last connection test passed. `failing`: it failed (`last_error` says why). `untested`: not tested since it was created or changed.
+     * @description `active`: the last connection test passed. `failing`: it failed (`last_error` says why). `pending`: not tested since it was created or changed.
      * @enum {string}
      */
-    WorkspaceIntegrationStatus: "ok" | "failing" | "untested";
+    WorkspaceIntegrationStatus: "pending" | "active" | "failing";
     CreateWorkspaceIntegration: {
       provider: components["schemas"]["WorkspaceIntegrationProvider"];
       /**
@@ -2708,7 +2712,7 @@ export interface components {
       /** @description Hugging Face access token; MLflow tracking-server bearer token (optional). */
       token?: string;
     };
-    /** @description Changes the host or rotates credentials; the status returns to `untested`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration. */
+    /** @description Changes the host or rotates credentials; the status returns to `pending`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration. */
     UpdateWorkspaceIntegration: {
       /** @description The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Required with `credentials`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request. */
       host?: string | null;

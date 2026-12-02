@@ -257,7 +257,7 @@ export const AddSourceDialog = ({
           <SourceFields spec={spec} values={source} onChange={setSource} />
         ) : null}
 
-        <DialogFooter className="items-center sm:justify-between">
+        <DialogFooter className="flex flex-wrap items-center justify-between gap-2">
           {spec ? (
             <a
               href={spec.docsUrl}

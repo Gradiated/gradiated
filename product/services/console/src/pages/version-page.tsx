@@ -1,5 +1,3 @@
-import { AdapterExplorerButton } from "@/components/adapter-explorer/explorer-dialog";
-import { useFeatureFlag } from "@/lib/feature-flags";
 import { WorkloadBenchmarkCard } from "@/components/fine-tuning/workload-benchmark";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -164,7 +162,6 @@ const VersionReport = ({
   const openCase = useSearch({ from: "/tasks/$taskId/versions/$versionId" });
   const navigate = useNavigate({ from: "/tasks/$taskId/versions/$versionId" });
 
-  const exploreWeights = useFeatureFlag("explore-weights");
   const modelName = usePrivateModelName();
   const { workspaceId, user } = useProductContext();
   const { canEdit } = useTaskActions(task.name);
@@ -423,19 +420,6 @@ const VersionReport = ({
               <Download className="size-4" />
               Download
             </Button>
-            {exploreWeights === true &&
-            version.adapter.format === "peft_lora" ? (
-              <AdapterExplorerButton
-                target={{
-                  workspaceId,
-                  task: task.name,
-                  versionId: version.id,
-                  baseModelId: version.base_model_id,
-                }}
-                title={`${task.name}/${version.name}`}
-                baseModelId={version.base_model_id}
-              />
-            ) : null}
             <ShareMenu
               path={path}
               queryKey={[...tasksKey(workspaceId), "share", version.id]}

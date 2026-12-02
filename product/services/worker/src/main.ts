@@ -222,7 +222,6 @@ if (environment.TRAINING_ARTIFACTS_BUCKET) {
   );
 }
 
-// Deletes the tasks of deleted workspaces, then weight summaries of deleted Versions.
 const artifactObjects = environment.TRAINING_ARTIFACTS_BUCKET
   ? createContentStore(environment.TRAINING_ARTIFACTS_BUCKET)
   : undefined;

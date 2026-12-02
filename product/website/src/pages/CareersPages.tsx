@@ -19,7 +19,7 @@ import {
 } from "../components/design";
 import { Noise } from "../components/design/Noise";
 import { ApplyForm } from "../components/ApplyForm";
-import { jobs } from "../careers";
+import { REFERRAL_JOB_POSTING_ID, jobs } from "../careers";
 import type { Job } from "../careers";
 import {
   COMPENSATION,
@@ -827,6 +827,60 @@ export const JobDetailPage = ({ job }: { job: Job }): ReactElement => {
             </p>
             <ApplyForm jobPostingId={job.ashbyJobPostingId} />
           </section>
+        </Module>
+      </Band>
+
+      <Band>
+        <Footer index={1} />
+      </Band>
+    </Substrate>
+  );
+};
+
+export const ReferPage = (): ReactElement => {
+  useRailBack({ href: "/careers/", label: "Careers" });
+
+  return (
+    <Substrate>
+      <Nav />
+
+      <Band>
+        <Module className="gr-module--top" index={0}>
+          <div className="gr-job-top">
+            <header className="gr-job-head gr-refer-head">
+              <h1 className="gr-job-title">Introduce us to someone great</h1>
+              <p className="gr-job-summary gr-muted">
+                Have a friend or former colleague who&apos;d be a good fit at
+                Gradiated? Share their details and we&apos;ll take a look at
+                their experience.
+              </p>
+            </header>
+
+            <p className="gr-refer-note gr-muted">
+              Eligibility and more details are in our{" "}
+              <a className="gr-link" href="/handbook/hiring/#referrals">
+                handbook
+              </a>
+              .
+            </p>
+          </div>
+
+          <div className="gr-job-body gr-refer-body">
+            <Section
+              items={[
+                "Check your contact is happy to be referred, and that we'll keep their details on file.",
+                "Complete this form, then we'll follow up accordingly.",
+              ]}
+              title="How it works"
+            />
+            <div className="gr-refer-form">
+              <ApplyForm
+                jobPostingId={REFERRAL_JOB_POSTING_ID}
+                sentMessage="Thanks, we've got your referral. We'll take it from here."
+                submitLabel="Send referral"
+              />
+            </div>
+          </div>
         </Module>
       </Band>
 

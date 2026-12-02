@@ -1,0 +1,230 @@
+import { randomBytes } from "node:crypto";
+
+import {
+  createCredentialsCipher,
+  createWorkspaceIntegrationService,
+  type ControlDatabase,
+  type TrainingBillingService,
+} from "@gradiated/control";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { seedMember } from "../../../packages/control/test/support/fixtures.js";
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from "../../../packages/control/test/support/postgres.js";
+import { createTrainingInternalApp } from "../src/training-internal.js";
+import { captureServiceLogs, expectProblem } from "./support.js";
+
+const token = "training-internal-test-token-with-32-characters";
+const credentials = {
+  public_key: "pk-lf-test",
+  secret_key: "sk-lf-test-secret",
+};
+
+// grad's cloud/integrations.ts against the real routes and a migrated database.
+describe("internal integration routes for grad", () => {
+  let db: TestDatabase;
+  let app: ReturnType<typeof createTrainingInternalApp>;
+  let workspaceId: string;
+  let base: string;
+
+  beforeAll(async () => {
+    db = await createTestDatabase();
+    const database = db.database as unknown as ControlDatabase;
+    const service = createWorkspaceIntegrationService(database, {
+      cipher: createCredentialsCipher({
+        localKey: randomBytes(32).toString("base64"),
+      }),
+    });
+    app = createTrainingInternalApp({
+      tokens: [token],
+      billing: {} as TrainingBillingService,
+      integrations: service.internal,
+    });
+    ({ workspaceId } = await seedMember(db.database, { role: "admin" }));
+    base = `/api/internal/v1/training/workspaces/${workspaceId}/integrations`;
+  });
+  afterAll(() => db.dispose());
+
+  const call = (
+    method: string,
+    path: string,
+    body?: unknown,
+    bearer: string | null = token,
+  ) =>
+    app.request(path, {
+      method,
+      headers: {
+        ...(bearer === null ? {} : { authorization: `Bearer ${bearer}` }),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+  const createBody = (overrides: Record<string, unknown> = {}) => ({
+    name: "langfuse",
+    provider: "langfuse",
+    host: "https://cloud.langfuse.com",
+    allowed_hosts: ["cloud.langfuse.com"],
+    credentials,
+    ...overrides,
+  });
+
+  it("needs grad's service token", async () => {
+    await expectProblem(await call("GET", base, undefined, null), {
+      status: 401,
+      code: "unauthenticated",
+      type: "unauthenticated",
+    });
+    await expectProblem(await call("GET", base, undefined, "x".repeat(40)), {
+      status: 401,
+      code: "unauthenticated",
+      type: "unauthenticated",
+    });
+  });
+
+  it("creates, lists, gets, updates and deletes like grad's adapter expects", async () => {
+    const id = "int_00000000000000000000aaaa";
+    const created = await call("POST", base, createBody({ id }));
+    expect(created.status).toBe(201);
+    const record = await created.json();
+    expect(record).toEqual({
+      id,
+      name: "langfuse",
+      provider: "langfuse",
+      host: "https://cloud.langfuse.com",
+      allowed_hosts: ["cloud.langfuse.com"],
+      status: "untested",
+      last_error: null,
+      last_checked_at: null,
+      created_at: expect.any(String),
+      updated_at: expect.any(String),
+    });
+    expect(JSON.stringify(record)).not.toContain("sk-lf-test-secret");
+
+    const taken = await call("POST", base, createBody());
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toMatchObject({ code: "integration_exists" });
+
+    const generated = await call(
+      "POST",
+      base,
+      createBody({ name: "langfuse-2" }),
+    );
+    expect((await generated.json()).id).toMatch(/^int_[0-9a-f]{24}$/);
+
+    const byName = await call("GET", `${base}?name=langfuse&limit=1`);
+    expect(await byName.json()).toEqual({ data: [record], next_cursor: null });
+    const page = await call("GET", `${base}?provider=langfuse&limit=1`);
+    expect(await page.json()).toMatchObject({
+      data: [{ name: "langfuse" }],
+      next_cursor: "langfuse",
+    });
+
+    expect(await (await call("GET", `${base}/${id}`)).json()).toEqual(record);
+
+    const tested = await call("PATCH", `${base}/${id}`, {
+      status: "failing",
+      last_error: "HTTP 401 from cloud.langfuse.com",
+      last_checked_at: "2026-12-02T12:00:00.000Z",
+    });
+    expect(await tested.json()).toMatchObject({
+      status: "failing",
+      last_error: "HTTP 401 from cloud.langfuse.com",
+      last_checked_at: "2026-12-02T12:00:00.000Z",
+    });
+
+    expect((await call("DELETE", `${base}/${id}`)).status).toBe(204);
+    await expectProblem(await call("GET", `${base}/${id}`), {
+      status: 404,
+      code: "not_found",
+      type: "not-found",
+    });
+    expect((await call("DELETE", `${base}/${id}`)).status).toBe(404);
+    expect(
+      (await call("PATCH", `${base}/${id}`, { status: "ok" })).status,
+    ).toBe(404);
+  });
+
+  it("resolves credentials for one use and logs every resolve", async () => {
+    const id = "int_00000000000000000000bbbb";
+    await call("POST", base, createBody({ id, name: "lf-resolve" }));
+    const logs = captureServiceLogs();
+
+    const resolved = await call("POST", `${base}/${id}/resolve`, {
+      use: "langfuse source",
+    });
+
+    expect(resolved.status).toBe(200);
+    expect(resolved.headers.get("cache-control")).toBe("no-store");
+    expect(await resolved.json()).toMatchObject({
+      id,
+      provider: "langfuse",
+      allowed_hosts: ["cloud.langfuse.com"],
+      credentials,
+    });
+
+    const rotated = await call("PATCH", `${base}/${id}`, {
+      credentials: { public_key: "pk-2", secret_key: "sk-2" },
+    });
+    expect(rotated.status).toBe(200);
+    expect(
+      await (
+        await call("POST", `${base}/${id}/resolve`, { use: "connection test" })
+      ).json(),
+    ).toMatchObject({
+      credentials: { public_key: "pk-2", secret_key: "sk-2" },
+    });
+
+    await call("DELETE", `${base}/${id}`);
+    expect(
+      (await call("POST", `${base}/${id}/resolve`, { use: "HF import" }))
+        .status,
+    ).toBe(404);
+
+    const resolves = logs
+      .events()
+      .filter((event) => event.event === "integration_resolved");
+    expect(resolves).toEqual([
+      expect.objectContaining({
+        workspace_id: workspaceId,
+        integration_id: id,
+        use: "langfuse source",
+        status: 200,
+      }),
+      expect.objectContaining({ use: "connection test", status: 200 }),
+      expect.objectContaining({ use: "HF import", status: 404 }),
+    ]);
+    expect(logs.lines().join("\n")).not.toMatch(/sk-lf-test-secret|sk-2/);
+  });
+
+  it("refuses foreign credential fields and unknown workspaces", async () => {
+    const foreign = await call(
+      "POST",
+      base,
+      createBody({ name: "lf-bad", credentials: { api_key: "x" } }),
+    );
+    expect(foreign.status).toBe(422);
+    expect(await foreign.json()).toMatchObject({
+      code: "integration_credentials_invalid",
+    });
+
+    const missing = await call(
+      "POST",
+      "/api/internal/v1/training/workspaces/0198ae5a-2529-7c1a-801b-dc9d5f876a94/integrations",
+      createBody(),
+    );
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ code: "workspace_not_found" });
+
+    expect(
+      (
+        await call(
+          "GET",
+          "/api/internal/v1/training/workspaces/not-a-uuid/integrations",
+        )
+      ).status,
+    ).toBe(422);
+  });
+});

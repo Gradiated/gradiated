@@ -251,6 +251,7 @@ export const createTestApp = ({
           services.workspaces?.authenticateCredential ??
           (async () => undefined),
       },
+      workspaceIntegrations: service("workspaceIntegrations"),
       oauthDevice: service("oauthDevice"),
     },
   });

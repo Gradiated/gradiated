@@ -19,6 +19,40 @@ the new one. It has no per-IP rate limit.
   (`estimated_amount_nano_usd` or `estimated_cost_usd`) → `{allowed, reason?}`.
 - `POST /api/internal/v1/billing/usage-events`: up to 500 priced training
   events, billed once each by `event_id`.
+- `/api/internal/v1/training/workspaces/{ws}/integrations[/{id}]`: list
+  (`?provider=&name=&cursor=&limit=`), get, create (`id` kept only for grad's
+  one-time move), patch and delete workspace integrations, which grad proxies
+  for its SDK and CLI. `POST …/{id}/resolve` `{use}` returns the integration
+  with its credentials for one use and logs every call
+  (`integration_resolved`, never suppressed).
+
+## Workspace integrations
+
+On Gradiated Cloud a workspace's connections to the tools training uses
+(Langfuse, LangSmith, Braintrust, PostHog, Phoenix, Hugging Face, W&B, MLflow)
+live in the `workspace_integrations` table; see
+[DATA_MODEL.md](../../../docs/DATA_MODEL.md). The console manages them through
+`/api/v1/workspaces/{workspace_id}/integrations[/{name}]` with grad's public
+`Integration` shape: members read, organization admins of an unarchived
+workspace write, and workspace API keys can't call them.
+
+- Credentials are encrypted with data keys from the KMS key in
+  `INTEGRATIONS_KMS_KEY_ID` (the API's Pod Identity needs `kms:GenerateDataKey`
+  and `kms:Decrypt` on it). Locally, set `INTEGRATIONS_ENCRYPTION_KEY` to 32
+  random bytes in base64. With neither, the routes answer 503
+  `integrations_unavailable`.
+- `used_by` and the delete check come from grad's internal
+  `GET /internal/v1/workspaces/{ws}/integrations/{id}/usage`; a delete answers
+  409 `integration_in_use` with `used_by`. After new credentials are saved the
+  API calls grad's `POST …/rotated` (three tries) so grad resumes the sources
+  it paused. Both use a service JWT (`sub` `service:api`) at `GRAD_SERVER_URL`;
+  without it nothing is reported as using an integration.
+- When grad can't answer, reads and deletes answer 503 `training_unavailable`
+  and change nothing. A credentials update that grad can't hear about is saved
+  and answers 503 too; sending it again is safe.
+- Archiving a workspace deletes its integrations.
+- The connection test runs in grad: the console calls grad's
+  `POST /v1/integrations/{name}/test`, which writes the status back here.
 
 ## Engineer onboarding
 

@@ -1322,6 +1322,9 @@
               ]
             },
             "maxItems": 100
+          },
+          "used_by": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationUsage"
           }
         },
         "required": [
@@ -1331,6 +1334,80 @@
           "detail",
           "code",
           "request_id"
+        ]
+      },
+      "WorkspaceIntegrationUsage": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Everything that uses the integration: sources, plus imports and runs that have not finished. At most 100 of each kind are listed."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "dataset": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "dataset"
+              ]
+            },
+            "description": "Sources syncing through it."
+          },
+          "imports": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id"
+              ]
+            },
+            "description": "Queued or running Hugging Face imports."
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "description": "Queued or running runs logging through it."
+          }
+        },
+        "required": [
+          "count",
+          "sources",
+          "imports",
+          "runs"
         ]
       },
       "BillingAccount": {
@@ -3066,6 +3143,197 @@
           "name"
         ],
         "additionalProperties": false
+      },
+      "WorkspaceIntegrationList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceIntegration"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "WorkspaceIntegration": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.",
+            "example": "langfuse-prod"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationProvider"
+          },
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Where its credentials go: the provider's base URL."
+          },
+          "status": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationStatus"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "example": "2026-08-16T12:00:00.000Z"
+          },
+          "used_by": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationUsage"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-16T12:00:00.000Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-16T12:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "provider",
+          "host",
+          "status",
+          "last_error",
+          "last_checked_at",
+          "used_by",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "A workspace's connection to a provider (Langfuse, Hugging Face, W&B, ...), used by training sources, imports and loggers. Its credentials are write-only."
+      },
+      "WorkspaceIntegrationProvider": {
+        "type": "string",
+        "enum": [
+          "langfuse",
+          "langsmith",
+          "braintrust",
+          "posthog",
+          "phoenix",
+          "huggingface",
+          "wandb",
+          "mlflow"
+        ]
+      },
+      "WorkspaceIntegrationStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "failing",
+          "untested"
+        ],
+        "description": "`ok`: the last connection test passed. `failing`: it failed (`last_error` says why). `untested`: not tested since it was created or changed."
+      },
+      "CreateWorkspaceIntegration": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationProvider"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "Default: the provider (`langfuse`), then `langfuse-2`, `langfuse-3`, ...",
+            "example": "langfuse-prod"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host."
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationCredentials"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "additionalProperties": false
+      },
+      "WorkspaceIntegrationCredentials": {
+        "type": "object",
+        "properties": {
+          "public_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Langfuse public key (`pk-lf-...`)."
+          },
+          "secret_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Langfuse secret key (`sk-lf-...`)."
+          },
+          "api_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "LangSmith, Braintrust or W&B API key; Phoenix API key (optional)."
+          },
+          "personal_api_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "PostHog personal API key (`phx_...`)."
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Hugging Face access token; MLflow tracking-server bearer token (optional)."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; phoenix `api_key` (optional); huggingface `token`; mlflow `token` (optional)."
+      },
+      "UpdateWorkspaceIntegration": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048,
+            "description": "The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Changing the host of an integration that holds credentials needs every credential again, in this request."
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationCredentials"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Changes the host or rotates credentials; the status returns to `untested`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration."
       },
       "McpToolList": {
         "type": "object",
@@ -11533,6 +11801,470 @@
           },
           "503": {
             "description": "Serving state is unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/integrations": {
+      "get": {
+        "x-gradiated-audience": "console",
+        "operationId": "listWorkspaceIntegrations",
+        "summary": "List integrations",
+        "description": "The workspace's integrations by name, each with what uses it (from the training service).",
+        "tags": [
+          "Workspace integrations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            },
+            "required": true,
+            "name": "workspace_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceIntegrationProvider"
+            },
+            "required": false,
+            "name": "provider",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of integrations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceIntegrationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or integration was not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "x-gradiated-audience": "console",
+        "operationId": "createWorkspaceIntegration",
+        "summary": "Create an integration",
+        "description": "Connects a provider. Credentials are encrypted and never returned; the status is `untested` until grad's connection test runs.",
+        "tags": [
+          "Workspace integrations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            },
+            "required": true,
+            "name": "workspace_id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkspaceIntegration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The integration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceIntegration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only organization admins can change integrations, and not in archived workspaces.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or integration was not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`integration_exists`: the name is taken.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`integration_host_required`, `integration_host_invalid`, `integration_credentials_invalid` or a malformed body.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/integrations/{name}": {
+      "get": {
+        "x-gradiated-audience": "console",
+        "operationId": "getWorkspaceIntegration",
+        "summary": "Get an integration",
+        "tags": [
+          "Workspace integrations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            },
+            "required": true,
+            "name": "workspace_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "description": "Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.",
+              "example": "langfuse-prod"
+            },
+            "required": true,
+            "description": "Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.",
+            "name": "name",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The integration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceIntegration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or integration was not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "x-gradiated-audience": "console",
+        "operationId": "updateWorkspaceIntegration",
+        "summary": "Update an integration",
+        "description": "Changes the host or rotates credentials, and resets the status to `untested`. After a rotation the training service resumes the sources it paused; if it can't be told, the answer is 503 with the credentials already saved, and repeating the request is safe.",
+        "tags": [
+          "Workspace integrations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            },
+            "required": true,
+            "name": "workspace_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "description": "Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.",
+              "example": "langfuse-prod"
+            },
+            "required": true,
+            "description": "Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.",
+            "name": "name",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceIntegration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The integration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceIntegration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only organization admins can change integrations, and not in archived workspaces.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or integration was not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`integration_credentials_required` (a new host needs every credential again), `integration_host_invalid`, `integration_credentials_invalid` or a malformed body.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "x-gradiated-audience": "console",
+        "operationId": "deleteWorkspaceIntegration",
+        "summary": "Delete an integration",
+        "description": "Deletes the integration and its credentials, unless something still uses it.",
+        "tags": [
+          "Workspace integrations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            },
+            "required": true,
+            "name": "workspace_id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "description": "Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.",
+              "example": "langfuse-prod"
+            },
+            "required": true,
+            "description": "Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.",
+            "name": "name",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The integration is deleted."
+          },
+          "401": {
+            "description": "Authentication is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only organization admins can change integrations, and not in archived workspaces.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or integration was not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`integration_in_use`: `used_by` lists the sources, imports and runs that use it.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted.",
             "content": {
               "application/problem+json": {
                 "schema": {

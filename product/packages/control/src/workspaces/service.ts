@@ -19,6 +19,7 @@ import {
 import type { ControlDatabase } from "../db/client.js";
 import {
   apiKeys,
+  workspaceIntegrations,
   workspaces,
   type OrganizationRole,
 } from "../db/schema/index.js";
@@ -260,14 +261,20 @@ export const createWorkspaceApiKeyService = (
           "The default workspace cannot be deleted.",
         );
 
-      await database
-        .update(workspaces)
-        .set({
-          archivedAt: new Date(),
-          traceCaptureEnabled: false,
-          updatedAt: new Date(),
-        })
-        .where(eq(workspaces.id, workspaceId));
+      // Archiving deletes the workspace's integrations and their credentials.
+      await database.transaction(async (transaction) => {
+        await transaction
+          .update(workspaces)
+          .set({
+            archivedAt: new Date(),
+            traceCaptureEnabled: false,
+            updatedAt: new Date(),
+          })
+          .where(eq(workspaces.id, workspaceId));
+        await transaction
+          .delete(workspaceIntegrations)
+          .where(eq(workspaceIntegrations.workspaceId, workspaceId));
+      });
     },
 
     async listApiKeys(userId, workspaceId) {

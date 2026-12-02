@@ -2,7 +2,9 @@ import { z } from "zod";
 import {
   ARTIFACT_SOURCES,
   GradArtifactIdSchema,
+  GradIntegrationUsageResponseSchema,
   UuidSchema,
+  type IntegrationUsage,
 } from "@gradiated/contracts";
 import { ControlServiceError } from "../errors.js";
 
@@ -84,8 +86,9 @@ const notServable = () =>
     "This artifact cannot be published.",
   );
 
-// grad-server's internal artifact resolve route currently checks this scope.
-export type GradScope = "artifacts:pin";
+// The scopes grad-server's internal routes check.
+export type GradScope =
+  "artifacts:pin" | "integrations:usage" | "integrations:rotated";
 
 export type GradArtifacts = {
   resolve(workspaceId: string, reference: string): Promise<GradArtifact | null>;
@@ -108,25 +111,25 @@ const unavailable = (cause?: unknown) =>
     cause,
   );
 
-/**
- * grad-server's internal artifact routes. `authorization` returns the bearer for
- * a call scoped to one workspace: a service JWT (`sub = service:inference`).
- */
-export const createGradArtifacts = ({
-  baseUrl,
-  authorization,
-  fetch: request = fetch,
-  timeoutMs = 10_000,
-}: {
+type GradConnection = {
   baseUrl: string;
+  // The bearer for one workspace-scoped call: a service JWT (`sub = service:<name>`).
   authorization: (call: {
     workspaceId: string;
     scopes: readonly GradScope[];
   }) => Promise<string>;
   fetch?: typeof fetch;
   timeoutMs?: number;
-}): GradArtifacts => {
-  const call = async (
+};
+
+// One call to grad's internal listener; network failures become `unavailable`.
+const gradCaller = ({
+  baseUrl,
+  authorization,
+  fetch: request = fetch,
+  timeoutMs = 10_000,
+}: GradConnection) => {
+  return async (
     method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     workspaceId: string,
@@ -160,9 +163,19 @@ export const createGradArtifacts = ({
     }
     return { status: response.status, json };
   };
+};
 
-  const workspacePath = (workspaceId: string) =>
-    `/internal/v1/workspaces/${encodeURIComponent(UuidSchema.parse(workspaceId))}`;
+const workspacePath = (workspaceId: string) =>
+  `/internal/v1/workspaces/${encodeURIComponent(UuidSchema.parse(workspaceId))}`;
+
+/**
+ * grad-server's internal artifact routes. `authorization` returns the bearer for
+ * a call scoped to one workspace: a service JWT (`sub = service:inference`).
+ */
+export const createGradArtifacts = (
+  connection: GradConnection,
+): GradArtifacts => {
+  const call = gradCaller(connection);
 
   const artifact = (json: unknown) => {
     const parsed = GradArtifactSchema.safeParse(json);
@@ -198,6 +211,55 @@ export const createGradArtifacts = ({
       if (resolved.workspace_id !== workspaceId) return null;
 
       return resolved;
+    },
+  };
+};
+
+export type GradIntegrations = {
+  // What uses the integration: sources, and imports and runs not finished.
+  usage(workspaceId: string, integrationId: string): Promise<IntegrationUsage>;
+  // Credentials changed: grad resumes the paused sources that use it. Idempotent.
+  rotated(workspaceId: string, integrationId: string): Promise<void>;
+};
+
+const RotatedSchema = z.object({ resumed: z.array(z.string()) }).passthrough();
+
+/**
+ * grad-server's internal integration routes. Any failure, including an
+ * unexpected answer, is `unavailable`: the caller can't know what uses the
+ * integration or whether grad heard about the change.
+ */
+export const createGradIntegrations = (
+  connection: GradConnection,
+): GradIntegrations => {
+  const call = gradCaller(connection);
+  const path = (workspaceId: string, integrationId: string) =>
+    `${workspacePath(workspaceId)}/integrations/${encodeURIComponent(integrationId)}`;
+
+  return {
+    async usage(workspaceId, integrationId) {
+      const { status, json } = await call(
+        "GET",
+        `${path(workspaceId, integrationId)}/usage`,
+        workspaceId,
+        ["integrations:usage"],
+      );
+      const parsed = GradIntegrationUsageResponseSchema.safeParse(json);
+      if (status !== 200 || !parsed.success)
+        throw unavailable(new Error(`integration usage ${status}`));
+
+      return parsed.data.used_by;
+    },
+
+    async rotated(workspaceId, integrationId) {
+      const { status, json } = await call(
+        "POST",
+        `${path(workspaceId, integrationId)}/rotated`,
+        workspaceId,
+        ["integrations:rotated"],
+      );
+      if (status !== 200 || !RotatedSchema.safeParse(json).success)
+        throw unavailable(new Error(`integration rotated ${status}`));
     },
   };
 };

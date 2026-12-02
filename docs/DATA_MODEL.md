@@ -224,6 +224,30 @@ Organization-level connections to external providers. No credentials are stored:
 
 The stored Slack row, not the channel purpose, is the proof that a channel belongs to an organization. The row is inserted as `pending` as soon as Slack creates the channel and before its purpose is set, becomes `active` once Slack confirms an invitation, and is revoked when Slack reports the channel archived or missing. Each organization may send one Slack invitation per 10 minutes, claimed atomically through `invited_at`. A GitHub row is upserted as `active` when the submission rechecks the installation with GitHub.
 
+### 7b. `workspace_integrations`
+
+A workspace's connections to the tools training uses: trace sources, the Hugging Face Hub and training loggers. grad references them by `id` from its own database, so no foreign key protects that link; the API asks grad what uses one before deleting it.
+
+| Field                     | Type        | Null | Rules                                                                                         |
+| ------------------------- | ----------- | ---- | --------------------------------------------------------------------------------------------- |
+| `id`                      | text        | no   | Primary key; `int_` and 24 hex characters (grad's ids are kept when it moves its own)         |
+| `workspace_id`            | uuid        | no   | FK `workspaces.id`, cascade                                                                   |
+| `name`                    | text        | no   | Slug, unique per workspace                                                                    |
+| `provider`                | text        | no   | `langfuse`, `langsmith`, `braintrust`, `posthog`, `phoenix`, `huggingface`, `wandb`, `mlflow` |
+| `host`                    | text        | no   | The provider's base URL                                                                       |
+| `allowed_hosts`           | text[]      | no   | Where grad may send the credentials, derived from `host`                                      |
+| `credentials_key_id`      | text        | no   | `kms:<key>` or `local:<digest>`                                                               |
+| `credentials_nonce`       | bytea       | no   | AES-256-GCM nonce                                                                             |
+| `credentials_ciphertext`  | bytea       | no   | The credentials JSON object, sealed; additional data is the workspace and integration id      |
+| `credentials_wrapped_key` | bytea       | yes  | The value's data key wrapped by KMS (null for a local key)                                    |
+| `status`                  | text        | no   | `ok`, `failing`, `untested`                                                                   |
+| `last_error`              | text        | yes  | Why the last connection test failed                                                           |
+| `last_checked_at`         | timestamptz | yes  | When grad last tested the connection                                                          |
+| `created_at`              | timestamptz | no   | Creation time                                                                                 |
+| `updated_at`              | timestamptz | no   | Last mutation time                                                                            |
+
+Each seal uses a fresh KMS data key with the workspace and integration ids as encryption context. Credentials are returned only to grad's `resolve`, which is logged. Archiving a workspace deletes its integrations.
+
 ### 8. `workspaces`
 
 | Field                   | Type        | Null | Rules                                                   |

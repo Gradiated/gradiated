@@ -11,6 +11,7 @@ import type {
   TrainingService,
   WaitlistService,
   WorkspaceApiKeyService,
+  WorkspaceIntegrationService,
 } from "@gradiated/control";
 
 import type {
@@ -86,5 +87,6 @@ export interface ApiServices {
   traces: TraceService;
   training: TrainingService;
   workspaces: WorkspaceApiKeyService;
+  workspaceIntegrations: Omit<WorkspaceIntegrationService, "internal">;
   oauthDevice: OAuthDeviceService;
 }

@@ -43,6 +43,46 @@ export const pushDatasetSnippet = (
   };
 };
 
+// The SDK's recipe class for a recipe kind, with the arguments a quick start
+// needs (the recipes that pick their own model take none).
+// A continued artifact (`name@version`) is passed as the SDK's Artifact, as
+// the docs show; a catalog id is passed as is.
+const pythonModel = (model: string) =>
+  model.includes("@")
+    ? `client.artifacts.get(${JSON.stringify(model)})`
+    : JSON.stringify(model);
+
+const pythonRecipe = (
+  recipe: string,
+  model: string,
+): { name: string; args: string } => {
+  const m = `model=${pythonModel(model)}`;
+  switch (recipe) {
+    case "dpo":
+      return { name: "DPORecipe", args: m };
+    case "reward":
+      return { name: "RewardModelRecipe", args: m };
+    case "router":
+      return { name: "RouterRecipe", args: "" };
+    case "decision":
+      return { name: "DecisionModelRecipe", args: "" };
+    case "embedding":
+      return { name: "EmbeddingRecipe", args: "" };
+    case "distill":
+      return {
+        name: "DistillRecipe",
+        args: `${m}, teacher="TEACHER_MODEL_ID"`,
+      };
+    case "cartridge":
+      return {
+        name: "CartridgeRecipe",
+        args: `${m}, context=Context.from_file("context.md")`,
+      };
+    default:
+      return { name: "SFTRecipe", args: m };
+  }
+};
+
 export const startRunSnippet = (
   tab: RunSnippetTab,
   options?: {
@@ -60,17 +100,18 @@ export const startRunSnippet = (
   const runName = `${slug.slice(0, 64 - 5 - recipe.length - 1).replace(/-$/, "")}-${recipe}`;
 
   if (tab === "python-managed") {
+    const { name: recipeClass, args } = pythonRecipe(recipe, model);
     return {
       language: "python",
       code: [
-        "import grad",
+        `from grad import ${recipeClass === "CartridgeRecipe" ? "Context, " : ""}Grad`,
+        `from grad.recipes import ${recipeClass}`,
         "",
-        "with grad.Grad() as client:",
+        "with Grad() as client:",
         "    run = client.runs.create(",
-        `        dataset=${JSON.stringify(dataset)},`,
-        `        recipe=${JSON.stringify(recipe)},`,
-        `        model=${JSON.stringify(model)},`,
+        `        dataset=client.datasets.get(${JSON.stringify(dataset)}),`,
         `        name=${JSON.stringify(runName)},`,
+        `        recipe=${recipeClass}(${args}),`,
         "        max_cost_usd=20.0,",
         "    )",
         "    run.wait()",
@@ -82,16 +123,26 @@ export const startRunSnippet = (
     return {
       language: "python",
       code: [
-        "import grad",
+        "from grad import Grad, Record, optim",
         "",
-        "with grad.Grad() as client:",
+        "# One training example; build batches from your own records.",
+        "batch = [",
+        "    Record(",
+        "        messages=[",
+        '            {"role": "user", "content": "Count users."},',
+        '            {"role": "assistant", "content": "SELECT count(*) FROM users;"},',
+        "        ]",
+        "    )",
+        "]",
+        "",
+        "with Grad() as client:",
         "    with client.trainers.create(",
-        `        model=${JSON.stringify(model)},`,
+        `        model=${pythonModel(model)},`,
         `        name=${JSON.stringify(`${runName}-loop`)},`,
         "        max_cost_usd=25.0,",
         "    ) as trainer:",
         "        trainer.forward_backward(batch)",
-        "        trainer.optim_step()",
+        "        trainer.optim_step(optim.AdamW(lr=5e-4))",
         "        checkpoint = trainer.save_state()",
       ].join("\n"),
     };

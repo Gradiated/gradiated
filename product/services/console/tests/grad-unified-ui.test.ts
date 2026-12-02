@@ -1,3 +1,4 @@
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -68,6 +69,7 @@ import {
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { PlanSummary } from "@/components/training/plan-summary";
 import { RecordInspectorPanel } from "@/components/training/records-preview";
+import { sourceIdempotencyKey } from "@/components/training/add-source-dialog";
 import { integrationUsage } from "@/components/training/integrations";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
 import {
@@ -75,12 +77,16 @@ import {
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
 import {
+  fetchTrainerOpHistory,
   hasBusyTrainerInPages,
+  hasLiveTrainerInPages,
+  integrationsQuery,
   saveNewIntegration,
   testSaved,
 } from "@/hooks/use-grad";
 import { ApiError } from "@/api/client";
 import { httpStatus } from "@/lib/errors";
+import { integrationsAvailability } from "@/lib/grad/config";
 import { integrationSaveMessage } from "@/lib/grad/errors";
 import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
@@ -605,7 +611,7 @@ describe("interactive run detail helpers and views", () => {
 });
 
 describe("integrations settings and the add-source form", () => {
-  it("renders integrations with status, usage, and delete disabled while in use", () => {
+  it("renders integrations with status, usage, and an actions menu", () => {
     const html = renderToStaticMarkup(
       createElement(IntegrationsSection, {
         integrations,
@@ -622,13 +628,13 @@ describe("integrations settings and the add-source form", () => {
     expect(html).toContain("langfuse");
     expect(html).toContain("Connected");
     expect(html).toContain("Failing");
-    expect(html).toContain("personal API key was revoked");
+    // The failing reason is a tooltip, not inline text.
+    expect(html).not.toContain("personal API key was revoked");
     expect(html).toContain("Not verified");
-    expect(html).toContain("1 source (support-traces)");
+    expect(html).toContain("1 source");
+    expect(html).not.toContain("(support-traces)");
     expect(html).toContain("Not used");
-    expect(html).toContain(
-      "In use by 1 source (support-traces). Remove those first.",
-    );
+    expect(html).toContain('aria-label="Actions for langfuse"');
     // No secret names, allowed hosts, or PK:SK formats anywhere.
     expect(html).not.toMatch(/secret|allowed host|pk:sk/i);
 
@@ -679,7 +685,7 @@ describe("integrations settings and the add-source form", () => {
       runs: [{ id: "run_d", name: "nightly-sft" }],
     };
     expect(integrationUsage({ usedBy })).toBe(
-      "2 sources (support), 1 running import, 1 run (nightly-sft), 1 more",
+      "2 sources, 1 running import, 1 run, 1 more",
     );
     expect(
       integrationUsage({
@@ -883,7 +889,7 @@ describe("integrations settings and the add-source form", () => {
       expect(refused).toBeInstanceOf(IntegrationInUseError);
       expect(httpStatus(refused)).toBe(409);
       expect(integrationUsage(refused as IntegrationInUseError)).toBe(
-        "1 source (support)",
+        "1 source",
       );
     } finally {
       stub.__apiFetch.impl = real;
@@ -1002,6 +1008,123 @@ describe("organization integrations on Settings → Integrations", () => {
     expect(slack("active")).toContain("Connected");
     expect(slack("active")).toContain("#ext-acme-gradiated");
     expect(slack("active")).not.toContain("Resend invite");
+  });
+});
+
+describe("the grad-integrations flag", () => {
+  it("makes integrations available only with training and the flag both on", () => {
+    expect(integrationsAvailability(true, true)).toBe(true);
+    expect(integrationsAvailability(true, false)).toBe(false);
+    expect(integrationsAvailability(false, true)).toBe(false);
+    expect(integrationsAvailability("loading", true)).toBe("loading");
+    expect(integrationsAvailability(true, "loading")).toBe("loading");
+    expect(integrationsAvailability("loading", false)).toBe(false);
+  });
+
+  it("makes no integrations request while the flag is off", async () => {
+    const stub = globalThis as unknown as {
+      __apiFetch: { impl: typeof fetch };
+    };
+    const real = stub.__apiFetch.impl;
+    const requested: string[] = [];
+    stub.__apiFetch.impl = async (input) => {
+      requested.push((input as Request).url);
+      return Response.json({ data: [], next_cursor: null });
+    };
+    const client = new QueryClient();
+    const observe = async (available: boolean) => {
+      const observer = new QueryObserver(
+        client,
+        integrationsQuery("ws_1", available),
+      );
+      const unsubscribe = observer.subscribe(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      unsubscribe();
+    };
+    try {
+      await observe(false);
+      expect(requested).toEqual([]);
+
+      await observe(true);
+      expect(requested).toHaveLength(1);
+      expect(requested[0]).toContain("/api/v1/workspaces/ws_1/integrations");
+    } finally {
+      stub.__apiFetch.impl = real;
+      client.clear();
+    }
+  });
+});
+
+describe("review fixes for the training UI", () => {
+  it("keeps polling trainers that haven't ended", () => {
+    const page = (status: string) => ({
+      data: [{ ...readyTrainer, status } as typeof readyTrainer],
+    });
+    expect(hasLiveTrainerInPages([page("parked")])).toBe(true);
+    expect(hasLiveTrainerInPages([page("ready")])).toBe(true);
+    expect(hasLiveTrainerInPages([page("closed")])).toBe(false);
+    expect(hasLiveTrainerInPages(undefined)).toBe(false);
+  });
+
+  it("reads ?samples=1 to show sample sessions", () => {
+    expect(parseRunsSearch({ samples: "1" })).toEqual({ samples: true });
+    expect(parseRunsSearch({ kind: "interactive", samples: true })).toEqual({
+      kind: "interactive",
+      samples: true,
+    });
+    expect(parseRunsSearch({ samples: "no" })).toEqual({});
+  });
+
+  it("sends small sample percentages as entered", () => {
+    expect(sampleRate({ ...emptySourceForm(), samplePercent: "0.001" })).toBe(
+      0.00001,
+    );
+  });
+
+  it("reuses the source create key for the same inputs only", () => {
+    const inputs = { dataset: "d", integration: "langfuse", source: { a: 1 } };
+    const key = sourceIdempotencyKey("salt", inputs);
+    expect(sourceIdempotencyKey("salt", { ...inputs })).toBe(key);
+    expect(
+      sourceIdempotencyKey("salt", { ...inputs, integration: "langfuse-2" }),
+    ).not.toBe(key);
+    expect(key.length).toBeLessThanOrEqual(255);
+  });
+
+  it("builds Python snippets the SDK accepts", () => {
+    const managed = startRunSnippet("python-managed", {
+      dataset: "support",
+      recipe: "dpo",
+    }).code;
+    expect(managed).toContain("from grad.recipes import DPORecipe");
+    expect(managed).toContain('dataset=client.datasets.get("support")');
+    expect(managed).toContain('recipe=DPORecipe(model="qwen/qwen3-8b")');
+    // "Start a run from this checkpoint" passes the promoted artifact.
+    for (const tab of ["python-interactive", "python-managed"] as const) {
+      const continued = startRunSnippet(tab, {
+        dataset: "support",
+        model: "support-sft@2026-11-24-1",
+      }).code;
+      expect(continued).toContain(
+        'model=client.artifacts.get("support-sft@2026-11-24-1")',
+      );
+    }
+    const interactive = startRunSnippet("python-interactive").code;
+    expect(interactive).toMatch(/^batch = \[/m);
+    expect(interactive).toContain("optim_step(optim.AdamW(");
+  });
+
+  it("loads the whole op history for the charts, capped", async () => {
+    const op = (n: number) => ({ id: `op_${n}` }) as unknown as TrainerOp;
+    const calls: Array<string | undefined> = [];
+    const result = await fetchTrainerOpHistory(async ({ cursor }) => {
+      calls.push(cursor);
+      return cursor
+        ? { data: [op(3)], nextCursor: null }
+        : { data: [op(1), op(2)], nextCursor: "c2" };
+    });
+    expect(calls).toEqual([undefined, "c2"]);
+    expect(result).toEqual({ ops: [op(1), op(2), op(3)], capped: false });
   });
 });
 

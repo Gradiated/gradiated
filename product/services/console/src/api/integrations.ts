@@ -18,9 +18,7 @@ type WireIntegration = components["schemas"]["WorkspaceIntegration"];
  * grad answers tests with its own status words until 0.2.0-alpha.16
  * (`ok`, `untested`); this maps them to the one vocabulary.
  */
-export const integrationStatus = (
-  status: string,
-): Integration["status"] =>
+export const integrationStatus = (status: string): Integration["status"] =>
   status === "ok" || status === "active"
     ? "active"
     : status === "failing"

@@ -59,6 +59,17 @@ import {
 import { cn } from "@/lib/utils";
 import { LoadFailed } from "@/pages/console-page";
 
+/** `salt` plus a hash of the create's inputs (Idempotency-Key: up to 255 visible ASCII). */
+export const sourceIdempotencyKey = (salt: string, inputs: unknown) => {
+  let hash = 0x811c9dc5;
+  for (const char of JSON.stringify(inputs)) {
+    hash ^= char.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193);
+  }
+
+  return `${salt}-${(hash >>> 0).toString(16)}`;
+};
+
 type Step = "provider" | "integration" | "configure";
 
 const NEW = "__new__";
@@ -89,8 +100,12 @@ export const AddSourceDialog = ({
   // retry rotates that integration instead of creating another.
   const [created, setCreated] = useState<Integration | null>(null);
   const [form, setForm] = useState<IntegrationFormValues>(emptyFormValues);
+  // Fixed when the provider is picked, so retries send the same name.
+  const [generatedName, setGeneratedName] = useState("");
   const [source, setSource] = useState<SourceFormValues>(emptySourceForm);
-  const [sourceKey, setSourceKey] = useState(newIdempotencyKey);
+  // One idempotency key per logical create: the same inputs (after Back,
+  // or a retry after a lost response) reuse it; changed inputs get another.
+  const [keySalt] = useState(newIdempotencyKey);
   const [error, setError] = useState<string | null>(null);
 
   const all = integrations.data ?? [];
@@ -100,11 +115,11 @@ export const AddSourceDialog = ({
   const pickProvider = (next: ProviderSpec) => {
     const own = integrationsFor(all, next.id);
     setSpec(next);
+    setGeneratedName(defaultIntegrationName(next.id, all));
     setChoice(own[0]?.name ?? NEW);
     setCreated(null);
     setForm(emptyFormValues());
     setSource(emptySourceForm());
-    setSourceKey(newIdempotencyKey());
     setError(null);
     setStep("integration");
   };
@@ -118,7 +133,6 @@ export const AddSourceDialog = ({
     if (!spec) return;
     if (choice !== NEW) {
       setError(null);
-      setSourceKey(newIdempotencyKey());
       setStep("configure");
       return;
     }
@@ -139,7 +153,7 @@ export const AddSourceDialog = ({
           })
         : await createIntegration.mutateAsync({
             provider: spec.id,
-            name: form.name.trim() || defaultIntegrationName(spec.id, all),
+            name: form.name.trim() || generatedName,
             ...(host ? { host } : {}),
             credentials,
           });
@@ -156,7 +170,6 @@ export const AddSourceDialog = ({
       setChoice(tested.name);
       setCreated(null);
       setForm(emptyFormValues());
-      setSourceKey(newIdempotencyKey());
       setStep("configure");
     } catch (err) {
       setError(integrationSaveMessage(err, `Could not connect ${spec.name}.`));
@@ -175,7 +188,11 @@ export const AddSourceDialog = ({
     try {
       const { syncError } = await createSource.mutateAsync({
         dataset,
-        idempotencyKey: sourceKey,
+        idempotencyKey: sourceIdempotencyKey(keySalt, {
+          dataset,
+          integration: choice,
+          source,
+        }),
         provider: {
           kind: spec.id,
           integration: choice,
@@ -270,7 +287,7 @@ export const AddSourceDialog = ({
                 values={form}
                 onChange={setForm}
                 rotating={Boolean(created)}
-                namePlaceholder={defaultIntegrationName(spec.id, all)}
+                namePlaceholder={generatedName}
                 idPrefix="source-integration"
               />
             ) : null}
@@ -278,16 +295,7 @@ export const AddSourceDialog = ({
         ) : null}
 
         {step === "configure" && spec ? (
-          <SourceFields
-            spec={spec}
-            values={source}
-            onChange={(next) => {
-              // New inputs are a new create; a retry of the same ones reuses
-              // its key, so a lost response can't add the source twice.
-              setSourceKey(newIdempotencyKey());
-              setSource(next);
-            }}
-          />
+          <SourceFields spec={spec} values={source} onChange={setSource} />
         ) : null}
 
         <DialogFooter className="flex flex-wrap items-center justify-between gap-2">

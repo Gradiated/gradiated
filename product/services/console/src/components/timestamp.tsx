@@ -1,4 +1,49 @@
+import { useSyncExternalStore } from "react";
+
 import { cn } from "@/lib/utils";
+
+// One shared minute clock for relative timestamps ("12m ago"), so they age
+// while the page stays open. It runs only while something listens.
+const clockListeners = new Set<() => void>();
+let clockTimer: ReturnType<typeof setInterval> | undefined;
+let clockNow = Date.now();
+
+const subscribeClock = (listener: () => void) => {
+  clockListeners.add(listener);
+  if (!clockTimer) {
+    clockNow = Date.now();
+    clockTimer = setInterval(() => {
+      clockNow = Date.now();
+      for (const notify of clockListeners) notify();
+    }, 60_000);
+  }
+
+  return () => {
+    clockListeners.delete(listener);
+    if (clockListeners.size === 0 && clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = undefined;
+    }
+  };
+};
+
+const noSubscribe = () => () => {};
+
+const RELATIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Re-renders every minute while `iso` is recent enough to show relative. */
+const useRelativeNow = (iso: string | null | undefined, fixed?: Date) => {
+  const ms = iso ? Date.parse(iso) : Number.NaN;
+  const live =
+    !fixed && Number.isFinite(ms) && Date.now() - ms < RELATIVE_WINDOW_MS;
+  const tick = useSyncExternalStore(
+    live ? subscribeClock : noSubscribe,
+    () => clockNow,
+    () => clockNow,
+  );
+
+  return fixed ?? (live ? new Date(Math.max(tick, Date.now())) : undefined);
+};
 
 const shortSameYear = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -74,6 +119,8 @@ export const Timestamp = ({
   now?: Date | undefined;
   className?: string;
 }) => {
+  const current = useRelativeNow(value, now);
+
   if (!value) {
     return (
       <span className={cn("text-muted-foreground", className)}>{fallback}</span>
@@ -86,7 +133,7 @@ export const Timestamp = ({
       title={formatTimestampTooltip(value)}
       className={cn("tabular-nums whitespace-nowrap", className)}
     >
-      {formatTimestamp(value, now)}
+      {formatTimestamp(value, current)}
     </time>
   );
 };

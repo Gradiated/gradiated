@@ -244,11 +244,13 @@ const logMetricsSnippet = (language: SnippetLanguage, trainerId: string) =>
     ? `from grad import Grad
 
 trainer = Grad().trainers.get("${trainerId}")
-trainer.log_metrics(step, {"mean_reward": 0.62, "mean_turns": 3.4})`
+# Logged at the trainer's current step; pass step=N for another one.
+trainer.log_metrics({"mean_reward": 0.62, "mean_turns": 3.4})`
     : `import { Grad } from "@gradiated/grad";
 
 const trainer = await new Grad().trainers.get("${trainerId}");
-await trainer.logMetrics(step, { mean_reward: 0.62, mean_turns: 3.4 });`;
+// Logged at the trainer's current step; pass { step } for another one.
+await trainer.logMetrics({ mean_reward: 0.62, mean_turns: 3.4 });`;
 
 const LogMetricsDialog = ({ trainerId }: { trainerId: string }) => {
   const [language, setLanguage] = useState<SnippetLanguage>("python");

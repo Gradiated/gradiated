@@ -23,7 +23,8 @@ export const Integrations: PageStory = {
   play: async ({ canvasElement }) => {
     await settle(canvasElement);
     const canvas = within(canvasElement);
-    await canvas.findByText(/personal API key was revoked/);
+    // The failing reason is in a tooltip; the status badge shows.
+    await canvas.findByText("Failing");
     await canvas.findByText("Manage on GitHub");
     await canvas.findByText("#ext-acme-gradiated");
   },
@@ -75,15 +76,20 @@ export const DeleteIntegrationInUse: PageStory = {
   play: async ({ canvasElement }) => {
     await settle(canvasElement);
     const canvas = within(canvasElement);
-    const deletes = await canvas.findAllByRole("button", { name: "Delete" });
+    // `hf` is the one integration the list says nothing uses.
     await userEvent.click(
-      deletes.find((button) => !button.hasAttribute("disabled"))!,
+      await canvas.findByRole("button", { name: "Actions for hf" }),
+    );
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole("menuitem", {
+        name: /Delete/,
+      }),
     );
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(
       await body.findByRole("button", { name: "Delete integration" }),
     );
-    await body.findByText(/1 source \(support-hf\)/);
+    await body.findByText(/in use: 1 source/);
   },
 };
 export const Organization: PageStory = {

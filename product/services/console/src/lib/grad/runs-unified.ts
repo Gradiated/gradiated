@@ -4,6 +4,8 @@ export type RunsKindFilter = "all" | "managed" | "interactive";
 
 export interface RunsSearch {
   kind?: "managed" | "interactive" | undefined;
+  /** Also list sample-only sessions (`?samples=1`). */
+  samples?: true | undefined;
 }
 
 export const parseRunsSearch = (
@@ -14,8 +16,12 @@ export const parseRunsSearch = (
       ? search.kind
       : undefined;
 
+  const samples =
+    search.samples === true || search.samples === "1" || search.samples === 1;
+
   return {
     ...(kind ? { kind } : {}),
+    ...(samples ? { samples: true as const } : {}),
   };
 };
 

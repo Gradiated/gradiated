@@ -33,7 +33,7 @@ type ArchiveStorage = Pick<
 >;
 
 export const ADAPTER_WEIGHTS_PREFIX = "adapter-weights/";
-// The legacy prefix is still read, and written while the new one is not writable.
+// Summaries cached under the legacy prefix are still read, never written.
 const adapterWeightsPrefixes = (versionId: string, runId: string) => [
   `${ADAPTER_WEIGHTS_PREFIX}${versionId}/`,
   `runs/${runId}/output/adapter-weights/`,
@@ -246,11 +246,7 @@ export const createAdapterDownloads = (
         try {
           await cache.put(cacheKey, json);
         } catch {
-          try {
-            await cache.put(legacyCacheKey, json);
-          } catch {
-            // The summary is still correct; the next request recomputes it.
-          }
+          // The summary is still correct; the next request recomputes it.
         }
         return summary;
       };

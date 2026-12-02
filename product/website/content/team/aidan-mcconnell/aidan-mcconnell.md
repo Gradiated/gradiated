@@ -40,7 +40,7 @@ on each, and what the open question is. Keep this one current.
 - **An area of research.** What you are trying to find out.
 -->
 
-Models → AI infrastructure → ***Chips*** → ***Data centers*** → ***Energy***
+Models → AI infrastructure → _**Chips**_ → _**Data centers**_ → _**Energy**_
 
 Watching the first two closely. Hands-on with the last three.
 

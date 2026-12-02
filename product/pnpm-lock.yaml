@@ -208,9 +208,6 @@ importers:
       '@gradiated/control':
         specifier: workspace:*
         version: link:../../packages/control
-      '@gradiated/temporal':
-        specifier: workspace:*
-        version: link:../../packages/temporal
       '@gradiated/valkey':
         specifier: workspace:*
         version: link:../../packages/valkey

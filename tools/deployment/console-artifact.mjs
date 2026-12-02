@@ -40,7 +40,11 @@ export const consoleKey = (revision, environment = process.env) =>
         .join("\0"),
     )
     .update(
-      JSON.stringify([environment.VITE_API_URL, environment.VITE_POSTHOG_KEY]),
+      JSON.stringify([
+        environment.VITE_API_URL,
+        environment.VITE_POSTHOG_KEY,
+        environment.VITE_GRAD_API_URL,
+      ]),
     )
     .digest("hex");
 export const fileHashes = async (directory, prefix = "") => {

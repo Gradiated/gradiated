@@ -43,8 +43,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   unknown_field: {
     area: req,
     means:
-      "The body has a field the endpoint doesn't take, usually a typo. Request bodies are strict, nested objects included (before 0.2.0-alpha.9, the server dropped such a field, so `adapter: {merge_on_exprot: true}` trained with the default). `detail` names the field's path and the one it most likely meant, `recipe.adapter.merge_on_exprot: unknown field (did you mean 'merge_on_export'?)`, or lists the fields at that level, `(fields here: kind, model, adapter, ...)`. When a body has other problems too, the unknown fields come first.",
-    fix: "Rename the field as the hint says, or drop it; the [API reference](/docs/reference/training-api/) lists each endpoint's fields. Free-form maps (`metadata`, `pricing`, score maps and record contents) take any key. The SDKs raise `ValidationError`, like `validation_error`, and the CLI refuses the same typo in a run file, `split` or `--rubric` file before sending.",
+      "The body has a field the endpoint doesn't take, usually a typo. Request bodies are strict, nested objects included. `detail` names the field's path and the closest match (`recipe.adapter.merge_on_exprot: unknown field (did you mean 'merge_on_export'?)`) or lists valid fields at that level.",
+    fix: "Rename or remove the field as suggested; see the [API reference](/docs/reference/training-api/). Free-form maps (`metadata`, `pricing`, score maps, and record contents) accept any key. SDKs raise `ValidationError` and the CLI catches the same typos before sending.",
   },
   unauthorized: {
     area: req,
@@ -136,6 +136,12 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
       "A dataset with this name already exists (or, for a filter, the name belongs to another dataset).",
     fix: "Push to it instead of creating it, or pick another name.",
   },
+  dataset_in_use: {
+    area: data,
+    means:
+      "The dataset cannot be deleted while referenced by runs, evals, sources, or an active import; `detail` names the referencing resource.",
+    fix: "Wait for active imports to finish, or remove referencing sources before deleting the dataset.",
+  },
   dataset_version_not_found: {
     area: data,
     means:
@@ -197,6 +203,30 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
       "The uploaded bytes don't match the sha256 the upload was created with.",
     fix: "Upload the file again; check nothing rewrote it on the way (proxies, line-ending conversion).",
   },
+  upload_too_large: {
+    area: data,
+    means:
+      "A staged synchronous dataset push (`POST /v1/datasets/{name}/records` with `upload_id`) exceeds the compressed or uncompressed size cap.",
+    fix: "Use `POST /v1/datasets/{name}/imports` (`client.datasets.import_file(...)` or `grad import`) for larger files.",
+  },
+  invalid_upload_format: {
+    area: data,
+    means:
+      'A staged dataset push declared `format: "jsonl.gz"` (or gzip bytes) that failed gzip decompression.',
+    fix: "Verify the staged upload is valid UTF-8 JSONL or gzipped JSONL and retry.",
+  },
+  too_many_records: {
+    area: data,
+    means:
+      "A staged synchronous dataset push contains more records than allowed in one synchronous commit.",
+    fix: "Use `POST /v1/datasets/{name}/imports` (`client.datasets.import_file(...)` or `grad import`) for larger datasets.",
+  },
+  invalid_decision_schema: {
+    area: runs,
+    means:
+      "A `DecisionModelRecipe` dataset has a malformed `questions` definition or an `expected_output` value that doesn't match its declared `choice`, `noul`, or `score` schema.",
+    fix: "Ensure every question declares a valid `type` (`choice`, `noul`, `score`) and `criteria`, and that `expected_output` maps question names to valid answers.",
+  },
 
   /* -- runs and recipes -- */
   run_not_found: { area: runs, means: "No run with this id in the workspace." },
@@ -215,8 +245,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   recipe_deferred: {
     area: runs,
     means:
-      "Server-managed `GRPORecipe` runs are coming soon. Interactive RL and client-side environments work today on the [Trainer API](/docs/training/custom-loops/).",
-    fix: "Run RL loops with `client.trainers.create(...)` and client-side `Environment` / `environments.Tools`; see [RL for agents](/docs/training/recipes/rl-agents/).",
+      "This recipe kind is deferred past v0 (Wave 2). Supported managed recipes are `sft`, `dpo`, `grpo`, `router`, `decision`, `cartridge`, `embedding`, `distill`, and `reward`.",
+    fix: "Use a supported managed recipe (including `GRPORecipe` for single-turn verifiable RL) or the [Trainer API](/docs/training/custom-loops/) for custom loops.",
   },
   recipe_param_unsupported: {
     area: runs,
@@ -395,8 +425,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   invalid_datum: {
     area: trainers,
     means:
-      "A datum is missing fields its loss reads (`weights`, `coefficients`, `sampling_logprobs` or `advantages`), has a non-zero weight/coefficient at index 0, has an out-of-vocabulary token id, or is a chat sample prompt exceeding `max_seq_len`.",
-    fix: "Check token-array lengths and index-0 weights, or build RL datums with `Datum.from_sample` / `Datum.from_trajectory` and `grad.with_advantages`.",
+      "A datum is missing fields its loss reads (`weights`, `coefficients`, `sampling_logprobs` or `advantages`), has a non-zero weight/coefficient at index 0, has an out-of-vocabulary token id, or is a chat `messages` sample prompt already at or over `max_seq_len` (chat prompts with room left clamp `max_tokens` automatically).",
+    fix: "Check token-array lengths and index-0 weights, shorten the prompt below `trainer.max_seq_len`, or build RL datums with `Datum.from_sample` / `Datum.from_trajectory` and `grad.with_advantages`.",
   },
   sample_too_large: {
     area: trainers,
@@ -498,8 +528,8 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   unsupported_modality: {
     area: media,
     means:
-      "The input carries a modality (image, audio or video) that this base model, recipe or eval target does not support.",
-    fix: "Use a multimodal base model (check `modalities` on `GET /v1/base-models` or [Supported models](/docs/training/models/)) with `SFTRecipe`, the Trainer API, or multimodal evals.",
+      "The input carries a modality (image, audio or video) that this base model, recipe or eval target does not support, or `adapter.train_multimodal_projector` was enabled on a text-only base model.",
+    fix: "Use a multimodal base model (check `modalities` on `GET /v1/base-models` or [Supported models](/docs/training/models/)) with `SFTRecipe`, `DPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, the Trainer API, or multimodal evals.",
   },
   unsupported_media_type: {
     area: media,
@@ -542,7 +572,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   checkpoint_not_found: {
     area: art,
     means: "No checkpoint with this id in the workspace.",
-    fix: "Check the checkpoint id on the run or trainer (`grad runs inspect` / `grad trainers show`).",
+    fix: "Check the checkpoint id on the run or trainer (`grad runs get` / `grad runs checkpoints`).",
   },
   checkpoint_expired: {
     area: art,
@@ -568,16 +598,6 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   artifact_import_not_found: {
     area: art,
     means: "No artifact import with this id.",
-  },
-  artifact_pin_not_found: {
-    area: art,
-    means: "The artifact has no pin for this holder.",
-  },
-  artifact_pinned: {
-    area: art,
-    means:
-      "The artifact is pinned (on Gradiated Cloud, by a published model version), so it can't be deleted. `artifact.pins` lists the holders.",
-    fix: "Unpublish it there first; that removes the pin.",
   },
   artifact_not_servable: {
     area: art,
@@ -690,13 +710,13 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   eval_not_completed: {
     area: evals,
     means: "Results are available once the eval completes.",
-    fix: "Wait for it: `ev.wait()` or `grad eval wait EVAL`.",
+    fix: "Wait for it: `ev.wait()` or `grad evals wait EVAL`.",
   },
   inference_unavailable: {
     area: evals,
     means:
-      "No inference endpoint is configured for evals (501), or it is unreachable (503). On Gradiated Cloud, evals are coming soon.",
-    fix: "Self-hosted, set `GRAD_INFERENCE_BASE_URL` (and `GRAD_JUDGE_BASE_URL`); `grad local up --dev-models` starts a CPU endpoint for the test models.",
+      "No inference endpoint is configured for standalone evals (501), or it is unreachable (503).",
+    fix: "On Gradiated Cloud, standalone eval gateway routing is still rolling out (coming soon); use in-run held-out eval reports or `open_sampler` in the meantime. Self-hosted, set `GRAD_INFERENCE_BASE_URL` (and `GRAD_JUDGE_BASE_URL`); `grad local up --dev-models` starts a CPU endpoint for the test models.",
   },
   inference_error: {
     area: evals,
@@ -846,16 +866,47 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     means:
       "Gradiated Cloud's authentication couldn't be reached to check the key.",
   },
-  pin_managed_by_cloud: {
-    area: cloud,
-    means:
-      "The pin belongs to a published model version; it goes away when that version is retired, not through this endpoint.",
-  },
   checkpoint_evals_unsupported_on_cloud: {
     area: cloud,
     means:
       "`recipe.evals` (evals of each checkpoint during training) isn't supported on Gradiated Cloud yet.",
     fix: "Drop `recipe.evals` and evaluate `run.artifact` after training.",
+  },
+  max_seq_len_exceeds_context: {
+    area: runs,
+    means:
+      "`recipe.max_seq_len` exceeds the chosen encoder model's `max_context_tokens` window.",
+    fix: "Lower `max_seq_len` to fit the encoder's context limit, or choose a longer-context encoder (`baai/bge-m3`, `nomic-ai/nomic-embed-text-v1.5`, or `qwen/qwen3-embedding-0.6b`).",
+  },
+  recipe_param_invalid: {
+    area: runs,
+    means:
+      "A recipe-specific parameter failed semantic validation (for example, duplicate values in `matryoshka_dims`).",
+    fix: "Fix the parameter named in `detail` and re-plan the run.",
+  },
+  trainer_unsupported_model: {
+    area: trainers,
+    means:
+      "The requested model cannot run in an interactive `Trainer` session (for example, embedding encoders are not causal LMs).",
+    fix: "Use a causal LM from `grad models list` for `Trainer`, or use `EmbeddingRecipe` to fine-tune embedding encoders.",
+  },
+  environment_not_found: {
+    area: evals,
+    means:
+      "No registered environment matches the given `env_...` id or `name@version` reference in this workspace.",
+    fix: "Run `grad envs list` to see available environments, or push one with `grad envs push`.",
+  },
+  environment_version_exists: {
+    area: evals,
+    means:
+      "An environment with this `name` and explicit `version` already exists in the workspace (environment versions are immutable).",
+    fix: "Omit `version` to auto-increment (`v1`, `v2`, …), or pick a new version tag.",
+  },
+  invalid_environment_bundle: {
+    area: evals,
+    means:
+      "The uploaded `.tar.gz` environment bundle is malformed, exceeds the 64 MiB limit, contains unsafe archive entries, or is missing required Harbor/sandbox files.",
+    fix: "Validate the directory locally with `grad envs verify <dir>` before pushing.",
   },
 };
 
@@ -875,8 +926,8 @@ export const CLIENT_ERROR_DOCS: Record<
     area: cloud,
     statuses: [404],
     means:
-      "`api.gradiated.com` doesn't serve the training API yet; the SDKs and CLI turn its bare 404 into this error (CLI exit code 6).",
-    fix: "Run `grad local up` and `export GRADIATED_PROFILE=local`, or point at your server with `--base-url` or `GRADIATED_BASE_URL`.",
+      "The configured server returned a bare 404 without a problem `code` on a training route (CLI exit code 6) — for example, a proxy or endpoint where the training API isn't mounted.",
+    fix: "Verify your `--base-url` / `GRADIATED_BASE_URL` (use `https://api.gradiated.com` for Gradiated Cloud, or run `grad local up` with `export GRADIATED_PROFILE=local`).",
   },
 };
 

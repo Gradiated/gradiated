@@ -1,5 +1,6 @@
 import {
   boolean,
+  customType,
   index,
   integer,
   jsonb,
@@ -11,6 +12,22 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { sessions, users } from "./auth.js";
+import { workspaces } from "./organizations.js";
+
+const bytea = customType<{ data: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
+
+export const OAUTH_DEVICE_CODE_STATUSES = [
+  "pending",
+  "approved",
+  "denied",
+  "consumed",
+] as const;
+
+export type OAuthDeviceCodeStatus = (typeof OAUTH_DEVICE_CODE_STATUSES)[number];
 
 // Columns follow the field names Better Auth's OAuth provider plugin reads and writes.
 const date = (name: string) =>
@@ -216,3 +233,57 @@ export const oauthClientAssertions = pgTable("oauth_client_assertions", {
   id: text("id").primaryKey(),
   expiresAt: date("expires_at").notNull(),
 });
+
+export const oauthDeviceCodes = pgTable("oauth_device_codes", {
+  id: uuid("id").primaryKey(),
+  deviceCodeHash: bytea("device_code_hash")
+    .notNull()
+    .unique("oauth_device_codes_device_code_hash_unique"),
+  userCodeHash: bytea("user_code_hash")
+    .notNull()
+    .unique("oauth_device_codes_user_code_hash_unique"),
+  clientId: text("client_id").notNull(),
+  clientName: text("client_name").notNull(),
+  scopes: text("scopes").array().notNull(),
+  resource: text("resource").notNull(),
+  status: text("status", { enum: OAUTH_DEVICE_CODE_STATUSES })
+    .default("pending")
+    .notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  workspaceId: uuid("workspace_id").references(() => workspaces.id, {
+    onDelete: "cascade",
+  }),
+  intervalSeconds: integer("interval_seconds").default(5).notNull(),
+  lastPolledAt: date("last_polled_at"),
+  expiresAt: date("expires_at").notNull(),
+  createdAt: date("created_at").defaultNow().notNull(),
+});
+
+export const oauthDeviceRefreshTokens = pgTable(
+  "oauth_device_refresh_tokens",
+  {
+    id: uuid("id").primaryKey(),
+    familyId: uuid("family_id").notNull(),
+    tokenHash: bytea("token_hash")
+      .notNull()
+      .unique("oauth_device_refresh_tokens_token_hash_unique"),
+    clientId: text("client_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    scopes: text("scopes").array().notNull(),
+    resource: text("resource").notNull(),
+    expiresAt: date("expires_at").notNull(),
+    createdAt: date("created_at").defaultNow().notNull(),
+    rotatedAt: date("rotated_at"),
+    revokedAt: date("revoked_at"),
+  },
+  (table) => [
+    index("oauth_device_refresh_tokens_family_id_index").on(table.familyId),
+    index("oauth_device_refresh_tokens_user_id_index").on(table.userId),
+    index("oauth_device_refresh_tokens_expires_at_index").on(table.expiresAt),
+  ],
+);

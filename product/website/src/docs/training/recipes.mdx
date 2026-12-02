@@ -1,34 +1,33 @@
 # Recipes
 
 <DocsLead>
-  Pick a recipe, check the cost with a dry run, and train with sensible
-  defaults.
+  Choose a built-in recipe, preview the exact cost and resolved defaults for $0,
+  and train under a hard spend cap.
 </DocsLead>
 
-A **recipe** is a Python class that wires up a common training workflow (`RouterRecipe`, `DecisionModelRecipe`, `SFTRecipe`, `DPORecipe`, `CartridgeRecipe`, `EmbeddingRecipe`, `DistillRecipe`, `RewardModelRecipe`). When a run finishes, it saves a versioned `.grad` [`Artifact`](/docs/training/artifacts/) along with its held-out evaluation report.
+A **recipe** wires up a complete training workflow — data splitting, calibrated learning rate and schedule, checkpoints, held-out evaluation, and versioned [`Artifact`](/docs/training/artifacts/) export — with one call from any SDK, the CLI, or a YAML file.
 
 <DocsRecipeFinder />
 
 ## Built-in recipes
 
-| Recipe class          | Guide                                                       | Expected dataset fields                                                                                                                                                                           |
-| --------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RouterRecipe`        | [Model router](/docs/training/recipes/router/)              | Prompts (`messages`) + a `rubric=` (such as a `Judge`) or existing `scores` (optional `metrics.cost_usd`)                                                                                         |
-| `DecisionModelRecipe` | [Decision models](/docs/training/recipes/decision-model/)   | SystemOne `state` + `questions` (`choice`, `noul`, `score`) and `expected_output`                                                                                                                 |
-| `SFTRecipe`           | [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) | Chat records (`{"messages": [...]}`, last assistant turn is the target), `prompt` + `completion`, or `prompt` / `input.messages` + `expected_output`; `expected_output` always wins as the target |
-| `DPORecipe`           | [Preference tuning (DPO)](/docs/training/recipes/dpo/)      | `prompt` + `chosen` + `rejected` records, or paired `group_id` trajectories                                                                                                                       |
-| `CartridgeRecipe`     | [Context Cartridges](/docs/training/recipes/cartridges/)    | Static corpus (`Context`) + QA prompts (`num_tokens`)                                                                                                                                             |
-| `EmbeddingRecipe`     | [Embeddings](/docs/training/recipes/embeddings/)            | `Triplet` examples (`query`, `positive` doc, optional `negatives`)                                                                                                                                |
-| `DistillRecipe`       | [Model distillation](/docs/training/recipes/distillation/)  | Prompts only (`messages` ending in a user turn) + a `teacher` model                                                                                                                               |
-| `RewardModelRecipe`   | [Reward models](/docs/training/recipes/reward-models/)      | `prompt` + `chosen` + `rejected` pairs, and optionally answers with a score (`rubric=`)                                                                                                           |
+| Recipe class          | Guide                                                       | Expected dataset fields                                                                                                                                                                       |
+| --------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RouterRecipe`        | [Model router](/docs/training/recipes/router/)              | Prompts (`messages`) + a `rubric=` (`Judge` / validators) or existing `scores` (optional `metrics.cost_usd`)                                                                                  |
+| `DecisionModelRecipe` | [Decision models](/docs/training/recipes/decision-model/)   | SystemOne `state` + `questions` (`choice`, `noul`, `score`) + `expected_output`                                                                                                               |
+| `SFTRecipe`           | [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) | Chat records (`{"messages": [...]}`), `prompt` + `completion`, or prompt-only `messages` + `expected_output` (existing assistant turns are never overwritten)                                 |
+| `DPORecipe`           | [Preference tuning (DPO)](/docs/training/recipes/dpo/)      | `prompt` + `chosen` + `rejected`, or paired `group_id` trajectories                                                                                                                           |
+| `GRPORecipe`          | [Verifiable RL & agents](/docs/training/recipes/rl-agents/) | Prompts (`messages` or `prompt`) + `expected_output` graded by a built-in deterministic validator (`math`, `exact_match`, `contains`, `final_number`, `choice`, `json`, `non_empty`, `regex`) |
+| `CartridgeRecipe`     | [Context Cartridges](/docs/training/recipes/cartridges/)    | Static corpus (`Context`) + QA prompts                                                                                                                                                        |
+| `EmbeddingRecipe`     | [Embeddings](/docs/training/recipes/embeddings/)            | `query` + `positive` (+ optional `negatives`)                                                                                                                                                 |
+| `DistillRecipe`       | [Model distillation](/docs/training/recipes/distillation/)  | Prompts (`messages` ending in a user turn) + a `teacher` model                                                                                                                                |
+| `RewardModelRecipe`   | [Reward models](/docs/training/recipes/reward-models/)      | `prompt` + `chosen` + `rejected` pairs, and/or scored answers (`rubric=`)                                                                                                                     |
 
-Interactive [RL for agents](/docs/training/recipes/rl-agents/) works on `grad`'s `main` branch via the [Trainer API](/docs/training/custom-loops/) and client-side [Environments](/docs/training/environments/); server-managed `GRPORecipe` is coming soon.
+For multi-turn tool agents, MCP servers, Docker sandboxes, or custom Python scorers, use the [Trainer API](/docs/training/custom-loops/) with client-side [Environments](/docs/training/environments/) (see [RL for agents](/docs/training/recipes/rl-agents/)).
 
-Any dataset works as input: a list of plain chat records or a `.jsonl` file (`client.datasets.push(name, records_or_path)`), a Hugging Face dataset (`client.datasets.from_hf(...)`), or traces imported from your observability tool. See [Trajectories](/docs/training/trajectories/).
+## Plan and run with defaults
 
-## Start with recipe defaults
-
-Every recipe comes with working defaults (on a self-hosted server, pass a Qwen3 `model=` to `DecisionModelRecipe`: its default `gradiated/linden-1` trains on Gradiated Cloud only) for the base model, split, learning rate, batch size, schedule, checkpoints and evals. Pass your dataset, an output name and the recipe. Run `--dry-run` (or `runs.plan()`) first to check your data and see the estimated cost, and set `max_cost_usd=` to cap spend. You pay a fixed price per million tokens processed, set per base model.
+Every recipe ships with calibrated defaults for base model, train/eval split, learning rate (`lr="auto"`), batch size, schedule, and checkpoints. Preview the resolved plan for `$0` with `runs.plan()` (or `grad runs plan` / `grad train --plan`), then launch with `max_cost_usd=` set:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -40,7 +39,7 @@ from grad.recipes import RouterRecipe
 client = Grad()
 dataset = client.datasets.get("support-prod")
 
-# Optional pre-flight check before starting training ($0)
+# $0 pre-flight check: resolved defaults, data warnings, tokens, cost
 plan = client.runs.plan(dataset=dataset, name="support-router", recipe=RouterRecipe())
 print(plan.resolved_recipe, plan.warnings, plan.estimated_tokens, plan.estimated_cost_usd)
 
@@ -48,7 +47,7 @@ run = client.runs.create(
     dataset=dataset,
     name="support-router",
     recipe=RouterRecipe(),
-    max_cost_usd=20,  # stops gracefully and saves a checkpoint if reached
+    max_cost_usd=20,  # stops cleanly with a saved checkpoint if reached
 ).wait(
     on_metric=lambda m: print(f"step={m.step} loss={m.loss:.4f}"),
 )
@@ -118,11 +117,11 @@ fmt.Println(run.Artifact.ID, run.EvalReport)
   <DocsCodeTab label="CLI">
 
 ```bash
-# Preview resolved defaults, dataset warnings, and estimated tokens/cost ($0)
-grad train --dataset support-prod --name support-router --recipe router --dry-run
+# Preview resolved defaults, data warnings, tokens, and cost ($0)
+grad runs plan --dataset support-prod --name support-router --recipe router
 
-# Launch and stream progress
-grad train --dataset support-prod --name support-router --recipe router --max-cost-usd 20 --wait
+# Launch and stream progress (shortcut: `grad train`)
+grad runs create --dataset support-prod --name support-router --recipe router --max-cost-usd 20 --wait
 ```
 
   </DocsCodeTab>
@@ -138,13 +137,13 @@ curl "$GRADIATED_BASE_URL/v1/runs" \
   </DocsCodeTab>
 </DocsCodeTabs>
 
-### Preview with `--dry-run` before training
+### Pre-flight planning (`grad runs plan` / `--plan`)
 
-Before spending anything, run `--dry-run` (or `client.runs.plan()`) to check your dataset for unusable or truncated records and too few training steps, see every resolved default, and get a token and cost estimate:
+Before spending anything, `grad runs plan` (or `grad train --plan` / `client.runs.plan()`) inspects your dataset for unusable or truncated records, checks step count, resolves all `"auto"` parameters, and breaks down estimated cost:
 
 <DocsTerminal
-  title="Pre-flight dry run ($0)"
-  command="grad train --dataset diff-merge-prod --name fast-diff-merge --recipe sft --dry-run"
+  title="Pre-flight plan ($0)"
+  command="grad runs plan --dataset diff-merge-prod --name fast-diff-merge --recipe sft"
 >
 
 ```text
@@ -159,56 +158,35 @@ Plan for fast-diff-merge (sft on qwen/qwen3-8b, dataset diff-merge-prod v3)
   duration  : ~1h05m on one GPU (needs 36 GB of GPU memory)
   adapter   : kind=lora, rank=32, alpha=32, merge_on_export=false
   warnings:
-    - 1400 of 16000 records cannot be used by 'sft' and will be skipped (record has no assistant answer (an assistant turn, completion or expected_output) to train on); for example 'rec_8812'.
-  Start it by re-running without --dry-run (add --wait to follow it).
+    - 1400 of 16000 records cannot be used by 'sft' and will be skipped (record has no assistant answer to train on); for example 'rec_8812'.
+  Start it by re-running without --plan (add --wait to follow it).
 ```
 
 </DocsTerminal>
 
-The estimate is what the run bills: every token that goes through the model on a training step, once per epoch (both sides of a preference pair for DPO and reward models), at the base model's price, plus a distillation teacher's tokens at its price. Evaluating the held-out split during training is free. Evals the run starts are billed as evals: the labeling eval of a router or off-policy distillation run, and `evals=` on every checkpoint. `cost_breakdown` on the plan (`train_usd`, `teacher_usd`, `eval_usd`) splits `estimated_cost_usd` that way. Token counts are estimated from text length with each base model's tokenizer density, so they're close but not exact. For a dataset version with more than 100,000 records, the plan reads 100,000 of them in pages spread over the version and scales the counts, tokens, steps and cost to the full version, with the warning `Estimated from 100000 of the 2400000 records (pages spread over the dataset); the run trains on all of them.` (`total_records` stays exact). The duration on the CPU dev models (`test/tiny-qwen3`) is in seconds, and only a base with a GPU requirement reads `on one GPU (needs N GB of GPU memory)`.
+`plan.cost_breakdown` separates `train_usd`, `teacher_usd` (on-policy distillation), and `eval_usd` (router/off-policy labeling evals and checkpoint `evals=`). Held-out split evaluations during training are free. Datasets over 100,000 records are sampled across the version for fast planning while training runs on the full version.
 
-Run names don't have to be unique: each run's artifact gets a new version under the name. If a run with the same name is still queued or running, the plan and `runs.create()` warn (`run support-sft is already running (run_…); this starts a second one.`), and the created run carries it in `run.warnings`. Python also issues it as a `UserWarning` and TypeScript logs it with `console.warn`.
+Run names don't need to be unique — each completed run publishes a new versioned artifact under that name. If another run with the same name is currently queued or running, `plan()` and `create()` emit a warning so you don't start duplicates by accident.
 
-### Defaults
-
-You don't need to set anything beyond `model=`. Learning rate, adapter, batch size, schedule, checkpoints and evals all resolve automatically, and the dry run above prints each value. Anything you pass overrides the default. The full list, and how each `"auto"` value is chosen, is in the [training parameters reference](/docs/reference/training-parameters/#common-run-parameters).
-
-### Inspect resolved defaults
-
-Export the full resolved config of any run as YAML to see every default (model, split strategy and hyperparameters) and check it into Git:
+Export any run's resolved configuration to YAML for version control:
 
 ```bash
-grad runs inspect run_01J9X --yaml > recipe.yaml
+grad runs get run_01J9X --yaml > recipe.yaml
 ```
 
 ## Where your code runs
 
-Runs execute on the server's trainer workers, not on your machine, so closing your laptop never stops them. Rubric checks run in one of two places:
+Training runs execute on trainer workers, so closing your laptop or CI job never interrupts them. Check and filter execution depends on the kind of check:
 
-- **Built-in checks run on the server:** `Judge` and the built-in `validators` (`JSON`, `NonEmpty`, `ExactMatch`, `Regex`).
-- **Your Python functions run in your own process.** In an [evaluation](/docs/training/evaluations/), a `Scorer(fn=...)` runs where you call `ev.wait()`: the SDK pulls the model outputs, calls your function and posts the scores. `requirements=[...]` is checked against your installed packages before the eval starts.
-- **Training recipes take built-in checks only.** `RouterRecipe(rubric=...)` accepts a `Judge`, validators, or the name of a score already on your records. Python functions inside training recipes are coming soon.
-- **Filtering data:** field filters such as `dataset.filter(scores={"resolved": ">=0.8"})` run on the server. `dataset.filter(fn)` with a Python function runs on your machine and saves the matching IDs as a server-side view.
+- **Server-side:** `Judge`, built-in `validators.*` (`JSON`, `NonEmpty`, `ExactMatch`, `Regex`, `MathEquivalence`, `IFEval`), and field filters (`dataset.filter(scores=...)`).
+- **Your local process:** Custom Python `Scorer`, `StatefulScorer`, and `GroupScorer` functions in [evaluations](/docs/training/evaluations/) and [RL environments](/docs/training/environments/), plus Python predicate filters (`dataset.filter(fn)`).
+- **Managed recipes:** Accept server-side `Judge` / validator rubrics or precomputed score names (`rubric="resolved"`). Custom Python scorers inside managed recipes require hosted sandboxes (coming soon) — pre-score your dataset first and pass the score name.
 
-Details are in the [reference](/docs/reference/training-parameters/#where-code-runs).
-
-```python
-import re
-from grad import Judge, Rubric, Scorer, validators
-
-def cites_ticket(traj) -> float:
-    return 1.0 if re.search(r"TICKET-\d+", traj.output.text) else 0.0
-
-rubric = Rubric([
-    Judge(name="resolved", model="{{SONNET_MODEL}}", prompt="Did the assistant resolve the issue?"),  # server
-    Scorer("not_empty", fn=validators.NonEmpty()),                                                    # server
-    Scorer("cites_ticket", fn=cites_ticket, weight=2.0),                                              # your process
-])
-```
+See the [training parameters reference](/docs/reference/training-parameters/#where-code-runs) for full details.
 
 ## Customize any piece
 
-Leave out any argument to keep the recipe's default, or override just the pieces you care about (`model`, `adapter`, `loss`, `optimizer`, `split`, `rubric`):
+Override only the parameters you care about (`model`, `adapter`, `loss`, `optimizer`, `split`, `rubric`, `evals`, `loggers`) and leave the rest at their calibrated defaults:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Router">
@@ -244,7 +222,7 @@ client = Grad()
 dataset = client.datasets.get("ticket-triage")
 
 recipe = DecisionModelRecipe(
-    model="gradiated/linden-1",
+    model="qwen/qwen3-0.6b",  # or "gradiated/linden-1" on Gradiated Cloud
     split=splits.BySession(eval_fraction=0.15),
 )
 
@@ -263,7 +241,7 @@ dataset = client.datasets.get("diff-merge-prod")
 
 recipe = SFTRecipe(
     model="qwen/qwen3-8b",
-    adapter=adapters.LoRA(rank=64),  # large dataset (>50k records): a higher rank helps
+    adapter=adapters.LoRA(rank=64),  # higher rank helps on >50k records
 )
 
 run = client.runs.create(dataset=dataset, name="fast-diff-merge", recipe=recipe).wait()
@@ -281,11 +259,34 @@ dataset = client.datasets.get("support-preferences")
 sft_art = client.artifacts.get("support-responder-sft@latest")
 
 recipe = DPORecipe(
-    model=sft_art,               # continues the SFT artifact's adapter
-    loss=losses.DPO(beta=0.3),   # default 0.1; a higher beta stays closer to the SFT model
+    model=sft_art,             # continues the SFT adapter
+    loss=losses.DPO(beta=0.3), # higher beta stays closer to the SFT reference
 )
 
 run = client.runs.create(dataset=dataset, name="support-responder", recipe=recipe).wait()
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="GRPO">
+
+```python
+from grad import Grad
+from grad.recipes import GRPORecipe
+
+client = Grad()
+dataset = client.datasets.get("gsm8k-train")
+
+recipe = GRPORecipe(
+    model="qwen/qwen3-8b",
+    validator="math",
+    group_size=8,
+    advantage="group_std",  # or "dr_grpo" | "rloo"
+    clip_low=0.2,
+    clip_high=0.28,         # Clip-Higher (DAPO)
+    kl_coef=0.04,
+)
+
+run = client.runs.create(dataset=dataset, name="math-grpo", recipe=recipe, max_cost_usd=20).wait()
 ```
 
   </DocsCodeTab>
@@ -311,7 +312,7 @@ run = client.runs.create(dataset=dataset, name="docs-cartridge", recipe=recipe).
 
 ### Run recipes from YAML
 
-A run config is a flat YAML file (`grad runs inspect RUN --yaml` writes one) that you can check into Git and run from CI. Leave out anything you want at its default:
+Check flat YAML configs into Git and drive them from CI. Unknown or misspelled keys (including nested fields like `adapter.merge_on_exprot`) are rejected immediately with a "did you mean" hint:
 
 ```yaml
 # recipe.yaml
@@ -325,15 +326,13 @@ adapter:
 ```
 
 ```bash
-grad train -f recipe.yaml --dry-run
-grad train -f recipe.yaml --wait
+grad runs plan -f recipe.yaml
+grad runs create -f recipe.yaml --set adapter.merge_on_export=true --max-cost-usd 25 --wait
 ```
 
-Every key must be one the recipe takes, nested ones included. The CLI refuses a misspelt key before it sends anything, with the field it most likely meant: `adapter: {merge_on_exprot: true}` fails with `unknown recipe field 'adapter.merge_on_exprot' (did you mean 'adapter.merge_on_export'?)`, and a `split:` block or a `--rubric` file the same way. Before 0.2.0-alpha.9, the typo was dropped and the run trained with the default. The server refuses the same fields from any client with [`422 unknown_field`](/docs/training/errors/). `--set` overrides a nested field with a dotted path: `grad train -f recipe.yaml --set adapter.merge_on_export=true`.
+## Train in stages (`SFT → DPO` or `SFT → RL`)
 
-## Train in stages (`SFT → DPO`)
-
-Every recipe produces a new `Artifact`. SFT and DPO can also start from one: to run DPO on top of SFT, wait for the SFT run, check its eval report, then pass `sft.artifact` as the DPO recipe's `model`:
+SFT and DPO runs can continue from an existing SFT or DPO LoRA artifact (`merge_on_export=False`). Adapter rank and alpha carry over automatically. You can also continue an SFT or DPO artifact into an interactive RL session via `client.trainers.create(model=sft.artifact, max_cost_usd=...)`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -349,12 +348,12 @@ sft = client.runs.create(
     name="support-responder-sft",
     recipe=SFTRecipe(model="qwen/qwen3-8b"),
 ).wait()
-print(sft.eval_report)  # check SFT before continuing
+print(sft.eval_report)
 
 dpo = client.runs.create(
     dataset=client.datasets.get("support-preferences"),
     name="support-responder",
-    recipe=DPORecipe(model=sft.artifact),  # continues the SFT adapter
+    recipe=DPORecipe(model=sft.artifact),
 ).wait()
 ```
 
@@ -409,18 +408,18 @@ dpo, err := client.Runs.Create(ctx, grad.RunParams{
   <DocsCodeTab label="CLI">
 
 ```bash
-grad train --dataset support-gold --name support-responder-sft --recipe sft --model qwen/qwen3-8b --wait
-grad train --dataset support-preferences --name support-responder --recipe dpo --model support-responder-sft@latest --wait
+grad runs create --dataset support-gold --name support-responder-sft --recipe sft --model qwen/qwen3-8b --wait
+grad runs create --dataset support-preferences --name support-responder --recipe dpo --model support-responder-sft@latest --wait
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-SFT and DPO runs can continue an SFT or DPO LoRA artifact (not a merged export, `merge_on_export=True`). The adapter's rank and alpha carry over. Router, decision model, cartridge, embedding, distillation and reward model runs start from a base model, and their artifacts can't be continued. On `grad`'s `main` branch, you can also continue an SFT or DPO artifact into an interactive RL loop with `client.trainers.create(model=sft.artifact, max_cost_usd=...)`; server-managed `GRPORecipe` is coming soon. See [RL for agents](/docs/training/recipes/rl-agents/).
+Router, decision model, cartridge, embedding, distillation, and reward model runs always start from a base model.
 
-## Live metrics and evaluation
+## Live metrics, events, and filtering runs
 
-Stream step-by-step metrics (loss, eval scores, tokens and cost so far) while a run is active, or inspect the saved `eval_report.json` afterward:
+Stream step metrics or lifecycle events while a run is active, and query past runs by status or substring:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -433,6 +432,9 @@ run = client.runs.get("run_01J9X")
 
 for metric in run.metrics(follow=True):
     print(metric.step, metric.loss, metric.eval_metrics, metric.cost_usd)
+
+failed = list(client.runs.list(status=["failed", "cancelled"], search="support"))
+counts = client.runs.counts(search="support")
 ```
 
   </DocsCodeTab>
@@ -453,24 +455,26 @@ for await (const metric of run.metrics({ follow: true })) {
   <DocsCodeTab label="CLI">
 
 ```bash
-grad runs logs run_01J9X --follow
-grad artifacts inspect fast-diff-merge@2026-11-25-2 --json
+grad runs watch run_01J9X                    # full-screen live TUI
+grad runs metrics run_01J9X --follow         # step metrics stream
+grad runs events run_01J9X --follow          # phases, checkpoints, warnings
+grad runs list --status failed,cancelled --search support
+grad runs counts --search support
+grad artifacts get fast-diff-merge@2026-11-25-2 --json
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-To find runs, filter the list on the server: `client.runs.list(status=["failed", "cancelled"], search="support")` (`search` is a name substring, any case, or an exact id), `grad.runs.list({ status: ["failed"], search: "support" })` in TypeScript, or `grad runs list --status failed,cancelled --search support`. `client.runs.counts(search="support")` (`grad runs counts`) counts them per status. To plot or compare whole curves, `GET /v1/runs/{id}/metrics?max_points=1000` returns a run's curve in one response: at most 1,000 points spaced evenly back from the newest, plus the eval points thinned the same way; the console's [Compare view](/docs/training/self-hosting/#web-ui) reads it. See [List a run's metrics](/docs/reference/training-api/#list-run-metrics).
-
-Router eval reports include `pareto_summary`: the quality drop against your fallback model at the chosen threshold, with a 95% bootstrap confidence interval, plus the offload rate and cost savings.
+To plot an entire curve in one request (for notebooks or dashboards), use `GET /v1/runs/{id}/metrics?max_points=1000`.
 
 ## When to write a custom loop
 
-Stick with a `Recipe` as long as a standard train/eval flow works. [Custom loops](/docs/training/custom-loops/) (the `Trainer` API) and custom PyTorch losses (`losses.CustomLoss`, for example SimPO) are live on `grad`'s `main` branch (landing after `0.2.0-alpha.9`). They are for building a new algorithm:
+Use a built-in recipe whenever a standard train/eval workflow fits. Drop down to [Custom loops](/docs/training/custom-loops/) (the `Trainer` API) when you need:
 
-- Multiple trainers updating together in one loop (like a separate actor and critic).
-- Custom rollout setups like replay buffers, tree search, or multi-agent self-play.
-- Manual control over batching and mid-run `trainer.snapshot()` calls.
+- Interactive multi-turn RL against [client-side environments](/docs/training/environments/), MCP tools, or server-side trainer endpoints (`trainer.endpoint()`).
+- Server-side preference and unlearning losses (`losses.SimPO`, `losses.ORPO`, `losses.KTO`, `losses.NPO`, `losses.KLAnchor`), custom PyTorch loss functions (`losses.CustomLoss`), or on-policy / self-distillation (`grad.distillation`).
+- Manual batching, `trainer.train_step(...)`, mid-run `trainer.snapshot()` sampling, or decoupled hot-swapping samplers (`client.open_sampler`).
 
 <DocsNext>
   <a href="/docs/training/rubrics/">

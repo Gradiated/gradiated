@@ -12,7 +12,9 @@ import tailwindcss from "@tailwindcss/vite";
 import remarkGfm from "remark-gfm";
 import remarkFrontmatter from "remark-frontmatter";
 import rehypeHighlight from "rehype-highlight";
+import rehypeKatex from "rehype-katex";
 import { all } from "lowlight";
+import { remarkSafeMath } from "./src/lib/remark-safe-math.js";
 import { POST as suggestModelName } from "./api/model-name-suggestions.js";
 
 const require = createRequire(import.meta.url);
@@ -57,10 +59,12 @@ const mdxPlugin = mdx({
   remarkPlugins: [
     remarkFrontmatter,
     remarkGfm,
+    remarkSafeMath,
     remarkDocsModels,
     remarkArticleCitations,
   ],
   rehypePlugins: [
+    [rehypeKatex, { strict: "ignore" }],
     [rehypeHighlight, { detect: false, languages: all }],
     rehypeDocsCodeMeta,
     rehypeArticleExternalLinks,
@@ -213,8 +217,10 @@ const syncTeamMedia = (): Plugin => {
 };
 
 export default defineConfig(({ command, isSsrBuild, mode }) => {
+  const isStorybook = process.env.STORYBOOK === "true";
   const env = loadEnv(mode, process.cwd(), "VITE_");
   if (
+    !isStorybook &&
     process.env.VERCEL_ENV === "production" &&
     !env.VITE_POSTHOG_KEY?.trim()
   ) {
@@ -230,9 +236,9 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
       ),
     },
     plugins: [
-      modelNameSuggestions,
-      syncAshbyJobs,
-      syncTeamPlaces,
+      ...(isStorybook
+        ? []
+        : [modelNameSuggestions, syncAshbyJobs, syncTeamPlaces]),
       syncTeamMedia(),
       articleCitationsPlugin(),
       {

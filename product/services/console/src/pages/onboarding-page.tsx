@@ -1,7 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Navigate,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { ArrowRight, LoaderCircle } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { updateOrganization, type CurrentUser } from "@/api/queries";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
@@ -44,7 +49,9 @@ export const OnboardingPage = () => {
     journey,
     organization: requestedOrganization,
     from,
+    next,
   } = parseOnboardingSearch(useSearch({ from: "/onboarding" }));
+  const router = useRouter();
   const postTraining = journey === POST_TRAINING_JOURNEY;
   const { user, signOut } = useSession();
   const me = useCurrentUser();
@@ -58,6 +65,13 @@ export const OnboardingPage = () => {
     : choice.kind === "ready"
       ? organizationToOnboard(user, choice.account.organizationId)
       : undefined;
+
+  const shouldResumeNext = Boolean(
+    user && !organization && !postTraining && next,
+  );
+  useEffect(() => {
+    if (shouldResumeNext && next) router.history.replace(next);
+  }, [shouldResumeNext, next, router]);
 
   if (me.isError && httpStatus(me.error) !== 401)
     return (
@@ -77,7 +91,15 @@ export const OnboardingPage = () => {
       </main>
     );
 
-  if (!organization && !postTraining) return <Navigate to="/models" />;
+  if (!organization && !postTraining) {
+    if (next)
+      return (
+        <main className="grid min-h-svh place-items-center bg-muted">
+          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+        </main>
+      );
+    return <Navigate to="/models" />;
+  }
 
   return (
     <>
@@ -87,6 +109,7 @@ export const OnboardingPage = () => {
           <OrganizationSetup
             user={user}
             organization={organization}
+            next={next}
             onOnboarded={postTraining ? setOnboarded : undefined}
             onSignOut={() => void signOut()}
           />
@@ -105,11 +128,13 @@ export const OnboardingPage = () => {
 const OrganizationSetup = ({
   user,
   organization,
+  next,
   onSignOut,
   onOnboarded,
 }: {
   user: CurrentUser;
   organization: CurrentUser["organizations"][number];
+  next?: string | undefined;
   onSignOut: () => void;
   onOnboarded: ((organizationId: string) => void) | undefined;
 }) => {
@@ -119,6 +144,7 @@ const OrganizationSetup = ({
   const [autoJoin, setAutoJoin] = useState(true);
   const client = useQueryClient();
   const navigate = useNavigate();
+  const router = useRouter();
   const selectOrganization = useWorkspaceSelection((s) => s.selectOrganization);
   const selectWorkspace = useWorkspaceSelection((s) => s.selectWorkspace);
 
@@ -145,6 +171,11 @@ const OrganizationSetup = ({
       selectOrganization(updated.id);
       selectWorkspace(updated.default_workspace_id);
       if (onOnboarded) return;
+
+      if (next) {
+        router.history.push(next);
+        return;
+      }
 
       await navigate({ to: "/models", search: { welcome: true } });
     },

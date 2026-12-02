@@ -1,19 +1,20 @@
 # Rubrics
 
 <DocsLead>
-  Score model outputs with Python checks, built-in validators, or an LLM judge.
+  Score model outputs with deterministic validators, LLM judges, or custom
+  Python functions — and combine them into one weighted signal.
 </DocsLead>
 
-A **`Rubric`** combines one or more weighted checks (a `Judge`, a `Scorer`, a `StatefulScorer`, a `GroupScorer`, or a built-in validator) into an overall score, the weighted mean of its items (`grad.combine(rubric, scores)`), and keeps each check's score by name. You can use it in four places:
+A **`Rubric`** combines one or more weighted checks into a single score in `[0, 1]` (the weighted mean, computed via `grad.combine(rubric, scores)`) while preserving each individual check's score by name. Use the same rubric across four workflows:
 
-- **Evals:** pass it as `rubric=` to [`client.evals.create`](/docs/training/evaluations/) to score each model's answers on a dataset or agent environment. A single `Judge`, `Scorer`, validator or plain function works too.
-- **RL environments (on `main` after `0.2.0-alpha.9`):** pass it to [`Environment` or `ToolsEnvironment`](/docs/training/environments/) to score rollouts locally with `Scorer`, `StatefulScorer`, `GroupScorer`, and validators.
-- **Cleaning datasets:** score old logs once with [`dataset.score(rubric)`](/docs/training/trajectories/#score-and-filter-datasets), then filter on the scores. Scoring with a `Judge` runs as an eval, so it needs an inference endpoint (self-hosted: `GRAD_INFERENCE_BASE_URL`); on Gradiated Cloud it is coming soon with evals.
-- **Router training:** pass a `Judge` or a `Rubric` of judges and validators as `rubric=` to [`RouterRecipe`](/docs/training/recipes/router/), or the name of a score already on your records (`rubric="task_success"`).
+- **Evaluations:** Pass `rubric=` to [`client.evals.create`](/docs/training/evaluations/) to score candidate models on a dataset or agent environment.
+- **RL environments:** Pass a rubric to [`Environment` or `environments.Tools`](/docs/training/environments/) to grade multi-turn rollouts locally with `Scorer`, `StatefulScorer`, `GroupScorer`, and validators.
+- **Dataset curation:** Score existing logs once with [`dataset.score(rubric)`](/docs/training/trajectories/#score-and-filter-datasets), then filter on the saved scores without re-judging.
+- **Router training:** Pass a `Judge`, a `Rubric` of built-in checks, or an existing score name (`rubric="resolved"`) to [`RouterRecipe`](/docs/training/recipes/router/).
 
 ## Building a `Rubric`
 
-Mix fast code checks (validators, exact matches, length checks) with a **`Judge`** so obvious errors are caught cheaply and the judge only grades nuance:
+Combine fast deterministic checks with an LLM `Judge` so format failures are caught cheaply while the judge evaluates nuance:
 
 ```python
 from grad import Judge, Rubric, Scorer, validators
@@ -29,38 +30,37 @@ rubric = Rubric([
 ])
 ```
 
-## Types of scorers
+## Scorer types
 
-Pick the class that matches how you grade an answer:
+| Class                | Signature                                  | Where it runs | When to use it                                                                                                                     |
+| -------------------- | ------------------------------------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **`validators.*`**   | `validators.JSON()`, `Regex(...)`, etc.    | Server        | Deterministic format, regex, math, or instruction-following checks.                                                                |
+| **`Judge`**          | `Judge(model, prompt=..., name="judge")`   | Server        | Nuanced quality grading with an LLM. Sees conversation, answer, reference, and images/audio if the judge model supports them.      |
+| **`Scorer`**         | `Scorer(name, fn=f(traj), weight=1.0)`     | Your process  | Custom Python checks (SQL parsing, schema validation, unit tests). Return a float in `[0, 1]` or a bool (`1.0`/`0.0`).             |
+| **`StatefulScorer`** | `StatefulScorer(name, fn=f(traj, handle))` | Your process  | Inspect live environment state (files, DB rows, test suite) before `teardown` in an [`Environment`](/docs/training/environments/). |
+| **`GroupScorer`**    | `GroupScorer(fn, name=None, weight=1.0)`   | Your process  | Score all rollouts of a task together (diversity, conciseness, relative efficiency) in `rollout_groups` and agent evals.           |
 
-| Class                | Signature                                  | When to use it                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| -------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **`Scorer`**         | `Scorer(name, fn=..., weight=1.0)`         | A built-in validator (`fn=validators.JSON()`), which runs on the server, or your own Python function `fn(traj) -> float`, which runs in your process. Return a score in `[0, 1]` (a bool counts as `1.0`/`0.0`).                                                                                                                                                                                                                                             |
-| **`Judge`**          | `Judge(model, prompt=..., name="judge")`   | Grade with a model id, such as `"{{SONNET_MODEL}}"`. The judge sees the conversation, the answer and any reference answer (including images/audio when the judge model supports those modalities; text-only judges see placeholders and emit a plan warning), and replies with a score in `[0, 1]`. `model` is required, with no default. It must be a priced model (see [Judge and comparison models](/docs/training/models/#judge-and-comparison-models)). |
-| **`StatefulScorer`** | `StatefulScorer(name, fn=f(traj, handle))` | Checks live environment state (database rows, test output, files) before `teardown` runs inside a client-side [`Environment`](/docs/training/environments/) or agent eval (on `main` after `0.2.0-alpha.9`).                                                                                                                                                                                                                                                 |
-| **`GroupScorer`**    | `GroupScorer(fn, name=None, weight=1.0)`   | Scores all non-error rollouts of a task together (diversity, consensus, relative efficiency). `fn` may be sync or `async def`, taking `(trajectories,)` or `(task, trajectories)` and returning one finite float (or `None`) per trajectory. Works in `rollout_groups`, `iter_rollout_groups`, and `evals.create(env=...)` (on `main` after `0.2.0-alpha.9`).                                                                                                |
+### Built-in server-side validators
 
-The built-in validators run on the server and score the trimmed output in `[0, 1]`:
+All built-in validators run on the server and return a score in `[0, 1]`:
 
-- **`validators.JSON()`:** the output parses as JSON.
-- **`validators.NonEmpty()`:** the output isn't empty.
-- **`validators.ExactMatch()`:** the output equals the record's `expected_output`, or its final assistant turn when it has no `expected_output`.
-- **`validators.Regex(pattern, flags="")`:** the pattern matches the output. Patterns use JavaScript syntax, up to 256 characters, with flags from `imsu`.
-- **`validators.MathEquivalence()` (`math_equivalence`, on `main` after `0.2.0-alpha.9`):** compares extracted answers (nested `\boxed{...}`, fractions, radicals, `\pi`/trig, intervals/tuples/sets) against `expected_output` using symbolic probing and numeric tolerance. Used by the `math500` benchmark.
-- **`validators.IFEval()` (`ifeval`, on `main` after `0.2.0-alpha.9`):** deterministic verifier covering all 25 Google IFEval instruction constraints, returning the exact fraction `satisfied / total` in `[0, 1]`. Used by the `ifeval` benchmark.
+- **`validators.JSON()`** — output parses as valid JSON.
+- **`validators.NonEmpty()`** — trimmed output is non-empty.
+- **`validators.ExactMatch()`** — trimmed output matches `expected_output` (or the record's final assistant turn).
+- **`validators.Regex(pattern, flags="")`** — output matches a JavaScript-syntax regex (up to 256 chars, flags `imsu`).
+- **`validators.MathEquivalence()`** — extracts math answers (`\boxed{...}`, fractions, radicals, intervals, tuples) and verifies equivalence against `expected_output`. Used by `math500`.
+- **`validators.IFEval()`** — verifies all 25 Google IFEval instruction constraints and returns `satisfied / total`. Used by `ifeval`.
 
-Put one in a `Rubric` directly (`Rubric([validators.JSON()])`) or call it locally to test it: `validators.JSON()('{"ok": true}')` returns `1.0`.
+You can pass validators directly to `Rubric([validators.JSON()])` or invoke any of them locally with zero extra dependencies in Python tests and RL loops (`validators.JSON()('{"ok": true}') == 1.0`, `validators.MathEquivalence()(r"\boxed{1/2}", "0.5") == 1.0`, `validators.IFEval()(text, spec)`).
 
-Two more server-side validators check answers against `expected_output`, and [benchmark datasets](/docs/training/evaluations/#check-for-regressions-with-standard-benchmarks) use them by default:
+Two additional server-side validators are used by built-in benchmarks and can be referenced in YAML rubrics (`kind: validator`, `validator: final_number` or `choice`):
 
-- **`final_number`:** the last number in the output (after `####`, when there is one) equals the expected number. A comma is a thousands separator only before groups of three digits (`1,234`; `2,3,5` is three numbers), and a minus is a sign only when no digit comes before it (`3-5` ends in `5`).
-- **`choice`:** the chosen option letter matches the expected one: the letter after `Answer:` or `The answer is` (a capital, or any case in parentheses: `(b)`), else an output that starts with the letter (`C.`, `(C)`). A bare `I` followed by a word is the pronoun (`Answer: I think B` is not option I).
+- **`final_number`** — checks the final number (or number after `####`) against `expected_output`.
+- **`choice`** — extracts a multiple-choice letter (`Answer: B`, `(B)`, `B.`) and compares it to `expected_output`.
 
-`final_number` and `choice` have no Python class yet: name them in a CLI rubric file (`kind: validator`, `validator: final_number`), or pass the wire item to an eval, `rubric=[{"name": "answer", "kind": "validator", "validator": "final_number"}]`. `math_equivalence` and `ifeval` have first-class builders across all four SDKs (`validators.MathEquivalence()`, `validators.IFEval()` in Python; `validators.mathEquivalence()`, `validators.ifeval()` in TypeScript; `grad.ValidatorMathEquivalence`, `grad.ValidatorIFEval` in Go; `EvalRubricItemValidator::MathEquivalence`, `Ifeval` in Rust). Write any other check, such as SQL parsing, TypeScript compilation or JSON Schema, as a `Scorer`.
+## Scoring a dataset with a `Judge`
 
-## Scoring a `Dataset` with a `Judge`
-
-`dataset.score(judge)` grades the answers already in your logs on the server and saves the results to `trajectory.scores` in the dataset's next version. Records that already have every score are skipped, so you can change filter thresholds or reuse scores across [recipes](/docs/training/recipes/) without paying again:
+`dataset.score(rubric)` evaluates existing assistant outputs on the server and writes scores to a new dataset version. Records that already carry every score in the rubric are skipped automatically:
 
 ```python
 from grad import Grad, Judge
@@ -77,11 +77,15 @@ scored = dataset.score(judge).wait()
 good = scored.filter(scores={"resolved": ">=0.8"})
 ```
 
-To grade a model's new answers on a dataset instead, run an [eval](/docs/training/evaluations/) with the same judge: `client.evals.create(models=["qwen/qwen3-8b"], dataset="support-prod", rubric=judge)`.
+To score _newly generated_ answers from candidate models instead, pass the same rubric to `client.evals.create(...)`.
 
 ## Where Python scorers run
 
-Built-in validators and every `Judge` run on Gradiated's servers. Your own functions run in your own process (the Python, TypeScript and Go SDKs all do this) (`runtime="local"`, the default). The eval waits in `awaiting_scores` while `ev.wait()` pulls the model outputs, calls your function and posts the scores, so keep the process running until the eval completes. If no SDK posts scores for 24 hours, the eval fails with an error naming the missing scorers. `traj.text` is the answer; `traj.metadata` and `traj.expected_output` come from the record:
+Built-in validators and `Judge` items execute on the server. Custom Python `Scorer` functions execute in your local process (`runtime="local"`, the default):
+
+1. Before any model calls run, `evals.create()` verifies that declared `requirements` are installed and smoke-tests each function on a sample record.
+2. While the eval is in `awaiting_scores`, `ev.wait()` fetches generated outputs, calls your scorer (`traj.text`, `traj.metadata`, `traj.expected_output`), and uploads the scores in batches.
+3. Keep the process alive until `wait()` finishes (evals time out after 24 hours without posted scores).
 
 ```python
 from grad import Scorer
@@ -95,30 +99,26 @@ def math_answer(traj) -> float:
 answer_check = Scorer("answer", fn=math_answer, requirements=["sympy==1.14.0"])
 ```
 
-Before any model is called, `evals.create` checks that the declared `requirements` are installed and runs each function once on a sample record, so a broken scorer fails before you spend anything.
+To score asynchronously from CI or another language, fetch unscored outputs with `client.evals.outputs(eval_id, missing_scorer="answer")` and upload results with `client.evals.post_scores(...)` (up to 1,000 scores per request; see [Post eval scores](/docs/reference/training-api/#post-eval-scores)).
 
-To score somewhere else (a CI job, or a scorer in another language), read the outputs that still lack your scorer with `client.evals.outputs(eval_id, missing_scorer="answer")` and post the scores with `client.evals.post_scores(eval_id, [{"output_id": ..., "scorer": "answer", "score": 1.0}])`: `grad.evals.postScores(id, [{ outputId, scorer, score }])` in TypeScript, `client.Evals.PostScores(ctx, id, []grad.EvalScore{...})` in Go and `client.evals().post_scores(id, &scores)` in Rust. Every SDK sends 1,000 scores per request and returns the total accepted. The [API reference](/docs/reference/training-api/#post-eval-scores) has the complete call in each language.
-
-Python scorers in training recipes (`RouterRecipe(rubric=Scorer(...))`) run in a managed sandbox, which is coming soon; today the recipe rejects them. Compute the score yourself, store it in each record's `scores`, and pass its name instead. See [Where your code runs](/docs/training/recipes/#where-your-code-runs).
+Managed training recipes (such as `RouterRecipe`) accept server-side `Judge` and validator rubrics or precomputed score names; custom Python code scorers inside managed recipes require hosted sandboxes (coming soon). Pre-score your dataset locally or via `dataset.score()`, then pass `rubric="score_name"`.
 
 <DocsCallout label="When to train a reward model instead" tone="tip">
-  A frontier or open model `Judge` with a clear rubric is the right default for
-  most teams. Training a dedicated verifier with
-  [`RewardModelRecipe`](/docs/training/recipes/reward-models/) pays off when a
-  judge misses preferences you can show as pairs, or when you need millisecond
-  scoring. Passing it to a `Judge` (`Judge(name="resolved",
-  model=verifier_artifact)`) is coming soon; today you score with the downloaded
-  artifact.
+  An LLM `Judge` with a crisp prompt is the right starting point for most teams.
+  Train a dedicated verifier with
+  [`RewardModelRecipe`](/docs/training/recipes/reward-models/) when a judge
+  misses domain-specific preferences you can show as pairs, or when you need
+  millisecond local scoring without judge API costs.
 </DocsCallout>
 
-## Grading live state and rollout groups inside an `Environment`
+## Grading live state and rollout groups
 
-On `grad`'s `main` branch (landing after `0.2.0-alpha.9`), both `StatefulScorer` and `GroupScorer` run inside client-side [`Environment`](/docs/training/environments/) rollouts and agent evals (`client.evals.create(env=...)`):
+Inside client-side [`Environment`](/docs/training/environments/) rollouts and agent evals (`client.evals.create(env=...)`), two additional scorer classes run directly against your live environment:
 
-- **`StatefulScorer(name, fn=f(traj, handle))`** checks live environment state (such as a database row, file edit, or passing test suite) while the handle is still up before `teardown` runs.
-- **`GroupScorer(fn, name=None, weight=1.0)`** scores all non-error rollouts for a task together (for example, rewarding concise or diverse passing solutions) and merges its scores into each trajectory before recomputing `traj.reward = grad.combine(rubric, traj.scores)`.
+- **`StatefulScorer(name, fn=f(traj, handle))`** inspects live state (database rows, modified files, test results) before `teardown` runs.
+- **`GroupScorer(fn, name=None, weight=1.0)`** receives all non-error rollouts for a task together (sync or async, `(trajectories,)` or `(task, trajectories)`) to reward relative properties like conciseness or solution diversity, then merges scores before computing `traj.reward = grad.combine(rubric, traj.scores)`.
 
-Both serialize as local code rubric items in agent evals so `grad-server` aggregates their scores alongside any server-side `Judge` items. Single-turn managed recipes still reject Python code scorers until hosted sandboxes land.
+Both serialize as local rubric items in agent evals so `grad-server` aggregates them alongside server-side `Judge` scores.
 
 <DocsNext>
   <a href="/docs/training/evaluations/">

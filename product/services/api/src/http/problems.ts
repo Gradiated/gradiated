@@ -4,6 +4,7 @@ import {
   ModelUploadsClosedError,
   PublishError,
   TrainingAdmissionError,
+  WorkspaceIntegrationError,
   type PublishErrorCode,
 } from "@gradiated/control";
 import type { Context } from "hono";
@@ -262,6 +263,25 @@ export const toApiProblem = (error: unknown): ApiProblem | undefined => {
       code: error.code,
       detail: error.message,
     });
+  if (error instanceof WorkspaceIntegrationError)
+    return new ApiProblem(
+      {
+        type: problemType(error.code.replaceAll("_", "-")),
+        title:
+          error.status === 404
+            ? "Not found"
+            : error.status === 409
+              ? "Conflict"
+              : error.status === 422
+                ? "Unprocessable request"
+                : "Service unavailable",
+        status: error.status,
+        code: error.code,
+        detail: error.message,
+        ...(error.usedBy ? { used_by: error.usedBy } : {}),
+      },
+      error.cause,
+    );
   if (error instanceof ControlServiceError) return controlProblem(error);
   if (error instanceof BillingPaymentsError) return billingProblem(error);
   if (error instanceof HTTPException && error.status === 400) {

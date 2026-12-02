@@ -16,6 +16,9 @@ inference/bundles/kimi-k31-pro/patches/*manifest.json
 # MSW-generated service worker.
 services/console/.storybook/public/mockServiceWorker.js
 services/console/storybook-static/
+website/.storybook/public/mockServiceWorker.js
+website/storybook-static/
+website/storybook/storybook-static/
 
 # Generated Ashby and PostHog compensation data and vendored React Bits sources retain their source format.
 website/src/ashby-jobs.generated.ts

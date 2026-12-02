@@ -17,26 +17,39 @@ import type { ReactElement, ReactNode } from "react";
  */
 
 const TOKEN =
-  /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b\d+(?:\.\d+)?\b)|(\b(?:const|let|await|async|import|export|from|return|function|new|class|true|false|null)\b)/g;
+  /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b\d+(?:\.\d+)?\b)|(\b(?:const|let|await|async|import|export|from|return|function|new|class|type|interface|true|false|null|try|finally)\b)/g;
 
 /* Shell is not a C-family language: `//` in a bare URL is a path, not a
  * comment — the default grammar painted everything after `https:` as one.
  * Comments are `#`, and the few words worth colouring are the commands. */
 const BASH_TOKEN =
-  /(#[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\b\d+(?:\.\d+)?\b)|(\b(?:curl|export|echo)\b)/g;
+  /(#[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\b\d+(?:\.\d+)?\b)|(\b(?:curl|export|echo|grad|python|uv|pip|npm|pnpm|npx)\b)/g;
+
+const PYTHON_TOKEN =
+  /(#[^\n]*)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b)|(\b(?:def|class|import|from|as|return|for|in|if|elif|else|with|async|await|try|except|raise|yield|lambda|continue|break|pass|True|False|None|and|or|not)\b)/g;
 
 const KIND = ["comment", "string", "number", "keyword"] as const;
 
-export type CodeLanguage = "default" | "bash";
+export type CodeLanguage =
+  "default" | "bash" | "python" | "typescript" | "plain";
+
+const grammarFor = (language: CodeLanguage): RegExp | null => {
+  if (language === "plain") return null;
+  if (language === "bash") return BASH_TOKEN;
+  if (language === "python") return PYTHON_TOKEN;
+  return TOKEN;
+};
 
 const highlight = (
   code: string,
   language: CodeLanguage = "default",
 ): ReactNode[] => {
+  const grammar = grammarFor(language);
+  if (!grammar) return [code];
   const out: ReactNode[] = [];
   let last = 0;
   let key = 0;
-  for (const match of code.matchAll(language === "bash" ? BASH_TOKEN : TOKEN)) {
+  for (const match of code.matchAll(grammar)) {
     const at = match.index ?? 0;
     if (at > last) out.push(code.slice(last, at));
     const kind = KIND[match.slice(1).findIndex(Boolean)];

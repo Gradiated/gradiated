@@ -1,25 +1,23 @@
 # Context Cartridges
 
 <DocsLead>
-  Turn a long, repeated prompt or doc set into a small add-on you don't have to
-  resend on every request.
+  Compress a long, repeated system prompt or document bundle into a tiny learned
+  prefix so you stop paying to resend it on every request.
 </DocsLead>
 
-If every request sends the same long block of runbooks, product docs, or compliance rules, you pay to re-read that text over and over and wait longer for the first token.
+When every request carries the same lengthy runbooks, API docs, or compliance instructions, you pay prefill cost and time-to-first-token latency on every call. **`CartridgeRecipe`** compresses that static context into a small learned prefix (`256` virtual tokens by default) that plugs into your model at inference time.
 
-## How a Cartridge works
+## What you need
 
-A Cartridge shrinks a long system prompt or large block of background context into a tiny **precomputed memory** (a small KV cache) that plugs into your model:
+- **`context`:** The static text or file to compress (`Context.from_text(...)` or `Context.from_file(...)`). Context plus prompt must fit within the model's context window (32,768 tokens for Qwen3).
+- **`dataset`:** 500–2,000 real prompts that depend on that context (`{"messages": [...]}` ending in a `user` turn). No gold answers needed.
+- **`num_tokens`:** Prefix size (`256` default; range `16`–`4,096`). Raise to `512` or `1024` for very large corpora.
 
-1. **`context`** is the text you want the model to know without resending it every time: your entire system prompt, instructions and examples, or large chunks of docs and runbooks (`Context.from_text(...)` or `Context.from_file(...)`). The model reads the whole context with each question during training, so the context plus a question must fit in its context window (32,768 tokens for the Qwen3 models).
-2. **`dataset`** is 500–2,000 real questions or tasks that depend on that context, as plain chat records ending in a user turn (`{"messages": [...]}`), with no labeled answers needed.
-3. **`num_tokens`** is how small to compress that context. The default is `256` virtual tokens; try `512` or `1024` for very large contexts.
+During training, the model reads `context` + each prompt to produce target distributions, then trains the Cartridge to match those distributions **without** `context` in the prompt.
 
-During training, the model reads `context` + each question to see what it _would_ answer with the full text, and trains the Cartridge to give the same answer **without** sending `context` in the prompt.
+## Train a Cartridge
 
-## Train a Cartridge (`CartridgeRecipe`)
-
-Pass your model, the `context` you want to compress, and a dataset of example prompts (you can also pass `teacher=` to copy a larger Qwen3 model that shares the tokenizer, such as `qwen/qwen3-14b`; the teacher loads next to the student on one GPU, so a 32B teacher doesn't fit):
+Supported on `qwen/qwen3-4b`, `qwen/qwen3-8b` (default), and `qwen/qwen3-14b`:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -29,14 +27,19 @@ from grad import Context, Grad
 from grad.recipes import CartridgeRecipe
 
 client = Grad()
-dataset = client.datasets.get("api-docs-qa-prompts")  # pushed or imported earlier
+dataset = client.datasets.get("api-docs-qa-prompts")
 
 recipe = CartridgeRecipe(
     model="qwen/qwen3-8b",
-    context=Context.from_file("./api-docs-bundle.md"),  # or Context.from_text(...)
+    context=Context.from_file("./api-docs-bundle.md"),
 )
 
-run = client.runs.create(dataset=dataset, name="api-docs-cartridge", recipe=recipe).wait()
+run = client.runs.create(
+    dataset=dataset,
+    name="api-docs-cartridge",
+    recipe=recipe,
+    max_cost_usd=25,
+).wait()
 
 print(run.artifact.id, run.eval_report)
 ```
@@ -58,6 +61,7 @@ const run = await grad.runs
       model: "qwen/qwen3-8b",
       context: Context.fromFile("./api-docs-bundle.md"),
     }),
+    maxCostUsd: 25,
   })
   .wait();
 
@@ -78,45 +82,39 @@ context:
 ```
 
 ```bash
-grad train -f cartridge-docs.yaml --wait
+grad runs plan -f cartridge-docs.yaml
+grad runs create -f cartridge-docs.yaml --max-cost-usd 25 --wait
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
+## Key parameters
+
+| Parameter        | Default                   | When to change it                                                                                        |
+| ---------------- | ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `num_tokens`     | `256`                     | Increase (`512`–`1024`) for larger documents if `eval_report.kl_reduction` is low.                       |
+| `teacher`        | same as `model`           | Pass a larger same-tokenizer Qwen3 model (e.g. `qwen/qwen3-14b`) to compress and distill simultaneously. |
+| `max_new_tokens` | `256`                     | Raise if typical answers to your prompts are longer than 256 tokens.                                     |
+| `loss`           | `TopKKLDistill(top_k=20)` | Raise `top_k` to match more of the full-context distribution.                                            |
+
+`lr="auto"` calibrates the higher learning rate Cartridges require. Because the teacher reads the full context on every training prompt, run `grad runs plan` first to check token cost. See the [training parameters reference](/docs/reference/training-parameters/#cartridgerecipe) for every option.
+
 ## Serve it
 
-Cartridges export as standard [`Artifact`](/docs/training/artifacts/)s: `cartridge.safetensors` holds the learned prefix (`num_tokens` input embeddings), and `manifest.json` names the base model. At inference the embeddings replace reserved slot tokens at the start of the system prompt, so you send only the user question. Download it and serve it with `transformers` on the base model; the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#cartridge) describes the slot layout and has a reference loader:
+Cartridges export `cartridge.safetensors` (the learned `num_tokens` embeddings) and `manifest.json`. Download and load it with `transformers` using the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#cartridge):
 
 ```bash
 grad artifacts download api-docs-cartridge@latest --output ./api-docs-cartridge
 ```
 
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  Hosted deployments aren't live yet. Until they are, download the cartridge and
-  serve it with the reference loader.
-</DocsCallout>
+See [Deploying](/docs/training/deploying/) for self-hosting and Gradiated Cloud publishing.
 
-On Gradiated Cloud, you'll [publish it](/docs/training/deploying/#host-on-gradiated-cloud) as a model version from the console or the Models API, and call `"your-org/api-docs-cartridge"` through the OpenAI or Anthropic SDK with only the user question.
+## Cartridges vs. distillation vs. RAG
 
-### Parameters you might change
-
-- **`num_tokens`:** `256` by default (16 to 4,096). Increase it (to `512` or `1024`) for very large contexts, and check `kl_reduction` in `eval_report`: the share of the gap between the no-context model and the full-context model that the Cartridge closes.
-- **`teacher`:** defaults to the same model as `model=` reading the full context. Pass a larger Qwen3 model (same tokenizer) if you also want to distill from a stronger teacher.
-- **`max_new_tokens`:** how long the teacher's answer to each prompt is during training (`256` by default).
-- **`loss`:** the student matches the teacher's top 20 next-token probabilities by default. Pass `losses.TopKKLDistill(top_k=...)` with an explicit `top_k` to match more of the teacher's distribution.
-
-Cartridges need a much higher learning rate than LoRA adapters, and `lr="auto"` handles that for you. Training cost grows with the context: the teacher reads the full context with every prompt, and those tokens are billed. `run.artifact` is the checkpoint whose answers are closest to the full-context model on held-out prompts. Every other setting has a default; see the [training parameters reference](/docs/reference/training-parameters/#cartridgerecipe).
-
-## When to use Cartridges vs. distillation vs. RAG
-
-- **Use `CartridgeRecipe`** whenever you have a long system prompt, instructions, or large chunk of reference docs you don't want to resend on every request.
-- **Use [Model distillation](/docs/training/recipes/distillation/) (`DistillRecipe`)** when you want a smaller model to imitate a bigger teacher model overall, or to bake a prompt straight into a LoRA fine-tune with `context=`.
-- **Use RAG ([Embeddings](/docs/training/recipes/embeddings/))** when your knowledge base changes every minute or has millions of documents. Cartridges work best for context that fits in the model's window and stays mostly stable.
-
-## Want more control?
-
-Custom distillation losses and multi-document prefix initialization are coming soon with [Custom loops](/docs/training/custom-loops/) and [Advanced objectives](/docs/training/advanced-objectives/).
+- **Cartridges (`CartridgeRecipe`):** Best for a large, mostly static prompt or doc set that fits in the context window and repeats on every request.
+- **[Distillation (`DistillRecipe`)](/docs/training/recipes/distillation/):** Best for transferring a larger model's general behavior — or baking a system prompt straight into a LoRA with `PromptDistiller`.
+- **[Embeddings (`EmbeddingRecipe`)](/docs/training/recipes/embeddings/):** Best for rapidly changing corpora or millions of documents that require retrieval.
 
 <DocsNext>
   <a href="/docs/training/recipes/reward-models/">

@@ -1,95 +1,105 @@
 # Observability
 
 <DocsLead>
-  Watch a self-hosted grad server with Prometheus metrics, one Grafana
-  dashboard, warning-level alerts and JSON logs.
+  Monitor interactive Trainers live from the CLI and Web UI, and observe a
+  self-hosted `grad` deployment with Prometheus metrics, Grafana dashboards,
+  alerts, JSON logs, and OpenTelemetry traces.
 </DocsLead>
 
-grad-server exports Prometheus metrics with a `grad_` prefix at `/metrics`, and every component writes one JSON object per line to stdout. The Helm chart and `grad local up --observability` wire both up for you; this page lists what you get. [`docs/METRICS.md`](https://github.com/Gradiated/grad/blob/main/docs/METRICS.md) is the full list, generated from the code, with every label.
+## Interactive trainer observability
 
-## Where the metrics are
+Track custom RL and distillation loops with the same live visibility as managed recipes — without wiring an external dashboard first.
 
-- **grad-server** serves `/metrics` on the API port, or on `METRICS_PORT` to keep them off the public listener (Helm: `metrics.port`, 9464). `METRICS_TOKEN` (Helm: `metrics.requireToken`) requires a bearer token. Gauges read from Postgres are sampled every 15 seconds and are the same on every replica, so aggregate them with `max`. Labels never carry run, dataset or workspace IDs.
-- **Trainer workers** serve their own `grad_trainer_*` metrics on `GRAD_WORKER_METRICS_PORT` (Helm: `metrics.workerPort`, 9465; `0` turns it off). They also report their phase, tokens/s and GPU memory in every heartbeat, so the server's `grad_worker_*` gauges cover pools Prometheus can't scrape.
-- **Eval workers** have no metrics port: their model and judge call counts reach grad-server with every batch of outputs.
+### Log custom RL metrics and step progress
 
-For GPU health beyond utilisation and memory (SM occupancy, temperatures, XID errors), run NVIDIA's dcgm-exporter on your GPU nodes; grad doesn't duplicate it.
+Pass `total_steps=` when opening or resuming a `Trainer` so the Web UI and TUI render progress bars, and report per-step client metrics (such as `mean_reward`, `mean_turns`, or `pass_rate`) via `trainer.log_metrics(step, metrics)` (`POST /v1/trainers/{id}/metrics`). Finite scalar entries in `Batch.metrics` from `grad.with_advantages(...)` are also forwarded automatically on `forward_backward`:
 
-## What they answer
+```python
+with client.trainers.create(model="qwen/qwen3-8b", name="grpo-math", total_steps=100, max_cost_usd=25) as trainer:
+    for step in range(1, 101):
+        groups = env.rollout_groups(trainer, group_size=8)  # uses env.tasks (or pass a task slice)
+        data = grad.with_advantages(groups)
+        if data:
+            trainer.forward_backward(data, loss=losses.PPO())
+            trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
+        trainer.log_metrics(step, {"mean_reward": grad.mean_reward(groups)})
+```
 
-| Area                 | Metrics                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Queue and scheduling | `grad_jobs{kind,status}`, `grad_jobs_open` (what KEDA scales on), `grad_job_oldest_queued_age_seconds`, `grad_job_claim_latency_seconds`, `grad_job_fair_share_wait_seconds`, `grad_jobs_over_workspace_limit`, `grad_queue_limit_rejections_total`, `grad_jobs_unfit` (runs no online GPU fits)                                                                                                                                                                                                                                                                                                        |
-| Runs and jobs        | `grad_job_duration_seconds{kind,recipe_kind,status}`, `grad_run_phase_duration_seconds{phase}` (the time a run attempt spent queued, waiting for compute, starting, loading the model, training, evaluating, checkpointing, uploading, completing and stopping; it covers workers Prometheus can't scrape), `grad_job_failures_total{kind,recipe_kind,error_code}` (`attempts_exhausted`, `preemptions_exhausted`, `invalid_artifact`, `source_unavailable`, `job_error`), `grad_job_attempts_total`, `grad_job_requeues_total{reason}`, `grad_checkpoints_total{reason}`, `grad_training_tokens_total` |
-| Workers and GPUs     | `grad_workers_online{kind}`, `grad_worker_phase`, `grad_worker_tokens_per_second`, `grad_worker_gpu_utilization_ratio`, `grad_worker_gpu_memory_used_bytes`, `grad_worker_heartbeats_total`; per worker `grad_trainer_phase`, `grad_trainer_step_duration_seconds`, `grad_trainer_checkpoints_total{reason,result}`, `grad_trainer_upload_duration_seconds`, `grad_trainer_setup_duration_seconds{step}` (claim to first step: `dataset`, `model_download`, `model_load`, `tokenize`, ...)                                                                                                              |
-| Evals                | `grad_eval_outputs_total`, `grad_eval_judge_calls_total`, `grad_eval_inference_errors_total{target,reason}` (`rate_limited`, `capacity_unavailable`, `timeout`, `unreachable`, `server_error`, `rejected`, `malformed`)                                                                                                                                                                                                                                                                                                                                                                                 |
-| Sources              | `grad_source_syncs_total{provider,status}`, `grad_source_records_synced_total`, `grad_source_score_updates_total`, `grad_source_sync_lag_seconds`, `grad_source_consecutive_failures`, `grad_sources_paused`                                                                                                                                                                                                                                                                                                                                                                                            |
-| Usage and billing    | `grad_billed_tokens_total`, `grad_billed_cost_usd_total`, `grad_usage_flush_lag_seconds`; Gradiated Cloud only: `grad_usage_export_lag_seconds`, `grad_usage_export_pending_rows`, `grad_usage_export_failures_total`, `grad_usage_parked_rows`, `grad_billing_checks_total{op,result}`, `grad_price_list_age_seconds`                                                                                                                                                                                                                                                                                  |
-| Auth                 | `grad_worker_auth_total{mode,result}`, `grad_token_reviews_total{result}` (`saturated` past 8 in flight), `grad_token_review_duration_seconds`, `grad_token_reviews_in_flight`, `grad_auth_cache_lookups_total{mode,result}`                                                                                                                                                                                                                                                                                                                                                                            |
-| API and dependencies | `grad_http_requests_total` and `grad_http_request_duration_seconds` by route template and `status_class` (`2xx` to `5xx`; a deliberate `501` is its own class), `grad_http_errors_total{code}` (every error response by its problem `code`), `grad_sse_streams`, `grad_db_pool_connections`, `grad_db_query_errors_total`, `grad_storage_operation_errors_total{op}`, `grad_maintenance_last_tick_timestamp_seconds`                                                                                                                                                                                    |
+### Live Web UI (`/runs` and `/trainers/{id}`)
 
-## Dashboard
+- **Unified `/runs` view:** Active and finished interactive `mode="train"` trainers appear inline alongside managed runs with live status (including `Paused ($0/hr)` when idle), progress, and step metrics (toggle sample-only sessions when needed).
+- **Live `/trainers/{id}` detail page:** Displays a live phase bar (sampling queue, active ops, pausing/closing state), built-in op metric charts plus your custom `log_metrics` RL charts, and a **Recent Samples** tab alongside the **Ops** history.
 
-One dashboard, **grad / Training platform** ([`deploy/grafana/grad.json`](https://github.com/Gradiated/grad/blob/main/deploy/grafana/grad.json)), has a section per question:
+### CLI watch TUI and snapshot management
 
-- **Overview:** 5xx ratio, p95 latency, waiting and running jobs, the oldest waiting job, workers online, the job failure ratio and the maintenance tick's age.
-- **Queue & scheduling**, **Runs & jobs** (with **Time per run phase**, p50 and p95, and **Leased GPU time by phase**: the share of the time workers hold a run spent outside training, such as setup, the final upload and completing), **Workers & GPUs**, **Evals** and **Sources**.
-- **Billing & usage** (Gradiated Cloud only).
-- **Auth & security**, **API & SSE** and **Dependencies** (Postgres, S3, maintenance, process).
-- **Logs**, from Loki: the `grad-server`, `grad-eval-worker`, `grad-trainer` and `migrate` containers by their `namespace` and `container` labels, which Grafana Alloy and Promtail set.
+Attach a live terminal dashboard to any managed run or interactive trainer through the unified `grad runs` CLI (or pass `--plain` / `GRAD_NO_TUI=1` for line output in CI), and inspect or release live sampling snapshots:
 
-Its variables are the Prometheus and Loki data sources (`DS_PROMETHEUS`, `DS_LOKI`, so it imports into any Grafana), the namespace and the worker pool. It replaces the Overview, Training and Evals & Sources dashboards of earlier releases.
+```bash
+grad runs list --kind interactive           # list interactive trainers (Paused ($0/hr) when idle)
+grad runs watch grpo-math                   # live TUI: phase, sample queue, metrics & ops
+grad runs snapshots list grpo-math          # list pending and live snapshots
+grad runs snapshots release grpo-math 128
+grad runs snapshots release grpo-math --all
+```
 
-## Alerts
+## Platform telemetry (Prometheus & Grafana)
 
-`metrics.prometheusRule.enabled` adds a PrometheusRule. Every alert is `severity: warning`; none is meant to page. The settings under `metrics.prometheusRule` change the thresholds.
+`grad-server` and `grad-trainer` export Prometheus metrics (`grad_*`) and structured JSON logs out of the box. Enable them in Kubernetes via Helm values or locally with `grad local up --observability`. For the full auto-generated metric and label reference, see [`docs/METRICS.md`](https://github.com/Gradiated/grad/blob/main/docs/METRICS.md).
 
-| Alert                        | Fires when                                                                                                                                                                                                                                                                                                               | Setting                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| `GradApiErrorRateHigh`       | More than 5% of API requests return 5xx over 5 minutes, at more than 0.1 requests/s. A 501 (a capability the server lacks by design, such as `keys_managed_by_cloud` or evals without `GRAD_INFERENCE_BASE_URL`) doesn't count                                                                                           | `error5xxRatio`                  |
-| `GradJobQueuedTooLong`       | The oldest claimable job of a kind has waited over 30 minutes (`metrics.prometheusRule.oldestQueuedSeconds`), for 5 minutes                                                                                                                                                                                              | `oldestQueuedSeconds`            |
-| `GradRunSetupSlow`           | Runs take over 10 minutes (p90 over an hour) from claim to their first training step, for 30 minutes: usually each new worker pod downloading its base model again; set [`models.cache`](/docs/training/self-hosting/#production-kubernetes-helm). Each run's `Ready to train in N s: ...` log event names the slow step | `runSetupSeconds`                |
-| `GradNoWorkersForQueuedJobs` | Train, import or eval jobs are queued and no worker of that kind has been online for 15 minutes                                                                                                                                                                                                                          |                                  |
-| `GradJobFailureRateHigh`     | More than 25% of a kind's jobs failed over 30 minutes, with at least 3 failures                                                                                                                                                                                                                                          | `failureRatio`, `failureMinJobs` |
-| `GradUsageFlushLagging`      | A running attempt has written no usage row for over 15 minutes (`metrics.prometheusRule.usageFlushLagSeconds`), for 10 minutes                                                                                                                                                                                           | `usageFlushLagSeconds`           |
-| `GradUsagePushLagging`       | Gradiated Cloud: usage hasn't reached billing for 30 minutes                                                                                                                                                                                                                                                             | `usagePushLagSeconds`            |
-| `GradUsageRowsParked`        | Gradiated Cloud: billing refused a usage row for good (422 or 409) and it was parked; see [parked usage rows](https://github.com/Gradiated/grad/blob/main/docs/CLOUD_MODE.md#parked-usage-rows) to retry it                                                                                                              |                                  |
-| `GradTokenReviewSaturated`   | Worker tokens keep being refused because 8 TokenReviews are in flight                                                                                                                                                                                                                                                    |                                  |
-| `GradDatabaseErrors`         | More than 5% of Postgres queries fail over 5 minutes                                                                                                                                                                                                                                                                     | `dbErrorRatio`                   |
-| `GradStorageErrors`          | Object storage operations keep failing                                                                                                                                                                                                                                                                                   |                                  |
-| `GradMaintenanceStalled`     | The maintenance loop hasn't finished a tick for over 5 minutes, for 5 minutes                                                                                                                                                                                                                                            |                                  |
-| `GradSourcePaused`           | A source was paused after repeated sync failures                                                                                                                                                                                                                                                                         |                                  |
+## Endpoints
 
-## Turn it on
+- **API server (`grad-server`):** Serves `/metrics` on the API port, or on a dedicated `METRICS_PORT` (Helm: `metrics.port: 9464`). Set `METRICS_TOKEN` (`metrics.requireToken: true`) to require bearer auth. Aggregate DB-backed gauges across replicas with `max`.
+- **Trainer workers (`grad-trainer`):** Expose per-worker `grad_trainer_*` metrics on `GRAD_WORKER_METRICS_PORT` (Helm: `metrics.workerPort: 9465`) and report phase, throughput, and GPU memory via heartbeats into the server's `grad_worker_*` gauges.
+- **GPU hardware telemetry:** Pair with NVIDIA `dcgm-exporter` for SM occupancy, temperatures, and XID errors.
 
-With prometheus-operator (kube-prometheus-stack), turn on the scrape configs, the alerts and the dashboard in your Helm values:
+## Key metrics
+
+| Area                   | Metrics                                                                                                                                                                                                                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Queue & scheduling** | `grad_jobs{kind,status}`, `grad_jobs_open` (KEDA scale target), `grad_job_oldest_queued_age_seconds`, `grad_job_claim_latency_seconds`, `grad_job_fair_share_wait_seconds`, `grad_jobs_over_workspace_limit`, `grad_queue_limit_rejections_total`, `grad_jobs_unfit`                   |
+| **Runs & jobs**        | `grad_job_duration_seconds{kind,recipe_kind,status}`, `grad_run_phase_duration_seconds{phase}`, `grad_job_failures_total{kind,recipe_kind,error_code}`, `grad_job_attempts_total`, `grad_job_requeues_total{reason}`, `grad_checkpoints_total{reason}`, `grad_training_tokens_total`   |
+| **Workers & GPUs**     | `grad_workers_online{kind}`, `grad_worker_phase`, `grad_worker_tokens_per_second`, `grad_worker_gpu_utilization_ratio`, `grad_worker_gpu_memory_used_bytes`, `grad_trainer_step_duration_seconds`, `grad_trainer_setup_duration_seconds{step}`, `grad_trainer_upload_duration_seconds` |
+| **Evals**              | `grad_eval_outputs_total`, `grad_eval_judge_calls_total`, `grad_eval_inference_errors_total{target,reason}`                                                                                                                                                                            |
+| **Sources**            | `grad_source_syncs_total{provider,status}`, `grad_source_records_synced_total`, `grad_source_score_updates_total`, `grad_source_sync_lag_seconds`, `grad_sources_paused`                                                                                                               |
+| **Usage & auth**       | `grad_billed_tokens_total`, `grad_billed_cost_usd_total`, `grad_usage_flush_lag_seconds`, `grad_worker_auth_total{mode,result}`, `grad_token_review_duration_seconds`                                                                                                                  |
+| **API & dependencies** | `grad_http_requests_total`, `grad_http_request_duration_seconds`, `grad_http_errors_total{code}`, `grad_sse_streams`, `grad_db_pool_connections`, `grad_db_query_errors_total`, `grad_storage_operation_errors_total{op}`                                                              |
+
+## Grafana dashboard & alerts
+
+Import [`deploy/grafana/grad.json`](https://github.com/Gradiated/grad/blob/main/deploy/grafana/grad.json) (or enable `metrics.grafanaDashboards.enabled: true` in Helm) for the unified **grad / Training platform** dashboard covering API health, queue/fair-share wait, per-phase GPU time, worker throughput, evals, source syncs, dependencies, and Loki logs.
+
+Enabling `metrics.prometheusRule.enabled: true` installs warning-level alerts with configurable thresholds:
+
+| Alert                                      | Fires when                                                          | Helm setting                     |
+| ------------------------------------------ | ------------------------------------------------------------------- | -------------------------------- |
+| `GradApiErrorRateHigh`                     | >5% 5xx rate over 5m (excludes intentional 501s)                    | `error5xxRatio`                  |
+| `GradJobQueuedTooLong`                     | Oldest claimable job waited >30m                                    | `oldestQueuedSeconds`            |
+| `GradRunSetupSlow`                         | p90 claim-to-first-step setup >10m (usually missing `models.cache`) | `runSetupSeconds`                |
+| `GradNoWorkersForQueuedJobs`               | Queued jobs with zero online workers of that kind for 15m           | —                                |
+| `GradJobFailureRateHigh`                   | >25% job failure rate over 30m (min 3 failures)                     | `failureRatio`, `failureMinJobs` |
+| `GradUsageFlushLagging`                    | Active attempt hasn't flushed usage for >15m                        | `usageFlushLagSeconds`           |
+| `GradDatabaseErrors` / `GradStorageErrors` | Elevated Postgres or S3 errors                                      | `dbErrorRatio`                   |
+| `GradSourcePaused`                         | A trace source paused after repeated failures                       | —                                |
+
+## Enable in Helm or locally
+
+With `kube-prometheus-stack`:
 
 ```yaml
 metrics:
-  requireToken: true # the chart generates `metrics-token`; monitors and KEDA send it
+  requireToken: true
   serviceMonitor: { enabled: true, labels: { release: kube-prometheus-stack } }
   podMonitor: { enabled: true, labels: { release: kube-prometheus-stack } }
   prometheusRule: { enabled: true, labels: { release: kube-prometheus-stack } }
   grafanaDashboards: { enabled: true }
 ```
 
-`grafanaDashboards` loads the dashboard as a ConfigMap labelled `grafana_dashboard: "1"` for the Grafana sidecar, and the PodMonitor labels worker series with their `pool`. With `networkPolicy.enabled`, `metrics.allowFrom` says who may reach the metrics ports. Without the operator, import `deploy/grafana/grad.json` into Grafana and pick your data sources.
+Locally, `grad local up --observability` starts Prometheus (`127.0.0.1:18789`) and Grafana (`127.0.0.1:18788`, default `admin`/`admin`) with the dashboard pre-provisioned.
 
-On one machine, `grad local up --observability` runs Prometheus on `127.0.0.1:18789` (7 days of data) and Grafana on `127.0.0.1:18788` with the dashboard provisioned, and prints the Grafana URL. Anyone on the machine can view it; sign in as `admin` (password `GRAD_GRAFANA_PASSWORD`, default `admin`) to edit. The local stack has no Loki, so the Logs section stays empty there; `grad local logs` shows the same lines.
+## Structured logs & tracing
 
-## Logs
-
-Every component logs one JSON object per line to stdout:
-
-- `time`, `level` (`info`, `warn`, `error`), `component` (`api`, `eval-worker`, `migrate` or `trainer`) and `msg`.
-- `request_id`, `trace_id`, `job_id`, `run_id`, `attempt`, `worker_id` and `workspace_id` where they apply. IDs go in logs, never in metric labels.
-- Errors carry `error`, `error_type` and `stack`. A request answered with a 5xx logs at `error`, except a deliberate 501, which logs at `info`.
-
-The trainer logs each claim, phase change, checkpoint, reclaim, OOM retry, lease loss and the attempt's outcome, and routes library warnings through the same format. It no longer prints `[grad-trainer] ...` text to stderr, so update any log filter that matched it. API keys, worker tokens, bearer tokens and presigned-URL signatures are masked if one ever reaches a log line, and import workers also mask the provider keys and Hugging Face tokens their job carries.
-
-## Tracing
-
-Tracing is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) is set. grad-server then exports OpenTelemetry spans for HTTP requests, Postgres queries and storage operations, and passes a W3C `traceparent` to the worker with each job, so one trace follows a run from creation through claim and training to completion. The standard `OTEL_*` variables (headers, service name, sampler) apply.
+- **JSON logs:** Every component (`api`, `trainer`, `eval-worker`, `migrate`) writes JSON lines to stdout with `time`, `level`, `component`, `msg`, and correlation IDs (`request_id`, `trace_id`, `job_id`, `run_id`, `attempt`, `worker_id`, `workspace_id`). API keys, worker tokens, presigned signatures, and provider secrets are masked automatically.
+- **OpenTelemetry tracing:** Set `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) to export distributed traces across HTTP requests, Postgres queries, S3 calls, and worker jobs (propagated via W3C `traceparent`).
 
 <DocsNext>
   <a href="/docs/training/self-hosting/">

@@ -1,6 +1,7 @@
 import { jobs } from "./careers";
 import { handbookPages } from "./handbook";
 import { models } from "./models";
+import { paperMeta } from "./papers/meta";
 import { articles, authorOf } from "./articles";
 import { ogImageFor } from "./og-pages";
 import { team } from "./team";
@@ -91,6 +92,12 @@ const pageMetadata: Record<string, PageMetadataContent> = {
     description:
       "Join Gradiated to make open-model inference more efficient across models, software, systems, and silicon.",
   },
+  "/careers/internal-referral/": {
+    title: "Internal referrals",
+    description:
+      "Introduce Gradiated to someone great: tell us about them and we'll take a look at their experience.",
+    index: false,
+  },
   "/handbook/": {
     title: "Handbook",
     description:
@@ -113,6 +120,20 @@ const pageMetadata: Record<string, PageMetadataContent> = {
       {
         title: `${model.name} on Gradiated`,
         description: model.oneLiner,
+      },
+    ]),
+  ),
+  "/papers/": {
+    title: "Paper library",
+    description:
+      "Post-training papers, explained and implemented with grad. Read the math, copy the code, or launch a run.",
+  },
+  ...Object.fromEntries(
+    paperMeta.map((paper) => [
+      `/papers/${paper.slug}/`,
+      {
+        title: `${paper.shortTitle} (${paper.year})`,
+        description: `${paper.oneLiner} Explained and implemented with grad.`,
       },
     ]),
   ),
@@ -400,7 +421,17 @@ const metadataDetailsFor = (
       kind: "documentation",
     };
   }
-  if (pathname !== "/careers/" && pathname.startsWith("/careers/")) {
+  if (pathname !== "/papers/" && pathname.startsWith("/papers/")) {
+    return {
+      image: ogImageFor(pathname) ?? defaultImage,
+      kind: "documentation",
+    };
+  }
+  if (
+    pathname !== "/careers/" &&
+    pathname !== "/careers/internal-referral/" &&
+    pathname.startsWith("/careers/")
+  ) {
     return {
       image: "/assets/editorial/working-with-us-v2.png",
       kind: "job",
@@ -503,6 +534,8 @@ const breadcrumbFor = (pathname: string, title: string): object | null => {
     parts.push({ name: "Team", path: "/team/" });
   } else if (pathname.startsWith("/library/")) {
     parts.push({ name: "Library", path: "/library/" });
+  } else if (pathname.startsWith("/papers/")) {
+    parts.push({ name: "Paper library", path: "/papers/" });
   } else {
     return null;
   }

@@ -285,13 +285,18 @@ Vercel owns website hosting and PR preview links. Console Storybook uses a
 separate `storybook` Vercel project in the Gradiated team, rooted at
 `product/services/console`, with its build
 configuration in `vercel.json` and PR links provided by Vercel's Git integration.
+Website Storybook uses a separate `website-storybook` Vercel project in the
+Gradiated team, rooted at `product/website/storybook`, with its build
+configuration in `product/website/storybook/vercel.json`.
 Preview builds run independently of GitHub Actions. Configure Standard machines
 and on-demand concurrency with one active build per branch for parallel PRs.
 Neither website nor Storybook CI captures or commits screenshots. Local capture
-scripts remain available under `tools/browser/`. Storybook production is served
-at `https://storybook.gradiated.com` by Vercel. The `public-ingress` module owns
-its CNAME, pointing to `49acbae7731b47db.vercel-dns-016.com`; the Vercel project
-must have this domain assigned to Production. The Vercel deployment URL and PR
+scripts remain available under `tools/browser/`. Console Storybook production is served
+at `https://storybook.gradiated.com` by Vercel (`public-ingress` CNAME to
+`49acbae7731b47db.vercel-dns-016.com`), and Website Storybook production is served
+at `https://website-storybook.gradiated.com` by Vercel (`public-ingress` CNAME to
+`2d9646c7e7b84ac1.vercel-dns-016.com`); each Vercel project
+must have its domain assigned to Production. The Vercel deployment URL and PR
 preview links remain available; project deployment protection controls access.
 
 Before observability reconciliation, populate the externally managed

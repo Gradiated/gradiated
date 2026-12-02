@@ -211,6 +211,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           VITE_API_URL: https://api.gradiated.com
           VITE_POSTHOG_KEY: ${{ vars.CONSOLE_POSTHOG_KEY }}
+          # grad's public API (api.gradiated.com routes grad's /v1 paths); the
+          # training pages stay off without it, whatever the grad-training flag says.
+          VITE_GRAD_API_URL: https://api.gradiated.com
           SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
         run: node tools/deployment/console-artifact.mjs fetch "$SOURCE_SHA"
       - uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # v6.2.3

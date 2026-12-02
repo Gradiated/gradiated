@@ -249,6 +249,11 @@ await writeFile(
   ].join("\n"),
 );
 
+const paperPages = pages.filter(
+  ({ metadata, path }) =>
+    metadata.index && path !== "/papers/" && path.startsWith("/papers/"),
+);
+
 const llmsText = [
   "# Gradiated",
   "",
@@ -261,6 +266,14 @@ const llmsText = [
       path === "/docs/" ? "/docs/index.md" : `${path.replace(/\/$/, "")}.md`;
     return `- [${metadata.title}](${absoluteUrl(markdownPath)}): ${metadata.description}`;
   }),
+  "",
+  "## Paper library",
+  "",
+  `- [Paper library](${absoluteUrl("/papers/")}): Post-training papers, explained and implemented with grad.`,
+  ...paperPages.map(
+    ({ metadata, path }) =>
+      `- [${metadata.title}](${absoluteUrl(canonicalPath(path))}): ${metadata.description}`,
+  ),
   "",
   "## Company",
   "",

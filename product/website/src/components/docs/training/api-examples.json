@@ -86,10 +86,6 @@
   "promoteCheckpoint": {
     "name": "support-sft-step-400"
   },
-  "pinArtifact": {
-    "holder": "deploy:support-v3",
-    "reason": "serving in prod"
-  },
   "createArtifactImport": {
     "source": {
       "kind": "hf",
@@ -310,5 +306,21 @@
     ],
     "max_tokens": 128,
     "request_key": "ep-1-turn-0"
+  },
+  "logTrainerMetrics": {
+    "step": 10,
+    "metrics": {
+      "mean_reward": 0.75
+    }
+  },
+  "createTrainerEndpointToken": {
+    "ttl_s": 3600,
+    "thinking": "auto"
+  },
+  "createEnvironment": {
+    "name": "fix-bug",
+    "version": "v1",
+    "format": "harbor",
+    "bundle_tar_gz_b64": "H4sIAAAAAAAAA+3BMQEAAADCoPVPbQsvoAAAAAAAAAAAAAAAAP4GcwM92tQwAAA="
   }
 }

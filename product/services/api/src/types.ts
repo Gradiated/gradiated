@@ -4,12 +4,14 @@ import type {
   CatalogBillingService,
   IntegrationService,
   MemberService,
+  OAuthDeviceService,
   OrganizationService,
   UsageService,
   TraceService,
   TrainingService,
   WaitlistService,
   WorkspaceApiKeyService,
+  WorkspaceIntegrationService,
 } from "@gradiated/control";
 
 import type {
@@ -85,4 +87,6 @@ export interface ApiServices {
   traces: TraceService;
   training: TrainingService;
   workspaces: WorkspaceApiKeyService;
+  workspaceIntegrations: Omit<WorkspaceIntegrationService, "internal">;
+  oauthDevice: OAuthDeviceService;
 }

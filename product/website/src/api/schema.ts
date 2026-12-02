@@ -168,6 +168,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/me/oauth-device": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Look up a pending OAuth device authorization
+     * @description Returns the client display name, requested scopes, target resource, and expiry for a pending device authorization code.
+     */
+    get: operations["getOAuthDevice"];
+    put?: never;
+    /**
+     * Approve or deny a pending OAuth device authorization
+     * @description Approves a pending device authorization for the chosen workspace, or denies it.
+     */
+    post: operations["decideOAuthDevice"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/impersonations": {
     parameters: {
       query?: never;
@@ -763,6 +787,55 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/api/v1/workspaces/{workspace_id}/integrations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List integrations
+     * @description The workspace's integrations by name, each with what uses it (from the training service).
+     */
+    get: operations["listWorkspaceIntegrations"];
+    put?: never;
+    /**
+     * Create an integration
+     * @description Connects a provider. Credentials are encrypted and never returned; the status is `pending` until grad's connection test runs.
+     */
+    post: operations["createWorkspaceIntegration"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/workspaces/{workspace_id}/integrations/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get an integration */
+    get: operations["getWorkspaceIntegration"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete an integration
+     * @description Deletes the integration and its credentials, unless something still uses it.
+     */
+    delete: operations["deleteWorkspaceIntegration"];
+    options?: never;
+    head?: never;
+    /**
+     * Update an integration
+     * @description Changes the host or rotates credentials, and resets the status to `pending`. After a rotation the training service resumes the sources it paused; if it can't be told, the answer is 503 with the credentials already saved, and repeating the request is safe.
+     */
+    patch: operations["updateWorkspaceIntegration"];
     trace?: never;
   };
   "/api/v1/workspaces/{workspace_id}/playground/mcp-tool-lists": {
@@ -1856,6 +1929,25 @@ export interface components {
         path: string;
         message: string;
       }[];
+      used_by?: components["schemas"]["WorkspaceIntegrationUsage"];
+    };
+    WorkspaceIntegrationUsage: {
+      /** @description Everything that uses the integration: sources, plus imports and runs that have not finished. At most 100 of each kind are listed. */
+      count: number;
+      /** @description Sources syncing through it. */
+      sources: {
+        id: string;
+        dataset: string;
+      }[];
+      /** @description Queued or running Hugging Face imports. */
+      imports: {
+        id: string;
+      }[];
+      /** @description Queued or running runs logging through it. */
+      runs: {
+        id: string;
+        name: string;
+      }[];
     };
     BillingAccount: {
       /**
@@ -2075,6 +2167,31 @@ export interface components {
     OrganizationSlug: string;
     /** @enum {string} */
     OrganizationRole: "admin" | "member";
+    OAuthDeviceInfo: {
+      client_name: string;
+      scopes: string[];
+      resource: string;
+      /**
+       * Format: date-time
+       * @example 2026-08-16T12:00:00.000Z
+       */
+      expires_at: string;
+    };
+    OAuthDeviceDecisionResponse: {
+      /** @enum {string} */
+      status: "approved" | "denied";
+    };
+    OAuthDeviceDecision: {
+      /** @description The user code displayed by the device requesting access. */
+      user_code: string;
+      accept: boolean;
+      /**
+       * Format: uuid
+       * @description The workspace granted to the device when accept is true.
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
+      workspace_id?: string;
+    };
     ImpersonationResult: {
       /**
        * Format: uuid
@@ -2512,6 +2629,94 @@ export interface components {
        * @example 2026-08-16T12:00:00.000Z
        */
       expires_at?: string | null;
+    };
+    WorkspaceIntegrationList: {
+      data: components["schemas"]["WorkspaceIntegration"][];
+      next_cursor: string | null;
+    };
+    /** @description A workspace's connection to a provider (Langfuse, Hugging Face, W&B, ...), used by training sources, imports and loggers. Its credentials are write-only. */
+    WorkspaceIntegration: {
+      /**
+       * Format: uuid
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
+      id: string;
+      /**
+       * Format: uuid
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
+      workspace_id: string;
+      /**
+       * @description Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.
+       * @example langfuse-prod
+       */
+      name: string;
+      provider: components["schemas"]["WorkspaceIntegrationProvider"];
+      /** @description Where its credentials go: the provider's base URL. */
+      host: string;
+      status: components["schemas"]["WorkspaceIntegrationStatus"];
+      last_error: string | null;
+      /**
+       * Format: date-time
+       * @example 2026-08-16T12:00:00.000Z
+       */
+      last_checked_at: string | null;
+      used_by: components["schemas"]["WorkspaceIntegrationUsage"];
+      /**
+       * Format: date-time
+       * @example 2026-08-16T12:00:00.000Z
+       */
+      created_at: string;
+      /**
+       * Format: date-time
+       * @example 2026-08-16T12:00:00.000Z
+       */
+      updated_at: string;
+    };
+    /** @enum {string} */
+    WorkspaceIntegrationProvider:
+      | "langfuse"
+      | "langsmith"
+      | "braintrust"
+      | "posthog"
+      | "phoenix"
+      | "huggingface"
+      | "wandb"
+      | "mlflow";
+    /**
+     * @description `active`: the last connection test passed. `failing`: it failed (`last_error` says why). `pending`: not tested since it was created or changed.
+     * @enum {string}
+     */
+    WorkspaceIntegrationStatus: "pending" | "active" | "failing";
+    CreateWorkspaceIntegration: {
+      provider: components["schemas"]["WorkspaceIntegrationProvider"];
+      /**
+       * @description Default: the provider (`langfuse`), then `langfuse-2`, `langfuse-3`, ...
+       * @example langfuse-prod
+       */
+      name?: string;
+      /** @description The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. */
+      host?: string;
+      credentials?: components["schemas"]["WorkspaceIntegrationCredentials"];
+    };
+    /** @description Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; phoenix `api_key` (optional); huggingface `token`; mlflow `token` (optional). */
+    WorkspaceIntegrationCredentials: {
+      /** @description Langfuse public key (`pk-lf-...`). */
+      public_key?: string;
+      /** @description Langfuse secret key (`sk-lf-...`). */
+      secret_key?: string;
+      /** @description LangSmith, Braintrust or W&B API key; Phoenix API key (optional). */
+      api_key?: string;
+      /** @description PostHog personal API key (`phx_...`). */
+      personal_api_key?: string;
+      /** @description Hugging Face access token; MLflow tracking-server bearer token (optional). */
+      token?: string;
+    };
+    /** @description Changes the host or rotates credentials; the status returns to `pending`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration. */
+    UpdateWorkspaceIntegration: {
+      /** @description The provider's base URL (https). Defaults to its public host. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Required with `credentials`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request. */
+      host?: string | null;
+      credentials?: components["schemas"]["WorkspaceIntegrationCredentials"];
     };
     McpToolList: {
       server: {
@@ -4626,6 +4831,127 @@ export interface operations {
       };
       /** @description No valid human session is present. */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getOAuthDevice: {
+    parameters: {
+      query: {
+        /** @description The user code displayed by the device requesting access. */
+        user_code: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The pending device authorization request. */
+      200: {
+        headers: {
+          /** @description Prevents caching of pending authorization metadata. */
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthDeviceInfo"];
+        };
+      };
+      /** @description No valid human session is present. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The device code was not found, expired, or already handled. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The request query failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  decideOAuthDevice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OAuthDeviceDecision"];
+      };
+    };
+    responses: {
+      /** @description The device authorization was approved or denied. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OAuthDeviceDecisionResponse"];
+        };
+      };
+      /** @description No valid human session is present. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace is archived or its organization is suspended. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The device code or workspace was not found, or the code has expired. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The device code has already been resolved. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The request body failed validation. */
+      422: {
         headers: {
           [name: string]: unknown;
         };
@@ -6823,6 +7149,330 @@ export interface operations {
         };
       };
       /** @description Serving state is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listWorkspaceIntegrations: {
+    parameters: {
+      query?: {
+        provider?: components["schemas"]["WorkspaceIntegrationProvider"];
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of integrations. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceIntegrationList"];
+        };
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createWorkspaceIntegration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateWorkspaceIntegration"];
+      };
+    };
+    responses: {
+      /** @description The integration. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceIntegration"];
+        };
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Only organization admins can change integrations, and not in archived workspaces. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `integration_exists`: the name is taken. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `integration_host_required`, `integration_host_invalid`, `integration_credentials_invalid` or a malformed body. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getWorkspaceIntegration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        /** @description Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The integration. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceIntegration"];
+        };
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteWorkspaceIntegration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        /** @description Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The integration is deleted. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Only organization admins can change integrations, and not in archived workspaces. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `integration_in_use`: `used_by` lists the sources, imports and runs that use it. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateWorkspaceIntegration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        /** @description Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateWorkspaceIntegration"];
+      };
+    };
+    responses: {
+      /** @description The integration. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceIntegration"];
+        };
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Only organization admins can change integrations, and not in archived workspaces. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `integration_credentials_required` (a new host needs every credential again), `integration_host_invalid`, `integration_credentials_invalid` or a malformed body. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
       503: {
         headers: {
           [name: string]: unknown;

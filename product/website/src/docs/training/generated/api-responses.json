@@ -383,7 +383,6 @@
      "train_examples": 1,
      "reference_backend": true
     },
-    "pins": [],
     "created_at": "2026-11-28T20:33:34.709Z"
    }
   },
@@ -747,7 +746,6 @@
        "uri": null
       },
       "eval_report": null,
-      "pins": [],
       "created_at": "2026-11-28T20:33:35.585Z"
      },
      {
@@ -872,7 +870,6 @@
        "train_examples": 1,
        "reference_backend": true
       },
-      "pins": [],
       "created_at": "2026-11-28T20:33:34.709Z"
      }
     ],
@@ -1589,7 +1586,6 @@
      "uri": null
     },
     "eval_report": null,
-    "pins": [],
     "created_at": "2026-11-28T20:33:35.585Z"
    }
   },

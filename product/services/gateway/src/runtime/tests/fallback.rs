@@ -638,3 +638,237 @@ async fn streaming_strips_continuous_usage_stats_and_forces_include_usage() {
     assert!(options.get("continuous_usage_stats").is_none());
     assert!(modal.requests().is_empty());
 }
+
+fn step_usage(prompt: u64, completion: u64, reasoning: u64) -> Value {
+    json!({
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": prompt + completion,
+        "completion_tokens_details": {"reasoning_tokens": reasoning}
+    })
+}
+
+#[tokio::test]
+async fn streaming_accepts_continuous_usage_on_intermediate_and_final_frames() {
+    let baseten = MockRuntime::builder()
+        .sse(
+            CHAT,
+            &[
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"role": "assistant"}, "finish_reason": null}]),
+                    step_usage(10, 0, 0),
+                ),
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"content": "", "reasoning_content": "Think"}, "finish_reason": null}]),
+                    step_usage(10, 1, 1),
+                ),
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"content": "Answer"}, "finish_reason": null}]),
+                    step_usage(10, 2, 1),
+                ),
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {}, "finish_reason": "stop"}]),
+                    step_usage(10, 2, 1),
+                ),
+                DONE.to_owned(),
+            ],
+        )
+        .start()
+        .await;
+    let modal = MockRuntime::builder().start().await;
+    let secrets = secrets().await;
+    let router = router(&baseten, &modal, &secrets);
+
+    let mut stream = router.stream(request(true)).await.unwrap();
+
+    let role = expect_chunk(stream.next_event().await.unwrap());
+    assert!(!role.is_terminal_usage());
+    assert_eq!(role.usage().map(|u| u.output_tokens()), Some(0));
+    let role_body = role.into_response();
+    assert_eq!(role_body["choices"][0]["delta"]["role"], "assistant");
+    assert!(role_body.get("usage").is_none());
+
+    let thought = expect_chunk(stream.next_event().await.unwrap());
+    assert!(!thought.is_terminal_usage());
+    assert!(thought.has_usable_output());
+    assert_eq!(thought.usage().map(|u| u.output_tokens()), Some(1));
+    assert!(thought.into_response().get("usage").is_none());
+
+    let answer = expect_chunk(stream.next_event().await.unwrap());
+    assert!(!answer.is_terminal_usage());
+    assert_eq!(answer.usage().map(|u| u.output_tokens()), Some(2));
+    assert_eq!(
+        answer.into_response()["choices"][0]["delta"]["content"],
+        "Answer"
+    );
+
+    let finish = expect_chunk(stream.next_event().await.unwrap());
+    assert_eq!(finish.finish_reason(), Some("stop"));
+    assert!(!finish.is_terminal_usage());
+    assert!(finish.usage().is_none());
+
+    let terminal = expect_chunk(stream.next_event().await.unwrap());
+    assert!(terminal.is_terminal_usage());
+    assert_eq!(terminal.usage().map(|u| u.input_tokens()), Some(10));
+    assert_eq!(terminal.usage().map(|u| u.output_tokens()), Some(2));
+    assert_eq!(terminal.usage().map(|u| u.reasoning_tokens()), Some(1));
+    // 10 * 500 + 2 * 2_000 = 9_000
+    assert_eq!(terminal.upstream_cost_nano_usd(), Some(9_000));
+    let terminal_body = terminal.into_response();
+    assert_eq!(terminal_body["choices"], json!([]));
+    assert_eq!(terminal_body["usage"]["completion_tokens"], 2);
+
+    assert!(matches!(
+        stream.next_event().await.unwrap(),
+        Some(RuntimeStreamEvent::Done)
+    ));
+    assert!(modal.requests().is_empty());
+}
+
+#[tokio::test]
+async fn streaming_accepts_trailing_choiceless_usage_after_finish_usage_frame() {
+    let baseten = MockRuntime::builder()
+        .sse(
+            CHAT,
+            &[
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"role": "assistant", "content": "Hi"}, "finish_reason": null}]),
+                    step_usage(10, 1, 0),
+                ),
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {}, "finish_reason": "stop"}]),
+                    step_usage(10, 2, 0),
+                ),
+                chunk(BASETEN, json!([]), step_usage(10, 3, 0)),
+                DONE.to_owned(),
+            ],
+        )
+        .start()
+        .await;
+    let modal = MockRuntime::builder().start().await;
+    let secrets = secrets().await;
+    let router = router(&baseten, &modal, &secrets);
+
+    let mut stream = router.stream(request(true)).await.unwrap();
+    let _content = expect_chunk(stream.next_event().await.unwrap());
+    let finish = expect_chunk(stream.next_event().await.unwrap());
+    assert_eq!(finish.finish_reason(), Some("stop"));
+    let terminal = expect_chunk(stream.next_event().await.unwrap());
+    assert!(terminal.is_terminal_usage());
+    assert_eq!(terminal.usage().map(|u| u.output_tokens()), Some(3));
+    assert!(matches!(
+        stream.next_event().await.unwrap(),
+        Some(RuntimeStreamEvent::Done)
+    ));
+}
+
+#[tokio::test]
+async fn streaming_rejects_done_without_terminal_usage_or_frames_after_choiceless_usage() {
+    for (name, frames, expected_code) in [
+        (
+            "intermediate usage only",
+            vec![
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"role": "assistant", "content": "Hi"}, "finish_reason": null}]),
+                    step_usage(10, 1, 0),
+                ),
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {}, "finish_reason": "stop"}]),
+                    Value::Null,
+                ),
+                DONE.to_owned(),
+            ],
+            "frame_order",
+        ),
+        (
+            "choice after choiceless usage",
+            vec![
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"role": "assistant", "content": "Hi"}, "finish_reason": "stop"}]),
+                    Value::Null,
+                ),
+                chunk(BASETEN, json!([]), step_usage(10, 1, 0)),
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"content": "late"}, "finish_reason": null}]),
+                    Value::Null,
+                ),
+                DONE.to_owned(),
+            ],
+            "frame_order",
+        ),
+        (
+            "non-monotonic trailing usage",
+            vec![
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"role": "assistant", "content": "Hi"}, "finish_reason": "stop"}]),
+                    step_usage(10, 5, 0),
+                ),
+                chunk(BASETEN, json!([]), step_usage(10, 2, 0)),
+                DONE.to_owned(),
+            ],
+            "usage",
+        ),
+    ] {
+        let baseten = MockRuntime::builder().sse(CHAT, &frames).start().await;
+        let modal = MockRuntime::builder().start().await;
+        let secrets = secrets().await;
+        let router = router(&baseten, &modal, &secrets);
+
+        let mut stream = router.stream(request(true)).await.unwrap();
+        let mut failure = None;
+        while failure.is_none() {
+            match stream.next_event().await {
+                Ok(Some(_)) => {}
+                Ok(None) => panic!("{name}: stream ended without error"),
+                Err(error) => failure = Some(error),
+            }
+        }
+
+        let failure = failure.unwrap();
+        assert_eq!(
+            failure.kind(),
+            crate::RuntimeFailureKind::ProtocolViolation,
+            "{name}"
+        );
+        assert_eq!(failure.diagnostic_code(), expected_code, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn does_not_retry_after_role_only_chunk_with_nonzero_running_usage() {
+    let baseten = MockRuntime::builder()
+        .sse(
+            CHAT,
+            &[
+                chunk(
+                    BASETEN,
+                    json!([{"index": 0, "delta": {"role": "assistant"}, "finish_reason": null}]),
+                    step_usage(10, 0, 0),
+                ),
+                data(&json!({"error": {"code": 503}})),
+            ],
+        )
+        .start()
+        .await;
+    let modal = MockRuntime::builder().start().await;
+    let secrets = secrets().await;
+    let router = router(&baseten, &modal, &secrets);
+
+    let mut stream = router.stream(request(true)).await.unwrap();
+    let role = expect_chunk(stream.next_event().await.unwrap());
+    assert_eq!(role.usage().map(|u| u.input_tokens()), Some(10));
+    let failure = stream.next_event().await.unwrap_err();
+    assert_eq!(failure.kind(), crate::RuntimeFailureKind::CapacityExceeded);
+    assert!(modal.requests().is_empty());
+}

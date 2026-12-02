@@ -1,30 +1,22 @@
 # Building an environment from traces
 
 <DocsLead>
-  Turn your existing production logs into an RL environment, starting simple and
-  adding containers only when you need them.
+  Turn existing production logs into a verifiable RL environment — starting with
+  plain prompt/rubric grading and adding mock tools or containers only when
+  needed.
 </DocsLead>
 
-<DocsCallout label="On grad main (landing after 0.2.0-alpha.9)" tone="info">
-  Client-side environments (`Environment`, `ToolsEnvironment`, `StatefulScorer`,
-  `GroupScorer`, `SnapshotProxy`) and interactive RL via the [Trainer
-  API](/docs/training/custom-loops/) work today on `grad`'s `main` branch.
-  **Still coming soon:** server-managed `GRPORecipe` runs (`422
-  recipe_deferred`) and hosted container sandboxes (`environments.Harbor`, `grad
-  env serve` / `environments.Remote`).
-</DocsCallout>
+You don't need Docker sandboxes on day one. Progress through three levels using the same [`Task`, `Environment`](/docs/training/environments/), and [`Rubric`](/docs/training/rubrics/) primitives:
 
-Most teams start with thousands of logged requests in a [`Dataset`](/docs/training/trajectories/), not a ready-made RL simulator. You don't need to build containers on day one. Start at the simplest level that fits your task and move up using the same [`Task` and `Environment`](/docs/training/environments/) and [`Rubric`](/docs/training/rubrics/) classes:
+| Level                                              | Best for                                                          | Setup time | How it works                                                                                                                                                                                                 |
+| -------------------------------------------------- | ----------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **1. Trace → `Task` + `Rubric` (or `GRPORecipe`)** | SQL, diff-merge, JSON extraction, math, single-turn tool calls    | Minutes    | Launch managed `GRPORecipe` (`--recipe grpo --validator ...`) for built-in validators, or pass a filtered `Dataset` directly to `Environment` + `Trainer` for custom Python scorers/unit tests.              |
+| **2. Trace → Mock tool sandbox**                   | Multi-turn tool agents (`get_order`, `search_kb`, `issue_refund`) | ~1 hour    | Seed an in-memory store on `Task.seed` from logged tool outputs; `Environment[H]` or `ToolsEnvironment` replays reads and records writes.                                                                    |
+| **3. Trace → Container harness**                   | Coding agents, CLI debugging, full-stack web apps                 | 1–2 days   | Run local Docker containers via `HarborEnvironment` / `HarnessEnvironment` or server-side [trainer endpoints (`snap.endpoint()`)](/docs/training/environments/#plug-in-an-existing-agent-trainer-endpoints). |
 
-| Level                            | Best for                                                                  | Setup time | Availability & how it works                                                                                                                                                                                                       |
-| -------------------------------- | ------------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Trace → `Task` + `Rubric`** | SQL, diff-merge, JSON extraction, support replies, single-turn tool calls | Minutes    | **Available on `main`:** pass a filtered `Dataset` directly to `Environment` + `Trainer`; grade locally with `validators.*`, `Scorer`, or unit tests (and `Judge` in evals).                                                      |
-| **2. Trace → Mock tool sandbox** | Multi-turn tool-calling agents (`get_order`, `search_kb`, `issue_refund`) | An hour    | **Available on `main`:** seed an in-memory store on `Task.seed` from each log's tool outputs; `Environment[H]` or `ToolsEnvironment` answers reads and records writes instead of production.                                      |
-| **3. Trace → Container harness** | Coding agents, CLI debugging, full-stack web apps                         | 1–2 days   | **Local containers on `main`** via custom `Environment[H]` or [`SnapshotProxy`](/docs/training/environments/#plug-in-an-existing-agent-snapshotproxy); hosted `environments.Harbor` and managed `GRPORecipe` are **coming soon**. |
+## Step 0: Filter to prompts with learning signal
 
-## Step 0: Pick examples the model actually struggles on
-
-Running RL on prompts the model already gets right 100% of the time (or never solves) wastes money because every attempt gets the same score. Score your dataset first with a `Judge` or your existing outcome scores, then keep **failures, escalations, and human-edited answers**:
+Prompts the model already solves 100% of the time — or never solves — produce zero advantage variance in RL. Score your traces once and keep failures, escalations, and human corrections:
 
 ```python
 from grad import Grad, Judge
@@ -39,18 +31,15 @@ judge = Judge(
 )
 scored = dataset.score(judge).wait()
 
-# Focus on failures or sessions where a human stepped in to fix the output
 hard_traces = scored.filter(
     lambda t: t.scores.get("resolved", 1.0) < 0.8 or t.expected_output is not None
 )
-print(f"Selected {hard_traces.count()} candidate traces for environment tasks")
+print(f"Selected {hard_traces.count()} candidate traces")
 ```
-
-A Python function passed to `filter()` runs on your machine and saves the matching IDs as a server-side view, without copying any traces. Field filters such as `scored.filter(scores={"resolved": "<0.8"})` run entirely on the server.
 
 ## Level 1: Trace to `Task` + `Rubric` (single-turn)
 
-If your task doesn't need multi-turn external state, pass the filtered `Dataset` straight into `env.rollout_groups(...)` against a live [`Trainer`](/docs/training/custom-loops/). `grad` iterates `hard_traces.records()` and converts each record with `Task.from_dict(...)` automatically (keeping its prompt `messages`, `expected_output`, and `metadata`):
+Pass your filtered `Dataset` straight to `env.rollout_groups(...)`. `grad` converts each record via `Task.from_dict(...)` (preserving prompt `messages`, `expected_output`, and `metadata`):
 
 ```python
 import grad
@@ -65,16 +54,16 @@ def valid_sql_syntax(traj: Trajectory) -> float:
     return 1.0 if sql_valid(traj.text) else 0.0
 
 def matches_expected_sql(traj: Trajectory) -> float:
-    # Replace with a real SQLite/Postgres fixture check when you have one
     expected = str(traj.expected_output or "").strip().lower()
     return 1.0 if expected and expected in traj.text.lower() else 0.0
 
-rubric = Rubric([
-    Scorer("sql_syntax", weight=0.3, fn=valid_sql_syntax),
-    Scorer("matches_expected", weight=0.7, fn=matches_expected_sql),
-])
-
-env: Environment[None] = Environment(rubric=rubric, max_turns=1)
+env: Environment[None] = Environment(
+    rubric=Rubric([
+        Scorer("sql_syntax", weight=0.3, fn=valid_sql_syntax),
+        Scorer("matches_expected", weight=0.7, fn=matches_expected_sql),
+    ]),
+    max_turns=1,
+)
 
 with client.trainers.create(model="qwen/qwen3-8b", name="sql-agent-rl", max_cost_usd=15) as trainer:
     for step in range(1, 11):
@@ -99,16 +88,14 @@ with client.trainers.create(model="qwen/qwen3-8b", name="sql-agent-rl", max_cost
     print(artifact.id)
 ```
 
-Your `Environment` and `Scorer` functions run in your own Python process (or CI), while `grad` runs colocated vLLM sampling and LoRA gradient updates on GPU. If you already have a database fixture or unit tests that can execute the generated SQL or code patch, run them deterministically inside a `Scorer`. `Judge` items in a `Rubric` run server-side during `dataset.score(...)` and [agent evaluations](/docs/training/evaluations/#agent-evaluations-and-ci-gates) (`client.evals.create(env=env, ...)`) and are skipped during local RL rollouts.
-
 ## Level 2: Trace to mock tool sandbox (multi-turn)
 
-Your multi-turn logs already contain the tool schemas, the read calls the agent made (`get_order`, `lookup_policy`), what your backend returned, and how the session ended. Turn each log into an in-memory sandbox so RL never touches production:
+Multi-turn logs already contain the tool schemas, read responses (`get_order`), and expected outcomes. Turn each trace into an isolated in-memory store so RL never touches production:
 
-1. **Pull seed data from each log:** read `traces.records()`, extract the `get_order` tool outputs into `task.seed`, and keep the initial prompt messages on `Task(messages=..., seed=..., metadata=...)`.
-2. **Load a fresh store per attempt:** `setup()` deep-copies `task.seed` into a new `MockStore` so parallel rollouts never share mutable state.
-3. **Answer tool calls from the store:** expose tool schemas from `tools()`, look up reads in `handle`, record writes (`issue_refund`) on `handle`, and return `Observation(messages=...)` with `role="tool"` results (never trained on).
-4. **Score against the store:** the default `evaluate()` runs your `Rubric` with `handle` passed to every `StatefulScorer` so you can verify what the agent actually changed.
+1. Extract logged read tool outputs into `Task.seed`.
+2. Deep-copy `task.seed` in `setup()` so parallel rollouts never share mutable state.
+3. Answer read tools from `handle` and record writes (`issue_refund`) on `handle`, returning `Observation(messages=...)` with `role="tool"` results (automatically masked out of the loss).
+4. Verify final state with a `StatefulScorer`.
 
 ```python
 import copy
@@ -174,12 +161,11 @@ class TraceReplayEnv(Environment[MockStore]):
         ]
 
     def setup(self, task: Task, rollout_id: str) -> MockStore:
-        # Deep-copy the fixtures so parallel attempts never share mutable state
         return MockStore(orders=copy.deepcopy(task.seed.get("orders", {})))
 
     def step(self, handle: MockStore, action: Action) -> Observation:
         if not action.tool_calls:
-            return Observation(done=True)  # final answer to the user
+            return Observation(done=True)
 
         tool_messages: list[dict[str, Any]] = []
         for call in action.tool_calls:
@@ -245,52 +231,34 @@ with client.trainers.create(model="qwen/qwen3-8b", name="refund-agent-rl", max_c
         trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
 ```
 
-This environment runs locally in your Python process with no containers required. If each tool maps cleanly to a Python function, [`ToolsEnvironment`](/docs/training/environments/#tools-from-python-functions) (aliased as `environments.Tools`) with `setup=` and a `state: MockStore` parameter generates the tool JSON schemas and `role="tool"` messages for you automatically. You can also include a `Judge` item in the same `Rubric` for server-side evaluation with `client.evals.create(env=env, models=[trainer])`.
-
-<DocsCallout label="Handling unexpected tool calls" tone="tip">
-  During RL, the model will try tool arguments that weren't in the original log.
-  Return a realistic `"not_found"` response from your local store (or fall back
-  to a small mock model) instead of crashing the run.
+<DocsCallout label="Handle unseen tool arguments gracefully" tone="tip">
+  During RL exploration, the model will call tools with arguments not present in
+  the original log. Return a realistic `"not_found"` response instead of raising
+  an exception.
 </DocsCallout>
 
-## Level 3: Trace to container tasks (coding, CLI, and full-stack apps)
+## Level 3: Trace to container harness (coding and CLI agents)
 
-For coding agents, DevOps debugging, or full-stack apps where you need real compilers, tests, or databases, package each trace as a self-contained container task folder (such as the **Harbor** layout):
+For real compilers, test suites, or databases, package each trace as a self-contained container task (e.g. Harbor layout):
 
 ```text
 harbor-tasks/<trace_id>/
-├── task.toml               # timeouts, CPU/memory limits, trace_id metadata
-├── instruction.md          # initial user prompt / issue description from input.messages
+├── task.toml               # timeouts, resource limits, trace_id metadata
+├── instruction.md          # user prompt / issue description
 ├── environment/
-│   └── Dockerfile          # pinned pre-fix repo commit SHA / base image from metadata
+│   └── Dockerfile          # pinned pre-fix commit / base image
 ├── solution/
-│   └── solve.sh            # gold fix diff from expected_output (or merged PR)
+│   └── solve.sh            # reference fix diff
 └── tests/
-    └── test.sh             # regression test from the PR or synthesized state check
+    └── test.sh             # regression test (mounted only during grading)
 ```
 
-### Sanity-check generated tasks before training
+Before training, validate every generated task with a two-point check:
 
-Tasks generated from logs often have bugs: a test might already pass before any fix, a Docker image might fail to build, or the reference patch might fail the test. Run a two-step check before training on them:
+1. **Pre-fix fails (`reward == 0.0`):** `tests/test.sh` must fail on a fresh container before any agent edits.
+2. **Gold fix passes (`reward == 1.0`):** Running `solution/solve.sh` then `tests/test.sh` must pass within the timeout.
 
-1. **Must fail at the start (`reward == 0.0`):** run `tests/test.sh` right after starting the container with no agent changes. Drop any task that already passes.
-2. **Reference fix must pass (`reward == 1.0`):** run `solution/solve.sh` followed by `tests/test.sh`. Drop any task that fails or times out.
-
-### Running container harnesses today vs. hosted Harbor
-
-<DocsCallout
-  label="Coming soon: hosted Harbor & managed GRPORecipe"
-  tone="warn"
->
-  Hosted container sandboxes (`environments.Harbor`), `grad env serve` /
-  `environments.Remote`, and fire-and-forget `GRPORecipe` runs (`422
-  recipe_deferred`) are still coming soon. Today on `main`, run your own Docker
-  containers or coding-agent harness (Claude Code, Codex, OpenCode) locally
-  against a live `Trainer` via a custom `Environment[H]` or
-  [`SnapshotProxy`](/docs/training/environments/#plug-in-an-existing-agent-snapshotproxy).
-</DocsCallout>
-
-With [`SnapshotProxy`](/docs/training/environments/#plug-in-an-existing-agent-snapshotproxy), your container harness talks to `proxy.openai_url` or `proxy.anthropic_url` over loopback while `grad` serves the current trainer weights and captures exact token-aligned `Trajectory` objects for `PPO`:
+Drive your existing coding-agent harness (Claude Code, Codex, OpenCode, or a custom Docker runner) against live trainer weights using server-side [trainer endpoints (`snap.endpoint()`)](/docs/training/environments/#plug-in-an-existing-agent-trainer-endpoints):
 
 ```python
 import grad
@@ -299,31 +267,33 @@ from grad import Grad, losses, optim
 client = Grad()
 with client.trainers.create(model="qwen/qwen3-8b", name="code-agent-rl", max_cost_usd=30) as trainer:
     for step in range(1, 11):
-        with trainer.snapshot() as snap, snap.proxy(thinking="auto") as proxy:
-            # Launch your local container harness (Claude Code, Codex, OpenCode, etc.)
-            # with OPENAI_BASE_URL=proxy.openai_url or ANTHROPIC_BASE_URL=proxy.anthropic_url,
-            # passing a distinct X-Grad-Session header per rollout, then run tests/test.sh.
-            trajs = proxy.trajectories()
+        with trainer.snapshot() as snap, snap.endpoint(thinking="auto") as ep:
+            # Launch your harness with OPENAI_BASE_URL=ep.openai_base_url (and OPENAI_API_KEY=ep.api_key)
+            # or ANTHROPIC_BASE_URL=ep.anthropic_base_url (and ANTHROPIC_API_KEY=ep.api_key)
+            # plus a unique X-Grad-Session per rollout, then run tests/test.sh.
+            trajs = ep.trajectories()
             for t in trajs:
                 t.reward = 1.0 if "ALL TESTS PASSED" in t.text else 0.0
 
             batch = grad.with_advantages([trajs])
-            if not batch:
-                continue
-            trainer.forward_backward(batch, loss=losses.PPO(clip_low=0.2, clip_high=0.28))
-            trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
+            if batch:
+                trainer.train_step(
+                    batch,
+                    loss=losses.PPO(clip_low=0.2, clip_high=0.28),
+                    optim=optim.AdamW(lr="auto", objective="rl"),
+                )
+            ep.clear_sessions()
 ```
 
-See [`examples/proxy_coding_agent.py`](https://github.com/Gradiated/grad/blob/main/examples/proxy_coding_agent.py) for a complete end-to-end harness example.
+See [`examples/proxy_coding_agent.py`](https://github.com/Gradiated/grad/blob/main/examples/proxy_coding_agent.py) for a complete runnable harness.
 
-## Pre-training checklist before launching RL
+## Smoke-test before scaling
 
-Run a quick 8–16 task smoke pass against your starting model before scaling up — open a sample-only trainer with `client.open_sampler("qwen/qwen3-8b")` (or reuse your `trainer`) and call `env.rollout_groups(sampler, tasks=tasks[:16], group_size=8)`:
+Run a 16-task pass against a warm sampler (`client.open_sampler("qwen/qwen3-8b")`) with `group_size=8`:
 
-- **Check zero-variance rate:** If >70% of prompt groups get all `0.0` or all `1.0`, add partial-credit rubric terms (`Scorer` / `GroupScorer`) or adjust your trace difficulty filter in Step 0.
-- **Keep test suites isolated:** Never bake `tests/` into the agent's container image; mount or copy `tests/` in only during grading after the agent stops.
-- **Verify `loss_mask`:** Confirm tool and shell observations are untrained (automatic when returning `Observation(text=...)` or `Observation(messages=[{"role": "tool", ...}])`, using `ToolsEnvironment`, or capturing turns through `snap.proxy()`).
-- **Use a warm pool once the loop works:** Cold container startup is fine for validating 20 tasks, then switch to pre-warmed containers or template DB resets before scaling to thousands of rollouts.
+- **Zero-variance rate:** If >70% of groups score all `0.0` or all `1.0`, add partial-credit rubric items or tighten your Step 0 difficulty filter.
+- **Test isolation:** Never bake `tests/` into the agent's container image; mount them only during grading.
+- **Loss masks:** Tool and shell observations returned via `Observation(messages=...)`, `ToolsEnvironment`, or `snap.endpoint()` are masked out of the loss automatically.
 
 <DocsNext>
   <a href="/docs/training/recipes/distillation/">

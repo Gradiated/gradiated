@@ -85,3 +85,21 @@ it("sends every former Notes URL to the Library", () => {
   );
   expect(sources).not.toContain("/library/gemma-inference-engine/");
 });
+
+it("sends Ashby's View posting link for the referral form to /careers/internal-referral/", () => {
+  expect(vercel.redirects).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        source: "/careers/",
+        destination: "/careers/internal-referral/",
+        has: [
+          {
+            type: "query",
+            key: "ashby_jid",
+            value: "168f81f1-5941-4525-8315-ca2b53e8b4f3",
+          },
+        ],
+      }),
+    ]),
+  );
+});

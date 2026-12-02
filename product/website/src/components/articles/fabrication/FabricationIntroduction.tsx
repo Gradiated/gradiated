@@ -136,15 +136,23 @@ export const useOpeningLayout = (host: RefObject<HTMLDivElement | null>) => {
 };
 
 export const WaferTransfer = ({
+  index,
+  fromIndex,
   layout,
   progress,
   state,
 }: {
+  index: number;
+  fromIndex: number;
   layout?: Layout;
   progress: number;
   state: PatternState;
 }) => {
-  if (!layout || progress <= 0 || progress >= 1) return null;
+  const handingOff =
+    index === stages.handOff ||
+    (index === stages.operator && fromIndex === stages.handOff);
+
+  if (!handingOff || !layout || progress <= 0 || progress >= 1) return null;
 
   const mix = (a: number, b: number) => a + (b - a) * progress;
   const x = mix(layout.source.x, layout.target.x);

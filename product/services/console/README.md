@@ -75,8 +75,6 @@ it is part of the deploy's console build identity in
 `tools/deployment/console-artifact.mjs`). A build without it (local
 development, a self-hosted console) hides them: the sidebar leaves them out,
 direct URLs go home, and nothing mints a token or calls grad.
-Settings → Integrations also needs the `grad-integrations` flag until its
-backend ships.
 
 The browser calls grad's public API through the `@gradiated/grad` SDK and
 never reads grad's database. Each request carries a ten-minute JWT
@@ -84,6 +82,12 @@ never reads grad's database. Each request carries a ten-minute JWT
 cached per workspace; the query cache renews it a minute before expiry and
 once after a 401, and sign-out clears it. A 401 from grad never signs the
 member out of the console. Presigned storage URLs never get the token.
+
+Settings → Integrations comes with the training pages. It lists the
+organization's GitHub app and Slack channel and the workspace's training
+connections (Langfuse, Hugging Face, W&B and the rest), which the main API
+stores at `/api/v1/workspaces/{workspace_id}/integrations`; Test connection
+calls grad. A dataset's Add source dialog connects one without leaving it.
 
 Run pages follow the run's event stream over SSE and resume after the last
 event with `Last-Event-ID`. Interruptions are worded as compute reclaimed,

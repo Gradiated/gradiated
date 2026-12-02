@@ -48,22 +48,15 @@ logger.logFeedback({
 
 ## Connect Braintrust to `grad`
 
-Store a Braintrust API key with read access to the project, then create a source (`--project` is required):
+Connect Braintrust with an API key that can read the project, then add a source (the project is required).
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
 
 ```bash
-grad secrets set braintrust-prod   # paste Braintrust API key
+grad integrations add braintrust --from-env # BRAINTRUST_API_KEY
 
-grad sources create braintrust \
-  --dataset support-prod \
-  --host https://api.braintrust.dev \
-  --secret braintrust-prod \
-  --project support-bot \
-  --schedule "*/30 * * * *"
-
-grad sources list
+grad sources add support-prod --from braintrust --project support-bot --schedule "*/30 * * * *"
 grad sources sync src_01J9X --wait
 ```
 
@@ -71,17 +64,19 @@ grad sources sync src_01J9X --wait
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad, sources
+import os
+from grad import Grad
 
 client = Grad()
-dataset = client.datasets.get("support-prod")
+integration = client.integrations.create(
+    "braintrust",
+    credentials={"api_key": os.environ["BRAINTRUST_API_KEY"]},
+)
+print(integration.test().status)
 
-source = dataset.add_source(
-    provider=sources.Braintrust(
-        host="https://api.braintrust.dev",
-        secret=client.secrets.get("braintrust-prod"),
-        project="support-bot",
-    ),
+source = client.datasets.get("support-prod").add_source(
+    integration="braintrust",
+    project="support-bot",
     schedule="*/30 * * * *",
 )
 source.sync().wait()
@@ -91,17 +86,19 @@ source.sync().wait()
   <DocsCodeTab label="TypeScript">
 
 ```ts
-import { Grad, sources } from "@gradiated/grad";
+import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-const dataset = await grad.datasets.get("support-prod");
+const integration = await grad.integrations.create({
+  provider: "braintrust",
+  credentials: { apiKey: process.env.BRAINTRUST_API_KEY! },
+});
+console.log((await integration.test()).status);
 
+const dataset = await grad.datasets.get("support-prod");
 const source = await dataset.addSource({
-  provider: sources.braintrust({
-    host: "https://api.braintrust.dev",
-    secret: await grad.secrets.get("braintrust-prod"),
-    project: "support-bot",
-  }),
+  integration: "braintrust",
+  project: "support-bot",
   schedule: "*/30 * * * *",
 });
 await source.sync().wait();
@@ -111,18 +108,25 @@ await source.sync().wait();
   <DocsCodeTab label="Go">
 
 ```go
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-secret, _ := client.Secrets.Get(ctx, "braintrust-prod")
+integration, _ := client.Integrations.Create(ctx, grad.IntegrationParams{
+	Provider:    "braintrust",
+	Credentials: grad.Credentials{APIKey: os.Getenv("BRAINTRUST_API_KEY")},
+})
+_ = integration.Test(ctx)
 
+dataset, _ := client.Datasets.Get(ctx, "support-prod")
 source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Provider: grad.BraintrustSource{Host: "https://api.braintrust.dev", Secret: secret, Project: "support-bot"},
-	Schedule: "*/30 * * * *",
+	Integration: grad.IntegrationName("braintrust"),
+	Project:     "support-bot",
+	Schedule:    "*/30 * * * *",
 })
 _, _ = source.Sync(ctx).Wait(ctx)
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
+
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update braintrust`; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

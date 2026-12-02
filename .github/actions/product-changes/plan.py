@@ -73,6 +73,7 @@ JOB_PATHS = {
         "product/docker-compose.yml",
     ),
     "website": (
+        "hardware/publishing/*",
         "product/website/*",
         "product/services/api/generated/openapi.json",
         "product/packages/contracts/*",
@@ -136,7 +137,8 @@ def plan(paths: list[str], root: Path = ROOT, force: bool = False) -> dict:
     paths = [
         path
         for path in paths
-        if not path.endswith(".md") and "/screenshots/" not in path
+        if (not path.endswith(".md") or path.startswith("hardware/publishing/"))
+        and "/screenshots/" not in path
     ]
     # A leaf manifest affects its workspace and consumers, just like its source.
     # Removed workspaces cannot be recovered from the current dependency graph.

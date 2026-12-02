@@ -107,7 +107,10 @@ describe("training API reference", () => {
       (id === "createEnvironment" &&
         path.join(".") === "format" &&
         language === "Rust") ||
-      (language === "CLI" && ["records", "rubric"].includes(path[0] ?? ""));
+      (language === "CLI" && ["records", "rubric"].includes(path[0] ?? "")) ||
+      // The samples read keys from the environment rather than pasting them.
+      (["createIntegration", "updateIntegration"].includes(id) &&
+        path[0] === "credentials");
     const leaves = (
       value: unknown,
       path: string[] = [],

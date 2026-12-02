@@ -10,9 +10,7 @@ const config: StorybookConfig = {
     ...config,
     define: {
       ...config.define,
-      "import.meta.env.VITE_FEATURE_FLAGS": JSON.stringify(
-        "explore-weights,grad-integrations",
-      ),
+      "import.meta.env.VITE_FEATURE_FLAGS": JSON.stringify("explore-weights"),
       "import.meta.env.VITE_POSTHOG_KEY": "undefined",
       "import.meta.env.VITE_API_URL": "undefined",
       "import.meta.env.VITE_GRAD_API_URL": JSON.stringify("/grad-api"),

@@ -1,7 +1,7 @@
 import { Link, Outlet, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { useIntegrationsAvailable } from "@/lib/grad/config";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { ConsolePage } from "@/pages/console-page";
 
 interface SettingsNavGroup {
@@ -51,7 +51,7 @@ export const SettingsLayout = () => (
 );
 
 const SettingsNav = () => {
-  const groups = settingsNavGroups(useIntegrationsAvailable() === true);
+  const groups = settingsNavGroups(TRAINING_AVAILABLE);
 
   return (
     <nav

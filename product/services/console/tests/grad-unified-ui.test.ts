@@ -87,7 +87,6 @@ import {
 } from "@/hooks/use-grad";
 import { ApiError } from "@/api/client";
 import { httpStatus } from "@/lib/errors";
-import { integrationsAvailability } from "@/lib/grad/config";
 import { integrationSaveMessage } from "@/lib/grad/errors";
 import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
@@ -174,16 +173,13 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
     ]);
   });
 
-  it("includes Integrations in Settings nav only when integrations are available", () => {
-    const withGrad = settingsNavGroups(true)[0]!.links.map((l) => l.to);
-    expect(withGrad).toEqual([
+  it("lists Integrations in Settings nav only when training is available", () => {
+    expect(settingsNavGroups(true)[0]!.links.map((l) => l.to)).toEqual([
       "/settings/workspace",
       "/settings/workspace/privacy",
       "/settings/workspace/integrations",
     ]);
-
-    const withoutGrad = settingsNavGroups(false)[0]!.links.map((l) => l.to);
-    expect(withoutGrad).toEqual([
+    expect(settingsNavGroups(false)[0]!.links.map((l) => l.to)).toEqual([
       "/settings/workspace",
       "/settings/workspace/privacy",
     ]);
@@ -630,7 +626,7 @@ describe("integrations settings and the add-source form", () => {
     expect(html).toContain("Failing");
     // The failing reason is a tooltip, not inline text.
     expect(html).not.toContain("personal API key was revoked");
-    expect(html).toContain("Not tested");
+    expect(html).toContain("Not verified");
     expect(html).toContain("1 source");
     expect(html).not.toContain("(support-traces)");
     expect(html).toContain("Not used");
@@ -802,7 +798,7 @@ describe("integrations settings and the add-source form", () => {
       name,
       provider: "langfuse",
       host: "https://cloud.langfuse.com",
-      status: "untested",
+      status: "pending",
       last_error: null,
       last_checked_at: null,
       used_by: { count: 0, sources: [], imports: [], runs: [] },
@@ -935,16 +931,8 @@ describe("start-run snippets", () => {
   });
 });
 
-describe("the grad-integrations flag", () => {
-  it("makes integrations available only with training and the flag both on", () => {
-    expect(integrationsAvailability(true, true)).toBe(true);
-    expect(integrationsAvailability(true, false)).toBe(false);
-    expect(integrationsAvailability(false, true)).toBe(false);
-    expect(integrationsAvailability(true, "loading")).toBe("loading");
-    expect(integrationsAvailability(false, "loading")).toBe(false);
-  });
-
-  it("makes no integrations request while the flag is off", async () => {
+describe("integrations availability", () => {
+  it("makes no integrations request while training is unavailable", async () => {
     const stub = globalThis as unknown as {
       __apiFetch: { impl: typeof fetch };
     };
@@ -1084,7 +1072,7 @@ describe("retrying a create that may have been saved", () => {
       name: "langfuse",
       provider: "langfuse",
       host: "https://cloud.langfuse.com",
-      status: "untested",
+      status: "pending",
       last_error: null,
       last_checked_at: null,
       used_by: { count: 0, sources: [], imports: [], runs: [] },

@@ -60,7 +60,7 @@ import {
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { httpStatus } from "@/lib/errors";
-import { useIntegrationsAvailable } from "@/lib/grad/config";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import {
   gradErrorMessage,
   integrationSaveMessage,
@@ -79,19 +79,36 @@ import {
 } from "@/lib/grad/integrations";
 import { canManageOrganization } from "@/lib/roles";
 import { LoadFailed } from "@/pages/console-page";
+import { OrganizationIntegrations } from "@/pages/settings/organization-integrations";
 import { SettingsHeader } from "@/pages/settings/settings-layout";
 
 export const IntegrationsSettingsPage = () => {
-  const available = useIntegrationsAvailable();
-  const { workspaceId } = useProductContext();
+  const { workspaceId, selectedOrganization, user } = useProductContext();
 
-  if (available === "loading") return null;
-  if (!available) return <Navigate to="/settings/workspace" replace />;
+  if (!TRAINING_AVAILABLE) return <Navigate to="/settings/workspace" replace />;
 
-  return <IntegrationsSettingsBody key={workspaceId} />;
+  return (
+    <section aria-label="Integrations">
+      <SettingsHeader
+        title="Integrations"
+        description="Connect GitHub and Slack for your organization, and observability, dataset and experiment-tracking tools for this workspace."
+      />
+      <div className="space-y-8">
+        {selectedOrganization ? (
+          <OrganizationIntegrations
+            organizationId={selectedOrganization.id}
+            organizationName={selectedOrganization.name}
+            email={user?.email ?? ""}
+            canManage={canManageOrganization(selectedOrganization)}
+          />
+        ) : null}
+        <WorkspaceIntegrations key={workspaceId} />
+      </div>
+    </section>
+  );
 };
 
-const IntegrationsSettingsBody = () => {
+const WorkspaceIntegrations = () => {
   const integrations = useIntegrations();
   const test = useTestIntegration();
   const remove = useDeleteIntegration();
@@ -111,21 +128,24 @@ const IntegrationsSettingsBody = () => {
     !integrations.isError && canManageOrganization(selectedOrganization);
 
   return (
-    <section aria-label="Integrations">
-      <SettingsHeader
-        title="Integrations"
-        description="Connect observability, dataset and experiment-tracking tools once, then use them for dataset sources, Hugging Face imports and training loggers."
-        {...(canManage && integrations.data?.length
-          ? {
-              actions: (
-                <Button type="button" size="sm" onClick={() => setAdding(true)}>
-                  <Plus />
-                  Add integration
-                </Button>
-              ),
-            }
-          : {})}
-      />
+    <section aria-labelledby="workspace-integrations" className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="workspace-integrations" className="text-sm font-semibold">
+            This workspace
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Training connections for dataset sources, Hugging Face imports and
+            training loggers.
+          </p>
+        </div>
+        {canManage && integrations.data?.length ? (
+          <Button type="button" size="sm" onClick={() => setAdding(true)}>
+            <Plus />
+            Add integration
+          </Button>
+        ) : null}
+      </div>
       <IntegrationsSection
         integrations={integrations.data ?? []}
         loading={integrations.isPending}
@@ -141,7 +161,7 @@ const IntegrationsSettingsBody = () => {
               onTest: (integration: Integration) =>
                 test.mutate(integration.name, {
                   onSuccess: (tested) =>
-                    tested.status === "ok"
+                    tested.status === "active"
                       ? toast.success(`${tested.name} is connected`)
                       : toast.error(
                           `${tested.name}: ${tested.lastError ?? "the connection test failed."}`,

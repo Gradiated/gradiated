@@ -1,5 +1,3 @@
-import { useFeatureFlag, type FeatureFlagState } from "@/lib/feature-flags";
-
 // Set in production builds (api.gradiated.com routes grad's /v1 paths).
 export const GRAD_API_URL = import.meta.env.VITE_GRAD_API_URL || undefined;
 
@@ -10,22 +8,6 @@ export const trainingAvailability = (apiUrl: string | undefined): boolean =>
   Boolean(apiUrl);
 
 export const TRAINING_AVAILABLE = trainingAvailability(GRAD_API_URL);
-
-// Integrations (Settings → Integrations, Add source, integration pickers)
-// stay hidden until the main API's integration routes and the matching grad
-// release ship. With the flag off nothing calls those routes.
-export const INTEGRATIONS_FLAG = "grad-integrations";
-
-export const integrationsAvailability = (
-  training: boolean,
-  flag: FeatureFlagState,
-): FeatureFlagState => (training ? flag : false);
-
-export const useIntegrationsAvailable = () =>
-  integrationsAvailability(
-    TRAINING_AVAILABLE,
-    useFeatureFlag(INTEGRATIONS_FLAG),
-  );
 
 // Every grad query and mutation key starts with this. A 401 from grad means
 // the training token was refused or could not be minted; it says nothing

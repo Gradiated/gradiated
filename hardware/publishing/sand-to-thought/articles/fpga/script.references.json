@@ -1,0 +1,432 @@
+{
+  "uk-business-electricity": {
+    "authors": [
+      "Department for Energy Security and Net Zero"
+    ],
+    "title": "Quarterly Energy Prices, September 2026",
+    "publication": "UK non-domestic electricity prices, April–June 2026, chart 3.1",
+    "url": "https://assets.publishing.service.gov.uk/media/6aba2810fe72ed1e2b02f0e7/Quarterly_Energy_Prices_September_2026.pdf#page=7",
+    "year": 2026
+  },
+  "uk-sterling-dollar": {
+    "authors": [
+      "Office for National Statistics"
+    ],
+    "title": "Average sterling exchange rate against the US dollar",
+    "publication": "Series XUMAUSS, 2026 Q2",
+    "url": "https://www.ons.gov.uk/economy/nationalaccounts/balanceofpayments/timeseries/auss/mret#:~:text=1.3431",
+    "year": 2026
+  },
+  "fpga-introduction": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "FPGA architecture",
+    "url": "https://docs.amd.com/r/en-US/ug1291-viv/FPGA-Architecture#:~:text=A%20field%20programmable%20gate%20array%20%28FPGA%29%20contains%20logic%20elements%20and%20routing.,Logic%20elements%20and%20routing%20are%20arrayed%20in%20a%20grid%20of%20tiles.",
+    "publication": "Vivado Isolation Verifier User Guide, UG1291, FPGA tiles and configuration memory",
+    "year": 2026
+  },
+  "clock-network": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Clocking architecture overview",
+    "url": "https://docs.amd.com/r/en-US/ug572-ultrascale-clocking/Clocking-Architecture-Overview#:~:text=with%20dedicated%20global%20clocks%20distributed%20on%20clock%20routing%20and%20clock%20distribution%20resources",
+    "publication": "UltraScale Architecture Clocking Resources User Guide, UG572, revision 1.11",
+    "year": 2025
+  },
+  "fpga-architecture": {
+    "authors": [
+      "Intel"
+    ],
+    "title": "FPGA architecture overview",
+    "url": "https://www.intel.com/content/www/us/en/docs/oneapi-fpga-add-on/developer-guide/2024-2/fpga-architecture-overview.html#:~:text=A%20random%20access%20memory%20%28RAM%29%20block%20provides%20more%20efficient%20storage%20of%20data%20than%20registers",
+    "publication": "Intel oneAPI DPC++/C++ Compiler Handbook for FPGAs, version 2024.2",
+    "year": 2024
+  },
+  "fpga-asic": {
+    "authors": [
+      "Kuon, I.",
+      "Rose, J."
+    ],
+    "title": "Measuring the gap between FPGAs and ASICs",
+    "url": "https://www.eecg.toronto.edu/~jayar/pubs/kuon/kuontcad06.pdf#page=1",
+    "publication": "IEEE Trans. Comput. Aided Des. Integr. Circuits Syst.",
+    "volume": "26",
+    "pages": "203–215",
+    "year": 2007
+  },
+  "atlas-trigger": {
+    "authors": [
+      "ATLAS Collaboration"
+    ],
+    "title": "ATLAS event selection system readies for LHC Run 3",
+    "url": "https://atlas.cern/updates/briefing/run-3-trigger#:~:text=The%20first%20level%20of%20the%20ATLAS%20trigger%20is%20hardware%2Dbased,with%20higher%20precision.",
+    "year": 2022
+  },
+  "neural-network-basics": {
+    "authors": [
+      "Zhang, A.",
+      "Lipton, Z. C.",
+      "Li, M.",
+      "Smola, A. J."
+    ],
+    "title": "Multilayer perceptrons",
+    "url": "https://en.d2l.ai/chapter_multilayer-perceptrons/mlp.html#from-linear-to-nonlinear#:~:text=Since%20the%20hidden%20and%20output%20layers%20are%20both%20fully%20connected&text=a%20popular%20choice%20is%20the%20ReLU",
+    "publication": "Dive into Deep Learning, version 1.0.3, sections 5.1.1.3 and 5.1.2.1",
+    "accessed": "30 October 2026"
+  },
+  "sensor-processing": {
+    "authors": [
+      "Altera"
+    ],
+    "title": "Physical AI",
+    "url": "https://www.altera.com/solutions/physical-ai#:~:text=FPGAs%20process%20parallel%20sensor%20streams,precise%20timing%20and%20responsive%20sense-decide-act%20control%20loops.",
+    "publication": "Sections on deterministic real-time control and complex sensor connectivity",
+    "accessed": "30 October 2026"
+  },
+  "nandland-flip-flops": {
+    "authors": [
+      "Nandland"
+    ],
+    "title": "Lesson 5: What is a Flip-Flop?",
+    "url": "https://nandland.com/lesson-5-what-is-a-flip-flop/#:~:text=The%20above%20waveform%20shows%20three%20clock%20cycle%20events,Since%20it%20has%20not%20changed%2C%20Q%20stays%20high.",
+    "publication": "FPGA-101",
+    "accessed": "30 October 2026"
+  },
+  "nandland-block-ram": {
+    "authors": [
+      "Nandland"
+    ],
+    "title": "Lesson 15: What is a Block RAM (BRAM)?",
+    "url": "https://nandland.com/lesson-15-what-is-a-block-ram-bram/#:~:text=The%20way%20they%20work%20is%20all%20based%20on%20a%20Clock.,this%20is%20the%20data%20stored%20in%20the%20BRAM.",
+    "publication": "FPGA-101",
+    "accessed": "30 October 2026"
+  },
+  "sram-writing": {
+    "authors": [
+      "Massachusetts Institute of Technology"
+    ],
+    "title": "6.004 Computation Structures: SRAM",
+    "url": "https://ocw.mit.edu/courses/6-004-computation-structures-spring-2017/pages/c14/c14s1/#:~:text=The%20heart%20of%20the%20SRAM%20are%20the%20bit%20cells,maintain%20the%20stored%20value%20as%20long%20as%20there%E2%80%99s%20power.&text=Write%20operations%20start%20by%20driving%20the%20bitlines,This%20would%20be%20a%20no-no%20in%20a%20strictly%20digital%20circuit.",
+    "publication": "Lecture 14.1, annotated slides, SRAM bit cells, access transistors and write operations",
+    "year": 2017
+  },
+  "flash-memory": {
+    "authors": [
+      "Massachusetts Institute of Technology"
+    ],
+    "title": "6.004 Computation Structures: Flash Memory",
+    "url": "https://ocw.mit.edu/courses/6-004-computation-structures-spring-2017/pages/c14/c14s1/#:~:text=In%20flash%20memories,where%20it%20will%20remain%20stable%20for%20years.",
+    "publication": "Lecture 14.1, annotated slide on flash memory",
+    "year": 2017
+  },
+  "configuration-physical": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Overview",
+    "url": "https://docs.amd.com/r/en-US/ug570-ultrascale-configuration/Overview#:~:text=After%20programming%2C%20the%20FPGA%20bitstream%20is%20stored%20in%20highly%20robust%20CMOS%20configuration%20latches",
+    "publication": "UltraScale Architecture Configuration User Guide, UG570, revision 1.20.1",
+    "year": 2025
+  },
+  "configuration-load": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Zynq UltraScale+ MPSoC boot and configuration",
+    "url": "https://docs.amd.com/r/2024.1-English/ug1283-bootgen-user-guide/Zynq-UltraScale-MPSoC-Boot-and-Configuration#:~:text=such%20as%20a%20QSPI%20flash%2C%20an%20SD%20card&text=FSBL%20uses%20PCAP%20interface%20to%20program%20the%20PL%20with%20bitstream",
+    "publication": "Bootgen User Guide, UG1283, Vivado 2024.1, boot devices and configuration path",
+    "year": 2024
+  },
+  "configuration-frames": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Configuration memory frames",
+    "url": "https://docs.amd.com/r/en-US/ug570-ultrascale-configuration/Configuration-Memory-Frames#:~:text=FPGA%20configuration%20memory%20is%20arranged%20in%20frames,all%20operations%20must%20therefore%20act%20upon%20whole%20configuration%20frames.",
+    "publication": "UltraScale Architecture Configuration User Guide, UG570, revision 1.20.1",
+    "year": 2025
+  },
+  "lut-size-tradeoff": {
+    "authors": [
+      "Feng, W.",
+      "Greene, J.",
+      "Mishchenko, A."
+    ],
+    "title": "Improving FPGA performance with a S44 LUT structure",
+    "url": "https://people.eecs.berkeley.edu/~alanmi/publications/2018/fpga18_s44.pdf#page=1",
+    "publication": "Proceedings of the 2018 ACM/SIGDA International Symposium on Field-Programmable Gate Arrays, introduction",
+    "year": 2018
+  },
+  "inference-quantisation": {
+    "authors": [
+      "Hugging Face"
+    ],
+    "title": "Quantization concepts",
+    "url": "https://huggingface.co/docs/transformers/en/quantization/concept_guide#map-values-to-fewer-bits",
+    "publication": "Transformers documentation, mapping values to fewer bits",
+    "accessed": "30 October 2026"
+  },
+  "our-board": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Summary",
+    "url": "https://docs.amd.com/r/en-US/ug1089-kv260-starter-kit/Summary#:~:text=The%20AMD%20Kria,security%20module.",
+    "publication": "Kria KV260 Vision AI Starter Kit User Guide, UG1089, revision 1.4",
+    "year": 2025
+  },
+  "our-board-system": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Functional overview and block diagram",
+    "url": "https://docs.amd.com/r/en-US/ds987-k26-som/Functional-Overview-and-Block-Diagram#:~:text=It%20provides%20an%20embedded%20processing%20system,non-volatile%20memory%20devices&text=4%20GB%2064%2Dbit%20wide%2C%202400%20Mb%2Fs%20memory",
+    "publication": "Kria K26 SOM Data Sheet, DS987, revision 1.6, functional overview and linked processing-system section",
+    "year": 2026
+  },
+  "kv260-ddr-access": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Slave interface",
+    "url": "https://docs.amd.com/r/3.4-English/pg201-zynq-ultrascale-plus-processing-system/Slave-Interface?contentId=a27dSHbpSWjx9dexkTB1Ug#:~:text=Non%2Dcoherent%20paths%20from%20PL%20to%20FPD%20main%20switch%20and%20DDR",
+    "publication": "Zynq UltraScale+ MPSoC Processing System Product Guide, PG201, version 3.4, Table 4-2",
+    "year": 2022
+  },
+  "transformer-attention": {
+    "authors": [
+      "Vaswani, A. et al."
+    ],
+    "title": "Attention is all you need",
+    "url": "https://arxiv.org/html/1706.03762v7#S3.SS2:~:text=An%20attention%20function%20can%20be%20described",
+    "publication": "Advances in Neural Information Processing Systems",
+    "volume": "30",
+    "year": 2017
+  },
+  "llama-architecture": {
+    "authors": [
+      "Touvron, H. et al."
+    ],
+    "title": "LLaMA: Open and efficient foundation language models",
+    "url": "https://arxiv.org/html/2302.13971v1#S2.SS2",
+    "publication": "arXiv:2302.13971, section 2.2",
+    "year": 2023
+  },
+  "led-video-display": {
+    "authors": [
+      "Analog Devices"
+    ],
+    "title": "Designing an LED-based video-display board",
+    "url": "https://www.analog.com/en/resources/technical-articles/designing-an-ledbased-videodisplay-board.html#:~:text=The%20FPGA%20buffers%20the%20pixel%20data%20stream,corresponding%20LVDS%20channels.",
+    "publication": "Maxim application note, video-display architecture and video bit-stream demultiplexing",
+    "year": 2009
+  },
+  "fpga-prototyping": {
+    "authors": [
+      "Synopsys"
+    ],
+    "title": "FPGA prototyping and the SoC design/verification process",
+    "url": "https://www.synopsys.com/blogs/chip-design/scalable-performance-for-soc-design.html#:~:text=As%20its%20name%20implies,real-world%20interface%20connectivity.",
+    "publication": "Silicon to Systems Blog, introduction and “Fastest Path to a Prototype”",
+    "accessed": "5 November 2026"
+  },
+  "clb-overview": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "CLB overview",
+    "url": "https://docs.amd.com/r/en-US/ug574-ultrascale-clb/CLB-Overview#:~:text=Each%20UltraScale%20architecture%20CLB%20contains%20one%20slice.,eight%206-input%20LUTs%20and%20sixteen%20flip-flops.&text=Each%20LUT%20output%20can%20connect%20to%20slice%20outputs%2C%20or%20optionally%20be%20registered%20in%20a%20flip%2Dflop%20or%20latch.",
+    "publication": "UltraScale Architecture Configurable Logic Block User Guide, UG574, revision 1.6",
+    "year": 2025
+  },
+  "detector-signals": {
+    "authors": [
+      "CERN"
+    ],
+    "title": "How a detector works",
+    "url": "https://home.cern/science/experiments/how-detector-works#:~:text=Most%20tracking%20devices,through%20the%20device.",
+    "publication": "Tracking devices and calorimeters",
+    "accessed": "6 November 2026"
+  },
+  "flip-flop-latches": {
+    "authors": [
+      "Massachusetts Institute of Technology"
+    ],
+    "title": "6.004 Computation Structures: Sequential Logic",
+    "url": "https://ocw.mit.edu/courses/6-004-computation-structures-spring-2017/pages/c5/c5s1/#:~:text=The%20D%20input%20is%20connected%20to%20what%20we%20call%20the%20master%20latch,the%20gate%20input%20of%20the%20master%20latch.&text=On%20the%20rising%20edge%20of%20the%20clock,the%20Q%20signal%20is%20also%20stable",
+    "publication": "Lecture 5.1, annotated slides 12–13: Edge-triggered D Register and D-Register Waveforms",
+    "year": 2017
+  },
+  "routing-interconnect": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Interconnect resources",
+    "url": "https://docs.amd.com/r/en-US/ug574-ultrascale-clb/Interconnect-Resources#:~:text=The%20CLB%20slices%20are%20arranged,between%20the%20rows%20and%20columns",
+    "publication": "UltraScale Architecture Configurable Logic Block User Guide, UG574, revision 1.6, switch matrices and general-routing resources",
+    "year": 2025
+  },
+  "multiplexers": {
+    "authors": [
+      "Massachusetts Institute of Technology"
+    ],
+    "title": "6.004 Computation Structures: Multiplexers",
+    "url": "https://ocw.mit.edu/courses/6-004-computation-structures-spring-2017/pages/c4/c4s1/#:~:text=A%20multiplexer%2C%20or%20MUX%20for%20short,Y%20output%20value.",
+    "publication": "Lecture 4.1, annotated slides: 2-to-1 multiplexers, select inputs and MUX trees",
+    "year": 2017
+  },
+  "distributed-ram": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Distributed RAM (SLICEM only)",
+    "url": "https://docs.amd.com/r/en-US/ug574-ultrascale-clb/Distributed-RAM-SLICEM-Only#:~:text=The%20function%20generators%20%28LUTs%29%20in%20SLICEM%20can%20be%20implemented%20as%20a%20synchronous%20RAM%20resource%20also%20described%20as%20distributed%20RAM.",
+    "publication": "UltraScale Architecture Configurable Logic Block User Guide, UG574, revision 1.6",
+    "year": 2025
+  },
+  "resource-columns": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "How FPGA resources are arranged",
+    "url": "https://docs.amd.com/r/en-US/ug572-ultrascale-clocking/Clock-Structure#:~:text=The%20mix%20of%20slice%2C%20DSP%2C%20and%20block%20RAM%20columns%20in%20each%20CR%20can%20be%20different%2C%20but%20are%20always%20identical%20when%20stacked%20in%20the%20vertical%20direction%2C%20thus%20building%20columns%20of%20those%20resources%20for%20the%20entire%20device.",
+    "publication": "UltraScale Architecture Clocking Resources User Guide, UG572, revision 1.11, Clock Structure",
+    "year": 2025
+  },
+  "adder-lut-estimate": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Know what you infer",
+    "url": "https://docs.amd.com/r/2023.1-English/ug949-vivado-design-methodology/Know-What-You-Infer#:~:text=an%208%2Dbit%20by%208%2Dbit%20adder%20uses%208%20LUTs",
+    "publication": "UltraFast Design Methodology Guide for FPGAs and SoCs, UG949, Vivado 2023.1, carry-chain adder example",
+    "year": 2023
+  },
+  "multiplier-lut-utilisation": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Performance and resource utilization for Multiplier v12.0",
+    "url": "https://download.amd.com/docnav/documents/ip_attachments/mult-gen.html#:~:text=zup_1_lut_12x12_area,125&text=zup_1_lut_12x12_speed,141",
+    "publication": "Vivado 2025.2, Zynq UltraScale+ table, XCZU9EG unsigned 12 × 12-bit multiplier",
+    "year": 2025
+  },
+  "dsp-arithmetic": {
+    "authors": [
+      "Xilinx"
+    ],
+    "title": "Embedded vision with INT8 optimisation on Xilinx devices",
+    "url": "https://docs.amd.com/api/khub/documents/wFU2ezwNCrLdpDX3egvU1g/content#page=4",
+    "publication": "White paper WP490, revision 1.0.1, Figure 1, p. 4: multiply and accumulate in a Zynq UltraScale+ DSP",
+    "year": 2017
+  },
+  "our-memory-capacity": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Programmable logic",
+    "url": "https://docs.amd.com/r/en-US/ds987-k26-som/Programmable-Logic#:~:text=Distributed%20RAM%20(Mb),288%20Kb%20dual-port%2C%2072-bit-wide%20memory%20with%20error%20correction",
+    "publication": "Kria K26 SOM Data Sheet, DS987, revision 1.6, PL resources table",
+    "year": 2026
+  },
+  "ultraram": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "UltraRAM summary",
+    "url": "https://docs.amd.com/r/en-US/ug573-ultrascale-memory-resources/UltraRAM-Summary#:~:text=Each%20UltraRAM%20block%20can%20store%20up%20to%20288K%20bits%20of%20data,UltraRAM%20has%20eight%20times%20the%20capacity%20of%20a%20block%20RAM.&text=However%2C%20internally%20the%20SRAM%20array%20uses%20single%20port%20memory%20cells.&text=The%20288%20Kb%20blocks%20can%20be%20cascaded%20to%20facilitate%20deeper%20memory%20implementations.",
+    "publication": "UltraScale Architecture Memory Resources User Guide, UG573, revision 1.14",
+    "year": 2025
+  },
+  "kv260-boot-flash": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Primary boot device",
+    "url": "https://docs.amd.com/r/en-US/ug1089-kv260-starter-kit/Primary-Boot-Device#:~:text=The%20primary%20boot%20device%20is%20a%20QSPI",
+    "publication": "Kria KV260 Vision AI Starter Kit User Guide, UG1089, revision 1.4",
+    "year": 2025
+  },
+  "kv260-bitstream-load": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "FPGA Manager Architecture",
+    "url": "https://docs.amd.com/r/2024.2-English/ug1137-zynq-ultrascale-mpsoc-swdev/FPGA-Manager-Architecture#:~:text=FPGA%20manager%20provides%20an%20abstraction,FPGA%20LOAD%20API%20ID.",
+    "publication": "Zynq UltraScale+ MPSoC Software Developer Guide, UG1137",
+    "year": 2024
+  },
+  "kv260-sd-storage": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Secondary boot device",
+    "url": "https://docs.amd.com/r/en-US/ug1089-kv260-starter-kit/Secondary-Boot-Device?contentId=iByjrffOvQz1H8LXf~D1lA#:~:text=The%20secondary%20boot%20device%20on%20the%20KV260",
+    "publication": "Kria KV260 Vision AI Starter Kit User Guide, UG1089, revision 1.4",
+    "year": 2025
+  },
+  "kv260-power": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Powering the starter kit and power budgets",
+    "url": "https://docs.amd.com/r/en-US/ug1089-kv260-starter-kit/Powering-the-Starter-Kit-and-Power-Budgets?contentId=GSIWVBXyN~R_H0necbRq6Q#:~:text=A%20power%20monitor%20device%20is%20available%20on%20the%20SOM%20power%20rail",
+    "publication": "Kria KV260 Vision AI Starter Kit User Guide, UG1089, revision 1.4, Powering the K26 SOM",
+    "year": 2025
+  },
+  "qwen-35-small": {
+    "authors": [
+      "Qwen Team"
+    ],
+    "title": "Qwen3.5-0.8B",
+    "publication": "Model card, model overview and text-only inference",
+    "url": "https://huggingface.co/Qwen/Qwen3.5-0.8B#model-overview",
+    "year": 2026
+  },
+  "onejev-16-small": {
+    "authors": [
+      "OmniJev Team"
+    ],
+    "title": "OneJev1.6-0.8B",
+    "publication": "Model card, single-pass decisions",
+    "url": "https://huggingface.co/OmniJev/OneJev1.6-0.8B?library=transformers#:~:text=OneJev1.6-0.8B%20is%20the%200.8B%20model",
+    "year": 2026
+  },
+  "fpga-bidirectional-io": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Input/output buffer",
+    "url": "https://docs.amd.com/r/2024.2-English/ug974-vivado-ultrascale-libraries/IOBUF#:~:text=The%20IOBUF%20primitive%20is%20needed%20when%20bidirectional%20signals%20require%20both%20an%20input%20buffer%20and%20a%203%2Dstate%20output%20buffer",
+    "publication": "UltraScale Architecture Libraries Guide, UG974, Vivado 2024.2",
+    "year": 2024
+  },
+  "fpga-carry-logic": {
+    "authors": [
+      "AMD"
+    ],
+    "title": "Carry logic",
+    "url": "https://docs.amd.com/r/en-US/ug574-ultrascale-clb/Carry-Logic#:~:text=dedicated%20fast%20lookahead%20carry%20logic%20is%20provided%20to%20perform%20fast%20arithmetic%20addition%20and%20subtraction",
+    "publication": "UltraScale Architecture Configurable Logic Block User Guide, UG574, revision 1.6",
+    "year": 2025
+  },
+  "lut-table-lookup": {
+    "authors": [
+      "Ward, S. A."
+    ],
+    "title": "Lookup table synthesis",
+    "url": "https://computationstructures.org/notes/combinational_logic/notes.html#:~:text=Lookup%20Table%20Synthesis,we%20can%20make%20this%20circuit%20compute%20any%20of%20the%2016%202%2Dinput%20Boolean%20functions.",
+    "publication": "Computation Structures, chapter 7, MIT course notes"
+  },
+  "kv-cache-explainer": {
+    "authors": [
+      "Hugging Face"
+    ],
+    "title": "Caching",
+    "url": "https://huggingface.co/docs/transformers/v4.57.0/en/cache_explanation#:~:text=At%20each%20step%2C%20the%20new%20key%20and%20value%20vectors%20are%20stored%20in%20the%20cache%20and%20appended%20to%20the%20past%20keys%20and%20values.",
+    "publication": "Transformers v4.57.0 documentation, reusing cached keys and values",
+    "year": 2025
+  }
+}

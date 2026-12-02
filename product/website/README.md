@@ -265,10 +265,9 @@ duplicate routes. Paths use `/library/<slug>/` or `/library/sand-to-thought/<slu
 `updatedAt` date must not precede `publishedAt`. `image` is optional and defaults
 to the site mark. Use a site-relative image path. Dates use quoted `YYYY-MM-DD`.
 
-`author` is optional. When set, the page shows it in the sidebar under the tags and the
-Article structured data names that person as the author; otherwise both use
-Gradiated. An optional `authorTitle` (for example `Technical Staff`) follows the
-name and becomes the author's job title in the structured data.
+`author` must match a name in `content/team/`. For a Sand to Thought journey,
+`authorDisplayName` can set the name shown beneath its title on the article page.
+`authorTitle` can supply the author's job title in structured data.
 
 The description is optional. Omit it to hide the article's introductory summary;
 search and social metadata then use the article title as a fallback.

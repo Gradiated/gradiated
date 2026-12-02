@@ -31,7 +31,7 @@ import { useProductContext } from "@/hooks/use-product-context";
 import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
 import type { Dataset, ImportJob } from "@/lib/grad/types";
-import { useIntegrationsAvailable } from "@/lib/grad/config";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
@@ -107,8 +107,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const [trainOpen, setTrainOpen] = useState(false);
   const [addSourceOpen, setAddSourceOpen] = useState(false);
   const canManage = canManageOrganization(selectedOrganization);
-  // Adding a source connects an integration, hidden behind its flag.
-  const integrations = useIntegrationsAvailable() === true;
+  const integrations = TRAINING_AVAILABLE;
   const canAddSource = canManage && integrations;
   const tab = search.tab ?? "records";
   const version = search.version ?? dataset.version;

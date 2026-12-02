@@ -2082,176 +2082,284 @@ let ev = client.evals().cancel("eval_3f9c0a1b2c3d4e5f60718293").await?;
 grad evals cancel eval_3f9c0a1b2c3d4e5f60718293
 ```
 
-## setSecret
+## createIntegration
 
 ```python
+import os
 from grad import Grad
 
 client = Grad()
-secret = client.secrets.set("langfuse", "pk-lf-…:sk-lf-…")
+integration = client.integrations.create(
+    "langfuse",
+    credentials={
+        "public_key": os.environ["LANGFUSE_PUBLIC_KEY"],
+        "secret_key": os.environ["LANGFUSE_SECRET_KEY"],
+    },
+)
 ```
 
 ```ts
 import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-const secret = await grad.secrets.set("langfuse", "pk-lf-…:sk-lf-…");
+const integration = await grad.integrations.create({
+  provider: "langfuse",
+  credentials: {
+    publicKey: process.env.LANGFUSE_PUBLIC_KEY!,
+    secretKey: process.env.LANGFUSE_SECRET_KEY!,
+  },
+});
 ```
 
 ```go
 ctx := context.Background()
 client := grad.NewClient()
-secret, err := client.Secrets.Set(ctx, "langfuse", "pk-lf-…:sk-lf-…")
+integration, err := client.Integrations.Create(ctx, grad.IntegrationParams{
+	Provider: "langfuse",
+	Credentials: grad.Credentials{
+		PublicKey: os.Getenv("LANGFUSE_PUBLIC_KEY"),
+		SecretKey: os.Getenv("LANGFUSE_SECRET_KEY"),
+	},
+})
 if err != nil {
 	log.Fatal(err)
 }
-fmt.Println(secret.Name)
+fmt.Println(integration.Name)
 ```
 
 ```rust
+use grad::{CreateIntegration, Credentials};
+
 let client = grad::Client::new();
-let secret = client.secrets().set("langfuse", "pk-lf-…:sk-lf-…").await?;
+let req = CreateIntegration::new("langfuse").credentials(Credentials::langfuse(
+    std::env::var("LANGFUSE_PUBLIC_KEY")?,
+    std::env::var("LANGFUSE_SECRET_KEY")?,
+));
+let integration = client.integrations().create(&req).await?;
 ```
 
 ```bash
-printf '%s' "pk-lf-…:sk-lf-…" | grad secrets set langfuse
+grad integrations add langfuse --from-env
 ```
 
-## listSecrets
+## listIntegrations
 
 ```python
 from grad import Grad
 
 client = Grad()
-for secret in client.secrets.list():
-    print(secret.name, secret.allowed_hosts)
+for integration in client.integrations.list():
+    print(integration.name, integration.provider, integration.status)
 ```
 
 ```ts
 import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-for await (const secret of grad.secrets.list()) {
-  console.log(secret.name, secret.allowedHosts);
+for await (const integration of grad.integrations.list()) {
+  console.log(integration.name, integration.provider, integration.status);
 }
 ```
 
 ```go
 ctx := context.Background()
 client := grad.NewClient()
-for secret, err := range client.Secrets.List(ctx) {
+for integration, err := range client.Integrations.List(ctx, "") {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println(secret.Name, secret.AllowedHosts)
+	fmt.Println(integration.Name, integration.Provider, integration.Status)
 }
 ```
 
 ```rust
 let client = grad::Client::new();
-for secret in client.secrets().list_all().await? {
-    println!("{} {:?}", secret.name, secret.allowed_hosts);
+for integration in client.integrations().list_all(None).await? {
+    println!("{} {} {}", integration.name, integration.provider, integration.status);
 }
 ```
 
 ```bash
-grad secrets list
+grad integrations list
 ```
 
-## getSecret
+## getIntegration
 
 ```python
 from grad import Grad
 
 client = Grad()
-secret = client.secrets.get("langfuse")  # metadata only; the value is never returned
-print(secret.allowed_hosts, secret.updated_at)
+integration = client.integrations.get("langfuse")  # never its credentials
+print(integration.status, integration.used_by)
 ```
 
 ```ts
 import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-const secret = await grad.secrets.get("langfuse"); // metadata only; the value is never returned
-console.log(secret.allowedHosts, secret.updatedAt);
+const integration = await grad.integrations.get("langfuse"); // never its credentials
+console.log(integration.status, integration.usedBy);
 ```
 
 ```go
 ctx := context.Background()
 client := grad.NewClient()
-secret, err := client.Secrets.Get(ctx, "langfuse") // metadata only; the value is never returned
+integration, err := client.Integrations.Get(ctx, "langfuse") // never its credentials
 if err != nil {
 	log.Fatal(err)
 }
-fmt.Println(secret.AllowedHosts, secret.UpdatedAt)
+fmt.Println(integration.Status, integration.UsedBy)
 ```
 
 ```rust
 let client = grad::Client::new();
-let secret = client.secrets().get("langfuse").await?; // metadata only; the value is never returned
-println!("{:?} {}", secret.allowed_hosts, secret.updated_at);
+let integration = client.integrations().get("langfuse").await?; // never its credentials
+println!("{} {:?}", integration.status, integration.used_by);
 ```
 
 ```bash
-grad secrets get langfuse
+grad integrations get langfuse
 ```
 
-## deleteSecret
+## updateIntegration
 
 ```python
+import os
 from grad import Grad
 
 client = Grad()
-client.secrets.delete("langfuse")
+integration = client.integrations.update(
+    "langfuse", credentials={"secret_key": os.environ["LANGFUSE_SECRET_KEY"]}
+)
 ```
 
 ```ts
 import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
-await grad.secrets.delete("langfuse");
+const integration = await grad.integrations.update("langfuse", {
+  credentials: { secretKey: process.env.LANGFUSE_SECRET_KEY! },
+});
 ```
 
 ```go
 ctx := context.Background()
 client := grad.NewClient()
-if err := client.Secrets.Delete(ctx, grad.SecretName("langfuse")); err != nil {
+integration, err := client.Integrations.Update(ctx, "langfuse", grad.IntegrationUpdate{
+	Credentials: &grad.Credentials{SecretKey: os.Getenv("LANGFUSE_SECRET_KEY")},
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(integration.Status)
+```
+
+```rust
+use grad::{Credentials, IntegrationUpdate};
+
+let client = grad::Client::new();
+let change = IntegrationUpdate::credentials(Credentials {
+    secret_key: Some(std::env::var("LANGFUSE_SECRET_KEY")?),
+    ..Default::default()
+});
+let integration = client.integrations().update("langfuse", &change).await?;
+```
+
+```bash
+grad integrations update langfuse --from-env
+```
+
+## testIntegration
+
+```python
+from grad import Grad
+
+client = Grad()
+integration = client.integrations.test("langfuse")
+print(integration.status, integration.last_error)
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const integration = await grad.integrations.test("langfuse");
+console.log(integration.status, integration.lastError);
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+integration, err := client.Integrations.Test(ctx, "langfuse")
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(integration.Status, integration.LastError)
+```
+
+```rust
+let client = grad::Client::new();
+let integration = client.integrations().test("langfuse").await?;
+println!("{} {:?}", integration.status, integration.last_error);
+```
+
+```bash
+grad integrations test langfuse
+```
+
+## deleteIntegration
+
+```python
+from grad import Grad
+
+client = Grad()
+client.integrations.delete("langfuse")
+```
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+await grad.integrations.delete("langfuse");
+```
+
+```go
+ctx := context.Background()
+client := grad.NewClient()
+if err := client.Integrations.Delete(ctx, "langfuse"); err != nil {
 	log.Fatal(err)
 }
 ```
 
 ```rust
 let client = grad::Client::new();
-client.secrets().delete("langfuse").await?;
+client.integrations().delete("langfuse").await?;
 ```
 
 ```bash
-grad secrets delete langfuse
+grad integrations rm langfuse
 ```
 
 ## createDatasetSource
 
 ```python
 from grad import Grad
-from grad.sources import Langfuse
 
 client = Grad()
-source = client.sources.create(
-    "support-prod",
-    Langfuse(secret="langfuse", filters={"environment": "production", "has_feedback": True}),
+source = client.datasets.get("support-prod").add_source(
+    integration="langfuse",
+    filters={"environment": "production", "has_feedback": True},
     schedule="*/15 * * * *",
 )
 ```
 
 ```ts
-import { Grad, sources } from "@gradiated/grad";
+import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
 const source = await grad.sources.create("support-prod", {
-  provider: sources.langfuse({
-    secret: "langfuse",
-    filters: { environment: "production", has_feedback: true },
-  }),
+  integration: "langfuse",
+  filters: { environment: "production", has_feedback: true },
   schedule: "*/15 * * * *",
 });
 ```
@@ -2260,11 +2368,9 @@ const source = await grad.sources.create("support-prod", {
 ctx := context.Background()
 client := grad.NewClient()
 source, err := client.Sources.Create(ctx, grad.DatasetName("support-prod"), grad.SourceParams{
-	Provider: grad.LangfuseSource{
-		Secret:  grad.SecretName("langfuse"),
-		Filters: map[string]any{"environment": "production", "has_feedback": true},
-	},
-	Schedule: "*/15 * * * *",
+	Integration: grad.IntegrationName("langfuse"),
+	Filters:     map[string]any{"environment": "production", "has_feedback": true},
+	Schedule:    "*/15 * * * *",
 })
 if err != nil {
 	log.Fatal(err)
@@ -2277,15 +2383,14 @@ use grad::SourceProvider;
 use serde_json::json;
 
 let client = grad::Client::new();
-let mut provider = SourceProvider::langfuse();
-provider.secret = Some("langfuse".into());
+let mut provider = SourceProvider::from_integration("langfuse");
 provider.filters.insert("environment".into(), json!("production"));
 provider.filters.insert("has_feedback".into(), json!(true));
 let source = client.sources().create("support-prod", &provider, Some("*/15 * * * *")).await?;
 ```
 
 ```bash
-grad sources create langfuse --dataset support-prod --secret langfuse --filter environment=production --filter has_feedback=true --schedule "*/15 * * * *"
+grad sources add support-prod --from langfuse --filter environment=production --filter has_feedback=true --schedule "*/15 * * * *"
 ```
 
 ## listSources

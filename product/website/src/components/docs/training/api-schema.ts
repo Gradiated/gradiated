@@ -71,8 +71,8 @@ export const TAG_ORDER = [
   "Checkpoints",
   "Artifacts",
   "Evals",
+  "Integrations",
   "Sources",
-  "Secrets",
   "Models",
   "Keys",
   "Usage",
@@ -353,8 +353,8 @@ const PATH_EXAMPLES: Record<string, string> = {
 };
 
 export const pathExample = (op: Operation, param: string): string => {
-  /* The secret the setSecret example stores. */
-  if (op.tag === "Secrets" && param === "name") return "langfuse";
+  /* The integration the createIntegration example connects. */
+  if (op.tag === "Integrations" && param === "name") return "langfuse";
   if (PATH_EXAMPLES[param]) return PATH_EXAMPLES[param];
   const owner: Record<string, string> = {
     Runs: "Run",

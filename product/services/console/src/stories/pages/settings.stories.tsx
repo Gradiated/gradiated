@@ -22,8 +22,11 @@ export const Integrations: PageStory = {
   parameters: { msw: gradStoryHandlers() },
   play: async ({ canvasElement }) => {
     await settle(canvasElement);
+    const canvas = within(canvasElement);
     // The failing reason is in a tooltip; the status badge shows.
-    await within(canvasElement).findByText("Failing");
+    await canvas.findByText("Failing");
+    await canvas.findByText("Manage on GitHub");
+    await canvas.findByText("#ext-acme-gradiated");
   },
 };
 export const AddIntegration: PageStory = {

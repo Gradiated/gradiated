@@ -214,14 +214,13 @@ Queued runs expose `queue_position` and `queue_message` (e.g. `Queued behind 3 r
 
 ### Experiment tracking (W&B and MLflow)
 
-Stream loss, learning rate, eval metrics, and cost to Weights & Biases or MLflow by passing `loggers=` on any recipe (store tracker keys as workspace secrets):
+Stream loss, learning rate, eval metrics, and cost to Weights & Biases or MLflow by passing `loggers=` on any recipe (connect the tracker once as an [integration](/docs/training/integrations/#training-loggers), for example `grad integrations add wandb --from-env`):
 
 ```python
 from grad import Grad, loggers
 from grad.recipes import SFTRecipe
 
 client = Grad()
-client.secrets.set("wandb-key", "...")
 
 run = client.runs.create(
     dataset=client.datasets.get("support-sft"),
@@ -229,8 +228,8 @@ run = client.runs.create(
     recipe=SFTRecipe(
         model="qwen/qwen3-8b",
         loggers=[
-            loggers.WandB("support-sft", secret="wandb-key"),
-            # or loggers.MLflow("https://mlflow.internal.example", experiment="support-sft")
+            loggers.WandB("support-sft", integration="wandb"),
+            # or loggers.MLflow(experiment="support-sft", integration="mlflow")
         ],
     ),
 ).wait()

@@ -17,10 +17,10 @@ export type EvalStatus = models.EvalStatus;
 export type EvalTaskOutcome = models.EvalTaskOutcome;
 export type ImportJob = models.ImportJob;
 // The main API's workspace integrations speak this same contract.
+export type IntegrationStatus = models.IntegrationStatus;
 export type Integration = models.Integration;
 export type IntegrationCredentials = models.IntegrationCredentials;
 export type IntegrationProvider = models.IntegrationProvider;
-export type IntegrationStatus = models.IntegrationStatus;
 export type IntegrationUsage = models.IntegrationUsage;
 export type CreateIntegrationRequest = models.CreateIntegrationRequest;
 export type CreateSourceRequest = models.CreateSourceRequest;

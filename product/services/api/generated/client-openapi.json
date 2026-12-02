@@ -13268,7 +13268,7 @@
       "post": {
         "operationId": "startTrainingRun",
         "summary": "Start training run",
-        "description": "Starts training a task.",
+        "description": "Starts training a task. Answers 410 `training_moved_to_grad`: training moved to grad.",
         "tags": [
           "Training"
         ],
@@ -13337,6 +13337,16 @@
           },
           "409": {
             "description": "Already training.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Training moved to grad.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13873,7 +13883,7 @@
       "patch": {
         "operationId": "updateTask",
         "summary": "Update task",
-        "description": "Changes a task's settings.",
+        "description": "Changes a task's settings. Setting a `training_schedule` answers 410 `training_moved_to_grad`: training moved to grad.",
         "tags": [
           "Training"
         ],
@@ -13953,6 +13963,16 @@
           },
           "409": {
             "description": "Upload conflict or invalid adapter.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Scheduled training moved to grad.",
             "content": {
               "application/problem+json": {
                 "schema": {

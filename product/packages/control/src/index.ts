@@ -249,6 +249,7 @@ export {
 } from "./training/qualification.js";
 export {
   TrainingAdmissionError,
+  TrainingRunsDisabledError,
   type TrainingEngine,
   type TrainingInput,
 } from "./training/types.js";
@@ -259,7 +260,10 @@ export {
   createTemporalTrainingEngine,
   reconcileTrainingRun,
 } from "./training/engine.js";
-export { trainingScheduleId } from "./training/schedules.js";
+export {
+  deleteTrainingSchedules,
+  trainingScheduleId,
+} from "./training/schedules.js";
 
 export {
   buildSftDataset,

@@ -8,7 +8,30 @@ import {
   type ScheduleUpdateOptions,
 } from "@gradiated/temporal";
 
-export const trainingScheduleId = (taskId: string) => `training-task-${taskId}`;
+const SCHEDULE_PREFIX = "training-task-";
+
+export const trainingScheduleId = (taskId: string) =>
+  `${SCHEDULE_PREFIX}${taskId}`;
+
+// With old-stack runs disabled, every per-task training schedule goes. Returns
+// how many were deleted, so a clean namespace costs one list call per sweep.
+export const deleteTrainingSchedules = async (
+  client: Pick<Client, "schedule">,
+) => {
+  const ids: string[] = [];
+  for await (const schedule of client.schedule.list())
+    if (schedule.scheduleId.startsWith(SCHEDULE_PREFIX))
+      ids.push(schedule.scheduleId);
+
+  for (const id of ids) {
+    try {
+      await client.schedule.getHandle(id).delete();
+    } catch (error) {
+      if (!(error instanceof ScheduleNotFoundError)) throw error;
+    }
+  }
+  return ids.length;
+};
 
 export const updateTrainingSchedule = async (
   client: Client,

@@ -32,6 +32,36 @@ describe("API environment", () => {
     });
   });
 
+  it("closes old-stack uploads and training runs unless explicitly reopened", () => {
+    expect(parseApiEnvironment(baseEnvironment)).toMatchObject({
+      MODEL_UPLOADS_CLOSED: true,
+      TRAINING_RUNS_DISABLED: true,
+    });
+    expect(
+      parseApiEnvironment({
+        ...baseEnvironment,
+        MODEL_UPLOADS_CLOSED: "",
+        TRAINING_RUNS_DISABLED: "",
+      }),
+    ).toMatchObject({
+      MODEL_UPLOADS_CLOSED: true,
+      TRAINING_RUNS_DISABLED: true,
+    });
+    expect(
+      parseApiEnvironment({
+        ...baseEnvironment,
+        MODEL_UPLOADS_CLOSED: "false",
+        TRAINING_RUNS_DISABLED: "false",
+      }),
+    ).toMatchObject({
+      MODEL_UPLOADS_CLOSED: false,
+      TRAINING_RUNS_DISABLED: false,
+    });
+    expect(() =>
+      parseApiEnvironment({ ...baseEnvironment, TRAINING_RUNS_DISABLED: "1" }),
+    ).toThrow();
+  });
+
   it("binds local private control independently of the public listener", () => {
     expect(
       parseApiEnvironment({

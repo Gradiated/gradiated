@@ -169,3 +169,44 @@ describe("trainer chart views", () => {
     ).toContain("No completed training ops yet.");
   });
 });
+
+describe("cumulative cost across lanes", () => {
+  it("adds sample-lane spend at the step it happened, not after training", () => {
+    const op = (
+      id: string,
+      createdAt: string,
+      patch: Record<string, unknown>,
+    ) =>
+      ({
+        id,
+        status: "done",
+        seq: null,
+        createdAt,
+        usage: { costUsd: 0 },
+        result: null,
+        ...patch,
+      }) as unknown as (typeof allOps)[number];
+    const ops = [
+      op("t1", "2026-12-02T10:00:00Z", {
+        seq: 1,
+        result: { type: "optim_step", step: 1, skipped: false },
+        usage: { costUsd: 1 },
+      }),
+      // Sampled between the two optimizer steps; sample-lane ops have no seq.
+      op("s1", "2026-12-02T10:01:00Z", { usage: { costUsd: 0.5 } }),
+      op("t2", "2026-12-02T10:02:00Z", {
+        seq: 2,
+        result: { type: "optim_step", step: 2, skipped: false },
+        usage: { costUsd: 1 },
+      }),
+    ];
+    const cost = trainerMetricSeries({ loggedMetrics: [] }, ops).find(
+      (s) => s.id === "cost",
+    )!;
+    expect(cost.points).toEqual([
+      { x: 1, y: 1 },
+      { x: 2, y: 1.5 },
+      { x: 3, y: 2.5 },
+    ]);
+  });
+});

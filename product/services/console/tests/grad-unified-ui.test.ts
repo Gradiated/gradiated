@@ -83,6 +83,7 @@ import {
   integrationsQuery,
   saveNewIntegration,
   testSaved,
+  trainerActivityKey,
 } from "@/hooks/use-grad";
 import { ApiError } from "@/api/client";
 import { httpStatus } from "@/lib/errors";
@@ -1052,6 +1053,25 @@ describe("review fixes for the training UI", () => {
     });
     expect(calls).toEqual([undefined, "c2"]);
     expect(result).toEqual({ ops: [op(1), op(2), op(3)], capped: false });
+  });
+});
+
+describe("interactive run detail refresh", () => {
+  it("changes the activity key when the trainer does work", () => {
+    const key = trainerActivityKey(readyTrainer);
+    expect(trainerActivityKey({ ...readyTrainer })).toBe(key);
+    expect(
+      trainerActivityKey({ ...readyTrainer, step: readyTrainer.step + 1 }),
+    ).not.toBe(key);
+    expect(
+      trainerActivityKey({
+        ...readyTrainer,
+        usage: {
+          ...readyTrainer.usage,
+          costUsd: readyTrainer.usage.costUsd + 1,
+        },
+      }),
+    ).not.toBe(key);
   });
 });
 

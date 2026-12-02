@@ -837,10 +837,6 @@ export const JobDetailPage = ({ job }: { job: Job }): ReactElement => {
   );
 };
 
-/** /careers/internal-referral/: the internal referral form for PostHog and Gradiated
-    staff. The hiring handbook page links here, but the nav, footer and careers
-    list don't, and the page is noindex (see metadata.ts). Laid out like a job
-    posting: the head on top, then how it works beside the form. */
 export const ReferPage = (): ReactElement => {
   useRailBack({ href: "/careers/", label: "Careers" });
 

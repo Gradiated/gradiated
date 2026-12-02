@@ -308,7 +308,7 @@ const pageMetadata: Record<string, PageMetadataContent> = {
   "/docs/training/integrations/": {
     title: "Trace integrations",
     description:
-      "Sync traces, scores and corrections from Langfuse, LangSmith, Braintrust, PostHog, Arize Phoenix or the Gradiated gateway into versioned datasets.",
+      "Sync traces, scores and corrections from Langfuse, LangSmith, Braintrust, PostHog or the Gradiated gateway into versioned datasets.",
   },
   "/docs/training/integrations/langfuse/": {
     title: "Langfuse integration",
@@ -329,11 +329,6 @@ const pageMetadata: Record<string, PageMetadataContent> = {
     title: "PostHog integration",
     description:
       "Sync PostHog LLM analytics traces and user feedback into a Gradiated dataset.",
-  },
-  "/docs/training/integrations/phoenix/": {
-    title: "Arize Phoenix integration",
-    description:
-      "Sync Arize Phoenix (OpenInference) traces and span annotations into a Gradiated dataset.",
   },
   "/docs/api-reference/": {
     title: "API reference",

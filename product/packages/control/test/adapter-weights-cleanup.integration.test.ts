@@ -59,6 +59,31 @@ describe("orphaned weight summaries", () => {
     );
   });
 
+  it("deletes legacy runs/ summaries of deleted Versions and keeps everything else", async () => {
+    const live = await seedVersion();
+    const deleted = await seedVersion();
+    const legacy = (id: string) =>
+      `runs/${id}/output/adapter-weights/${"e".repeat(64)}.v1.json`;
+    const adapter = (id: string) =>
+      `runs/${id}/output/${"f".repeat(64)}/adapter.tar.gz`;
+    const objects = new Map<string, Buffer>(
+      [legacy(live), legacy(deleted), adapter(deleted)].map((key) => [
+        key,
+        Buffer.from("{}"),
+      ]),
+    );
+    await db.database.delete(taskVersions).where(eq(taskVersions.id, deleted));
+
+    await deleteOrphanedWeightSummaries(
+      db.database,
+      createMemoryContentStore(objects),
+    );
+
+    expect([...objects.keys()].sort()).toEqual(
+      [legacy(live), adapter(deleted)].sort(),
+    );
+  });
+
   it("does nothing without cached summaries", async () => {
     const objects = new Map<string, Buffer>();
     const store = createMemoryContentStore(objects);

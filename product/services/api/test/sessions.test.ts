@@ -143,6 +143,7 @@ const pathParameters: Record<string, string> = {
   name: "langfuse",
   user_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b8f",
   invitation_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b90",
+  installation_id: "42",
 };
 
 const sessionRoutes = [

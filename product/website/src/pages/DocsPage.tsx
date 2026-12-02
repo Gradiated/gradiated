@@ -47,7 +47,6 @@ import DocsIntegrationLangfuse from "../docs/training/integrations/langfuse.mdx"
 import DocsIntegrationLangSmith from "../docs/training/integrations/langsmith.mdx";
 import DocsIntegrationBraintrust from "../docs/training/integrations/braintrust.mdx";
 import DocsIntegrationPostHog from "../docs/training/integrations/posthog.mdx";
-import DocsIntegrationPhoenix from "../docs/training/integrations/phoenix.mdx";
 
 type DocsDocument = {
   title: string;
@@ -267,11 +266,6 @@ export const documents = {
     title: "PostHog",
     path: "/docs/training/integrations/posthog/",
     Component: DocsIntegrationPostHog,
-  },
-  "integration-phoenix": {
-    title: "Arize Phoenix",
-    path: "/docs/training/integrations/phoenix/",
-    Component: DocsIntegrationPhoenix,
   },
   "api-reference": {
     title: "API reference",

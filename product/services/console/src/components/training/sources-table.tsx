@@ -22,12 +22,11 @@ import { formatCount, formatCronSchedule } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
 import type { ImportJob, Source } from "@/lib/grad/types";
 
-const PROVIDER_LABEL: Record<Source["provider"]["kind"], string> = {
+const PROVIDER_LABEL: Partial<Record<Source["provider"]["kind"], string>> = {
   langfuse: "Langfuse",
   langsmith: "LangSmith",
   braintrust: "Braintrust",
   posthog: "PostHog",
-  phoenix: "Arize Phoenix",
   gradiated: "Gradiated traces",
 };
 
@@ -85,7 +84,8 @@ export const SourcesTable = ({
                 <TableRow key={source.id} className="align-top">
                   <TableCell className="py-3 pl-5">
                     <p className="font-medium">
-                      {PROVIDER_LABEL[source.provider.kind]}
+                      {PROVIDER_LABEL[source.provider.kind] ??
+                        source.provider.kind}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {[

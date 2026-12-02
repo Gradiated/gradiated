@@ -416,14 +416,14 @@ test("onboarded admins skip setup and can turn domain joining off in settings", 
   await expect(toggle).toBeChecked();
   await toggle.click();
 
+  // The switch flips before its PATCH lands, so wait for the request too.
   await expect(toggle).not.toBeChecked();
-  expect(patches).toEqual([{ auto_join_domain: null }]);
+  await expect.poll(() => patches).toEqual([{ auto_join_domain: null }]);
   await toggle.click();
   await expect(toggle).toBeChecked();
-  expect(patches).toEqual([
-    { auto_join_domain: null },
-    { auto_join_domain: "acme.com" },
-  ]);
+  await expect
+    .poll(() => patches)
+    .toEqual([{ auto_join_domain: null }, { auto_join_domain: "acme.com" }]);
 });
 
 const startButton = (page: Page) =>

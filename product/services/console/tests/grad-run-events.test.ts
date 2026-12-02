@@ -8,7 +8,6 @@ import {
   lastEventSeq,
   lossSeries,
   mergeRunEvents,
-  phaseStepIndex,
   runTimeline,
 } from "@/lib/grad/run-events";
 import type { RunEvent } from "@/lib/grad/types";
@@ -238,7 +237,7 @@ describe("runTimeline", () => {
     const entries = runTimeline(events);
 
     expect(entries.find((entry) => entry.title === "Starting")?.detail).toBe(
-      "NVIDIA H100 80GB · 80 GB",
+      "NVIDIA H100 80GB",
     );
     expect(entries[4]?.detail).toBe("The next attempt resumes from step 800.");
     expect(entries[5]?.detail).toBe("Resumed from the checkpoint at step 800");
@@ -261,15 +260,5 @@ describe("runTimeline", () => {
         detail: "Stopped after 3 attempts without a result.",
       }),
     ]);
-  });
-});
-
-describe("phaseStepIndex", () => {
-  it("maps phases to the progress steps", () => {
-    expect(phaseStepIndex(null)).toBe(0);
-    expect(phaseStepIndex("waiting_for_compute")).toBe(0);
-    expect(phaseStepIndex("loading_model")).toBe(1);
-    expect(phaseStepIndex("checkpointing")).toBe(2);
-    expect(phaseStepIndex("completing")).toBe(3);
   });
 });

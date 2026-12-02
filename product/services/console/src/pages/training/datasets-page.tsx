@@ -1,8 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Database, Upload } from "lucide-react";
+import { Database, Terminal } from "lucide-react";
 import { useState } from "react";
 
-import { ImportFileDialog } from "@/components/training/import-file-dialog";
+import { Timestamp } from "@/components/timestamp";
+import { PushDatasetDialog } from "@/components/training/cli-command-dialogs";
 import { StatusBadge } from "@/components/training/status-badge";
 import {
   EmptyState,
@@ -21,7 +22,7 @@ import {
 } from "@/components/ui/table";
 import { useDatasets, useSources } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
-import { formatCount, formatDateTime } from "@/lib/grad/format";
+import { formatCount } from "@/lib/grad/format";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
 export const DatasetsPage = () => {
@@ -34,13 +35,13 @@ const DatasetsPageBody = () => {
   const navigate = useNavigate();
   const datasets = useDatasets();
   const sources = useSources();
-  const [importOpen, setImportOpen] = useState(false);
+  const [pushOpen, setPushOpen] = useState(false);
   const rows = datasets.data?.pages.flatMap((page) => page.data) ?? [];
 
-  const importButton = (
-    <Button onClick={() => setImportOpen(true)}>
-      <Upload />
-      Import file
+  const pushButton = (
+    <Button onClick={() => setPushOpen(true)}>
+      <Terminal />
+      Push dataset
     </Button>
   );
 
@@ -48,9 +49,9 @@ const DatasetsPageBody = () => {
     <ConsolePage
       page="training"
       title="Datasets"
-      description="Versioned training data. Every import or source sync adds a version; runs pin the version they train on."
+      description="Versioned training data. Every push or source sync adds a version; runs pin the version they train on."
       width="wide"
-      actions={importButton}
+      actions={pushButton}
     >
       {datasets.isError ? (
         <LoadFailed
@@ -63,8 +64,8 @@ const DatasetsPageBody = () => {
         <EmptyState
           icon={<Database />}
           title="No datasets yet"
-          description="Import a JSONL, JSON or Parquet file of chat transcripts or traces, or connect a source with the grad SDK or CLI."
-          action={importButton}
+          description="Push a JSONL, JSON, or Parquet file with the grad CLI or SDK, or connect an observability source."
+          action={pushButton}
         />
       ) : (
         <TableCard
@@ -144,7 +145,7 @@ const DatasetsPageBody = () => {
                       )}
                     </TableCell>
                     <TableCell className="pr-5 text-muted-foreground">
-                      {formatDateTime(dataset.updatedAt)}
+                      <Timestamp value={dataset.updatedAt} />
                     </TableCell>
                   </TableRow>
                 );
@@ -154,8 +155,8 @@ const DatasetsPageBody = () => {
         </TableCard>
       )}
 
-      {importOpen ? (
-        <ImportFileDialog open={importOpen} onOpenChange={setImportOpen} />
+      {pushOpen ? (
+        <PushDatasetDialog open={pushOpen} onOpenChange={setPushOpen} />
       ) : null}
     </ConsolePage>
   );

@@ -1,14 +1,23 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { FlaskConical, Plus } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { AlertTriangle, FlaskConical, Plus, RefreshCw } from "lucide-react";
+import { useMemo, useState } from "react";
 
-import { RunStatusBadge } from "@/components/training/status-badge";
+import { ModelLabel } from "@/components/model-label";
+import { Timestamp } from "@/components/timestamp";
+import { StartRunDialog } from "@/components/training/cli-command-dialogs";
+import {
+  RunStatusBadge,
+  TrainerStatusBadge,
+} from "@/components/training/status-badge";
 import {
   EmptyState,
   LoadMore,
   SkeletonRows,
   TableCard,
 } from "@/components/training/training-ui";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -17,19 +26,28 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useRuns } from "@/hooks/use-grad";
+import { useRuns, useTrainers } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
-import { formatCost, formatCount, formatDateTime } from "@/lib/grad/format";
-import { isTerminalRun, PHASE_LABEL, RECIPE_LABEL } from "@/lib/grad/labels";
-import type { Run } from "@/lib/grad/types";
+import { formatCost } from "@/lib/grad/format";
+import { RECIPE_LABEL } from "@/lib/grad/labels";
+import {
+  mergePaginatedUnifiedRuns,
+  type RunsKindFilter,
+  type UnifiedRunItem,
+} from "@/lib/grad/runs-unified";
+import { cn } from "@/lib/utils";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
-const NewRunButton = () => (
-  <Button asChild>
-    <Link to="/training/runs/new">
-      <Plus />
-      New run
-    </Link>
+const KIND_OPTIONS: readonly { value: RunsKindFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "managed", label: "Managed" },
+  { value: "interactive", label: "Interactive" },
+];
+
+const NewRunButton = ({ onClick }: { onClick: () => void }) => (
+  <Button type="button" onClick={onClick}>
+    <Plus />
+    New run
   </Button>
 );
 
@@ -40,55 +58,323 @@ export const RunsPage = () => {
 };
 
 const RunsPageBody = () => {
+  const navigate = useNavigate();
+  const search = useSearch({ from: "/_training/training/runs" });
+  const kind: RunsKindFilter = search.kind ?? "all";
+  const showSamples = search.samples === true;
+  const [newRunOpen, setNewRunOpen] = useState(false);
+
   const runs = useRuns();
-  const rows = runs.data?.pages.flatMap((page) => page.data) ?? [];
+  const trainers = useTrainers();
+
+  const managedRows = useMemo(
+    () => runs.data?.pages.flatMap((page) => page.data) ?? [],
+    [runs.data],
+  );
+  const trainerRows = useMemo(
+    () => trainers.data?.pages.flatMap((page) => page.data) ?? [],
+    [trainers.data],
+  );
+
+  const merged = useMemo(
+    () =>
+      mergePaginatedUnifiedRuns({
+        runs: managedRows,
+        trainers: trainerRows,
+        kind,
+        showSamples,
+        runsHasNextPage: Boolean(runs.hasNextPage),
+        trainersHasNextPage: Boolean(trainers.hasNextPage),
+      }),
+    [
+      managedRows,
+      trainerRows,
+      kind,
+      showSamples,
+      runs.hasNextPage,
+      trainers.hasNextPage,
+    ],
+  );
+  const { items, heldBackCount, advanceFeeds } = merged;
+
+  const loading =
+    (kind !== "interactive" && runs.isPending) ||
+    (kind !== "managed" && trainers.isPending);
+  const managedFailed = kind !== "interactive" && runs.isError;
+  const interactiveFailed = kind !== "managed" && trainers.isError;
+  const hasMore =
+    advanceFeeds.runs || advanceFeeds.trainers || heldBackCount > 0;
+  const loadingMore = runs.isFetchingNextPage || trainers.isFetchingNextPage;
+
+  const setKind = (next: RunsKindFilter) => {
+    void navigate({
+      to: "/training/runs",
+      search: {
+        ...(next === "all" ? {} : { kind: next }),
+        ...(showSamples ? { samples: true as const } : {}),
+      },
+      replace: true,
+    });
+  };
+
+  const loadMore = () => {
+    if (advanceFeeds.runs && runs.hasNextPage) {
+      void runs.fetchNextPage();
+    }
+    if (advanceFeeds.trainers && trainers.hasNextPage) {
+      void trainers.fetchNextPage();
+    }
+  };
 
   return (
     <ConsolePage
       page="training"
-      title="Training runs"
-      description="Fine-tune models on your datasets. Runs report live progress and keep their checkpoints and artifacts."
+      title="Runs"
+      description="Managed recipe runs and interactive training sessions in this workspace, newest first."
       width="wide"
-      actions={<NewRunButton />}
+      actions={<NewRunButton onClick={() => setNewRunOpen(true)} />}
     >
-      {runs.isError ? (
-        <LoadFailed
-          subject="training runs"
-          retrying={runs.isFetching}
-          onRetry={() => void runs.refetch()}
-          className="rounded-xl border bg-card"
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="radiogroup"
+            aria-label="Run kind filter"
+            className="inline-flex rounded-lg border bg-muted/40 p-0.5"
+          >
+            {KIND_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={kind === option.value}
+                onClick={() => setKind(option.value)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  kind === option.value
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {kind === "managed" ? null : (
+            <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <Switch
+                checked={showSamples}
+                aria-label="Show sample sessions"
+                onCheckedChange={(checked) =>
+                  void navigate({
+                    to: "/training/runs",
+                    search: {
+                      ...(kind === "all" ? {} : { kind }),
+                      ...(checked ? { samples: true as const } : {}),
+                    },
+                    replace: true,
+                  })
+                }
+              />
+              Sample sessions
+            </label>
+          )}
+        </div>
+
+        <RunsFeedContent
+          kind={kind}
+          items={items}
+          loading={loading}
+          managedFailed={managedFailed}
+          interactiveFailed={interactiveFailed}
+          retrying={runs.isFetching || trainers.isFetching}
+          onRetryManaged={() => {
+            void runs.refetch();
+          }}
+          onRetryInteractive={() => {
+            void trainers.refetch();
+          }}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          onLoadMore={loadMore}
+          onNewRun={() => setNewRunOpen(true)}
         />
-      ) : !runs.isPending && !rows.length ? (
-        <EmptyState
-          icon={<FlaskConical />}
-          title="No training runs yet"
-          description="Pick a dataset and a recipe, review the cost estimate, then start a run."
-          action={<NewRunButton />}
-        />
-      ) : (
-        <TableCard
-          label="Training runs"
-          busy={runs.isPending}
-          footer={
-            <LoadMore
-              hasMore={runs.hasNextPage}
-              loading={runs.isFetchingNextPage}
-              onLoad={() => void runs.fetchNextPage()}
-            />
-          }
-        >
-          <RunsTable runs={rows} loading={runs.isPending} />
-        </TableCard>
-      )}
+      </div>
+
+      {newRunOpen ? (
+        <StartRunDialog open={newRunOpen} onOpenChange={setNewRunOpen} />
+      ) : null}
     </ConsolePage>
   );
 };
 
-export const RunsTable = ({
-  runs,
+export interface RunsFeedContentProps {
+  kind: RunsKindFilter;
+  items: readonly UnifiedRunItem[];
+  loading: boolean;
+  managedFailed: boolean;
+  interactiveFailed: boolean;
+  retrying: boolean;
+  onRetryManaged: () => void;
+  onRetryInteractive: () => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+  onNewRun?: () => void;
+}
+
+export const RunsPartialFailureBanner = ({
+  failedFeed,
+  retrying,
+  onRetry,
+}: {
+  failedFeed: "managed" | "interactive";
+  retrying: boolean;
+  onRetry: () => void;
+}) => (
+  <div
+    role="alert"
+    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs text-amber-800 dark:text-amber-300"
+  >
+    <div className="flex items-center gap-2">
+      <AlertTriangle className="size-4 shrink-0" />
+      <span>
+        Failed to load{" "}
+        {failedFeed === "managed" ? "managed runs" : "interactive runs"}.
+        Showing {failedFeed === "managed" ? "interactive" : "managed"} runs
+        only.
+      </span>
+    </div>
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      disabled={retrying}
+      onClick={onRetry}
+    >
+      <RefreshCw className={cn("size-3", retrying && "animate-spin")} />
+      {retrying ? "Retrying…" : "Retry"}
+    </Button>
+  </div>
+);
+
+export const RunsFeedContent = ({
+  kind,
+  items,
+  loading,
+  managedFailed,
+  interactiveFailed,
+  retrying,
+  onRetryManaged,
+  onRetryInteractive,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+  onNewRun,
+}: RunsFeedContentProps) => {
+  const allFailed =
+    (kind === "all" && managedFailed && interactiveFailed) ||
+    (kind === "managed" && managedFailed) ||
+    (kind === "interactive" && interactiveFailed);
+  const partialFailed = !allFailed && (managedFailed || interactiveFailed);
+
+  const retryFailed = () => {
+    if (managedFailed) onRetryManaged();
+    if (interactiveFailed) onRetryInteractive();
+  };
+
+  if (allFailed) {
+    return (
+      <LoadFailed
+        subject={
+          kind === "managed"
+            ? "managed runs"
+            : kind === "interactive"
+              ? "interactive runs"
+              : "training runs"
+        }
+        retrying={retrying}
+        onRetry={retryFailed}
+        className="rounded-xl border bg-card"
+      />
+    );
+  }
+
+  if (partialFailed && !loading && items.length === 0) {
+    return (
+      <LoadFailed
+        subject={managedFailed ? "managed runs" : "interactive runs"}
+        retrying={retrying}
+        onRetry={retryFailed}
+        className="rounded-xl border bg-card"
+      />
+    );
+  }
+
+  // A page of hidden sample sessions can be empty while later pages aren't.
+  if (!loading && items.length === 0 && hasMore) {
+    return (
+      <div className="space-y-3 rounded-xl border bg-card p-5 text-center">
+        <p className="text-sm text-muted-foreground">
+          Nothing to show on the loaded pages.
+        </p>
+        <LoadMore hasMore loading={loadingMore} onLoad={onLoadMore} />
+      </div>
+    );
+  }
+
+  if (!loading && items.length === 0) {
+    return (
+      <EmptyState
+        icon={<FlaskConical />}
+        title={
+          kind === "interactive"
+            ? "No interactive runs yet"
+            : kind === "managed"
+              ? "No managed runs yet"
+              : "No runs yet"
+        }
+        description={
+          kind === "interactive"
+            ? "Start an interactive training loop with client.trainers.create(...) in the Python SDK."
+            : "Launch a managed run with grad runs create or open an interactive loop with the Python SDK."
+        }
+        action={onNewRun ? <NewRunButton onClick={onNewRun} /> : undefined}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {partialFailed ? (
+        <RunsPartialFailureBanner
+          failedFeed={managedFailed ? "managed" : "interactive"}
+          retrying={retrying}
+          onRetry={retryFailed}
+        />
+      ) : null}
+
+      <TableCard
+        label="Runs"
+        busy={loading}
+        footer={
+          <LoadMore
+            hasMore={hasMore}
+            loading={loadingMore}
+            onLoad={onLoadMore}
+          />
+        }
+      >
+        <UnifiedRunsTable items={items} loading={loading} />
+      </TableCard>
+    </div>
+  );
+};
+
+export const UnifiedRunsTable = ({
+  items,
   loading,
 }: {
-  runs: readonly Run[];
+  items: readonly UnifiedRunItem[];
   loading: boolean;
 }) => {
   const navigate = useNavigate();
@@ -99,7 +385,7 @@ export const RunsTable = ({
         <TableRow className="hover:bg-transparent">
           <TableHead className="h-11 pl-5">Run</TableHead>
           <TableHead className="h-11">Status</TableHead>
-          <TableHead className="h-11">Recipe</TableHead>
+          <TableHead className="h-11">Type</TableHead>
           <TableHead className="h-11">Model</TableHead>
           <TableHead className="h-11">Dataset</TableHead>
           <TableHead className="h-11 text-right">Cost</TableHead>
@@ -108,61 +394,116 @@ export const RunsTable = ({
       </TableHeader>
       <TableBody>
         {loading ? <SkeletonRows columns={7} /> : null}
-        {runs.map((run) => (
-          <TableRow
-            key={run.id}
-            className="cursor-pointer"
-            onClick={() =>
-              void navigate({
-                to: "/training/runs/$runId",
-                params: { runId: run.id },
-              })
-            }
-          >
-            <TableCell className="h-14 pl-5">
-              <Link
-                to="/training/runs/$runId"
-                params={{ runId: run.id }}
-                onClick={(event) => event.stopPropagation()}
-                className="font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        {items.map((item) => {
+          if (item.kind === "managed") {
+            const { run } = item;
+            return (
+              <TableRow
+                key={run.id}
+                className="cursor-pointer"
+                onClick={() =>
+                  void navigate({
+                    to: "/training/runs/$runId",
+                    params: { runId: run.id },
+                  })
+                }
               >
-                {run.name}
-              </Link>
-            </TableCell>
-            <TableCell>
-              <div className="flex flex-col items-start gap-1">
-                <RunStatusBadge status={run.status} />
-                {!isTerminalRun(run.status) && run.phase ? (
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {PHASE_LABEL[run.phase]}
-                    {run.totalSteps
-                      ? ` · ${formatCount(run.currentStep)}/${formatCount(run.totalSteps)}`
-                      : ""}
-                  </span>
-                ) : null}
-              </div>
-            </TableCell>
-            <TableCell>{RECIPE_LABEL[run.recipeKind]}</TableCell>
-            <TableCell className="max-w-56 truncate font-mono text-xs text-muted-foreground">
-              {run.resolvedConfig.model}
-            </TableCell>
-            <TableCell className="text-muted-foreground">
-              {run.datasetName}{" "}
-              <span className="text-xs">v{run.datasetVersion}</span>
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {formatCost(run.costUsd)}
-              {run.maxCostUsd !== null ? (
+                <TableCell className="h-14 pl-5">
+                  <Link
+                    to="/training/runs/$runId"
+                    params={{ runId: run.id }}
+                    onClick={(event) => event.stopPropagation()}
+                    className="font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    {run.name}
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  <RunStatusBadge status={run.status} />
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline" className="font-normal">
+                    {RECIPE_LABEL[run.recipeKind]}
+                  </Badge>
+                </TableCell>
+                <TableCell className="max-w-56">
+                  <ModelLabel
+                    id={run.resolvedConfig.model}
+                    className="text-sm text-foreground"
+                  />
+                </TableCell>
+                <TableCell className="text-muted-foreground">
+                  {run.datasetName}{" "}
+                  <span className="text-xs">v{run.datasetVersion}</span>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCost(run.costUsd)}
+                  {run.maxCostUsd !== null ? (
+                    <span className="block text-xs text-muted-foreground">
+                      of {formatCost(run.maxCostUsd)}
+                    </span>
+                  ) : null}
+                </TableCell>
+                <TableCell className="pr-5 text-muted-foreground">
+                  <Timestamp value={run.createdAt} />
+                </TableCell>
+              </TableRow>
+            );
+          }
+
+          const { trainer } = item;
+
+          return (
+            <TableRow
+              key={trainer.id}
+              className="cursor-pointer"
+              onClick={() =>
+                void navigate({
+                  to: "/training/trainers/$trainerId",
+                  params: { trainerId: trainer.id },
+                })
+              }
+            >
+              <TableCell className="h-14 pl-5">
+                <Link
+                  to="/training/trainers/$trainerId"
+                  params={{ trainerId: trainer.id }}
+                  onClick={(event) => event.stopPropagation()}
+                  className="font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {trainer.name}
+                </Link>
+              </TableCell>
+              <TableCell>
+                <TrainerStatusBadge status={trainer.status} />
+              </TableCell>
+              <TableCell>
+                <Badge
+                  variant="outline"
+                  className="border-[#7a9a1f]/40 bg-[#7a9a1f]/10 font-normal text-[#5b6f19]"
+                >
+                  Interactive
+                </Badge>
+              </TableCell>
+              <TableCell className="max-w-56">
+                <ModelLabel
+                  id={trainer.model}
+                  className="text-sm text-foreground"
+                />
+              </TableCell>
+              <TableCell className="text-muted-foreground">—</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {formatCost(trainer.usage.costUsd)}
                 <span className="block text-xs text-muted-foreground">
-                  of {formatCost(run.maxCostUsd)}
+                  of {formatCost(trainer.maxCostUsd)}
                 </span>
-              ) : null}
-            </TableCell>
-            <TableCell className="pr-5 text-muted-foreground">
-              {formatDateTime(run.createdAt)}
-            </TableCell>
-          </TableRow>
-        ))}
+              </TableCell>
+              <TableCell className="pr-5 text-muted-foreground">
+                <Timestamp value={trainer.createdAt} />
+              </TableCell>
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );

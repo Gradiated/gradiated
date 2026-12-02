@@ -227,4 +227,22 @@ describe("internal integration routes for grad", () => {
       ).status,
     ).toBe(422);
   });
+  it("audits a resolve that fails to decrypt", async () => {
+    const id = "int_00000000000000000000cccc";
+    await call("POST", base, createBody({ id, name: "lf-corrupt" }));
+    await db.pool.query(
+      "update workspace_integrations set credentials_ciphertext = $1 where id = $2",
+      [Buffer.alloc(40, 1), id],
+    );
+    const logs = captureServiceLogs();
+
+    const response = await call("POST", `${base}/${id}/resolve`, {
+      use: "langfuse source",
+    });
+
+    expect(response.status).toBe(500);
+    expect(
+      logs.events().filter((event) => event.event === "integration_resolved"),
+    ).toEqual([expect.objectContaining({ integration_id: id, status: 500 })]);
+  });
 });

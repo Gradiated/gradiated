@@ -240,15 +240,24 @@ export const registerInternalIntegrationRoutes = (
   app.openapi(resolveRoute, async (context) => {
     const { ws, id } = context.req.valid("param");
     const { use } = context.req.valid("json");
-    const resolved = await integrations.resolve(ws, id);
-    serviceLog("info", "integration_resolved", {
-      audit: true,
-      request_id: context.get("requestId"),
-      workspace_id: ws,
-      integration_id: id,
-      use,
-      status: resolved ? 200 : 404,
-    });
+    // Every attempt is audited, including one that fails to decrypt.
+    const audit = (status: number) =>
+      serviceLog("info", "integration_resolved", {
+        audit: true,
+        request_id: context.get("requestId"),
+        workspace_id: ws,
+        integration_id: id,
+        use,
+        status,
+      });
+    let resolved: Awaited<ReturnType<typeof integrations.resolve>>;
+    try {
+      resolved = await integrations.resolve(ws, id);
+    } catch (error) {
+      audit(500);
+      throw error;
+    }
+    audit(resolved ? 200 : 404);
     if (!resolved) throw new ApiProblem(notFound);
 
     context.header("Cache-Control", "no-store");

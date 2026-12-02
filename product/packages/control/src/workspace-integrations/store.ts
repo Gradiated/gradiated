@@ -1,61 +1,98 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { z } from "zod";
 
-import type {
-  WorkspaceIntegrationProvider,
-  WorkspaceIntegrationStatus,
+import {
+  IntegrationIdSchema,
+  IntegrationNameSchema,
+  UuidSchema,
+  WorkspaceIntegrationProviderSchema,
+  WorkspaceIntegrationStatusSchema,
+  type WorkspaceIntegrationProvider,
 } from "@gradiated/contracts";
 
 import type { ControlDatabase } from "../db/client.js";
-import { workspaceIntegrations } from "../db/schema/index.js";
+import { workspaceIntegrations, workspaces } from "../db/schema/index.js";
 import { violatesConstraint } from "../errors.js";
 import type { SealedCredentials } from "./cipher.js";
 
-type Row = typeof workspaceIntegrations.$inferSelect;
+const HostSchema = z.url({ protocol: /^https?$/ }).max(2048);
+const AllowedHostsSchema = z.array(z.string().min(1).max(300)).max(10);
+
+const SealedSchema = z.object({
+  keyId: z.string().min(1).max(2048),
+  nonce: z.instanceof(Buffer).refine((nonce) => nonce.length === 12),
+  ciphertext: z.instanceof(Buffer).refine((value) => value.length > 16),
+  wrappedKey: z.instanceof(Buffer).nullable(),
+});
 
 /** An integration without its sealed credentials. */
-export interface WorkspaceIntegrationRecord {
-  id: string;
-  workspaceId: string;
-  name: string;
-  provider: WorkspaceIntegrationProvider;
+const RecordSchema = z.object({
+  id: IntegrationIdSchema,
+  workspaceId: UuidSchema,
+  name: IntegrationNameSchema,
+  provider: WorkspaceIntegrationProviderSchema,
+  host: HostSchema,
+  allowedHosts: AllowedHostsSchema,
+  status: WorkspaceIntegrationStatusSchema,
+  lastError: z.string().nullable(),
+  lastCheckedAt: z.date().nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+export type WorkspaceIntegrationRecord = z.infer<typeof RecordSchema>;
+
+const InsertSchema = z.object({
+  id: IntegrationIdSchema,
+  workspaceId: UuidSchema,
+  name: IntegrationNameSchema,
+  provider: WorkspaceIntegrationProviderSchema,
+  host: HostSchema,
+  allowedHosts: AllowedHostsSchema,
+  sealed: SealedSchema,
+  now: z.date(),
+});
+
+const PatchSchema = z.object({
+  host: HostSchema.optional(),
+  allowedHosts: AllowedHostsSchema.optional(),
+  sealed: SealedSchema.optional(),
+  status: WorkspaceIntegrationStatusSchema.optional(),
+  lastError: z.string().max(4000).nullable().optional(),
+  lastCheckedAt: z.date().nullable().optional(),
+});
+export type IntegrationRecordPatch = z.input<typeof PatchSchema>;
+
+// What a credential write expects to replace; another write since then
+// changed the host or sealed new credentials (each seal has a fresh nonce).
+export interface CredentialsVersion {
   host: string;
-  allowedHosts: string[];
-  status: WorkspaceIntegrationStatus;
-  lastError: string | null;
-  lastCheckedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
+  nonce: Buffer;
 }
 
-export interface IntegrationRecordPatch {
-  host?: string;
-  allowedHosts?: string[];
-  sealed?: SealedCredentials;
-  status?: WorkspaceIntegrationStatus;
-  lastError?: string | null;
-  lastCheckedAt?: Date | null;
-}
+type Row = typeof workspaceIntegrations.$inferSelect;
 
-const toRecord = (row: Row): WorkspaceIntegrationRecord => ({
-  id: row.id,
-  workspaceId: row.workspaceId,
-  name: row.name,
-  provider: row.provider,
-  host: row.host,
-  allowedHosts: row.allowedHosts,
-  status: row.status,
-  lastError: row.lastError,
-  lastCheckedAt: row.lastCheckedAt,
-  createdAt: row.createdAt,
-  updatedAt: row.updatedAt,
-});
+const toRecord = (row: Row): WorkspaceIntegrationRecord =>
+  RecordSchema.parse({
+    id: row.id,
+    workspaceId: row.workspaceId,
+    name: row.name,
+    provider: row.provider,
+    host: row.host,
+    allowedHosts: row.allowedHosts,
+    status: row.status,
+    lastError: row.lastError,
+    lastCheckedAt: row.lastCheckedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  });
 
-const sealedOf = (row: Row): SealedCredentials => ({
-  keyId: row.credentialsKeyId,
-  nonce: row.credentialsNonce,
-  ciphertext: row.credentialsCiphertext,
-  wrappedKey: row.credentialsWrappedKey,
-});
+const sealedOf = (row: Row): SealedCredentials =>
+  SealedSchema.parse({
+    keyId: row.credentialsKeyId,
+    nonce: row.credentialsNonce,
+    ciphertext: row.credentialsCiphertext,
+    wrappedKey: row.credentialsWrappedKey,
+  });
 
 const sealedColumns = (sealed: SealedCredentials) => ({
   credentialsKeyId: sealed.keyId,
@@ -71,6 +108,13 @@ export class IntegrationExistsError extends Error {
   }
 }
 
+export class IntegrationChangedError extends Error {
+  constructor() {
+    super("The integration changed while this update ran.");
+    this.name = "IntegrationChangedError";
+  }
+}
+
 const isDuplicate = (error: unknown) =>
   violatesConstraint(error, "workspace_integrations_pkey") ||
   violatesConstraint(error, "workspace_integrations_workspace_name_unique");
@@ -81,6 +125,15 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
       eq(workspaceIntegrations.workspaceId, workspaceId),
       eq(workspaceIntegrations.id, id),
     );
+
+  const getRow = async (workspaceId: string, id: string) => {
+    const [row] = await database
+      .select()
+      .from(workspaceIntegrations)
+      .where(owned(workspaceId, id));
+
+    return row;
+  };
 
   return {
     /** Ordered by name; `cursor` is the last name of the previous page. */
@@ -121,10 +174,7 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
     },
 
     async get(workspaceId: string, id: string) {
-      const [row] = await database
-        .select()
-        .from(workspaceIntegrations)
-        .where(owned(workspaceId, id));
+      const row = await getRow(workspaceId, id);
 
       return row ? toRecord(row) : undefined;
     },
@@ -144,39 +194,40 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
     },
 
     async getSealed(workspaceId: string, id: string) {
-      const [row] = await database
-        .select()
-        .from(workspaceIntegrations)
-        .where(owned(workspaceId, id));
+      const row = await getRow(workspaceId, id);
 
       return row ? { record: toRecord(row), sealed: sealedOf(row) } : undefined;
     },
 
+    /** Whether the workspace exists and is not archived. */
+    async workspaceIsUsable(workspaceId: string) {
+      const [workspace] = await database
+        .select({ id: workspaces.id })
+        .from(workspaces)
+        .where(
+          and(eq(workspaces.id, workspaceId), isNull(workspaces.archivedAt)),
+        );
+
+      return workspace !== undefined;
+    },
+
     /** Throws IntegrationExistsError when the id or the name is taken. */
-    async insert(input: {
-      id: string;
-      workspaceId: string;
-      name: string;
-      provider: WorkspaceIntegrationProvider;
-      host: string;
-      allowedHosts: string[];
-      sealed: SealedCredentials;
-      now: Date;
-    }) {
+    async insert(input: z.input<typeof InsertSchema>) {
+      const values = InsertSchema.parse(input);
       try {
         const [row] = await database
           .insert(workspaceIntegrations)
           .values({
-            id: input.id,
-            workspaceId: input.workspaceId,
-            name: input.name,
-            provider: input.provider,
-            host: input.host,
-            allowedHosts: input.allowedHosts,
-            ...sealedColumns(input.sealed),
+            id: values.id,
+            workspaceId: values.workspaceId,
+            name: values.name,
+            provider: values.provider,
+            host: values.host,
+            allowedHosts: values.allowedHosts,
+            ...sealedColumns(values.sealed),
             status: "untested",
-            createdAt: input.now,
-            updatedAt: input.now,
+            createdAt: values.now,
+            updatedAt: values.now,
           })
           .returning();
 
@@ -188,11 +239,18 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
       }
     },
 
+    /**
+     * Undefined when the integration is gone. With `expected`, throws
+     * IntegrationChangedError when another write replaced its host or
+     * credentials since they were read.
+     */
     async update(
       workspaceId: string,
       id: string,
-      patch: IntegrationRecordPatch,
+      input: IntegrationRecordPatch,
+      expected?: CredentialsVersion,
     ) {
+      const patch = PatchSchema.parse(input);
       const [row] = await database
         .update(workspaceIntegrations)
         .set({
@@ -210,10 +268,23 @@ export const createWorkspaceIntegrationStore = (database: ControlDatabase) => {
             : {}),
           updatedAt: new Date(),
         })
-        .where(owned(workspaceId, id))
+        .where(
+          and(
+            owned(workspaceId, id),
+            expected
+              ? and(
+                  eq(workspaceIntegrations.host, expected.host),
+                  eq(workspaceIntegrations.credentialsNonce, expected.nonce),
+                )
+              : undefined,
+          ),
+        )
         .returning();
+      if (row) return toRecord(row);
+      if (expected && (await getRow(workspaceId, id)))
+        throw new IntegrationChangedError();
 
-      return row ? toRecord(row) : undefined;
+      return undefined;
     },
 
     async delete(workspaceId: string, id: string) {

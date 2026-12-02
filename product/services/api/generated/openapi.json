@@ -1363,6 +1363,7 @@
                 "dataset"
               ]
             },
+            "maxItems": 100,
             "description": "Sources syncing through it."
           },
           "imports": {
@@ -1379,6 +1380,7 @@
                 "id"
               ]
             },
+            "maxItems": 100,
             "description": "Queued or running Hugging Face imports."
           },
           "runs": {
@@ -1400,6 +1402,7 @@
                 "name"
               ]
             },
+            "maxItems": 100,
             "description": "Queued or running runs logging through it."
           }
         },

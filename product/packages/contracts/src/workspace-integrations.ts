@@ -109,12 +109,15 @@ export const IntegrationUsageSchema = z
       }),
     sources: z
       .array(z.object({ id: z.string().min(1), dataset: z.string().min(1) }))
+      .max(MAX_USED_BY_IDS)
       .openapi({ description: "Sources syncing through it." }),
     imports: z
       .array(z.object({ id: z.string().min(1) }))
+      .max(MAX_USED_BY_IDS)
       .openapi({ description: "Queued or running Hugging Face imports." }),
     runs: z
       .array(z.object({ id: z.string().min(1), name: z.string().min(1) }))
+      .max(MAX_USED_BY_IDS)
       .openapi({ description: "Queued or running runs logging through it." }),
   })
   .openapi("WorkspaceIntegrationUsage");

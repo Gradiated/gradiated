@@ -1,7 +1,5 @@
 import { randomBytes } from "node:crypto";
 
-import { and, eq, isNull } from "drizzle-orm";
-
 import type {
   CreateWorkspaceIntegration,
   IntegrationCredentials,
@@ -17,7 +15,6 @@ import {
   requireWorkspaceMembership,
 } from "../access.js";
 import type { ControlDatabase } from "../db/client.js";
-import { workspaces } from "../db/schema/index.js";
 import type { GradIntegrations } from "../training/grad.js";
 import type { CredentialsCipher } from "./cipher.js";
 import { WorkspaceIntegrationError } from "./errors.js";
@@ -28,6 +25,7 @@ import {
 } from "./providers.js";
 import {
   createWorkspaceIntegrationStore,
+  IntegrationChangedError,
   IntegrationExistsError,
   type IntegrationRecordPatch,
   type WorkspaceIntegrationRecord,
@@ -283,13 +281,7 @@ export const createWorkspaceIntegrationService = (
     });
 
   const requireUsableWorkspace = async (workspaceId: string) => {
-    const [workspace] = await database
-      .select({ id: workspaces.id })
-      .from(workspaces)
-      .where(
-        and(eq(workspaces.id, workspaceId), isNull(workspaces.archivedAt)),
-      );
-    if (!workspace)
+    if (!(await store.workspaceIsUsable(workspaceId)))
       throw new WorkspaceIntegrationError(
         404,
         "workspace_not_found",
@@ -358,48 +350,62 @@ export const createWorkspaceIntegrationService = (
 
     async update(userId, workspaceId, name, input) {
       await requireWorkspaceEditor(database, { userId, workspaceId });
-      const record = await load(workspaceId, name);
+      const named = await load(workspaceId, name);
       const host =
         input.host === undefined
-          ? record.host
-          : integrationHost(record.provider, input.host);
-      const hostChanged = host !== record.host;
+          ? named.host
+          : integrationHost(named.provider, input.host);
       const rotating = input.credentials !== undefined;
       const given = checkCredentials(
-        record.provider,
+        named.provider,
         input.credentials ?? {},
         true,
       );
       // Nothing changes: keep the last test's status and error.
-      if (!hostChanged && !rotating) return withUsage(record);
+      if (host === named.host && !rotating) return withUsage(named);
 
+      // Read the host and credentials together; the write below only lands
+      // if neither changed since, so credentials always match their host.
+      const found = await store.getSealed(workspaceId, named.id);
+      if (!found) throw notFound(name);
+      const { record } = found;
+      const current = await cipher().open(workspaceId, record.id, found.sealed);
+      const hostChanged = host !== record.host;
+
+      if (hostChanged && !rotating && hasCredentials(current))
+        throw new WorkspaceIntegrationError(
+          422,
+          "integration_credentials_required",
+          `Moving integration '${name}' to another host needs its credentials again, in the same request, so they are never sent to a host they weren't given for.`,
+        );
+      // A new host gets only what this request sent; the same host keeps
+      // the fields it left out.
+      const credentials = checkCredentials(
+        record.provider,
+        hostChanged ? given : { ...current, ...given },
+      );
       const patch: IntegrationRecordPatch = {
         status: "untested",
         lastError: null,
+        sealed: await cipher().seal(workspaceId, record.id, credentials),
+        ...(hostChanged ? { host, allowedHosts: allowedHostsOf(host) } : {}),
       };
-      if (hostChanged) {
-        patch.host = host;
-        patch.allowedHosts = allowedHostsOf(host);
-      }
-      if (rotating || hostChanged) {
-        const current = (await open(workspaceId, record.id))?.credentials;
-        if (!current) throw notFound(name);
-        if (hostChanged && !rotating && hasCredentials(current))
-          throw new WorkspaceIntegrationError(
-            422,
-            "integration_credentials_required",
-            `Moving integration '${name}' to another host needs its credentials again, in the same request, so they are never sent to a host they weren't given for.`,
-          );
-        // A new host gets only what this request sent; the same host keeps
-        // the fields it left out.
-        const credentials = checkCredentials(
-          record.provider,
-          hostChanged ? given : { ...current, ...given },
-        );
-        patch.sealed = await cipher().seal(workspaceId, record.id, credentials);
-      }
 
-      const updated = await store.update(workspaceId, record.id, patch);
+      let updated: WorkspaceIntegrationRecord | undefined;
+      try {
+        updated = await store.update(workspaceId, record.id, patch, {
+          host: record.host,
+          nonce: found.sealed.nonce,
+        });
+      } catch (error) {
+        if (error instanceof IntegrationChangedError)
+          throw new WorkspaceIntegrationError(
+            409,
+            "integration_changed",
+            `Integration '${name}' changed while this update ran; send it again.`,
+          );
+        throw error;
+      }
       if (!updated) throw notFound(name);
       if (rotating) await notifyRotated(workspaceId, record.id);
 
@@ -460,7 +466,7 @@ export const createWorkspaceIntegrationService = (
                 sealed: await cipher().seal(
                   workspaceId,
                   id,
-                  checkCredentials(record.provider, input.credentials, true),
+                  checkCredentials(record.provider, input.credentials),
                 ),
               }
             : {}),

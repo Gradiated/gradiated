@@ -601,4 +601,58 @@ describe("workspace integrations", () => {
       service.delete(userId, workspaceId, "langfuse"),
     ).rejects.toMatchObject({ status: 503, code: "training_unavailable" });
   });
+  it("refuses a credential write when the host or credentials changed meanwhile", async () => {
+    const base = createCredentialsCipher({ localKey });
+    let interleave: (() => Promise<unknown>) | undefined;
+    const cipher = base && {
+      seal: base.seal,
+      async open(...args: Parameters<typeof base.open>) {
+        const opened = await base.open(...args);
+        const write = interleave;
+        interleave = undefined;
+        await write?.();
+
+        return opened;
+      },
+    };
+    const grad = fakeGrad();
+    const service = serviceWith(grad, cipher);
+    const { userId, workspaceId } = await admin();
+    const created = await service.create(userId, workspaceId, langfuse);
+
+    // A host move lands between this rotation's read and its write.
+    interleave = () =>
+      service.internal.update(workspaceId, created.id, {
+        host: "https://langfuse.example.com",
+        allowed_hosts: ["langfuse.example.com"],
+        credentials: { public_key: "pk-moved", secret_key: "sk-moved" },
+      });
+    await expect(
+      service.update(userId, workspaceId, "langfuse", {
+        credentials: { secret_key: "sk-for-old-host" },
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "integration_changed" });
+    expect(grad.rotated).not.toHaveBeenCalled();
+    await expect(
+      service.internal.resolve(workspaceId, created.id),
+    ).resolves.toMatchObject({
+      record: { host: "https://langfuse.example.com" },
+      credentials: { public_key: "pk-moved", secret_key: "sk-moved" },
+    });
+  });
+
+  it("takes only complete credential sets from grad", async () => {
+    const service = serviceWith();
+    const { userId, workspaceId } = await admin();
+    const created = await service.create(userId, workspaceId, langfuse);
+
+    await expect(
+      service.internal.update(workspaceId, created.id, {
+        credentials: { secret_key: "sk-only" },
+      }),
+    ).rejects.toMatchObject({ code: "integration_credentials_invalid" });
+    await expect(
+      service.internal.resolve(workspaceId, created.id),
+    ).resolves.toMatchObject({ credentials: langfuse.credentials });
+  });
 });

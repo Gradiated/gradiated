@@ -228,9 +228,22 @@ describe("grad integration client", () => {
       new TypeError("fetch failed"),
       json(503, { code: "unavailable" }),
       json(200, { used_by: { count: "many" } }),
+      json(200, {
+        used_by: {
+          ...usedBy,
+          count: 101,
+          sources: Array.from({ length: 101 }, (_, i) => ({
+            id: `src_${i}`,
+            dataset: "chats",
+          })),
+        },
+      }),
       json(404, { code: "not_found" }),
     ]);
 
+    await expect(grad.usage(workspaceId, integrationId)).rejects.toMatchObject({
+      code: "unavailable",
+    });
     await expect(grad.usage(workspaceId, integrationId)).rejects.toMatchObject({
       code: "unavailable",
     });

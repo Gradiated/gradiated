@@ -92,7 +92,6 @@ const pageMetadata: Record<string, PageMetadataContent> = {
     description:
       "Join Gradiated to make open-model inference more efficient across models, software, systems, and silicon.",
   },
-  /* Unlisted: staff reach it from the handbooks, search engines never. */
   "/careers/internal-referral/": {
     title: "Internal referrals",
     description:

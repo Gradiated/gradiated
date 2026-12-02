@@ -172,9 +172,7 @@ export const ApplyForm = ({
   sentMessage = "Thanks, we've got your application. We'll be in touch soon.",
 }: {
   jobPostingId: string;
-  /** The button text; the referral form says "Send referral". */
   submitLabel?: string;
-  /** Shown once Ashby has the submission. */
   sentMessage?: string;
 }): ReactElement => {
   const [fields, setFields] = useState<AshbyFormField[] | "loading" | "failed">(

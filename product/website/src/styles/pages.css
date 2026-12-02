@@ -3815,10 +3815,6 @@ a.gr-read-author-name:focus-visible {
   text-align: center;
 }
 
-/* The referral page: "How it works" beside the form, both starting on the
-   rule under the head. The form fills its column and reads from the left,
-   rather than centring under a heading the way it does at the foot of a
-   posting. */
 .gr-refer-body .gr-job-section {
   position: sticky;
   top: calc(var(--nav-h) + var(--u));

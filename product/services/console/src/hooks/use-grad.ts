@@ -25,7 +25,6 @@ import {
   createIntegration,
   deleteIntegration,
   getIntegration,
-  integrationStatus,
   listIntegrations,
   updateIntegration,
 } from "@/api/integrations";
@@ -558,9 +557,7 @@ export const testSaved = async (
   saved: Integration,
 ): Promise<Integration> => {
   try {
-    const tested = await requireSession(session).testIntegration(saved.name);
-
-    return { ...tested, status: integrationStatus(tested.status) };
+    return await requireSession(session).testIntegration(saved.name);
   } catch (error) {
     return {
       ...saved,
@@ -663,11 +660,7 @@ export const useTestIntegration = () => {
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: async (name: string): Promise<Integration> => {
-      const tested = await requireSession(session).testIntegration(name);
-
-      return { ...tested, status: integrationStatus(tested.status) };
-    },
+    mutationFn: (name: string) => requireSession(session).testIntegration(name),
     onSettled: invalidate,
   });
 };

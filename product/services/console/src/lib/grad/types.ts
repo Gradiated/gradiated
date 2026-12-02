@@ -17,10 +17,8 @@ export type EvalStatus = models.EvalStatus;
 export type EvalTaskOutcome = models.EvalTaskOutcome;
 export type ImportJob = models.ImportJob;
 // The main API's workspace integrations speak this same contract.
-export type IntegrationStatus = "pending" | "active" | "failing";
-export type Integration = Omit<models.Integration, "status"> & {
-  status: IntegrationStatus;
-};
+export type IntegrationStatus = models.IntegrationStatus;
+export type Integration = models.Integration;
 export type IntegrationCredentials = models.IntegrationCredentials;
 export type IntegrationProvider = models.IntegrationProvider;
 export type IntegrationUsage = models.IntegrationUsage;

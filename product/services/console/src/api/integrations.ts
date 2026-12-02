@@ -14,14 +14,6 @@ import type {
 
 type WireIntegration = components["schemas"]["WorkspaceIntegration"];
 
-// grad's tests answer `ok`/`untested` until 0.2.0-alpha.16.
-export const integrationStatus = (status: string): Integration["status"] =>
-  status === "ok" || status === "active"
-    ? "active"
-    : status === "failing"
-      ? "failing"
-      : "pending";
-
 type WireCredentials = components["schemas"]["WorkspaceIntegrationCredentials"];
 
 export const fromWire = (wire: WireIntegration): Integration => ({

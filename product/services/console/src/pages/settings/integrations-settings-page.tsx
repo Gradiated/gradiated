@@ -60,10 +60,7 @@ import {
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { httpStatus } from "@/lib/errors";
-import {
-  useIntegrationsAvailable,
-  useIntegrationsPageEnabled,
-} from "@/lib/grad/config";
+import { useTrainingAvailable } from "@/lib/grad/config";
 import {
   gradErrorMessage,
   integrationSaveMessage,
@@ -86,12 +83,11 @@ import { OrganizationIntegrations } from "@/pages/settings/organization-integrat
 import { SettingsHeader } from "@/pages/settings/settings-layout";
 
 export const IntegrationsSettingsPage = () => {
-  const enabled = useIntegrationsPageEnabled();
-  const available = useIntegrationsAvailable();
+  const available = useTrainingAvailable();
   const { workspaceId, selectedOrganization, user } = useProductContext();
 
-  if (enabled === "loading") return null;
-  if (!enabled) return <Navigate to="/settings/workspace" replace />;
+  if (available === "loading") return null;
+  if (!available) return <Navigate to="/settings/workspace" replace />;
 
   return (
     <section aria-label="Integrations">
@@ -108,9 +104,7 @@ export const IntegrationsSettingsPage = () => {
             canManage={canManageOrganization(selectedOrganization)}
           />
         ) : null}
-        {available === true ? (
-          <WorkspaceIntegrations key={workspaceId} />
-        ) : null}
+        <WorkspaceIntegrations key={workspaceId} />
       </div>
     </section>
   );

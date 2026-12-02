@@ -33,7 +33,6 @@ import {
   GRAD_API_URL,
   GRAD_KEY,
   gradKeys,
-  useIntegrationsAvailable,
   useTrainingAvailable,
 } from "@/lib/grad/config";
 
@@ -528,7 +527,7 @@ export const useIntegrations = () => {
   const { workspaceId } = useProductContext();
 
   return useQuery(
-    integrationsQuery(workspaceId, useIntegrationsAvailable() === true),
+    integrationsQuery(workspaceId, useTrainingAvailable() === true),
   );
 };
 

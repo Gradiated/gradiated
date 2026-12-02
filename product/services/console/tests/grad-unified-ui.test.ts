@@ -87,7 +87,6 @@ import {
 } from "@/hooks/use-grad";
 import { ApiError } from "@/api/client";
 import { httpStatus } from "@/lib/errors";
-import { integrationsAvailability } from "@/lib/grad/config";
 import { integrationSaveMessage } from "@/lib/grad/errors";
 import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
@@ -178,7 +177,7 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
     ]);
   });
 
-  it("lists Integrations in Settings nav only with the grad-integrations flag", () => {
+  it("lists Integrations in Settings nav only when training is available", () => {
     expect(settingsNavGroups(true)[0]!.links.map((l) => l.to)).toEqual([
       "/settings/workspace",
       "/settings/workspace/privacy",
@@ -936,17 +935,8 @@ describe("start-run snippets", () => {
   });
 });
 
-describe("the grad-integrations flag", () => {
-  it("makes integrations available only with training and the flag both on", () => {
-    expect(integrationsAvailability(true, true)).toBe(true);
-    expect(integrationsAvailability(true, false)).toBe(false);
-    expect(integrationsAvailability(false, true)).toBe(false);
-    expect(integrationsAvailability("loading", true)).toBe("loading");
-    expect(integrationsAvailability(true, "loading")).toBe("loading");
-    expect(integrationsAvailability("loading", false)).toBe(false);
-  });
-
-  it("makes no integrations request while the flag is off", async () => {
+describe("integrations availability", () => {
+  it("makes no integrations request while training is unavailable", async () => {
     const stub = globalThis as unknown as {
       __apiFetch: { impl: typeof fetch };
     };

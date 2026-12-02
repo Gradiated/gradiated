@@ -60,8 +60,8 @@ Add writing from anywhere else as a list of links, with an optional note:
 - [Title of the post](https://example.com/your-post) — where or when
 -->
 
-- [Nonclassical Advantage in Metrology Established via Quantum Simulations of Hypothetical Closed Timelike Curves](https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.131.150202) — Master's thesis work, which made it on to the front cover of the [NewScientist magazine](https://www.newscientist.com/article/2433162-quantum-time-travel-the-experiment-to-send-a-particle-into-the-past/).
-- [Rapid high-temperature initialisation and readout of spins in silicon with 10 THz photons](https://arxiv.org/abs/2601.21880) — perhaps the work I am proudest of: how to control the spins of the anti-electrons, or "holes" in a semiconductor using infrared lasers.
+- [Nonclassical Advantage in Metrology Established via Quantum Simulations of Hypothetical Closed Timelike Curves](https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.131.150202) — Master's thesis work, which made it on to the front cover of the NewScientist magazine!
+- [Rapid high-temperature initialisation and readout of spins in silicon with 10 THz photons](https://arxiv.org/abs/2601.21880) — Perhaps the work I am proudest of: how to control the spins of the anti-electrons, or "holes" in a semiconductor using infrared lasers.
 
 ## Gallery
 

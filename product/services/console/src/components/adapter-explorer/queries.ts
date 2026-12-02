@@ -5,7 +5,7 @@ import {
   getAdapterWeights,
   getSharedAdapterConfiguration,
   getSharedAdapterWeights,
-} from "@/api/training";
+} from "@/api/tasks";
 
 // A workspace member's version, or a version reached through a public share link.
 export type ExplorerTarget =

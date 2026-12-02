@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DetailList, SectionCard } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useTrainingAvailable } from "@/lib/grad/config";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { RECIPE_LABEL } from "@/lib/grad/labels";
 import {
   paperCliCommand,
@@ -66,20 +66,20 @@ const PaperTrainingGatedFallback = ({
     <ConsolePage
       page="training"
       title={`Reproduce ${paper.title}`}
-      description="Managed Console training is currently in early access for this workspace. Request access or run the exact same open-source grad recipe locally or on your own cluster."
+      description="This console isn't connected to managed training. Ask us about managed training, or run the exact same open-source grad recipe locally or on your own cluster."
     >
       <div className="space-y-5">
         <SectionCard
           title={
             <div className="flex flex-wrap items-center gap-2">
               <BookOpen className="size-4 text-muted-foreground" />
-              <span>Managed training is not enabled yet</span>
+              <span>Managed training is not available here</span>
               {paper.recipe ? (
                 <Badge variant="outline">{RECIPE_LABEL[paper.recipe]}</Badge>
               ) : null}
             </div>
           }
-          description="One-click Console runs require managed training access on your workspace. Nothing has been started or billed."
+          description="One-click console runs need a console connected to managed training. Nothing has been started or billed."
         >
           {details.length > 0 ? <DetailList items={details} /> : null}
 
@@ -92,7 +92,7 @@ const PaperTrainingGatedFallback = ({
                   ...(from ? { from } : {}),
                 }}
               >
-                Request managed training access
+                Ask about managed training
                 <ArrowRight />
               </Link>
             </Button>
@@ -144,14 +144,12 @@ const PaperTrainingGatedFallback = ({
   );
 };
 
-// Off (or still loading flags): nothing renders, so no token is minted and
+// Without grad in this build nothing renders, so no token is minted and
 // nothing calls grad.
 export const TrainingGate = ({ children }: { children: ReactNode }) => {
-  const available = useTrainingAvailable();
   const location = useLocation();
 
-  if (available === "loading") return null;
-  if (!available) {
+  if (!TRAINING_AVAILABLE) {
     if (location.pathname === "/training/runs/new") {
       const paper = paperReproFromSearch(
         parseNewRunSearch(

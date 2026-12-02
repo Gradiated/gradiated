@@ -6,7 +6,8 @@ import { useState } from "react";
 import { UntrainedTaskState } from "@/components/fine-tuning/untrained-task-state";
 import { Link } from "@tanstack/react-router";
 import { usePrivateModelName } from "@/hooks/use-private-model-name";
-import { useTaskHistory } from "@/hooks/use-training";
+import { useTaskVersions } from "@/hooks/use-tasks";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { QueryState } from "./query-state";
 import {
   VersionActionButtons,
@@ -21,12 +22,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  STAGE_LABEL,
-  isTerminalStage,
-  type TaskRow,
-  type VersionView,
-} from "@/store/fine-tuning-types";
+import type { TaskRow, VersionView } from "@/store/fine-tuning-types";
 import { currentVersion } from "@/store/fine-tuning-views";
 
 const VERSIONS_PAGE = 5;
@@ -48,9 +44,11 @@ const VersionMeta = ({ version }: { version: VersionView }) => (
       dateStyle: "medium",
     })}{" "}
     ·{" "}
-    {version.training_run_id
-      ? `${version.run?.dataset?.train.toLocaleString() ?? "—"} training examples`
-      : "Uploaded"}
+    {version.adapter.source
+      ? `From ${version.adapter.source.artifact_id}`
+      : version.training_run_id
+        ? "Trained"
+        : "Uploaded"}
     {version.adapter.validated_base_model_revision &&
     !version.adapter.base_model_revision
       ? " · Training checkpoint unverified"
@@ -123,14 +121,6 @@ const VersionRow = ({
               {item.label}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuItem
-            disabled={!version.summary}
-            onSelect={() =>
-              onAction({ kind: "results", versionId: version.id })
-            }
-          >
-            View test results
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -218,21 +208,17 @@ const CurrentVersion = ({
 export const TaskModelTab = ({
   task,
   onVersionAction,
-  onShowRuns,
 }: {
   task: TaskRow;
   onVersionAction: (action: VersionAction) => void;
-  onShowRuns?: () => void;
 }) => {
-  const query = useTaskHistory(task);
-  const versions = query.data?.versions ?? [];
-  const runs = query.data?.runs ?? [];
+  const query = useTaskVersions(task.name);
+  const versions = query.data ?? [];
   const [openVersionId, setOpenVersionId] = useState<string | null>(null);
   const [versionsShown, setVersionsShown] = useState(VERSIONS_PAGE);
 
   const current = currentVersion(versions);
   const otherVersions = versions.filter((version) => version !== current);
-  const activeRun = runs.find((run) => !isTerminalStage(run.stage));
   const hiddenVersions = otherVersions.length - versionsShown;
 
   if (query.isPending || query.error) return <QueryState query={query} />;
@@ -284,15 +270,9 @@ export const TaskModelTab = ({
           title="No model yet"
           icon={<FlaskConical className="size-5 text-muted-foreground" />}
           action={
-            activeRun && onShowRuns ? (
-              <Button
-                variant="link"
-                size="sm"
-                className="mt-1"
-                onClick={onShowRuns}
-              >
-                First training run: {STAGE_LABEL[activeRun.stage].toLowerCase()}{" "}
-                →
+            TRAINING_AVAILABLE ? (
+              <Button variant="link" size="sm" className="mt-1" asChild>
+                <Link to="/training/runs/new">Train a model →</Link>
               </Button>
             ) : undefined
           }

@@ -147,27 +147,23 @@ import {
 } from "@/stories/grad-fixtures";
 
 describe("sidebar navigation, unified settings/usage, and redirects", () => {
-  it("renames Research to Training and replaces /tasks with the 3 grad items when enabled", () => {
+  it("shows the grad training pages and deployed models under Training", () => {
     expect(TRAINING_ITEMS.map((item) => [item.label, item.to])).toEqual([
       ["Datasets", "/training/datasets"],
       ["Runs", "/training/runs"],
       ["Artifacts", "/training/artifacts"],
+      ["Deployed models", "/tasks"],
     ]);
 
     const gradGroups = sidebarNavGroups(true);
     expect(gradGroups.map((g) => g.label)).toEqual(["Training", "Inference"]);
-    expect(gradGroups[0]!.items.map((item) => item.to)).toEqual([
-      "/training/datasets",
-      "/training/runs",
-      "/training/artifacts",
-    ]);
-    expect(gradGroups[0]!.items.some((item) => item.to === "/tasks")).toBe(
-      false,
-    );
+    expect(gradGroups[0]!.items).toEqual(TRAINING_ITEMS);
 
-    const legacyGroups = sidebarNavGroups(false);
-    expect(legacyGroups.map((g) => g.label)).toEqual(["Training", "Inference"]);
-    expect(legacyGroups[0]!.items.map((item) => item.to)).toEqual(["/tasks"]);
+    // A build without grad keeps serving: deployed models stay reachable.
+    const withoutGrad = sidebarNavGroups(false);
+    expect(withoutGrad.map((g) => g.label)).toEqual(["Training", "Inference"]);
+    expect(withoutGrad[0]!.items.map((item) => item.to)).toEqual(["/tasks"]);
+    expect(withoutGrad[1]).toEqual(gradGroups[1]);
 
     const runsItem = TRAINING_ITEMS.find(
       (item) => item.to === "/training/runs",
@@ -944,9 +940,8 @@ describe("the grad-integrations flag", () => {
     expect(integrationsAvailability(true, true)).toBe(true);
     expect(integrationsAvailability(true, false)).toBe(false);
     expect(integrationsAvailability(false, true)).toBe(false);
-    expect(integrationsAvailability("loading", true)).toBe("loading");
     expect(integrationsAvailability(true, "loading")).toBe("loading");
-    expect(integrationsAvailability("loading", false)).toBe(false);
+    expect(integrationsAvailability(false, "loading")).toBe(false);
   });
 
   it("makes no integrations request while the flag is off", async () => {

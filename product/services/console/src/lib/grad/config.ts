@@ -1,19 +1,15 @@
 import { useFeatureFlag, type FeatureFlagState } from "@/lib/feature-flags";
 
-export const TRAINING_FLAG = "grad-training";
-
 // Set in production builds (api.gradiated.com routes grad's /v1 paths).
-// Without it the training pages stay off even when the flag is on.
 export const GRAD_API_URL = import.meta.env.VITE_GRAD_API_URL || undefined;
 
-export const trainingAvailability = (
-  flag: FeatureFlagState,
-  apiUrl: string | undefined,
-): FeatureFlagState => (apiUrl ? flag : false);
+// grad is the console's training experience. A build without a grad API URL
+// (local development, self-hosted consoles) hides the training pages: nothing
+// renders them, mints a training token or calls grad.
+export const trainingAvailability = (apiUrl: string | undefined): boolean =>
+  Boolean(apiUrl);
 
-// Training pages render, mint tokens and call grad only when this is true.
-export const useTrainingAvailable = () =>
-  trainingAvailability(useFeatureFlag(TRAINING_FLAG), GRAD_API_URL);
+export const TRAINING_AVAILABLE = trainingAvailability(GRAD_API_URL);
 
 // Integrations (Settings → Integrations, Add source, integration pickers)
 // stay hidden until the main API's integration routes and the matching grad
@@ -21,18 +17,13 @@ export const useTrainingAvailable = () =>
 export const INTEGRATIONS_FLAG = "grad-integrations";
 
 export const integrationsAvailability = (
-  training: FeatureFlagState,
+  training: boolean,
   flag: FeatureFlagState,
-): FeatureFlagState =>
-  training === false || flag === false
-    ? false
-    : training === "loading" || flag === "loading"
-      ? "loading"
-      : true;
+): FeatureFlagState => (training ? flag : false);
 
 export const useIntegrationsAvailable = () =>
   integrationsAvailability(
-    useTrainingAvailable(),
+    TRAINING_AVAILABLE,
     useFeatureFlag(INTEGRATIONS_FLAG),
   );
 

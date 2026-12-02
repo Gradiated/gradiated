@@ -43,11 +43,11 @@ test("sign-in returns to the page that needed it", async ({
 
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Training" }),
+    page.getByRole("heading", { level: 1, name: "Deployed models" }),
   ).toBeVisible();
 });
 
-test("signed-in navigation includes training and sign out returns to login", async ({
+test("signed-in navigation includes deployed models and sign out returns to login", async ({
   page,
 }) => {
   await page.goto("/");
@@ -56,18 +56,18 @@ test("signed-in navigation includes training and sign out returns to login", asy
   await page.goto("/tasks");
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Training" }),
+    page.getByRole("heading", { level: 1, name: "Deployed models" }),
   ).toBeVisible();
 
   const navigation = page.locator('[data-sidebar="content"]');
   await expect(
-    navigation.getByRole("link", { name: "Training", exact: true }),
+    navigation.getByRole("link", { name: "Deployed models", exact: true }),
   ).toBeVisible();
   await expect(
-    navigation.getByRole("link", { name: "Training" }),
+    navigation.getByRole("link", { name: "Deployed models" }),
   ).toHaveAttribute("data-active", "true");
   await expect(
-    navigation.getByRole("link", { name: "Models" }),
+    navigation.getByRole("link", { name: "Models", exact: true }),
   ).toHaveAttribute("data-active", "false");
   await expect(
     navigation.getByRole("link", { name: "API keys" }),

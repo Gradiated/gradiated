@@ -8,7 +8,7 @@ import {
   getSharedReport,
   getSharedReportFileContent,
   getSharedReportFileDownload,
-} from "@/api/training";
+} from "@/api/tasks";
 import {
   parseReport,
   type ParsedReport,

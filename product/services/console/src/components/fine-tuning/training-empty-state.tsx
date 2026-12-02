@@ -9,11 +9,13 @@ import {
   engineerOnboardingKey,
   type OnboardingSearch,
 } from "@/lib/engineer-onboarding";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
 
-/* Shown on Training before any task exists. It sends the organization to
-   post-training onboarding, or, once that is submitted, says a researcher has
-   it. Connecting a task by hand stays available as the secondary action. */
+/* Shown on Deployed models before any task exists. It sends the organization
+   to post-training onboarding, or, once that is submitted, says a researcher
+   has it. Training a model on grad and capturing traffic for a task stay
+   available as secondary actions. */
 export const TrainingEmptyState = ({
   onConnect,
 }: {
@@ -62,12 +64,20 @@ export const TrainingEmptyState = ({
             </Link>
           </Button>
         )}
+        {TRAINING_AVAILABLE ? (
+          <Link
+            to="/training/runs/new"
+            className="text-sm text-muted-foreground underline underline-offset-4"
+          >
+            Or train one yourself
+          </Link>
+        ) : null}
         <button
           type="button"
           className="text-sm text-muted-foreground underline underline-offset-4"
           onClick={onConnect}
         >
-          Or connect a task yourself
+          Capture traffic for a task
         </button>
       </div>
     </div>

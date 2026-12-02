@@ -453,16 +453,10 @@ describe("product API calls", () => {
 });
 
 describe("training availability", () => {
-  it("is off without grad's URL, whatever the flag says", () => {
-    expect(trainingAvailability(true, undefined)).toBe(false);
-    expect(trainingAvailability("loading", undefined)).toBe(false);
-    expect(trainingAvailability(true, "https://api.gradiated.com")).toBe(true);
-    expect(trainingAvailability(false, "https://api.gradiated.com")).toBe(
-      false,
-    );
-    expect(trainingAvailability("loading", "https://api.gradiated.com")).toBe(
-      "loading",
-    );
+  it("follows grad's URL: no flag gates it", () => {
+    expect(trainingAvailability(undefined)).toBe(false);
+    expect(trainingAvailability("")).toBe(false);
+    expect(trainingAvailability("https://api.gradiated.com")).toBe(true);
   });
 });
 

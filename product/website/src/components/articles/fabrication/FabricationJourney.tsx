@@ -624,6 +624,8 @@ export const FabricationJourney = ({ author }: { author?: string }) => {
                     ) : null}
                   </div>
                   <WaferTransfer
+                    index={active}
+                    fromIndex={sourceIndex}
                     layout={openingLayout}
                     progress={opening.transfer}
                     state={material}

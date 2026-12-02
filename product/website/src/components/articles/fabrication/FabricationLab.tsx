@@ -130,7 +130,7 @@ export const CleanRoom = ({
             <path
               d="M24 0H0v24"
               fill="none"
-              stroke="#dfe5dd"
+              stroke="var(--fab-room-grid)"
               strokeWidth=".7"
             />
           </pattern>
@@ -141,8 +141,8 @@ export const CleanRoom = ({
           width="624"
           height="247"
           rx="14"
-          fill="#eceeea"
-          stroke="#ced7cb"
+          fill="var(--fab-room-ground)"
+          stroke="var(--fab-line)"
         />
         <rect
           x="9"
@@ -152,15 +152,15 @@ export const CleanRoom = ({
           rx="13"
           fill="url(#fab-floor)"
         />
-        <path d="M24 126h592" stroke="#f1f2ef" strokeWidth="48" />
+        <path d="M24 126h592" stroke="var(--fab-room-aisle)" strokeWidth="48" />
         <path
           d="M24 109h592m-592 34h592"
-          stroke="#d5ded1"
+          stroke="var(--fab-room-grid)"
           strokeWidth="1"
           strokeDasharray="3 7"
         />
         <g opacity={door} data-room-door="true">
-          <path d="M632 103v46" stroke="#f7f3ec" strokeWidth="5" />
+          <path d="M632 103v46" stroke="var(--fab-paper)" strokeWidth="5" />
           <path d="M633 102h-5m5 48h-5" stroke="#839784" strokeWidth="2" />
           <g transform={`translate(632 104) rotate(${doorOpen * 86})`}>
             <path d="M0 0v44" stroke="#7d9185" strokeWidth="3" />
@@ -478,7 +478,7 @@ export const WholeWafer = ({
         cy="201"
         rx="83"
         ry="10"
-        fill="#ddd9ce"
+        fill="var(--fab-object-shadow, #ddd9ce)"
         opacity={0.35 * gloveOpacity}
       />
       <g
@@ -712,7 +712,7 @@ export const WholeWafer = ({
           width={waferDetailRegion.size}
           height={waferDetailRegion.size}
           fill="none"
-          stroke="var(--color-kiln-600)"
+          stroke="var(--fab-zoom)"
           strokeWidth="1.2"
         />
       ) : null}

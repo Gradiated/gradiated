@@ -42,7 +42,7 @@ const via = (
   y: number,
 ) => {
   const lower = interconnectLevels[layer - 1];
-  const size = layer < 2 ? 0.8 : 1.2;
+  const size = Math.min(lower.width, interconnectLevels[layer].width) * 0.8;
   const z = lower.z + lower.height;
   solids.push({
     id,

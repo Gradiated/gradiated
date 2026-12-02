@@ -1009,7 +1009,7 @@ export const PatterningModel = ({
           cy="225"
           rx="127"
           ry="15"
-          fill="#dcd4c5"
+          fill="var(--fab-object-shadow, #dcd4c5)"
           opacity=".32"
         />
       ) : null}

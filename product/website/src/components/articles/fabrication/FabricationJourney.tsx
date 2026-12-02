@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { ArticleOpening } from "../../../../../../hardware/publishing/sand-to-thought/shared/ArticleOpening";
 import { SectionFab } from "../../design";
 import { useRailDocNav } from "../../design/RailShell";
 import { ChipLayersArtwork } from "../../sand-library/ChipLayersArtwork";
@@ -92,7 +93,7 @@ const initialPresentation: Presentation = {
   wiringOverview: 0,
 };
 
-export const FabricationJourney = () => {
+export const FabricationJourney = ({ author }: { author?: string }) => {
   const host = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLElement>(null);
   const roomRef = useRef<HTMLDivElement>(null);
@@ -486,7 +487,7 @@ export const FabricationJourney = () => {
             <ChipLayersArtwork />
           </a>
           <header className="fab-introduction" id="fab-introduction">
-            <FabricationMarkup html={introduction} />
+            <ArticleOpening html={introduction} author={author} />
           </header>
 
           <div className="fab-body">

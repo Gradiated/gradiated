@@ -41,6 +41,7 @@ export type Story = {
   /** The opening of the piece itself, trimmed. */
   excerpt?: string;
   href: string;
+  author?: string;
   /** The one line under the title — what the piece is about. */
   lede?: string;
   title: string;
@@ -83,6 +84,9 @@ export const StoryCard = ({
 
       <span className="gr-story-text">
         <span className="gr-story-title">{story.title}</span>
+        {story.author ? (
+          <span className="gr-story-byline gr-muted">{story.author}</span>
+        ) : null}
 
         {story.lede ? (
           <span className="gr-story-lede">{story.lede}</span>
@@ -167,6 +171,9 @@ export const StoryList = ({ stories }: { stories: Story[] }): ReactElement => (
           </span>
           <span className="gr-storylist-text">
             <span className="gr-storylist-title">{story.title}</span>
+            {story.author ? (
+              <span className="gr-storylist-lede gr-muted">{story.author}</span>
+            ) : null}
             {story.lede ? (
               <span className="gr-storylist-lede gr-muted">{story.lede}</span>
             ) : null}

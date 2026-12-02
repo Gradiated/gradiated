@@ -1,6 +1,7 @@
 ---
 title: "How do we print a transistor onto silicon?"
 author: Dr Aidan McConnell
+authorDisplayName: Aidan McConnell
 description: "Follow a silicon wafer between machines as patterns, dopants and thin films become a working logic gate."
 path: /library/sand-to-thought/fabricating-a-transistor/
 collection: sand-to-thought
@@ -12,4 +13,6 @@ publishedAt: "2026-10-21"
 
 import { FabricationJourney } from "../../src/components/articles/fabrication/FabricationJourney";
 
-<FabricationJourney />
+<FabricationJourney
+  author={props.article.authorDisplayName ?? props.article.author}
+/>

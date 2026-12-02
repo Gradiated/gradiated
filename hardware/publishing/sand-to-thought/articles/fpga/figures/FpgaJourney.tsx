@@ -310,11 +310,9 @@ export const FpgaJourney = ({ author }: { author: string }) => {
           >
             <ChipLayersArtwork variant="fpga" />
           </a>
-          <ArticleOpening author={author}>
-            <header className="fpga-introduction">
-              <Markup html={introduction} />
-            </header>
-          </ArticleOpening>
+          <header className="fpga-introduction">
+            <ArticleOpening html={introduction} author={author} />
+          </header>
           <div className="fpga-opening-figures">
             <FpgaInferenceProfile />
             <figure className="fpga-test-setup">

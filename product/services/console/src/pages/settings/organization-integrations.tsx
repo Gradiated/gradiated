@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Hash, LoaderCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
 
 import { ApiError } from "@/api/client";
@@ -19,12 +19,11 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   engineerOnboardingKey,
+  POST_TRAINING_ONBOARDING_PATH,
   proposedSlackChannel,
-  repositoryCount,
   SLACK_CHANNEL_PATTERN,
   slackInvitationProblem,
 } from "@/lib/engineer-onboarding";
-import { startGithubInstall } from "@/lib/github-install";
 import { LoadFailed } from "@/pages/console-page";
 
 export const OrganizationIntegrations = ({
@@ -64,11 +63,12 @@ export const OrganizationIntegrations = ({
       {canManage ? (
         <div className="divide-y rounded-xl border bg-card">
           <GithubRow
-            installations={github.data?.installations ?? null}
-            failed={github.isError}
-            retrying={github.isFetching}
-            onRetry={() => void github.refetch()}
-            onRefresh={() => void github.refetch()}
+            recorded={onboarding.data?.github_installations ?? null}
+            visible={github.data?.installations ?? []}
+            submitted={Boolean(onboarding.data?.submitted_at)}
+            failed={onboarding.isError}
+            retrying={onboarding.isFetching}
+            onRetry={() => void onboarding.refetch()}
           />
           <SlackRow
             // Its form starts from the loaded invitation; remount when it changes.
@@ -120,109 +120,51 @@ const Row = ({
   </div>
 );
 
-const INSTALL_POLL_MS = 5_000;
+export interface RecordedGithubInstallation {
+  id: number;
+  account: string;
+  repository_selection: "all" | "selected";
+}
 
-export const awaitingGithubInstall = (
-  installedBefore: number | null,
-  installations: readonly GithubInstallation[] | null,
-) =>
-  installedBefore !== null && (installations?.length ?? 0) <= installedBefore;
-
-// Focus refetching is off app-wide, so after opening GitHub's install page
-// check on focus and every few seconds until the new installation shows up.
-export const useGithubInstallWatch = (
-  waiting: boolean,
-  refresh: () => void,
-) => {
-  const latest = useRef(refresh);
-  latest.current = refresh;
-
-  useEffect(() => {
-    if (!waiting) return;
-
-    const check = () => {
-      if (document.visibilityState === "visible") latest.current();
-    };
-    window.addEventListener("focus", check);
-    const timer = window.setInterval(check, INSTALL_POLL_MS);
-
-    return () => {
-      window.removeEventListener("focus", check);
-      window.clearInterval(timer);
-    };
-  }, [waiting]);
-};
-
+// Lists what onboarding recorded for the organization; manage links come from
+// the admin's own GitHub view, which only has the installations they can see.
 export const GithubRow = ({
-  installations,
+  recorded,
+  visible,
+  submitted,
   failed,
   retrying,
   onRetry,
-  onRefresh = onRetry,
 }: {
-  installations: readonly GithubInstallation[] | null;
+  recorded: readonly RecordedGithubInstallation[] | null;
+  visible: readonly GithubInstallation[];
+  submitted: boolean;
   failed: boolean;
   retrying: boolean;
   onRetry: () => void;
-  onRefresh?: () => void;
 }) => {
-  const [installedBefore, setInstalledBefore] = useState<number | null>(null);
-  const waiting = awaitingGithubInstall(installedBefore, installations);
-  useGithubInstallWatch(waiting, onRefresh);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [installUrl, setInstallUrl] = useState("");
-
-  const install = async () => {
-    const popup = window.open("about:blank", "_blank");
-    if (popup) popup.opener = null;
-    setBusy(true);
-    setError("");
-    setInstallUrl("");
-    try {
-      const url = await startGithubInstall();
-      setInstalledBefore(installations?.length ?? 0);
-      if (popup) popup.location.href = url;
-      else setInstallUrl(url);
-    } catch (cause) {
-      popup?.close();
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Could not start the GitHub installation.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const installed = (installations?.length ?? 0) > 0;
+  const manageUrl = new Map(visible.map((item) => [item.id, item.manage_url]));
+  const connected = (recorded?.length ?? 0) > 0;
 
   return (
     <Row
       icon={<GitHubIcon className="size-4" />}
       name="GitHub"
       status={
-        installations ? (
+        recorded ? (
           <StatusBadge
-            {...(installed
+            {...(connected
               ? INTEGRATION_STATUS.active
-              : { label: "Not installed", tone: "neutral" as const })}
+              : { label: "Not connected", tone: "neutral" as const })}
           />
         ) : null
       }
       action={
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => void install()}
-        >
-          {busy ? <LoaderCircle className="animate-spin" /> : null}
-          {installed ? "Install on another account" : "Install GitHub app"}
-          <ExternalLink />
-        </Button>
+        recorded && !connected && !submitted ? (
+          <Button asChild variant="outline" size="sm">
+            <a href={POST_TRAINING_ONBOARDING_PATH}>Set up GitHub</a>
+          </Button>
+        ) : null
       }
     >
       {failed ? (
@@ -231,48 +173,48 @@ export const GithubRow = ({
           retrying={retrying}
           onRetry={onRetry}
         />
-      ) : installations === null ? (
+      ) : recorded === null ? (
         <p className="text-xs text-muted-foreground">Checking GitHub…</p>
-      ) : installed ? (
+      ) : connected ? (
         <ul className="space-y-1">
-          {installations.map((item) => (
-            <li key={item.id} className="text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">
-                {item.account}
-              </span>{" "}
-              ·{" "}
-              {item.repository_selection === "all"
-                ? "all repositories"
-                : repositoryCount(item.repository_count)}{" "}
-              ·{" "}
-              <a
-                href={item.manage_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-4 hover:text-foreground"
-              >
-                Manage on GitHub
-              </a>
-            </li>
-          ))}
+          {recorded.map((item) => {
+            const url = manageUrl.get(item.id);
+
+            return (
+              <li key={item.id} className="text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">
+                  {item.account}
+                </span>{" "}
+                ·{" "}
+                {item.repository_selection === "all"
+                  ? "all repositories"
+                  : "selected repositories"}
+                {url ? (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
+                    >
+                      Manage on GitHub
+                      <ExternalLink className="size-3" />
+                    </a>
+                  </>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Install the Gradiated GitHub app on the repositories your researcher
-          should work in.
+          {submitted
+            ? "No GitHub app installation is recorded for this organization."
+            : "Install the Gradiated GitHub app while setting up your post-training project."}
         </p>
       )}
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
-      {installUrl ? (
-        <a
-          className="text-xs font-medium underline underline-offset-4"
-          href={installUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Continue to GitHub
-        </a>
-      ) : null}
     </Row>
   );
 };
@@ -356,12 +298,16 @@ export const SlackRow = ({
             {...(slack
               ? INTEGRATION_STATUS[slack.status]
               : { label: "Not connected", tone: "neutral" as const })}
-            {...(slack?.status === "pending" ? { label: "Invited" } : {})}
+            {...(slack
+              ? {
+                  label: slack.status === "pending" ? "Invited" : "Invite sent",
+                }
+              : {})}
           />
         ) : null
       }
       action={
-        onboarding && slack?.status !== "active" && !inviting ? (
+        onboarding && !inviting ? (
           <Button
             type="button"
             variant="outline"

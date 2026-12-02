@@ -47,7 +47,6 @@ vi.hoisted(() => {
 });
 
 import {
-  awaitingGithubInstall,
   GithubRow,
   SlackRow,
   slackFormKey,
@@ -55,42 +54,48 @@ import {
 
 describe("organization integrations on Settings → Integrations", () => {
   it("shows GitHub installations with their manage links and the Slack channel's status", () => {
-    const github = renderToStaticMarkup(
-      createElement(GithubRow, {
-        installations: [
-          {
-            id: 4201,
-            account: "acme",
-            account_type: "Organization",
-            manage_url:
-              "https://github.com/organizations/acme/settings/installations/4201",
-            repository_selection: "selected",
-            repository_count: 3,
-            repositories: [],
-          },
-        ],
-        failed: false,
-        retrying: false,
-        onRetry: () => {},
-      }),
-    );
+    const visible = {
+      id: 4201,
+      account: "acme",
+      account_type: "Organization" as const,
+      manage_url:
+        "https://github.com/organizations/acme/settings/installations/4201",
+      repository_selection: "selected" as const,
+      repository_count: 3,
+      repositories: [],
+    };
+    const row = (
+      recorded: { id: number; account: string }[],
+      submitted = true,
+    ) =>
+      renderToStaticMarkup(
+        createElement(GithubRow, {
+          recorded: recorded.map((r) => ({
+            ...r,
+            repository_selection: "selected" as const,
+          })),
+          visible: [visible],
+          submitted,
+          failed: false,
+          retrying: false,
+          onRetry: () => {},
+        }),
+      );
+    // What onboarding recorded for the organization, with the admin's manage link.
+    const github = row([{ id: 4201, account: "acme" }]);
     expect(github).toContain("Connected");
-    expect(github).toContain("3 repositories");
     expect(github).toContain(
       'href="https://github.com/organizations/acme/settings/installations/4201"',
     );
-    expect(github).toContain("Install on another account");
-
-    const none = renderToStaticMarkup(
-      createElement(GithubRow, {
-        installations: [],
-        failed: false,
-        retrying: false,
-        onRetry: () => {},
-      }),
+    // Settings doesn't start installs it can't record for the organization.
+    expect(github).not.toContain("Install");
+    // An installation only the admin can see isn't shown as the organization's.
+    expect(row([])).toContain("Not connected");
+    expect(row([])).not.toContain("acme");
+    expect(row([], false)).toContain("Set up GitHub");
+    expect(row([{ id: 9, account: "other" }])).not.toContain(
+      "Manage on GitHub",
     );
-    expect(none).toContain("Not installed");
-    expect(none).toContain("Install GitHub app");
 
     const slack = (status: "pending" | "active" | null) =>
       renderToStaticMarkup(
@@ -123,9 +128,10 @@ describe("organization integrations on Settings → Integrations", () => {
     expect(slack(null)).toContain("Invite to Slack");
     expect(slack("pending")).toContain("Invited");
     expect(slack("pending")).toContain("Resend invite");
-    expect(slack("active")).toContain("Connected");
+    // Slack accepted the invitation request; the customer may not have yet.
+    expect(slack("active")).toContain("Invite sent");
     expect(slack("active")).toContain("#ext-acme-gradiated");
-    expect(slack("active")).not.toContain("Resend invite");
+    expect(slack("active")).toContain("Resend invite");
   });
 });
 
@@ -153,25 +159,5 @@ describe("the Slack invite form", () => {
       invited,
     );
     expect(slackFormKey("org_2", onboarding("sam@acme.com"))).not.toBe(invited);
-  });
-});
-
-describe("after opening GitHub's install page", () => {
-  it("keeps checking until a new installation shows up", () => {
-    const installation = {
-      id: 4201,
-      account: "acme",
-      account_type: "Organization" as const,
-      manage_url:
-        "https://github.com/organizations/acme/settings/installations/4201",
-      repository_selection: "selected" as const,
-      repository_count: 3,
-      repositories: [],
-    };
-    expect(awaitingGithubInstall(null, [])).toBe(false);
-    expect(awaitingGithubInstall(0, [])).toBe(true);
-    expect(awaitingGithubInstall(0, null)).toBe(true);
-    expect(awaitingGithubInstall(0, [installation])).toBe(false);
-    expect(awaitingGithubInstall(1, [installation])).toBe(true);
   });
 });

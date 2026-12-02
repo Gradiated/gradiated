@@ -339,9 +339,11 @@ export const gradHandlers = ({
           invited_email: "alex@acme.com",
           invited_at: "2026-11-26T10:00:00.000Z",
         },
-        github_installations: [],
+        github_installations: [
+          { id: 4201, account: "acme", repository_selection: "selected" },
+        ],
         contact_channel: "slack",
-        submitted_at: null,
+        submitted_at: "2026-11-26T10:30:00.000Z",
       }),
     ),
     http.get(INTEGRATIONS, () => page(integrations)),

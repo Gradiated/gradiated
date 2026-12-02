@@ -46,8 +46,10 @@ vi.hoisted(() => {
   }
 });
 
+import { ApiError } from "@/api/client";
 import {
   GithubRow,
+  needsGithubLink,
   SlackRow,
   slackFormKey,
 } from "@/pages/settings/organization-integrations";
@@ -132,7 +134,15 @@ describe("organization integrations on Settings → Integrations", () => {
       visible: [{ ...visible, repository_count: 0 }],
     });
     expect(empty).toContain("No repositories");
-    expect(empty).toContain("no repositories selected");
+    expect(empty).toContain("no repositories");
+    // "All repositories" with none left is no working connection either.
+    const allButNone = render({
+      visible: [
+        { ...visible, repository_selection: "all", repository_count: 0 },
+      ],
+    });
+    expect(allButNone).toContain("No repositories");
+    expect(allButNone).not.toContain("Connected");
     expect(empty).not.toContain("Connected");
 
     // While GitHub's answer loads, no verdict.
@@ -216,5 +226,20 @@ describe("the Slack invite form", () => {
       invited,
     );
     expect(slackFormKey("org_2", onboarding("sam@acme.com"))).not.toBe(invited);
+  });
+});
+
+describe("GitHub authorization", () => {
+  it("asks to relink when GitHub isn't linked or its token was revoked", () => {
+    expect(needsGithubLink({ status: "authorization_required" }, null)).toBe(
+      true,
+    );
+    expect(
+      needsGithubLink(undefined, new ApiError(403, { code: "forbidden" })),
+    ).toBe(true);
+    expect(
+      needsGithubLink(undefined, new ApiError(503, { code: "unavailable" })),
+    ).toBe(false);
+    expect(needsGithubLink({ status: "installed" }, null)).toBe(false);
   });
 });

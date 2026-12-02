@@ -18,6 +18,7 @@ import { INTEGRATION_STATUS } from "@/components/training/integrations";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { httpStatus } from "@/lib/errors";
 import {
   engineerOnboardingKey,
   proposedSlackChannel,
@@ -27,6 +28,12 @@ import {
 } from "@/lib/engineer-onboarding";
 import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
 import { LoadFailed } from "@/pages/console-page";
+
+// A revoked GitHub token answers 403: relinking, not retrying, fixes it.
+export const needsGithubLink = (
+  data: { status: string } | undefined,
+  error: unknown,
+) => data?.status === "authorization_required" || httpStatus(error) === 403;
 
 export const OrganizationIntegrations = ({
   organizationId,
@@ -52,6 +59,11 @@ export const OrganizationIntegrations = ({
     retry: false,
   });
 
+  const githubNeedsLink = needsGithubLink(
+    github.data,
+    github.isError ? github.error : null,
+  );
+
   return (
     <section aria-labelledby="organization-integrations" className="space-y-3">
       <div>
@@ -67,12 +79,10 @@ export const OrganizationIntegrations = ({
           <GithubRow
             recorded={onboarding.data?.github_installations ?? null}
             visible={github.data?.installations ?? null}
-            authorizationRequired={
-              github.data?.status === "authorization_required"
-            }
+            authorizationRequired={githubNeedsLink}
             submitted={Boolean(onboarding.data?.submitted_at)}
             organizationId={organizationId}
-            failed={onboarding.isError || github.isError}
+            failed={onboarding.isError || (github.isError && !githubNeedsLink)}
             retrying={onboarding.isFetching || github.isFetching}
             onRetry={() => {
               void onboarding.refetch();
@@ -237,15 +247,14 @@ export const GithubRow = ({
                   {item.account}
                 </span>{" "}
                 ·{" "}
-                {(current?.repository_selection ??
-                  item.repository_selection) === "all"
-                  ? "all repositories"
-                  : current
-                    ? repositoryCount(current.repository_count)
-                    : "selected repositories"}
-                {current && !hasRepositoryAccess(current) ? (
-                  <> · no repositories selected</>
-                ) : null}
+                {current?.repository_count === 0
+                  ? "no repositories"
+                  : (current?.repository_selection ??
+                        item.repository_selection) === "all"
+                    ? "all repositories"
+                    : current
+                      ? repositoryCount(current.repository_count)
+                      : "selected repositories"}
                 {visible && !current && !authorizationRequired ? (
                   <>
                     {" "}
@@ -292,7 +301,6 @@ export const GithubRow = ({
 };
 
 const hasRepositoryAccess = (installation: GithubInstallation) =>
-  installation.repository_selection === "all" ||
   installation.repository_count > 0;
 
 export const slackFormKey = (

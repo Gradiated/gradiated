@@ -166,7 +166,9 @@ export function MeasuredProfile({ closing = false }: { closing?: boolean }) {
             </div>
           </figcaption>
         ) : (
-          <figcaption><h2 id={id}>Our tiny transformer on the Kria KV260</h2></figcaption>
+          <figcaption>
+            <h2 id={id}>Our tiny, useless transformer on the Kria KV260</h2>
+          </figcaption>
         )}
       </figure>
     </section>

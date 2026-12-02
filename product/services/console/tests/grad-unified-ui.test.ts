@@ -4,6 +4,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
+  // The main API client captures fetch and its base URL when it is created:
+  // give it an absolute base (Request rejects relative URLs in Node) and route
+  // fetch through a swappable stub so tests can answer its requests.
+  process.env.VITE_API_URL = "https://console.test";
+  const realFetch = globalThis.fetch;
+  Object.defineProperty(globalThis, "__apiFetch", {
+    value: { impl: realFetch },
+    writable: true,
+    configurable: true,
+  });
+  globalThis.fetch = ((...args: Parameters<typeof fetch>) =>
+    (
+      globalThis as unknown as { __apiFetch: { impl: typeof fetch } }
+    ).__apiFetch.impl(...args)) as typeof fetch;
   const loc = {
     origin: "https://console.test",
     href: "https://console.test/",
@@ -38,7 +52,6 @@ import {
   deleteIntegration,
   IntegrationInUseError,
   listIntegrations,
-  testIntegration,
   updateIntegration,
 } from "@/api/integrations";
 import { sidebarNavGroups, TRAINING_ITEMS } from "@/components/app-sidebar";
@@ -71,7 +84,9 @@ import {
   formatTaskTimeout,
   resolveEnvironmentRef,
 } from "@/lib/grad/environments";
+import { ApiError } from "@/api/client";
 import { httpStatus } from "@/lib/errors";
+import { integrationSaveMessage } from "@/lib/grad/errors";
 import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
 import { recordStats, recordToTraceView } from "@/lib/grad/records";
@@ -819,14 +834,14 @@ describe("integrations settings and the add-source form", () => {
     ).not.toBeNull();
   });
 
-  it("talks to the main API for integrations and to grad for the test", async () => {
-    const wire = (name: string, status = "untested") => ({
+  it("talks to the main API for integrations through the generated client", async () => {
+    const wire = (name: string) => ({
       id: `int_${name}`,
       workspace_id: "ws_1",
       name,
       provider: "langfuse",
       host: "https://cloud.langfuse.com",
-      status,
+      status: "untested",
       last_error: null,
       last_checked_at: null,
       used_by: { count: 0, sources: [], imports: [], runs: [] },
@@ -839,44 +854,45 @@ describe("integrations settings and the add-source form", () => {
         status,
         headers: { "Content-Type": "application/json" },
       });
-    const fetchMock = vi.fn(
-      async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        const method = init?.method ?? "GET";
-        calls.push({
-          url,
-          method,
-          ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}),
-        });
-        if (method === "GET" && !url.includes("cursor="))
-          return respond(200, { data: [wire("langfuse")], next_cursor: "c2" });
-        if (method === "GET")
-          return respond(200, {
-            data: [wire("langfuse-2")],
-            next_cursor: null,
-          });
-        if (method === "POST") return respond(201, wire("langfuse"));
-        if (method === "PATCH") return respond(200, wire("langfuse"));
-        return respond(409, {
-          code: "integration_in_use",
-          detail: "Integration 'langfuse' is used by sources src_1 (support).",
-          used_by: {
-            count: 1,
-            sources: [{ id: "src_1", dataset: "support" }],
-            imports: [],
-            runs: [],
-          },
-        });
-      },
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    const stub = globalThis as unknown as {
+      __apiFetch: { impl: typeof fetch };
+    };
+    const real = stub.__apiFetch.impl;
+    stub.__apiFetch.impl = async (input) => {
+      const request = input as Request;
+      const url = new URL(request.url);
+      const method = request.method;
+      const text = await request.text();
+      calls.push({
+        url: url.pathname + url.search,
+        method,
+        ...(text ? { body: JSON.parse(text) } : {}),
+      });
+      if (method === "GET" && !url.search.includes("cursor="))
+        return respond(200, { data: [wire("langfuse")], next_cursor: "c2" });
+      if (method === "GET")
+        return respond(200, { data: [wire("langfuse-2")], next_cursor: null });
+      if (method === "POST") return respond(201, wire("langfuse"));
+      if (method === "PATCH") return respond(200, wire("langfuse"));
+      return respond(409, {
+        code: "integration_in_use",
+        detail: "Integration 'langfuse' is used by sources src_1 (support).",
+        used_by: {
+          count: 1,
+          sources: [{ id: "src_1", dataset: "support" }],
+          imports: [],
+          runs: [],
+        },
+      });
+    };
     try {
       const listed = await listIntegrations("ws_1");
       expect(listed.map((i) => i.name)).toEqual(["langfuse", "langfuse-2"]);
       expect(listed[0]).toMatchObject({ workspaceId: "ws_1", lastError: null });
-      expect(calls[0]!.url).toBe(
-        "/api/v1/workspaces/ws_1/integrations?limit=200",
-      );
+      expect(calls[0]).toMatchObject({
+        url: "/api/v1/workspaces/ws_1/integrations?limit=200",
+        method: "GET",
+      });
       expect(calls[1]!.url).toContain("cursor=c2");
 
       await createIntegration("ws_1", {
@@ -892,13 +908,18 @@ describe("integrations settings and the add-source form", () => {
         },
       });
 
+      // Rotations name the host the credentials are for.
       await updateIntegration("ws_1", "langfuse", {
+        host: "https://cloud.langfuse.com",
         credentials: { secretKey: "sk2" },
       });
       expect(calls.at(-1)).toMatchObject({
         url: "/api/v1/workspaces/ws_1/integrations/langfuse",
         method: "PATCH",
-        body: { credentials: { secret_key: "sk2" } },
+        body: {
+          host: "https://cloud.langfuse.com",
+          credentials: { secret_key: "sk2" },
+        },
       });
 
       const refused = await deleteIntegration("ws_1", "langfuse").catch(
@@ -910,19 +931,30 @@ describe("integrations settings and the add-source form", () => {
         "1 source (support)",
       );
     } finally {
-      vi.unstubAllGlobals();
+      stub.__apiFetch.impl = real;
     }
+  });
 
-    const gradFetch = vi.fn(async () => respond(200, wire("langfuse", "ok")));
-    const tested = await testIntegration(
-      { baseURL: "https://grad.example.com/", fetch: gradFetch },
-      "langfuse",
-    );
-    expect(tested.status).toBe("ok");
-    expect(gradFetch).toHaveBeenCalledWith(
-      "https://grad.example.com/v1/integrations/langfuse/test",
-      expect.objectContaining({ method: "POST" }),
-    );
+  it("explains a concurrent change and a rotation grad wasn't told about", () => {
+    expect(
+      integrationSaveMessage(
+        new ApiError(409, { code: "integration_changed", detail: "x" }),
+        "fallback",
+      ),
+    ).toContain("changed elsewhere");
+    expect(
+      integrationSaveMessage(
+        new ApiError(503, { code: "training_unavailable", detail: "x" }),
+        "fallback",
+      ),
+    ).toContain("credentials are saved");
+    expect(
+      integrationFormError(providerSpec("mlflow"), {
+        name: "",
+        host: "http://mlflow.example.com",
+        credentials: {},
+      }),
+    ).toBe("Tracking URI must be a URL starting with https://");
   });
 });
 
@@ -931,10 +963,14 @@ describe("integration tests that fail to run", () => {
     const saved = integrations[2]!;
     const session = {
       baseURL: "https://grad.example.com",
-      fetch: async () => {
-        throw new TypeError("Failed to fetch");
-      },
-      grad: {} as never,
+      fetch: globalThis.fetch,
+      grad: {
+        api: {
+          testIntegration: async () => {
+            throw new TypeError("Failed to fetch");
+          },
+        },
+      } as never,
     };
     const result = await testSaved(session, saved);
     expect(result).toMatchObject({

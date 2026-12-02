@@ -34,6 +34,25 @@ export const isCheckpointExpiredError = (error: unknown): boolean =>
 export const isSeqConflictError = (error: unknown): boolean =>
   httpStatus(error) === 409 && gradErrorCode(error) === "seq_conflict";
 
+/**
+ * Why saving an integration failed, for the forms. A concurrent change and a
+ * rotation grad wasn't told about get their own advice.
+ */
+export const integrationSaveMessage = (
+  error: unknown,
+  fallback: string,
+): string => {
+  const code = gradErrorCode(error);
+  if (code === "integration_changed") {
+    return "This integration changed elsewhere while you were editing it. It has been reloaded: check it and try again.";
+  }
+  if (code === "training_unavailable") {
+    return "The new credentials are saved, but the training service couldn't be told to resume the sources that use them. Save again shortly; sending them again is safe.";
+  }
+
+  return gradErrorMessage(error, fallback);
+};
+
 // The main API has no encryption key for integration credentials (503
 // integrations_unavailable), or a server without a credential store (501).
 export const isIntegrationsUnavailableError = (error: unknown): boolean =>

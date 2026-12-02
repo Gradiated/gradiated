@@ -50,6 +50,7 @@ import { httpStatus } from "@/lib/errors";
 import { useTrainingAvailable } from "@/lib/grad/config";
 import {
   gradErrorMessage,
+  integrationSaveMessage,
   isIntegrationsUnavailableError,
 } from "@/lib/grad/errors";
 import {
@@ -145,7 +146,11 @@ const IntegrationsSettingsBody = () => {
 
       {rotating ? (
         <RotateIntegrationDialog
-          integration={rotating}
+          // The latest record, so a retry after a concurrent change sends
+          // the host it has now.
+          integration={
+            integrations.data?.find((i) => i.name === rotating.name) ?? rotating
+          }
           onOpenChange={(open) => {
             if (!open) setRotating(null);
           }}
@@ -448,7 +453,7 @@ const AddIntegrationDialog = ({
   const [spec, setSpec] = useState<ProviderSpec | null>(null);
   const [values, setValues] = useState<IntegrationFormValues>(emptyFormValues);
   // Set once a created integration failed its test, so a retry rotates it.
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<Integration | null>(null);
   const [error, setError] = useState<string | null>(null);
   const saving = create.isPending || update.isPending;
 
@@ -464,10 +469,7 @@ const AddIntegrationDialog = ({
     const credentials = enteredCredentials(spec, values);
     try {
       const tested = created
-        ? await update.mutateAsync({
-            name: created,
-            body: { ...(host ? { host } : {}), credentials },
-          })
+        ? await update.mutateAsync({ integration: created, host, credentials })
         : await create.mutateAsync({
             provider: spec.id,
             ...(values.name.trim() ? { name: values.name.trim() } : {}),
@@ -475,7 +477,7 @@ const AddIntegrationDialog = ({
             credentials,
           });
       if (tested.status === "failing") {
-        setCreated(tested.name);
+        setCreated(tested);
         setError(
           `Saved as ${tested.name}, but the connection test failed: ${
             tested.lastError ?? "the provider rejected the credentials."
@@ -486,7 +488,7 @@ const AddIntegrationDialog = ({
       toast.success(`Connected ${spec.name} as ${tested.name}`);
       onOpenChange(false);
     } catch (err) {
-      setError(gradErrorMessage(err, `Could not connect ${spec.name}.`));
+      setError(integrationSaveMessage(err, `Could not connect ${spec.name}.`));
     }
   };
 
@@ -576,11 +578,9 @@ const RotateIntegrationDialog = ({
     setError(null);
     try {
       const tested = await update.mutateAsync({
-        name: integration.name,
-        body: {
-          ...(host ? { host } : {}),
-          ...(Object.keys(credentials).length ? { credentials } : {}),
-        },
+        integration,
+        host,
+        credentials,
       });
       if (tested.status === "failing") {
         setError(
@@ -597,7 +597,9 @@ const RotateIntegrationDialog = ({
       );
       onOpenChange(false);
     } catch (err) {
-      setError(gradErrorMessage(err, "Could not update the integration."));
+      setError(
+        integrationSaveMessage(err, "Could not update the integration."),
+      );
     }
   };
 

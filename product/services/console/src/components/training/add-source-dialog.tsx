@@ -34,7 +34,7 @@ import {
   useIntegrations,
   useUpdateIntegration,
 } from "@/hooks/use-grad";
-import { gradErrorMessage } from "@/lib/grad/errors";
+import { gradErrorMessage, integrationSaveMessage } from "@/lib/grad/errors";
 import {
   defaultIntegrationName,
   emptyFormValues,
@@ -85,7 +85,7 @@ export const AddSourceDialog = ({
   const [choice, setChoice] = useState<string>(NEW);
   // Set once the inline form created an integration whose test failed, so a
   // retry rotates that integration instead of creating another.
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<Integration | null>(null);
   const [form, setForm] = useState<IntegrationFormValues>(emptyFormValues);
   const [source, setSource] = useState<SourceFormValues>(emptySourceForm);
   const [error, setError] = useState<string | null>(null);
@@ -128,8 +128,9 @@ export const AddSourceDialog = ({
     try {
       const tested = created
         ? await updateIntegration.mutateAsync({
-            name: created,
-            body: { ...(host ? { host } : {}), credentials },
+            integration: created,
+            host,
+            credentials,
           })
         : await createIntegration.mutateAsync({
             provider: spec.id,
@@ -138,7 +139,7 @@ export const AddSourceDialog = ({
             credentials,
           });
       if (tested.status === "failing") {
-        setCreated(tested.name);
+        setCreated(tested);
         setError(
           `Saved as ${tested.name}, but the connection test failed: ${
             tested.lastError ?? "the provider rejected the credentials."
@@ -152,7 +153,7 @@ export const AddSourceDialog = ({
       setForm(emptyFormValues());
       setStep("configure");
     } catch (err) {
-      setError(gradErrorMessage(err, `Could not connect ${spec.name}.`));
+      setError(integrationSaveMessage(err, `Could not connect ${spec.name}.`));
     }
   };
 

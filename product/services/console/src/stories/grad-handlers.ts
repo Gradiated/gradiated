@@ -349,8 +349,19 @@ export const gradHandlers = ({
         lastCheckedAt: "2026-11-26T12:00:05Z",
       });
     }),
-    http.patch(`${INTEGRATIONS}/:name`, ({ params }) => {
+    http.patch(`${INTEGRATIONS}/:name`, async ({ params, request }) => {
       const found = integrations.find((i) => i.name === params.name);
+      const body = (await request.json().catch(() => ({}))) as {
+        host?: string;
+        credentials?: Record<string, string>;
+      };
+      // New credentials must name the host they are for, as the main API requires.
+      if (Object.keys(body.credentials ?? {}).length > 0 && !body.host)
+        return problem(
+          422,
+          "integration_host_required",
+          "Send the integration's host with its new credentials.",
+        );
       return found
         ? json({ ...found, updatedAt: "2026-11-26T12:00:00Z" })
         : problem(404, "not_found", "Integration not found");

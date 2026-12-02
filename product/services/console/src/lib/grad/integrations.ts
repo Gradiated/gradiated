@@ -185,7 +185,7 @@ export const integrationFormError = (
     return "Use lowercase letters, digits, dots, dashes and underscores.";
   }
   const host = values.host.trim();
-  if (host && !/^https?:\/\/[^\s/]+/i.test(host)) {
+  if (host && !/^https:\/\/[^\s/]+/i.test(host)) {
     return `${spec.hostLabel} must be a URL starting with https://`;
   }
   if (!rotating && !host && hostRequired(spec)) {

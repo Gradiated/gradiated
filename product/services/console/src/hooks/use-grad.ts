@@ -24,7 +24,6 @@ import {
   createIntegration,
   deleteIntegration,
   listIntegrations,
-  testIntegration,
   updateIntegration,
 } from "@/api/integrations";
 import { useProductContext } from "@/hooks/use-product-context";
@@ -49,7 +48,7 @@ import type {
   Source,
   Trainer,
   UpdateCheckpointRequest,
-  UpdateIntegrationRequest,
+  IntegrationCredentials,
 } from "@/lib/grad/types";
 import { sha256Hex, uploadHeaders, uploadTarget } from "@/lib/grad/upload";
 import type { UsageGroupBy } from "@/lib/grad/usage";
@@ -453,7 +452,7 @@ export const testSaved = async (
   saved: Integration,
 ): Promise<Integration> => {
   try {
-    return await testIntegration(requireGradSession(session), saved.name);
+    return await requireSession(session).testIntegration(saved.name);
   } catch (error) {
     return {
       ...saved,
@@ -477,7 +476,11 @@ export const useCreateIntegration = () => {
   });
 };
 
-/** Rotates credentials or changes the host, then tests the integration. */
+/**
+ * Rotates credentials or changes the host of `integration`, then tests it.
+ * The request always names the host: the new one, or the one shown, so new
+ * credentials can't land on a host someone else moved it to meanwhile.
+ */
 export const useUpdateIntegration = () => {
   const { workspaceId, session } = useGrad();
   const invalidate = useInvalidateIntegrations();
@@ -485,17 +488,23 @@ export const useUpdateIntegration = () => {
   return useMutation({
     mutationKey: GRAD_KEY,
     mutationFn: async ({
-      name,
-      body,
+      integration,
+      host,
+      credentials,
     }: {
-      name: string;
-      body: UpdateIntegrationRequest;
-    }) => {
-      return testSaved(
+      integration: Integration;
+      host?: string | undefined;
+      credentials?: IntegrationCredentials | undefined;
+    }) =>
+      testSaved(
         session,
-        await updateIntegration(workspaceId, name, body),
-      );
-    },
+        await updateIntegration(workspaceId, integration.name, {
+          host: host || integration.host,
+          ...(credentials && Object.keys(credentials).length
+            ? { credentials }
+            : {}),
+        }),
+      ),
     onSettled: invalidate,
   });
 };
@@ -506,8 +515,7 @@ export const useTestIntegration = () => {
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: (name: string) =>
-      testIntegration(requireGradSession(session), name),
+    mutationFn: (name: string) => requireSession(session).testIntegration(name),
     onSettled: invalidate,
   });
 };

@@ -57,12 +57,12 @@ const earlyLabels: Record<string, [string, string]> = {
 };
 
 export function ExperimentComparison({ scene, closeup }: { scene: string; closeup?: ReactNode }) {
-  const early = measurementStepFor(scene);
+  const step = measurementStepFor(scene);
   const late = laterComparisons[scene as ComparisonScene];
   let drawing = closeup;
   const labels = earlyLabels[scene] ?? (late && [late.before, late.after]);
   // These article figures already label both builds. The baseline has only one.
-  if (early >= 0 && !closeup) drawing = <ArticleDetail step={early} />;
+  if (step >= 0 && !late && !closeup) drawing = <ArticleDetail step={step} />;
   if (scene === "measure-autonomous") {
     return <BuildPair before={<ArticleDetail step={0} />} after={<ArticleDetail step={1} />} />;
   }

@@ -8,7 +8,11 @@
 
 **Presentation website:** [Open the Lecture 4 slides](http://127.0.0.1:5182/lectures/lecture-4/). Keep this script open alongside the slides. Use the left contents or the arrow keys to move through the figures.
 
-**For future sessions:** if the preview is closed, restart the local server using the [saved website instructions](../../../../../product/website/lectures/README.md#lecture-4--inside-our-fpga).
+**For future sessions:** follow the [website setup instructions](../../../../../product/website/README.md#install), then run this command from `product/website` to restart the presentation server.
+
+```sh
+pnpm exec vite --host 127.0.0.1 --port 5182 --strictPort
+```
 
 ## Introduction
 
@@ -358,117 +362,117 @@ I.E. I WANT TO KNOW, FOR CERTAIN, THIS IS WHY WE WILL NEVER BE ABLE TO RUN KIMI 
 
 ## Measured experiments
 
-### 59. [Baseline: the CPU chooses the next token](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measured-baseline)
+### 59. [Baseline: the CPU chooses the next token](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measured-baseline)
 
 DESCRIBE EACH PART OF THIS FIRST FIGURE
 
 - The FPGA calculates 320 scores and sends them all to the CPU. The CPU picks one token and sends it back.
 
-### 60. [1. Let the FPGA choose the next token](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-autonomous)
+### 60. [1. Let the FPGA choose the next token](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-autonomous)
 
 - As each score arrives, the FPGA remembers the best one so far. Now it can choose the next token itself.
 
-### 61. [2. Skip unused next-token scores](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-skip)
+### 61. [2. Skip unused next-token scores](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-skip)
 
 - When we read the H in Hello, we already know the next letter is e. We save what attention needs and wait until the o to score the next token.
 
-### 62. [3. Multiply four bits at a time](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-multiply)
+### 62. [3. Multiply four bits at a time](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-multiply)
 
 - The multiplier used to save its progress after each bit. Taking four bits at a time cuts 64 steps to 16.
 
-### 63. [4. Divide two bits at a time](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-divide)
+### 63. [4. Divide two bits at a time](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-divide)
 
 - The divider builds the answer two bits at a time. That cuts a 64-step division to 32 steps.
 
-### 64. [5. Read the next weight while adding](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-score-pipeline)
+### 64. [5. Read the next weight while adding](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-score-pipeline)
 
 - While the DSP adds this product to the score, memory fetches the next input and weight. The DSP spends less time waiting.
 
-### 65. [6a. Calculate two scores side by side](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-two-lanes)
+### 65. [6a. Calculate two scores side by side](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-two-lanes)
 
 - Both lanes see the same input, but each reads its own weight and adds to its own score. One lane handles odd scores and the other handles even scores.
 
-### 66. [6b. Give four scores a lane each](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-four-lanes)
+### 66. [6b. Give four scores a lane each](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-four-lanes)
 
 - Now four scores advance on the same tick. Against the same one-lane starting point, decode speed rises from 461 to 498 tokens per second.
 
-### 67. [7. Double the lanes again](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-eight-lanes)
+### 67. [7. Double the lanes again](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-eight-lanes)
 
 - Eight lanes nearly halve scoring time again. The other layers now take most of the time, so decode speed only rises from 498 to 505 tokens per second.
 
-### 68. [8. Shorten a division in the feed-forward stage](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-feedforward-divide)
+### 68. [8. Shorten a division in the feed-forward stage](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-feedforward-divide)
 
 - Here we always divide by the same number. If the first answer bits have to be zero, we can skip straight past them.
 
-### 69. [9. Overlap reads in another weighted sum](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-down-pipeline)
+### 69. [9. Overlap reads in another weighted sum](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-down-pipeline)
 
 - Each output combines 128 inputs. While we add one product, we fetch the next weight.
 
-### 70. [10. Read ahead in the KV cache](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-cache-pipeline)
+### 70. [10. Read ahead in the KV cache](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-cache-pipeline)
 
 - Attention fetches the next cached key or value while it uses the current one. A longer prompt gives us more chances to save a wait.
 
-### 71. [11. Reuse the division shortcut in attention](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-attention-divide)
+### 71. [11. Reuse the division shortcut in attention](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-attention-divide)
 
 - We can skip leading zeros in attention’s divider too. We save those steps every time we process an attention score.
 
-### 72. [12. Move one set of weights into the logic blocks](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-lutram)
+### 72. [12. Move one set of weights into the logic blocks](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-lutram)
 
 - We moved the weights that combine the heads from BRAM into LUT memory. The weights arrive on the same tick, so the memory bars change but the speed stays the same.
 
-### 73. [13. Work on two attention scores at once](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-exp-pair)
+### 73. [13. Work on two attention scores at once](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-exp-pair)
 
 - Within one attention head, two scores can go through the exponential calculation side by side. If there’s only one score ready, the second circuit waits.
 
-### 74. [14. Fetch an attention weight from outside the chip](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-ddr-weight)
+### 74. [14. Fetch an attention weight from outside the chip](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-ddr-weight)
 
 - DDR4 sends four weights together, but we use just one. For the next weight we have to ask again.
 
-### 75. [15. Bring back a whole row of weights](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-ddr-row)
+### 75. [15. Bring back a whole row of weights](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-ddr-row)
 
 - Now one request brings back eight groups of four, and we use all 32 weights. Reading 1,024 weights now takes just 32 requests.
 
-### 76. [16. Make room on the FPGA](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-ddr-scores)
+### 76. [16. Make room on the FPGA](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-ddr-scores)
 
 - Moving the scoring weights to DDR4 frees eight BRAM tiles. We fetch just enough at a time to calculate eight candidate scores.
 
-### 77. [17. Fetch the next group while scoring this one](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-ddr-prefetch)
+### 77. [17. Fetch the next group while scoring this one](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-ddr-prefetch)
 
 - Buffer A feeds the scoring lanes while buffer B fills from DDR4. Then they swap jobs.
 
-### 78. [18. Use the size of the answer to shorten division](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-probability-div)
+### 78. [18. Use the size of the answer to shorten division](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-probability-div)
 
 - Divide one value by the sum of all the values, and its share can never exceed one. That lets us skip 48 leading zero bits and finish in eight steps.
 
-### 79. [19. Build a faster multiplier for the feed-forward block](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-feedforward-multiply)
+### 79. [19. Build a faster multiplier for the feed-forward block](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-feedforward-multiply)
 
 - We split each input into four pieces so the DSPs can multiply pairs of pieces in parallel. Even after we add the smaller products together, a multiplication takes five ticks instead of 16.
 
-### 80. [20. Speed up normalisation too](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-norm-multiply)
+### 80. [20. Speed up normalisation too](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-norm-multiply)
 
 - Each normalisation stage has its own multiplier. As each one lights up, the other two sit idle.
 
-### 81. [21. Let three stages share one multiplier](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-norm-share)
+### 81. [21. Let three stages share one multiplier](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-norm-share)
 
 - The same three stages take turns on one multiplier. The reply takes exactly as many ticks as before, and DSP use falls from 89 to 57.
 
-### 82. [22. Read ahead wherever a weighted sum still waits](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-projection-reads)
+### 82. [22. Read ahead wherever a weighted sum still waits](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-projection-reads)
 
 - We fetch the next weight during more of the model’s sums, including those that form queries, keys and values. Together these changes save about 4,000 ticks per position.
 
-### 83. [23. Mix two parts of a cached value at once](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-value-pair)
+### 83. [23. Mix two parts of a cached value at once](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-value-pair)
 
 - One attention weight applies to two neighbouring numbers in the same cached value. Each lane multiplies its number by that weight and keeps its own sum.
 
-### 84. [24. Run the same circuit on a faster clock](http://127.0.0.1:5173/lectures/lecture-4/#fpga-measure-clock-rate)
+### 84. [24. Run the same circuit on a faster clock](http://127.0.0.1:5182/lectures/lecture-4/#fpga-measure-clock-rate)
 
 - Four ticks take 80 nanoseconds on the top trace and 76 on the bottom. The same replies finish about 5% sooner.
 
-### 85. [The same FPGA, after 24 experiments](http://127.0.0.1:5173/lectures/lecture-4/#fpga-final-profile)
+### 85. [The same FPGA, after 24 experiments](http://127.0.0.1:5182/lectures/lecture-4/#fpga-final-profile)
 
 - On the same board, decode speed rose from 205 to 1,222 tokens per second. The model gave the same replies and used less energy per token.
 
-### 86. [How would other chips run the same model?](http://127.0.0.1:5173/lectures/lecture-4/#fpga-chip-profiles)
+### 86. [How would other chips run the same model?](http://127.0.0.1:5182/lectures/lecture-4/#fpga-chip-profiles)
 
 - We measured the FPGA on the board. The other chip profiles are estimates until we run the same model and prompts on those chips.
 
@@ -584,19 +588,19 @@ WE RECOVER ALL OF THE LOSS - COULD BE INTERESTING BECAUSE NOW WE HAVE MUCH MORE 
 **84. 24. Run the same circuit on a faster clock**
 
 - Use the two clock traces. At 50 MHz, four ticks take 80 nanoseconds. At 52.63 MHz, the same four ticks take 76. The board gave the same replies in the same number of ticks, so they finished about 5% sooner.
-- Point to the graph. Decode speed rose from 1,161 to 1,222 tokens per second, and energy per output token fell 4.6% across the mixed prompts. We also tried a 62.5 MHz target in the design tools. The slowest signal would arrive about one nanosecond late, so we stopped before testing that setting on the board. [Board measurements](../../../../research/inference/results/attention-clock-20261120T004416Z-a9d9d2/run.json) · [Timing report](../../../../research/inference/results/attention-clock-v1-stretch-build-20261120T003806Z/run.json)
+- Point to the graph. Decode speed rose from 1,161 to 1,222 tokens per second, and energy per output token fell 4.6% across the mixed prompts. We also tried a 62.5 MHz target in the design tools. The slowest signal would arrive about one nanosecond late, so we stopped before testing that setting on the board. [Experiment 24 write-up](../../articles/fpga/script.md#24-run-the-same-circuit-on-a-faster-clock)
 
 **85. The same FPGA, after 24 experiments**
 
 - Follow the decode-speed spoke. The original circuit waited for the CPU to choose every token. By experiment 23 the FPGA chose its own tokens, fetched the next weights while it worked and ran several calculations side by side. That took us from 205 to 1,161 tokens per second at 50 MHz. The faster clock supplied the last step to 1,222.
 - Further out means better, so a shorter wait for the first token moves its point outwards too. We used the same three prompts and checked the replies. The energy reading covers the module, including its background power. Finishing sooner means paying that background cost for less time.
-- The two outlines meet on two spokes. We changed the circuit on the board. Both versions have the same DDR4 capacity and peak bandwidth. [Article figure and measurement method](http://127.0.0.1:5173/sand-to-thought/fpga/#fpga-final-profile)
+- The two outlines meet on two spokes. We changed the circuit on the board. Both versions have the same DDR4 capacity and peak bandwidth. [Article results figure](http://127.0.0.1:5182/library/sand-to-thought/fpga/#fpga-final-profile)
 
 **86. How would other chips run the same model?**
 
 - Start with the CPU and FPGA. They sit on the same KV260 and share its DDR4. The CPU follows instructions. On the FPGA we could change the circuit itself, as we did when we put token selection beside the score calculation.
 - The GPU and TPU have much higher peak memory bandwidth. Our tiny model’s weights already fit on the FPGA, so extra bandwidth alone tells us little about how soon the first token arrives.
-- We measured inference on the FPGA. The three grey plots use assumed calculation rates, overheads and power for the same prompts, one request at a time. The GPU and TPU share those assumptions, which is why their inference spokes match. To rank the chips we would need to run the model on each and measure the same workload with a comparable power boundary. [Article comparison and assumptions](http://127.0.0.1:5173/sand-to-thought/fpga/#fpga-chip-choices)
+- We measured inference on the FPGA. The three grey plots use assumed calculation rates, overheads and power for the same prompts, one request at a time. The GPU and TPU share those assumptions, which is why their inference spokes match. To rank the chips we would need to run the model on each and measure the same workload with a comparable power boundary. [Lecture chip comparison](http://127.0.0.1:5182/lectures/lecture-4/#fpga-chip-profiles)
 
 
 
@@ -604,9 +608,9 @@ WE RECOVER ALL OF THE LOSS - COULD BE INTERESTING BECAUSE NOW WE HAVE MUCH MORE 
 
 ## Sources and assets
 
-- [FPGA article preview](http://127.0.0.1:5182/sand-to-thought/fpga/) · [Article source](../../articles/fpga/script.md) · [FPGA project notes](../../articles/fpga/plan.md)
-- [Teaching assets](../assets) · [Slide 57 chart](./assets/illustrative-throughput.svg) · [Throughput PNG](../assets/fpga-inference-progression-v2.png) · [Editable throughput SVG](../assets/fpga-inference-progression.svg)
-- [KV260 board connections](../assets/kv260-board-connections.png) · [KV260 request flow](../assets/kv260-request-flow.png) · [KV260 product photo via DigiKey](https://media.digikey.com/Photos/Xilinx%20Photos/MFG_SK-KV260-G.jpg)
+- [FPGA article preview](http://127.0.0.1:5182/library/sand-to-thought/fpga/) · [Article source](../../articles/fpga/script.md) · [Measurement method](http://127.0.0.1:5182/library/sand-to-thought/fpga/#fpga-measuring-inference)
+- [Teaching assets](./assets/) · [Illustrative throughput chart (SVG)](./assets/illustrative-throughput.svg) · [Measured throughput chart (PNG)](./assets/fpga-inference-progression.png)
+- [KV260 board connections](http://127.0.0.1:5182/library/sand-to-thought/fpga/#fpga-our-board) · [KV260 request flow](http://127.0.0.1:5182/library/sand-to-thought/fpga/#fpga-board-request) · [KV260 product photo via DigiKey](https://media.digikey.com/Photos/Xilinx%20Photos/MFG_SK-KV260-G.jpg)
 
 <details>
 <summary>Extra KV260 memory details for questions</summary>
@@ -617,7 +621,7 @@ WE RECOVER ALL OF THE LOSS - COULD BE INTERESTING BECAUSE NOW WE HAVE MUCH MORE 
 
 </details>
 
-**Talk metadata:** 12 November 2026 · Working delivery notes · Software engineers and salespeople · Follows [Lecture 3: transistor fabrication](../lecture-3/script.md).
+**Talk metadata:** 12 November 2026 · Working delivery notes · Software engineers and salespeople · Follows Lecture 3 on [transistor fabrication](http://127.0.0.1:5182/library/sand-to-thought/fabricating-a-transistor/).
 
 ## Questions that may come up
 

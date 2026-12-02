@@ -9,7 +9,12 @@ import {
 } from "../../articles/fpga/figures/FpgaJourney";
 import { ProfilePlot } from "../../articles/fpga/figures/MeasuredProfile";
 import { ChipComparisonProfiles } from "../../articles/fpga/figures/ChipComparisonProfiles";
-import { chapters, lectureScenes as scenes } from "../../articles/fpga/figures/scenes";
+import { laterComparisons } from "../../articles/fpga/figures/laterComparisons";
+import {
+  chapters,
+  lectureScenes as scenes,
+  measurementScenes,
+} from "../../articles/fpga/figures/scenes";
 import { ChipLayersArtwork } from "../../../../../product/website/src/components/sand-library/ChipLayersArtwork";
 import {
   ChipChoicesSlide,
@@ -19,6 +24,11 @@ import {
 import "./presentation.css";
 import { ExperimentSlide } from "./ExperimentSlide";
 import { stories } from "./experimentStories";
+
+const lectureExperimentScenes = new Set<string>([
+  ...measurementScenes,
+  ...Object.keys(laterComparisons),
+]);
 
 const sceneTitles = {
   reconfigure: "A chip that can change its job",
@@ -129,7 +139,7 @@ const slides: Slide[] = [
     kind: "experiments",
   },
   ...scenes
-    .filter(({ key }) => key === "measuring-inference" || key.startsWith("measure-"))
+    .filter(({ key }) => lectureExperimentScenes.has(key))
     .map<Slide>((scene) => {
       const baseline = scene.key === "measuring-inference";
       const title = baseline ? "Baseline: the CPU chooses the next token" :

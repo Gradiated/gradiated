@@ -13,10 +13,7 @@ import {
   laterComparisons,
   type ComparisonScene,
 } from "../../articles/fpga/figures/laterComparisons";
-import {
-  measurementScenes,
-  measurementStepFor,
-} from "../../articles/fpga/figures/scenes";
+import { measurementStepFor } from "../../articles/fpga/figures/scenes";
 import { stories, type Story, type Transfer } from "./experimentStories";
 import { Multipliers, ScoringRows } from "./LectureCloseup";
 import { ExperimentComparison } from "./ExperimentComparison";
@@ -458,12 +455,8 @@ function TokenFlow({
 
 export function ExperimentSlide({ scene }: { scene: string }) {
   const story = stories[scene];
-  const early = measurementStepFor(scene);
+  const step = measurementStepFor(scene);
   const late = laterComparisons[scene as ComparisonScene];
-  const step =
-    early >= 0
-      ? early
-      : measurementScenes.length + Object.keys(laterComparisons).indexOf(scene);
   return (
     <div className="lecture-results-grid" key={scene}>
       <div className="lecture-results-context fpga-measurement-mechanisms">
@@ -472,7 +465,7 @@ export function ExperimentSlide({ scene }: { scene: string }) {
           <TokenFlow scene={scene} stages={story.stages} />
         </div>
         <FabricUsageChart
-          usage={early >= 0 ? measurements[early].resources : late.resources}
+          usage={late?.resources ?? measurements[step].resources}
           ddr4KiB={late?.ddr4WeightsKiB}
         />
         <div className="lecture-results-chart">

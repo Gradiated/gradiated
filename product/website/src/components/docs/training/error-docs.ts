@@ -10,7 +10,7 @@ export type ErrorArea =
   | "Media and multimodal"
   | "Checkpoints and artifacts"
   | "Evals and scoring"
-  | "Sources and secrets"
+  | "Integrations and sources"
   | "Server and capacity"
   | "Gradiated Cloud";
 
@@ -23,7 +23,7 @@ const trainers = "Trainers" as const;
 const media = "Media and multimodal" as const;
 const art = "Checkpoints and artifacts" as const;
 const evals = "Evals and scoring" as const;
-const src = "Sources and secrets" as const;
+const src = "Integrations and sources" as const;
 const server = "Server and capacity" as const;
 const cloud = "Gradiated Cloud" as const;
 
@@ -54,7 +54,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
   forbidden: {
     area: req,
     means:
-      "The key lacks the scope this endpoint needs; the message names it. Naming a workspace secret also needs `secrets:read`.",
+      "The key lacks the scope this endpoint needs; the message names it. Naming an integration also needs `integrations:read`.",
     fix: "Create a key with that scope (`grad keys create --scopes ...`) or use an `admin` key. See [API key scopes](/docs/api-reference/#api-key-scopes).",
   },
   host_not_allowed: {
@@ -724,7 +724,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
       "The inference or judge endpoint answered with an error; that output records it.",
   },
 
-  /* -- sources and secrets -- */
+  /* -- integrations and sources -- */
   source_not_found: { area: src, means: "No source with this id." },
   source_removed: {
     area: src,
@@ -736,19 +736,20 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
       "grad can't sync from this provider; the message lists the ones it can.",
     fix: "Export traces to a file and `grad import` it, or push records with `dataset.push()`.",
   },
-  source_secret_required: {
+  source_provider_required: {
     area: src,
-    means: "The provider needs an API key.",
-    fix: "Store it with `grad secrets set NAME` and pass `secret=NAME`.",
+    means: "The source names neither an integration nor a provider `kind`.",
+    fix: "Pass `integration` (`--from NAME`), or the provider kind when the workspace has exactly one integration of it.",
+  },
+  source_integration_unsupported: {
+    area: src,
+    means:
+      "The `gradiated` source reads the workspace's own gateway traces and takes no integration.",
+    fix: "Leave `integration` out.",
   },
   source_project_required: {
     area: src,
     means: "Braintrust and PostHog sources need `project`.",
-  },
-  source_host_required: {
-    area: src,
-    means:
-      "A Phoenix source needs `host`: your Phoenix Cloud space URL or self-hosted Phoenix URL.",
   },
   source_filter_unsupported: {
     area: src,
@@ -778,36 +779,92 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     area: src,
     means: "The trace provider couldn't be reached.",
   },
-  secret_not_found: {
-    area: src,
-    means: "No secret with this name in the workspace.",
-    fix: "Store it first: `grad secrets set NAME` (the value is read from stdin).",
-  },
-  secret_in_use: {
-    area: src,
-    means: "A source uses this secret; the message names it.",
-    fix: "Remove the source first.",
-  },
-  secret_unreadable: {
+  integration_not_found: {
     area: src,
     means:
-      "The source's secret can't be read; the message says why (for example, it was stored under another `GRAD_SECRETS_KEY`).",
-    fix: "Set the secret again: `grad secrets set NAME`.",
+      "No integration with this name in the workspace (404 on `/v1/integrations/{name}`, 422 where a source, import or logger names it).",
+    fix: "`grad integrations list` shows them; connect one with `grad integrations add PROVIDER`.",
   },
-  secret_host_invalid: {
+  integration_exists: {
+    area: src,
+    means: "The workspace already has an integration with this name.",
+    fix: "Choose another `name`, or rotate the existing one with `grad integrations update NAME`.",
+  },
+  integration_in_use: {
     area: src,
     means:
-      "An `allowed_hosts` entry is neither a host (`host[:port]`) nor a URL.",
+      "Sources, running imports or running training jobs use this integration; the message and `used_by` list them.",
+    fix: "Remove those sources first, or wait for the imports and runs to finish.",
   },
-  secret_host_not_allowed: {
+  integration_changed: {
     area: src,
     means:
-      "The secret may not be sent to this host (its `allowed_hosts` don't include it).",
-    fix: "Someone with `secrets:write` sets the secret again with `allowed_hosts` naming the host.",
+      "Gradiated Cloud: the integration's host or credentials changed while this request ran, so nothing was written.",
+    fix: "Read the integration again and retry.",
+  },
+  integration_required: {
+    area: src,
+    means:
+      "This source or logger needs an integration of its provider, and the workspace has none.",
+    fix: "Connect one first: `grad integrations add PROVIDER`.",
+  },
+  integration_ambiguous: {
+    area: src,
+    means:
+      "The workspace has several integrations of this provider, so `integration` can't be left out; `integrations` lists their names.",
+    fix: "Pass `integration` (`--from NAME`, `--integration NAME`).",
+  },
+  integration_provider_mismatch: {
+    area: src,
+    means:
+      "The named integration is for another provider than the source, import or logger needs.",
+  },
+  integration_credentials_invalid: {
+    area: src,
+    means:
+      "A credential field this provider doesn't take, or a required one missing; the message lists the provider's fields.",
+  },
+  integration_credentials_required: {
+    area: src,
+    means:
+      "Changing an integration's host needs every credential again, in the same request, so credentials never go to a host they weren't given for.",
+  },
+  integration_host_required: {
+    area: src,
+    means:
+      "Phoenix and MLflow integrations need `host`: your Phoenix space or server URL, or the MLflow tracking URI.",
+  },
+  integration_host_invalid: {
+    area: src,
+    means:
+      "The host isn't a public `https://` URL, or it was given for Hugging Face, whose host is fixed.",
+  },
+  integration_host_not_allowed: {
+    area: src,
+    means:
+      "An integration's credentials may only go to its own host, and this request would send them elsewhere.",
+    fix: "Use an integration whose host is the one you need, or change its host (with its credentials).",
+  },
+  integration_unreadable: {
+    area: src,
+    means:
+      "A source's integration credentials can't be read; the message says why (for example, they were stored under another `GRAD_SECRETS_KEY`).",
+    fix: "Enter the credentials again: `grad integrations update NAME`.",
+  },
+  integration_deleted: {
+    area: src,
+    means: "The source's integration was deleted.",
+    fix: "Connect the provider again and add a new source, or delete the source.",
+  },
+  integrations_unavailable: {
+    area: cloud,
+    means:
+      "Gradiated Cloud's integrations store couldn't be reached or answered with an error; scheduled syncs retry without counting a failure.",
+    fix: "Retry shortly.",
   },
   secrets_unavailable: {
     area: src,
-    means: "Workspace secrets aren't configured on this server.",
+    means: "This server has no key for storing integration credentials.",
     fix: "Set `GRAD_SECRETS_KEY` to 32 random bytes in base64 (`openssl rand -base64 32`). The compose file and Helm chart generate one.",
   },
 
@@ -939,7 +996,7 @@ export const AREA_ORDER: ErrorArea[] = [
   "Media and multimodal",
   "Checkpoints and artifacts",
   "Evals and scoring",
-  "Sources and secrets",
+  "Integrations and sources",
   "Server and capacity",
   "Gradiated Cloud",
 ];

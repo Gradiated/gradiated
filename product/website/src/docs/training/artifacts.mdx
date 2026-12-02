@@ -131,7 +131,7 @@ Validation rules for uploads and imports:
 
 - **Safe weights only:** Safetensors only — pickle files (`.bin`, `.pt`, `.pth`, `.ckpt`) are rejected. Uploads cap at 5 GB (max 1,024 files, 10 GiB uncompressed).
 - **Format & base checks:** Every PEFT LoRA is checked against the base model's `config.json`, target modules, and tensor shapes. Failures return `422 invalid_artifact` naming the exact file and mismatch (CLI exit code `5`). Currently supports Qwen3, Qwen2, Llama, and Mistral external LoRA layouts (adapters trained by `grad` on Qwen3.5/3.6/3.8 and Gemma 4 work normally).
-- **Private Hugging Face repos:** Store your token with `grad secrets set hf-token` and pass `--secret hf-token` (`secret=`). Imports pin the resolved commit SHA.
+- **Private Hugging Face repos:** Connect Hugging Face once (`grad integrations add huggingface`); imports use it by default, or name one with `--integration NAME` (`integration=`). Imports pin the resolved commit SHA.
 - **Async tracking:** Pass `--no-wait` and track with `grad artifacts get-import <id>` / `grad artifacts wait-import <id>` / `grad artifacts list-imports`.
 
 ## Download and serve

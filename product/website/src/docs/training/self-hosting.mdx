@@ -49,7 +49,7 @@ What you get out of the box:
 
 - **Runs & Compare:** Workflow-ordered navigation with unified `/runs` filtering across managed runs and interactive `mode="train"` trainers (`Paused ($0/hr)` when idle), live loss/LR/throughput/cost charts, lifecycle events, checkpoint promotion/editing, and side-by-side run overlays (`/runs/compare`).
 - **Playground (`/playground`):** Chat with active checkpoints, LoRA artifacts, or catalog models via a warm `mode="sample"` session — with live SSE streaming, single-GPU A/B comparison, image/WAV attachments, collapsible `<think>` blocks, per-token logprob + top-5 inspection, and **Copy as Python**.
-- **Trainers & Settings:** Monitor live trainer sessions (`train` or `sample`) with a live phase bar, built-in and custom RL metric charts, a **Recent Samples** tab, snapshots, ops, token spend vs. cap, and direct close controls, plus a Settings page for workspace API keys, secrets, and usage.
+- **Trainers & Settings:** Monitor live trainer sessions (`train` or `sample`) with a live phase bar, built-in and custom RL metric charts, a **Recent Samples** tab, snapshots, ops, token spend vs. cap, and direct close controls, plus a Settings page for workspace API keys, integrations, and usage.
 - **Datasets, Environments, Evals, Artifacts & Usage:** Inspect dataset versions and source sync status, registered `/v1/environments` bundles, eval scorecards with 95% CIs and multi-turn trajectory viewers, immutable artifact manifests and downloads, and the token usage ledger.
 
 The UI talks strictly to the public `/v1` API using your key in `sessionStorage` (never cookies or `localStorage`) and respects the key's API scopes.
@@ -128,7 +128,7 @@ For GitOps (Argo CD / `helm template`), set `secrets.create: false` and `secrets
 | `redis.url` / `redis.existingSecret`                             | none                          | Optional Valkey/Redis 6.2+ URL for cross-replica live trainer SSE streaming.                                                                            |
 | `api.replicaCount` / `api.autoscaling`                           | `2` / off                     | API replicas, PDB, graceful drain, optional HPA, and optional `api.internalPort` for lease orchestration.                                               |
 | `workers.train`                                                  | `1` GPU pod (`train,trainer`) | GPU pool for managed runs and interactive Trainers. Set `models.cache` (`hostPath` or RWX PVC) so new pods don't re-download weights on every scale-up. |
-| `workers.import`                                                 | `1` CPU pod (`import,eval`)   | Isolated CPU pool for file imports, source syncs (the only pods that see provider secrets), and evals.                                                  |
+| `workers.import`                                                 | `1` CPU pod (`import,eval`)   | Isolated CPU pool for file imports, source syncs (the only pods that see provider credentials), and evals.                                              |
 | `workers.auth`                                                   | `kubernetes`                  | `kubernetes` (projected SA tokens), `static`, or `{kubernetes,lease}` for external GPU hosts.                                                           |
 | `evals.inferenceBaseUrl`, `evals.judgeBaseUrl`                   | none                          | OpenAI-compatible endpoints for evals and `Judge` rubrics.                                                                                              |
 | `models.mirror` / `models.cache`                                 | none / `emptyDir`             | Air-gapped `s3://` weights mirror and persistent node/cluster model cache.                                                                              |
@@ -192,7 +192,7 @@ Jobs share a fair queue across workspaces: workers claim from the workspace with
 - `GRAD_MAX_RUNNING_PER_WORKSPACE_TRAIN`, `_IMPORT`, `_EVAL`, `_TRAINER` (default `8` each; parked trainers don't count).
 - `GRAD_MAX_QUEUED_PER_WORKSPACE` (default `500`; exceeding returns `429 queue_limit`).
 
-### API keys & workspace secrets
+### API keys & integration credentials
 
 Create least-privilege workspace API keys for CI and serving pipelines:
 
@@ -207,7 +207,7 @@ grad keys get key_3f9c0a1b2c3d4e5f60718293
 grad keys revoke key_3f9c0a1b2c3d4e5f60718293
 ```
 
-Workspace secrets (observability tokens, Hugging Face tokens, W&B keys) are encrypted with `GRAD_SECRETS_KEY` (32 random bytes, base64) or AWS KMS envelope encryption (`GRAD_SECRETS_KMS_KEY_ID`). Rotate keys safely by listing the previous key in `GRAD_SECRETS_KEYS_OLD`.
+[Integration](/docs/training/integrations/) credentials (observability keys, Hugging Face tokens, W&B and MLflow keys) are encrypted with `GRAD_SECRETS_KEY` (32 random bytes, base64) or AWS KMS envelope encryption (`GRAD_SECRETS_KMS_KEY_ID`); without either, the integration endpoints answer `501 secrets_unavailable`. Rotate the key safely by listing the previous one in `GRAD_SECRETS_KEYS_OLD`.
 
 For the exhaustive server environment-variable reference, see [`docs/SELF_HOSTING.md`](https://github.com/Gradiated/grad/blob/main/docs/SELF_HOSTING.md) in the `grad` repository.
 

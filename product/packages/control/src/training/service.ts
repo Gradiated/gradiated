@@ -18,7 +18,6 @@ import type { AdapterDownloads } from "./downloads.js";
 import { requireLoadableAdapter } from "./hosting.js";
 import type { AdapterQualifier, QualificationLock } from "./qualification.js";
 import { createTrainingStore } from "./store.js";
-import type { TaskVersionRecord } from "./records.js";
 import type { GradArtifacts } from "./grad.js";
 import { createArtifactPublisher, type ServingBases } from "./publish.js";
 
@@ -82,32 +81,7 @@ export const createTrainingService = (
   const uploads = createModelUploads(database, uploadStorage, undefined, {
     closed: artifacts.uploadsClosed ?? false,
   });
-  const { sharedVersion, ...shares } = createReportShares(
-    database,
-    uploadStorage,
-    reportShareSecret,
-  );
-  const summarize = (version: TaskVersionRecord) => {
-    if (version.adapter.format !== "peft_lora")
-      throw new ControlServiceError(
-        "not_found",
-        "Only LoRA adapters have weights to explore.",
-      );
-    if (!downloads?.weights)
-      throw new ControlServiceError(
-        "unavailable",
-        "Adapter storage is not configured.",
-      );
-
-    return downloads.weights(
-      version.adapter.artifact_uri,
-      version.trainingRunId ?? version.id,
-      version.adapter.size_bytes,
-      version.adapter.sha256,
-      version.workspaceId,
-      version.id,
-    );
-  };
+  const shares = createReportShares(database, uploadStorage, reportShareSecret);
 
   return {
     uploads,
@@ -200,27 +174,6 @@ export const createTrainingService = (
         version.adapter.sha256,
         version.workspaceId,
       );
-    },
-
-    async adapterWeights(
-      userId: string,
-      workspaceId: string,
-      name: string,
-      versionId: string,
-    ) {
-      await member(userId, workspaceId);
-      const task = await findTask(workspaceId, name);
-      return summarize(await findVersion(task.id, versionId));
-    },
-
-    async sharedAdapterWeights(versionId: string, signature: string) {
-      const { version } = await sharedVersion(versionId, signature);
-      return summarize(version);
-    },
-
-    async sharedAdapterConfiguration(versionId: string, signature: string) {
-      const { version } = await sharedVersion(versionId, signature);
-      return configurations.structure(version.baseModelId);
     },
 
     async getVersion(

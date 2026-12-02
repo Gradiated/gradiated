@@ -125,11 +125,6 @@ export const unservedDependencies = (): AppDependencies => ({
       listVersions: unserved("training.listVersions"),
       getVersion: unserved("training.getVersion"),
       downloadAdapter: unserved("training.downloadAdapter"),
-      adapterWeights: unserved("training.adapterWeights"),
-      sharedAdapterWeights: unserved("training.sharedAdapterWeights"),
-      sharedAdapterConfiguration: unserved(
-        "training.sharedAdapterConfiguration",
-      ),
       promote: unserved("training.promote"),
     },
     usage: {

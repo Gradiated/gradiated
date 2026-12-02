@@ -24,7 +24,7 @@ export const createAdapterConfigurations = (
   const structure = async (modelId: string) => {
     const model = await records.getModel(modelId);
     const entry = catalogModel(modelId) as CatalogEntry | undefined;
-    // Serving-only models can still describe their layers for the explorer.
+    // Serving-only models can still describe their layers.
     const supported = entry?.training ?? entry?.architecture;
     if (!model || !supported)
       throw new ControlServiceError(
@@ -39,7 +39,6 @@ export const createAdapterConfigurations = (
   };
 
   return {
-    structure,
     async configuration(userId: string, workspaceId: string, modelId: string) {
       const membership = await requireWorkspaceMembership(database, {
         userId,

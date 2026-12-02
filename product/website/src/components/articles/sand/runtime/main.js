@@ -82,10 +82,10 @@ export const mountSandScenes = (host) => {
     scale: lerp(a.scale, b.scale, t),
   });
 
-  const INGOT = cylinder(0.75, 3.0);
-  const WAFER = cylinder(0.72, 0.1, 0.2, 0.04, 0.64); // 0.64 = distance of the wafer flat from centre
-  const ZOOM = 100 / 84 / 0.1; // magnification at which the wafer's thickness fills the slab's 100 units
-  const WAFER_PLAIN = cylinder(0.72, 0.1, 0.2, 0, 0.64); // same wafer without the edge chamfer, for the zoom
+  const INGOT = cylinder(0.75, 3.0, 0.04, 0);
+  const WAFER_THICKNESS = 0.045;
+  const WAFER = cylinder(0.72, WAFER_THICKNESS, 0.2, 0);
+  const ZOOM = 100 / 84 / WAFER_THICKNESS;
 
   const PARTS = [
     {
@@ -109,13 +109,11 @@ export const mountSandScenes = (host) => {
         {
           profile: INGOT,
           pose: POSE({ x: 1.5, y: 1.35, tilt: 90 }),
-          hatch: 1,
           sag: 0.8,
         },
         {
           profile: INGOT,
           pose: POSE({ x: -5.5, y: 1.35, tilt: 90 }),
-          hatch: 1,
           opacity: 0,
           // the rest of the ingot slides off to the left once the slice is free
           choreo: (t, A, B) => ({
@@ -166,7 +164,7 @@ export const mountSandScenes = (host) => {
     },
     {
       name: "wafer",
-      nU: 48,
+      nU: 96,
       nV: 5,
       shadow: "wafer",
       states: [
@@ -181,7 +179,6 @@ export const mountSandScenes = (host) => {
         {
           profile: WAFER,
           pose: POSE({ x: 0, y: 1.35, tilt: 90, yaw: 90 }),
-          hatch: 0.5,
           // slide the slice free, wait for the ingot to leave, then glide to centre and turn to face us
           choreo: (t, A, B) => {
             const free = smooth(remap(t, 0, 0.28));
@@ -201,7 +198,7 @@ export const mountSandScenes = (host) => {
           // hand-off: lay the wafer flat, level the camera to look exactly at its edge, then zoom in
           // until its thin rim fills the slab rectangle; the view crops to a small piece and the
           // 2D cross-section fades in exactly on top of it
-          profile: WAFER_PLAIN,
+          profile: WAFER,
           pose: POSE({
             x: 0,
             y: (348 - 300) / 84,
@@ -210,7 +207,6 @@ export const mountSandScenes = (host) => {
             scale: ZOOM,
           }),
           opacity: 0,
-          morph: (t) => remap(t, 0, 0.3), // lose the chamfer before the zoom would magnify it into stripes
           choreo: (t, A, B) => {
             const pose = lerpPose(A.pose, B.pose, smooth(remap(t, 0, 0.5)));
             pose.scale = Math.exp(Math.log(ZOOM) * smooth(remap(t, 0.3, 0.8))); // geometric zoom

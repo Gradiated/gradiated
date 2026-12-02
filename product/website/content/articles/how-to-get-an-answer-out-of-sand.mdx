@@ -1,6 +1,7 @@
 ---
 title: "How to get an answer out of sand"
 author: Dr Aidan McConnell
+authorDisplayName: Aidan McConnell
 description: "An illustrated journey through the semiconductor stack, starting with silicon, switches and circuits that calculate and remember."
 path: /library/sand-to-thought/how-to-get-an-answer-out-of-sand/
 collection: sand-to-thought
@@ -12,4 +13,4 @@ publishedAt: "2026-10-14"
 
 import { SandJourney } from "../../src/components/articles/sand/SandJourney";
 
-<SandJourney />
+<SandJourney author={props.article.authorDisplayName ?? props.article.author} />

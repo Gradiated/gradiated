@@ -77,10 +77,10 @@ export const InterconnectStack = ({
     <g key={key}>
       <path
         d={face([
-          [x, y, z],
-          [x, y + depth, z],
-          [x, y + depth, z + height],
-          [x, y, z + height],
+          [x + width, y, z],
+          [x + width, y + depth, z],
+          [x + width, y + depth, z + height],
+          [x + width, y, z + height],
         ])}
         fill={colours[1]}
       />
@@ -236,6 +236,11 @@ export const InterconnectStack = ({
               </g>
               {interconnectSolids
                 .filter((solid) => solid.layer === layer)
+                .sort(
+                  (a, b) =>
+                    Number(a.kind === "wire") - Number(b.kind === "wire") ||
+                    a.y - b.y,
+                )
                 .map((solid) => {
                   const amount =
                     solid.kind === "via"

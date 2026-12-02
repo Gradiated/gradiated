@@ -7,7 +7,10 @@ export const siliconColours = {
   label: "#f5f3ed",
 };
 
-export const logicColours = { high: "#40865a", low: "#b65b55" };
+export const logicColours = {
+  high: "var(--fab-logic-high, #40865a)",
+  low: "var(--fab-logic-low, #b65b55)",
+};
 
 type MaterialFaces = [string, string, string];
 

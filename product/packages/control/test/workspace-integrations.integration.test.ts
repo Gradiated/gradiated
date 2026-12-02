@@ -98,12 +98,13 @@ describe("workspace integrations", () => {
   afterAll(() => db.dispose());
 
   const serviceWith = (
-    grad: GradIntegrations | undefined = fakeGrad(),
+    // null: no grad configured.
+    grad: GradIntegrations | null = fakeGrad(),
     cipher = createCredentialsCipher({ localKey }),
   ): WorkspaceIntegrationService =>
     createWorkspaceIntegrationService(db.database, {
       cipher,
-      grad,
+      grad: grad ?? undefined,
       rotatedRetryDelaysMs: [0, 0],
       sleep: async () => undefined,
     });
@@ -226,13 +227,19 @@ describe("workspace integrations", () => {
     await expect(
       service.create(userId, workspaceId, {
         provider: "mlflow",
-        host: "http://169.254.169.254/latest",
+        host: "https://169.254.169.254/latest",
       }),
     ).rejects.toMatchObject({ status: 422, code: "integration_host_invalid" });
     await expect(
       service.create(userId, workspaceId, {
         provider: "mlflow",
-        host: "http://10.0.0.5:5000",
+        host: "https://10.0.0.5:5000",
+      }),
+    ).rejects.toMatchObject({ code: "integration_host_invalid" });
+    await expect(
+      service.create(userId, workspaceId, {
+        provider: "mlflow",
+        host: "http://mlflow.example.com",
       }),
     ).rejects.toMatchObject({ code: "integration_host_invalid" });
     await expect(
@@ -570,8 +577,8 @@ describe("workspace integrations", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("treats a missing grad as nothing using integrations", async () => {
-    const service = serviceWith(undefined);
+  it("reads without grad but refuses to delete", async () => {
+    const service = serviceWith(null);
     const { userId, workspaceId } = await admin();
     await service.create(userId, workspaceId, langfuse);
 
@@ -582,6 +589,6 @@ describe("workspace integrations", () => {
     ).resolves.toMatchObject({ usedBy: unused });
     await expect(
       service.delete(userId, workspaceId, "langfuse"),
-    ).resolves.toBeUndefined();
+    ).rejects.toMatchObject({ status: 503, code: "training_unavailable" });
   });
 });

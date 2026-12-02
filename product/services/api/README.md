@@ -46,7 +46,7 @@ workspace write, and workspace API keys can't call them.
   409 `integration_in_use` with `used_by`. After new credentials are saved the
   API calls grad's `POST …/rotated` (three tries) so grad resumes the sources
   it paused. Both use a service JWT (`sub` `service:api`) at `GRAD_SERVER_URL`;
-  without it nothing is reported as using an integration.
+  without it nothing is reported as using an integration and deletes answer 503. Hosts must use https.
 - When grad can't answer, reads and deletes answer 503 `training_unavailable`
   and change nothing. A credentials update that grad can't hear about is saved
   and answers 503 too; sending it again is safe.

@@ -63,15 +63,15 @@ const assertSafeUrl = (raw: string) => {
     invalid("integration_host_invalid", `The integration host ${why}`);
   // eslint-disable-next-line no-control-regex
   if (!raw || /[\u0000-\u001f\u007f\s]/.test(raw))
-    throw refuse(`must be a valid http(s) URL, got '${raw}'.`);
+    throw refuse(`must be a valid https URL, got '${raw}'.`);
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw refuse(`must be a valid http(s) URL, got '${raw}'.`);
+    throw refuse(`must be a valid https URL, got '${raw}'.`);
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:")
-    throw refuse(`must be an http(s) URL, got '${raw}'.`);
+  // Credentials never travel in plaintext.
+  if (url.protocol !== "https:") throw refuse(`must use https, got '${raw}'.`);
   if (url.username || url.password)
     throw refuse(
       "must not embed credentials in the URL; pass them as the integration's credentials instead.",

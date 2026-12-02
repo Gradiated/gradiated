@@ -198,8 +198,19 @@ export const createWorkspaceIntegrationService = (
     return options.cipher;
   };
 
-  const usage = async (workspaceId: string, id: string) => {
-    if (!grad) return EMPTY_USAGE;
+  // Without grad (local development) nothing can use an integration;
+  // deleting one still needs grad's answer.
+  const usage = async (
+    workspaceId: string,
+    id: string,
+    { required = false } = {},
+  ) => {
+    if (!grad) {
+      if (!required) return EMPTY_USAGE;
+      throw trainingUnavailable(
+        "The training service is not configured, so what uses this integration is unknown.",
+      );
+    }
     try {
       return await grad.usage(workspaceId, id);
     } catch (error) {
@@ -396,7 +407,7 @@ export const createWorkspaceIntegrationService = (
     async delete(userId, workspaceId, name) {
       await requireWorkspaceEditor(database, { userId, workspaceId });
       const record = await load(workspaceId, name);
-      const usedBy = await usage(workspaceId, record.id);
+      const usedBy = await usage(workspaceId, record.id, { required: true });
       if (usedBy.count > 0)
         throw new WorkspaceIntegrationError(
           409,

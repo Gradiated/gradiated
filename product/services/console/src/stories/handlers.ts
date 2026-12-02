@@ -254,8 +254,7 @@ const task = {
   training_schedule: null,
 } satisfies components["schemas"]["Task"];
 
-// Trained by the retired product training stack: read-only history that is
-// still served, promoted and reported on.
+// A version the retired training stack produced; it is still served.
 export const version = {
   id: "storybook-version",
   name: "support-assistant-v1",

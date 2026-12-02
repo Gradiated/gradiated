@@ -144,8 +144,7 @@ const PaperTrainingGatedFallback = ({
   );
 };
 
-// Without grad in this build nothing renders, so no token is minted and
-// nothing calls grad.
+// Without grad in this build nothing renders, so nothing calls grad.
 export const TrainingGate = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
 

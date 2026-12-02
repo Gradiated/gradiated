@@ -22,8 +22,7 @@ export default defineConfig({
       VITE_POSTHOG_KEY: "local-test-key",
       VITE_POSTHOG_HOST: baseURL,
       VITE_FEATURE_FLAGS: "",
-      // Production builds set grad's URL, so training (and uploads through
-      // grad) are on; the specs mock grad under this path.
+      // As in production builds; the specs mock grad under this path.
       VITE_GRAD_API_URL: "/grad-api",
     },
   },

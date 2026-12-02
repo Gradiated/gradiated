@@ -12,10 +12,6 @@ import {
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
 
-/* Shown on Deployed models before any task exists. It sends the organization
-   to post-training onboarding, or, once that is submitted, says a researcher
-   has it. Training a model on grad and capturing traffic for a task stay
-   available as secondary actions. */
 export const TrainingEmptyState = ({
   onConnect,
 }: {

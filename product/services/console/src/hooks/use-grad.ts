@@ -1105,7 +1105,6 @@ export const usePublishArtifact = () => {
         ...input,
         idempotencyKey: newIdempotencyKey(),
       }),
-    // The new version shows on the model's page without waiting for a poll.
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: tasksKey(workspaceId) }),
   });

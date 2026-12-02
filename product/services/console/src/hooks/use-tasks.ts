@@ -8,8 +8,6 @@ import {
 import { canManageOrganization } from "@/lib/roles";
 import { useProductContext } from "./use-product-context";
 
-// Models (product tasks), their versions and the production pointer: the
-// serving side that grad artifacts publish into.
 export const tasksKey = (workspace: string) => ["tasks", workspace] as const;
 
 export const useTasks = ({ enabled = true }: { enabled?: boolean } = {}) => {

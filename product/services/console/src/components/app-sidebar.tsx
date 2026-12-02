@@ -72,8 +72,6 @@ interface NavGroup {
   }[];
 }
 
-// Models trained elsewhere or published from an artifact, with their versions
-// and production pointer. Serving, so it stays in builds without grad.
 const DEPLOYED_MODELS_ITEM: NavGroup["items"][number] = {
   to: "/tasks",
   label: "Deployed models",

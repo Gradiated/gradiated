@@ -1,9 +1,6 @@
 // Set in production builds (api.gradiated.com routes grad's /v1 paths).
 export const GRAD_API_URL = import.meta.env.VITE_GRAD_API_URL || undefined;
 
-// grad is the console's training experience. A build without a grad API URL
-// (local development, self-hosted consoles) hides the training pages: nothing
-// renders them, mints a training token or calls grad.
 export const trainingAvailability = (apiUrl: string | undefined): boolean =>
   Boolean(apiUrl);
 

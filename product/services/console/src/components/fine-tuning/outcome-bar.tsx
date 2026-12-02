@@ -5,7 +5,6 @@ import {
 } from "@/components/ui/tooltip";
 import { formatPercent, type Ratio } from "@/lib/format";
 
-// Shares of paired comparisons; unresolved ones are excluded from the bar.
 export interface Outcome {
   win: number;
   tie: number;

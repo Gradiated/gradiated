@@ -57,20 +57,27 @@ const TasksPageBody = () => {
       page="tasks"
       title="Deployed models"
       actions={
-        TRAINING_AVAILABLE ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" asChild>
-              <Link to="/training/runs/new">
-                <FlaskRound className="size-4" />
-                Train a model
-              </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {tasks.length ? (
+            <Button variant="ghost" onClick={() => setConnectOpen(true)}>
+              Capture traffic
             </Button>
-            <Button disabled={!canEdit} onClick={() => setUploadOpen(true)}>
-              <Plus className="size-4" />
-              Add model
-            </Button>
-          </div>
-        ) : undefined
+          ) : null}
+          {TRAINING_AVAILABLE ? (
+            <>
+              <Button variant="outline" asChild>
+                <Link to="/training/runs/new">
+                  <FlaskRound className="size-4" />
+                  Train a model
+                </Link>
+              </Button>
+              <Button disabled={!canEdit} onClick={() => setUploadOpen(true)}>
+                <Plus className="size-4" />
+                Add model
+              </Button>
+            </>
+          ) : null}
+        </div>
       }
     >
       <OptionTabs value={tab} options={TABS} onValueChange={setTab}>

@@ -410,7 +410,7 @@ short_chats = dataset.filter(lambda t: len(t.input.messages) <= 6)
 
 ## Sync from observability providers
 
-Connect your observability provider once as an [integration](/docs/training/integrations/), then add a source to pull new traces and late feedback on a UTC cron schedule. Credentials are encrypted at rest, never returned by the API, and only sent to the integration's host. In the console, the dataset's **Add source** dialog connects the provider and creates the source in one step.
+Connect your observability provider once as an [integration](/docs/training/integrations/), then add a source to pull new traces and late feedback on a UTC cron schedule. Credentials are encrypted at rest, never returned by the API, and only sent to the integration's host.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -479,7 +479,7 @@ grad sources sync src_01J9X --wait
 
 ### When a sync fails
 
-A failed sync leaves the dataset and watermark untouched so no records are skipped. Failed scheduled sources back off exponentially (up to 1 hour) and pause after 10 consecutive failures; running `grad sources sync <id>` or rotating the integration's keys (`grad integrations update NAME`, or **Settings → Integrations** in the console) resumes them.
+A failed sync leaves the dataset and watermark untouched so no records are skipped. Failed scheduled sources back off exponentially (up to 1 hour) and pause after 10 consecutive failures; running `grad sources sync <id>` or rotating the integration's keys (`grad integrations update NAME`) resumes them.
 
 ```bash
 grad sources list

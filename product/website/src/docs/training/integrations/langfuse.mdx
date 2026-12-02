@@ -44,7 +44,7 @@ You can also post scores from any backend via `POST /api/public/scores` using Ba
 
 ## Connect Langfuse to `grad`
 
-Connect a Langfuse project with its public and secret keys (`pk-lf-...` and `sk-lf-...`), then add a source. In the console, the dataset's **Add source** dialog does both.
+Connect a Langfuse project with its public and secret keys (`pk-lf-...` and `sk-lf-...`), then add a source.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
@@ -125,7 +125,7 @@ _, _ = source.Sync(ctx).Wait(ctx)
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update langfuse` or **Settings → Integrations** in the console; that also resumes a source paused after failed syncs.
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update langfuse`; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

@@ -45,7 +45,7 @@ Client().spans.add_span_annotation(
 
 ## Connect Phoenix to `grad`
 
-Connect Phoenix with its URL (your Phoenix Cloud space or self-hosted server; required) and an API key (required for Phoenix Cloud and authenticated self-hosted servers), then add a source. In the console, the dataset's **Add source** dialog does both.
+Connect Phoenix with its URL (your Phoenix Cloud space or self-hosted server; required) and an API key (required for Phoenix Cloud and authenticated self-hosted servers), then add a source.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
@@ -126,7 +126,7 @@ _, _ = source.Sync(ctx).Wait(ctx)
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update phoenix` or **Settings → Integrations** in the console; that also resumes a source paused after failed syncs.
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update phoenix`; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

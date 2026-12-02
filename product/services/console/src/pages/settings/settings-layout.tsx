@@ -1,6 +1,7 @@
 import { Link, Outlet, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { useIntegrationsPageEnabled } from "@/lib/grad/config";
 import { ConsolePage } from "@/pages/console-page";
 
 interface SettingsNavGroup {
@@ -11,15 +12,25 @@ interface SettingsNavGroup {
   }[];
 }
 
-export const settingsNavGroups = (): readonly SettingsNavGroup[] => [
+export const settingsNavGroups = (
+  integrations: boolean,
+): readonly SettingsNavGroup[] => [
   {
     heading: "Workspace",
     links: [
       { to: "/settings/workspace", label: "General" },
       { to: "/settings/workspace/privacy", label: "Privacy" },
-      // GitHub and Slack belong to every organization; the training
-      // connections show up when training is on.
-      { to: "/settings/workspace/integrations", label: "Integrations" },
+      // Behind grad-integrations. The page lists the organization's GitHub
+      // and Slack, and the workspace's training connections when training
+      // is on.
+      ...(integrations
+        ? [
+            {
+              to: "/settings/workspace/integrations" as const,
+              label: "Integrations",
+            },
+          ]
+        : []),
     ],
   },
   {
@@ -43,7 +54,7 @@ export const SettingsLayout = () => (
 );
 
 const SettingsNav = () => {
-  const groups = settingsNavGroups();
+  const groups = settingsNavGroups(useIntegrationsPageEnabled() === true);
 
   return (
     <nav

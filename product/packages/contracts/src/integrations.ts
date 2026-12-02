@@ -2,8 +2,17 @@ import { z } from "@hono/zod-openapi";
 
 import { TimestampSchema } from "./common.js";
 
+// Organization-wide installs. The `integrations` table also holds a
+// workspace's training connections (workspace-integrations.ts).
 export const INTEGRATION_PROVIDERS = ["github", "slack"] as const;
-export const INTEGRATION_STATUSES = ["pending", "active", "revoked"] as const;
+// pending: created, not verified yet. active: it works. failing: the last
+// test or sync failed. revoked: removed or uninstalled.
+export const INTEGRATION_STATUSES = [
+  "pending",
+  "active",
+  "failing",
+  "revoked",
+] as const;
 
 export const IntegrationStatusSchema = z.enum(INTEGRATION_STATUSES);
 export type IntegrationStatus = z.infer<typeof IntegrationStatusSchema>;

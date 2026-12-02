@@ -38,6 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useCheckpoint,
   useCloseTrainer,
+  useRefreshTrainerDetail,
   useReleaseTrainerSnapshot,
   useTrainer,
   useTrainerOpHistory,
@@ -125,6 +126,7 @@ const TrainerDetail = ({
 }) => {
   const ops = useTrainerOps(trainer.id, trainer);
   const history = useTrainerOpHistory(trainer.id, trainer);
+  useRefreshTrainerDetail(trainer);
   const snapshots = useTrainerSnapshots(trainer.id, trainer);
   const close = useCloseTrainer(trainer.id);
   const releaseSnapshot = useReleaseTrainerSnapshot(trainer.id);

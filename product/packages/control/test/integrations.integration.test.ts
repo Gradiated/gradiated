@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { integrations } from "../src/db/schema/index.js";
+import { randomBytes, randomUUID } from "node:crypto";
+
+import { integrations, workspaces } from "../src/db/schema/index.js";
+import { createCredentialsCipher } from "../src/workspace-integrations/cipher.js";
+import { createWorkspaceIntegrationService } from "../src/workspace-integrations/service.js";
 import {
   createIntegrationService,
   type IntegrationService,
@@ -173,5 +177,109 @@ describe("organization integrations", () => {
     await expect(service.list(userId, organizationId)).rejects.toMatchObject({
       code: "forbidden",
     });
+  });
+  it("never shows or changes a workspace's training integrations", async () => {
+    const { userId, organizationId, workspaceId } = await admin();
+    const training = createWorkspaceIntegrationService(db.database, {
+      cipher: createCredentialsCipher({
+        localKey: randomBytes(32).toString("base64"),
+      }),
+    });
+    const langfuse = await training.create(userId, workspaceId, {
+      provider: "langfuse",
+      credentials: { public_key: "pk-lf-test", secret_key: "sk-lf-test" },
+    });
+    const slack = await service.recordSlackChannel(userId, organizationId, {
+      id: channelId(),
+      name: "ext-acme-gradiated",
+    });
+    const github = await service.recordGithubInstallation(
+      userId,
+      organizationId,
+      {
+        id: Math.floor(Math.random() * 1_000_000_000) + 1,
+        account_login: "acme",
+        repository_selection: "all",
+      },
+    );
+
+    expect(
+      (await service.list(userId, organizationId)).map((row) => row.id).sort(),
+    ).toEqual([slack.id, github.id].sort());
+    await expect(
+      service.activate(userId, organizationId, langfuse.id),
+    ).rejects.toMatchObject({ code: "not_found" });
+    await expect(
+      service.revoke(userId, organizationId, langfuse.id),
+    ).rejects.toMatchObject({ code: "not_found" });
+    await expect(
+      training.get(userId, workspaceId, "langfuse"),
+    ).resolves.toMatchObject({ status: "pending" });
+
+    // And the training side never sees the installs.
+    await expect(
+      training.internal.get(workspaceId, slack.id),
+    ).resolves.toBeUndefined();
+    await expect(
+      training.internal.list(workspaceId, { limit: 50 }),
+    ).resolves.toMatchObject({ data: [{ id: langfuse.id }] });
+  });
+
+  it("keeps each kind of row in its own shape", async () => {
+    const { userId, organizationId, workspaceId } = await admin();
+    const row = {
+      id: randomUUID(),
+      organizationId,
+      status: "pending" as const,
+      createdBy: userId,
+    };
+
+    await expect(
+      db.database.insert(integrations).values({
+        ...row,
+        provider: "slack",
+        externalId: channelId(),
+        workspaceId,
+      }),
+    ).rejects.toMatchObject({
+      cause: { constraint: "integrations_install_shape_check" },
+    });
+    await expect(
+      db.database.insert(integrations).values({
+        ...row,
+        provider: "langfuse",
+        workspaceId,
+        name: "no-credentials",
+        host: "https://cloud.langfuse.com",
+      }),
+    ).rejects.toMatchObject({
+      cause: { constraint: "integrations_training_shape_check" },
+    });
+  });
+
+  it("deletes a workspace's training integrations with it, not the installs", async () => {
+    const { userId, organizationId, workspaceId } = await admin();
+    const training = createWorkspaceIntegrationService(db.database, {
+      cipher: createCredentialsCipher({
+        localKey: randomBytes(32).toString("base64"),
+      }),
+    });
+    const langfuse = await training.create(userId, workspaceId, {
+      provider: "wandb",
+      credentials: { api_key: "wandb-test" },
+    });
+    const slack = await service.recordSlackChannel(userId, organizationId, {
+      id: channelId(),
+      name: "ext-acme-gradiated",
+    });
+
+    await db.database.delete(workspaces).where(eq(workspaces.id, workspaceId));
+
+    const left = await db.database
+      .select({ id: integrations.id })
+      .from(integrations)
+      .where(eq(integrations.organizationId, organizationId));
+    expect(left.map((r) => r.id)).toEqual([slack.id]);
+    expect(left.map((r) => r.id)).not.toContain(langfuse.id);
   });
 });

@@ -24,6 +24,7 @@ export const integrationStatus = (status: string): Integration["status"] =>
     : status === "failing"
       ? "failing"
       : "pending";
+
 type WireCredentials = components["schemas"]["WorkspaceIntegrationCredentials"];
 
 export const fromWire = (wire: WireIntegration): Integration => ({

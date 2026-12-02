@@ -450,12 +450,25 @@ export const trainerMetricSeries = (
       pushPoint(series.clipFraction, x, r.metrics.clipFraction);
       pushPoint(series.klSampleTrain, x, r.metrics.klSampleTrain);
     }
-
-    if (Number.isFinite(op.usage.costUsd) && op.usage.costUsd > 0) {
-      cost += op.usage.costUsd;
-      pushPoint(series.cost, step > 0 ? step : index + 1, cost);
-    }
   });
+
+  // Spend accrues in time order across both lanes: sample-lane ops have no
+  // seq, so ordering by seq would push all their spend to the end.
+  let costStep = 0;
+  ops
+    .filter((o) => o.status === "done")
+    .sort(
+      (a, b) =>
+        Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
+        (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER),
+    )
+    .forEach((op, index) => {
+      if (op.result?.type === "optim_step") costStep = op.result.step;
+      if (Number.isFinite(op.usage.costUsd) && op.usage.costUsd > 0) {
+        cost += op.usage.costUsd;
+        pushPoint(series.cost, costStep > 0 ? costStep : index + 1, cost);
+      }
+    });
 
   const builtIn: TrainerMetricSeries[] = [
     {

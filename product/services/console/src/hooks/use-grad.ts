@@ -12,7 +12,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import {
   createGradSession,
@@ -327,6 +327,44 @@ export const useTrainerOpHistory = (id: string, trainer?: Trainer) => {
       return isBusyTrainer(trainer) ? ACTIVE_POLL_MS : false;
     },
   });
+};
+
+/** Changes whenever the trainer does work: steps, ops, spend or status. */
+export const trainerActivityKey = (
+  trainer: Pick<
+    Trainer,
+    "status" | "step" | "pendingOps" | "usage" | "sampleQueue"
+  >,
+) =>
+  [
+    trainer.status,
+    trainer.step,
+    trainer.pendingOps,
+    trainer.usage.costUsd,
+    trainer.sampleQueue?.queued ?? 0,
+    trainer.sampleQueue?.running ?? 0,
+  ].join(":");
+
+/**
+ * The trainer summary polls for every trainer that hasn't ended; when it
+ * shows new activity (an SDK op on an idle trainer, say), refetch the
+ * detail queries (ops, op history, snapshots) that only poll while busy.
+ */
+export const useRefreshTrainerDetail = (trainer: Trainer) => {
+  const { workspaceId, queryClient } = useGrad();
+  const key = trainerActivityKey(trainer);
+  const seen = useRef(key);
+
+  useEffect(() => {
+    if (seen.current === key) return;
+    seen.current = key;
+    void queryClient.invalidateQueries({
+      queryKey: gradKeys.trainerOps(workspaceId, trainer.id),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: gradKeys.trainerSnapshots(workspaceId, trainer.id),
+    });
+  }, [key, queryClient, workspaceId, trainer.id]);
 };
 
 export const useTrainerSnapshots = (id: string, trainer?: Trainer) => {

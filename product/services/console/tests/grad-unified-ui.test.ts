@@ -83,6 +83,7 @@ import {
   integrationsQuery,
   saveNewIntegration,
   testSaved,
+  trainerActivityKey,
 } from "@/hooks/use-grad";
 import { ApiError } from "@/api/client";
 import { httpStatus } from "@/lib/errors";
@@ -181,11 +182,15 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
     ]);
   });
 
-  it("always lists Integrations in Settings nav (GitHub and Slack belong to every organization)", () => {
-    expect(settingsNavGroups()[0]!.links.map((l) => l.to)).toEqual([
+  it("lists Integrations in Settings nav only with the grad-integrations flag", () => {
+    expect(settingsNavGroups(true)[0]!.links.map((l) => l.to)).toEqual([
       "/settings/workspace",
       "/settings/workspace/privacy",
       "/settings/workspace/integrations",
+    ]);
+    expect(settingsNavGroups(false)[0]!.links.map((l) => l.to)).toEqual([
+      "/settings/workspace",
+      "/settings/workspace/privacy",
     ]);
   });
 
@@ -1125,6 +1130,25 @@ describe("review fixes for the training UI", () => {
     });
     expect(calls).toEqual([undefined, "c2"]);
     expect(result).toEqual({ ops: [op(1), op(2), op(3)], capped: false });
+  });
+});
+
+describe("interactive run detail refresh", () => {
+  it("changes the activity key when the trainer does work", () => {
+    const key = trainerActivityKey(readyTrainer);
+    expect(trainerActivityKey({ ...readyTrainer })).toBe(key);
+    expect(
+      trainerActivityKey({ ...readyTrainer, step: readyTrainer.step + 1 }),
+    ).not.toBe(key);
+    expect(
+      trainerActivityKey({
+        ...readyTrainer,
+        usage: {
+          ...readyTrainer.usage,
+          costUsd: readyTrainer.usage.costUsd + 1,
+        },
+      }),
+    ).not.toBe(key);
   });
 });
 

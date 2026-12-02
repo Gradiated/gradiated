@@ -366,7 +366,7 @@ export const gradHandlers = ({
         usedBy: noUsage,
         createdAt: "2026-11-26T12:00:00Z",
         updatedAt: "2026-11-26T12:00:00Z",
-      } satisfies Integration);
+      });
     }),
     http.post(`${API}/integrations/:name/test`, ({ params }) => {
       const name = String(params.name);

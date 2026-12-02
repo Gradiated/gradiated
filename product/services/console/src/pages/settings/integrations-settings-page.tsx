@@ -1,3 +1,4 @@
+import { Navigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Info,
@@ -59,7 +60,10 @@ import {
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { httpStatus } from "@/lib/errors";
-import { useIntegrationsAvailable } from "@/lib/grad/config";
+import {
+  useIntegrationsAvailable,
+  useIntegrationsPageEnabled,
+} from "@/lib/grad/config";
 import {
   gradErrorMessage,
   integrationSaveMessage,
@@ -86,8 +90,12 @@ import { SettingsHeader } from "@/pages/settings/settings-layout";
  * channel, and the workspace's training connections (when training is on).
  */
 export const IntegrationsSettingsPage = () => {
+  const enabled = useIntegrationsPageEnabled();
   const available = useIntegrationsAvailable();
   const { workspaceId, selectedOrganization, user } = useProductContext();
+
+  if (enabled === "loading") return null;
+  if (!enabled) return <Navigate to="/settings/workspace" replace />;
 
   return (
     <section aria-label="Integrations">

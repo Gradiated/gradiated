@@ -3826,6 +3826,11 @@ a.gr-read-author-name:focus-visible {
   margin: 0;
   font-size: var(--text-note);
   line-height: 1.5;
+  text-wrap: balance;
+}
+
+.gr-root .gr-refer-head .gr-job-title {
+  text-wrap: balance;
 }
 
 .gr-root .gr-refer-form .gr-apply-form {

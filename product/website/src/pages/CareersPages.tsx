@@ -847,7 +847,7 @@ export const ReferPage = (): ReactElement => {
       <Band>
         <Module className="gr-module--top" index={0}>
           <div className="gr-job-top">
-            <header className="gr-job-head">
+            <header className="gr-job-head gr-refer-head">
               <h1 className="gr-job-title">Introduce us to someone great</h1>
               <p className="gr-job-summary gr-muted">
                 Have a friend or former colleague who&apos;d be a good fit at

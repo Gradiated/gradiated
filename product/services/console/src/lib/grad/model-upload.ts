@@ -189,6 +189,25 @@ export class ArtifactImportError extends Error {
   }
 }
 
+// The artifact is in grad, but the product API refused to publish it, for
+// example 422 base_model_not_servable while no serving pool hosts its base.
+export class ArtifactPublishError extends Error {
+  readonly code: string | undefined;
+  readonly status: number | undefined;
+  readonly artifactId: string;
+
+  constructor(artifactId: string, cause: unknown) {
+    super(
+      `Imported ${artifactId} to grad, but it could not be published as a model version: ${errorMessage(cause, "the request was refused.")}`,
+      { cause },
+    );
+    this.name = "ArtifactPublishError";
+    this.code = errorCode(cause);
+    this.status = httpStatus(cause);
+    this.artifactId = artifactId;
+  }
+}
+
 export interface GradArtifactImportJob {
   id: string;
   status: "queued" | "running" | "completed" | "failed";
@@ -496,6 +515,15 @@ export const uploadAdapterViaGrad = async (
         `Artifact ${artifactId} was uploaded to grad, but publishing artifacts as model versions is not available yet.`,
         { cause: error },
       );
+    }
+    const status = httpStatus(error);
+    if (
+      isClientError(error) &&
+      status !== 401 &&
+      status !== 408 &&
+      status !== 429
+    ) {
+      throw new ArtifactPublishError(artifactId, error);
     }
     throw error;
   }

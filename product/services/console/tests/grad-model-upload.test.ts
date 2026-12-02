@@ -12,6 +12,7 @@ import {
 import { ModelUploadsClosedNotice } from "@/components/fine-tuning/model-uploads-closed-notice";
 import {
   ArtifactImportError,
+  ArtifactPublishError,
   executeModelUpload,
   gradArtifactName,
   gradUploadCliCommand,
@@ -902,6 +903,65 @@ describe("uploadAdapterViaGrad", () => {
       "Artifact support-triage@2026-11-30-1 was uploaded to grad, but publishing artifacts as model versions is not available yet.",
     );
     expect(importedIds).toEqual(["support-triage@2026-11-30-1"]);
+  });
+
+  it("names the imported artifact and the publish refusal when no serving pool hosts the base", async () => {
+    const publishVersion = vi.fn(async () => {
+      throw new ApiError(422, {
+        code: "base_model_not_servable",
+        detail: "No Gradiated serving pool hosts adapters for Qwen/Qwen3-8B.",
+      });
+    });
+
+    const error: unknown = await uploadAdapterViaGrad(
+      {
+        workspaceId: "ws_1",
+        taskName: "support-triage",
+        versionName: "v1",
+        baseModelId: "Qwen/Qwen3-8B",
+        config: sampleConfig(),
+        weights: sampleWeights(),
+      },
+      {
+        client: makeClient(),
+        publishVersion,
+        fetch: vi.fn(async () => new Response(null, { status: 200 })),
+        sleep: vi.fn(async () => undefined),
+      },
+    ).catch((failure: unknown) => failure);
+
+    expect(error).toBeInstanceOf(ArtifactPublishError);
+    expect(error).toMatchObject({
+      message:
+        "Imported support-triage@2026-11-30-1 to grad, but it could not be published as a model version: No Gradiated serving pool hosts adapters for Qwen/Qwen3-8B.",
+      code: "base_model_not_servable",
+      status: 422,
+      artifactId: "support-triage@2026-11-30-1",
+    });
+  });
+
+  it("leaves a product API 401 from publishing unwrapped for session recovery", async () => {
+    const expired = new ApiError(401, { detail: "Session expired." });
+
+    await expect(
+      uploadAdapterViaGrad(
+        {
+          workspaceId: "ws_1",
+          taskName: "support-triage",
+          versionName: "v1",
+          baseModelId: "Qwen/Qwen3-8B",
+          config: sampleConfig(),
+          weights: sampleWeights(),
+          existingArtifactId: "support-triage@2026-11-30-1",
+        },
+        {
+          client: makeClient(),
+          publishVersion: vi.fn(async () => {
+            throw expired;
+          }),
+        },
+      ),
+    ).rejects.toBe(expired);
   });
 
   it("wires the real @gradiated/grad SDK endpoints without sending JWTs to S3", async () => {

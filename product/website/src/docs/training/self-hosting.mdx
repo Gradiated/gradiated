@@ -47,9 +47,9 @@ grad ui --no-open                   # print URL without opening browser
 
 What you get out of the box:
 
-- **Runs & Compare:** Filter runs by status or name (including live interactive `mode="train"` trainers inline on `/runs`), watch live loss/LR/throughput/cost charts, inspect lifecycle events, promote or edit checkpoints, and overlay 2–10 runs side by side (`/runs/compare`).
+- **Runs & Compare:** Workflow-ordered navigation with unified `/runs` filtering across managed runs and interactive `mode="train"` trainers (`Paused ($0/hr)` when idle), live loss/LR/throughput/cost charts, lifecycle events, checkpoint promotion/editing, and side-by-side run overlays (`/runs/compare`).
 - **Playground (`/playground`):** Chat with active checkpoints, LoRA artifacts, or catalog models via a warm `mode="sample"` session — with live SSE streaming, single-GPU A/B comparison, image/WAV attachments, collapsible `<think>` blocks, per-token logprob + top-5 inspection, and **Copy as Python**.
-- **Trainers:** Monitor live trainer sessions (`train` or `sample`) with a live phase bar, built-in and custom RL metric charts, a **Recent Samples** tab, snapshots, ops, token spend vs. cap, and direct close controls.
+- **Trainers & Settings:** Monitor live trainer sessions (`train` or `sample`) with a live phase bar, built-in and custom RL metric charts, a **Recent Samples** tab, snapshots, ops, token spend vs. cap, and direct close controls, plus a Settings page for workspace API keys, secrets, and usage.
 - **Datasets, Environments, Evals, Artifacts & Usage:** Inspect dataset versions and source sync status, registered `/v1/environments` bundles, eval scorecards with 95% CIs and multi-turn trajectory viewers, immutable artifact manifests and downloads, and the token usage ledger.
 
 The UI talks strictly to the public `/v1` API using your key in `sessionStorage` (never cookies or `localStorage`) and respects the key's API scopes.

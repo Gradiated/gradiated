@@ -75,7 +75,7 @@ grad datasets push support-sft ./train.jsonl
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`client.datasets.push(name, ...)` creates the dataset if missing and appends otherwise. It accepts dicts, `Trajectory` objects, or a `.jsonl`/`.json`/`.parquet` path. Optional per-record keys:
+`client.datasets.push(name, ...)` creates the dataset if missing and appends otherwise. Small pushes send one inline request, while larger multi-chunk pushes gzip and upload once via `/v1/uploads` (`upload_id`) so they commit atomically as a single dataset version. It accepts dicts, `Trajectory` objects, or a `.jsonl`/`.json`/`.parquet` path. Delete unreferenced datasets anytime with `client.datasets.delete(name)` (`grad datasets delete <name>`). Optional per-record keys:
 
 - **`tools`** — OpenAI-format tool definitions. Assistant `tool_calls` and `tool` messages train natively.
 - **`session_id`** — groups related turns so they always land on the same side of the train/eval split.
@@ -97,7 +97,7 @@ chats = client.datasets.from_hf("HuggingFaceH4/ultrachat_200k", split="train_sft
 print(chats.count())
 ```
 
-Datasets with a `messages` column work with zero mapping. For other schemas, map columns to the fields your recipe expects:
+Datasets with a `messages` column — as well as standard ShareGPT/OpenHermes (`conversations`), Alpaca (`instruction`/`input`/`output`), and QA/Math (`question`/`answer`, `problem`/`solution`) layouts — are auto-detected with zero mapping. For custom schemas, map columns (including dotted paths like `data.question`) to the fields your recipe expects:
 
 | Training data                         | Column mapping                                          |
 | ------------------------------------- | ------------------------------------------------------- |
@@ -620,13 +620,14 @@ posthog.capture(
 
 Every record requires `messages` (or `input.messages`). Add only the fields your recipe reads:
 
-| Recipe                       | Required / helpful extra fields                                                                                      |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| **`SFTRecipe`**              | None — the final assistant turn is the target. If `expected_output` is present (e.g. a human correction), it wins.   |
-| **`DecisionModelRecipe`**    | `state`, `questions`, and `expected_output`                                                                          |
-| **`RouterRecipe`**           | `metadata.model`, `scores`, and optional `metrics.cost_usd` — or pass `models=` and a `Judge` to label automatically |
-| **`DPORecipe`**              | `prompt`, `chosen`, and `rejected` (or paired `group_id` records with `role="chosen"` / `role="rejected"`)           |
-| **Multi-turn conversations** | `session_id` so turns from one conversation never split across train and eval                                        |
+| Recipe                       | Required / helpful extra fields                                                                                                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`SFTRecipe`**              | None — the final assistant turn is the target. `expected_output` is used as the completion only when no assistant turn is present (existing assistant turns, including CoT turns, are never overwritten). |
+| **`GRPORecipe`**             | Prompt (`messages` or `prompt`) and ground-truth `expected_output` checked by your chosen built-in validator (`math`, `exact_match`, `contains`, `final_number`, `choice`, `json`, `non_empty`, `regex`). |
+| **`DecisionModelRecipe`**    | `state`, `questions` (validated upfront against `choice` / `noul` / `score`), and `expected_output`                                                                                                       |
+| **`RouterRecipe`**           | `metadata.model`, `scores`, and optional `metrics.cost_usd` — or pass `models=` and a `Judge` to label automatically                                                                                      |
+| **`DPORecipe`**              | `prompt`, `chosen`, and `rejected` (or paired `group_id` records with `role="chosen"` / `role="rejected"`)                                                                                                |
+| **Multi-turn conversations** | `session_id` so turns from one conversation never split across train and eval                                                                                                                             |
 
 For inline images/audio (`grad.Image` / `grad.Audio`), tools, and the full field schema, see [Primitives](/docs/reference/primitives/).
 

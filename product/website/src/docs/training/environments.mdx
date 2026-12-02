@@ -13,21 +13,21 @@ BYO evals, rollout proxy sessions, and client-driven environment rollouts execut
 
 ## Pick a starting point
 
-| What you have                                                        | Use                                                                                                                                        |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Existing agent or eval script (TypeScript, Python, or CLI)           | [5-minute local BYO evals & rollout proxy](#5-minute-local-byo-evals-and-rollout-proxy)                                                    |
-| Personal-subscription CLI baseline (Claude Code, Codex CLI)          | [Proxy-optional mode (`start_rollout`)](#proxy-optional-mode-personal-subscription-clis)                                                   |
-| System prompt to optimize from failing eval trajectories             | [GEPA prompt optimization (`optimize_prompt`)](#gepa-prompt-optimization-optimize-prompt)                                                  |
-| Isolated container or multi-container Docker Compose tasks           | [`SandboxEnvironment` & `DockerProvider`](#local-docker-sandboxes-and-harbor-environments)                                                 |
-| Harbor tasks (`task.toml`, `tests/test.sh`), monorepos, or SWE-bench | [`HarborEnvironment` & `grad envs`](#harbor-tasks-and-monorepo-scaffolding)                                                                |
-| Versioned Harbor/sandbox bundles shared across a team or CI          | [`/v1/environments` registry (`client.environments.load`)](#environment-registry-v1-environments-and-grad-envs)                            |
-| Plain Python functions for the agent to call                         | [`ToolsEnvironment` / `environments.Tools`](#tools-from-python-functions)                                                                  |
-| An MCP server (stdio or Streamable HTTP)                             | [`MCP.stdio` / `MCP.http`](#mcp-tool-binding)                                                                                              |
-| External coding harness (Claude Code, Codex, OpenCode, Terminus)     | [`HarnessEnvironment`](#external-harnesses-in-sandboxes-harnessenvironment) or [`SnapshotProxy`](#plug-in-an-existing-agent-snapshotproxy) |
-| Long multi-turn traces approaching the context limit                 | [`ContextCompactor`](#context-compaction)                                                                                                  |
-| A Prime Intellect `verifiers.v1` environment                         | [`from_verifiers` / `run_verifiers_via_proxy`](#prime-intellect-verifiers-v1-environments)                                                 |
-| UK AISI `inspect-ai` benchmarks                                      | [`grad.integrations.inspect_ai`](#inspect-ai-model-provider)                                                                               |
-| Custom stateful backend (Postgres, local Docker, internal APIs)      | [Custom `Environment[H]`](#writing-a-custom-environment)                                                                                   |
+| What you have                                                        | Use                                                                                                                                                                              |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Existing agent or eval script (TypeScript, Python, or CLI)           | [5-minute local BYO evals & rollout proxy](#5-minute-local-byo-evals-and-rollout-proxy)                                                                                          |
+| Personal-subscription CLI baseline (Claude Code, Codex CLI)          | [Proxy-optional mode (`start_rollout`)](#proxy-optional-mode-personal-subscription-clis)                                                                                         |
+| System prompt to optimize from failing eval trajectories             | [GEPA prompt optimization (`optimize_prompt`)](#gepa-prompt-optimization-optimize-prompt)                                                                                        |
+| Isolated container or multi-container Docker Compose tasks           | [`SandboxEnvironment` & `DockerProvider`](#local-docker-sandboxes-and-harbor-environments)                                                                                       |
+| Harbor tasks (`task.toml`, `tests/test.sh`), monorepos, or SWE-bench | [`HarborEnvironment` & `grad envs`](#harbor-tasks-and-monorepo-scaffolding)                                                                                                      |
+| Versioned Harbor/sandbox bundles shared across a team or CI          | [`/v1/environments` registry (`client.environments.load`)](#environment-registry-v1-environments-and-grad-envs)                                                                  |
+| Plain Python functions for the agent to call                         | [`ToolsEnvironment` / `environments.Tools`](#tools-from-python-functions)                                                                                                        |
+| An MCP server (stdio or Streamable HTTP)                             | [`MCP.stdio` / `MCP.http`](#mcp-tool-binding)                                                                                                                                    |
+| External coding harness (Claude Code, Codex, OpenCode, Terminus)     | [`HarnessEnvironment`](#external-harnesses-in-sandboxes-harnessenvironment) or [Server-side trainer endpoints (`TrainerEndpoint`)](#plug-in-an-existing-agent-trainer-endpoints) |
+| Long multi-turn traces approaching the context limit                 | [`ContextCompactor`](#context-compaction)                                                                                                                                        |
+| A Prime Intellect `verifiers.v1` environment                         | [`from_verifiers` / `run_verifiers_via_proxy`](#prime-intellect-verifiers-v1-environments)                                                                                       |
+| UK AISI `inspect-ai` benchmarks                                      | [`grad.integrations.inspect_ai`](#inspect-ai-model-provider)                                                                                                                     |
+| Custom stateful backend (Postgres, local Docker, internal APIs)      | [Custom `Environment[H]`](#writing-a-custom-environment)                                                                                                                         |
 
 ## 5-minute local BYO evals and rollout proxy
 
@@ -253,7 +253,7 @@ client.datasets.push("agent-sft", sft_records)
 client.datasets.push("agent-dpo", dpo_pairs)
 ```
 
-For exact on-policy RL (`losses.PPO`, `losses.StableReinforce`), pass a live `snapshot=trainer.snapshot()` into `RolloutProxy(snapshot=snap)` — matching requests delegate to `SnapshotProxy`, preserving exact `TokenSegment` token IDs and `sampling_logprobs` on every recorded trajectory. See [`docs/BYO_EVALS.md`](https://github.com/Gradiated/grad/blob/main/docs/BYO_EVALS.md) and [`examples/byo_eval_python.py`](https://github.com/Gradiated/grad/blob/main/examples/byo_eval_python.py), [`examples/byo_eval_typescript.ts`](https://github.com/Gradiated/grad/blob/main/examples/byo_eval_typescript.ts), and [`examples/gepa_prompt_opt.py`](https://github.com/Gradiated/grad/blob/main/examples/gepa_prompt_opt.py).
+For exact on-policy RL (`losses.PPO`, `losses.StableReinforce`), pass a live `snapshot=trainer.snapshot()` into `RolloutProxy(snapshot=snap)` — matching requests forward to the snapshot's server-side [`TrainerEndpoint`](#plug-in-an-existing-agent-trainer-endpoints), preserving exact `TokenSegment` token IDs and `sampling_logprobs` on every recorded trajectory. See [`docs/BYO_EVALS.md`](https://github.com/Gradiated/grad/blob/main/docs/BYO_EVALS.md) and [`examples/byo_eval_python.py`](https://github.com/Gradiated/grad/blob/main/examples/byo_eval_python.py), [`examples/byo_eval_typescript.ts`](https://github.com/Gradiated/grad/blob/main/examples/byo_eval_typescript.ts), and [`examples/gepa_prompt_opt.py`](https://github.com/Gradiated/grad/blob/main/examples/gepa_prompt_opt.py).
 
 ## `Task`, `Environment`, and `Rubric`
 
@@ -349,14 +349,14 @@ Whenever compaction triggers mid-rollout, the runner starts a fresh `TokenSegmen
 
 1. **`grad.sandboxes`** — portable `SandboxSpec`, `Sandbox`, `SandboxProvider`, and the local Docker backend (`DockerProvider`, `DockerSandbox`).
 2. **`SandboxEnvironment`** — multi-turn tool-calling environment inside an isolated local Docker container with built-in coding/bash tools and strict anti-cheating `verify_files` holdback.
-3. **`HarnessEnvironment`** — runs external coding harnesses (Claude Code, Codex, OpenCode, Terminus, or any CLI) inside a local Docker sandbox while routing model turns through `SnapshotProxy`.
+3. **`HarnessEnvironment`** — runs external coding harnesses (Claude Code, Codex, OpenCode, Terminus, or any CLI) inside a local Docker sandbox while routing model turns through a scoped server-side `TrainerEndpoint`.
 4. **`HarborEnvironment` & `/v1/environments`** — drop-in Harbor task/benchmark compatibility (`load_harbor()`, `verify_oracle()`, `swebench_to_harbor()`, `init_harbor_task()`) plus a versioned bundle registry (`grad envs` / `client.environments.load(...)`) executed locally on `DockerProvider`.
 
 ### Local Docker provider and `SandboxSpec`
 
 `SandboxSpec` describes either a single container (`image=` or `dockerfile=`) or a multi-container Docker Compose stack (`compose_file=` or `compose_yaml=`, e.g., app + Postgres + Redis sidecars with `primary_service`). `DockerProvider` (the default `SandboxProvider` for `SandboxEnvironment`, `HarnessEnvironment`, `HarborEnvironment`, and `client.environments.load(...)`) runs each sandbox in a `DockerSandbox` with:
 
-- **Air-gapped networking by default (`network="none"`):** Tunnels only explicit loopback endpoints (such as `SnapshotProxy`) via `sandbox.expose_proxy(...)` (works across `python3`, `node`, and `perl` base images, including with `network="none"` via an exec bridge).
+- **Air-gapped networking by default (`network="none"`):** Tunnels only explicit endpoints (such as a trainer's `TrainerEndpoint`) into the container via `sandbox.expose_proxy(...)` (works across `python3`, `node`, and `perl` base images, including with `network="none"` via an exec bridge).
 - **Clean context packing:** Honors `.dockerignore` (root and `environment/.dockerignore`), strips `.git/`, `node_modules/`, `.venv/`, `__pycache__/`, and secrets (`.env`, `*.pem`, `*.key`), preserves executable `+x` mode bits, and caps compressed bundles at **64 MiB**.
 - **Non-root `USER` support:** Provisions `/solution`, `/tests`, and `/logs/verifier` as root with world-readable/writable permissions so non-root container users execute verifiers reliably.
 
@@ -396,7 +396,7 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
 
 ### External harnesses in sandboxes (`HarnessEnvironment`)
 
-Run unmodified agent CLIs (Claude Code, Codex, OpenCode, Terminus, or any shell command) inside an isolated local Docker sandbox while capturing exact token IDs and `sampling_logprobs` for RL. `HarnessEnvironment` starts a local `SnapshotProxy` (for `Trainer` / `Snapshot`) or forwarding policy proxy (for `policies.OpenAI`), tunnels it into the air-gapped sandbox via `sandbox.expose_proxy(...)`, injects `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GRAD_PROMPT`, runs `agent_cmd`, and grades with held-back `verify_files` + `verify_cmd`:
+Run unmodified agent CLIs (Claude Code, Codex, OpenCode, Terminus, or any shell command) inside an isolated local Docker sandbox while capturing exact token IDs and `sampling_logprobs` for RL. `HarnessEnvironment` mints a scoped server-side `TrainerEndpoint` (for `Trainer` / `Snapshot`) or local forwarding proxy (for `policies.OpenAI`), tunnels it into the air-gapped sandbox via `sandbox.expose_proxy(...)`, injects `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GRAD_PROMPT`, runs `agent_cmd`, fetches captured trajectories from the trainer's sessions endpoint, and grades with held-back `verify_files` + `verify_cmd`:
 
 ```python
 from grad import Grad, HarnessEnvironment, SandboxSpec, Task
@@ -549,9 +549,14 @@ print(ev.summary_table())
 
 See [`examples/harbor_local_eval.py`](https://github.com/Gradiated/grad/blob/main/examples/harbor_local_eval.py) for a complete runnable script.
 
-## Plug in an existing agent (`SnapshotProxy`)
+## Plug in an existing agent (trainer endpoints)
 
-Train or evaluate an existing agent harness (Claude Code, Codex, OpenCode, LangGraph, or any OpenAI/Anthropic SDK app) directly against live trainer weights without rewriting its loop. `snap.proxy()` (or `python -m grad.cli proxy --trainer trn_...`) opens a local loopback server exposing both OpenAI (`/v1/chat/completions`, JSON + SSE) and Anthropic (`/v1/messages`, JSON + SSE) endpoints, tracks multi-turn sessions via `X-Grad-Session` / `X-Session-Id`, and captures token-aligned `Trajectory` objects ready for `PPO`:
+Train or evaluate an existing agent harness (Claude Code, Codex, OpenCode, LangGraph, or any OpenAI/Anthropic SDK app) directly against live trainer or snapshot weights without running a local Python HTTP proxy. `trainer.endpoint()` / `snap.endpoint()` (available across **Python, TypeScript, Go, and Rust** SDKs, or `python -m grad.cli proxy --trainer trn_...`) calls `POST /v1/trainers/{id}/endpoint-tokens` to mint a short-lived, trainer-scoped sample-only token and returns server-side OpenAI (`/v1/trainers/{id}[/snapshots/{seq}]/openai/v1/chat/completions`, JSON + SSE) and Anthropic (`/v1/trainers/{id}[/snapshots/{seq}]/anthropic/v1/messages`, JSON + SSE) base URLs.
+
+The server tracks multi-turn sessions by `X-Grad-Session` / `X-Session-Id` — reusing Qwen3 multi-turn prefixes via `continue` (`reset=False`) — and captures token-aligned `Trajectory` objects readable via `GET /v1/trainers/{id}/sessions` (`ep.trajectories()` / `trainer.trajectories()`) and clearable via `DELETE /v1/trainers/{id}/sessions` (`ep.clear_sessions()` / `trainer.clear_sessions()`):
+
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
 
 ```python
 import grad
@@ -559,20 +564,47 @@ from grad import Grad, losses, optim
 
 client = Grad()
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
-    with trainer.snapshot() as snap, snap.proxy(thinking="auto") as proxy:
+    with trainer.snapshot() as snap, snap.endpoint(thinking="auto", preserve_thinking=False) as ep:
         # Point your harness at:
-        #   OPENAI_BASE_URL=proxy.openai_url      (http://127.0.0.1:<port>/v1)
-        #   ANTHROPIC_BASE_URL=proxy.anthropic_url (http://127.0.0.1:<port>)
-        # run_your_agent(base_url=proxy.anthropic_url, session_id="ep-1")
+        #   OPENAI_BASE_URL=ep.openai_base_url       OPENAI_API_KEY=ep.api_key
+        #   ANTHROPIC_BASE_URL=ep.anthropic_base_url ANTHROPIC_API_KEY=ep.api_key
+        # Send a unique X-Grad-Session header per episode, e.g. "ep-1".
 
-        trajs = proxy.trajectories()
+        trajs = ep.trajectories()
         for t in trajs:
             t.reward = 1.0 if "fixed" in t.text else 0.0
         batch = grad.with_advantages([trajs])
         if batch:
-            trainer.forward_backward(batch, loss=losses.PPO())
-            trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
+            trainer.train_step(
+                batch,
+                loss=losses.PPO(),
+                optim=optim.AdamW(lr="auto", objective="rl"),
+            )
+        ep.clear_sessions()
 ```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import { Grad } from "@gradiated/grad";
+
+const grad = new Grad();
+const trainer = await grad.trainers.create({
+  model: "qwen/qwen3-8b",
+  maxCostUsd: 20,
+});
+const snap = trainer.snapshot();
+const ep = await snap.endpoint({ thinking: "auto", preserveThinking: false });
+// Point your harness at ep.openaiBaseUrl / ep.anthropicBaseUrl with ep.apiKey + X-Grad-Session
+const trajs = await ep.trajectories();
+await ep.clearSessions();
+await snap.release();
+await trainer.close();
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
 
 See [`examples/proxy_coding_agent.py`](https://github.com/Gradiated/grad/blob/main/examples/proxy_coding_agent.py) for a complete runnable example.
 
@@ -590,7 +622,7 @@ env = from_verifiers(vf_env)
 groups = env.rollout_groups(trainer, group_size=8)
 batch = grad.with_advantages(groups)
 
-# Or run custom vf_env.rollout() / a_rollout() loops via SnapshotProxy:
+# Or run custom vf_env.rollout() / a_rollout() loops via server-side TrainerEndpoint:
 proxy_groups = run_verifiers_via_proxy(vf_env, trainer, group_size=8)
 batch = grad.with_advantages(proxy_groups)
 trainer.forward_backward(batch, loss=losses.PPO())

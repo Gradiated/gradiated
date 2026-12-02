@@ -27,18 +27,19 @@ with client.trainers.create(model="qwen/qwen3-8b", name="grpo-math", total_steps
 
 ### Live Web UI (`/runs` and `/trainers/{id}`)
 
-- **Unified `/runs` view:** Active and finished interactive `mode="train"` trainers appear inline alongside managed runs with live status, progress, and step metrics (toggle sample-only sessions when needed).
-- **Live `/trainers/{id}` detail page:** Displays a live phase bar (sampling queue, active ops, parking/closing state), built-in op metric charts plus your custom `log_metrics` RL charts, and a **Recent Samples** tab alongside the **Ops** history.
+- **Unified `/runs` view:** Active and finished interactive `mode="train"` trainers appear inline alongside managed runs with live status (including `Paused ($0/hr)` when idle), progress, and step metrics (toggle sample-only sessions when needed).
+- **Live `/trainers/{id}` detail page:** Displays a live phase bar (sampling queue, active ops, pausing/closing state), built-in op metric charts plus your custom `log_metrics` RL charts, and a **Recent Samples** tab alongside the **Ops** history.
 
 ### CLI watch TUI and snapshot management
 
-Attach a live terminal dashboard to any trainer (or pass `--plain` / `GRAD_NO_TUI=1` for line output in CI), and inspect or release live sampling snapshots:
+Attach a live terminal dashboard to any managed run or interactive trainer through the unified `grad runs` CLI (or pass `--plain` / `GRAD_NO_TUI=1` for line output in CI), and inspect or release live sampling snapshots:
 
 ```bash
-grad trainers watch grpo-math               # live TUI: phase, sample queue, metrics & ops
-grad trainers snapshots list grpo-math      # list pending and live snapshots
-grad trainers snapshots release grpo-math 128
-grad trainers snapshots release grpo-math --all
+grad runs list --kind interactive           # list interactive trainers (Paused ($0/hr) when idle)
+grad runs watch grpo-math                   # live TUI: phase, sample queue, metrics & ops
+grad runs snapshots list grpo-math          # list pending and live snapshots
+grad runs snapshots release grpo-math 128
+grad runs snapshots release grpo-math --all
 ```
 
 ## Platform telemetry (Prometheus & Grafana)

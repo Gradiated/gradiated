@@ -5,7 +5,11 @@
   compact LoRA student using only your prompts.
 </DocsLead>
 
-Fine-tuning a small model on static teacher outputs often drifts as soon as the student generates slightly different wording. **`DistillRecipe`** avoids exposure bias by training on-policy by default: the student generates answers to your prompts, and the teacher scores those exact tokens with top-k KL divergence so the student learns to recover from its own trajectories.
+Fine-tuning a small model on static teacher outputs often drifts as soon as the student generates slightly different wording. **`DistillRecipe`** avoids exposure bias by training on-policy by default: the student $\pi_S$ generates answers $y \sim \pi_S(\cdot \mid x)$ to your prompts, and the teacher $\pi_T$ scores those exact tokens with top-$k$ KL divergence so the student learns to recover from its own trajectories:
+
+$$
+\mathcal{L}_{\text{top-}k}(\theta) = \mathbb{E}_{y \sim \pi_S(\cdot \mid x)}\!\left[\sum_{t=1}^{|y|} D_{\text{KL}}^{(\text{top-}k)}\!\left(\pi_T(\cdot \mid x, y_{<t}) \;\|\; \pi_S(\cdot \mid x, y_{<t})\right)\right]
+$$
 
 ## What data you need
 

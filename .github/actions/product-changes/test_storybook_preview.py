@@ -4,13 +4,19 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = (
+CONSOLE_SCRIPT = (
     Path(__file__).resolve().parents[3]
     / "product/services/console/.storybook/ignore-build.sh"
+)
+WEBSITE_SCRIPT = (
+    Path(__file__).resolve().parents[3]
+    / "product/website/.storybook/ignore-build.sh"
 )
 
 
 class StorybookPreviewSelectionTest(unittest.TestCase):
+    SCRIPT = CONSOLE_SCRIPT
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -33,9 +39,9 @@ class StorybookPreviewSelectionTest(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-m", "change")
 
-    def ignored(self, baseline=None):
+    def ignored(self, baseline=None, script=None):
         result = subprocess.run(
-            ["bash", str(SCRIPT)],
+            ["bash", str(self.SCRIPT if script is None else script)],
             cwd=self.root,
             env={
                 **os.environ,
@@ -84,6 +90,48 @@ class StorybookPreviewSelectionTest(unittest.TestCase):
         self.baseline = self.git("rev-parse", "HEAD")
         self.git("mv", "product/services/console/src/old.tsx", "moved.tsx")
         self.git("commit", "-m", "move source out of console")
+        self.assertFalse(self.ignored())
+
+
+class WebsiteStorybookPreviewSelectionTest(StorybookPreviewSelectionTest):
+    SCRIPT = WEBSITE_SCRIPT
+
+    def test_unrelated_changes_skip(self):
+        self.commit("product/services/console/src/page.tsx")
+        self.assertTrue(self.ignored())
+
+    def test_console_source_builds_even_after_an_unrelated_commit(self):
+        self.commit("product/website/src/pages/HomePage.tsx")
+        self.commit("docs/unrelated.md")
+        self.assertFalse(self.ignored())
+
+    def test_content_markdown_builds(self):
+        self.commit("product/website/content/team/ada/ada.md")
+        self.assertFalse(self.ignored())
+
+    def test_shared_inputs_build(self):
+        for path in (
+            "product/pnpm-lock.yaml",
+            "product/tsconfig.base.json",
+            "product/website/storybook/vercel.json",
+            "mise.toml",
+        ):
+            with self.subTest(path=path):
+                self.commit(path)
+                self.assertFalse(self.ignored())
+                self.baseline = self.git("rev-parse", "HEAD")
+
+    def test_screenshots_and_prose_skip(self):
+        self.commit("product/website/screenshots/home.png")
+        self.commit("product/website/README.md")
+        self.commit("product/website/AGENTS.md")
+        self.assertTrue(self.ignored())
+
+    def test_renamed_source_builds(self):
+        self.commit("product/website/src/old.tsx")
+        self.baseline = self.git("rev-parse", "HEAD")
+        self.git("mv", "product/website/src/old.tsx", "moved.tsx")
+        self.git("commit", "-m", "move source out of website")
         self.assertFalse(self.ignored())
 
 

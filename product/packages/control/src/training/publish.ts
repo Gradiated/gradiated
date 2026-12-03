@@ -308,12 +308,15 @@ const trainedQuestions = (questions: unknown) => {
     Object.entries(questions).map(([name, question]) => {
       if (!question || typeof question !== "object") return [name, question];
       const q = question as Record<string, unknown>;
-      const criteria = jsonValue(q["criteria"]);
-      const instructions =
-        typeof q["instructions"] === "string" &&
-        /^\s*["{[]/.test(q["instructions"])
-          ? jsonValue(q["instructions"])
-          : q["instructions"];
+      // Older manifests encode both fields as canonical JSON strings (criteria then is a
+      // string: SystemOne criteria never are); newer ones store the values. Decode only the
+      // former, so an instruction that is itself a quoted string keeps its quotes.
+      const encoded = typeof q["criteria"] === "string";
+      const criteria = encoded ? jsonValue(q["criteria"]) : q["criteria"];
+      const instructions = encoded
+        ? jsonValue(q["instructions"])
+        : q["instructions"];
+      const levels = q["type"] === "score" ? q["levels"] : undefined;
 
       return [
         name,
@@ -322,6 +325,7 @@ const trainedQuestions = (questions: unknown) => {
           options: q["options"],
           ...(instructions === undefined ? {} : { instructions }),
           ...(criteria === undefined ? {} : { criteria }),
+          ...(levels === undefined ? {} : { levels }),
         },
       ];
     }),

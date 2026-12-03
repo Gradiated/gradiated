@@ -121,6 +121,20 @@ const decisionManifest = (
   ...overrides,
 });
 
+// A manifest from DecisionModelRecipe(schema=...): wording as JSON values, levels on a score.
+const schemaManifest = () =>
+  decisionManifest({
+    questions: {
+      rating: {
+        type: "score",
+        options: ["0", "1", "2"],
+        instructions: '"quoted on purpose"',
+        criteria: ["calm", "mild", "urgent"],
+        levels: [1, 2, 3],
+      },
+    },
+  });
+
 const routerManifest = (
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> => ({
@@ -567,6 +581,27 @@ describe("publishing grad artifacts", () => {
           criteria: ["poor", "fair", "good"],
         },
       },
+    });
+  });
+
+  it("keeps a schema-trained score's levels and raw wording as they are", async () => {
+    const { member, publisher, add } = await setup({ decisionBackbones });
+    add(schemaManifest(), { name: "ticket-triage" });
+    const { version } = await publisher.publish(
+      member.userId,
+      member.workspaceId,
+      { artifact: "ticket-triage@2026-11-26-1" },
+    );
+    expect(
+      (version.adapter as { questions: Record<string, unknown> }).questions[
+        "rating"
+      ],
+    ).toEqual({
+      type: "score",
+      options: ["0", "1", "2"],
+      instructions: '"quoted on purpose"',
+      criteria: ["calm", "mild", "urgent"],
+      levels: [1, 2, 3],
     });
   });
 

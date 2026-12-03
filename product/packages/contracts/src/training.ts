@@ -190,6 +190,13 @@ export const DecisionQuestionSchema = z
     z.strictObject({
       type: z.literal("score"),
       ...TrainedWordingFields,
+      levels: z
+        .array(z.union([z.string(), z.number()]))
+        .max(MAX_DECISION_OPTIONS)
+        .optional()
+        .describe(
+          "A score trained from a schema (DecisionModelRecipe(schema=...)): each level's native value in level order, which labels were mapped to by value. The SDKs map answers back with it. Not part of the fingerprint.",
+        ),
       options: z
         .array(z.string().regex(/^(0|[1-9]\d*)$/))
         .min(1)

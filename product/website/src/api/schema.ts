@@ -2951,6 +2951,8 @@ export interface components {
               }
             | unknown[]
             | null;
+          /** @description A score trained from a schema (DecisionModelRecipe(schema=...)): each level's native value in level order, which labels were mapped to by value. The SDKs map answers back with it. Not part of the fingerprint. */
+          levels?: (string | number)[];
           options: string[];
         };
     /** @description What the version takes and answers, for typed SDK handles (grad docs/MODEL_CONTRACTS.md). Derived from the version's adapter. */

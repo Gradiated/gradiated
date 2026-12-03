@@ -35,6 +35,17 @@ export const canonicalJson = (value: unknown): string => {
 const fingerprint = (structure: unknown) =>
   createHash("sha256").update(canonicalJson(structure), "utf8").digest("hex");
 
+/** The contract, or none for a legacy row it can't be derived from (a list never fails on one row). */
+export const safeContract = (
+  version: Parameters<typeof modelContract>[0],
+): ModelContract | undefined => {
+  try {
+    return modelContract(version);
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * A version's contract for typed SDK handles (grad docs/MODEL_CONTRACTS.md),
  * derived from its adapter: the shape, its structure's fingerprint and what a

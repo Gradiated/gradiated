@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalJson, modelContract } from "../src/routes/model-contracts.js";
+import {
+  canonicalJson,
+  modelContract,
+  safeContract,
+} from "../src/routes/model-contracts.js";
 
 const version = {
   id: "0198ae50-0000-7d4d-a8be-9f9b44b8c774",
@@ -98,5 +102,39 @@ describe("modelContract", () => {
     expect(canonicalJson({ b: [1, 'é"\\\n\u0001'], a: null })).toBe(
       '{"a":null,"b":[1,"é\\"\\\\\\n\\u0001"]}',
     );
+  });
+
+  it("carries a score's levels without changing the fingerprint", () => {
+    const question = (levels?: number[]) =>
+      modelContract({
+        ...version,
+        adapter: {
+          format: "decision_bundle",
+          ...artifact,
+          questions: {
+            urgency: {
+              type: "score",
+              options: ["0", "1", "2"],
+              instructions: "How urgent?",
+              criteria: ["calm", "mild", "urgent"],
+              ...(levels ? { levels } : {}),
+            },
+          },
+        },
+      } as Parameters<typeof modelContract>[0]);
+    const withLevels = question([1, 2, 3]);
+    expect(withLevels.decision?.questions["urgency"]).toMatchObject({
+      levels: [1, 2, 3],
+    });
+    expect(withLevels.fingerprint).toBe(question().fingerprint);
+  });
+
+  it("skips the contract of a row it can't derive one from", () => {
+    expect(
+      safeContract({
+        ...version,
+        adapter: { format: "decision_bundle", ...artifact },
+      } as unknown as Parameters<typeof modelContract>[0]),
+    ).toBeUndefined();
   });
 });

@@ -40,7 +40,7 @@ import {
 import type { Context } from "hono";
 import { ApiProblem, problems, requireUser } from "../http/problems.js";
 import type { ApiEnvironment } from "../types.js";
-import { modelContract } from "./model-contracts.js";
+import { safeContract } from "./model-contracts.js";
 
 const base = "/api/v1/workspaces/{workspace_id}";
 const errors = {
@@ -295,7 +295,7 @@ export const versionResponse = (
   status: version.status,
   is_production: task.productionVersionId === version.id,
   created_at: version.createdAt.toISOString(),
-  contract: modelContract(version),
+  contract: safeContract(version),
 });
 
 const listVersionFiles = createRoute({

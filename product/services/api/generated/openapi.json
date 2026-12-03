@@ -4304,6 +4304,21 @@
                 "items": {},
                 "description": "The trained criteria: choice options to descriptions, noul true/false descriptions, or score level descriptions."
               },
+              "levels": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                },
+                "maxItems": 255,
+                "description": "A score trained from a schema (DecisionModelRecipe(schema=...)): each level's native value in level order, which labels were mapped to by value. The SDKs map answers back with it. Not part of the fingerprint."
+              },
               "options": {
                 "type": "array",
                 "items": {

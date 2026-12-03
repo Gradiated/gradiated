@@ -17,12 +17,12 @@ Start with ~500 prompts per candidate model (2,000+ for diverse workloads) in a 
 - **Model coverage:**
   - **Already logging multiple models?** If traces include `metadata.model` and outcome scores for each candidate, `RouterRecipe` trains directly on them.
   - **Only logging one model?** Pass `models=[...]` and a `Judge` (or `Rubric` of built-in checks). `grad` replays your prompts against the candidates and grades them in a labeling eval before training.
-- **Quality signal:** Pass a [`Judge`](/docs/training/rubrics/), a server-side `Rubric`, or the name of an existing score on your records (`rubric="resolved"`).
+- **Quality signal:** Pass a [`Judge`](/docs/training/rubrics/), a server-side `Rubric`, or the name of an existing score on your records (`rubric="resolved"`). Scores are in [0, 1], and booleans count as 1 and 0. For ratings on another scale, such as 1–5 stars, pass `score_range=(1, 5)` and they are rescaled to [0, 1].
 - **Cost weighting (optional):** Pass `pricing={"qwen/qwen3-8b": 0.0004, ...}` (USD per request) or log `metrics.cost_usd` per record. Labeling evals record catalog costs automatically. Without pricing, the router maximizes offload volume.
 
 ## Train the router
 
-By default, `RouterRecipe` trains a `qwen/qwen3-0.6b` router, holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
+`RouterRecipe` trains one configuration: an MLP head (LayerNorm → 256 hidden units → GELU → one logit per candidate) on frozen `qwen/qwen3.5-2b`, cut after layer 12, reading the last prompt token (at most the last 8,192 tokens, `max_seq_len`). Each prompt is encoded once. The head then trains on the cached states with AdamW, early-stopped on held-out prompts and keeping its best epoch, so `epochs`, `batch_size` and `lr` don't apply and the plan shows one step. It holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -135,7 +135,9 @@ grad runs create -f support-router.yaml --max-cost-usd 20 --wait
 | `rubric`           | required when >1 score             | Pass a score name (`"resolved"`), a `Judge`, or a `Rubric` of judges/validators.                                   |
 | `max_quality_drop` | `0.02`                             | Maximum acceptable quality drop vs. the fallback model (e.g. `0.01` for stricter SLA, `0.05` for maximum savings). |
 | `pricing`          | from `metrics.cost_usd` or catalog | Override USD-per-request cost per candidate model.                                                                 |
-| `model`            | `"qwen/qwen3-0.6b"`                | Upgrade to `"qwen/qwen3-1.7b"` for subtle routing boundaries.                                                      |
+| `score_range`      | `(0, 1)`                           | The scale your scores use, such as `(1, 5)` or `(1, 10)`; scores are rescaled to [0, 1].                           |
+| `max_seq_len`      | `8192`                             | Prompt tokens the router reads (the last ones). Lower it for faster training on long agent traces.                 |
+| `model`            | `"qwen/qwen3.5-2b"` (fixed)        | The router always uses frozen `qwen/qwen3.5-2b` cut after layer 12; another model or adapter is rejected.          |
 
 See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for all options. Combine a router with [SFT](/docs/training/recipes/sft/) or [distillation](/docs/training/recipes/distillation/) by routing between your fine-tuned small model and a frontier fallback (logged and scored via `rubric="<score>"`).
 
@@ -179,7 +181,7 @@ Inspect `run.eval_report` before shipping. `RouterRecipe` separates calibration 
 
 ## Use the router
 
-The run exports a `router_bundle` containing the backbone LoRA, scoring head, and `router_config.json` (candidates, per-candidate `temperatures`, `policy`, calibrated `lambda` / `threshold`, pricing, and fallback). Download it and apply routing decisions with the zero-dependency **`RouterPolicy`** built into both the Python and TypeScript SDKs (or load weights directly with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle)):
+The run exports a head-only `router_bundle`: the scoring head and `router_config.json` (the backbone, its pinned revision and `layer`, candidates, per-candidate `temperatures`, `policy`, calibrated `lambda` / `threshold`, pricing, and fallback). Every router shares one truncated stock backbone. Download it and apply routing decisions with the zero-dependency **`RouterPolicy`** built into both the Python and TypeScript SDKs (or load weights directly with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle)):
 
 ```bash
 grad artifacts download support-router@latest --output ./support-router

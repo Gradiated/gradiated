@@ -122,6 +122,8 @@ describe("model configurations", () => {
     "z-ai/glm-5.3": { input: [1_400, 260], output: [4_400, 4_400] },
     "posthog/jeeves": { input: [20, 20], output: [0] },
     "posthog/jevk5": { input: [20, 20], output: [0] },
+    // Placeholder until router pricing is set; the model starts unavailable.
+    "gradiated/router-heads": { input: [20, 20], output: [0] },
   };
 
   it.each([...catalogModels, ...legacyModels])(
@@ -160,6 +162,7 @@ describe("model configurations", () => {
       "z-ai/glm-5.3": "z-ai/glm-5.3",
       "posthog/jeeves": null,
       "posthog/jevk5": null,
+      "gradiated/router-heads": null,
     });
     for (const mapping of Object.values(mappings)) {
       if (typeof mapping === "string") OpenRouterModelIdSchema.parse(mapping);
@@ -202,6 +205,7 @@ describe("model configurations", () => {
       "chat",
       "chat",
       "chat",
+      "decision",
       "decision",
       "decision",
     ]);
@@ -411,9 +415,14 @@ it("backfills each existing model with the type its definition declares", () => 
   const backfilled = [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]);
 
   expect(backfilled.sort()).toEqual(
-    // Owned models are new rows, written with their type.
+    // Owned models and the router runtime's model are new rows, written with their type.
     [...catalogModels, ...legacyModels, ...trainingOnlyModels()]
-      .filter((model) => model.type === "decision" && !("owner" in model))
+      .filter(
+        (model) =>
+          model.type === "decision" &&
+          !("owner" in model) &&
+          model.id !== "gradiated/router-heads",
+      )
       .map((model) => model.id)
       .sort(),
   );

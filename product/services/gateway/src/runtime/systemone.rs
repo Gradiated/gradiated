@@ -90,7 +90,11 @@ pub(super) fn normalize_response(
     let Some(Value::Object(answers)) = object.remove("answers") else {
         return Err(ProtocolViolation::DecisionAnswer.into());
     };
-    validate_answers(&answers, request.answer_shapes())?;
+    validate_answers(
+        &answers,
+        request.answer_shapes(),
+        request.independent_choices,
+    )?;
 
     let usage = decision_usage(object.get("usage"))?;
     let latency_ms = object.remove("latency_ms").map(latency).transpose()?;
@@ -143,6 +147,7 @@ fn decision_usage(usage: Option<&Value>) -> Result<NormalizedUsage, RuntimeFailu
 fn validate_answers(
     answers: &Map<String, Value>,
     shapes: &[(String, AnswerShape)],
+    independent_choices: bool,
 ) -> Result<(), RuntimeFailure> {
     ensure_answer(answers.len() == shapes.len())?;
 
@@ -151,13 +156,17 @@ fn validate_answers(
             .get(id)
             .and_then(Value::as_object)
             .ok_or(ProtocolViolation::DecisionAnswer)?;
-        validate_answer(answer, shape)?;
+        validate_answer(answer, shape, independent_choices)?;
     }
 
     Ok(())
 }
 
-fn validate_answer(answer: &Map<String, Value>, shape: &AnswerShape) -> Result<(), RuntimeFailure> {
+fn validate_answer(
+    answer: &Map<String, Value>,
+    shape: &AnswerShape,
+    independent_choices: bool,
+) -> Result<(), RuntimeFailure> {
     ensure_answer(answer.get("type").and_then(Value::as_str) == Some(shape.type_name()))?;
 
     match shape {
@@ -166,11 +175,11 @@ fn validate_answer(answer: &Map<String, Value>, shape: &AnswerShape) -> Result<(
         ),
         AnswerShape::Choice { options } => {
             validate_choice(answer, options)?;
-            validate_distribution(answer, options)
+            validate_distribution(answer, options, !independent_choices)
         }
         AnswerShape::Score { levels } => {
             let outcomes = score_outcomes(answer, *levels)?;
-            validate_distribution(answer, &outcomes)
+            validate_distribution(answer, &outcomes, true)
         }
     }
 }
@@ -212,9 +221,12 @@ fn score_outcomes(
     Ok(outcomes)
 }
 
+/// Every probability is in [0, 1] and each outcome has one; a distribution must also
+/// sum to one. A router's choice probabilities are independent success estimates.
 fn validate_distribution(
     answer: &Map<String, Value>,
     outcomes: &[String],
+    sums_to_one: bool,
 ) -> Result<(), RuntimeFailure> {
     ensure_answer(bounded_value(field(answer, "confidence")?, 1.0))?;
 
@@ -229,6 +241,10 @@ fn validate_distribution(
                     .is_some_and(|value| bounded_value(value, 1.0))
             }),
     )?;
+
+    if !sums_to_one {
+        return Ok(());
+    }
 
     // Upstream independently rounds each probability to two decimal places.
     // Accumulated rounding error can exceed .02 for larger option sets.

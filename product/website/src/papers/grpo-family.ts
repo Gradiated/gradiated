@@ -36,3 +36,25 @@ export const grpoFamily = new Map([
     },
   ],
 ]);
+
+export const grpoComparison = new Map([
+  ...grpoFamily,
+  [
+    "gspo",
+    {
+      useWhen:
+        "Individual token probability ratios fluctuate sharply during training, especially on long responses from a mixture-of-experts model.",
+      reason:
+        "GSPO clips one length-normalized importance ratio per response. All tokens in that response share the same clipping decision.",
+    },
+  ],
+  [
+    "rloo",
+    {
+      useWhen:
+        "Rollouts are expensive and you want to train with a small group of completions per prompt.",
+      reason:
+        "Each completion uses the mean reward of the other completions as its baseline. With two completions, each one supplies the baseline for the other.",
+    },
+  ],
+]);

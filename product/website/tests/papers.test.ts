@@ -520,7 +520,7 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain("LoC");
   });
 
-  it("compares GRPO variants under Related papers on the GRPO guide", () => {
+  it("compares six methods in a single table on the GRPO guide", () => {
     const html = renderToString(
       createElement(
         StaticRouter,
@@ -529,14 +529,17 @@ describe("papers pages SSR", () => {
       ),
     );
 
-    const related = html.match(/id="related-papers".*?<\/table>.*?<\/ul>/)?.[0];
-    expect(related).toContain("Choosing a GRPO variant");
-    const comparison = related?.match(
+    expect(html).toContain(
+      'id="paper-grpo-comparison">GRPO variants and alternatives</h2>',
+    );
+    expect(html).not.toContain('class="gr-paper-related-list"');
+    expect(html).not.toContain(">Related papers</h2>");
+    const comparison = html.match(
       /<table aria-labelledby="paper-grpo-comparison".*?<\/table>/,
     )?.[0];
     expect(comparison).toContain('<th scope="row">GRPO</th>');
     expect(
-      [...(related ?? "").matchAll(/href="\/papers\/([^/]+)\/"/g)].map(
+      [...(comparison ?? "").matchAll(/href="\/papers\/([^/]+)\/"/g)].map(
         ([, slug]) => slug,
       ),
     ).toEqual(["dr-grpo", "dapo", "cispo", "gspo", "rloo"]);
@@ -614,7 +617,9 @@ describe("papers pages SSR", () => {
       expect(html).toContain("Log in");
       expect(html).toContain("brew install gradiated/tap/grad");
       expect(html).toContain("When to use");
-      expect(html).toContain("Related papers");
+      if (paper.slug !== "grpo") {
+        expect(html).toContain("Related papers");
+      }
       expect(html).toContain("gr-paper-bench-svg");
       expect(html).not.toContain("Copy script");
       expect(html).toContain("Copy agent prompt");

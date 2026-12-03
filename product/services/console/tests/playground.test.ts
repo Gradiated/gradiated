@@ -6,6 +6,7 @@ import {
   chatRequest,
   DEFAULT_SETTINGS,
   effectiveSettings,
+  modelGroup,
   NO_CAPABILITIES,
   playgroundModels,
   replyStats,
@@ -16,6 +17,7 @@ import {
   type PlaygroundMessage,
   type PlaygroundSettings,
 } from "@/lib/playground";
+import { ROUTER_MODEL_ID } from "@/lib/decision";
 import type { TaskRow } from "@/store/fine-tuning-types";
 
 const hosted = (
@@ -141,12 +143,12 @@ describe("playgroundModels", () => {
     ]);
     expect(models[2]?.capabilities).toEqual(models[1]?.capabilities);
   });
-  it("lists hosted chat models, then tasks with a production version", () => {
+  it("lists hosted chat models, then decision models, then tasks with a production version", () => {
     const models = playgroundModels(
       [
         hosted("z-ai/glm-5.3-flash"),
-        hosted("deepseek/deepseek-v4.1-flash-1017", { status: "unavailable" }),
         hosted("jaredpalmer/kev-9b", { type: "decision" }),
+        hosted("deepseek/deepseek-v4.1-flash-1017", { status: "unavailable" }),
         hosted("Qwen/Qwen3-8B"),
       ],
       [task("support-assistant", true), task("untrained", false)],
@@ -154,15 +156,49 @@ describe("playgroundModels", () => {
     );
 
     expect(
-      models.map(({ id, source, available }) => [id, source, available]),
+      models.map(({ id, source, kind, available }) => [
+        id,
+        source,
+        kind,
+        available,
+      ]),
     ).toEqual([
-      ["z-ai/glm-5.3-flash", "hosted", true],
-      ["deepseek/deepseek-v4.1-flash-1017", "hosted", false],
-      ["acme/support-assistant", "workspace", true],
+      ["z-ai/glm-5.3-flash", "hosted", "chat", true],
+      ["deepseek/deepseek-v4.1-flash-1017", "hosted", "chat", false],
+      ["jaredpalmer/kev-9b", "hosted", "decision", true],
+      ["acme/support-assistant", "workspace", "chat", true],
     ]);
     expect(models[0]?.label).toBe("GLM-5.3 Flash");
-    expect(models[2]?.label).toBe("acme/support-assistant");
-    expect(models[2]?.iconId).toBe("z-ai/glm-5.3-flash");
+    expect(models[3]?.label).toBe("acme/support-assistant");
+    expect(models[3]?.iconId).toBe("z-ai/glm-5.3-flash");
+  });
+
+  it("marks routers and tasks on decision models, and hides the router model", () => {
+    const models = playgroundModels(
+      [
+        hosted("gradiated/linden-1", { type: "decision" }),
+        hosted(ROUTER_MODEL_ID, { type: "decision", status: "unavailable" }),
+      ],
+      [
+        { ...task("support-router", true), base_model_id: ROUTER_MODEL_ID },
+        { ...task("triage", true), base_model_id: "gradiated/linden-1" },
+      ],
+      "acme",
+      { task: "support-router", name: "acme/support-router/v2" },
+    );
+
+    expect(models.map(({ id, kind, task }) => [id, kind, task])).toEqual([
+      ["gradiated/linden-1", "decision", undefined],
+      ["acme/support-router", "router", "support-router"],
+      ["acme/triage", "decision", "triage"],
+      ["acme/support-router/v2", "router", "support-router"],
+    ]);
+    expect(models.map(modelGroup)).toEqual([
+      "Decision models",
+      "Your models",
+      "Your models",
+      "Your models",
+    ]);
   });
 
   it("leaves out a task whose name is also a hosted model id", () => {

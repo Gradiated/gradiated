@@ -1,6 +1,6 @@
 ---
 name: Dr Aidan McConnell
-role: Technical Staff – Hardware
+role: Technical Staff
 summary: PhD in semiconductor quantum computing.
 order: 3
 # Where you are based, to the city. Public, and puts you on the map.

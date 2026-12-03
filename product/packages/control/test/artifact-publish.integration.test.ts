@@ -389,6 +389,28 @@ describe("publishing grad artifacts", () => {
     });
   });
 
+  it("keeps router publishing off until the router model is in the catalog", async () => {
+    const { member, publisher, add } = await setup({
+      routerBackbones: {
+        [ROUTER_REPO]: {
+          model_id: "gradiated/router-heads-missing",
+          repository: ROUTER_REPO,
+          revision: ROUTER_REVISION,
+        },
+      },
+    });
+    const artifact = add(routerManifest(), { name: "support-router" });
+
+    await expect(
+      publisher.publish(member.userId, member.workspaceId, {
+        artifact: artifact.id,
+      }),
+    ).rejects.toMatchObject({
+      code: "format_not_servable_yet",
+      message: expect.stringContaining("not in the catalog"),
+    });
+  });
+
   it.each([
     [
       { adapter: { kind: "lora", rank: 8 } },

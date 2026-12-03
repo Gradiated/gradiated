@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
-import { Navigate, useRouter } from "@tanstack/react-router";
-import { Check, LoaderCircle } from "lucide-react";
+import { Link, Navigate, useRouter } from "@tanstack/react-router";
+import { ArrowRight, Check, LoaderCircle } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import {
@@ -17,11 +17,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import {
   authorizeUrl,
   formatDeviceUserCode,
   normalizeDeviceUserCode,
   OAUTH_SCOPE_DESCRIPTIONS,
+  oauthPostAuthDestination,
   organizationLabel,
 } from "@/lib/oauth";
 import { queryKeys } from "@/lib/query-keys";
@@ -257,7 +259,14 @@ export const OAuthDevicePage = () => {
   const [decision, setDecision] = useState<{
     status: "approved" | "denied";
     clientName: string;
+    destination: "/training/runs" | "/";
   } | null>(null);
+  const selectOrganization = useWorkspaceSelection(
+    (state) => state.selectOrganization,
+  );
+  const selectWorkspace = useWorkspaceSelection(
+    (state) => state.selectWorkspace,
+  );
 
   const device = useQuery({
     queryKey: ["oauth-device", normalizeDeviceUserCode(submittedCode)],
@@ -281,10 +290,23 @@ export const OAuthDevicePage = () => {
         accept: true,
         workspace_id: selected,
       }),
-    onSuccess: (response) => {
+    onSuccess: (response, selected) => {
+      const selectedOption = options.find(
+        (option) => option.value === selected,
+      );
+
+      if (selectedOption?.groupKey) {
+        selectOrganization(selectedOption.groupKey);
+        selectWorkspace(selected);
+      }
+
       setDecision({
         status: response.status,
         clientName: device.data?.client_name ?? "The application",
+        destination: oauthPostAuthDestination(
+          device.data?.scopes ?? [],
+          TRAINING_AVAILABLE,
+        ),
       });
     },
   });
@@ -299,6 +321,10 @@ export const OAuthDevicePage = () => {
       setDecision({
         status: response.status,
         clientName: device.data?.client_name ?? "The application",
+        destination: oauthPostAuthDestination(
+          device.data?.scopes ?? [],
+          TRAINING_AVAILABLE,
+        ),
       });
     },
   });
@@ -309,7 +335,7 @@ export const OAuthDevicePage = () => {
   if (decision) {
     return (
       <AuthCard>
-        <div className="space-y-4 p-6 md:p-8">
+        <div className="space-y-6 p-6 md:p-8">
           <div className="space-y-1">
             <h1 className="text-xl font-semibold">
               {decision.status === "approved"
@@ -318,10 +344,17 @@ export const OAuthDevicePage = () => {
             </h1>
             <p className="text-sm text-muted-foreground">
               {decision.status === "approved"
-                ? "You can close this tab and return to your terminal."
-                : `${decision.clientName} was not granted access. You can close this tab.`}
+                ? "Return to your terminal, or open the Gradiated console."
+                : `${decision.clientName} was not granted access. You can close this tab or open the Gradiated console.`}
             </p>
           </div>
+
+          <Button asChild className="w-full">
+            <Link to={decision.destination}>
+              Go to console
+              <ArrowRight />
+            </Link>
+          </Button>
         </div>
       </AuthCard>
     );

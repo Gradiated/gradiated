@@ -1,6 +1,6 @@
 ---
 name: Josh Snyder
-role: Cofounder
+role: CTO
 summary: Previously led AI engineering at PostHog, and before that founded TimeNavi. Based in Cambridge, UK.
 order: 2
 # Where you are based, to the city. Public, and puts you on the map.

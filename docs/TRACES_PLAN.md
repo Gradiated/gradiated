@@ -6,8 +6,8 @@ storage sections of the task fine-tuning contracts and of
 [PROXY_FEATURE_PLAN.md](PROXY_FEATURE_PLAN.md) where they differ. See
 [Superseded decisions](#superseded-decisions).
 
-Adapter hosting and production promotion are proposed in the
-[fine-tuning plan](TASK_FINE_TUNING_FROM_TRACES_PLAN.md#proposed-hosting-and-production-promotion).
+Adapter hosting and production promotion are specified in the
+[serving contract](TASK_FINE_TUNING_SERVING_CONTRACT.md).
 
 The [LoRA hosting PR stack](LORA_HOSTING_PR_STACK.md) defines the proposed
 implementation order and acceptance checks. Adapters are served on the SGLang
@@ -387,8 +387,7 @@ dropped-capture counter and a simple threshold alert for sustained drops.
 
 ## Superseded decisions
 
-- The ClickHouse `traces` table in
-  [TASK_FINE_TUNING_FROM_TRACES_PLAN.md](TASK_FINE_TUNING_FROM_TRACES_PLAN.md),
+- The ClickHouse `traces` table in the retired fine-tuning plan,
   [TASK_FINE_TUNING_GATEWAY_CONTRACT.md](TASK_FINE_TUNING_GATEWAY_CONTRACT.md)
   and [TASK_FINE_TUNING_OPERATIONS_CONTRACT.md](TASK_FINE_TUNING_OPERATIONS_CONTRACT.md):
   generation content lives in S3 and no table holds it.

@@ -136,6 +136,34 @@ export const streamChatCompletion = async ({
   }
 };
 
+export const systemOne = async ({
+  apiKey,
+  request,
+  signal,
+}: {
+  apiKey: string;
+  request: Omit<components["schemas"]["SystemOneRequest"], "service_tier">;
+  signal: AbortSignal;
+}): Promise<components["schemas"]["SystemOneResponse"]> => {
+  const { data, error, response } = await api.POST("/v1/systemone", {
+    body: { ...request, service_tier: "default" },
+    headers: { Authorization: `Bearer ${apiKey}` },
+    credentials: "omit",
+    signal,
+  });
+
+  if (!data) {
+    throw new InferenceError(
+      STATUS_MESSAGES[response.status] ??
+        envelopeMessage(error) ??
+        `Request failed with status ${response.status}.`,
+      response.status,
+    );
+  }
+
+  return data;
+};
+
 export const serverSentEventData = () => {
   let buffer = "";
 

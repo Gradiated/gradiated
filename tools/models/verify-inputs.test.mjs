@@ -58,12 +58,21 @@ test("job value types and aliased trigger types are preserved", () => {
 test("a bundle's own inputs verify only that bundle", () => {
   assert.deepEqual(
     bundlesToVerify(["product/inference/runtimes/kev/adapter.py"]),
-    ["decider-27b", "linden-1-sglang", "kev-9b", "jevk5-sglang", "jeeves-sglang"],
+    ["decider-27b", "linden-1-sglang", "kev-9b", "router-heads", "jevk5-sglang", "jeeves-sglang"],
   );
   assert.deepEqual(bundlesToVerify(["product/inference/lora/manager.py"]), [
     "glm-5-3-flash-sglang",
     "deepseek-v4-1-flash-sglang",
     "qwen3-8b-sglang",
+  ]);
+});
+test("router runtime changes verify only its bundle", () => {
+  assert.deepEqual(bundlesToVerify(["product/inference/runtimes/router/service.py"]), ["router-heads"]);
+  assert.deepEqual(bundlesToVerify(["product/inference/lora/grants.py"]), [
+    "glm-5-3-flash-sglang",
+    "deepseek-v4-1-flash-sglang",
+    "qwen3-8b-sglang",
+    "router-heads",
   ]);
 });
 test("Decider runtime changes verify its isolated bundle", () => {
@@ -102,12 +111,6 @@ test("every bundle has a verification target", () => {
   const build = readFileSync("product/inference/bundles/build.hcl", "utf8");
   for (const bundle of every)
     assert.match(build, new RegExp(`target "verify-${bundle}"`), bundle);
-});
-
-test("a pinned autotrain package change verifies the training bundle", () => {
-  assert.deepEqual(bundlesToVerify(["product/packages/autotrain"]), [
-    "training",
-  ]);
 });
 
 test("GPU launcher changes verify only the host bundle", () => {

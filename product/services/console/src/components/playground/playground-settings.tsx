@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   effectiveSettings,
-  MODEL_SOURCE_LABEL,
+  modelGroup,
   reasoningEfforts,
   supports,
   type PlaygroundModel,
@@ -21,6 +21,48 @@ import {
   type PlaygroundSettingsPatch,
   type ServiceTier,
 } from "@/lib/playground";
+
+export const ModelPicker = ({
+  models,
+  loading,
+  value,
+  onChange,
+}: {
+  models: readonly PlaygroundModel[];
+  loading: boolean;
+  value: string;
+  onChange: (model: string) => void;
+}) => {
+  const options = models.map((model) => ({
+    value: model.id,
+    label: model.label,
+    group: modelGroup(model),
+    disabled: !model.available,
+  }));
+
+  return (
+    <Field>
+      <span aria-hidden="true" className="text-sm leading-snug font-medium">
+        Model
+      </span>
+      <OptionCombobox
+        label="Model"
+        className="w-full"
+        value={value}
+        options={options}
+        disabled={!options.length}
+        placeholder={loading ? "Loading models…" : "No models available"}
+        onValueChange={onChange}
+        renderOption={(option) => (
+          <ModelLabel
+            id={models.find((model) => model.id === option.value)?.iconId}
+            label={option.label}
+          />
+        )}
+      />
+    </Field>
+  );
+};
 
 // What each tier trades for its usage multiplier.
 const TIER_BENEFIT: Record<ServiceTier, string> = {
@@ -47,35 +89,15 @@ export const PlaygroundSettingsPanel = ({
   const effective = effectiveSettings(settings);
   const { parameters, outputTokens } = settings.capabilities;
   const accepts = (name: string) => supports(parameters, name);
-  const options = models.map((model) => ({
-    value: model.id,
-    label: model.label,
-    group: MODEL_SOURCE_LABEL[model.source],
-    disabled: !model.available,
-  }));
 
   return (
     <div className="space-y-5">
-      <Field>
-        <span aria-hidden="true" className="text-sm leading-snug font-medium">
-          Model
-        </span>
-        <OptionCombobox
-          label="Model"
-          className="w-full"
-          value={settings.model}
-          options={options}
-          disabled={!options.length}
-          placeholder={loading ? "Loading models…" : "No models available"}
-          onValueChange={(model) => onChange({ model })}
-          renderOption={(option) => (
-            <ModelLabel
-              id={models.find((model) => model.id === option.value)?.iconId}
-              label={option.label}
-            />
-          )}
-        />
-      </Field>
+      <ModelPicker
+        models={models}
+        loading={loading}
+        value={settings.model}
+        onChange={(model) => onChange({ model })}
+      />
       <Field>
         <FieldLabel htmlFor={systemPromptId}>System prompt</FieldLabel>
         <Textarea

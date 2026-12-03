@@ -15,24 +15,29 @@ import type { SdkLanguage } from "./training/data";
 
 const STORAGE_KEY = "gradiated.docs.lang";
 
-/* Tab labels that mean the same language as a picker choice. */
+/* Labels used by authored code samples. */
 const ALIASES: Record<SdkLanguage, string[]> = {
   Python: ["Python"],
   TypeScript: ["TypeScript", "Node", "JavaScript"],
   Go: ["Go"],
   Rust: ["Rust"],
-  CLI: ["CLI", "CLI (YAML)"],
+  CLI: ["CLI"],
 };
 
-export const languageOfLabel = (label: string): SdkLanguage | null =>
-  SDK_LANGUAGES.find((language) => ALIASES[language].includes(label)) ?? null;
+export const languageOfLabel = (label: string): SdkLanguage | null => {
+  const name = label.replace(/ \(.*\)$/, "");
+
+  return (
+    SDK_LANGUAGES.find((language) => ALIASES[language].includes(name)) ?? null
+  );
+};
 
 export const indexForLanguage = (
   labels: readonly string[],
   language: SdkLanguage | null,
 ): number =>
   language
-    ? labels.findIndex((label) => ALIASES[language].includes(label))
+    ? labels.findIndex((label) => languageOfLabel(label) === language)
     : -1;
 
 type LanguageState = {
@@ -114,54 +119,5 @@ export const DocsLanguageProvider = ({
     <DocsLanguageContext.Provider value={value}>
       {children}
     </DocsLanguageContext.Provider>
-  );
-};
-
-/** The page-wide choice: every SDK sample on every page follows it. */
-export const DocsLanguagePicker = (): ReactElement => {
-  const { language, setLanguage } = useDocsLanguage();
-  const current = language ?? "Python";
-
-  return (
-    <div
-      aria-label="SDK language for every code sample"
-      className="gr-doc-langpick"
-      role="radiogroup"
-    >
-      {SDK_LANGUAGES.map((option) => (
-        <button
-          aria-checked={option === current}
-          className="gr-doc-langpick-option"
-          key={option}
-          onClick={(event) => setLanguage(option, event.currentTarget)}
-          onKeyDown={(event) => {
-            const step =
-              event.key === "ArrowRight"
-                ? 1
-                : event.key === "ArrowLeft"
-                  ? -1
-                  : 0;
-            if (!step) return;
-
-            event.preventDefault();
-            const index = SDK_LANGUAGES.indexOf(current);
-            const next =
-              SDK_LANGUAGES[
-                (index + step + SDK_LANGUAGES.length) % SDK_LANGUAGES.length
-              ];
-            setLanguage(next, event.currentTarget);
-            const sibling = event.currentTarget.parentElement?.children[
-              SDK_LANGUAGES.indexOf(next)
-            ] as HTMLElement | undefined;
-            sibling?.focus();
-          }}
-          role="radio"
-          tabIndex={option === current ? 0 : -1}
-          type="button"
-        >
-          {option}
-        </button>
-      ))}
-    </div>
   );
 };

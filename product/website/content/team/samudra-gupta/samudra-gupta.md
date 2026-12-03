@@ -1,6 +1,6 @@
 ---
 name: Samudra Gupta
-role: Designer
+role: Technical Staff
 summary: Leads design, turning Gradiated's technical ambition into a clear, distinctive experience.
 order: 8
 # Where you are based, to the city. Public, and puts you on the map.

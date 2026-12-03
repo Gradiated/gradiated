@@ -6,7 +6,7 @@ import {
   type TaskVersionAdapter,
 } from "@gradiated/contracts";
 import type { ControlDatabase } from "../db/client.js";
-import { tasks, taskVersions, workspaces } from "../db/schema/index.js";
+import { models, tasks, taskVersions, workspaces } from "../db/schema/index.js";
 import { ControlServiceError } from "../errors.js";
 import {
   TaskRecordSchema,
@@ -19,6 +19,15 @@ import { isTakenModelName, TAKEN_MODEL_NAME } from "./model-names.js";
 const artifactIdOf = sql`${taskVersions.adapter}->'source'->>'artifact_id'`;
 
 export const createPublishStore = (database: ControlDatabase) => ({
+  async modelExists(id: string) {
+    const [row] = await database
+      .select({ id: models.id })
+      .from(models)
+      .where(eq(models.id, id));
+
+    return row !== undefined;
+  },
+
   async findArtifactVersion(taskId: string, artifactId: string) {
     const [row] = await database
       .select()

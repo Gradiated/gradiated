@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import {
+  settledRuns,
+  type DecisionDraft,
+  type DecisionRun,
+} from "@/lib/decision";
 import { installedServers, type InstalledMcpServer } from "@/lib/mcp";
 import {
   DEFAULT_SETTINGS,
@@ -15,6 +20,9 @@ export interface PlaygroundConversation {
   sessionId: string;
   // Headers can hold credentials; sign-out clears the store with them.
   mcpServers: InstalledMcpServer[];
+  // Decision models keep a draft per model and share one run history.
+  decisions: Record<string, DecisionDraft>;
+  decisionRuns: DecisionRun[];
 }
 
 const emptyConversation = (): PlaygroundConversation => ({
@@ -23,6 +31,8 @@ const emptyConversation = (): PlaygroundConversation => ({
   messages: [],
   sessionId: crypto.randomUUID(),
   mcpServers: installedServers(undefined),
+  decisions: {},
+  decisionRuns: [],
 });
 
 interface PlaygroundState {
@@ -46,6 +56,8 @@ export const playgroundConversation = (
         ...stored,
         options: { ...DEFAULT_SETTINGS, ...stored.options },
         mcpServers: installedServers(stored.mcpServers),
+        decisions: stored.decisions ?? {},
+        decisionRuns: stored.decisionRuns ?? [],
       }
     : emptyConversation();
 };
@@ -106,7 +118,13 @@ export const usePlaygroundStore = create<PlaygroundState>()(
               .filter(([workspaceId]) => workspaceId !== "")
               .map(([workspaceId, conversation]) => [
                 workspaceId,
-                { ...conversation, messages: settled(conversation.messages) },
+                {
+                  ...conversation,
+                  messages: settled(conversation.messages),
+                  ...(conversation.decisionRuns
+                    ? { decisionRuns: settledRuns(conversation.decisionRuns) }
+                    : {}),
+                },
               ]),
           ),
         };

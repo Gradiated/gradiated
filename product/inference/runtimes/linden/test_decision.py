@@ -281,6 +281,13 @@ class BundleValidationTests(Case):
             with self.subTest(path=path):
                 self.assert_refused(setter(path, value))
 
+    def test_max_seq_len_may_not_exceed_what_linden_1_serves(self):
+        self.assert_refused(lambda config: config.update(max_seq_len=service.MAX_TOKENS + 1))
+        for length in (8192, service.MAX_TOKENS):
+            config = fixture_config()
+            config['max_seq_len'] = length
+            load(write_bundle(self.tmp / f'ok{length}', config))
+
     def test_question_names_and_heads_must_agree(self):
         def rename(config):
             config['questions']['a.b'] = config['questions'].pop('desk')

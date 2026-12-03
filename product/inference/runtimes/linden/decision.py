@@ -196,7 +196,9 @@ def check_config(cfg, serving):
     _problem(cfg.get('hidden_size') == serving.hidden_size and type(cfg.get('hidden_size')) is int,
              f'hidden_size {cfg.get("hidden_size")!r} is not {serving.hidden_size}', problems)
     length = cfg.get('max_seq_len')
-    _problem(type(length) is int and length > 0, 'max_seq_len must be a positive integer', problems)
+    # Training skips longer records; serving keeps linden-1's own limit, so only a limit it cannot serve is refused.
+    _problem(type(length) is int and 0 < length <= serving.max_tokens,
+             f'max_seq_len must be 1..{serving.max_tokens}', problems)
     _problem(cfg.get('head_file') == HEAD_FILE, f'head_file is not {HEAD_FILE}', problems)
     _problem(type(cfg.get('calibrated')) is bool, 'calibrated must be a boolean', problems)
     questions, heads = cfg.get('questions'), cfg.get('heads')

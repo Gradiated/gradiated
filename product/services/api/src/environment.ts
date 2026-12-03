@@ -44,6 +44,9 @@ const ApiOnlyEnvironmentSchema = z.object({
   // adapters: {"qwen/qwen3-8b": {"model_id", "repository", "revision"}}. Bases
   // not listed fall back to the catalog's training profiles.
   GRAD_SERVING_BASES: z.string().min(2).optional(),
+  // Router backbones by Hugging Face repository, in GRAD_SERVING_BASES's shape. Publishing
+  // router_bundle artifacts stays off until one is set (docs/ROUTER_SERVING.md).
+  GRAD_ROUTER_BACKBONES: z.string().min(2).optional(),
   // Workspace integration credentials are sealed with data keys from this KMS
   // key (ARN or alias). Locally, INTEGRATIONS_ENCRYPTION_KEY (32 random bytes
   // in base64) seals them instead. With neither, integrations answer 503.

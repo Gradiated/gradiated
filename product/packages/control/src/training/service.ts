@@ -42,6 +42,7 @@ export const createTrainingService = (
     bundles?: Pick<ObjectStorage, "head" | "uri">;
     uploadsClosed?: boolean;
     servingBases?: ServingBases;
+    routerBackbones?: ServingBases;
   } = {},
 ) => {
   const records = createTrainingStore(database);
@@ -50,6 +51,9 @@ export const createTrainingService = (
     ...(artifacts.grad ? { grad: artifacts.grad } : {}),
     ...(artifacts.bundles ? { bundles: artifacts.bundles } : {}),
     ...(artifacts.servingBases ? { servingBases: artifacts.servingBases } : {}),
+    ...(artifacts.routerBackbones
+      ? { routerBackbones: artifacts.routerBackbones }
+      : {}),
     ...(qualifyAdapter ? { qualifyAdapter } : {}),
     ...(lockQualification ? { lockQualification } : {}),
   });

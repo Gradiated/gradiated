@@ -50,6 +50,11 @@ export const servesAdapter = (
   revision: string | undefined,
   format: TaskVersionRecord["adapter"]["format"] = "peft_lora",
 ) =>
+  // Router bundles need a SystemOne router runtime; none serves them yet. Publishing a
+  // router_bundle is refused (format_not_servable_yet) until the router runtime's catalog model
+  // exists, and the change that adds that model also adds the router qualification path, so no
+  // router version can reach qualification without one.
+  format !== "router_bundle" &&
   release.lora_enabled === true &&
   (format !== "cartridge" || release.cartridge_enabled === true) &&
   !!revision &&

@@ -2779,7 +2779,8 @@ export interface components {
     };
     TaskVersionAdapter:
       | components["schemas"]["PeftLoraAdapter"]
-      | components["schemas"]["CartridgeAdapter"];
+      | components["schemas"]["CartridgeAdapter"]
+      | components["schemas"]["RouterBundleAdapter"];
     PeftLoraAdapter: {
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -2832,6 +2833,26 @@ export interface components {
       separator: string;
       /** @description Whether the cartridge records the token IDs it was trained behind. */
       has_slot_token_ids: boolean;
+    };
+    RouterBundleAdapter: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      format: "router_bundle";
+      artifact_uri: string;
+      source?: components["schemas"]["GradArtifactSource"];
+      sha256: string;
+      size_bytes: number;
+      /** @description Immutable training checkpoint declared in the adapter config, when known. */
+      base_model_revision?: string;
+      declared_base_model_revision?: string;
+      /** @description Supported base checkpoint used for deterministic tensor validation; this is not proof of training provenance. */
+      validated_base_model_revision?: string;
+      /** @description The models the router chooses between: the options a SystemOne choice question may offer. */
+      candidates: string[];
+      /** @description The candidate the router's policy keeps when no other is worth routing to. */
+      fallback_model: string;
     };
     TaskList: {
       data: components["schemas"]["TaskListItem"][];
@@ -2981,10 +3002,10 @@ export interface components {
       created_at: string;
       adapter: {
         /** @enum {string} */
-        format: "peft_lora" | "cartridge";
-        /** @description LoRA rank; null for cartridges. */
+        format: "peft_lora" | "cartridge" | "router_bundle";
+        /** @description LoRA rank; null for other formats. */
         rank: number | null;
-        /** @description Cartridge positions; null for LoRA adapters. */
+        /** @description Cartridge positions; null for other formats. */
         num_tokens: number | null;
         size_bytes: number;
         /** @description Base model revision the adapter applies to, when known. */
@@ -3088,7 +3109,7 @@ export interface components {
           choice: string;
           /** @description Probability or confidence in [0, 1]. */
           confidence: number;
-          /** @description Per-option probabilities, rounded independently by Kev; their sum need not be exactly one. */
+          /** @description Per-option probabilities, rounded independently by some runtimes, so their sum need not be exactly one. For a published router (a router_bundle model), each is that candidate model's calibrated probability of succeeding on the state: independent estimates, not a distribution, so they need not sum to one at all. */
           probabilities: {
             [key: string]: number;
           };

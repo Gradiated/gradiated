@@ -158,7 +158,7 @@ const ProbabilitiesSchema = boundedMap(z.string(), ProbabilitySchema, {
   min: 1,
   max: 255,
 }).describe(
-  "Per-option probabilities, rounded independently by Kev; their sum need not be exactly one.",
+  "Per-option probabilities, rounded independently by some runtimes, so their sum need not be exactly one. For a published router (a router_bundle model), each is that candidate model's calibrated probability of succeeding on the state: independent estimates, not a distribution, so they need not sum to one at all.",
 );
 
 export const SystemOneAnswerSchema = z

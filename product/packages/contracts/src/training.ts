@@ -20,12 +20,15 @@ const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 const CountSchema = z.number().int().nonnegative();
 export const GRAD_ARTIFACT_BUNDLE = "grad.artifact/1";
 export const DEPLOYABLE_ARTIFACT_FORMATS = ["peft_lora", "cartridge"] as const;
+// Head bundles (a frozen shared backbone plus a small per-version head) are
+// deployable only where a router backbone is configured; see docs/ROUTER_SERVING.md.
+export const HEAD_ARTIFACT_FORMATS = ["router_bundle"] as const;
 export const PLANNED_ARTIFACT_FORMATS = [
   "encoder_safetensors",
-  "router_bundle",
   "decision_bundle",
   "reward_bundle",
 ] as const;
+export const MAX_ROUTER_CANDIDATES = 64;
 export const ARTIFACT_SOURCES = ["run", "trainer", "upload", "import"] as const;
 export const GradArtifactIdSchema = z
   .string()
@@ -99,12 +102,38 @@ export const CartridgeAdapterSchema = z
       ),
   })
   .openapi("CartridgeAdapter");
+export const RouterModelNameSchema = z.string().min(1).max(200);
+export const RouterBundleAdapterSchema = z
+  .object({
+    format: z.literal("router_bundle"),
+    ...AdapterArtifactFields,
+    candidates: z
+      .array(RouterModelNameSchema)
+      .min(2)
+      .max(MAX_ROUTER_CANDIDATES)
+      .refine(
+        (names) => new Set(names).size === names.length,
+        "Candidates must be distinct.",
+      )
+      .describe(
+        "The models the router chooses between: the options a SystemOne choice question may offer.",
+      ),
+    fallback_model: RouterModelNameSchema.describe(
+      "The candidate the router's policy keeps when no other is worth routing to.",
+    ),
+  })
+  .openapi("RouterBundleAdapter");
 export const TaskVersionAdapterSchema = z
-  .discriminatedUnion("format", [PeftLoraAdapterSchema, CartridgeAdapterSchema])
+  .discriminatedUnion("format", [
+    PeftLoraAdapterSchema,
+    CartridgeAdapterSchema,
+    RouterBundleAdapterSchema,
+  ])
   .openapi("TaskVersionAdapter");
 export type TaskVersionAdapter = z.infer<typeof TaskVersionAdapterSchema>;
 export type PeftLoraAdapter = z.infer<typeof PeftLoraAdapterSchema>;
 export type CartridgeAdapter = z.infer<typeof CartridgeAdapterSchema>;
+export type RouterBundleAdapter = z.infer<typeof RouterBundleAdapterSchema>;
 
 export const TaskVersionSchema = z
   .object({
@@ -393,19 +422,19 @@ export const SharedReportSchema = z
     base_model_id: ModelIdSchema,
     created_at: TimestampSchema.describe("When the version was delivered."),
     adapter: z.object({
-      format: z.enum(["peft_lora", "cartridge"]),
+      format: z.enum(["peft_lora", "cartridge", "router_bundle"]),
       rank: z
         .number()
         .int()
         .positive()
         .nullable()
-        .describe("LoRA rank; null for cartridges."),
+        .describe("LoRA rank; null for other formats."),
       num_tokens: z
         .number()
         .int()
         .positive()
         .nullable()
-        .describe("Cartridge positions; null for LoRA adapters."),
+        .describe("Cartridge positions; null for other formats."),
       size_bytes: CountSchema,
       checkpoint: z
         .string()

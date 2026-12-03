@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "vendor"))
 # The shared head-bundle code (inference/lora): beside service.py in the packaged bundle, two levels up
 # in the repository.
-for _lora in (HERE / "lora", HERE.parents[1] / "lora"):
+for _lora in (HERE / "lora", *(parent / "lora" for parent in HERE.parents[1:2])):
     if (_lora / "head_bundles.py").is_file():
         sys.path.insert(0, str(_lora))
         break

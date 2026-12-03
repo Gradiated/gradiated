@@ -12,7 +12,7 @@ A **decision model** takes a `state` (text, JSON, or a conversation) and answers
 
 ## How it works
 
-- **Frozen linden-1, one head per question.** The recipe renders each record exactly as a SystemOne request with those questions, runs linden-1 once per question, and keeps two things: linden-1's own answer logits and its final hidden state where it reads the answer. Each question gets a small residual MLP that corrects linden-1's logits.
+- **Frozen linden-1, one head per question.** The recipe renders each record with linden-1's own SystemOne prompt over the model's full set of trained questions, runs linden-1 once per question, and keeps two things: linden-1's own answer logits and its final hidden state where it reads the answer. Each question gets a small residual MLP that corrects linden-1's logits.
 - **Never worse than zero-shot on held-out data.** Each head is trained twice: once starting exactly at linden-1's zero-shot answer, and once from scratch (which helps when your option names mean nothing to linden-1, like opaque codes). The recipe keeps whichever does better on a held-out selection fold, and the zero-shot starting point is itself a candidate.
 - **Calibrated.** One temperature per question is fit on the selection fold, so `confidence` and probabilities can be thresholded in production. Metrics are reported on a separate held-out report fold, next to linden-1's zero-shot metrics on the same records.
 - **Fast.** Training cost is one linden-1 forward pass per (record, question); fitting the heads takes seconds.
@@ -27,7 +27,7 @@ Every decision model supports all three [SystemOne](/docs/systemone-sdk/) questi
 
 ## What data you need
 
-Push records containing `state`, `questions`, and `expected_output`. Start with a few dozen labeled examples per question and add more for harder or rarer distinctions; the evaluation report shows where more data would help. Add `session_id` to keep multi-turn items on the same side of the train/eval split. If you don't have labels yet, bootstrap them by querying `gradiated/linden-1` through the [SystemOne SDK](/docs/systemone-sdk/) and reviewing a sample.
+Push records containing `state`, `questions`, and `expected_output`. A decision model answers at most 64 questions. A `noul` question's `criteria` may only describe `true` and `false`. Start with a few dozen labeled examples per question and add more for harder or rarer distinctions; the evaluation report shows where more data would help. Add `session_id` to keep multi-turn items on the same side of the train/eval split. If you don't have labels yet, bootstrap them by querying `gradiated/linden-1` through the [SystemOne SDK](/docs/systemone-sdk/) and reviewing a sample.
 
 ```python
 from grad import Grad
@@ -69,7 +69,7 @@ dataset = client.datasets.push("ticket-triage", [
 ])
 ```
 
-Write `instructions` and `criteria` the way you will send them in production: the model is trained on that exact wording.
+Write `instructions` and `criteria` the way you will send them in production: the model is trained on that exact wording. A record may label only some of the questions; the prompt still includes every trained question, as it will in production.
 
 ## Train the decision model
 
@@ -180,9 +180,10 @@ Deploying the same artifact again is safe: it returns the existing version. You 
 
 Call `/v1/systemone` with your model's name as `model`: `<org>/ticket-triage` answers with its production version, and `<org>/ticket-triage/<version>` pins one version. The console's version page lists the questions it was trained on.
 
-- **Ask any of the trained questions.** Send one, several, or all of them by their trained names.
-- **Keep each question's type and options.** A `choice` question must offer exactly the trained options (in any order), a `score` question the same number of levels, and a `noul` question stays yes/no.
+- **Ask any of the trained questions, in any order.** Send one, several, or all of them by their trained names. Each question gets exactly the prompt it was trained with: serving renders the prompt with the model's full trained question set, using your definitions for the questions you send and the trained definitions for the rest, so asking a subset changes nothing.
+- **Keep each question's type and options.** A `choice` question must offer exactly the trained options (in any order), a `score` question the same number of levels, and a `noul` question stays yes/no (its `criteria` may only describe `true` and `false`).
 - **Send the trained wording.** The instructions and criteria you send are what the model reads. Small wording edits are fine; changing a question's options or contradicting the labels it was trained on needs a new training run.
+- **At most 64 questions per model.** Split larger question sets across several decision models.
 
 A request that names an unknown question, changes a question's type, or offers other options is refused with `400 invalid_request` for the `questions` parameter.
 

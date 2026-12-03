@@ -181,7 +181,7 @@ console.log(response.answers.urgency.score);
 
 ## Call your own decision model
 
-A [decision model](/docs/training/recipes/decision-model/) you trained on linden-1 and deployed with `grad deploy` is called the same way: set `model` to its name (`<org>/ticket-triage`, or `<org>/ticket-triage/<version>` to pin a version) and ask any of the questions it was trained on, with their trained types and options. Answers have the same shape as linden-1's. A question it was not trained on, or one with other options, is refused with `400 invalid_request` for `questions`.
+A [decision model](/docs/training/recipes/decision-model/) you trained on linden-1 and deployed with `grad deploy` is called the same way: set `model` to its name (`<org>/ticket-triage`, or `<org>/ticket-triage/<version>` to pin a version) and ask any of the questions it was trained on, in any order, with their trained types and options. Each question gets the same prompt as in training, whichever subset you send. Answers have the same shape as linden-1's. A question it was not trained on, or one with other options, is refused with `400 invalid_request` for `questions`.
 
 ## Supported requests
 

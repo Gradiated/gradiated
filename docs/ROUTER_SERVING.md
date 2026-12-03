@@ -304,18 +304,70 @@ cross the Atlantic. Production GPU hosts are in Europe; the gateway is in
 us-east-1, and each request to a European host pays 90–130 ms (measured
 2026-11-18).
 
-| Placement | Forward pass (0.6B, ~500 tokens) | Gateway hop | Server total |
-| --- | --- | --- | --- |
-| L4 in us-east-1 (AWS `g6.xlarge`) | measured below | ~1 ms | measured below |
-| European GPU host | same | 90–130 ms | +90–130 ms |
-| CPU (8 vCPU) | measured below | ~1 ms | measured below |
+Measured 2026-12-03 on a dev L40S (Nebius spot, `gradctl compute`, about 0.6 h,
+under $1). Setup: frozen Qwen3-0.6B at its pinned revision, BF16, batch 1, the
+`router-heads` bundle's pinned torch 2.15 / transformers 5.23, a router trained
+with the real recipe. Times are p50 over 50 runs, labelled **measured**
+unless marked otherwise:
 
-Measurements (dev GPU, `gradctl compute`) are recorded in the implementation
-PR and copied here. **Recommendation**, to be confirmed by them: one dedicated
-pool of two L4 replicas in us-east-1 (two for availability; one L4 is far more
-than one router's traffic), on the AWS GPU account that already runs the
-PostHog L4 hosts. CPU serving is only viable if the measured CPU forward pass
-stays under ~100 ms at typical prompt lengths, which is not expected for 0.6B.
+| Prompt tokens | Eager forward | CUDA graph forward (bucketed) | FP32 eager | CPU FP32 (Xeon 6338, 4 threads) |
+| --- | --- | --- | --- | --- |
+| 32–128 | 24.9 ms | **4.8 ms** | 10.4 ms | 210–268 ms |
+| 512 | 25.3 ms | **7.4 ms** | 23.5 ms | 992 ms |
+| 2,048 | 25.1 ms | 29.0 ms | 125 ms | 4,959 ms |
+| 8,192 | 133 ms | 264 ms | 848 ms | not run |
+
+- Eager PyTorch at batch 1 is launch-bound: about 24 ms at any length up to
+  2,048 tokens. The runtime captures CUDA graphs per length bucket up to 1,024
+  tokens: the prompt is right-padded, which a causal model's earlier positions
+  never see, and the feature is read at the last real token. Above 1,024 tokens
+  it runs eagerly.
+- Through the runtime's HTTP server on the same host (147-token prompt):
+  - concurrency 1: p50 6.5 ms, p95 6.8 ms, 152 requests/s;
+  - concurrency 4: p50 22 ms, 180 requests/s;
+  - concurrency 8: p50 44 ms, 180 requests/s, with no errors.
+
+  One process serializes forward passes on one GPU lock; batching concurrent
+  requests is the next lever, at 732 sequences/s measured for batch 8 at
+  128 tokens.
+- **CPU is not viable:** 0.2–1 s for typical prompts.
+- **L4 (inferred, not measured; no L4 was available on the dev providers):** an
+  L4 has about a third of an L40S's BF16 compute (121 vs 362 TFLOPS) and memory
+  bandwidth (300 vs 864 GB/s). Batch-1 graphs at ≤512 tokens read the 1.2 GB of
+  weights once per call, so expect about 8–15 ms per call at ≤512 tokens and
+  roughly 50–70 requests/s per L4. Measure on the first pool host before
+  relying on it.
+
+| Placement | Server time (≤512 tokens) | Gateway ↔ runtime | `select` seen by a client in North America |
+| --- | --- | --- | --- |
+| L4 in us-east-1 (AWS `g6.xlarge`) | ~8–15 ms (inferred) | ~1 ms | client RTT + ~15 ms |
+| European GPU host (L40S-class) | 5–8 ms (measured) | 90–130 ms (measured 2026-11-18) | client RTT + ~100–140 ms |
+| CPU | 0.2–1 s (measured) | ~1 ms | over budget |
+
+**Recommendation:** one dedicated pool of two L4 replicas in us-east-1, two for
+availability, since one L4 covers far more than early router traffic. Use the
+AWS GPU account that runs the PostHog L4 hosts, but separate hosts. Europe
+works within the budget but spends a third of it on the Atlantic hop.
+
+**SDK timeout: 300 ms.** A North American client to the gateway is 20–80 ms
+RTT. Add about 15 ms of server time and the gateway's own work, and a warm
+`select` lands under about 100 ms, leaving three times that as headroom for
+jitter and a European client (~100 ms RTT). The first `select` on a handle
+without `candidates` also reads the router's metadata (`whoami`, task,
+version). From far away that can exceed 300 ms and fall back once, so pass
+`candidates` or call `info()` at startup when the first call matters. A cold
+head load (a few KB from S3 through the grant path) can also fall back once per
+replica after a publish; qualification and the startup preload warm production
+versions.
+
+**Numerics:**
+- On CPU in FP32, the runtime's features match the trainer's own pooled-feature
+  path exactly: max |Δlogit| 0 over 12 conversations (**measured**).
+- On the GPU in BF16, the CUDA-graph and eager paths are equally far from an
+  FP32 reference: max |Δlogit| 0.88 vs 1.10 over 42 prompts, on a deliberately
+  overconfident synthetic head.
+- GPU training also computes features in BF16, so serving matches the
+  regime routers are trained in. FP32 serving would cost 2–4×.
 
 ## Failure modes
 

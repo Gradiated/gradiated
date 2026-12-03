@@ -398,9 +398,7 @@
         "model_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
         "tokenizer_path": "gradiated/linden-1",
         "tokenizer_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
-        "head_formats": [
-          "decision_bundle"
-        ]
+        "head_formats": ["decision_bundle"]
       },
       "digest": "sha256:2bdaf9c40da444e2ee56e27ef66a8f82d4f483c409739f09cb29c572d9cae881"
     },

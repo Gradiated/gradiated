@@ -85,7 +85,7 @@ runtime's exact backbone repository and revision, with:
     (`service.render_sha256`), rendered with the bundle's template and thinking
     settings. `RENDER_PROBE` is read from the vendored recipe;
 - the recipe's MLP head: `head: {kind: "mlp", hidden: H, activation: "gelu_erf",
-  layer_norm_eps: 1e-5}`, with H at most 1,024. `router_head.safetensors` must hold
+layer_norm_eps: 1e-5}`, with H at most 1,024. `router_head.safetensors` must hold
   exactly `norm.weight` and `norm.bias` [2048], `fc1.weight` [H, 2048], `fc1.bias` [H],
   `fc2.weight` [C, H] and `fc2.bias` [C]: finite F32, at most 12 MiB. It runs as
   `LayerNorm → Linear → GELU → Linear` with torch's defaults (eps 1e-5, exact GELU),
@@ -144,6 +144,7 @@ Heads are about 2 MB, so one GPU serves every published router version.
   takes about 2 minutes; after that, Triton's disk cache makes it about 8 seconds. On
   an H100, 200 random batches after warmup (prompts up to 32k tokens) showed no
   compile stall.
+
 - **Fairness:** a batch is filled by start-time fair queueing over tenants
   (workspaces), weighted by tokens. The waiting tenant with the fewest tokens served
   goes next, and a tenant that was idle joins at the least-served waiting tenant's
@@ -215,15 +216,15 @@ Feature parity and the benchmark need a GPU; see `test_gpu_parity.py`.
 
 64 router versions across 16 workspaces, with MLP heads:
 
-| Prompt | Concurrency | p50 | p99 | Requests/s |
-| --- | --- | --- | --- | --- |
-| 1.2k tokens | 1 | 24 ms | 57 ms | 40 |
-| 1.2k tokens | 8 | 78 ms | 115 ms | 99 |
-| 1.2k tokens | 32 | 257 ms | 860 ms | 101 |
-| 1.2k tokens | 128 | 1.2 s | 2.0 s | 101 (2% `503` after waiting 2 s) |
-| 4.9k tokens | 1 | 48 ms | 50 ms | 20 |
-| 4.9k tokens | 8 | 109 ms | 1.0 s | 29 |
-| 4.9k tokens | 32 | 0.94 s | 2.0 s | 29 |
+| Prompt      | Concurrency | p50    | p99    | Requests/s                       |
+| ----------- | ----------- | ------ | ------ | -------------------------------- |
+| 1.2k tokens | 1           | 24 ms  | 57 ms  | 40                               |
+| 1.2k tokens | 8           | 78 ms  | 115 ms | 99                               |
+| 1.2k tokens | 32          | 257 ms | 860 ms | 101                              |
+| 1.2k tokens | 128         | 1.2 s  | 2.0 s  | 101 (2% `503` after waiting 2 s) |
+| 4.9k tokens | 1           | 48 ms  | 50 ms  | 20                               |
+| 4.9k tokens | 8           | 109 ms | 1.0 s  | 29                               |
+| 4.9k tokens | 32          | 0.94 s | 2.0 s  | 29                               |
 
 - **Backbone forward alone, single prompt:** 16.6 ms at 1k tokens, 23 ms at 4k,
   45 ms at 8k.

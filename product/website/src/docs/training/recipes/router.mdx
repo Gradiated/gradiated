@@ -22,7 +22,7 @@ Start with ~500 prompts per candidate model (2,000+ for diverse workloads) in a 
 
 ## Train the router
 
-`RouterRecipe` trains one configuration: a linear head on frozen `qwen/qwen3.5-4b`, cut after layer 16, reading the last prompt token (at most the last 8,192 tokens, `max_seq_len`). Each prompt is encoded once, and the head is fitted in closed form (an L-BFGS solve with its L2 strength chosen on held-out prompts), so `epochs`, `batch_size` and `lr` don't apply and the plan shows one step. It holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
+`RouterRecipe` trains one configuration: a linear head on frozen `qwen/qwen3.5-2b`, cut after layer 12, reading the last prompt token (at most the last 8,192 tokens, `max_seq_len`). Each prompt is encoded once, and the head is fitted in closed form (an L-BFGS solve with its L2 strength chosen on held-out prompts), so `epochs`, `batch_size` and `lr` don't apply and the plan shows one step. It holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -137,7 +137,7 @@ grad runs create -f support-router.yaml --max-cost-usd 20 --wait
 | `pricing`          | from `metrics.cost_usd` or catalog | Override USD-per-request cost per candidate model.                                                                 |
 | `score_range`      | `(0, 1)`                           | The scale your scores use, such as `(1, 5)` or `(1, 10)`; scores are rescaled to [0, 1].                           |
 | `max_seq_len`      | `8192`                             | Prompt tokens the router reads (the last ones). Lower it for faster training on long agent traces.                 |
-| `model`            | `"qwen/qwen3.5-4b"` (fixed)        | The router always uses frozen `qwen/qwen3.5-4b` cut after layer 16; another model or adapter is rejected.          |
+| `model`            | `"qwen/qwen3.5-2b"` (fixed)        | The router always uses frozen `qwen/qwen3.5-2b` cut after layer 12; another model or adapter is rejected.          |
 
 See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for all options. Combine a router with [SFT](/docs/training/recipes/sft/) or [distillation](/docs/training/recipes/distillation/) by routing between your fine-tuned small model and a frontier fallback (logged and scored via `rubric="<score>"`).
 

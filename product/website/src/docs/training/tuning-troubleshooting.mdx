@@ -16,7 +16,7 @@ Every recipe defaults to `lr="auto"`, backed by per-model learning-rate sweeps m
 | **SFT** (LoRA)         | `qwen/qwen3-8b`          | `5e-4`   |                                                                |
 | **DPO**                | `qwen/qwen3-8b`          | `2e-5`   | ~0.04× SFT LR so formatting learned in SFT stays intact.       |
 | **GRPO**               | `qwen/qwen3-8b`          | `2.5e-5` | Single-GPU verifiable RL with initial-weight KL (`GRPOKL`).    |
-| **Model routers**      | `qwen/qwen3.5-4b`        | n/a      | Frozen, cut after layer 16; the head is fitted in closed form. |
+| **Model routers**      | `qwen/qwen3.5-2b`        | n/a      | Frozen, cut after layer 12; the head is fitted in closed form. |
 | **Decision models**    | `gradiated/linden-1`     | `3e-4`   |                                                                |
 | **Context Cartridges** | `qwen/qwen3-8b`          | `1e-2`   | Prefix embeddings require a much higher LR than LoRA.          |
 | **Embeddings**         | `baai/bge-small-en-v1.5` | `2e-5`   | Full encoder fine-tuning.                                      |

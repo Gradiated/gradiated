@@ -21,7 +21,7 @@ const LLM_SFT_DPO_REWARD_DISTILL = new Set<string>([
   "qwen/qwen3-14b",
   "qwen/qwen3.5-0.8b",
   "qwen/qwen3.5-2b",
-  "qwen/qwen3.5-4b",
+  "qwen/qwen3.5-2b",
   "qwen/qwen3.5-9b",
   "qwen/qwen3.8-27b",
   "qwen/qwen3.6-35b-a3b",
@@ -40,7 +40,7 @@ const RECIPE_COMPATIBLE_MODELS: Record<
   grpo: LLM_SFT_DPO_REWARD_DISTILL,
   reward: LLM_SFT_DPO_REWARD_DISTILL,
   distill: LLM_SFT_DPO_REWARD_DISTILL,
-  router: new Set(["qwen/qwen3.5-4b"]),
+  router: new Set(["qwen/qwen3.5-2b"]),
   decision: new Set([
     "gradiated/linden-1",
     "qwen/qwen3-0.6b",

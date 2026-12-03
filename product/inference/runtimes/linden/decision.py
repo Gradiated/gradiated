@@ -1,7 +1,5 @@
-"""Published decision models on linden-1 (grad ``decision_bundle`` v3; contract in grad's ``docs/ARTIFACT_FORMATS.md``).
-
-The runtime's label log probabilities differ from the trainer's logits by one constant per prompt, which cancels.
-"""
+"""Published decision models on linden-1 (grad ``decision_bundle`` v3, grad's ``docs/ARTIFACT_FORMATS.md``). Label log
+probabilities differ from the trainer's logits by one constant per prompt, which cancels."""
 from __future__ import annotations
 
 import dataclasses

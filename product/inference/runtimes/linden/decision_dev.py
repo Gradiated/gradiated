@@ -1,18 +1,5 @@
-"""Development harness for published decision versions on the linden-1 runtime (GPU box; not shipped in the bundle).
-
-    stage         assemble a runnable runtime directory (the bundle's layout) and, with --venv, its Python environment
-                  from the bundle's hashed requirements
-    synth-bundle  write a decision_bundle v3 directory for --local-bundles: "identity" heads (alpha 1, zero residual,
-                  linden-1's own temperatures) answer exactly as linden-1 does; "random" heads make the hidden state
-                  matter
-    ask           send one SystemOne request and print the answer and latency
-    compare       send the same requests to linden-1 and to a version: with an identity bundle the answers must agree
-                  (to --tolerance), and the latency difference is the decision path's overhead
-    hidden        render questions with linden-1's prompt and dump SGLang's last hidden states and label log
-                  probabilities (.npz) from a bare SGLang server, for comparison with grad's BF16 feature extraction
-
-Everything but stage --venv and hidden runs with the standard library and numpy.
-"""
+"""Development harness for decision versions on the linden-1 runtime, on a GPU box (`--help` per subcommand).
+An identity bundle (zero residual, linden-1's temperatures) must answer exactly as linden-1."""
 from __future__ import annotations
 
 import argparse
@@ -237,13 +224,13 @@ def hidden(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    p = commands.add_parser('stage')
+    p = commands.add_parser('stage', help='a runnable runtime directory and, with --venv, its environment')
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--venv', type=Path, help='Also build the bundle Python environment here (uv)')
     p.set_defaults(run=stage)
-    p = commands.add_parser('synth-bundle')
+    p = commands.add_parser('synth-bundle', help='a decision_bundle v3 directory for --local-bundles')
     p.add_argument('--out', type=Path, required=True, help='The --local-bundles directory')
     p.add_argument('--mode', choices=('identity', 'random'), default='identity')
     p.add_argument('--version', help='Version UUID (default: random)')
@@ -252,7 +239,7 @@ def main():
     p.add_argument('--seed', type=int, default=0)
     p.set_defaults(run=synth_bundle)
     for name, run in (('ask', ask), ('compare', compare)):
-        p = commands.add_parser(name)
+        p = commands.add_parser(name, help='send requests' if name == 'ask' else 'linden-1 vs a version: answers and latency')
         p.add_argument('--url', default='http://127.0.0.1:8020')
         p.add_argument('--token')
         p.add_argument('--questions', type=Path)
@@ -265,7 +252,7 @@ def main():
             p.add_argument('--expect-identical', action='store_true', help='For an identity bundle')
             p.add_argument('--tolerance', type=float, default=1e-4)
         p.set_defaults(run=run)
-    p = commands.add_parser('hidden')
+    p = commands.add_parser('hidden', help="a bare SGLang server's last hidden states and label log probabilities")
     p.add_argument('--sglang-url', required=True)
     p.add_argument('--checkpoint', type=Path, required=True, help='The linden-1 snapshot (tokenizer)')
     p.add_argument('--out', type=Path, default=Path('linden-hidden.npz'))

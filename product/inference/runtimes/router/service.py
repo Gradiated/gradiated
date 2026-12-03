@@ -47,7 +47,8 @@ MAX_HEAD_BYTES = 1024 * 1024 - 4096
 MAX_NAME = 200
 HEAD_CACHE_BYTES = 512 * 1024 * 1024
 FAILED_LOAD_TTL_SECONDS = 30  # A version that failed to load answers 503 at once for this long.
-GATE_WAIT_SECONDS = 5  # Concurrent requests wait this long for another request's head load.
+GATE_WAIT_SECONDS = 5
+MAX_GATES = 8192  # Concurrent requests wait this long for another request's head load.
 BUNDLE_FETCH_SECONDS = 10  # float64 heads: 64 candidates x 1,024 wide is 512 KiB.
 HEAD_FILES = ("router_config.json", "router_head.safetensors")
 PRIORITIES = (-10, 0, 10)
@@ -207,12 +208,18 @@ class HeadStore:
                 raise HeadUnavailable("this router version could not be loaded", invalid) from None
             with self.lock:
                 self.loads += 1
+                if key in self.heads:
+                    self.bytes -= self.size(self.heads.pop(key))
                 self.heads[key] = head
                 self.bytes += self.size(head)
                 while self.bytes > self.capacity and len(self.heads) > 1:
                     self.bytes -= self.size(self.heads.popitem(last=False)[1])
-                self.loading.pop(key, None)
                 self.failed.pop(key, None)
+                # Gates stay, so a waiter queued on this one and a later request can never load the
+                # same version at once (for example after an eviction); idle ones are pruned.
+                if len(self.loading) > MAX_GATES:
+                    for idle in [k for k, g in self.loading.items() if k != key and not g.locked()]:
+                        del self.loading[idle]
             return head
         finally:
             gate.release()
@@ -731,7 +738,8 @@ def main():
     else:
         sys.path.insert(0, str(Path(__file__).resolve().parent / "lora"))
         hosts = frozenset(h for h in os.environ.get("LORA_DOWNLOAD_HOSTS", "").split(",") if h)
-        bundle_dir = args.bundle_dir or Path(os.environ.get("GRADIATED_RUNTIME_DIR", ".")) / "router-heads"
+        # The host agent makes only the allocation's lora/ directory writable by the runtime user.
+        bundle_dir = args.bundle_dir or Path(os.environ.get("GRADIATED_RUNTIME_DIR", ".")) / "lora" / "router-heads"
         fetch = bundle_fetcher(os.environ["GRADIATED_API_BASE_URL"], bundle_dir, hosts)
     engine = Engine(tokenizer, pooled, HeadStore(fetch, backbone), sync)
     warm(engine, tokenizer, pooled, backbone)

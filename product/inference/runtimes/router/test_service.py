@@ -277,6 +277,28 @@ class HeadStoreTests(unittest.TestCase):
         self.assertEqual(store.get(WS, "v1"), "v1")
         self.assertEqual((store.loads, store.failures), (1, 1))
 
+    def test_a_version_never_loads_twice_at_once_even_after_eviction(self):
+        lock, active, peak = threading.Lock(), {}, {}
+
+        def fetch(ws, v):
+            with lock:
+                active[v] = active.get(v, 0) + 1
+                peak[v] = max(peak.get(v, 0), active[v])
+            time.sleep(0.02)
+            with lock:
+                active[v] -= 1
+            return v
+
+        # Room for one head: each version's load evicts the other's, so waiters often find it gone.
+        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found,
+                                  capacity_bytes=1, size=lambda head: 1)
+        threads = [threading.Thread(target=store.get, args=(WS, f"v{i % 2}")) for i in range(16)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(max(peak.values()), 1, peak)
+        self.assertEqual(store.bytes, len(store.heads))
+        self.assertLessEqual(store.bytes, 1)
+
     def test_waiting_for_another_load_is_bounded(self):
         release = threading.Event()
 

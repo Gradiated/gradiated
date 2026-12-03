@@ -1,6 +1,6 @@
 ---
 name: Trevor Kensiski
-role: Technical Staff – Reliability
+role: Technical Staff
 order: 7
 # Where you are based, to the city. Public, and puts you on the map.
 location:

@@ -1,6 +1,6 @@
 ---
 name: Charley Carriero
-role: Technical Staff – Eng Comms
+role: Technical Staff
 summary: Software engineer and journalist, covering our work, the AI model, inference and chip industries in technical depth.
 order: 4
 # Where you are based, to the city. Public, and puts you on the map.

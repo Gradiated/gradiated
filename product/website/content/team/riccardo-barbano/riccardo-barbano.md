@@ -1,6 +1,6 @@
 ---
-name: Riccardo Barbano
-role: Technical Staff – RL
+name: Dr Riccardo Barbano
+role: Technical Staff
 order: 6
 # Where you are based, to the city. Public, and puts you on the map.
 location:

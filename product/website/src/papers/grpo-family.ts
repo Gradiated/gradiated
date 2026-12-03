@@ -8,7 +8,7 @@ export const grpoFamily = new Map([
         after: " often earn different rewards.",
       },
       reason:
-        "It learns from within-prompt differences without a critic. Check the fraction of mixed-reward groups. Even 50% overall accuracy can hide zero reward signal if every prompt is always right or always wrong.",
+        "It learns from within-prompt differences without a critic. Check the fraction of mixed-reward groups. With a binary correctness reward, even 50% overall accuracy gives zero reward advantage if every sampled group is all correct or all wrong.",
     },
   ],
   [
@@ -29,7 +29,8 @@ export const grpoFamily = new Map([
       useWhen: {
         before: "Many prompt groups are ",
         signal: "all right or all wrong",
-        after: ", or token entropy falls early in long-reasoning training.",
+        after:
+          ", or policy entropy drops rapidly and samples for the same prompt become nearly identical.",
       },
       reason:
         "Dynamic sampling refills the batch with mixed groups. A higher upper clipping bound gives promising rare tokens more room to gain probability. Count the extra generations when comparing cost.",
@@ -44,7 +45,7 @@ export const grpoFamily = new Map([
         after: " in successful answers, such as a self-correction.",
       },
       reason:
-        "It caps each token’s importance weight while preserving its gradient. A rewarded token can keep learning even after its probability ratio crosses the cap.",
+        "CISPO caps the weight on each token’s gradient. In a response with above-average reward, a token still contributes to the update when its probability ratio exceeds the cap.",
     },
   ],
 ]);
@@ -72,7 +73,7 @@ export const grpoComparison = new Map([
         after: " and the size of the reward gap is meaningful.",
       },
       reason:
-        "Each answer supplies the other’s baseline. With two samples, the update scales directly with their score difference, so a near tie produces a small update.",
+        "Each answer’s baseline is the mean reward of the other answers to that prompt. With two completions, their reward gap weights the pair’s gradient, so near ties carry little weight.",
     },
   ],
 ]);

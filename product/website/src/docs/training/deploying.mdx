@@ -1,11 +1,11 @@
 # Deploying
 
 <DocsLead>
-  Serve trained artifacts on your own vLLM or SGLang fleet, with one-click
-  Gradiated Cloud publishing coming soon.
+  Deploy decision models to Gradiated Cloud with `grad deploy`, or serve any
+  trained artifact on your own vLLM or SGLang fleet.
 </DocsLead>
 
-Every training run exports a versioned, immutable [`Artifact`](/docs/training/artifacts/) (`fast-diff-merge@2026-11-26-1`). Download it to serve on your own GPUs today (one-click Gradiated Cloud publishing is rolling out).
+Every training run exports a versioned, immutable [`Artifact`](/docs/training/artifacts/) (`fast-diff-merge@2026-11-26-1`). Deploy a decision model to Gradiated Cloud with `grad deploy`, or download any artifact and serve it on your own GPUs. Hosted publishing for other artifact types is rolling out.
 
 <DocsRunLifecycle start="artifact" />
 
@@ -64,13 +64,13 @@ Because every artifact version is immutable, rollbacks simply point your server 
 
 ## Host on Gradiated Cloud
 
-<DocsCallout label="Coming soon on Gradiated Cloud">
-  One-click hosted artifact publishing is in rollout. Today, download trained
-  artifacts with `grad artifacts download` and serve them on your own vLLM or
-  SGLang fleet as shown above.
+<DocsCallout label="Available for decision models">
+  Decision models deploy to Gradiated Cloud today with `grad deploy` or the
+  console's **Deploy**. Hosted publishing for other artifact types is still
+  rolling out; until then, serve them yourself as shown above.
 </DocsCallout>
 
-Once enabled, you can publish any workspace artifact (trained, uploaded, or imported) as a model version (`your-org/<name>`) from the console or the Cloud Models API — no GPU fleet to manage.
+Publishing turns a workspace artifact into a model version (`your-org/<name>`) from the CLI, the console, or the Cloud Models API, with no GPU fleet to manage.
 
 ### Deploy a decision model with `grad deploy`
 

@@ -99,7 +99,7 @@ not on question text. `state` is a string (one user message), an object
 ## Runtime
 
 One runtime (`product/inference/runtimes/router/`, bundle `router-heads`) holds
-one frozen backbone, the one the router recipe is locked to, and serves every
+one frozen backbone, `qwen/qwen3-0.6b` (the only one the router recipe trains), and serves every
 published router and decision version on it.
 
 - **Backbone.** Loaded once at startup at a pinned repository and revision, in
@@ -441,12 +441,15 @@ versions.
 6. **Needs Josh** (labelled PRs, never deployed by an agent):
    gateway changes, catalog model, runtime pin in `runtimes.json`, pool.
 
-The backbone is whatever the router recipe is locked to (grad
-`feat/router-fixed-backbone`). This design assumes a frozen backbone with
-per-router heads. If the recipe were locked to per-router LoRA instead, every
-router would carry its own adapter: the runtime would become a LoRA-serving
-SystemOne runtime (adapter slots, per-request adapter switching, no batching
-across routers), and the backbone-sharing argument above would not hold.
+**Backbone (decided 2026-12-03, grad #57):** the router recipe always trains a
+linear head on frozen `qwen/qwen3-0.6b`, so every router bundle is just
+`router_config.json` and `router_head.safetensors`. On public tau2/SWE traces and
+RouterBench, a LoRA recovered no more of the oracle's routing gain, and a frozen
+Qwen3-Embedding-0.6B gained on the traces but lost on RouterBench. The runtime's
+`backbone.json` pins `Qwen/Qwen3-0.6B@c1899de2`, which is the gradiated catalog's
+training revision and the revision #57's bundles record. A bundle trained with
+#57's recipe loads in the runtime, and the parity fixture regenerated from #57's
+code is identical.
 
 ## What needs Josh
 

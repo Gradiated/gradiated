@@ -71,6 +71,11 @@ version loads once per process.
   A GPU error fails health until restart.
 - `/metrics` reports active requests, busy rejections, cached heads, head loads
   and head load failures.
+- `POST /internal/adapters/probe` follows the adapter loader's qualification
+  contract: given `{name: <version UUID>, workspace_id}`, it loads the head and
+  answers a canary over every candidate. Success returns `{ready: true}`; a bundle
+  this runtime cannot serve returns `422 invalid_adapter`, and an unreachable one
+  `503 adapter_unavailable`.
 
 ## Running
 

@@ -323,6 +323,25 @@ class HttpTests(unittest.TestCase):
         status, body = self.call(app, request())
         self.assertEqual((status, body["error"]["message"]), (503, "this router version could not be loaded"))
 
+    def test_the_qualification_probe_loads_the_head_and_answers_a_canary(self):
+        eng, seen = engine()
+        app = service.App(eng)
+        probe = {"name": VERSION, "workspace_id": WS}
+        self.assertEqual(self.call(app, probe, path="/internal/adapters/probe"), (200, {"ready": True}))
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(self.call(app, {"name": "x", "workspace_id": WS}, path="/internal/adapters/probe")[0], 422)
+
+        def bad_bundle(found, backbone):
+            raise ValueError("adapter kind is not frozen_head")
+
+        for loader, fetch, want in [
+            (bad_bundle, lambda ws, v: v, (422, {"error": "invalid_adapter"})),
+            (lambda found, backbone: found, lambda ws, v: (_ for _ in ()).throw(OSError("no grant")), (503, {"error": "adapter_unavailable"})),
+        ]:
+            store = service.HeadStore(fetch, BACKBONE, loader=loader)
+            app = service.App(service.Engine(CharTokenizer(), lambda ids: None, store))
+            self.assertEqual(self.call(app, probe, path="/internal/adapters/probe"), want)
+
     def test_busy_slots_are_429_and_auth_is_required(self):
         eng, _ = engine()
         app = service.App(eng, token=b"t" * 16, max_active=1)

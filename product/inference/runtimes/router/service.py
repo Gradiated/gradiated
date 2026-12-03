@@ -55,6 +55,10 @@ class InvalidRequest(Exception):
 class HeadUnavailable(Exception):
     """The version's head could not be fetched or does not fit this runtime (503 for that version)."""
 
+    def __init__(self, message, invalid=False):
+        super().__init__(message)
+        self.invalid = invalid  # The bundle itself is unservable here, not just unreachable.
+
 
 @dataclasses.dataclass(frozen=True)
 class BackboneSpec:
@@ -161,7 +165,8 @@ class HeadStore:
                     self.failures += 1
                     self.loading.pop(key, None)
                 log.warning("head_load_failed version=%s error=%s: %s", version_id, type(exc).__name__, exc)
-                raise HeadUnavailable("this router version could not be loaded") from None
+                invalid = isinstance(exc, (ValueError, KeyError, TypeError))
+                raise HeadUnavailable("this router version could not be loaded", invalid) from None
             with self.lock:
                 self.loads += 1
                 self.heads[key] = head
@@ -267,6 +272,17 @@ class Engine:
         self.gpu = threading.Lock()
         self.healthy = True
 
+    def probe(self, workspace_id, version_id):
+        """Qualification: load the version's head and answer a canary over every candidate."""
+        head = self.heads.get(workspace_id, version_id)
+        out = self.answer({
+            "model": f"{workspace_id}/{version_id}",
+            "state": [{"role": "user", "content": "Route this qualification request."}],
+            "questions": {"model": {"type": "choice", "criteria": {name: None for name in head.candidates}}},
+        })
+        if out["answers"]["model"]["choice"] not in head.candidates:
+            raise RuntimeError("router probe chose an unknown candidate")
+
     def answer(self, data):
         if not self.healthy:
             raise RuntimeError("runtime requires restart")
@@ -329,6 +345,8 @@ class App:
             return await respond_json(send, 200, {"models": [{"id": self.engine.model}]})
         if path == "/metrics" and method == "GET":
             return await respond_text(send, 200, self._metrics())
+        if path == "/internal/adapters/probe" and method == "POST":
+            return await self._probe(headers, receive, send)
         if path != "/v1/systemone":
             return await respond_error(send, 404, "not found")
         if method != "POST":
@@ -348,6 +366,27 @@ class App:
         finally:
             if not transferred:
                 self._release()
+
+    async def _probe(self, headers, receive, send):
+        """The adapter loader's probe contract: {name: version UUID, workspace_id} -> {ready: true}."""
+        try:
+            body = await self._read_json(headers, receive)
+        except HttpError as exc:
+            return await respond_error(send, exc.status, exc.message)
+        uuid = re.compile(rf"^{UUID}$")
+        if (not isinstance(body, dict) or not isinstance(body.get("name"), str) or not uuid.match(body["name"])
+                or not isinstance(body.get("workspace_id"), str) or not uuid.match(body["workspace_id"])):
+            return await respond_json(send, 422, {"error": "invalid_adapter"})
+        try:
+            await asyncio.to_thread(self.engine.probe, body["workspace_id"], body["name"])
+        except HeadUnavailable as exc:
+            return await respond_json(send, 422 if exc.invalid else 503,
+                                      {"error": "invalid_adapter" if exc.invalid else "adapter_unavailable"})
+        except InvalidRequest:
+            return await respond_json(send, 422, {"error": "invalid_adapter"})
+        except Exception:
+            return await respond_json(send, 503, {"error": "preparation_failed"})
+        await respond_json(send, 200, {"ready": True})
 
     def _release(self):
         self.active -= 1

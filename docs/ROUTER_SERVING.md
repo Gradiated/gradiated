@@ -11,12 +11,11 @@ from grad import Grad
 router = Grad().router("acme/support-router", fallback="openai/gpt-5.5")
 pick = router.select(messages)            # never raises on router failure
 resp = openai.chat.completions.create(model=pick.model, messages=messages)
-router.feedback(pick.decision_id, score=1.0)   # optional: becomes a training label
 ```
 
 The router never sits in the path of the developer's LLM call. This document is
-the contract for the wire mapping, runtime, policy, SDKs, feedback, publishing,
-placement and rollout. Status: design, with implementation PRs listed in
+the contract for the wire mapping, runtime, policy, SDKs, how outcomes return,
+publishing, placement and rollout. Status: design, with implementation PRs listed in
 [Rollout](#rollout).
 
 ## Wire mapping: SystemOne
@@ -55,7 +54,7 @@ SystemOne model (`<org>/<name>`), called with `POST /v1/systemone`:
     These are **independent** estimates, one sigmoid per candidate, **not a
     distribution**. They need not sum to one; two candidates can both be 0.9.
 - The decision ID is the generation ID the gateway already assigns and returns
-  in `x-gradiated-generation-id`. Feedback is keyed on it.
+  in `x-gradiated-generation-id`.
 - There is no per-request policy tuning in v1 (no `lambda`, threshold or price
   override): SystemOne's request envelope is closed. A future optional
   `router` request field could carry overrides; it is out of scope.
@@ -191,13 +190,14 @@ the trained policy.
 ## SDKs
 
 All four grad SDKs (Python, TypeScript, Go, Rust) gain the same surface. A
-router handle needs no network call to create:
+router handle needs no network call to create. There is no `feedback` method in
+v1 (see [Outcomes](#outcomes)).
 
 | | Python | TypeScript | Go | Rust |
 | --- | --- | --- | --- | --- |
 | handle | `client.router(name, fallback=..., timeout=0.3)` | `client.router(name, {fallback, timeoutMs: 300})` | `client.Router(name, grad.RouterOptions{Fallback: ...})` | `client.router(name, RouterOptions::new(fallback))` |
 | select | `router.select(messages, candidates=None, timeout=None, strict=False)` | `await router.select(messages, {candidates, timeoutMs, strict})` | `router.Select(ctx, messages, &grad.SelectOptions{...})` | `router.select(&messages, SelectOptions::default()).await` |
-| feedback | `router.feedback(decision_id, score=1.0, model=None)` | `await router.feedback(decisionId, {score, model})` | `router.Feedback(ctx, id, grad.FeedbackParams{...})` | `router.feedback(&id, FeedbackParams::score(1.0)).await` |
+| info | `router.info()` | `await router.info()` | `router.Info(ctx)` | `router.info().await` |
 
 `select` returns `{model, confidence, probabilities, decision_id,
 router_version, fallback}`:
@@ -232,37 +232,31 @@ raises with `strict=True`). The documented local alternative is
 `RouterPolicy.from_config(bundle_dir)` with the artifact format's reference
 loader.
 
-## Feedback
+## Outcomes
 
-No outcome API exists today: grad removed `/v1/feedback` (G1), and the gateway
-feedback task (P10 in [TRAINING_CLOUD_INTEGRATION.md](TRAINING_CLOUD_INTEGRATION.md))
-has not started. The smallest useful endpoint is on the product API, which
-already accepts workspace `grad_` keys:
+There is no `router.feedback()` and no outcome endpoint in v1 (decided with Josh,
+2026-12-03). Outcomes return the way other grad training data does: the
+developer's LLM provider or observability tool (Langfuse, LangSmith, Braintrust,
+PostHog, ...) records each LLM call with the model that answered and its
+scores; a grad source imports those traces into a dataset; and the router recipe
+trains the next version on it. The recipe already trains on partial labels (a
+masked loss over the candidates each prompt has scores for), so a trace that
+scores only the model that answered is a usable row.
 
-```
-POST /api/v1/workspaces/{workspace_id}/generations/{generation_id}/feedback
-{"score": 1.0, "model": "openai/gpt-5.5", "metadata": {"ticket": "T-17"}}
-→ 202 {"generation_id": "...", "score": 1.0, "updated_at": "..."}
-```
+Joining a decision to its trace is optional. `select` returns `decision_id` and
+`router_version`; a developer who wants to analyze routing can put them in the
+LLM call's metadata (for example `metadata={"grad_decision_id": ...,
+"grad_router": ...}` on OpenAI, or their tracing tool's tags). Nothing in
+serving depends on it.
 
-- `score` is required, in [0, 1] (the recipe's label range). `model` is the
-  model the developer actually called (the SDK fills in the selected model).
-  `metadata` is at most 4 KB of JSON.
-- One row per `(workspace_id, generation_id)` in a new Postgres table
-  `generation_feedback`; a repeat replaces the score (last write wins), so
-  retries are safe.
-- The generation must exist: the endpoint validates the ID is a UUIDv7 and that
-  it is younger than the capture retention window; it does not read ClickHouse
-  on the hot path. Unknown IDs are accepted but never joined (documented).
-- Retraining: each feedback row is one observed score for one candidate on one
-  prompt, which is what the router recipe's masked loss already trains on
-  (`observed` mask). The `gradiated` source's `training/traces:pull` (P10) joins
-  feedback to the captured SystemOne request (`state` = messages) and emits
-  router records `{messages, scores: {model: score}}`. That pull is the
-  follow-up; this design only fixes where outcomes are stored and how they key.
-
-SDK: `router.feedback(decision_id, score=..., model=None, metadata=None)`. The
-workspace ID comes from the API key (`whoami`, cached once per client).
+**Selection bias.** Production traces label only the model the router chose.
+The next training set therefore over-represents each prompt's chosen model and
+has few or no labels for the alternatives on exactly the prompts where the
+router was confident, so a retrained router can reinforce its own mistakes.
+Future work: exploration, for example routing a small, logged fraction of
+traffic to a random allowed candidate (with the propensity recorded so training
+can reweight), or periodic offline replays of sampled prompts against every
+candidate. v1 does neither.
 
 ## Publishing
 
@@ -337,16 +331,15 @@ stays under ~100 ms at typical prompt lengths, which is not expected for 0.6B.
 ## Rollout
 
 1. **This design** (gradiated docs).
-2. **grad**: shared policy fixtures, `RouterPolicy.decide`, `router.select` /
-   `feedback` / `info` in the four SDKs, docs, CHANGELOG.
+2. **grad**: shared policy fixtures, `RouterPolicy.decide`, `router.select` and
+   `info` in the four SDKs, docs, CHANGELOG.
 3. **gradiated contracts and publish**: `router_bundle` adapter schema and
    publish validation behind `ROUTER_BACKBONES` (empty until the backbone is
    decided); models page.
 4. **gradiated runtime**: `runtimes/router` and the `router-heads` bundle, CPU
    tests and the rendering-parity test. Built, not rolled out.
-5. **gradiated feedback**: `generation_feedback` table and endpoint.
-6. **gradiated website docs**: deploying, router recipe guide, SystemOne SDK page.
-7. **Needs Josh** (labelled PRs, never deployed by an agent):
+5. **gradiated website docs**: deploying, router recipe guide, SystemOne SDK page.
+6. **Needs Josh** (labelled PRs, never deployed by an agent):
    gateway changes, catalog model, runtime pin in `runtimes.json`, pool.
 
 The backbone is whatever the router recipe is locked to (grad

@@ -118,12 +118,17 @@ console.log(res.choices[0].message.content);
 
 ### Route with a published router
 
+<DocsCallout label="Rolling out on Gradiated Cloud">
+  Hosted routers need the router serving pool, which is rolling out. Until it is
+  live, publishing a `router_bundle` answers `format_not_servable_yet`.
+</DocsCallout>
+
 A published router (`router_bundle`) is a SystemOne model that picks which LLM to call; you then call that LLM yourself. Use `router.select()` in any grad SDK:
 
 ```python
 from grad import Grad
 
-pick = Grad().router("your-org/support-router", fallback="openai/gpt-5.5").select(messages)
+pick = Grad().router("your-org/support-router", fallback="gpt-5.5").select(messages)
 # call pick.model with your own OpenAI or Anthropic client
 ```
 

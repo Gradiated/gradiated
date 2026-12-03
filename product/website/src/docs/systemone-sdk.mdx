@@ -181,6 +181,8 @@ console.log(response.answers.urgency.score);
 
 ## Route with your trained router
 
+<DocsCallout label="Rolling out on Gradiated Cloud">Hosted routers need the router serving pool, which is rolling out. Until it is live, publishing a `router_bundle` answers `format_not_servable_yet`.</DocsCallout>
+
 A router you trained with grad's router recipe and published is a SystemOne model too: send the chat `messages` as `state` and one `choice` question whose options are the candidate models. The answer's `probabilities` are each candidate's independent probability of success, so they don't sum to one. Instructions and option descriptions are ignored. The grad SDKs wrap this as `router.select()`, which also falls back to a model you choose when the router can't answer in time; see the [router guide](/docs/training/recipes/router/#route-with-your-trained-router).
 
 ```bash
@@ -190,7 +192,7 @@ curl https://api.gradiated.com/v1/systemone \
   -d '{
     "model": "your-org/support-router",
     "state": [{"role": "user", "content": "I was charged twice."}],
-    "questions": {"model": {"type": "choice", "criteria": ["openai/gpt-5-mini", "openai/gpt-5.5"]}}
+    "questions": {"model": {"type": "choice", "criteria": ["gpt-5-mini", "gpt-5.5"]}}
   }'
 ```
 

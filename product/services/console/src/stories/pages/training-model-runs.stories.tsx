@@ -1,8 +1,8 @@
 import type { Meta } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 
-import type { EvalReport, Run } from "@/lib/grad/types";
-import { completedRun, runs } from "@/stories/grad-fixtures";
+import type { Artifact, EvalReport, Run } from "@/lib/grad/types";
+import { artifact, completedRun, runs } from "@/stories/grad-fixtures";
 import { gradStoryHandlers } from "@/stories/grad-handlers";
 import { settle } from "@/stories/grad-story";
 import { Page, pageMeta, type PageStory } from "@/stories/page-story";
@@ -19,6 +19,23 @@ import {
 // shaped to grad's run report contract v1 (docs/RUN_REPORTS.md).
 
 const report = (wire: Record<string, unknown>) => wire as unknown as EvalReport;
+
+const bundle = (kind: "router" | "decision"): Artifact => ({
+  ...artifact,
+  id:
+    kind === "router"
+      ? "chat-router@2026-12-03-1"
+      : "support-triage@2026-12-03-1",
+  name: kind === "router" ? "chat-router" : "support-triage",
+  version: "2026-12-03-1",
+  recipeKind: kind,
+  baseModel: kind === "router" ? "qwen/qwen3.5-2b" : "gradiated/linden-1",
+  format: kind === "router" ? "router_bundle" : "decision_bundle",
+  sizeBytes: kind === "router" ? 2_150_400 : 44_236_800,
+  evalReport: null,
+});
+const ROUTER_BUNDLE = bundle("router");
+const DECISION_BUNDLE = bundle("decision");
 
 const modelRun = (
   id: string,
@@ -41,7 +58,10 @@ const modelRun = (
         ? "completing"
         : null,
   evalReport: null,
-  artifactId: status === "completed" ? completedRun.artifactId : null,
+  artifactId:
+    status === "completed"
+      ? (kind === "router" ? ROUTER_BUNDLE : DECISION_BUNDLE).id
+      : null,
   resolvedConfig: {
     ...completedRun.resolvedConfig,
     name: kind === "router" ? "chat-router" : "support-triage",
@@ -117,8 +137,16 @@ const allRuns = [
   decisionFailed,
 ];
 
-const handlers = (examples: Record<string, Record<string, unknown>[] | null>) =>
-  gradStoryHandlers({ runs: allRuns, examples });
+const handlers = (
+  examples: Record<string, Record<string, unknown>[] | null>,
+  options: { noExamplesEndpoint?: boolean } = {},
+) =>
+  gradStoryHandlers({
+    runs: allRuns,
+    examples,
+    artifacts: [ROUTER_BUNDLE, DECISION_BUNDLE],
+    ...options,
+  });
 
 const meta = {
   ...pageMeta,
@@ -144,6 +172,17 @@ export const RouterFinished: PageStory = {
 export const RouterManyExamples: PageStory = {
   args: { path: runPath(routerDone) },
   parameters: { msw: handlers({ [routerDone.id]: routerExamples(500) }) },
+};
+
+/** The console deploys before grad is upgraded: grad answers 404 route_not_found for the examples. */
+export const RouterOnGradWithoutExamples: PageStory = {
+  tags: ["request-failure"],
+  args: { path: runPath(routerDone) },
+  parameters: { msw: handlers({}, { noExamplesEndpoint: true }) },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    await within(canvasElement).findByText(/This run recorded no examples\./);
+  },
 };
 
 export const RouterFewExamples: PageStory = {

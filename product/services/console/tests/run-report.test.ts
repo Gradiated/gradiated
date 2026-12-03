@@ -5,17 +5,22 @@ import {
   decisionReportOf,
   decisionZod,
   EXAMPLES_PAGE_SHAPE,
+  ExamplesError,
   examplesPath,
+  formatPercent,
+  formatPoints,
   modelShapeOf,
   normalize,
   questionCurves,
   questionResultsOf,
+  readExamplesResponse,
   routerCurves,
   routerHeadline,
   routerReportOf,
   routerPython,
   type RunExamplesPage,
 } from "@/lib/grad/run-report";
+import { isClientError } from "@/lib/errors";
 import type { EvalReport, Run } from "@/lib/grad/types";
 import { completedRun } from "@/stories/grad-fixtures";
 import {
@@ -166,5 +171,58 @@ describe("run report", () => {
       "claude-opus-5-5",
     );
     expect(page.data[0]!.recordId).toMatch(/^rec_/);
+  });
+
+  it("treats a grad server without the examples endpoint as no examples", () => {
+    expect(
+      readExamplesResponse("run_1", 404, {
+        code: "route_not_found",
+        detail: "No route for GET /v1/runs/run_1/examples",
+      }),
+    ).toEqual({
+      runId: "run_1",
+      available: false,
+      total: 0,
+      data: [],
+      nextCursor: null,
+    });
+    expect(readExamplesResponse("run_1", 404, undefined).available).toBe(false);
+
+    const missingRun = (() => {
+      try {
+        readExamplesResponse("run_1", 404, {
+          code: "not_found",
+          detail: "Run not found",
+        });
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(missingRun).toBeInstanceOf(ExamplesError);
+    expect(missingRun).toMatchObject({ status: 404, message: "Run not found" });
+    expect(isClientError(missingRun)).toBe(true);
+
+    expect(() => readExamplesResponse("run_1", 503, {})).toThrow(
+      "The examples could not be loaded (HTTP 503).",
+    );
+  });
+
+  it("says when routing couldn't be measured and uses grad's units", () => {
+    const wire = routerEvalReport() as Record<string, unknown>;
+    const run = routerRun(wire);
+    const unmeasured: Run = {
+      ...run,
+      evalReport: {
+        ...run.evalReport!,
+        paretoSummary: { ...run.evalReport!.paretoSummary!, offloadRate: null },
+      },
+    };
+    expect(routerHeadline(unmeasured, {})).toBe(
+      "Not enough fully scored held-out prompts to measure routing.",
+    );
+    expect(formatPoints(0.0135)).toBe("1.4 pts");
+    expect(formatPoints(0.0198)).toBe("2 pts");
+    expect(formatPercent(0.62)).toBe("62%");
+    expect(formatPercent(null)).toBe("—");
   });
 });

@@ -138,6 +138,24 @@ const RunDetail = ({ run }: { run: Run }) => {
       : run.resolvedConfig.adapter.kind;
 
   const shape = modelShapeOf(run.recipeKind);
+  const generalSettings = [
+    {
+      label: "Learning rate",
+      value: (
+        <span className="tabular-nums">{formatSci(run.resolvedConfig.lr)}</span>
+      ),
+    },
+    {
+      label: "Batch size",
+      value: (
+        <span className="tabular-nums">{run.resolvedConfig.batchSize}</span>
+      ),
+    },
+    {
+      label: "Epochs",
+      value: <span className="tabular-nums">{run.resolvedConfig.epochs}</span>,
+    },
+  ];
   const configuration = (
     <SectionCard title="Configuration">
       <DetailList
@@ -148,28 +166,16 @@ const RunDetail = ({ run }: { run: Run }) => {
             value: <ModelLabel id={run.resolvedConfig.model} />,
           },
           { label: "Adapter", value: adapterSummary },
-          {
-            label: "Learning rate",
-            value: (
-              <span className="tabular-nums">
-                {formatSci(run.resolvedConfig.lr)}
-              </span>
-            ),
-          },
-          {
-            label: "Batch size",
-            value: (
-              <span className="tabular-nums">
-                {run.resolvedConfig.batchSize}
-              </span>
-            ),
-          },
-          {
-            label: "Epochs",
-            value: (
-              <span className="tabular-nums">{run.resolvedConfig.epochs}</span>
-            ),
-          },
+          // A router or decision head trains on its own schedule (the
+          // "Training loss" card): the run's LR, batch and epochs don't apply.
+          ...(shape
+            ? [
+                {
+                  label: "Head training",
+                  value: "See Training loss",
+                },
+              ]
+            : generalSettings),
         ]}
       />
     </SectionCard>

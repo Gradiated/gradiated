@@ -59,6 +59,8 @@ import {
   decisionReportOf,
   decisionTypeScript,
   deployName,
+  formatPercent,
+  formatPoints,
   headText,
   labelSourceOf,
   questionCurves,
@@ -169,21 +171,21 @@ const RouterView = ({ run }: { run: Run }) => {
           <StatGrid>
             <Stat
               label="Offload rate"
-              value={share(ps?.offloadRate)}
+              value={formatPercent(ps?.offloadRate)}
               detail={fallback ? `Away from ${fallback}` : undefined}
             />
             <Stat
               label="Cost saving"
-              value={share(ps?.costSavingsPct)}
+              value={formatPercent(ps?.costSavingsPct)}
               detail={ps?.costSavingsPct === null ? "No prices" : undefined}
             />
             <Stat
               label="Quality drop"
-              value={metric(ps?.qualityDrop)}
+              value={formatPoints(ps?.qualityDrop)}
               detail={
                 ci && ci.length === 2
-                  ? `95% CI ${metric(ci[0])} to ${metric(ci[1])}`
-                  : `Target ≤ ${metric(ps?.targetMaxDrop)}`
+                  ? `95% CI ${formatPoints(ci[0])} to ${formatPoints(ci[1])}`
+                  : `Target ≤ ${formatPoints(ps?.targetMaxDrop)}`
               }
             />
             <Stat
@@ -467,7 +469,7 @@ const ParetoChart = ({ run }: { run: Run }) => {
           ...(ps
             ? [
                 {
-                  label: `Max drop ${metric(ps.targetMaxDrop)}`,
+                  label: `Max drop ${formatPoints(ps.targetMaxDrop)}`,
                   color: RED,
                   dashed: true,
                 },
@@ -1254,7 +1256,7 @@ const ExamplesCard = ({ run, shape }: { run: Run; shape: ModelShape }) => {
                     <TableHead className="pl-5">State</TableHead>
                     <TableHead>Answers (label → predicted)</TableHead>
                     <TableHead className="pr-5 text-right">
-                      Confidence
+                      Lowest confidence
                     </TableHead>
                   </TableRow>
                 )}

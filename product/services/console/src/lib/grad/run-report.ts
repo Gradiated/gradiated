@@ -327,6 +327,14 @@ export const labelSourceOf = (run: Run): LabelSource => {
 const percentText = (v: number) => `${Math.round(v * 100)}%`;
 const points = (v: number) => `${Math.round(Math.abs(v) * 1000) / 10}`;
 
+/** A quality difference on the 0–1 score scale in points (0.0135 → "1.4 pts"), as the headline says it. */
+export const formatPoints = (v: number | null | undefined) =>
+  v === null || v === undefined ? "—" : `${v < 0 ? "−" : ""}${points(v)} pts`;
+
+/** A share as a whole percent ("62%"), as grad's run page shows the headline figures. */
+export const formatPercent = (v: number | null | undefined) =>
+  v === null || v === undefined ? "—" : percentText(v);
+
 /** e.g. "Sends 62% of traffic to claude-sonnet-5-5, saving ~41% of cost for ≤2 points of quality." */
 export const routerHeadline = (
   run: Run,
@@ -336,7 +344,9 @@ export const routerHeadline = (
   const ps = report?.paretoSummary;
   const fallback = routerFallback(run);
   if (!report || !ps || !fallback) return null;
-  if (report.routesAnyTraffic === false || !ps.offloadRate)
+  if (ps.offloadRate === null)
+    return "Not enough fully scored held-out prompts to measure routing.";
+  if (report.routesAnyTraffic === false || ps.offloadRate === 0)
     return `Keeps every request on ${fallback}: no cheaper candidate held quality on the held-out prompts.`;
   const targets = Object.entries(shares)
     .filter(([m, s]) => m !== fallback && (s ?? 0) > 0)
@@ -643,4 +653,47 @@ export const examplesPath = (runId: string, query: ExamplesQuery) => {
     if (value) search.set(key, value);
   }
   return `/v1/runs/${encodeURIComponent(runId)}/examples?${search.toString()}`;
+};
+
+/** An examples request that failed, with its HTTP status (4xx are not retried). */
+export class ExamplesError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ExamplesError";
+  }
+}
+
+const NO_EXAMPLES: RunExamplesPage = {
+  runId: "",
+  available: false,
+  total: 0,
+  data: [],
+  nextCursor: null,
+};
+
+/**
+ * Reads `GET /v1/runs/{id}/examples`. A grad server from before the endpoint
+ * (404 `route_not_found`, or a 404 without a problem body from a proxy) means
+ * the run has no examples to show, not an error: the console deploys before
+ * grad is upgraded.
+ */
+export const readExamplesResponse = (
+  runId: string,
+  status: number,
+  body: unknown,
+): RunExamplesPage => {
+  if (status >= 200 && status < 300)
+    return normalize(body, EXAMPLES_PAGE_SHAPE) as RunExamplesPage;
+  const problem = isRecord(body) ? body : null;
+  const code = typeof problem?.code === "string" ? problem.code : null;
+  if (status === 404 && (code === "route_not_found" || code === null))
+    return { ...NO_EXAMPLES, runId };
+  const detail =
+    typeof problem?.detail === "string"
+      ? problem.detail
+      : `The examples could not be loaded (HTTP ${status}).`;
+  throw new ExamplesError(status, detail);
 };

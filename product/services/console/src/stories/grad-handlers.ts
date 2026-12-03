@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 
 import { defaultIntegrationName, providerSpec } from "@/lib/grad/integrations";
-import type { Integration, Run, RunEvent } from "@/lib/grad/types";
+import type { Artifact, Integration, Run, RunEvent } from "@/lib/grad/types";
 import {
   artifact,
   baseModels,
@@ -105,6 +105,10 @@ export interface GradStoryOptions {
   planError?: boolean;
   loading?: boolean;
   integrations?: readonly Integration[];
+  /** More artifacts `GET /v1/artifacts/{id}` finds by id (else the default artifact). */
+  artifacts?: readonly Artifact[];
+  /** The grad server predates `GET /v1/runs/{id}/examples` (it answers 404 route_not_found). */
+  noExamplesEndpoint?: boolean;
   /** Held-out examples per run id (`GET /v1/runs/{id}/examples`); null: none recorded. */
   examples?: Readonly<
     Record<string, readonly Record<string, unknown>[] | null>
@@ -121,6 +125,8 @@ export const gradHandlers = ({
   loading = false,
   integrations: integrationRows = integrations,
   examples = {},
+  artifacts: artifactRows = [],
+  noExamplesEndpoint = false,
 }: GradStoryOptions = {}) => {
   const findRun = (id: unknown) => runRows.find((run) => run.id === id);
 
@@ -174,6 +180,12 @@ export const gradHandlers = ({
       });
     }),
     http.get(`${API}/runs/:id/examples`, ({ params, request }) => {
+      if (noExamplesEndpoint)
+        return problem(
+          404,
+          "route_not_found",
+          `No route for GET /v1/runs/${String(params.id)}/examples`,
+        );
       const run = findRun(params.id);
       if (!run) return problem(404, "not_found", "Run not found");
       const fallback =
@@ -234,7 +246,9 @@ export const gradHandlers = ({
         filename: `${artifact.name}-${artifact.version}.grad.tar.gz`,
       }),
     ),
-    http.get(`${API}/artifacts/:id`, () => json(artifact)),
+    http.get(`${API}/artifacts/:id`, ({ params }) =>
+      json(artifactRows.find((a) => a.id === params.id) ?? artifact),
+    ),
     http.get(`${API}/trainers`, async () => {
       if (loading) await delay("infinite");
 

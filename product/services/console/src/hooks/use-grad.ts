@@ -56,11 +56,9 @@ import type {
   IntegrationCredentials,
 } from "@/lib/grad/types";
 import {
-  EXAMPLES_PAGE_SHAPE,
   examplesPath,
-  normalize,
+  readExamplesResponse,
   type ExamplesQuery,
-  type RunExamplesPage,
 } from "@/lib/grad/run-report";
 import { sha256Hex, uploadHeaders, uploadTarget } from "@/lib/grad/upload";
 import type { UsageGroupBy } from "@/lib/grad/usage";
@@ -193,14 +191,8 @@ export const useRunExamples = (
         { signal },
       );
       const body: unknown = await response.json().catch(() => undefined);
-      if (!response.ok) {
-        const detail =
-          body && typeof body === "object" && "detail" in body
-            ? String((body as { detail: unknown }).detail)
-            : `The examples could not be loaded (HTTP ${response.status}).`;
-        throw new Error(detail);
-      }
-      return normalize(body, EXAMPLES_PAGE_SHAPE) as RunExamplesPage;
+
+      return readExamplesResponse(runId, response.status, body);
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,

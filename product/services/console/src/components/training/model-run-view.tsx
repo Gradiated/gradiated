@@ -73,6 +73,7 @@ import {
   routerPython,
   routerReportOf,
   routerTypeScript,
+  SHOW_SDK_SNIPPETS,
   skippedText,
   type CalibrationBin,
   type Curves,
@@ -131,12 +132,14 @@ export const ModelRunView = ({
     ))}
     {shape === "router" ? <RouterView run={run} /> : <DecisionView run={run} />}
     <ExamplesCard run={run} shape={shape} />
-    <DeployCard
-      run={run}
-      shape={shape}
-      artifact={artifact}
-      canDeploy={canDeploy}
-    />
+    {SHOW_SDK_SNIPPETS ? (
+      <DeployCard
+        run={run}
+        shape={shape}
+        artifact={artifact}
+        canDeploy={canDeploy}
+      />
+    ) : null}
   </div>
 );
 

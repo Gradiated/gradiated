@@ -490,10 +490,39 @@ export const headText = (head: HeadConfig) => {
 
 // ---------------------------------------------------------------- snippets
 
+/**
+ * The run page's "Deploy and use" card: a `grad deploy` command and typed
+ * `router()` / `decision()` snippets. They need grad's typed deployed-model
+ * handles (`client.router(..., candidates=)`, `client.decision(..., schema=)`,
+ * grad #67/#68) and `grad deploy` (grad #63), which no @gradiated/grad release
+ * has yet, so the card stays off. Turn it on once the console's pinned
+ * @gradiated/grad has them.
+ */
+export const SHOW_SDK_SNIPPETS = false;
+
 const quoted = (s: string) => JSON.stringify(s);
 
-const identifier = (name: string) =>
-  name.replace(/[^A-Za-z0-9_]/g, "_").replace(/^(\d)/, "_$1") || "field";
+const PY_KEYWORDS = new Set(
+  "False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split(
+    " ",
+  ),
+);
+
+/**
+ * A question's Pydantic field: its name when that is a Python identifier,
+ * else a cleaned attribute with `alias=` carrying the trained name, so the
+ * schema (and the deployed version's check) still sees `needs-escalation`.
+ */
+export const pyField = (
+  name: string,
+): { attr: string; alias: string | null } => {
+  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !PY_KEYWORDS.has(name))
+    return { attr: name, alias: null };
+  const cleaned =
+    (name.replace(/[^A-Za-z0-9_]/g, "_").replace(/^(\d)/, "_$1") || "field") +
+    (PY_KEYWORDS.has(name) ? "_" : "");
+  return { attr: cleaned, alias: name };
+};
 
 const pascal = (name: string) =>
   name
@@ -545,17 +574,21 @@ export const decisionPydantic = (
     `class ${pascal(name)}(BaseModel):`,
   ];
   for (const [field, q] of Object.entries(questions)) {
-    const description = q.text ? `description=${quoted(q.text)}` : "";
-    const id = identifier(field);
-    if (q.type === "noul")
-      lines.push(`    ${id}: bool = Field(${description})`);
+    const { attr, alias } = pyField(field);
+    const args = (...extra: string[]) =>
+      [
+        ...(alias ? [`alias=${quoted(alias)}`] : []),
+        ...extra,
+        ...(q.text ? [`description=${quoted(q.text)}`] : []),
+      ].join(", ");
+    if (q.type === "noul") lines.push(`    ${attr}: bool = Field(${args()})`);
     else if (q.type === "choice")
       lines.push(
-        `    ${id}: Literal[${q.options.map(quoted).join(", ")}] = Field(${description})`,
+        `    ${attr}: Literal[${q.options.map(quoted).join(", ")}] = Field(${args()})`,
       );
     else
       lines.push(
-        `    ${id}: int = Field(ge=0, le=${Math.max(0, q.options.length - 1)}${description ? `, ${description}` : ""})`,
+        `    ${attr}: int = Field(${args("ge=0", `le=${Math.max(0, q.options.length - 1)}`)})`,
       );
   }
   if (!Object.keys(questions).length) lines.push("    pass");
@@ -598,7 +631,12 @@ export const decisionPython = (
     `decision = client.decision(${quoted(model)}, schema=${pascal(model)})`,
     "r = decision.decide(state)   # a string, a dict or chat messages",
     ...(first
-      ? [`r.${identifier(first)}`, `r.answers.${identifier(first)}.confidence`]
+      ? [
+          `r.${pyField(first).attr}`,
+          pyField(first).alias
+            ? `r.answers[${quoted(first)}].confidence`
+            : `r.answers.${first}.confidence`,
+        ]
       : []),
   ].join("\n");
 };
@@ -645,27 +683,6 @@ export interface ExamplesQuery {
   limit?: number;
 }
 
-export const examplesPath = (runId: string, query: ExamplesQuery) => {
-  const search = new URLSearchParams();
-  search.set("limit", String(query.limit ?? 50));
-  for (const key of ["cursor", "q", "filter", "question", "class"] as const) {
-    const value = query[key];
-    if (value) search.set(key, value);
-  }
-  return `/v1/runs/${encodeURIComponent(runId)}/examples?${search.toString()}`;
-};
-
-/** An examples request that failed, with its HTTP status (4xx are not retried). */
-export class ExamplesError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = "ExamplesError";
-  }
-}
-
 const NO_EXAMPLES: RunExamplesPage = {
   runId: "",
   available: false,
@@ -674,26 +691,40 @@ const NO_EXAMPLES: RunExamplesPage = {
   nextCursor: null,
 };
 
+/** The query of `GET /v1/runs/{id}/examples` for the SDK transport. */
+export const examplesQuery = (query: ExamplesQuery): [string, unknown][] => [
+  ["limit", query.limit ?? 50],
+  ["cursor", query.cursor],
+  ["q", query.q],
+  ["filter", query.filter],
+  ["question", query.question],
+  ["class", query.class],
+];
+
+/** A page of examples as the SDK transport returns it (wire JSON). */
+export const readExamplesPage = (body: unknown): RunExamplesPage =>
+  normalize(body, EXAMPLES_PAGE_SHAPE) as RunExamplesPage;
+
+/** Error codes the SDK gives a 404 from a grad that doesn't have the route. */
+const MISSING_ROUTE = new Set([
+  "route_not_found",
+  "http_404",
+  "cloud_training_unavailable",
+]);
+
 /**
- * Reads `GET /v1/runs/{id}/examples`. A grad server from before the endpoint
- * (404 `route_not_found`, or a 404 without a problem body from a proxy) means
- * the run has no examples to show, not an error: the console deploys before
- * grad is upgraded.
+ * A grad server from before `GET /v1/runs/{id}/examples` (404
+ * `route_not_found`, or a bare 404 from a proxy) means the run has no
+ * examples to show, not an error: the console deploys before grad is
+ * upgraded. A missing run (`not_found`) is still an error.
  */
-export const readExamplesResponse = (
-  runId: string,
-  status: number,
-  body: unknown,
-): RunExamplesPage => {
-  if (status >= 200 && status < 300)
-    return normalize(body, EXAMPLES_PAGE_SHAPE) as RunExamplesPage;
-  const problem = isRecord(body) ? body : null;
-  const code = typeof problem?.code === "string" ? problem.code : null;
-  if (status === 404 && (code === "route_not_found" || code === null))
-    return { ...NO_EXAMPLES, runId };
-  const detail =
-    typeof problem?.detail === "string"
-      ? problem.detail
-      : `The examples could not be loaded (HTTP ${status}).`;
-  throw new ExamplesError(status, detail);
+export const isMissingExamplesRoute = (error: unknown) => {
+  if (typeof error !== "object" || error === null) return false;
+  const { status, code } = error as { status?: unknown; code?: unknown };
+  return status === 404 && typeof code === "string" && MISSING_ROUTE.has(code);
 };
+
+export const noExamples = (runId: string): RunExamplesPage => ({
+  ...NO_EXAMPLES,
+  runId,
+});

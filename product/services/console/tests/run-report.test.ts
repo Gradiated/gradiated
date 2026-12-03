@@ -4,16 +4,18 @@ import {
   decisionPydantic,
   decisionReportOf,
   decisionZod,
-  EXAMPLES_PAGE_SHAPE,
-  ExamplesError,
-  examplesPath,
+  examplesQuery,
+  isMissingExamplesRoute,
+  noExamples,
+  pyField,
+  readExamplesPage,
+  decisionPython,
   formatPercent,
   formatPoints,
   modelShapeOf,
   normalize,
   questionCurves,
   questionResultsOf,
-  readExamplesResponse,
   routerCurves,
   routerHeadline,
   routerReportOf,
@@ -144,24 +146,21 @@ describe("run report", () => {
   });
 
   it("reads an examples page and builds its query", () => {
-    const url = new URL(
-      `https://x${examplesPath("run_1", { filter: "disagree", q: "sql", limit: 20 })}`,
-    );
-    expect(url.pathname).toBe("/v1/runs/run_1/examples");
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      limit: "20",
-      filter: "disagree",
-      q: "sql",
-    });
-    const page = normalize(
+    expect(
+      Object.fromEntries(
+        examplesQuery({ filter: "disagree", q: "sql", limit: 20 }).filter(
+          ([, v]) => v !== undefined,
+        ),
+      ),
+    ).toEqual({ limit: 20, filter: "disagree", q: "sql" });
+    const page = readExamplesPage(
       examplesPage(
         "run_1",
         routerExamples(30),
-        new URL(`https://x${examplesPath("run_1", { filter: "disagree" })}`),
+        new URL("https://x/v1/runs/run_1/examples?filter=disagree"),
         ROUTER_FALLBACK,
       ),
-      EXAMPLES_PAGE_SHAPE,
-    ) as RunExamplesPage;
+    );
     expect(page.available).toBe(true);
     expect(page.data.length).toBeGreaterThan(0);
     expect(page.data.every((e) => e.router!.pick !== e.router!.oracle)).toBe(
@@ -173,37 +172,40 @@ describe("run report", () => {
     expect(page.data[0]!.recordId).toMatch(/^rec_/);
   });
 
-  it("treats a grad server without the examples endpoint as no examples", () => {
+  it("treats a grad server without the examples route as no examples", () => {
+    const sdkError = (status: number, code: string) =>
+      Object.assign(new Error(code), { status, code });
+    expect(isMissingExamplesRoute(sdkError(404, "route_not_found"))).toBe(true);
+    expect(isMissingExamplesRoute(sdkError(404, "http_404"))).toBe(true);
     expect(
-      readExamplesResponse("run_1", 404, {
-        code: "route_not_found",
-        detail: "No route for GET /v1/runs/run_1/examples",
-      }),
-    ).toEqual({
+      isMissingExamplesRoute(sdkError(404, "cloud_training_unavailable")),
+    ).toBe(true);
+    expect(isMissingExamplesRoute(sdkError(404, "not_found"))).toBe(false);
+    expect(isMissingExamplesRoute(sdkError(503, "unavailable"))).toBe(false);
+    expect(isClientError(sdkError(404, "not_found"))).toBe(true);
+    expect(noExamples("run_1")).toEqual({
       runId: "run_1",
       available: false,
       total: 0,
       data: [],
       nextCursor: null,
     });
-    expect(readExamplesResponse("run_1", 404, undefined).available).toBe(false);
+  });
 
-    const missingRun = (() => {
-      try {
-        readExamplesResponse("run_1", 404, {
-          code: "not_found",
-          detail: "Run not found",
-        });
-      } catch (error) {
-        return error;
-      }
-    })();
-    expect(missingRun).toBeInstanceOf(ExamplesError);
-    expect(missingRun).toMatchObject({ status: 404, message: "Run not found" });
-    expect(isClientError(missingRun)).toBe(true);
-
-    expect(() => readExamplesResponse("run_1", 503, {})).toThrow(
-      "The examples could not be loaded (HTTP 503).",
+  it("aliases question names that aren't Python identifiers", () => {
+    expect(pyField("escalate")).toEqual({ attr: "escalate", alias: null });
+    expect(pyField("needs-escalation")).toEqual({
+      attr: "needs_escalation",
+      alias: "needs-escalation",
+    });
+    expect(pyField("class")).toEqual({ attr: "class_", alias: "class" });
+    const d = decisionReportOf(decisionEvalReport() as unknown as EvalReport)!;
+    const renamed = { "needs-escalation": d.questions.escalate! };
+    expect(decisionPydantic("triage", renamed)).toContain(
+      'needs_escalation: bool = Field(alias="needs-escalation", description="Does this ticket need a human right now?")',
+    );
+    expect(decisionPython("triage", renamed)).toContain(
+      'r.answers["needs-escalation"].confidence',
     );
   });
 

@@ -260,6 +260,13 @@ const RunDetail = ({ run }: { run: Run }) => {
                   loading={Boolean(run.artifactId) && artifact.isPending}
                   canDeploy={canManageOrganization(selectedOrganization)}
                 />
+                <CheckpointsTable
+                  checkpoints={checkpoints.data ?? []}
+                  loading={checkpoints.isPending}
+                  runName={run.name}
+                  datasetName={run.datasetName}
+                  canDeploy={canManageOrganization(selectedOrganization)}
+                />
                 {configuration}
               </div>
               <RunTimeline

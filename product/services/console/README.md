@@ -98,11 +98,13 @@ connects one with the same form logic without leaving it.
 Router and decision runs get a recipe-aware run page
 (`components/training/model-run-view.tsx`): what is being trained, loss over
 epochs with the best epoch, held-out examples with labels and predictions,
-results, calibration, Deploy and typed SDK snippets. It reads grad's run
+results and calibration. Its "Deploy and use" card (`grad deploy` and typed
+SDK snippets) is off until the pinned @gradiated/grad has the typed handles
+(`SHOW_SDK_SNIPPETS` in `lib/grad/run-report.ts`). It reads grad's run
 report contract v1 (grad `docs/RUN_REPORTS.md`): `eval_report.router` and
 `eval_report.decision` through `lib/grad/run-report.ts`, which accepts them
-decoded or as wire JSON, and `GET /v1/runs/{id}/examples` through the session's
-authorized fetch until the SDK release that wraps it.
+decoded or as wire JSON, and `GET /v1/runs/{id}/examples` through the SDK's transport until the SDK
+release that wraps it; a grad without the route shows no examples.
 `Pages/Training runs/Router and decision` stories cover each state. Run pages follow the run's event stream over SSE and resume after the last
 event with `Last-Event-ID`. Interruptions are worded as compute reclaimed,
 worker lost, worker error or out of GPU memory. Deploy publishes the run's

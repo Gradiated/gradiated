@@ -545,11 +545,27 @@ describe("publishing grad artifacts", () => {
         artifact_source: "run",
         bundle: "grad.artifact/1",
       },
-      // Only what dispatch checks; the definitions stay in the bundle.
+      // Type and options (what dispatch checks) and the trained wording (what the
+      // SDKs send), canonical JSON strings decoded to the values SystemOne takes.
       questions: {
-        intent: { type: "choice", options: ["refund", "billing", "other"] },
-        urgent: { type: "noul", options: ["true", "false"] },
-        quality: { type: "score", options: ["0", "1", "2"] },
+        intent: {
+          type: "choice",
+          options: ["refund", "billing", "other"],
+          instructions: "Which team should handle this ticket?",
+          criteria: { refund: "Wants money back", billing: null, other: null },
+        },
+        urgent: {
+          type: "noul",
+          options: ["true", "false"],
+          instructions: null,
+          criteria: null,
+        },
+        quality: {
+          type: "score",
+          options: ["0", "1", "2"],
+          instructions: null,
+          criteria: ["poor", "fair", "good"],
+        },
       },
     });
   });

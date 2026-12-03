@@ -288,22 +288,43 @@ export const decisionBackbone = (
   };
 };
 
-// The manifest's questions carry their full definitions (instructions, criteria);
-// a version records only what dispatch checks: each question's type and options.
+// Older manifests carry the wording as canonical JSON strings; SystemOne takes JSON values.
+const jsonValue = (value: unknown) => {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+};
+
+// A version records each question's type, options and trained wording (instructions,
+// criteria): dispatch checks the first two, and the SDKs send the wording.
 const trainedQuestions = (questions: unknown) => {
   if (!questions || typeof questions !== "object" || Array.isArray(questions))
     return questions;
 
   return Object.fromEntries(
-    Object.entries(questions).map(([name, question]) => [
-      name,
-      question && typeof question === "object"
-        ? {
-            type: (question as Record<string, unknown>)["type"],
-            options: (question as Record<string, unknown>)["options"],
-          }
-        : question,
-    ]),
+    Object.entries(questions).map(([name, question]) => {
+      if (!question || typeof question !== "object") return [name, question];
+      const q = question as Record<string, unknown>;
+      const criteria = jsonValue(q["criteria"]);
+      const instructions =
+        typeof q["instructions"] === "string" &&
+        /^\s*["{[]/.test(q["instructions"])
+          ? jsonValue(q["instructions"])
+          : q["instructions"];
+
+      return [
+        name,
+        {
+          type: q["type"],
+          options: q["options"],
+          ...(instructions === undefined ? {} : { instructions }),
+          ...(criteria === undefined ? {} : { criteria }),
+        },
+      ];
+    }),
   );
 };
 

@@ -137,10 +137,36 @@ export const DecisionQuestionNameSchema = z
   .min(1)
   .max(200)
   .regex(/^[^.]+$/, "Question names cannot contain '.'.");
+// The wording the version was trained on, as SystemOne takes it: the SDKs send it so
+// production prompts match training. Absent on versions published before it was kept.
+// Any JSON value; not z.json(), whose recursive type is too deep for route typing.
+const TrainedJsonSchema = z
+  .union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(z.unknown()),
+    z.record(z.string(), z.unknown()),
+  ])
+  .openapi({
+    type: ["string", "number", "boolean", "object", "array", "null"],
+    additionalProperties: {},
+    items: {},
+  });
+const TrainedWordingFields = {
+  instructions: TrainedJsonSchema.optional().describe(
+    "The trained question instructions.",
+  ),
+  criteria: TrainedJsonSchema.optional().describe(
+    "The trained criteria: choice options to descriptions, noul true/false descriptions, or score level descriptions.",
+  ),
+};
 export const DecisionQuestionSchema = z
   .discriminatedUnion("type", [
     z.strictObject({
       type: z.literal("choice"),
+      ...TrainedWordingFields,
       options: z
         .array(z.string().min(1).max(200))
         .min(1)
@@ -152,6 +178,7 @@ export const DecisionQuestionSchema = z
     }),
     z.strictObject({
       type: z.literal("noul"),
+      ...TrainedWordingFields,
       options: z
         .array(z.enum(["true", "false"]))
         .length(2)
@@ -162,6 +189,7 @@ export const DecisionQuestionSchema = z
     }),
     z.strictObject({
       type: z.literal("score"),
+      ...TrainedWordingFields,
       options: z
         .array(z.string().regex(/^(0|[1-9]\d*)$/))
         .min(1)
@@ -173,7 +201,7 @@ export const DecisionQuestionSchema = z
     }),
   ])
   .describe(
-    "A trained question: its type and options in trained order (choice: option names; noul: true and false; score: levels 0..K-1).",
+    "A trained question: its type, options in trained order (choice: option names; noul: true and false; score: levels 0..K-1) and trained wording.",
   )
   .openapi("DecisionQuestion");
 export type DecisionQuestion = z.infer<typeof DecisionQuestionSchema>;
@@ -207,6 +235,41 @@ export type CartridgeAdapter = z.infer<typeof CartridgeAdapterSchema>;
 export type RouterBundleAdapter = z.infer<typeof RouterBundleAdapterSchema>;
 export type DecisionBundleAdapter = z.infer<typeof DecisionBundleAdapterSchema>;
 
+export const MODEL_KINDS = ["decision", "router", "chat"] as const;
+export const ModelContractSchema = z
+  .object({
+    kind: z
+      .enum(MODEL_KINDS)
+      .describe(
+        "The model's shape: decision (decision_bundle), router (router_bundle) or chat (an LLM fine-tune).",
+      ),
+    version: z.string(),
+    version_id: UuidSchema,
+    fingerprint: Sha256Schema.describe(
+      "SHA-256 of the canonical JSON of the shape's structure (grad docs/MODEL_CONTRACTS.md): decision {name: {type, options}}, router {candidates: sorted, fallback}, chat {base_model}. The SDKs compare it with your local typing.",
+    ),
+    input: z
+      .enum(["state", "messages"])
+      .describe("What a call sends: a SystemOne state, or chat messages."),
+    decision: z
+      .object({
+        questions: z.record(DecisionQuestionNameSchema, DecisionQuestionSchema),
+      })
+      .optional(),
+    router: z
+      .object({
+        candidates: z.array(RouterModelNameSchema),
+        fallback: RouterModelNameSchema.nullable(),
+      })
+      .optional(),
+    chat: z.object({ base_model: ModelIdSchema.nullable() }).optional(),
+  })
+  .describe(
+    "What the version takes and answers, for typed SDK handles (grad docs/MODEL_CONTRACTS.md). Derived from the version's adapter.",
+  )
+  .openapi("ModelContract");
+export type ModelContract = z.infer<typeof ModelContractSchema>;
+
 export const TaskVersionSchema = z
   .object({
     id: UuidSchema,
@@ -222,6 +285,7 @@ export const TaskVersionSchema = z
       ),
     is_production: z.boolean(),
     created_at: TimestampSchema,
+    contract: ModelContractSchema,
   })
   .openapi("TaskVersion");
 export type TaskVersion = z.infer<typeof TaskVersionSchema>;

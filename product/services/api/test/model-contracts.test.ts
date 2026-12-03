@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+
+import { canonicalJson, modelContract } from "../src/routes/model-contracts.js";
+
+const version = {
+  id: "0198ae50-0000-7d4d-a8be-9f9b44b8c774",
+  name: "v1",
+  baseModelId: "qwen/qwen3-8b",
+};
+const artifact = {
+  artifact_uri: "s3://b/k",
+  sha256: "a".repeat(64),
+  size_bytes: 1,
+  source: {
+    kind: "grad" as const,
+    artifact_id: "t@v1",
+    artifact_source: "run" as const,
+    bundle: "grad.artifact/1" as const,
+  },
+  base_model_revision: "r",
+  validated_base_model_revision: "r",
+};
+
+// Fingerprints from grad's tests/fixtures/contracts/fingerprints.json: the SDKs
+// recompute them, so the server must agree byte for byte.
+describe("modelContract", () => {
+  it("fingerprints a decision model's questions as the SDKs do", () => {
+    const contract = modelContract({
+      ...version,
+      adapter: {
+        format: "decision_bundle",
+        ...artifact,
+        questions: {
+          escalate: {
+            type: "noul",
+            options: ["true", "false"],
+            instructions: "Escalate?",
+            criteria: null,
+          },
+          category: {
+            type: "choice",
+            options: ["billing", "technical", "account"],
+          },
+          urgency: { type: "score", options: ["0", "1", "2", "3", "4"] },
+        },
+      },
+    } as Parameters<typeof modelContract>[0]);
+    expect(contract.kind).toBe("decision");
+    expect(contract.input).toBe("state");
+    expect(contract.fingerprint).toBe(
+      "83f8d8d10b24b41f43773e84a1853c2836bfe98d0a60e94b481a356ef31a5beb",
+    );
+    expect(contract.decision?.questions["escalate"]).toMatchObject({
+      instructions: "Escalate?",
+    });
+  });
+
+  it("fingerprints a router's sorted candidates and fallback", () => {
+    const contract = modelContract({
+      ...version,
+      adapter: {
+        format: "router_bundle",
+        ...artifact,
+        candidates: ["strong/m", "cheap/m"],
+        fallback_model: "strong/m",
+      },
+    } as Parameters<typeof modelContract>[0]);
+    expect(contract.router).toEqual({
+      candidates: ["strong/m", "cheap/m"],
+      fallback: "strong/m",
+    });
+    expect(
+      canonicalJson({
+        candidates: ["cheap/m", "strong/m"],
+        fallback: "strong/m",
+      }),
+    ).toBe('{"candidates":["cheap/m","strong/m"],"fallback":"strong/m"}');
+    expect(contract.fingerprint).toBe(
+      "62b6d01ad1b16c9679ae6949cb16d755d8fb5724ad9ab193bcc399f1132b9109",
+    );
+  });
+
+  it("describes a chat fine-tune by its base model", () => {
+    const contract = modelContract({
+      ...version,
+      adapter: { format: "peft_lora", ...artifact },
+    } as unknown as Parameters<typeof modelContract>[0]);
+    expect(contract).toMatchObject({
+      kind: "chat",
+      input: "messages",
+      chat: { base_model: "qwen/qwen3-8b" },
+      fingerprint:
+        "d05daf0b24e41e585ee392e68b13899fd6911819119bad118d475f93c1cfa6c4",
+    });
+  });
+
+  it("escapes and orders keys like JSON.stringify and Python's json.dumps", () => {
+    expect(canonicalJson({ b: [1, 'é"\\\n\u0001'], a: null })).toBe(
+      '{"a":null,"b":[1,"é\\"\\\\\\n\\u0001"]}',
+    );
+  });
+});

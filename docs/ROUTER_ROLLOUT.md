@@ -224,7 +224,12 @@ Render, and check that only the files in the table above change. Merge.
 - **Customers:** they can't reach it. The catalog row is `unavailable`, and a router
   version can't be published yet.
 
-### 5. Turn on publishing and test
+### 5. Turn on publishing and test end to end
+
+**Gated on a grad release that contains `21fad672`** (feat/router-fixed-backbone: router
+bundles carry `fingerprint`, which this runtime requires). Before pinning in step 3,
+re-vendor the runtime at that release's tag with `python vendor.py --update <tag commit>`,
+so the deployed runtime and the trainer that publishes bundles agree.
 
 1. In infrastructure `workloads/api.yaml`, set:
 
@@ -233,16 +238,32 @@ Render, and check that only the files in the table above change. Merge.
    ```
 
    It must equal `bundles/router-heads/backbone.json`. **Restarts:** API pods.
-2. In the Gradiated workspace, train a router with the recipe and run `grad deploy`.
-   The version qualifies through `/internal/adapters/probe` on the runtime.
-3. Call `router.select()` from us-east-1. Expect the runtime's latency plus about
-   90–130 ms to Europe.
+2. In infrastructure `workloads/gateway.yaml`, set
+   `GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS` to the test workspace's UUID. That workspace's
+   router versions are then served while `gradiated/router-heads` is still `unavailable`.
+   Everyone else still gets `model_unavailable`. **Restarts:** gateway pods, through the
+   canary.
+3. In that workspace, train a small router with the recipe and run `grad deploy`. The
+   version qualifies through `/internal/adapters/probe` on the runtime.
+4. From us-east-1, call the router with fail-open **off**, on a prompt whose right model
+   is known:
+
+   ```python
+   pick = client.router("<org>/<router>").select(messages, strict=True)
+   assert not pick.fallback and pick.model == "<expected candidate>"
+   ```
+
+   With `strict=True` an error raises instead of quietly returning the fallback, so
+   a green check means the router itself answered. Expect the runtime's latency plus
+   about 90–130 ms to Europe.
 
 ### 6. Open it up
 
-Decide pricing, then flip `gradiated/router-heads` to `available` in the catalog.
+Decide pricing, then flip `gradiated/router-heads` to `available` in the catalog. Then
+empty `GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS` again.
 
-- **Restarts:** the API in its normal release.
+- **Restarts:** the API in its normal release, and gateway pods (canary) for the
+  variable.
 
 ## Roll back
 

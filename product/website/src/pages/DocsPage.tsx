@@ -36,6 +36,7 @@ import DocsRecipeDecisionModel from "../docs/training/recipes/decision-model.mdx
 import DocsRecipeDistillation from "../docs/training/recipes/distillation.mdx";
 import DocsRecipeDpo from "../docs/training/recipes/dpo.mdx";
 import DocsRecipeEmbeddings from "../docs/training/recipes/embeddings.mdx";
+import DocsRecipeMultiTeacherDistillation from "../docs/training/recipes/multi-teacher-distillation.mdx";
 import DocsRecipeRewardModels from "../docs/training/recipes/reward-models.mdx";
 import DocsRecipeRlAgents from "../docs/training/recipes/rl-agents.mdx";
 import DocsRecipeRouter from "../docs/training/recipes/router.mdx";
@@ -227,6 +228,11 @@ export const documents = {
     path: "/docs/training/recipes/distillation/",
     Component: DocsRecipeDistillation,
   },
+  "recipe-multi-teacher-distillation": {
+    title: "Multi-teacher distillation",
+    path: "/docs/training/recipes/multi-teacher-distillation/",
+    Component: DocsRecipeMultiTeacherDistillation,
+  },
   "recipe-cartridges": {
     title: "Context Cartridges",
     path: "/docs/training/recipes/cartridges/",
@@ -328,7 +334,13 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
   },
   {
     heading: "Recipe guides",
-    items: ["recipe-router", "recipe-decision-model", "recipe-sft"],
+    items: [
+      "recipe-router",
+      "recipe-decision-model",
+      "recipe-sft",
+      "recipe-distillation",
+      "recipe-multi-teacher-distillation",
+    ],
   },
   {
     heading: "Import data",

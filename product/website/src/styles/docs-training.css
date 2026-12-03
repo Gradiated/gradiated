@@ -1725,6 +1725,98 @@
 
 /* -- schematics ------------------------------------------------------------- */
 
+.gr-root .gr-distillation-paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--u);
+}
+
+.gr-distillation-paths dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-ui);
+}
+
+.gr-root .gr-distillation-paths dd {
+  margin: 0;
+}
+
+.gr-distillation-paths dd strong {
+  display: block;
+  margin-block: 0.25em;
+}
+
+.gr-distillation-math {
+  padding: var(--u);
+  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+  border-radius: var(--radius);
+}
+
+.gr-distillation-math .katex-display {
+  margin-block: 0.5em;
+  padding-block: 0.2em;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.gr-distillation-math .katex-display > .katex {
+  width: max-content;
+  max-width: none;
+  text-align: left;
+}
+
+.gr-root .gr-distillation-flow {
+  display: grid;
+  justify-items: center;
+  margin: calc(1.5 * var(--u)) 0;
+  padding: var(--u);
+  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+  border-radius: var(--radius);
+  font-size: var(--text-ui);
+  line-height: 1.4;
+  text-align: center;
+}
+
+.gr-distillation-teachers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 28rem);
+}
+
+.gr-distillation-teachers > span {
+  justify-self: center;
+  margin-inline: 0.2rem;
+  padding: 0.3em 0.7em;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+}
+
+.gr-distillation-branch {
+  position: relative;
+  width: min(50%, 14rem);
+  height: 0.65rem;
+  margin-block-start: 0.65rem;
+  border: solid var(--color-text-muted);
+  border-width: 1px 1px 0;
+}
+
+.gr-distillation-branch::before {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: 0.65rem;
+  border-inline-start: 1px solid var(--color-text-muted);
+  content: "";
+}
+
+.gr-distillation-join {
+  margin-block: 0 0.65rem;
+  transform: rotate(180deg);
+}
+
+.gr-distillation-flow figcaption {
+  max-width: 48ch;
+}
+
 .gr-dx-pipe {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

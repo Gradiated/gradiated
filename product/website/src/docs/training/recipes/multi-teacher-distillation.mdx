@@ -1,0 +1,107 @@
+# Multi-teacher distillation
+
+<DocsLead>
+  Turn several GRPO specialists into one model you can serve. Start a student
+  from their shared base and let each specialist teach it one domain.
+</DocsLead>
+
+<figure
+  className="gr-distillation-flow"
+  aria-label="One on-policy training batch"
+>
+  <strong>Student generates a response</strong>
+  <div className="gr-distillation-branch" aria-hidden="true" />
+  <div className="gr-distillation-teachers">
+    <span>Math teacher</span>
+    <span>Extraction teacher</span>
+  </div>
+  <div
+    className="gr-distillation-branch gr-distillation-join"
+    aria-hidden="true"
+  />
+  <strong>Student updates its adapter</strong>
+  <figcaption className="gr-dx-caption">
+    Each batch goes to its domain’s teacher. That teacher scores the exact
+    tokens the student generated. Both domains update the same adapter.
+  </figcaption>
+</figure>
+
+## Prepare the Hugging Face data
+
+Save the script in an empty directory and run all four stages from there with Python 3.11 or later. The first stage downloads the datasets locally.
+
+<a
+  href="/docs/examples/distill_specialists.py"
+  download="distill_specialists.py"
+>
+  Download the recipe script
+</a>
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install 'datasets==4.1.1' \
+  'grad-sdk @ git+https://github.com/Gradiated/grad.git@7d93db37f5b0ea13022832054d5bb8bbca6f3ac0#subdirectory=sdks/python'
+python distill_specialists.py prepare
+```
+
+| Domain     | What the model sees                     | Held-out answers                              |
+| ---------- | --------------------------------------- | --------------------------------------------- |
+| Math       | A GSM8K question                        | Final number after `####` in the test split   |
+| Extraction | A SQuAD passage and a question about it | Accepted answer spans in the validation split |
+
+The script pins both dataset revisions and shuffles with seed 42. For each domain, it reserves 64 training rows for the specialist and 16 different prompts for the student. Student batches contain prompts only. SQuAD uses a distinct passage for each selected training row. [GSM8K dataset](https://huggingface.co/datasets/openai/gsm8k/tree/740312add88f781978c0658806c59bc2815b9866) · [SQuAD dataset](https://huggingface.co/datasets/rajpurkar/squad/tree/7b6d24c440a36b6815f21b70d25016731768db1f)
+
+A fresh directory produces these counts.
+
+```text
+math: 64 specialist rows, 16 student prompts, 16 held-out rows
+extraction: 64 specialist rows, 16 student prompts, 16 held-out rows
+```
+
+## Train the specialists
+
+Sign in with `grad login` or configure your workspace credentials, then start the two GRPO runs. [Grad quickstart](/docs/quickstart/)
+
+```bash
+python distill_specialists.py specialists
+```
+
+Both specialists start from `qwen/qwen3-4b`. The math run rewards a correct final number. The extraction run rewards an exact match to the first annotated span. Each run samples four completions per prompt and takes up to eight optimizer steps, with a separate USD 25 cap. The script prints both versioned artifact references and saves them in `teachers.json`.
+
+Already have compatible GRPO adapters? After `prepare`, put their two versioned references in `teachers.json` under the keys `math` and `extraction`, then continue below.
+
+## Distill into one student
+
+```bash
+python distill_specialists.py distill
+```
+
+This stage opens three concurrent sessions, each capped at USD 5. One trains the student. The other two load the saved teachers for scoring. The script alternates batches of four math prompts and four extraction prompts for eight student updates in total.
+
+Here is the update for one domain batch. `student` is shared across batches and `teacher` is the specialist for that batch. The reverse-KL update uses the teacher and student log probabilities of the tokens the student sampled.
+
+```python
+from grad import OnPolicyDistiller, TrainerTeacher
+
+driver = OnPolicyDistiller(
+    student, TrainerTeacher(teacher, weights="current"), mode="reverse_kl"
+)
+driver.step(prompts, sample={"max_tokens": 64, "temperature": 1.0, "thinking": "off"})
+```
+
+The command exports one student adapter and writes its versioned reference to `student.json`.
+
+## Evaluate the export
+
+```bash
+python distill_specialists.py evaluate
+```
+
+Evaluation reloads the exported student and opens one model at a time, with a USD 5 cap for each of the four scoring sessions. All models use greedy decoding. The output shows the number correct and the number evaluated for each comparison.
+
+- **Math.** Compare the base, math specialist, and student on the same 16 test questions. An answer must be a number equal to the reference.
+- **Extraction.** Compare the base, extraction specialist, and student on the same 16 validation questions. Any annotated span counts as correct after trimming whitespace.
+- **General skills.** Two short instruction-following checks compare the base and student. Replace these with a representative held-out set before deciding to deploy.
+
+Compare the student with the base to measure the change on each task, then with the corresponding specialist to see the remaining gap. With 16 questions, one answer changes the score by 6.25 percentage points. [Serve the exported adapter](/docs/training/deploying/).

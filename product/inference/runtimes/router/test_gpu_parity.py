@@ -1,6 +1,6 @@
 """GPU feature parity with grad's router encoder. Runs only with ROUTER_GPU_PARITY=1 on a CUDA host.
 
-fixtures/feature_parity.safetensors holds the layer-L last-token features that grad's own
+fixtures/feature_parity.json holds the layer-L last-token features that grad's own
 encoder (RouterTask's batched, right-padded forward over the cut Qwen3.5 text model) computed
 on an H100 for every case in fixtures/render_parity.json (make_parity_fixture.py). This test
 loads the backbone the way the runtime does and checks its features, for each prompt alone
@@ -10,6 +10,7 @@ random heads, not on exact equality.
 
     ROUTER_GPU_PARITY=1 HF_HOME=... python -m pytest test_gpu_parity.py -q
 """
+import base64
 import importlib.util
 import json
 import os
@@ -18,7 +19,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parent
-FIXTURE = ROOT / "fixtures/feature_parity.safetensors"
+FIXTURE = ROOT / "fixtures/feature_parity.json"
 BACKBONE = ROOT.parents[1] / "bundles/router-heads/backbone.json"
 
 
@@ -26,8 +27,8 @@ BACKBONE = ROOT.parents[1] / "bundles/router-heads/backbone.json"
 class FeatureParityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        import numpy
         import torch
-        from safetensors.torch import load_file
 
         sys.path.insert(0, str(ROOT.parent / "kev"))
         spec = importlib.util.spec_from_file_location("kev_http", ROOT.parent / "kev/adapter.py")
@@ -40,24 +41,32 @@ class FeatureParityTests(unittest.TestCase):
         spec.loader.exec_module(cls.service)
         pinned = json.loads((BACKBONE if BACKBONE.exists() else ROOT / "backbone.json").read_text())
         cache = os.environ.get("HF_HOME", str(Path.home() / ".cache/huggingface"))
-        cls.spec, cls.tokenizer, cls.forward = cls.service.load_backbone(
+        cls.spec, cls.tokenizer, forward = cls.service.load_backbone(
             pinned["repository"], pinned["revision"], pinned["layer"], "cuda", "bfloat16", cache)
+        cls.forward = staticmethod(forward)
         cls.cases = json.loads((ROOT / "fixtures/render_parity.json").read_text())["cases"]
-        cls.expected = load_file(str(FIXTURE))["features"].double()
+        fixture = json.loads(FIXTURE.read_text())
+        raw = numpy.frombuffer(base64.b64decode(fixture["features_f32le"]), dtype="<f4").reshape(fixture["shape"])
+        cls.expected = torch.from_numpy(raw.copy()).double()
         cls.torch = torch
 
     def check(self, got, label):
+        """Within bf16's own noise. Measured on an H100 for these cases: grad's encoder differs
+        from itself by up to 0.021 relative L2 between a batch and each prompt alone (0.019
+        against fp32), and random heads' logits by up to 0.25 of their spread across cases. The
+        runtime differs from the fixture by 0.023 and 0.19."""
         torch = self.torch
         got = torch.stack(list(got)).double()
         self.assertEqual(tuple(got.shape), tuple(self.expected.shape))
         cosine = torch.nn.functional.cosine_similarity(got, self.expected, dim=1)
         self.assertGreater(float(cosine.min()), 0.999, f"{label}: cosine {cosine.tolist()}")
-        # What a head sees: logits of random unit heads on raw features, relative to their spread.
+        relative = ((got - self.expected).norm(dim=1) / self.expected.norm(dim=1)).max()
+        self.assertLess(float(relative), 0.04, f"{label}: relative L2 error {float(relative):.4f}")
         heads = torch.randn(64, got.shape[1], generator=torch.Generator().manual_seed(0), dtype=torch.float64)
         heads /= heads.norm(dim=1, keepdim=True)
         want, have = self.expected @ heads.T, got @ heads.T
-        relative = ((have - want).abs().max(dim=0).values / want.std(dim=0)).max()
-        self.assertLess(float(relative), 0.05, f"{label}: logit error {float(relative):.4f} of the spread")
+        spread = ((have - want).abs().max(dim=0).values / want.std(dim=0)).max()
+        self.assertLess(float(spread), 0.4, f"{label}: logit error {float(spread):.4f} of the spread")
 
     def test_token_ids_match_the_recipe(self):
         for case in self.cases:

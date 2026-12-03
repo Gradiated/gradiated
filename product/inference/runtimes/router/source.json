@@ -1,6 +1,6 @@
 {
   "repository": "Gradiated/grad",
-  "commit": "fb9b616f006f4fe75bd89e1831439bf95795b6d5",
+  "commit": "39319e6556cc82fa3d0b0e06a83d19d5843aa8e6",
   "files": {
     "server/trainer/grad_trainer/errors.py": "91b5b857772e722f4a3d56a746d0a94f3c9b0f2bb15a0513f560b52c2368a19e",
     "server/trainer/grad_trainer/multimodal.py": "ecb9512facb4ca4f861bffcf7ec823ce238d7dd1b48251bc80e1d4742b6919ee",

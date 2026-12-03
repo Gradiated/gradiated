@@ -11,7 +11,8 @@ The gateway sends `POST /v1/systemone` with `model` set to the version's runtime
 name, `<workspace UUID>/<version UUID>`:
 
 - `state` is the chat `messages` array as the developer will send it to their
-  LLM. Trailing assistant turns are dropped, as the recipe does. Only text
+  LLM. Trailing assistant turns are dropped, as the recipe does. OpenAI's
+  `developer` role is rendered as `system`, as grad's trace import maps it. Only text
   content is accepted: string content, or `{"type": "text"}` parts.
 - `questions` holds exactly one `choice` question. Its option names are candidate
   models and must be a subset of the bundle's trained `candidates`; an unknown
@@ -51,7 +52,7 @@ runtime's exact backbone repository and revision, with:
 - a template the vendored renderer knows;
 - finite F32 head tensors of the declared shapes.
 
-Anything else is a `503` for that version only.
+The bundle's candidates and fallback must also match the version's published adapter. Anything else is a `503` for that version only. A failed load is remembered for 30 seconds, so the version answers `503` at once instead of being fetched again; requests wait at most 5 seconds for another request's load of the same version.
 
 Bundles come through the adapter grant path. The runtime asks
 `GRADIATED_API_BASE_URL` for a grant for the version and downloads from a

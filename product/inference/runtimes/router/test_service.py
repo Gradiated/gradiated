@@ -120,6 +120,12 @@ class RenderParityTests(unittest.TestCase):
             with self.subTest(case["messages"][-1]["content"][:30] if isinstance(case["messages"][-1]["content"], str) else "parts"):
                 self.assertEqual(service.render(case["config"], case["messages"]).text, case["text"])
 
+    def test_the_developer_role_renders_as_system_like_imported_traces(self):
+        case = next(c for c in self.fixture["cases"] if c["messages"][0]["role"] == "system")
+        developer = [dict(case["messages"][0], role="developer"), *case["messages"][1:]]
+        self.assertEqual(service.render(case["config"], developer).text, case["text"])
+        self.assertEqual(service.validate(request(state=developer))[4], developer)
+
     def test_trailing_assistant_turns_are_dropped_like_training(self):
         case = self.fixture["cases"][0]
         with_answer = case["messages"] + [{"role": "assistant", "content": "earlier answer"}]
@@ -233,47 +239,62 @@ class HeadStoreTests(unittest.TestCase):
         self.assertEqual(store.get(WS, "v1"), "v1")
         self.assertEqual(calls, ["v1", "v2", "v3", "v1"])
 
-    def test_waiters_on_a_failed_load_retry_on_the_same_gate(self):
-        attempts, active, overlap = [], [0], []
+    def test_a_failed_load_answers_503_at_once_until_it_expires(self):
+        attempts, active, overlap, now = [], [0], [], [0.0]
 
         def fetch(ws, v):
             active[0] += 1
             overlap.append(active[0])
-            time.sleep(0.03)
+            time.sleep(0.05)
             active[0] -= 1
             attempts.append(v)
             if len(attempts) == 1:
                 raise OSError("grant refused")
             return v
 
-        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found)
+        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found, clock=lambda: now[0])
+        outcomes = []
 
         def get():
+            started = time.monotonic()
             try:
                 store.get(WS, "v1")
+                outcomes.append(("ok", time.monotonic() - started))
             except service.HeadUnavailable:
-                pass
+                outcomes.append(("503", time.monotonic() - started))
 
-        threads = [threading.Thread(target=get) for _ in range(4)]
+        threads = [threading.Thread(target=get) for _ in range(8)]
         [t.start() for t in threads]
         [t.join() for t in threads]
-        self.assertEqual(max(overlap), 1, "two fetches of one version ran at once")
-        self.assertEqual(attempts, ["v1", "v1"])
-
-    def test_a_failed_load_is_unavailable_and_retried_later(self):
-        attempts = []
-
-        def fetch(ws, v):
-            attempts.append(v)
-            if len(attempts) == 1:
-                raise OSError("grant refused")
-            return v
-
-        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found)
+        # One fetch; the seven waiters get the remembered failure instead of fetching in turn.
+        self.assertEqual((attempts, max(overlap)), (["v1"], 1))
+        self.assertEqual([o for o, _ in outcomes], ["503"] * 8)
+        self.assertLess(max(t for _, t in outcomes), 0.5)
         with self.assertRaises(service.HeadUnavailable):
             store.get(WS, "v1")
+        self.assertEqual(attempts, ["v1"])
+        now[0] += service.FAILED_LOAD_TTL_SECONDS + 1
         self.assertEqual(store.get(WS, "v1"), "v1")
         self.assertEqual((store.loads, store.failures), (1, 1))
+
+    def test_waiting_for_another_load_is_bounded(self):
+        release = threading.Event()
+
+        def fetch(ws, v):
+            release.wait(5)
+            return v
+
+        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found, gate_wait=0.1)
+        first = threading.Thread(target=store.get, args=(WS, "v1"))
+        first.start()
+        time.sleep(0.05)
+        started = time.monotonic()
+        with self.assertRaisesRegex(service.HeadUnavailable, "still loading"):
+            store.get(WS, "v1")
+        self.assertLess(time.monotonic() - started, 0.5)
+        release.set()
+        first.join()
+        self.assertEqual(store.get(WS, "v1"), "v1")
 
 
 class DiskCacheTests(unittest.TestCase):
@@ -310,6 +331,14 @@ class BundleCheckTests(unittest.TestCase):
         for message, overrides in cases.items():
             with self.subTest(message), self.assertRaises(ValueError):
                 service.check_config(dict(CONFIG, **overrides), BACKBONE)
+
+    def test_the_bundle_must_match_the_published_version(self):
+        published = {"candidates": CONFIG["candidates"], "fallback_model": CONFIG["fallback_model"]}
+        service.check_published(CONFIG, published)
+        service.check_published(CONFIG, None)
+        for adapter in [dict(published, candidates=["cheap", "strong"]), dict(published, fallback_model="cheap")]:
+            with self.assertRaisesRegex(ValueError, "published version"):
+                service.check_published(CONFIG, adapter)
 
     @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
     def test_loads_a_head_and_refuses_a_bad_one(self):
@@ -395,6 +424,12 @@ class HttpTests(unittest.TestCase):
         app.slots.release()
         self.assertEqual(self.call(app, request(), headers=auth + [(b"content-length", b"10")])[0], 200)
         self.assertIn("router_busy_rejections_total 1", self.call(app, {}, path="/metrics", method="GET", headers=auth)[1].decode())
+        app.slots.acquire()
+        probe = {"name": VERSION, "workspace_id": WS}
+        self.assertEqual(self.call(app, probe, path="/internal/adapters/probe", headers=auth)[0], 429)
+        app.slots.release()
+        self.assertEqual(self.call(app, probe, path="/internal/adapters/probe", headers=auth)[0], 200)
+        self.assertEqual(app.active, 0)
 
 
 if __name__ == "__main__":

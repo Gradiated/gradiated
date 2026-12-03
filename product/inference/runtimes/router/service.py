@@ -45,7 +45,10 @@ MAX_CANDIDATES = 64  # MAX_ROUTER_CANDIDATES in the contracts: publish refuses m
 # 64 candidates fit up to a 4,080-wide backbone (the locked 0.6B backbone is 1,024 wide).
 MAX_HEAD_BYTES = 1024 * 1024 - 4096
 MAX_NAME = 200
-HEAD_CACHE_BYTES = 512 * 1024 * 1024  # float64 heads: 64 candidates x 1,024 wide is 512 KiB.
+HEAD_CACHE_BYTES = 512 * 1024 * 1024
+FAILED_LOAD_TTL_SECONDS = 30  # A version that failed to load answers 503 at once for this long.
+GATE_WAIT_SECONDS = 5  # Concurrent requests wait this long for another request's head load.
+BUNDLE_FETCH_SECONDS = 10  # float64 heads: 64 candidates x 1,024 wide is 512 KiB.
 HEAD_FILES = ("router_config.json", "router_head.safetensors")
 PRIORITIES = (-10, 0, 10)
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -109,6 +112,13 @@ def check_config(cfg, backbone):
         raise ValueError("; ".join(problems))
 
 
+def check_published(cfg, adapter):
+    """The bundle must be the one the version was published with: same candidates and fallback."""
+    if adapter is not None and (list(cfg.get("candidates") or []) != list(adapter.get("candidates") or [])
+                                or cfg.get("fallback_model") != adapter.get("fallback_model")):
+        raise ValueError("router_config.json does not match the published version's candidates and fallback")
+
+
 @dataclasses.dataclass(frozen=True)
 class Head:
     config: dict
@@ -129,12 +139,16 @@ class Head:
         return int(size) + int(self.bias.nbytes) if size is not None else 0
 
 
-def load_head(directory, backbone):
+def load_head(found, backbone):
+    """``found`` is the bundle directory, or ``(directory, adapter)`` with the published version's
+    adapter metadata, whose candidates and fallback the bundle must match."""
     import torch
     from safetensors.torch import load_file
 
+    directory, expected = found if isinstance(found, tuple) else (found, None)
     cfg = json.loads((Path(directory) / "router_config.json").read_text(), object_pairs_hook=_object)
     check_config(cfg, backbone)
+    check_published(cfg, expected)
     policy = RouterPolicy.from_config(cfg)  # validates the policy fields the way grad does
     tensors = load_file(str(Path(directory) / "router_head.safetensors"))
     count = len(cfg["candidates"])
@@ -152,8 +166,11 @@ def load_head(directory, backbone):
 class HeadStore:
     """Heads by version, loaded once per (workspace, version) and kept in an LRU bounded by bytes."""
 
-    def __init__(self, fetch, backbone, capacity_bytes=HEAD_CACHE_BYTES, loader=load_head, size=None):
+    def __init__(self, fetch, backbone, capacity_bytes=HEAD_CACHE_BYTES, loader=load_head, size=None,
+                 failure_ttl=FAILED_LOAD_TTL_SECONDS, gate_wait=GATE_WAIT_SECONDS, clock=time.monotonic):
         self.fetch, self.backbone, self.capacity, self.loader = fetch, backbone, capacity_bytes, loader
+        self.failure_ttl, self.gate_wait, self.clock = failure_ttl, gate_wait, clock
+        self.failed = {}  # key -> (retry after, invalid): a broken version answers 503 at once.
         self.size = size or (lambda head: getattr(head, "nbytes", 0))
         self.bytes = 0
         self.heads = collections.OrderedDict()
@@ -167,19 +184,26 @@ class HeadStore:
             if key in self.heads:
                 self.heads.move_to_end(key)
                 return self.heads[key]
+            self._raise_if_failed(key)
             gate = self.loading.setdefault(key, threading.Lock())
-        with gate:  # One load per version; others wait for it.
+        # One load per version; others wait for it, but not longer than gate_wait.
+        if not gate.acquire(timeout=self.gate_wait):
+            raise HeadUnavailable("this router version is still loading")
+        try:
             with self.lock:
                 if key in self.heads:
                     return self.heads[key]
+                self._raise_if_failed(key)
             try:
                 head = self.loader(self.fetch(workspace_id, version_id), self.backbone)
             except Exception as exc:
-                # The gate stays: waiters retry one at a time instead of racing a second gate.
+                # The gate stays, and the failure is remembered for failure_ttl: waiters and
+                # later requests answer 503 at once instead of fetching again one by one.
+                invalid = isinstance(exc, (ValueError, KeyError, TypeError))
                 with self.lock:
                     self.failures += 1
+                    self.failed[key] = (self.clock() + self.failure_ttl, invalid)
                 log.warning("head_load_failed version=%s error=%s: %s", version_id, type(exc).__name__, exc)
-                invalid = isinstance(exc, (ValueError, KeyError, TypeError))
                 raise HeadUnavailable("this router version could not be loaded", invalid) from None
             with self.lock:
                 self.loads += 1
@@ -188,14 +212,26 @@ class HeadStore:
                 while self.bytes > self.capacity and len(self.heads) > 1:
                     self.bytes -= self.size(self.heads.popitem(last=False)[1])
                 self.loading.pop(key, None)
+                self.failed.pop(key, None)
             return head
+        finally:
+            gate.release()
+
+    def _raise_if_failed(self, key):
+        failed = self.failed.get(key)
+        if failed is not None:
+            if self.clock() < failed[0]:
+                raise HeadUnavailable("this router version could not be loaded", failed[1])
+            del self.failed[key]
 
 
 # --------------------------------------------------------------------------- prompts
 
 
 def prompt_messages(messages):
-    """The conversation up to the trailing assistant turns, as the recipe trains on it."""
+    """The conversation up to the trailing assistant turns, as the recipe trains on it. OpenAI's
+    ``developer`` role is a system prompt: grad's trace import and trainer endpoint map it so."""
+    messages = [dict(m, role="system") if m.get("role") == "developer" else m for m in messages]
     cut = len(messages)
     while cut and messages[cut - 1].get("role") == "assistant":
         cut -= 1
@@ -252,7 +288,7 @@ def validate(data):
         raise InvalidRequest(f"priority must be an integer in {PRIORITIES}")
     state = data.get("state")
     if not isinstance(state, list) or not state or not all(
-        isinstance(m, dict) and m.get("role") in ("system", "user", "assistant", "tool") for m in state
+        isinstance(m, dict) and m.get("role") in ("system", "developer", "user", "assistant", "tool") for m in state
     ):
         raise InvalidRequest("a router's state is the chat messages array, each with a role")
     questions = data.get("questions")
@@ -341,6 +377,7 @@ class App:
         self.slots = threading.BoundedSemaphore(max_active)
         self.max_active = max_active
         self.active = 0
+        self.counter = threading.Lock()
         self.busy_rejections = 0
         self.tasks = set()
 
@@ -361,15 +398,19 @@ class App:
         if path == "/metrics" and method == "GET":
             return await respond_text(send, 200, self._metrics())
         if path == "/internal/adapters/probe" and method == "POST":
-            return await self._probe(headers, receive, send)
+            # A probe takes a request slot: it loads a head and runs the GPU like a request.
+            if not self._admit():
+                return await respond_error(send, 429, "runtime busy")
+            try:
+                return await self._probe(headers, receive, send)
+            finally:
+                self._release()
         if path != "/v1/systemone":
             return await respond_error(send, 404, "not found")
         if method != "POST":
             return await respond_error(send, 405, "method not allowed")
-        if not self.slots.acquire(blocking=False):
-            self.busy_rejections += 1
+        if not self._admit():
             return await respond_error(send, 429, "runtime busy")
-        self.active += 1
         transferred = False
         try:
             data = await self._read_json(headers, receive)
@@ -403,8 +444,18 @@ class App:
             return await respond_json(send, 503, {"error": "preparation_failed"})
         await respond_json(send, 200, {"ready": True})
 
+    def _admit(self):
+        if not self.slots.acquire(blocking=False):
+            with self.counter:
+                self.busy_rejections += 1
+            return False
+        with self.counter:
+            self.active += 1
+        return True
+
     def _release(self):
-        self.active -= 1
+        with self.counter:
+            self.active -= 1
         self.slots.release()
 
     async def _lifespan(self, receive, send):
@@ -519,8 +570,8 @@ def prune_bundles(root, keep=MAX_DISK_BUNDLES):
         shutil.rmtree(stale, ignore_errors=True)
 
 
-def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024, deadline_seconds=30,
-                   keep=MAX_DISK_BUNDLES):
+def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024,
+                   deadline_seconds=BUNDLE_FETCH_SECONDS, keep=MAX_DISK_BUNDLES):
     """Fetch a version's bundle through the adapter grant path and verify it (inference/lora).
 
     Only the extracted, verified head and config stay on disk (the archive is deleted), and
@@ -549,7 +600,7 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024
                 for name, digest in record.get("files", {}).items()
             ):
                 os.utime(destination)
-                return destination
+                return destination, adapter
         staging = root / (destination.name + ".partial")
         shutil.rmtree(staging, ignore_errors=True)
         shutil.rmtree(destination, ignore_errors=True)
@@ -568,7 +619,7 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024
         finally:
             shutil.rmtree(staging, ignore_errors=True)
         prune_bundles(root, keep)
-        return destination
+        return destination, adapter
 
     return fetch
 

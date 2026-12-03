@@ -656,8 +656,7 @@ impl RequestCoordinator {
             // them, at the exact serving revision the heads were validated for. Base-name
             // requests keep every replica, so linden-1 itself is unaffected.
             model.deployments.retain(|deployment| {
-                deployment.release.is_system_one()
-                    && deployment.release.decision_heads_enabled == Some(true)
+                deployment.release.serves_head_format("decision_bundle")
                     && deployment.release.model_revision == adapter.base_model_revision
             });
             if model.deployments.is_empty() {

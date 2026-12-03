@@ -94,10 +94,10 @@ pub struct ModelDeploymentRelease {
     pub lora_base_model_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cartridge_enabled: Option<bool>,
-    /// A SystemOne runtime that also serves decision-bundle task versions: heads on
-    /// its own model (linden-1), asked for as `<workspace>/<version>`.
+    /// Head-bundle task version formats this SystemOne runtime serves, such as
+    /// `decision_bundle` (heads on its own model, asked for as `<workspace>/<version>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decision_heads_enabled: Option<bool>,
+    pub head_formats: Option<Vec<String>>,
 }
 
 /// The wire protocol a deployment's runtime speaks. Absent means the OpenAI chat
@@ -119,6 +119,15 @@ pub enum TokenizerMode {
 impl ModelDeploymentRelease {
     pub fn is_system_one(&self) -> bool {
         self.protocol == Some(RuntimeProtocol::SystemOne)
+    }
+
+    /// Whether this SystemOne runtime lists `format` in its release's `head_formats`.
+    pub fn serves_head_format(&self, format: &str) -> bool {
+        self.is_system_one()
+            && self
+                .head_formats
+                .as_ref()
+                .is_some_and(|formats| formats.iter().any(|served| served == format))
     }
 
     /// Whether the runtime receives token IDs rendered by this gateway instead of

@@ -283,7 +283,7 @@ async fn a_version_published_from_an_artifact_never_degrades_to_its_base_model()
     );
 }
 
-fn decision_state(decision_heads: Option<bool>) -> TestServingState {
+fn decision_state(head_formats: Option<&[&str]>) -> TestServingState {
     let mut state = state();
     let adapter = state.adapter.as_mut().unwrap();
     adapter.format = crate::AdapterFormat::DecisionBundle;
@@ -297,7 +297,8 @@ fn decision_state(decision_heads: Option<bool>) -> TestServingState {
     let release = &mut state.model.as_mut().unwrap().deployments[0].release;
     release.protocol = Some(crate::RuntimeProtocol::SystemOne);
     release.lora_enabled = None;
-    release.decision_heads_enabled = decision_heads;
+    release.head_formats =
+        head_formats.map(|formats| formats.iter().map(|format| (*format).to_owned()).collect());
     state
 }
 
@@ -324,9 +325,11 @@ async fn decision_request(state: TestServingState) -> Result<QualifiedRequest, G
 
 #[tokio::test]
 async fn a_decision_version_runs_on_a_decision_heads_runtime_under_its_runtime_name() {
-    let request = decision_request(decision_state(Some(true))).await.unwrap();
+    let request = decision_request(decision_state(Some(&["decision_bundle"])))
+        .await
+        .unwrap();
     let release = &request.local_capacity().deployment.release;
-    assert!(release.is_system_one() && release.decision_heads_enabled == Some(true));
+    assert!(release.is_system_one() && release.serves_head_format("decision_bundle"));
     assert_eq!(
         request.request.runtime_model_name.as_deref(),
         Some(format!("{WORKSPACE_ID}/{}", Uuid::from_u128(77)).as_str())
@@ -338,24 +341,29 @@ async fn a_decision_version_runs_on_a_decision_heads_runtime_under_its_runtime_n
 
 #[tokio::test]
 async fn a_decision_version_never_runs_without_decision_heads_or_on_another_revision() {
-    for decision_heads in [None, Some(false)] {
+    for head_formats in [None, Some(&[][..]), Some(&["router_bundle"][..])] {
         assert_eq!(
-            decision_request(decision_state(decision_heads)).await.err(),
+            decision_request(decision_state(head_formats)).await.err(),
             Some(GatewayError::ModelUnavailable),
-            "{decision_heads:?}"
+            "{head_formats:?}"
         );
     }
-    let mut state = decision_state(Some(true));
+    assert!(
+        decision_request(decision_state(Some(&["router_bundle", "decision_bundle"])))
+            .await
+            .is_ok()
+    );
+    let mut state = decision_state(Some(&["decision_bundle"]));
     state.adapter.as_mut().unwrap().base_model_revision = "another-revision".to_owned();
     assert_eq!(
         decision_request(state).await.err(),
         Some(GatewayError::ModelUnavailable)
     );
     // A LoRA deployment of the same base never takes a decision version.
-    let mut lora = decision_state(Some(true));
+    let mut lora = decision_state(Some(&["decision_bundle"]));
     let release = &mut lora.model.as_mut().unwrap().deployments[0].release;
     release.protocol = None;
-    release.decision_heads_enabled = None;
+    release.head_formats = None;
     release.lora_enabled = Some(true);
     assert_eq!(
         decision_request(lora).await.err(),
@@ -365,7 +373,7 @@ async fn a_decision_version_never_runs_without_decision_heads_or_on_another_revi
 
 #[tokio::test]
 async fn a_lora_never_runs_on_a_decision_heads_runtime() {
-    let mut state = decision_state(Some(true));
+    let mut state = decision_state(Some(&["decision_bundle"]));
     let adapter = state.adapter.as_mut().unwrap();
     adapter.format = crate::AdapterFormat::PeftLora;
     adapter.source_kind = None;
@@ -377,7 +385,7 @@ async fn a_lora_never_runs_on_a_decision_heads_runtime() {
 
 #[tokio::test]
 async fn the_base_model_keeps_answering_on_decision_heads_runtimes() {
-    let mut state = decision_state(Some(true));
+    let mut state = decision_state(Some(&["decision_bundle"]));
     state.adapter = None;
     let mut body = crate::systemone::fixtures::request_value();
     body["model"] = serde_json::json!(state.model.as_ref().unwrap().id);
@@ -395,14 +403,18 @@ async fn the_base_model_keeps_answering_on_decision_heads_runtimes() {
 #[tokio::test]
 async fn a_decision_version_answers_only_its_trained_questions() {
     let subset = serde_json::json!({"yes": {"type": "noul", "instructions": "Reworded?"}});
-    assert!(decision_request_with(decision_state(Some(true)), subset)
-        .await
-        .is_ok());
+    assert!(
+        decision_request_with(decision_state(Some(&["decision_bundle"])), subset)
+            .await
+            .is_ok()
+    );
     let reordered =
         serde_json::json!({"pick": {"type": "choice", "criteria": {"b": "B", "a": null}}});
-    assert!(decision_request_with(decision_state(Some(true)), reordered)
-        .await
-        .is_ok());
+    assert!(
+        decision_request_with(decision_state(Some(&["decision_bundle"])), reordered)
+            .await
+            .is_ok()
+    );
     for questions in [
         serde_json::json!({"other": {"type": "noul"}}),
         serde_json::json!({"pick": {"type": "choice", "criteria": ["a", "b", "c"]}}),
@@ -411,9 +423,12 @@ async fn a_decision_version_answers_only_its_trained_questions() {
         serde_json::json!({"level": {"type": "score", "criteria": ["low", "mid", "high"]}}),
     ] {
         assert_eq!(
-            decision_request_with(decision_state(Some(true)), questions.clone())
-                .await
-                .err(),
+            decision_request_with(
+                decision_state(Some(&["decision_bundle"])),
+                questions.clone()
+            )
+            .await
+            .err(),
             Some(GatewayError::invalid_request(Some("questions"))),
             "{questions}"
         );
@@ -422,9 +437,10 @@ async fn a_decision_version_answers_only_its_trained_questions() {
 
 #[tokio::test]
 async fn a_decision_version_over_chat_completions_is_refused() {
-    assert!(
-        private_request(Arc::new(decision_state(Some(true))), "acme/task-a")
-            .await
-            .is_err()
-    );
+    assert!(private_request(
+        Arc::new(decision_state(Some(&["decision_bundle"]))),
+        "acme/task-a"
+    )
+    .await
+    .is_err());
 }

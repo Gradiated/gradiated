@@ -76,6 +76,21 @@ see #182 for the tables. A B300 is at least as fast.
 Each step lists what it restarts. Keep the order: a later step depends on an
 earlier one being fully live.
 
+Routers and decision models (linden-1 heads) ship the same way. One generic path
+serves a published head bundle as a SystemOne version, `<workspace>/<version>`, on
+its backbone's pool. The PRs are stacked; merge them in this order:
+
+1. #178, publish `decision_bundle`;
+2. #185, one head-backbone check for both formats;
+3. #179, the linden-1 runtime with the shared `lora/head_bundles.py`;
+4. #182, this runtime, which uses that module;
+5. #180, decision dispatch in the gateway;
+6. #167, router dispatch folded into the same head-bundle path, plus the release
+   flag `router_heads_enabled`;
+7. the website docs (#166, #181).
+
+The router's steps below assume the earlier PRs are merged and released.
+
 ### 1. Merge the runtime (#182)
 
 - **Merge:** the runtime, the bundle, the publish `layer` check and the extractor cap.
@@ -94,7 +109,7 @@ earlier one being fully live.
 - **Effects:**
   - The catalog gains `gradiated/router-heads`, `unavailable`.
   - Existing models are unchanged. The gateway's router rules apply only to
-    `router_bundle` versions and `head_bundles_enabled` deployments, and none
+    `router_bundle` versions and `router_heads_enabled` deployments, and none
     exists yet.
 - **Before step 3, confirm that the running gateway pods have this image:**
 
@@ -103,7 +118,7 @@ earlier one being fully live.
   kubectl -n gradiated get pods -l app.kubernetes.io/name=gateway -o jsonpath='{..imageID}'
   ```
 
-  The release carries a new field, `head_bundles_enabled`. A gateway that can't parse
+  The release carries a new field, `router_heads_enabled`. A gateway that can't parse
   it marks the whole model `malformed_record`: here only `gradiated/router-heads`,
   but that is the 2026-11-23 DeepSeek outage pattern.
 
@@ -118,7 +133,7 @@ earlier one being fully live.
     "bundles": {"ubuntu24-cuda13-amd64-v3": "<bundle digest for that base>"},
     "model_id": "gradiated/router-heads",
     "release": {
-      "schema_version": 1, "protocol": "system_one", "head_bundles_enabled": true,
+      "schema_version": 1, "protocol": "system_one", "router_heads_enabled": true,
       "model_path": "Qwen/Qwen3.5-2B", "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
       "tokenizer_path": "Qwen/Qwen3.5-2B", "tokenizer_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
       "runtime_revision": "router-heads-<digest12>"

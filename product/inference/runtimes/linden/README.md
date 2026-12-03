@@ -68,7 +68,8 @@ A published version runs on this runtime's engine, next to linden-1 itself (`dec
   64 questions; anything else is `503` for that version only and `422 invalid_adapter` in qualification. A grant
   the API cannot give, a malformed grant or a truncated or corrupted download is retryable (`503`,
   `adapter_unavailable`), never invalid. Heads stay in memory up to 2 GiB, least recently used out; a failed
-  load is remembered for 30 seconds, and concurrent requests wait at most 5 seconds for another request's load.
+  load is remembered for 30 seconds, and only the request that starts a load waits for it: another request for that version gets `503` with
+  `Retry-After: 2` at once.
   At most 2 versions load at once; a request that needs another cold load meanwhile gets `503` with
   `Retry-After: 2` (qualification `503 capacity_unavailable`). A cold load gives back its request slot while it
   downloads and parses, so loads never take the 8 slots linden-1 and warm versions use.

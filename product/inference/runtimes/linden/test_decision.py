@@ -777,6 +777,41 @@ class LoadSlotTests(Case):
         self.assertEqual(set(result['out']['answers']), set(FIXTURE['questions']))
         self.assertEqual(app.slot.used, 0)
 
+    def test_requests_never_wait_on_another_requests_load(self):
+        import threading
+        import time
+
+        started, release = threading.Event(), threading.Event()
+        engine, _, _ = self.engine()
+        engine.heads.fetch = self.blocking_fetch(started, release)
+        app = service.RuntimeApp(engine)
+        request = {'model': MODEL, 'state': 's', 'questions': request_questions()}
+        result = {}
+        app.slot.acquire(blocking=False)
+        loader = threading.Thread(target=lambda: result.setdefault('out', app.work(dict(request))))
+        loader.start()
+        self.assertTrue(started.wait(5))
+        # Thirty more requests for the version being loaded: each is answered at once, holding nothing.
+        began = time.monotonic()
+        for _ in range(30):
+            app.slot.acquire(blocking=False)
+            with self.assertRaises(head_bundles.HeadUnavailable) as caught:
+                app.work(dict(request))
+            self.assertEqual((caught.exception.retry_after, caught.exception.invalid), (2, False))
+        self.assertLess(time.monotonic() - began, 1.0)
+        self.assertEqual((app.slot.used, engine.heads.failures), (0, 0))
+        self.assertEqual(engine.heads.loading[(WORKSPACE, VERSION)].refs, 1)  # only the loader holds the gate
+        # Qualification of the same version meanwhile is retried later too.
+        status, body = HttpTests.call(self, app, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE})
+        self.assertEqual((status, body), (503, {'error': 'capacity_unavailable'}))
+        release.set()
+        loader.join(5)
+        self.assertEqual(set(result['out']['answers']), set(FIXTURE['questions']))
+        # Once loaded, the version answers without any wait.
+        app.slot.acquire(blocking=False)
+        self.assertEqual(app.work(dict(request))['model'], MODEL)
+        self.assertEqual((app.slot.used, engine.heads.loads), (0, 1))
+
     def test_busy_loads_answer_503_with_retry_after(self):
         import threading
 

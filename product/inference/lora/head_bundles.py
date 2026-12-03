@@ -83,13 +83,18 @@ class HeadStore:
         self.loading = {}
         self.loads = self.failures = self.evictions = 0
 
-    def get(self, workspace_id, version_id):
+    def get(self, workspace_id, version_id, wait=True):
+        """The version's head, loading it if needed. With ``wait=False`` a request never waits on another request's
+        load of the same version: it gets a retryable HeadUnavailable at once, and only the request that starts a
+        load waits for it."""
         key = (workspace_id, version_id)
         with self.lock:
             if key in self.heads:
                 self.heads.move_to_end(key)
                 return self.heads[key]
             self._raise_if_failed(key)
+            if not wait and key in self.loading:
+                raise HeadUnavailable(f"this {self.noun} is still loading", retry_after=LOAD_RETRY_AFTER_SECONDS)
             # A gate lives while any request holds or waits on it, so two requests for one version always share
             # it; the last one out removes it.
             gate = self.loading.setdefault(key, _Gate())

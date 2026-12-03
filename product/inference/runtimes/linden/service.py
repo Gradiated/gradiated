@@ -205,7 +205,9 @@ class Engine:
             raise InvalidRequest(f'model must be {MODEL} or a published decision version')
         if self.heads is None:
             raise HeadUnavailable('this runtime does not serve published decision versions')
-        return self.heads.get(match.group(1), match.group(2))
+        # No request waits on another request's load of the same version (it would hold a worker thread, and a
+        # request slot, for up to the gate wait): it gets 503 with Retry-After instead.
+        return self.heads.get(match.group(1), match.group(2), wait=False)
 
     def probe(self, workspace_id, version_id):
         """Qualification: load the version's heads and answer a canary with every trained question."""
@@ -502,7 +504,9 @@ class RuntimeApp(App):
             if self.engine.needs_load(data.get('model')):
                 # A cold load (download and parse, up to DECISION_FETCH_SECONDS) does not hold one of the request
                 # slots warm traffic and linden-1 need: it gives its slot back, loads under the head store's own load
-                # slots (busy: 503 with Retry-After), then takes a slot again for the forward pass.
+                # slots (busy: 503 with Retry-After), then takes a slot again for the forward pass. Only the request
+                # that starts a load waits for it; one for a version another request is loading gets 503 with
+                # Retry-After at once instead of holding a worker thread.
                 self.slot.release()
                 held = False
                 self.engine.bundle(data['model'])

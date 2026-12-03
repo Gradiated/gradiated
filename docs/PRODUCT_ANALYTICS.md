@@ -200,8 +200,8 @@ separate development and production projects.
 
 Create a PostHog realtime destination or workflow filtered to `user_signed_up`
 and `source = api`, then choose Slack/email/webhook delivery. The person email
-and org/workspace IDs are available for the message. Key creation and training
-requests can use their respective API events. Checkout initiation must not
+and org/workspace IDs are available for the message. Key creation can use its
+API event. Checkout initiation must not
 trigger a payment-received notification: that follow-up event is not implemented.
 See [Slack destinations](https://posthog.com/docs/cdp/destinations/slack) and
 [Workflows](https://posthog.com/docs/workflows). No destinations or outbound

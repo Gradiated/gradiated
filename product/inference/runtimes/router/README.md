@@ -57,7 +57,7 @@ Bundles come through the adapter grant path. The runtime asks
 `GRADIATED_API_BASE_URL` for a grant for the version and downloads from a
 `LORA_DOWNLOAD_HOSTS` host. It then verifies the archive's size and SHA-256 and
 every file against `manifest.json` (`lora/artifacts.py`), and caches the files
-under `<version UUID>-<sha256>`. Heads stay in an LRU bounded at 512 MiB, and each
+under `<version UUID>-<sha256>` (the archive itself is deleted; at most 2,048 versions stay on disk, least recently used out). Heads stay in an LRU bounded at 512 MiB, and each
 version loads once per process.
 
 ## Admission and health

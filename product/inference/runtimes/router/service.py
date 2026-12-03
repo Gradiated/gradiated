@@ -505,8 +505,28 @@ class App:
 # --------------------------------------------------------------------------- production loading
 
 
-def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024, deadline_seconds=30):
-    """Fetch a version's bundle through the adapter grant path and verify it (inference/lora)."""
+MAX_DISK_BUNDLES = 2048  # Extracted bundles kept on disk, about 0.3 MB each on the 0.6B backbone.
+
+
+def prune_bundles(root, keep=MAX_DISK_BUNDLES):
+    """Delete the least recently used extracted bundles beyond ``keep``. Heads already loaded
+    stay in memory; an evicted version is fetched again on its next cold load."""
+    import shutil
+
+    bundles = sorted((p for p in Path(root).iterdir() if p.is_dir() and not p.name.endswith(".partial")),
+                     key=lambda p: p.stat().st_mtime)
+    for stale in bundles[: max(0, len(bundles) - keep)]:
+        shutil.rmtree(stale, ignore_errors=True)
+
+
+def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024, deadline_seconds=30,
+                   keep=MAX_DISK_BUNDLES):
+    """Fetch a version's bundle through the adapter grant path and verify it (inference/lora).
+
+    Only the extracted, verified head and config stay on disk (the archive is deleted), and
+    at most ``keep`` versions are kept, least recently used first out."""
+    import shutil
+
     import artifacts
     import grants
 
@@ -523,14 +543,14 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024
         destination = root / artifacts.cache_key(grant["version"])
         verified = destination / ".verified.json"
         if verified.is_file():
-            hashes = artifacts.strict_json(verified.read_bytes())
-            if hashes.get("archive.tar.gz") == adapter["sha256"] and all(
-                artifacts.file_hash(destination / name, deadline) == digest for name, digest in hashes.items()
+            record = artifacts.strict_json(verified.read_bytes())
+            if record.get("sha256") == adapter["sha256"] and all(
+                artifacts.file_hash(destination / name, deadline) == digest
+                for name, digest in record.get("files", {}).items()
             ):
+                os.utime(destination)
                 return destination
         staging = root / (destination.name + ".partial")
-        import shutil
-
         shutil.rmtree(staging, ignore_errors=True)
         shutil.rmtree(destination, ignore_errors=True)
         staging.mkdir(mode=0o700)
@@ -541,12 +561,14 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024
                 raise ValueError("archive integrity mismatch")
             artifacts.extract(archive, staging, max_bytes, deadline=deadline, payload=HEAD_FILES, grad=True,
                               adapter_format="router_bundle")
-            hashes = {path.name: artifacts.file_hash(path, deadline) for path in staging.iterdir()}
-            (staging / ".verified.json").write_text(json.dumps(hashes))
+            archive.unlink()
+            files = {path.name: artifacts.file_hash(path, deadline) for path in staging.iterdir()}
+            (staging / ".verified.json").write_text(json.dumps({"sha256": adapter["sha256"], "files": files}))
             staging.rename(destination)
-            return destination
         finally:
             shutil.rmtree(staging, ignore_errors=True)
+        prune_bundles(root, keep)
+        return destination
 
     return fetch
 

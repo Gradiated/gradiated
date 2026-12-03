@@ -276,6 +276,21 @@ class HeadStoreTests(unittest.TestCase):
         self.assertEqual((store.loads, store.failures), (1, 1))
 
 
+class DiskCacheTests(unittest.TestCase):
+    def test_keeps_the_most_recently_used_bundles(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for i, name in enumerate(["a", "b", "c", "d"]):
+                (root / name).mkdir()
+                os.utime(root / name, (1000 + i, 1000 + i))
+            (root / "e.partial").mkdir()
+            os.utime(root / "a", (2000, 2000))  # "a" was used again most recently.
+            service.prune_bundles(root, keep=2)
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["a", "d", "e.partial"])
+
+
 class BundleCheckTests(unittest.TestCase):
     def test_accepts_the_configured_backbone(self):
         service.check_config(CONFIG, BACKBONE)

@@ -36,8 +36,8 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     title: "Decision models",
     href: "/docs/training/recipes/decision-model/",
     name: "ticket-triage",
-    model: "qwen/qwen3-0.6b",
-    why: "Trains a small model to answer fixed-format questions (Choice, Noul, Score) about a state object.",
+    model: null,
+    why: "Teaches linden-1 your fixed-format questions (Choice, Noul, Score) about a state object: one calibrated head per question, deployable with grad deploy.",
     record: `{"state": {"ticket": "I was charged twice. Please fix this today."},
  "questions": {"category": {"type": "choice",
    "criteria": {"billing": "Charges or payments", "other": "Anything else"}}},
@@ -133,7 +133,7 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
 
 const pyArgs: Record<RecipeKind, string> = {
   router: "",
-  decision: 'model="qwen/qwen3-0.6b"',
+  decision: "",
   sft: 'model="qwen/qwen3-8b"',
   dpo: 'model="qwen/qwen3-8b"',
   grpo: 'model="qwen/qwen3-8b", validator="math"',
@@ -146,7 +146,7 @@ const pyArgs: Record<RecipeKind, string> = {
 
 const tsCall: Record<RecipeKind, string> = {
   router: "recipes.router()",
-  decision: 'recipes.decisionModel({ model: "qwen/qwen3-0.6b" })',
+  decision: "recipes.decisionModel()",
   sft: 'recipes.sft({ model: "qwen/qwen3-8b" })',
   dpo: 'recipes.dpo({ model: "qwen/qwen3-8b" })',
   grpo: 'recipes.grpo({ model: "qwen/qwen3-8b", validator: "math" })',
@@ -162,8 +162,7 @@ const tsCall: Record<RecipeKind, string> = {
 
 const goRecipe: Record<RecipeKind, string> = {
   router: "grad.RouterRecipe{}",
-  decision:
-    'grad.DecisionModelRecipe{Common: grad.Common{Model: "qwen/qwen3-0.6b"}}',
+  decision: "grad.DecisionModelRecipe{}",
   sft: 'grad.SFTRecipe{Common: grad.Common{Model: "qwen/qwen3-8b"}}',
   dpo: 'grad.DPORecipe{Common: grad.Common{Model: "qwen/qwen3-8b"}}',
   grpo: `grad.GRPORecipe{

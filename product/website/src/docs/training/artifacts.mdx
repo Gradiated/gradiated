@@ -18,7 +18,7 @@ Each artifact tracks its **`provenance`** (`source`: `run`, `trainer`, `upload`,
 | `cartridge`           | Cartridge                                       | `cartridge.safetensors` (trained KV prefix)                                          |
 | `encoder_safetensors` | Embedding                                       | Full fine-tuned encoder directory + `grad_embedding.json` + Sentence Transformers    |
 | `router_bundle`       | Router                                          | Backbone adapter + `router_head.safetensors` + `router_config.json`                  |
-| `decision_bundle`     | Decision model                                  | Backbone adapter + `decision_head.safetensors` + `decision_config.json`              |
+| `decision_bundle`     | Decision model                                  | `decision_head.safetensors` + `decision_config.json` (heads on frozen linden-1)      |
 | `reward_bundle`       | Reward model                                    | Backbone adapter + `reward_head.safetensors` + `reward_config.json`                  |
 
 The [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md) documents every format and includes a standalone Python loader for each one.

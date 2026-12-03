@@ -221,8 +221,7 @@ from grad.recipes import DecisionModelRecipe
 client = Grad()
 dataset = client.datasets.get("ticket-triage")
 
-recipe = DecisionModelRecipe(
-    model="qwen/qwen3-0.6b",  # or "gradiated/linden-1" on Gradiated Cloud
+recipe = DecisionModelRecipe(  # always trains on gradiated/linden-1
     split=splits.BySession(eval_fraction=0.15),
 )
 

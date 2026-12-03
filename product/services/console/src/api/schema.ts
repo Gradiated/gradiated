@@ -2776,7 +2776,7 @@ export interface components {
        * @example 2026-08-16T12:00:00.000Z
        */
       created_at: string;
-      contract: components["schemas"]["ModelContract"];
+      contract?: components["schemas"]["ModelContract"];
     };
     TaskVersionAdapter:
       | components["schemas"]["PeftLoraAdapter"]
@@ -3052,7 +3052,7 @@ export interface components {
          * @example 2026-08-16T12:00:00.000Z
          */
         created_at: string;
-        contract: components["schemas"]["ModelContract"];
+        contract?: components["schemas"]["ModelContract"];
       } | null;
     };
     Task: {

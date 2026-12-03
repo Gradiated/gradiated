@@ -285,7 +285,9 @@ export const TaskVersionSchema = z
       ),
     is_production: z.boolean(),
     created_at: TimestampSchema,
-    contract: ModelContractSchema,
+    // Sent on every version the API returns; optional so fixtures and other
+    // producers of TaskVersion (MCP tools) needn't derive it.
+    contract: ModelContractSchema.optional(),
   })
   .openapi("TaskVersion");
 export type TaskVersion = z.infer<typeof TaskVersionSchema>;

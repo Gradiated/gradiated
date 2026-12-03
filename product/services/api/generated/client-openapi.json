@@ -3850,8 +3850,7 @@
           "adapter",
           "status",
           "is_production",
-          "created_at",
-          "contract"
+          "created_at"
         ]
       },
       "TaskVersionAdapter": {
@@ -4693,8 +4692,7 @@
                   "adapter",
                   "status",
                   "is_production",
-                  "created_at",
-                  "contract"
+                  "created_at"
                 ],
                 "description": "Latest model version, including externally uploaded adapters."
               }

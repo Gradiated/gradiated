@@ -5,9 +5,6 @@ the interface: kev_http's App validates requests, and every answer leaves with e
 Each request renders one prompt per question; the questions share a prefix, which is prefilled once, and then all of
 them go to SGLang in one batched /generate call that returns only the option-label log probabilities.
 
-Published decision models (grad's decision_bundle v3, decision.py) run on the same engine: a request whose model is a
-version's runtime name, <workspace UUID>/<version UUID>, is rendered the same way, SGLang also returns each prompt's
-last hidden state, and the version's heads turn hidden state and label log probabilities into the answers.
 """
 from __future__ import annotations
 

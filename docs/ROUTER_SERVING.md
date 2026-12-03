@@ -264,7 +264,7 @@ candidate. v1 does neither.
 artifact creates a Version served by the router runtime under SystemOne:
 
 1. `router_bundle` moves from planned to deployable formats only when a router
-   backbone is configured (`ROUTER_BACKBONES`, below). Without it, publish keeps
+   backbone is configured (`GRAD_ROUTER_BACKBONES`, below). Without it, publish keeps
    answering `422 format_not_servable_yet`, so production is unchanged until
    the pool exists.
 2. Validation, in addition to today's checksum and manifest checks:
@@ -287,9 +287,12 @@ artifact creates a Version served by the router runtime under SystemOne:
 5. Qualification probes the version on the router pool (load and one canary
    forward pass) before it can be promoted, as for LoRA.
 
-`ROUTER_BACKBONES` is a contracts constant keyed by Hugging Face repository:
-`{repository, revision, serving_model_id}`. It is filled in from the backbone
-decision (below) in the same PR that adds the catalog model.
+`GRAD_ROUTER_BACKBONES` is an API environment variable in `GRAD_SERVING_BASES`'s
+shape, keyed by Hugging Face repository: `{model_id, repository, revision}`, where
+`model_id` is the router runtime's catalog model. It is set from the backbone
+decision (below) once the pool is qualified. Uploaded and imported router
+bundles record `candidates` and `fallback_model` in `manifest.json` (grad #53),
+as trained ones already do.
 
 The models page shows router versions like other versions, with the format and
 the candidate list. No other console change.
@@ -334,7 +337,7 @@ stays under ~100 ms at typical prompt lengths, which is not expected for 0.6B.
 2. **grad**: shared policy fixtures, `RouterPolicy.decide`, `router.select` and
    `info` in the four SDKs, docs, CHANGELOG.
 3. **gradiated contracts and publish**: `router_bundle` adapter schema and
-   publish validation behind `ROUTER_BACKBONES` (empty until the backbone is
+   publish validation behind `GRAD_ROUTER_BACKBONES` (unset until the backbone is
    decided); models page.
 4. **gradiated runtime**: `runtimes/router` and the `router-heads` bundle, CPU
    tests and the rendering-parity test. Built, not rolled out.
@@ -354,6 +357,9 @@ across routers), and the backbone-sharing argument above would not hold.
 - **Gateway** (Rust, labelled PR):
   - `AdapterFormat::RouterBundle` and `DecisionBundle`, valid without
     `num_tokens`, failing closed (no base-model or OpenRouter stand-in);
+  - a `head_bundles_enabled` release flag (the release struct is strict and its
+    serialization is the heartbeat digest, so the TypeScript digest and
+    `release-digests.json` change with it);
   - for those formats, keep only deployments whose release is `system_one`
     with `head_bundles_enabled: true` and a matching base revision (today
     adapters are restricted to non-SystemOne releases), and send the adapter's
@@ -368,4 +374,4 @@ across routers), and the backbone-sharing argument above would not hold.
 - **Pool**: two L4 replicas in us-east-1, which means new AWS GPU capacity
   (the existing L4 hosts are reserved for PostHog).
 - **Pricing** for router calls.
-- **Enabling publish**: setting `ROUTER_BACKBONES` once the pool is qualified.
+- **Enabling publish**: setting `GRAD_ROUTER_BACKBONES` once the pool is qualified.

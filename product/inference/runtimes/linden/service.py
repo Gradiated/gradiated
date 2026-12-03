@@ -30,8 +30,9 @@ from kev_http import App, HttpError, InvalidRequest, respond_error, respond_json
 import prompt
 
 HERE = Path(__file__).resolve().parent
-# The bundle ships the shared lora modules under lora/; in the repository they are product/inference/lora.
-for _lora in (HERE / 'lora', HERE.parents[1] / 'lora'):
+# The bundle ships the shared lora modules under lora/ (/bundle/lora); in the repository they are
+# product/inference/lora, two levels up.
+for _lora in (HERE / 'lora', HERE.parent.parent / 'lora'):
     if (_lora / 'head_bundles.py').is_file():
         sys.path.insert(0, str(_lora))
         break

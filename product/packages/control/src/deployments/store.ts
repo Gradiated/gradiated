@@ -55,7 +55,7 @@ const adapterAllocations = async (
     .where(
       and(
         headBundles
-          ? sql`(${modelDeployments.release}->>'lora_enabled' = 'true' or ${modelDeployments.release}->>'head_bundles_enabled' = 'true')`
+          ? sql`(${modelDeployments.release}->>'lora_enabled' = 'true' or ${modelDeployments.release}->>'router_heads_enabled' = 'true')`
           : sql`${modelDeployments.release}->>'lora_enabled' = 'true'`,
         eq(modelDeployments.status, "available"),
         isNull(instances.retiredAt),

@@ -99,7 +99,7 @@ describe("router qualification", () => {
     ): ModelDeploymentRelease => {
       const { lora_enabled: _lora, ...base } = release({
         protocol: "system_one",
-        head_bundles_enabled: true,
+        router_heads_enabled: true,
         ...overrides,
       });
       return Object.fromEntries(
@@ -111,7 +111,7 @@ describe("router qualification", () => {
     expect(servesAdapter(router(), undefined, "router_bundle")).toBe(false);
     expect(
       servesAdapter(
-        router({}, ["head_bundles_enabled"]),
+        router({}, ["router_heads_enabled"]),
         "training",
         "router_bundle",
       ),

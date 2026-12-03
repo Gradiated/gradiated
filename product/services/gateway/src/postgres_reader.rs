@@ -127,7 +127,8 @@ select case when task_versions.id is null then 'null' else json_build_object(
     'format', coalesce(task_versions.adapter->>'format', 'peft_lora'),
     'num_tokens', task_versions.adapter->'num_tokens',
     'source_kind', task_versions.adapter->'source'->>'kind',
-    'candidates', coalesce(task_versions.adapter->'candidates', '[]'::jsonb)
+    'candidates', coalesce(task_versions.adapter->'candidates', '[]'::jsonb),
+    'questions', coalesce(task_versions.adapter->'questions', '{}'::jsonb)
 )::text end
 from tasks
 join workspaces on workspaces.id = tasks.workspace_id

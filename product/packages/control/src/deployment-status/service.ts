@@ -61,9 +61,12 @@ export const servedReleaseDigest = (
     ...(release.cartridge_enabled === undefined
       ? {}
       : { cartridge_enabled: release.cartridge_enabled }),
-    ...(release.head_bundles_enabled === undefined
+    ...(release.router_heads_enabled === undefined
       ? {}
-      : { head_bundles_enabled: release.head_bundles_enabled }),
+      : { router_heads_enabled: release.router_heads_enabled }),
+    ...(release.decision_heads_enabled === undefined
+      ? {}
+      : { decision_heads_enabled: release.decision_heads_enabled }),
   };
 
   return `sha256:${createHash("sha256")

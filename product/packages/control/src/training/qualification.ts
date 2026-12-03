@@ -60,7 +60,7 @@ const servesRouter = (
   revision: string | undefined,
 ) =>
   release.protocol === "system_one" &&
-  release.head_bundles_enabled === true &&
+  release.router_heads_enabled === true &&
   !!revision &&
   (release.lora_base_model_revision ?? release.model_revision) === revision;
 

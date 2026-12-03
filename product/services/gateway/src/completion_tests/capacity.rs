@@ -584,6 +584,7 @@ fn adapter() -> crate::PrivateAdapter {
         num_tokens: None,
         source_kind: None,
         candidates: Vec::new(),
+        questions: Default::default(),
     }
 }
 

@@ -398,12 +398,12 @@
         "model_revision": "backbone-revision",
         "tokenizer_path": "Qwen/Qwen3-Embedding-0.6B",
         "tokenizer_revision": "backbone-revision",
-        "head_bundles_enabled": true
+        "router_heads_enabled": true
       },
-      "digest": "sha256:04f02d1820002ef6d0d88b1ffa9af571bdd39de4b3d75388d48aacd2f3162a4c"
+      "digest": "sha256:be128b25f9ef6e63915703b794b8045770d1937da953429e3ff7c1bdb3ea8168"
     },
     {
-      "name": "protocol; head_bundles_enabled=false",
+      "name": "protocol; router_heads_enabled=false",
       "release": {
         "schema_version": 1,
         "runtime_revision": "router-heads-runtime",
@@ -412,9 +412,37 @@
         "model_revision": "backbone-revision",
         "tokenizer_path": "Qwen/Qwen3-Embedding-0.6B",
         "tokenizer_revision": "backbone-revision",
-        "head_bundles_enabled": false
+        "router_heads_enabled": false
       },
-      "digest": "sha256:6bf28dfb833b9763986c22c8b482d3ec751c704dbfacd54c18d99a4e3c37e71c"
+      "digest": "sha256:cdfbd42d518ceeda08281ad10b535e3aef5c9003dbd90fac822d7064ed2f8b73"
+    },
+    {
+      "name": "linden-decision-heads-runtime",
+      "release": {
+        "schema_version": 1,
+        "runtime_revision": "linden-66d1e0c0bbf4",
+        "protocol": "system_one",
+        "model_path": "gradiated/linden-1",
+        "model_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+        "tokenizer_path": "gradiated/linden-1",
+        "tokenizer_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+        "decision_heads_enabled": true
+      },
+      "digest": "sha256:f4f9cc21a11cc61e3ccc7f8449719a134e35605301d460cf37c909749bd63fbb"
+    },
+    {
+      "name": "protocol; decision_heads_enabled=false",
+      "release": {
+        "schema_version": 1,
+        "runtime_revision": "linden-66d1e0c0bbf4",
+        "protocol": "system_one",
+        "model_path": "gradiated/linden-1",
+        "model_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+        "tokenizer_path": "gradiated/linden-1",
+        "tokenizer_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+        "decision_heads_enabled": false
+      },
+      "digest": "sha256:d3b18f5c523b22de605b49883fe7ad4b2e98a3c3b72c0ef7430641625c7289d0"
     }
   ]
 }

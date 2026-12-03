@@ -322,6 +322,7 @@ async fn adapter_capacity_pressure_is_counted_against_its_base_model() {
         num_tokens: None,
         source_kind: None,
         candidates: Vec::new(),
+        questions: Default::default(),
     });
     let harness = Harness::new(request, []);
     for status in harness.state.statuses.lock().unwrap().iter_mut() {

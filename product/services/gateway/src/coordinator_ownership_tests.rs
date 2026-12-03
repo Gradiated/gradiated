@@ -125,6 +125,7 @@ async fn a_retired_hosted_model_yields_its_name_to_a_private_model() {
             num_tokens: None,
             source_kind: None,
             candidates: Vec::new(),
+            questions: Default::default(),
         });
         let state = Arc::new(state);
 

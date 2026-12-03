@@ -94,9 +94,14 @@ pub struct ModelDeploymentRelease {
     pub lora_base_model_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cartridge_enabled: Option<bool>,
-    /// A SystemOne router runtime that serves router-bundle task versions on its frozen backbone.
+    /// A SystemOne router runtime that serves router-bundle task versions on its frozen
+    /// backbone, and only those: it never answers under its own model's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub head_bundles_enabled: Option<bool>,
+    pub router_heads_enabled: Option<bool>,
+    /// A SystemOne runtime that also serves decision-bundle task versions: heads on
+    /// its own model (linden-1), asked for as `<workspace>/<version>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_heads_enabled: Option<bool>,
 }
 
 /// The wire protocol a deployment's runtime speaks. Absent means the OpenAI chat
@@ -118,6 +123,23 @@ pub enum TokenizerMode {
 impl ModelDeploymentRelease {
     pub fn is_system_one(&self) -> bool {
         self.protocol == Some(RuntimeProtocol::SystemOne)
+    }
+
+    /// Whether this SystemOne runtime serves head bundles of `format` (router_bundle,
+    /// decision_bundle) on its backbone. One table for every head format.
+    pub fn serves_heads(&self, format: crate::AdapterFormat) -> bool {
+        self.is_system_one()
+            && match format {
+                crate::AdapterFormat::RouterBundle => self.router_heads_enabled == Some(true),
+                crate::AdapterFormat::DecisionBundle => self.decision_heads_enabled == Some(true),
+                crate::AdapterFormat::PeftLora | crate::AdapterFormat::Cartridge => false,
+            }
+    }
+
+    /// A runtime that serves only heads (the router runtime): base-name requests never
+    /// reach it, except the platform's own replica verification.
+    pub fn serves_only_heads(&self) -> bool {
+        self.router_heads_enabled == Some(true)
     }
 
     /// Whether the runtime receives token IDs rendered by this gateway instead of
@@ -312,7 +334,7 @@ mod tests {
             serde_json::from_str(include_str!("../test/fixtures/release-digests.json"))
                 .expect("the fixture parses");
         let cases = fixture["cases"].as_array().expect("cases is an array");
-        assert_eq!(cases.len(), 29, "all pinned release cases are covered");
+        assert_eq!(cases.len(), 31, "all pinned release cases are covered");
 
         for case in cases {
             let release: ModelDeploymentRelease =

@@ -128,11 +128,13 @@ impl HostedRequest {
             .map_or(0, crate::PrivateAdapter::cartridge_tokens);
         if let Some(decision) = &mut request.decision {
             decision.model.clone_from(&model.id);
-            if let Some(router) = adapter.as_ref().filter(|adapter| adapter.is_router()) {
-                if !router.router_accepts(decision.answer_shapes()) {
+            if let Some(head) = adapter.as_ref().filter(|adapter| adapter.is_head_bundle()) {
+                // Each head-bundle format checks its own questions before dispatch (400).
+                if !head.head_accepts(decision.answer_shapes()) {
                     return Err(GatewayError::invalid_request(Some("questions")));
                 }
-                decision.independent_choices = true;
+                // A router's per-candidate probabilities are independent success estimates.
+                decision.independent_choices = head.is_router();
             }
         }
 
@@ -652,18 +654,13 @@ impl RequestCoordinator {
             });
             base
         });
-        if let Some(adapter) = adapter.as_ref().filter(|adapter| adapter.is_router()) {
-            // A router head runs only on a SystemOne router runtime holding the exact
-            // backbone revision it was trained on.
+        if let Some(adapter) = adapter.as_ref().filter(|adapter| adapter.is_head_bundle()) {
+            // A head bundle (router, decision model) runs only on the SystemOne runtimes that
+            // declare its format's heads, at the exact revision it was validated for (the
+            // router backbone's, linden-1's FP8 commit). One rule for every head format.
             model.deployments.retain(|deployment| {
-                deployment.release.is_system_one()
-                    && deployment.release.head_bundles_enabled == Some(true)
-                    && deployment
-                        .release
-                        .lora_base_model_revision
-                        .as_ref()
-                        .unwrap_or(&deployment.release.model_revision)
-                        == &adapter.base_model_revision
+                deployment.release.serves_heads(adapter.format)
+                    && deployment.release.model_revision == adapter.base_model_revision
             });
             if model.deployments.is_empty() {
                 return Err(GatewayError::ModelUnavailable);
@@ -687,24 +684,26 @@ impl RequestCoordinator {
             }
         }
 
-        // The platform's replica verification targets one new router runtime process under its
-        // base name, before the model is listed as available: the runtime answers it with a
-        // liveness canary through its shared backbone (runtimes/router, CanaryHead).
-        let router_verification = verification
+        // The platform's replica verification targets one new heads-only runtime process (the
+        // router runtime) under its base name, before the model is listed as available: the
+        // runtime answers it with a liveness canary through its shared backbone (CanaryHead).
+        let heads_only_verification = verification
             && adapter.is_none()
             && deployment_target.is_some_and(|id| {
-                model.deployments.iter().any(|deployment| {
-                    deployment.id == id && deployment.release.head_bundles_enabled == Some(true)
-                })
+                model
+                    .deployments
+                    .iter()
+                    .any(|deployment| deployment.id == id && deployment.release.serves_only_heads())
             });
-        if adapter.is_none() && !router_verification {
-            // A router runtime answers only for router versions, never under its base name.
+        if adapter.is_none() && !heads_only_verification {
+            // A heads-only runtime answers only for its versions, never under its base name.
+            // A runtime that also serves its own model (linden-1) keeps every base request.
             model
                 .deployments
-                .retain(|deployment| deployment.release.head_bundles_enabled != Some(true));
+                .retain(|deployment| !deployment.release.serves_only_heads());
         }
 
-        if model.status != ModelStatus::Available && !router_verification {
+        if model.status != ModelStatus::Available && !heads_only_verification {
             return Err(GatewayError::ModelUnavailable);
         }
 

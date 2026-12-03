@@ -26,7 +26,7 @@ All Qwen3 models support hybrid thinking (`thinking="auto"` by default; see [Cha
 
 ### Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4
 
-`SFTRecipe`, `DPORecipe`, `GRPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, and the [Trainer API](/docs/training/custom-loops/) support these Apache-2.0, ungated bases with LoRA (rank 32 by default). `DecisionModelRecipe` and `CartridgeRecipe` stay on Qwen3. `RouterRecipe` always uses frozen `qwen/qwen3.5-2b`, cut after layer 12, with a linear head.
+`SFTRecipe`, `DPORecipe`, `GRPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, and the [Trainer API](/docs/training/custom-loops/) support these Apache-2.0, ungated bases with LoRA (rank 32 by default). `DecisionModelRecipe` and `CartridgeRecipe` stay on Qwen3. `RouterRecipe` always uses frozen `qwen/qwen3.5-2b`, cut after layer 12, with an MLP head.
 
 | Model ID                    | Hugging Face repo           | Modalities         | GPU memory         | Context | Notes                                                 |
 | --------------------------- | --------------------------- | ------------------ | ------------------ | ------- | ----------------------------------------------------- |

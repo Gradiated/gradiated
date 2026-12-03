@@ -468,14 +468,10 @@ describe("papers pages SSR", () => {
 
     expect(html).toContain('id="paper-reinforcement-learning"');
     expect(html).toContain('id="paper-grpo-family">GRPO Family</h3>');
-    const comparison = html.match(
-      /<table aria-labelledby="paper-grpo-comparison".*?<\/table>/,
-    )?.[0];
-    expect(
-      [...(comparison ?? "").matchAll(/href="\/papers\/([^/]+)\/"/g)].map(
-        ([, slug]) => slug,
-      ),
-    ).toEqual(["grpo", "dr-grpo", "dapo", "cispo"]);
+    expect(html).toContain('href="/papers/grpo/#paper-grpo-comparison"');
+    expect(html).not.toContain(
+      '<table aria-labelledby="paper-grpo-comparison"',
+    );
     expect(html).toContain("Other RL methods");
     for (const slug of ["gspo", "rloo", "vapo"]) {
       expect(html).toContain(`href="/papers/${slug}/"`);
@@ -515,10 +511,35 @@ describe("papers pages SSR", () => {
     expect(html).toContain(grpoPaper.authors);
     expect(html).toContain(trainerPaper.authors);
     expect(html).toContain('id="paper-grpo-family">GRPO Family</h3>');
-    expect(html).toContain('<table aria-labelledby="paper-grpo-comparison"');
+    expect(html).toContain('href="/papers/grpo/#paper-grpo-comparison"');
+    expect(html).not.toContain(
+      '<table aria-labelledby="paper-grpo-comparison"',
+    );
     expect(html).not.toContain("Launch 1× GPU");
     expect(html).not.toContain("Effortless");
     expect(html).not.toContain("LoC");
+  });
+
+  it("compares GRPO variants under Related papers on the GRPO guide", () => {
+    const html = renderToString(
+      createElement(
+        StaticRouter,
+        { location: "/papers/grpo/" },
+        createElement(PaperDetailPage, { items: papers, paper: grpoPaper }),
+      ),
+    );
+
+    const related = html.match(/id="related-papers".*?<\/table>.*?<\/ul>/)?.[0];
+    expect(related).toContain("Choosing a GRPO variant");
+    const comparison = related?.match(
+      /<table aria-labelledby="paper-grpo-comparison".*?<\/table>/,
+    )?.[0];
+    expect(comparison).toContain('<th scope="row">GRPO</th>');
+    expect(
+      [...(related ?? "").matchAll(/href="\/papers\/([^/]+)\/"/g)].map(
+        ([, slug]) => slug,
+      ),
+    ).toEqual(["dr-grpo", "dapo", "cispo", "gspo", "rloo"]);
   });
 
   it("renders a one-click paper detail page with Launch CTA, Languages + CLI tabs, visual benchmarks, and model icons", () => {
@@ -533,6 +554,7 @@ describe("papers pages SSR", () => {
     expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
     expect(html).toContain("When to use");
     expect(html).toContain("Related papers");
+    expect(html).not.toContain('id="paper-grpo-comparison"');
     expect(html).toContain("/training/runs/new?");
     expect(html).toContain(">Launch<svg");
     expect(html).toContain("Copy agent prompt");

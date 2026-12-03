@@ -113,6 +113,7 @@ const writing: Story[] = articles
     href: article.path,
     kind: "note",
     lede: article.description,
+    readingMinutes: article.readingMinutes,
     title: article.title,
   }));
 

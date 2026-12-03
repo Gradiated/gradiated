@@ -4,7 +4,7 @@ import { tasks, taskVersions } from "../src/db/schema/index.js";
 import {
   createArtifactPublisher,
   servingBase,
-  type DecisionBackbones,
+  type HeadBackbones,
   type ServingBases,
 } from "../src/training/publish.js";
 import { createTrainingStore } from "../src/training/store.js";
@@ -55,21 +55,23 @@ const cartridgeManifest = (
   ...overrides,
 });
 
-const ROUTER_REPO = "Qwen/Qwen3-Embedding-0.6B";
+const ROUTER_REPO = "Qwen/Qwen3.5-2B";
 const ROUTER_REVISION = "b".repeat(40);
 const ROUTER_MODEL = "gradiated/router-heads";
-const routerBackbones: ServingBases = {
+// GRAD_ROUTER_BACKBONES and GRAD_DECISION_BACKBONES share one shape and one check.
+const routerBackbones: HeadBackbones = {
   [ROUTER_REPO]: {
     model_id: ROUTER_MODEL,
     repository: ROUTER_REPO,
     revision: ROUTER_REVISION,
+    layer: 12,
   },
 };
 
 const LINDEN = "gradiated/linden-1";
 const LINDEN_TRAINING_REVISION = "eba925a94f6308f486334be5669399bd620f8fce";
 const LINDEN_SERVING_REVISION = "ca21f84254e58d108e49747deefe08ceb3dfe939";
-const decisionBackbones: DecisionBackbones = {
+const decisionBackbones: HeadBackbones = {
   [LINDEN]: {
     model_id: LINDEN,
     repository: LINDEN,
@@ -141,15 +143,24 @@ const routerManifest = (
   schema: "grad.artifact/1",
   kind: "final",
   format: "router_bundle",
-  format_version: 2,
+  format_version: 3,
   recipe_kind: "router",
-  base_model: "qwen/qwen3-embedding-0.6b",
+  base_model: "qwen/qwen3.5-2b",
   base_model_repo: ROUTER_REPO,
   base_model_revision: ROUTER_REVISION,
   deployable: true,
   adapter: { kind: "frozen_head" },
+  serving_revision: ROUTER_REVISION,
+  head: {
+    kind: "mlp",
+    hidden: 256,
+    activation: "gelu_erf",
+    layer_norm_eps: 1e-5,
+  },
+  render_sha256: "c".repeat(64),
   pooling: "last_token",
-  hidden_size: 1024,
+  layer: 12,
+  hidden_size: 2048,
   candidates: ["openai/gpt-5-mini", "openai/gpt-5.5"],
   fallback_model: "openai/gpt-5.5",
   ...overrides,
@@ -170,8 +181,8 @@ describe("publishing grad artifacts", () => {
   }: {
     qualify?: AdapterQualifier;
     servingBases?: ServingBases;
-    routerBackbones?: ServingBases;
-    decisionBackbones?: DecisionBackbones;
+    routerBackbones?: HeadBackbones;
+    decisionBackbones?: HeadBackbones;
   } = {}) => {
     const member = await seedTrainingTask(db.database, "Qwen/Qwen3-0.6B");
     if (Object.keys(backbones).length)
@@ -221,8 +232,10 @@ describe("publishing grad artifacts", () => {
       bundles,
       qualifyAdapter: qualify,
       servingBases,
-      routerBackbones: backbones,
-      decisionBackbones: decisions,
+      headBackbones: {
+        router_bundle: backbones,
+        decision_bundle: decisions,
+      },
     });
     const add = (
       manifest: Record<string, unknown> = loraManifest(),
@@ -507,6 +520,10 @@ describe("publishing grad artifacts", () => {
     ],
     [{ candidates: ["openai/gpt-5.5"] }, "invalid_artifact", "candidates"],
     [{ candidates: ["a", "a", "b"] }, "invalid_artifact", "distinct"],
+    [{ format_version: 2 }, "invalid_artifact", "format version"],
+    [{ serving_revision: undefined }, "base_revision_mismatch", "(unknown)"],
+    [{ layer: 16 }, "base_revision_mismatch", "after layer 16"],
+    [{ layer: undefined }, "base_revision_mismatch", "at full depth"],
     [{ fallback_model: "openai/gpt-9" }, "invalid_artifact", "fallback_model"],
     [{ candidates: undefined }, "invalid_artifact", "candidates"],
   ] as const)(

@@ -93,7 +93,13 @@ const initialPresentation: Presentation = {
   wiringOverview: 0,
 };
 
-export const FabricationJourney = ({ author }: { author?: string }) => {
+export const FabricationJourney = ({
+  author,
+  readingMinutes,
+}: {
+  author?: string;
+  readingMinutes?: number;
+}) => {
   const host = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLElement>(null);
   const roomRef = useRef<HTMLDivElement>(null);
@@ -487,7 +493,11 @@ export const FabricationJourney = ({ author }: { author?: string }) => {
             <ChipLayersArtwork />
           </a>
           <header className="fab-introduction" id="fab-introduction">
-            <ArticleOpening html={introduction} author={author} />
+            <ArticleOpening
+              readingMinutes={readingMinutes}
+              html={introduction}
+              author={author}
+            />
           </header>
 
           <div className="fab-body">

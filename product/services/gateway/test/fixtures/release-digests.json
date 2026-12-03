@@ -387,6 +387,34 @@
         "cartridge_enabled": true
       },
       "digest": "sha256:b4002150bf8b8a550ff450d6416cbe19b701e8f3a4e520addbb1d200912ccd83"
+    },
+    {
+      "name": "linden-decision-heads-runtime",
+      "release": {
+        "schema_version": 1,
+        "runtime_revision": "linden-66d1e0c0bbf4",
+        "protocol": "system_one",
+        "model_path": "gradiated/linden-1",
+        "model_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+        "tokenizer_path": "gradiated/linden-1",
+        "tokenizer_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+        "head_formats": ["decision_bundle"]
+      },
+      "digest": "sha256:2bdaf9c40da444e2ee56e27ef66a8f82d4f483c409739f09cb29c572d9cae881"
+    },
+    {
+      "name": "protocol; head_formats=[]",
+      "release": {
+        "schema_version": 1,
+        "runtime_revision": "linden-66d1e0c0bbf4",
+        "protocol": "system_one",
+        "model_path": "gradiated/linden-1",
+        "model_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+        "tokenizer_path": "gradiated/linden-1",
+        "tokenizer_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+        "head_formats": []
+      },
+      "digest": "sha256:e147a504ba7c402efad6e5d2acb32a5caf5a83766e5143eff09c487a185d68cf"
     }
   ]
 }

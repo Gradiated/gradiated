@@ -50,6 +50,7 @@ const journeys: Array<Story & { publishedAt: string }> = articles
     ),
     kind: "note",
     lede: article.description,
+    readingMinutes: article.readingMinutes,
     publishedAt: article.publishedAt,
     title: article.title,
   }));

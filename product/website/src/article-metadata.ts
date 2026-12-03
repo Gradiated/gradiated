@@ -1,3 +1,4 @@
+import { estimateReadingMinutes } from "./reading-time";
 import { parse } from "yaml";
 import { z } from "zod";
 
@@ -73,11 +74,19 @@ export function parseArticleMetadata(
 export function buildArticleRegistry(
   sources: Record<string, string>,
   includeDrafts: boolean,
+  readingSources: Record<string, string> = {},
 ) {
   const paths = new Set<string>();
   return Object.entries(sources)
     .map(([file, source]) => {
-      const article = { ...parseArticleMetadata(source, file), file };
+      const metadata = parseArticleMetadata(source, file);
+      const article = {
+        ...metadata,
+        file,
+        readingMinutes: estimateReadingMinutes(
+          readingSources[metadata.path] ?? source,
+        ),
+      };
       if (paths.has(article.path))
         throw new Error(`Duplicate article path: ${article.path}`);
       paths.add(article.path);

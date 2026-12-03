@@ -4,10 +4,12 @@ import "./article-opening.css";
 export const ArticleOpening = memo(
   ({
     author,
+    readingMinutes,
     className,
     html,
   }: {
     author?: string;
+    readingMinutes?: number;
     className?: string;
     html: string;
   }) => {
@@ -19,7 +21,8 @@ export const ArticleOpening = memo(
     const markup = escapedAuthor
       ? html.replace(
           "</h1>",
-          () => `</h1><p class="sand-article-byline">${escapedAuthor}</p>`,
+          () =>
+            `</h1><p class="sand-article-byline">${escapedAuthor}${readingMinutes ? ` · ${readingMinutes} min read` : ""}</p>`,
         )
       : html;
 

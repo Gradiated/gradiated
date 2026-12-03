@@ -65,14 +65,15 @@ export const servesAdapter = (
       release.protocol !== "system_one" &&
       !release.runtime_revision.startsWith("native-");
 
-// A decision head runs only on a SystemOne runtime of its base model (linden-1) that
-// declares decision heads, at the exact serving revision the head was validated for.
+// A decision head runs only on a SystemOne runtime of its base model (linden-1) whose
+// release lists decision_bundle in head_formats, at the exact serving revision the
+// head was validated for. Must match the gateway's dispatch rule.
 const servesDecisionHeads = (
   release: ModelDeploymentRelease,
   revision: string | undefined,
 ) =>
   release.protocol === "system_one" &&
-  release.decision_heads_enabled === true &&
+  (release.head_formats ?? []).includes("decision_bundle") &&
   !!revision &&
   release.model_revision === revision;
 

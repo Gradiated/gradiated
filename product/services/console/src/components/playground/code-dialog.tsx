@@ -12,12 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import type { HighlightLanguage } from "@/lib/highlight";
-import {
-  CODE_LANGUAGES,
-  requestSnippet,
-  type CodeLanguage,
-  type PlaygroundRequest,
-} from "@/lib/playground";
+import { CODE_LANGUAGES, type CodeLanguage } from "@/lib/playground";
 
 const CODE_HIGHLIGHT: Record<CodeLanguage, HighlightLanguage> = {
   curl: "bash",
@@ -26,14 +21,16 @@ const CODE_HIGHLIGHT: Record<CodeLanguage, HighlightLanguage> = {
 };
 
 export const CodeDialog = ({
-  request,
+  snippet: snippetFor,
+  subject = "conversation",
   disabled,
 }: {
-  request: PlaygroundRequest;
+  snippet: (language: CodeLanguage) => string;
+  subject?: string;
   disabled: boolean;
 }) => {
   const [language, setLanguage] = useState<CodeLanguage>("curl");
-  const snippet = requestSnippet(language, request);
+  const snippet = snippetFor(language);
 
   return (
     <Dialog>
@@ -47,8 +44,8 @@ export const CodeDialog = ({
         <DialogHeader>
           <DialogTitle>Code</DialogTitle>
           <DialogDescription>
-            Send this conversation from your application with a workspace API
-            key in <code className="font-mono">GRADIATED_API_KEY</code>.
+            Send this {subject} from your application with a workspace API key
+            in <code className="font-mono">GRADIATED_API_KEY</code>.
           </DialogDescription>
         </DialogHeader>
         <CodeSnippet

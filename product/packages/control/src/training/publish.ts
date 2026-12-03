@@ -462,6 +462,12 @@ export const createArtifactPublisher = ({
     };
 
     if (decision) {
+      // Checkpoints export heads before temperatures are fit on the selection fold;
+      // only the run's final artifact is calibrated.
+      if (manifest["calibrated"] !== true)
+        throw invalid(
+          "This decision model is not calibrated: it is a training checkpoint, exported before its per-question temperatures were fit. Deploy the run's final artifact instead.",
+        );
       const parsed = DecisionBundleAdapterSchema.safeParse({
         format: "decision_bundle",
         ...common,
@@ -469,7 +475,7 @@ export const createArtifactPublisher = ({
       });
       if (!parsed.success)
         throw invalid(
-          "Invalid decision metadata in artifact manifest: questions must name 1 to 1,024 questions (names of 1 to 200 characters without '.'), each with its type and trained options (choice: 1 to 255 distinct names; noul: true and false; score: levels 0..K-1).",
+          "Invalid decision metadata in artifact manifest: questions must name 1 to 64 questions (names of 1 to 200 characters without '.'), each with its type and trained options (choice: 1 to 255 distinct names; noul: true and false; score: levels 0..K-1).",
         );
 
       return { base, adapter: parsed.data };

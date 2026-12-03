@@ -34,7 +34,7 @@ export const PLANNED_ARTIFACT_FORMATS = [
 export const MAX_ROUTER_CANDIDATES = 64;
 // decision_bundle format_version 3: residual heads on a frozen linden-1.
 export const DECISION_BUNDLE_FORMAT_VERSION = 3;
-export const MAX_DECISION_QUESTIONS = 1024;
+export const MAX_DECISION_QUESTIONS = 64;
 export const MAX_DECISION_OPTIONS = 255;
 export const ARTIFACT_SOURCES = ["run", "trainer", "upload", "import"] as const;
 export const GradArtifactIdSchema = z

@@ -4,6 +4,7 @@ import { z } from "@hono/zod-openapi";
 import { ModelIdSchema, TimestampSchema, UuidSchema } from "./common.js";
 
 import { isEvaluationModelId } from "./model-catalog.js";
+import { SystemOneQuestionSchema } from "./systemone.js";
 
 export * from "./training-stages.js";
 
@@ -218,8 +219,55 @@ export const DecisionQuestionSchema = z
         },
       ),
   ])
+  .superRefine((q, ctx) => {
+    // The SDKs send the trained wording back as a SystemOne question, so it must be one
+    // SystemOne accepts (its type-specific criteria) and must name the trained options.
+    if (q.criteria === undefined) return;
+    const asked = SystemOneQuestionSchema.safeParse({
+      type: q.type,
+      criteria: q.criteria,
+      ...(q.instructions === undefined ? {} : { instructions: q.instructions }),
+    });
+    if (!asked.success) {
+      for (const issue of asked.error.issues) {
+        ctx.addIssue({
+          code: "custom",
+          path: issue.path,
+          message: `The trained ${q.type} wording isn't a valid SystemOne question: ${issue.message}`,
+        });
+      }
+      return;
+    }
+    const criteria = asked.data.criteria;
+    if (q.type === "choice") {
+      const names = Array.isArray(criteria)
+        ? criteria
+        : Object.keys(criteria ?? {});
+      const trained = new Set(q.options);
+      if (
+        names.length !== q.options.length ||
+        !names.every((name) => trained.has(String(name)))
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["criteria"],
+          message: `A choice question's criteria name its trained options ${JSON.stringify(q.options)}; got ${JSON.stringify(names)}.`,
+        });
+      }
+    } else if (
+      q.type === "score" &&
+      Array.isArray(criteria) &&
+      criteria.length !== q.options.length
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["criteria"],
+        message: `A score question's criteria describe its ${q.options.length} levels; got ${criteria.length}.`,
+      });
+    }
+  })
   .describe(
-    "A trained question: its type, options in trained order (choice: option names; noul: true and false; score: levels 0..K-1) and trained wording.",
+    "A trained question: its type, options in trained order (choice: option names; noul: true and false; score: levels 0..K-1) and trained wording, which is a valid SystemOne question naming those options.",
   )
   .openapi("DecisionQuestion");
 export type DecisionQuestion = z.infer<typeof DecisionQuestionSchema>;

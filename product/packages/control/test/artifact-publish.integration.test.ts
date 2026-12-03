@@ -710,6 +710,69 @@ describe("publishing grad artifacts", () => {
       "invalid_artifact",
       "questions",
     ],
+    // Trained wording the SDKs would resend must be a SystemOne question naming the options.
+    [
+      {
+        questions: {
+          q: { type: "noul", options: ["true", "false"], criteria: 5 },
+        },
+      },
+      "invalid_artifact",
+      "questions.q.criteria: The trained noul wording isn't a valid SystemOne question",
+    ],
+    [
+      {
+        questions: {
+          q: {
+            type: "noul",
+            options: ["true", "false"],
+            criteria: { maybe: "x" },
+          },
+        },
+      },
+      "invalid_artifact",
+      "questions.q.criteria",
+    ],
+    [
+      {
+        questions: {
+          q: {
+            type: "score",
+            options: ["0", "1", "2"],
+            criteria: ["poor", "good"],
+          },
+        },
+      },
+      "invalid_artifact",
+      "questions.q.criteria: A score question's criteria describe its 3 levels; got 2.",
+    ],
+    [
+      {
+        questions: {
+          q: {
+            type: "choice",
+            options: ["a", "b"],
+            criteria: { a: null, c: null },
+          },
+        },
+      },
+      "invalid_artifact",
+      'questions.q.criteria: A choice question\'s criteria name its trained options ["a","b"]',
+    ],
+    [
+      {
+        questions: {
+          q: {
+            type: "score",
+            options: ["0", "1"],
+            criteria: ["low", "high"],
+            levels: [1, 2, 3],
+          },
+        },
+      },
+      "invalid_artifact",
+      "questions.q.levels",
+    ],
   ] as const)(
     "refuses a decision model whose manifest has %o with %s",
     async (overrides, code, message) => {

@@ -2876,7 +2876,7 @@ export interface components {
         [key: string]: components["schemas"]["DecisionQuestion"];
       };
     };
-    /** @description A trained question: its type, options in trained order (choice: option names; noul: true and false; score: levels 0..K-1) and trained wording. */
+    /** @description A trained question: its type, options in trained order (choice: option names; noul: true and false; score: levels 0..K-1) and trained wording, which is a valid SystemOne question naming those options. */
     DecisionQuestion:
       | {
           /** @enum {string} */

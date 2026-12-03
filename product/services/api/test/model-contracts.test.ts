@@ -130,6 +130,70 @@ describe("modelContract", () => {
     expect(withLevels.fingerprint).toBe(question().fingerprint);
   });
 
+  it("accepts only trained wording SystemOne takes, naming the trained options", () => {
+    const ok = (question: Record<string, unknown>) =>
+      DecisionQuestionSchema.safeParse(question).success;
+    // Valid: object or list choice criteria in any order, noul descriptions or null, a score rubric per level.
+    expect(
+      ok({
+        type: "choice",
+        options: ["a", "b"],
+        criteria: { b: "B", a: null },
+      }),
+    ).toBe(true);
+    expect(
+      ok({ type: "choice", options: ["a", "b"], criteria: ["b", "a"] }),
+    ).toBe(true);
+    expect(
+      ok({
+        type: "noul",
+        options: ["true", "false"],
+        criteria: { true: "Yes" },
+      }),
+    ).toBe(true);
+    expect(
+      ok({ type: "noul", options: ["true", "false"], criteria: null }),
+    ).toBe(true);
+    expect(
+      ok({ type: "score", options: ["0", "1"], criteria: ["low", "high"] }),
+    ).toBe(true);
+    expect(ok({ type: "score", options: ["0", "1"] })).toBe(true); // wording not kept (older versions)
+    // Invalid: what SystemOne would refuse, or wording that names other options.
+    expect(ok({ type: "noul", options: ["true", "false"], criteria: 5 })).toBe(
+      false,
+    );
+    expect(
+      ok({
+        type: "noul",
+        options: ["true", "false"],
+        criteria: { maybe: "x" },
+      }),
+    ).toBe(false);
+    expect(
+      ok({
+        type: "score",
+        options: ["0", "1", "2"],
+        criteria: ["low", "high"],
+      }),
+    ).toBe(false);
+    expect(ok({ type: "score", options: ["0", "1"], criteria: "low" })).toBe(
+      false,
+    );
+    expect(
+      ok({
+        type: "choice",
+        options: ["a", "b"],
+        criteria: { a: null, c: null },
+      }),
+    ).toBe(false);
+    expect(ok({ type: "choice", options: ["a", "b"], criteria: ["a"] })).toBe(
+      false,
+    );
+    expect(ok({ type: "choice", options: ["a", "b"], criteria: 3 })).toBe(
+      false,
+    );
+  });
+
   it("rejects a score's levels that don't give one value per option", () => {
     const score = (levels: unknown) =>
       DecisionQuestionSchema.safeParse({

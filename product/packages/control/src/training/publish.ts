@@ -480,10 +480,13 @@ export const createArtifactPublisher = ({
         ...common,
         questions: trainedQuestions(manifest["questions"]),
       });
-      if (!parsed.success)
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const at = issue?.path.length ? `${issue.path.join(".")}: ` : "";
         throw invalid(
-          "Invalid decision metadata in artifact manifest: questions must name 1 to 64 questions (names of 1 to 200 characters without '.'), each with its type and trained options (choice: 1 to 255 distinct names; noul: true and false; score: levels 0..K-1).",
+          `Invalid decision metadata in artifact manifest: questions must name 1 to 64 questions (names of 1 to 200 characters without '.'), each with its type and trained options (choice: 1 to 255 distinct names; noul: true and false; score: levels 0..K-1) and wording SystemOne accepts. ${at}${issue?.message ?? ""}`.trimEnd(),
         );
+      }
 
       return { base, adapter: parsed.data };
     }

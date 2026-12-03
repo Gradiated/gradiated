@@ -32,8 +32,11 @@ export const PLANNED_ARTIFACT_FORMATS = [
   "reward_bundle",
 ] as const;
 export const MAX_ROUTER_CANDIDATES = 64;
-// decision_bundle format_version 3: residual heads on a frozen linden-1.
-export const DECISION_BUNDLE_FORMAT_VERSION = 3;
+// Head bundles serve only as format_version 3: residual heads on a frozen linden-1
+// (decision_bundle), MLP heads on a cut Qwen3.5 (router_bundle). Both carry the
+// serving revision and a render hash their runtime checks.
+export const HEAD_BUNDLE_FORMAT_VERSION = 3;
+export const DECISION_BUNDLE_FORMAT_VERSION = HEAD_BUNDLE_FORMAT_VERSION;
 export const MAX_DECISION_QUESTIONS = 64;
 export const MAX_DECISION_OPTIONS = 255;
 export const ARTIFACT_SOURCES = ["run", "trainer", "upload", "import"] as const;

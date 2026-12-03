@@ -21,7 +21,7 @@ import { createTrainingStore } from "./store.js";
 import type { GradArtifacts } from "./grad.js";
 import {
   createArtifactPublisher,
-  type DecisionBackbones,
+  type HeadBackbonesByFormat,
   type ServingBases,
 } from "./publish.js";
 
@@ -46,8 +46,7 @@ export const createTrainingService = (
     bundles?: Pick<ObjectStorage, "head" | "uri">;
     uploadsClosed?: boolean;
     servingBases?: ServingBases;
-    routerBackbones?: ServingBases;
-    decisionBackbones?: DecisionBackbones;
+    headBackbones?: HeadBackbonesByFormat;
   } = {},
 ) => {
   const records = createTrainingStore(database);
@@ -56,11 +55,8 @@ export const createTrainingService = (
     ...(artifacts.grad ? { grad: artifacts.grad } : {}),
     ...(artifacts.bundles ? { bundles: artifacts.bundles } : {}),
     ...(artifacts.servingBases ? { servingBases: artifacts.servingBases } : {}),
-    ...(artifacts.routerBackbones
-      ? { routerBackbones: artifacts.routerBackbones }
-      : {}),
-    ...(artifacts.decisionBackbones
-      ? { decisionBackbones: artifacts.decisionBackbones }
+    ...(artifacts.headBackbones
+      ? { headBackbones: artifacts.headBackbones }
       : {}),
     ...(qualifyAdapter ? { qualifyAdapter } : {}),
     ...(lockQualification ? { lockQualification } : {}),

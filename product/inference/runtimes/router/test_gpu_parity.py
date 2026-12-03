@@ -51,12 +51,12 @@ class FeatureParityTests(unittest.TestCase):
         cls.torch = torch
 
     def check(self, got, label):
-        """Within bf16's own noise. Measured on an H100 for these cases: grad's encoder differs
-        from itself by up to 0.021 relative L2 between a batch and each prompt alone (0.019
-        against fp32), and random heads' logits by up to 0.25 of their spread across cases. The
-        runtime differs from the fixture by 0.023 and 0.19."""
+        """Within bf16's own noise. Measured on an H100 for these cases (Qwen3.5-2B[:12]): grad's
+        encoder differs from itself by up to 0.016 relative L2 between a batch and each prompt
+        alone (0.017 against fp32), and random heads' logits by up to 0.14 of their spread across
+        cases. The runtime differs from the fixture by 0.015 and 0.12."""
         torch = self.torch
-        got = torch.stack(list(got)).double()
+        got = torch.stack([row.double().cpu() for row in got])
         self.assertEqual(tuple(got.shape), tuple(self.expected.shape))
         cosine = torch.nn.functional.cosine_similarity(got, self.expected, dim=1)
         self.assertGreater(float(cosine.min()), 0.999, f"{label}: cosine {cosine.tolist()}")

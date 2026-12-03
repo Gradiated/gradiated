@@ -1,6 +1,6 @@
 {
- "grad_commit": "39319e6556cc82fa3d0b0e06a83d19d5843aa8e6",
- "tokenizer": "Qwen/Qwen3.5-4B@851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+ "grad_commit": "bde2a6898ac54d99b8dfed5c055644770c6f9852",
+ "tokenizer": "Qwen/Qwen3.5-2B@15852e8c16360a2fea060d615a32b45270f8a8fc",
  "cases": [
   {
    "config": {

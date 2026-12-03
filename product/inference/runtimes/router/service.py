@@ -1,8 +1,8 @@
 """Router heads on one frozen backbone, served as native SystemOne (docs/ROUTER_SERVING.md).
 
-One process per GPU holds the backbone the router recipe is locked to: Qwen3.5-4B cut after
+One process per GPU holds the backbone the router recipe is locked to: Qwen3.5-2B cut after
 decoder layer L (``backbone.json``), read at the last token's residual stream. Each published
-router version adds only its linear head (``router_head.safetensors``) and
+router version adds only its MLP head (``router_head.safetensors``, about 2 MB) and
 ``router_config.json``, loaded on first use and kept in an LRU bounded by bytes. Requests from
 every router and tenant are micro-batched through one backbone forward pass, then each request
 gets its own head (``Batcher``). Prompts are rendered by grad's own renderer and the policy is
@@ -16,6 +16,7 @@ import collections
 import concurrent.futures
 import contextlib
 import dataclasses
+import functools
 import hashlib
 import hmac
 import json
@@ -50,7 +51,7 @@ MAX_QUEUED = 192
 MAX_QUEUED_PER_TENANT = 48
 MAX_BATCH = 64
 # Padded tokens per batch; a lone prompt longer than this still runs, alone. On an H100 the
-# cut 4B backbone saturates at about 80k tokens/s from about 2k tokens per pass, so larger
+# cut backbone saturates at about 80k tokens/s from about 2k tokens per pass, so larger
 # batches add latency (and a light tenant's wait) without adding throughput.
 MAX_BATCH_TOKENS = 16384
 QUEUE_TIMEOUT_SECONDS = 2.0
@@ -66,11 +67,15 @@ RENDERS_PER_TENANT = 2  # a tenant renders at most this many requests at once, s
 MAX_DEPTH = 32
 MAX_OPTIONS = 255
 MAX_CANDIDATES = 64  # MAX_ROUTER_CANDIDATES in the contracts: publish refuses more.
-# lora/artifacts.py extracts router_head.safetensors under its 1 MiB limit for small files:
-# 64 candidates fit up to a 4,080-wide backbone (Qwen3.5-4B is 2,560 wide: 640 KiB).
-MAX_HEAD_BYTES = 1024 * 1024 - 4096
+# The MLP head: LayerNorm(hidden) -> Linear(hidden, head.hidden) -> GELU -> Linear(head.hidden, C).
+# On Qwen3.5-2B (2,048 wide) with 256 hidden units it is about 0.53M parameters, 2.1 MB in F32.
+HEAD_SPEC = {"type": "mlp", "activation": "gelu", "norm": "layernorm"}
+MAX_HEAD_HIDDEN = 1024
+MAX_HEAD_BYTES = 12 * 1024 * 1024  # within the 16 MiB a router bundle may unpack to
 MAX_NAME = 200
-HEAD_CACHE_BYTES = 512 * 1024 * 1024
+# Heads stay on the GPU, least recently used out: about 1,900 routers of 2.1 MB in 4 GiB. An
+# evicted head reloads from the verified bundle on disk (MAX_DISK_BUNDLES) in milliseconds.
+HEAD_CACHE_BYTES = 4 * 1024 * 1024 * 1024
 FAILED_LOAD_TTL_SECONDS = 30  # A version that failed to load answers 503 at once for this long.
 GATE_WAIT_SECONDS = 5  # Concurrent requests wait this long for another request's head load.
 BUNDLE_FETCH_SECONDS = 10
@@ -138,13 +143,19 @@ def check_config(cfg, backbone):
         problems.append("chat_template_kwargs differ from the recipe's")
     if cfg.get("head_file") != "router_head.safetensors":
         problems.append("head_file is not router_head.safetensors")
+    head = cfg.get("head")
+    if (not isinstance(head, dict) or set(head) != {*HEAD_SPEC, "hidden"}
+            or any(head.get(k) != v for k, v in HEAD_SPEC.items())
+            or type(head.get("hidden")) is not int or not 0 < head["hidden"] <= MAX_HEAD_HIDDEN):
+        problems.append(f"head must be {{type: mlp, hidden: 1..{MAX_HEAD_HIDDEN}, activation: gelu, norm: layernorm}}, "
+                        f"not {head!r}")
     candidates = cfg.get("candidates")
     if (not isinstance(candidates, list) or not 2 <= len(candidates) <= MAX_CANDIDATES
             or len(set(candidates)) != len(candidates)
             or not all(isinstance(c, str) and 0 < len(c) <= MAX_NAME for c in candidates)):
         problems.append(f"candidates must be 2 to {MAX_CANDIDATES} distinct names")
-    elif type(cfg.get("hidden_size")) is int and len(candidates) * cfg["hidden_size"] * 4 > MAX_HEAD_BYTES:
-        problems.append("the head exceeds the 1 MiB the shared bundle extractor allows for it")
+    elif not problems and head_bytes(cfg["hidden_size"], head["hidden"], len(candidates)) > MAX_HEAD_BYTES:
+        problems.append(f"the head exceeds {MAX_HEAD_BYTES // 2**20} MiB")
     if problems:
         raise ValueError("; ".join(problems))
 
@@ -156,32 +167,40 @@ def check_published(cfg, adapter):
         raise ValueError("router_config.json does not match the published version's candidates and fallback")
 
 
+def head_bytes(hidden, units, candidates):
+    return 4 * (2 * hidden + units * hidden + units + candidates * units + candidates)
+
+
 @dataclasses.dataclass(frozen=True)
 class Head:
+    """A router version's MLP head, on the backbone's device in F32 and in eval mode (dropout
+    is training-only): logits = fc2(gelu(fc1(layer_norm(x)))), with torch's defaults (LayerNorm
+    eps 1e-5, exact erf GELU), as grad's recipe trains it."""
+
     config: dict
     policy: RouterPolicy
-    weight: object  # float64 tensor [C, hidden]
-    bias: object  # float64 tensor [C]
+    module: object  # torch.nn.Sequential(LayerNorm, Linear, GELU, Linear), eval, no grad
+    nbytes: int = 0
 
     @property
     def candidates(self):
         return self.policy.candidates
 
-    def logits(self, pooled):
-        return (self.weight @ pooled + self.bias).tolist()
+    def apply(self, features, rows):
+        """Logits (float64 lists) for ``rows`` of a batch's float32 features, in one pass."""
+        import torch
 
-    @property
-    def nbytes(self):
-        size = getattr(self.weight, "nbytes", None)
-        return int(size) + int(self.bias.nbytes) if size is not None else 0
+        with torch.inference_mode():
+            index = torch.tensor(rows, device=features.device)
+            return self.module(features.index_select(0, index)).double().cpu().tolist()
 
 
-def load_head(found, backbone):
+def load_head(found, backbone, device="cpu"):
     """``found`` is the bundle directory, or ``(directory, adapter)`` with the published version's
     adapter metadata, whose candidates and fallback the bundle must match."""
     directory, expected = found if isinstance(found, tuple) else (found, None)
     try:
-        return _parse_head(Path(directory), backbone, expected)
+        return _parse_head(Path(directory), backbone, expected, device)
     except (ValueError, OSError):
         raise  # ValueError: an unservable bundle (422); OSError: the disk, not the bundle (503).
     except Exception as exc:
@@ -190,7 +209,7 @@ def load_head(found, backbone):
         raise ValueError(f"malformed router bundle: {type(exc).__name__}: {exc}") from exc
 
 
-def _parse_head(directory, backbone, expected):
+def _parse_head(directory, backbone, expected, device):
     cfg = json.loads((directory / "router_config.json").read_text(), object_pairs_hook=_object)
     if not isinstance(cfg, dict):
         raise ValueError("router_config.json must be a JSON object")
@@ -201,26 +220,22 @@ def _parse_head(directory, backbone, expected):
     import torch
     from safetensors.torch import load_file
 
-    tensors = load_file(str(directory / "router_head.safetensors"))
-    count, hidden = len(cfg["candidates"]), backbone.hidden_size
-    shapes = {"weight": (count, hidden), "bias": (count,), "mean": (hidden,), "std": (hidden,)}
-    if (not {"weight", "bias"} <= set(tensors) <= set(shapes) or ("mean" in tensors) != ("std" in tensors)
-            or any(t.dtype != torch.float32 or tuple(t.shape) != shapes[n] or not bool(torch.isfinite(t).all())
-                   for n, t in tensors.items())):
-        raise ValueError("router_head.safetensors must hold finite F32 weight [C, hidden] and bias [C], "
-                         "and optionally mean and std [hidden]")
     if not set(policy.route_order) <= set(policy.candidates):
         raise ValueError("route_order names a model that is not a candidate")
-    # The reference loader (docs/ARTIFACT_FORMATS.md) reads heads in float64.
-    weight, bias = tensors["weight"].double(), tensors["bias"].double()
-    if "mean" in tensors:
-        # A head on standardized features, (x - mean) / std, folded into one on raw features.
-        mean, std = tensors["mean"].double(), tensors["std"].double()
-        if not bool((std > 0).all()):
-            raise ValueError("router_head.safetensors std must be positive")
-        weight = weight / std
-        bias = bias - weight @ mean
-    return Head(cfg, policy, weight, bias)
+    tensors = load_file(str(directory / "router_head.safetensors"))
+    count, hidden, units = len(cfg["candidates"]), backbone.hidden_size, cfg["head"]["hidden"]
+    shapes = {"ln.weight": (hidden,), "ln.bias": (hidden,), "fc1.weight": (units, hidden), "fc1.bias": (units,),
+              "fc2.weight": (count, units), "fc2.bias": (count,)}
+    if (set(tensors) != set(shapes) or any(t.dtype != torch.float32 or tuple(t.shape) != shapes[n]
+                                           or not bool(torch.isfinite(t).all()) for n, t in tensors.items())):
+        raise ValueError("router_head.safetensors must hold finite F32 ln, fc1 and fc2 weights and biases "
+                         f"of shapes {shapes}")
+    module = torch.nn.Sequential(collections.OrderedDict([
+        ("ln", torch.nn.LayerNorm(hidden)), ("fc1", torch.nn.Linear(hidden, units)), ("gelu", torch.nn.GELU()),
+        ("fc2", torch.nn.Linear(units, count))]))
+    module.load_state_dict(tensors, strict=True)
+    module = module.to(device).eval().requires_grad_(False)
+    return Head(cfg, policy, module, head_bytes(hidden, units, count))
 
 
 class _Gate:
@@ -380,6 +395,7 @@ class Job:
     ids: list
     future: concurrent.futures.Future
     enqueued: float
+    head: object = None  # applied to this job's feature row after the shared pass
 
 
 def power_of_two_chunks(jobs):
@@ -480,7 +496,8 @@ class Batcher:
         if self.pending[tenant] <= 0:
             del self.pending[tenant]
 
-    def submit(self, tenant, ids, admitted=False):
+    def submit(self, tenant, ids, admitted=False, head=None):
+        """Queue a prompt; the future gives its head's logits, or its feature row without a head."""
         if not admitted:
             self.admit(tenant)
         future = concurrent.futures.Future()
@@ -492,7 +509,7 @@ class Batcher:
             if queue is None:
                 queue = self.queues[tenant] = collections.deque()
                 self.served[tenant] = min(self.served.values(), default=0)
-            queue.append(Job(tenant, ids, future, self.clock()))
+            queue.append(Job(tenant, ids, future, self.clock(), head))
             self.queued += 1
             self.cond.notify()
         return future
@@ -556,8 +573,22 @@ class Batcher:
             except BaseException as exc:
                 self._fail(batch, exc)
                 return False
-            for job, row in zip(group, features):
-                job.future.set_result(row)
+            # Each router version's head runs once over its rows of the pass.
+            by_head = collections.defaultdict(list)
+            for row, job in enumerate(group):
+                by_head[id(job.head)].append(row)
+            for rows_of_head in by_head.values():
+                head = group[rows_of_head[0]].head
+                try:
+                    results = head.apply(features, rows_of_head) if head is not None else [
+                        features[row] for row in rows_of_head]
+                except Exception as exc:  # one router's head must not fail the others
+                    log.error("head_failed error=%s: %s", type(exc).__name__, exc)
+                    for row in rows_of_head:
+                        group[row].future.set_exception(RuntimeError("router head failed"))
+                    continue
+                for row, result in zip(rows_of_head, results):
+                    group[row].future.set_result(result)
         return True
 
     def _fail(self, batch, exc):
@@ -671,13 +702,13 @@ class Engine:
         return Prepared(data["model"], workspace_id, name, offered, head, prompt_ids(self.tokenizer, head.config, state))
 
     def submit(self, prepared, admitted=False):
-        """Queue the prompt for the shared backbone; the future gives its float64 feature vector."""
-        return self.batcher.submit(prepared.workspace_id, prepared.ids, admitted)
+        """Queue the prompt for the shared backbone; the future gives its head's logits."""
+        return self.batcher.submit(prepared.workspace_id, prepared.ids, admitted, prepared.head)
 
     @staticmethod
-    def finish(prepared, features, started):
+    def finish(prepared, logits, started):
         head = prepared.head
-        decision = head.policy.decide(head.logits(features), allowed=prepared.offered)
+        decision = head.policy.decide(logits, allowed=prepared.offered)
         values = [decision["confidence"], *decision["probabilities"].values()]
         if not all(math.isfinite(v) and 0 <= v <= 1 for v in values):
             raise RuntimeError("invalid router output")
@@ -891,8 +922,8 @@ class App:
             submitted = True  # from here the batcher owns the reservation, even if submit fails
             future = self.engine.submit(prepared, admitted=True)
             # Cancelling this await (the client went away) cancels the queued job too.
-            features = await asyncio.wrap_future(future)
-            result = self.engine.finish(prepared, features, started)
+            logits = await asyncio.wrap_future(future)
+            result = self.engine.finish(prepared, logits, started)
         except InvalidRequest as exc:
             return await respond_error(send, 422, str(exc))
         except HeadUnavailable as exc:
@@ -1042,7 +1073,7 @@ def load_backbone(repository, revision, layer, device, dtype_name, cache, requir
     to start unless ``require_fast_kernels`` is off (the torch fallback is many times slower).
 
     Returns the spec, the tokenizer and ``forward(sequences, width)``: right-padded batches,
-    as the recipe encodes them, giving one float64 feature row per sequence on the CPU."""
+    as the recipe encodes them, giving one float32 feature row per sequence on the device."""
     import torch
     from huggingface_hub import snapshot_download
     import transformers
@@ -1086,7 +1117,8 @@ def load_backbone(repository, revision, layer, device, dtype_name, cache, requir
         ids, mask = ids.to(device, non_blocking=True), mask.to(device, non_blocking=True)
         states = lm(input_ids=ids, attention_mask=mask, use_cache=False).last_hidden_state
         last = torch.tensor([len(seq) - 1 for seq in sequences], device=device)
-        return states[torch.arange(len(sequences), device=device), last].float().double().cpu()
+        # Float32 on the device, as RouterTask.pooled hands features to the head.
+        return states[torch.arange(len(sequences), device=device), last].float()
 
     return BackboneSpec(repository, revision, hidden, layer), tokenizer, forward
 
@@ -1182,7 +1214,8 @@ def main():
         bundle_dir = args.bundle_dir or Path(os.environ.get("GRADIATED_RUNTIME_DIR", ".")) / "lora" / "router-heads"
         fetch = bundle_fetcher(os.environ["GRADIATED_API_BASE_URL"], bundle_dir, hosts)
     warm(tokenizer, forward, backbone, shapes=warmup_shapes(args.max_batch, args.max_batch_tokens))
-    engine = Engine(tokenizer, forward, HeadStore(fetch, backbone), max_batch=args.max_batch,
+    heads = HeadStore(fetch, backbone, loader=functools.partial(load_head, device=args.device))
+    engine = Engine(tokenizer, forward, heads, max_batch=args.max_batch,
                     max_batch_tokens=args.max_batch_tokens, max_queued=args.max_queued,
                     max_queued_per_tenant=args.max_queued_per_tenant)
     import uvicorn

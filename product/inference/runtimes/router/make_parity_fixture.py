@@ -11,7 +11,7 @@
 
     PYTHONPATH=<grad>/server/trainer python make_parity_fixture.py MODEL_DIR GRAD_COMMIT [--features]
 
-MODEL_DIR is the Qwen/Qwen3.5-4B snapshot at the revision in bundles/router-heads/backbone.json.
+MODEL_DIR is the Qwen/Qwen3.5-2B snapshot at the revision in bundles/router-heads/backbone.json.
 """
 import base64
 import json
@@ -69,7 +69,7 @@ def encoder(tokenizer, cfg):
 def features(model_dir, cases):
     """RouterTask.pooled over the recipe's own encode batches, on the cut backbone."""
     device = torch.device("cuda")
-    resolved = SimpleNamespace(path=Path(model_dir), model_id="qwen/qwen3.5-4b")
+    resolved = SimpleNamespace(path=Path(model_dir), model_id="qwen/qwen3.5-2b")
     tokenizer = AutoTokenizer.from_pretrained(model_dir)
     task = SimpleNamespace(base=tc.load_text_prefix(resolved, device, BACKBONE["layer"]), device=device,
                            pad_id=int(tokenizer.pad_token_id))

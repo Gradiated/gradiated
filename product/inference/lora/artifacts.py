@@ -162,7 +162,7 @@ def _download_part(url, destination, start, end, total, deadline):
 
 
 ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
-LARGE_FILES = {"adapter_model.safetensors", "cartridge.safetensors"}
+LARGE_FILES = {"adapter_model.safetensors", "cartridge.safetensors", "router_head.safetensors"}
 GRAD_BUNDLE = "grad.artifact/1"
 GRAD_RESERVED = ("manifest.json", "eval_report.json")
 

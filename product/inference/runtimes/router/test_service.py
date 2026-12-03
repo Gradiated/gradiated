@@ -32,16 +32,17 @@ from grad_router import RouterPolicy  # noqa: E402  (vendored; service.py put it
 WS = "0193a1b2-0000-7000-8000-000000000001"
 VERSION = "0193a1b2-0000-7000-8000-0000000000aa"
 NAME = f"{WS}/{VERSION}"
-BACKBONE = service.BackboneSpec("Qwen/Qwen3.5-4B", "b" * 40, 4, 16)
+BACKBONE = service.BackboneSpec("Qwen/Qwen3.5-2B", "b" * 40, 4, 12)
 CONFIG = {
     "format": "router_bundle", "format_version": 2,
     "candidates": ["cheap", "mid", "strong"], "route_order": ["cheap", "mid"], "fallback_model": "strong",
     "policy": "threshold", "lambda": None, "threshold": 0.7, "temperature": 1.5, "pricing": None,
     "max_quality_drop": 0.02, "calibrated": True, "head_file": "router_head.safetensors",
-    "adapter": {"kind": "frozen_head"}, "pooling": "last_token", "hidden_size": 4, "max_seq_len": 64, "layer": 16,
+    "adapter": {"kind": "frozen_head"}, "pooling": "last_token", "hidden_size": 4, "max_seq_len": 64, "layer": 12,
+    "head": {"type": "mlp", "hidden": 8, "activation": "gelu", "norm": "layernorm"},
     "chat_template_kwargs": {"add_generation_prompt": True, "enable_thinking": True},
     "truncation_side": "left", "template_revision": "qwen3.5@1", "thinking": "auto", "preserve_thinking": False,
-    "base_model": "qwen/qwen3.5-4b", "base_model_repo": BACKBONE.repository,
+    "base_model": "qwen/qwen3.5-2b", "base_model_repo": BACKBONE.repository,
     "base_model_revision": BACKBONE.revision,
 }
 MESSAGES = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "I was charged twice."}]
@@ -56,24 +57,24 @@ class CharTokenizer:
                 "offset_mapping": [[(i, i + 1) for i in range(len(t))] for t in texts]}
 
 
-class Vector(list):
-    """A float64 vector standing in for torch: matmul against a list-of-rows weight."""
+class FakeHead:
+    """A head that ignores the features and answers fixed logits, as service.Head.apply does."""
 
-    def __rmatmul__(self, rows):
-        return Vector(sum(a * b for a, b in zip(row, self)) for row in rows)
+    def __init__(self, config, logits):
+        self.config, self.policy, self.logits, self.nbytes = config, RouterPolicy.from_config(config), list(logits), 0
+        self.calls = []
 
-    def __add__(self, other):
-        return Vector(a + b for a, b in zip(self, other))
+    @property
+    def candidates(self):
+        return self.policy.candidates
 
-    def tolist(self):
-        return list(self)
+    def apply(self, features, rows):
+        self.calls.append(list(rows))
+        return [list(self.logits) for _ in rows]
 
 
 def fake_head(config=CONFIG, logits=(2.0, 3.0, 0.0)):
-    # weight = diag-ish rows reading the logits straight from the pooled features.
-    count = len(config["candidates"])
-    weight = [[1.0 if j == i else 0.0 for j in range(count)] for i in range(count)]
-    return service.Head(config, RouterPolicy.from_config(config), weight, Vector([0.0] * count)), Vector(logits)
+    return FakeHead(config, logits), None
 
 
 def engine(logits=(2.0, 3.0, 0.0), config=CONFIG):
@@ -83,7 +84,7 @@ def engine(logits=(2.0, 3.0, 0.0), config=CONFIG):
     def forward(sequences, width):
         seen.extend(sequences)
         assert width % service.PAD_MULTIPLE == 0 and width >= max(map(len, sequences))
-        return [features] * len(sequences)
+        return [features] * len(sequences)  # a head ignores them
 
     store = service.HeadStore(lambda ws, v: (ws, v), BACKBONE, loader=lambda found, backbone: head)
     return service.Engine(CharTokenizer(), forward, store), seen
@@ -408,18 +409,29 @@ class BundleCheckTests(unittest.TestCase):
             "frozen_head": {"adapter": {"kind": "lora", "rank": 8, "alpha": 8, "target_modules": ["q_proj"]}},
             "not Qwen": {"base_model_repo": "Qwen/Qwen3-0.6B"},
             "full depth": {"layer": None},
-            "layer 12": {"layer": 12},
+            "layer 16": {"layer": 16},
             "trained on": {"base_model_revision": "c" * 40},
             "hidden_size": {"hidden_size": 8},
             "max_seq_len": {"max_seq_len": 40_000},
             "renderer": {"template_revision": "unknown@1"},
             "candidates": {"candidates": ["only"]},
             "64 distinct": {"candidates": [f"m{i}" for i in range(65)]},
+            "head must be": {"head": None},
+            "linear head": {"head": {"type": "linear"}},
+            "tanh": {"head": dict(CONFIG["head"], activation="gelu_tanh")},
+            "too wide": {"head": dict(CONFIG["head"], hidden=4096)},
+            "extra field": {"head": dict(CONFIG["head"], dropout=0.15)},
             "chat_template_kwargs": {"chat_template_kwargs": {"add_generation_prompt": False, "enable_thinking": True}},
         }
         for message, overrides in cases.items():
             with self.subTest(message), self.assertRaises(ValueError):
                 service.check_config(dict(CONFIG, **overrides), BACKBONE)
+
+    def test_the_head_is_the_recipes_mlp(self):
+        service.check_config(dict(CONFIG, head={"type": "mlp", "hidden": 256, "activation": "gelu",
+                                                "norm": "layernorm"}), BACKBONE)
+        self.assertEqual(service.head_bytes(2048, 256, 8), 4 * (2 * 2048 + 256 * 2048 + 256 + 8 * 256 + 8))
+        self.assertLess(service.head_bytes(2048, 256, 64), 2.2e6)
 
     def test_the_bundle_must_match_the_published_version(self):
         published = {"candidates": CONFIG["candidates"], "fallback_model": CONFIG["fallback_model"]}
@@ -458,21 +470,31 @@ class BundleCheckTests(unittest.TestCase):
                 service.load_head(directory, BACKBONE)
 
     @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
-    def test_loads_a_head_and_refuses_a_bad_one(self):
+    def test_loads_an_mlp_head_and_refuses_a_bad_one(self):
         import tempfile
 
         import torch
         from safetensors.torch import save_file
 
+        torch.manual_seed(0)
+        tensors = mlp_tensors(4, 8, 3)
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             (directory / "router_config.json").write_text(json.dumps(CONFIG))
-            save_file({"weight": torch.eye(3, 4), "bias": torch.zeros(3)}, str(directory / "router_head.safetensors"))
+            save_file(tensors, str(directory / "router_head.safetensors"))
             head = service.load_head(directory, BACKBONE)
-            self.assertEqual(head.logits(torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float64)), [1.0, 2.0, 3.0])
-            save_file({"weight": torch.full((3, 4), float("nan")), "bias": torch.zeros(3)}, str(directory / "router_head.safetensors"))
-            with self.assertRaises(ValueError):
-                service.load_head(directory, BACKBONE)
+            x = torch.randn(5, 4)
+            want = reference_mlp(tensors, x[[1, 3]])
+            got = torch.tensor(head.apply(x, [1, 3]), dtype=torch.float64)
+            self.assertTrue(torch.allclose(got, want, atol=1e-6), (got, want))
+            self.assertEqual(head.nbytes, service.head_bytes(4, 8, 3))
+            for broken in [dict(tensors, **{"fc2.bias": torch.full((3,), float("nan"))}),
+                           {k: v for k, v in tensors.items() if k != "ln.bias"},
+                           dict(tensors, weight=torch.zeros(3, 4)),
+                           dict(tensors, **{"fc1.weight": tensors["fc1.weight"].double()})]:
+                save_file(broken, str(directory / "router_head.safetensors"))
+                with self.assertRaises(ValueError):
+                    service.load_head(directory, BACKBONE)
 
 
 def job_lengths(batch):
@@ -605,6 +627,24 @@ class BatcherTests(unittest.TestCase):
         self.assertGreater(max(sizes), 1, "concurrent requests share forward passes")
         self.assertEqual(b.stats["requests"], 48)
 
+    def test_each_router_versions_head_runs_once_per_pass_over_its_rows(self):
+        one, two = FakeHead(CONFIG, (1.0, 0.0, 0.0)), FakeHead(CONFIG, (0.0, 2.0, 0.0))
+
+        class Broken(FakeHead):
+            def apply(self, features, rows):
+                raise RuntimeError("bad head")
+
+        broken = Broken(CONFIG, (0.0, 0.0, 0.0))
+        b = self.batcher(lambda sequences, width: [0.0] * len(sequences))
+        jobs = [b.submit("t", [1] * 10, head=h) for h in (one, two, one, broken, one)]
+        self.assertTrue(b.run_batch(b.take()))
+        self.assertEqual((one.calls, two.calls), ([[0, 2, 4]], [[1]]))
+        self.assertEqual([jobs[i].result(0) for i in (0, 1, 2, 4)],
+                         [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+        with self.assertRaisesRegex(RuntimeError, "router head failed"):
+            jobs[3].result(0)
+        self.assertTrue(b.healthy)
+
     def test_a_forward_error_fails_the_batch_and_the_queue(self):
         b = self.batcher(lambda sequences, width: (_ for _ in ()).throw(RuntimeError("CUDA error")), max_batch=1)
         first, second = b.submit("a", [1]), b.submit("b", [2])
@@ -616,29 +656,25 @@ class BatcherTests(unittest.TestCase):
             b.submit("a", [1])
 
 
-class HeadFileTests(unittest.TestCase):
-    @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
-    def test_a_standardized_head_is_folded_onto_raw_features(self):
-        import tempfile
+def mlp_tensors(hidden, units, count):
+    import torch
 
-        import torch
-        from safetensors.torch import save_file
+    return {"ln.weight": 1 + 0.1 * torch.randn(hidden), "ln.bias": 0.1 * torch.randn(hidden),
+            "fc1.weight": torch.randn(units, hidden) / hidden ** 0.5, "fc1.bias": 0.1 * torch.randn(units),
+            "fc2.weight": torch.randn(count, units) / units ** 0.5, "fc2.bias": 0.1 * torch.randn(count)}
 
-        weight, bias = torch.randn(3, 4), torch.randn(3)
-        mean, std = torch.randn(4), torch.rand(4) + 0.5
-        x = torch.randn(4, dtype=torch.float64)
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            (directory / "router_config.json").write_text(json.dumps(CONFIG))
-            save_file({"weight": weight, "bias": bias, "mean": mean, "std": std}, str(directory / "router_head.safetensors"))
-            got = service.load_head(directory, BACKBONE).logits(x)
-            want = (weight.double() @ ((x - mean.double()) / std.double()) + bias.double()).tolist()
-            for a, b in zip(got, want):
-                self.assertAlmostEqual(a, b, places=9)
-            save_file({"weight": weight, "bias": bias, "mean": mean}, str(directory / "router_head.safetensors"))
-            with self.assertRaisesRegex(ValueError, "optionally mean and std"):
-                service.load_head(directory, BACKBONE)
 
+def reference_mlp(tensors, x):
+    """The recipe's head written out by hand: LayerNorm (eps 1e-5) -> Linear -> exact GELU -> Linear."""
+    import torch
+
+    x = x.double()
+    t = {k: v.double() for k, v in tensors.items()}
+    mean, var = x.mean(-1, keepdim=True), x.var(-1, unbiased=False, keepdim=True)
+    h = (x - mean) / torch.sqrt(var + 1e-5) * t["ln.weight"] + t["ln.bias"]
+    h = h @ t["fc1.weight"].T + t["fc1.bias"]
+    h = 0.5 * h * (1 + torch.erf(h / 2 ** 0.5))
+    return h @ t["fc2.weight"].T + t["fc2.bias"]
 
 class HttpTests(unittest.TestCase):
     def call(self, app, body, *, headers=None, path="/v1/systemone", method="POST"):

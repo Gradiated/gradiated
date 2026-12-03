@@ -687,14 +687,24 @@ impl RequestCoordinator {
             }
         }
 
-        if adapter.is_none() {
+        // The platform's replica verification targets one new router runtime process under its
+        // base name, before the model is listed as available: the runtime answers it with a
+        // liveness canary through its shared backbone (runtimes/router, CanaryHead).
+        let router_verification = verification
+            && adapter.is_none()
+            && deployment_target.is_some_and(|id| {
+                model.deployments.iter().any(|deployment| {
+                    deployment.id == id && deployment.release.head_bundles_enabled == Some(true)
+                })
+            });
+        if adapter.is_none() && !router_verification {
             // A router runtime answers only for router versions, never under its base name.
             model
                 .deployments
                 .retain(|deployment| deployment.release.head_bundles_enabled != Some(true));
         }
 
-        if model.status != ModelStatus::Available {
+        if model.status != ModelStatus::Available && !router_verification {
             return Err(GatewayError::ModelUnavailable);
         }
 

@@ -416,6 +416,94 @@ async fn a_router_runtime_never_answers_under_its_base_models_name() {
     assert!(result.is_err());
 }
 
+async fn verify_router_base_name(
+    status: crate::model::ModelStatus,
+    verification_workspace: Option<Uuid>,
+    target: bool,
+) -> Result<QualifiedRequest, GatewayError> {
+    let mut state = router_state(Some(true));
+    state.adapter = None;
+    let model = state.model.as_mut().unwrap();
+    model.status = status;
+    let deployment = model.deployments[0].id;
+    let mut body = crate::systemone::fixtures::request_value();
+    body["model"] = serde_json::json!(model.id);
+    let body = serde_json::to_vec(&body).unwrap();
+    let coordinator = RequestCoordinator::new(Arc::new(state))
+        .with_verification_workspace(verification_workspace);
+    let mut request_headers = super::support::headers(&super::support::WORKSPACE_KEY);
+    if target {
+        request_headers.insert(
+            "x-gradiated-deployment-id",
+            deployment.to_string().parse().unwrap(),
+        );
+    }
+    let classified = coordinator
+        .classify(
+            &request_headers,
+            &body,
+            crate::test_support::metadata().received_at,
+            Protocol::OpenAiChat,
+        )
+        .await?;
+    coordinator.qualify(
+        crate::test_support::metadata(),
+        &request_headers,
+        classified.hosted,
+        &body,
+        RequestKind::SystemOne,
+    )
+}
+
+#[tokio::test]
+async fn only_the_platforms_targeted_verification_reaches_a_router_runtime_by_its_base_name() {
+    // The worker verifies a new router process before the model is listed as available.
+    for status in [
+        crate::model::ModelStatus::Unavailable,
+        crate::model::ModelStatus::Available,
+    ] {
+        let verified = verify_router_base_name(status, Some(WORKSPACE_ID), true)
+            .await
+            .unwrap();
+        assert!(verified.is_verification);
+        assert!(
+            verified
+                .local_capacity()
+                .deployment
+                .release
+                .head_bundles_enabled
+                == Some(true)
+        );
+        assert!(
+            !verified
+                .request
+                .decision
+                .as_ref()
+                .unwrap()
+                .independent_choices
+        );
+    }
+    // A customer key, or an untargeted platform request, still never reaches it.
+    assert!(
+        verify_router_base_name(crate::model::ModelStatus::Available, None, true)
+            .await
+            .is_err()
+    );
+    assert!(verify_router_base_name(
+        crate::model::ModelStatus::Available,
+        Some(WORKSPACE_ID),
+        false
+    )
+    .await
+    .is_err());
+    assert_eq!(
+        verify_router_base_name(crate::model::ModelStatus::Unavailable, None, true)
+            .await
+            .err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+}
+
 #[tokio::test]
 async fn a_router_accepts_only_one_choice_over_its_trained_candidates() {
     let subset = serde_json::json!({"pick": {"type": "choice", "criteria": ["openai/gpt-5.5"]}});

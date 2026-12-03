@@ -69,7 +69,7 @@ describe("served release digest", () => {
     expect(servedReleaseDigest(chat)).not.toBe(servedReleaseDigest(decision));
   });
 
-  it("includes decision_heads_enabled when a linden release declares it", () => {
+  it("includes head_formats when a linden release declares it", () => {
     const linden = {
       schema_version: 1 as const,
       runtime_revision: "linden-66d1e0c0bbf4",
@@ -81,17 +81,15 @@ describe("served release digest", () => {
     };
 
     expect(
-      servedReleaseDigest({ ...linden, decision_heads_enabled: true }),
+      servedReleaseDigest({ ...linden, head_formats: ["decision_bundle"] }),
     ).toBe(
-      "sha256:f4f9cc21a11cc61e3ccc7f8449719a134e35605301d460cf37c909749bd63fbb",
+      "sha256:2bdaf9c40da444e2ee56e27ef66a8f82d4f483c409739f09cb29c572d9cae881",
     );
-    expect(
-      servedReleaseDigest({ ...linden, decision_heads_enabled: false }),
-    ).toBe(
-      "sha256:d3b18f5c523b22de605b49883fe7ad4b2e98a3c3b72c0ef7430641625c7289d0",
+    expect(servedReleaseDigest({ ...linden, head_formats: [] })).toBe(
+      "sha256:e147a504ba7c402efad6e5d2acb32a5caf5a83766e5143eff09c487a185d68cf",
     );
     expect(servedReleaseDigest(linden)).not.toBe(
-      servedReleaseDigest({ ...linden, decision_heads_enabled: false }),
+      servedReleaseDigest({ ...linden, head_formats: [] }),
     );
   });
 });

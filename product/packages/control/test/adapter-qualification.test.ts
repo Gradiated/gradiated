@@ -102,7 +102,7 @@ describe("decision head qualification", () => {
       ...base
     } = release({
       protocol: "system_one",
-      decision_heads_enabled: true,
+      head_formats: ["decision_bundle"],
       ...overrides,
     });
     return Object.fromEntries(
@@ -115,19 +115,25 @@ describe("decision head qualification", () => {
     expect(servesAdapter(linden(), "training", "decision_bundle")).toBe(false);
     expect(servesAdapter(linden(), undefined, "decision_bundle")).toBe(false);
     expect(
+      servesAdapter(linden({}, ["head_formats"]), "serving", "decision_bundle"),
+    ).toBe(false);
+    expect(
+      servesAdapter(linden({ head_formats: [] }), "serving", "decision_bundle"),
+    ).toBe(false);
+    expect(
       servesAdapter(
-        linden({}, ["decision_heads_enabled"]),
+        linden({ head_formats: ["router_bundle"] }),
         "serving",
         "decision_bundle",
       ),
     ).toBe(false);
     expect(
       servesAdapter(
-        linden({ decision_heads_enabled: false }),
+        linden({ head_formats: ["router_bundle", "decision_bundle"] }),
         "serving",
         "decision_bundle",
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       servesAdapter(linden({}, ["protocol"]), "serving", "decision_bundle"),
     ).toBe(false);
@@ -153,7 +159,7 @@ describe("decision head qualification", () => {
     const probe = vi.fn<AdapterProbe>(async () => ({ ok: true }));
     const old = {
       ...target("old"),
-      release: linden({}, ["decision_heads_enabled"]),
+      release: linden({}, ["head_formats"]),
     };
     const ready = { ...target("ready"), release: linden() };
 

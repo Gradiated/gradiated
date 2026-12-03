@@ -32,11 +32,18 @@ export const ModelDeploymentReleaseSchema = z
       .describe(
         "Whether the runtime serves prompt-cartridge task versions; absent means it does not.",
       ),
-    decision_heads_enabled: z
-      .boolean()
+    head_formats: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(100)
+          .regex(/^[a-z][a-z0-9_]*$/),
+      )
+      .max(16)
       .optional()
       .describe(
-        "Whether this SystemOne runtime also serves decision-bundle task versions (heads on its own model); absent means it does not.",
+        "Head-bundle task version formats this SystemOne runtime serves, such as decision_bundle or router_bundle; absent means none.",
       ),
   })
   .openapi("ModelDeploymentRelease");

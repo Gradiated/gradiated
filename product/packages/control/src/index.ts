@@ -223,6 +223,8 @@ export {
   ServingBasesSchema,
   type ServingBases,
   HeadBackbonesSchema,
+  RouterBackbonesSchema,
+  DecisionBackbonesSchema,
   type HeadBackbones,
   type HeadBackbonesByFormat,
   PublishError,

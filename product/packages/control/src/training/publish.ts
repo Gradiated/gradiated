@@ -164,6 +164,17 @@ export const HeadBackboneSchema = ServingBaseSchema.extend({
   layer: z.number().int().positive().optional(),
 });
 export const HeadBackbonesSchema = z.record(z.string(), HeadBackboneSchema);
+// Each format's variable requires what its runtime checks: a router's cut layer
+// (GRAD_ROUTER_BACKBONES), and the serving revision linden-1 runs, which differs
+// from the training one (GRAD_DECISION_BACKBONES).
+export const RouterBackbonesSchema = z.record(
+  z.string(),
+  HeadBackboneSchema.required({ layer: true }),
+);
+export const DecisionBackbonesSchema = z.record(
+  z.string(),
+  HeadBackboneSchema.required({ serving_revision: true }),
+);
 export type HeadBackbones = z.infer<typeof HeadBackbonesSchema>;
 export type HeadFormat = "router_bundle" | "decision_bundle";
 export type HeadBackbonesByFormat = Partial<Record<HeadFormat, HeadBackbones>>;

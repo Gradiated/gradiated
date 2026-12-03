@@ -160,7 +160,11 @@ class RenderParityTests(unittest.TestCase):
         probe = service.render_probe()
         self.assertEqual(len(probe), 3)
         self.assertTrue(all(m["role"] in ("system", "user", "assistant") for c in probe for m in c))
-        self.assertRegex(service.render_sha256(CONFIG), r"^[0-9a-f]{64}$")
+        # grad's RouterTask.render_sha256() for a default qwen/qwen3.5-2b router run, pinned on both sides
+        # (grad test_render_sha256_is_pinned_for_the_router_backbone).
+        self.assertEqual(service.render_sha256({"template_revision": "qwen3.5@1", "thinking": "auto",
+                                                "preserve_thinking": False}),
+                         "20ba118536acd1c13d8c8af07527f6a19e605583943cf48ec7ccf87b4318e184")
         self.assertNotEqual(service.render_sha256(CONFIG), service.render_sha256(dict(CONFIG, preserve_thinking=True)))
         self.assertIsNone(service.render_sha256(dict(CONFIG, template_revision="unknown@1")))
 

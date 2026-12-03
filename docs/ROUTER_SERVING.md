@@ -1,7 +1,8 @@
 # Router serving
 
-Gradiated Cloud serves routers trained with grad's router recipe (`router_bundle`)
-and, through the same runtime, decision models (`decision_bundle`). A developer
+Gradiated Cloud serves routers trained with grad's router recipe (`router_bundle`).
+Decision models (`decision_bundle`) can use the same runtime later; see
+[Decision models](#decision-models). A developer
 asks the router which model to call, then calls that model with their own
 client, keys and billing:
 
@@ -42,10 +43,13 @@ SystemOne model (`<org>/<name>`), called with `POST /v1/systemone`:
   `model`). `instructions` and option descriptions are ignored: the router has
   no text-conditioned question, so a description cannot change its answer.
 - The options are the candidate models to choose from. They must be a non-empty
-  subset of the bundle's trained `candidates`. An option the bundle was not
-  trained on is `422` with a message naming the unknown option and the trained
-  candidates. Sending a subset restricts this call, for example while a
-  provider is down (see [Policy](#policy)).
+  subset of the bundle's trained `candidates`. The gateway checks this before
+  dispatch, using the candidates copied onto the version at publish: an option
+  the router was not trained on, a second question or a non-`choice` question
+  is `400 invalid_request` for the `questions` parameter. The runtime repeats the
+  check and names the unknown option in its own `422`, but the gateway does not
+  forward runtime error bodies. Sending a subset restricts this call, for
+  example while a provider is down (see [Policy](#policy)).
 - The answer is `{type: "choice", choice, confidence, probabilities}`:
   - `choice`: the model the bundle's policy selected;
   - `confidence`: the calibrated probability that `choice` succeeds
@@ -67,6 +71,14 @@ contract's `ProbabilitiesSchema` description already says the sum "need not be
 exactly one"; it gains the router meaning.
 
 ### Decision models
+
+Not in v1. The decision recipe exports a backbone LoRA by default, and a LoRA
+cannot share the router runtime's frozen backbone. So decision bundles become
+servable here only once the decision recipe is locked to a frozen backbone as
+the router recipe is. The backbone study (`router-backbone.md`) says whether
+that is likely to hold its quality; whether it carries over from routers is an
+inference until measured. The design below is the follow-up. Until then, a
+`decision_bundle` publish answers `format_not_servable_yet`.
 
 A `decision_bundle`'s trained questions map one to one onto SystemOne questions:
 
@@ -96,8 +108,9 @@ published router and decision version on it.
   `PooledLMTask.pooled` computes it in training.
 - **Heads.** Each version adds only its head (`router_head.safetensors`:
   `weight [C, hidden]`, `bias [C]`, a few KB per candidate) and its config.
-  Heads load lazily on first use and stay in an in-process LRU (4,096 entries,
-  far below one GB). Bundles come through the existing adapter grant path: the
+  Heads load lazily on first use and stay in an in-process LRU bounded at
+  512 MiB. A router has at most 64 candidates, at publish and at load, so a
+  head on the 1,024-wide backbone is at most 512 KiB in float64. Bundles come through the existing adapter grant path: the
   runtime asks the API's private listener for a grant for `{workspace_id,
   version}`, downloads the archive from the allow-listed S3 host, and verifies
   size, SHA-256, safe archive members and every file against `manifest.json`
@@ -202,7 +215,10 @@ v1 (see [Outcomes](#outcomes)).
 `select` returns `{model, confidence, probabilities, decision_id,
 router_version, fallback}`:
 
-- `router_version` is the served model ID the gateway answered with;
+- `router_version` is the served model ID the gateway answered with. It is
+  always the exact version (`org/name/version`), also when the caller used the
+  production alias: the gateway resolves the alias to a version and answers
+  with that version's ID (`PrivateAdapter::model_id`);
 - on any failure (timeout, connection error, `429`, `5xx`, `4xx`, an invalid
   answer, or a non-Cloud server) it returns the configured fallback model with
   `fallback = true`, `decision_id = null`, empty probabilities, and logs one
@@ -222,9 +238,11 @@ is configurable.
 
 **Candidates.** SystemOne requires the options in the request. `candidates=None`
 offers every trained candidate: the handle uses the list passed when it was
-created, or else fetches the router's metadata once (`info()`, cached for the
-handle's lifetime) inside the same timeout. If that fetch fails, `select` falls
-back like any other failure. A per-call `candidates=` restricts that call.
+created, or else fetches the router's metadata (`info()`) inside the same
+timeout. The metadata is cached for 5 minutes and dropped as soon as the router
+rejects a request (`400`, `404`, `409`, `422`), because promoting a new version can
+change the candidates. If the fetch fails, `select` falls back like any other
+failure. A per-call `candidates=` restricts that call.
 
 **Self-hosted grad.** v1 is Cloud only. On a self-hosted base URL `select`
 falls back with the warning "routers are served on Gradiated Cloud only" (or

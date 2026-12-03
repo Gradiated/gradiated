@@ -22,7 +22,7 @@ Start with ~500 prompts per candidate model (2,000+ for diverse workloads) in a 
 
 ## Train the router
 
-By default, `RouterRecipe` trains a `qwen/qwen3-0.6b` router, holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
+`RouterRecipe` always trains the same router: a linear head on frozen `qwen/qwen3-0.6b`, chosen because a LoRA recovered no more of the routing gain on public routing benchmarks while costing a per-router adapter to serve. Each prompt is encoded once and the head is fit on those states, so training is fast. It holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -135,7 +135,7 @@ grad runs create -f support-router.yaml --max-cost-usd 20 --wait
 | `rubric`           | required when >1 score             | Pass a score name (`"resolved"`), a `Judge`, or a `Rubric` of judges/validators.                                   |
 | `max_quality_drop` | `0.02`                             | Maximum acceptable quality drop vs. the fallback model (e.g. `0.01` for stricter SLA, `0.05` for maximum savings). |
 | `pricing`          | from `metrics.cost_usd` or catalog | Override USD-per-request cost per candidate model.                                                                 |
-| `model`            | `"qwen/qwen3-0.6b"`                | Upgrade to `"qwen/qwen3-1.7b"` for subtle routing boundaries.                                                      |
+| `model`, `adapter` | `"qwen/qwen3-0.6b"`, `FrozenHead`  | Fixed: the recipe trains only this configuration. Another base model or adapter is an error before the run starts. |
 
 See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for all options. Combine a router with [SFT](/docs/training/recipes/sft/) or [distillation](/docs/training/recipes/distillation/) by routing between your fine-tuned small model and a frontier fallback (logged and scored via `rubric="<score>"`).
 
@@ -185,21 +185,7 @@ Inspect `run.eval_report` before shipping. `RouterRecipe` separates calibration 
   the bundle yourself with `RouterPolicy` below.
 </DocsCallout>
 
-Gradiated Cloud serves routers trained with a **frozen backbone and a linear head** on the pinned `qwen/qwen3-0.6b` revision. Every router shares one serving pool and adds only its small head. Train a router you will host on Cloud with that adapter:
-
-```python
-from grad import Judge
-from grad.recipes import RouterRecipe, adapters
-
-recipe = RouterRecipe(
-    model="qwen/qwen3-0.6b",
-    adapter=adapters.FrozenHead(),  # Cloud serves frozen-head routers only
-    models=["qwen/qwen3-8b", "qwen/qwen3-32b"],
-    rubric=Judge(name="resolved", model="{{SONNET_MODEL}}", prompt="Did the assistant solve the user's issue accurately?"),
-)
-```
-
-The recipe's default adapter is a LoRA, and it can also train larger backbones. Those routers serve only on your own hardware: publishing one answers `format_not_servable`, naming the supported backbone and adapter.
+Every router is a small head on the same frozen `qwen/qwen3-0.6b`, so all published routers share one serving pool on Gradiated Cloud and each adds only its head. Any router the recipe trains can be published.
 
 Publish the router's artifact as a model on Gradiated Cloud, then ask it which model to call before each LLM call. You keep calling the model yourself, with your own client, keys and billing; the router never sits in that path. This router chooses between the Gradiated-hosted `qwen/qwen3-8b` and `qwen/qwen3-32b`, so the examples call them through Gradiated's OpenAI-compatible endpoint; a router trained on other providers' models returns their names for your own clients.
 
@@ -275,7 +261,7 @@ The next training set comes from your traces. Your LLM provider or observability
 
 To serve a router on your own hardware, run the bundle with the `router_bundle` reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle): it loads the pinned backbone, renders the messages and computes the head's logits. `RouterPolicy` then turns those logits into a routing decision; it does not run the model itself.
 
-The run exports a `router_bundle` containing the scoring head, the backbone LoRA when the router was trained with one, and `router_config.json` (candidates, per-candidate `temperatures`, `policy`, calibrated `lambda` / `threshold`, pricing, and fallback). Download it and apply routing decisions with the zero-dependency **`RouterPolicy`** built into both the Python and TypeScript SDKs (or load weights directly with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle)):
+The run exports a `router_bundle` containing the scoring head (`router_head.safetensors`) and `router_config.json` (candidates, per-candidate `temperatures`, `policy`, calibrated `lambda` / `threshold`, pricing, and fallback). Download it and apply routing decisions with the zero-dependency **`RouterPolicy`** built into both the Python and TypeScript SDKs (or load weights directly with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle)):
 
 ```bash
 grad artifacts download support-router@latest --output ./support-router

@@ -842,6 +842,44 @@ class HeadParityTests(unittest.TestCase):
         self.assertTrue(torch.allclose(got.float(), want, atol=1e-4, rtol=1e-4), (got - want).abs().max())
 
 
+class FastKernelTests(unittest.TestCase):
+    """service.fast_kernels reads the implementation transformers picked for Gated DeltaNet."""
+
+    def model(self, implementation, layer_types=("linear_attention", "full_attention")):
+        import types
+
+        modeling = types.ModuleType("fake_modeling_qwen3_5")
+
+        def torch_chunk_gated_delta_rule(*args, **kwargs):
+            return None
+
+        def make_wrapper(implementation):
+            def wrapped(*args, **kwargs):  # like transformers' use_kernel_func_from_hub_with_fallback
+                return implementation(*args, **kwargs)
+            return wrapped
+
+        modeling.torch_chunk_gated_delta_rule = make_wrapper(implementation or torch_chunk_gated_delta_rule)
+        sys.modules[modeling.__name__] = modeling
+        self.addCleanup(sys.modules.pop, modeling.__name__, None)
+        model_type = type("Qwen3_5TextModel", (), {"__module__": modeling.__name__})
+        model = model_type()
+        model.config = types.SimpleNamespace(layer_types=list(layer_types))
+        return model
+
+    def test_flash_linear_attention_is_detected(self):
+        def chunk_gated_delta_rule(*args, **kwargs):
+            return None
+
+        chunk_gated_delta_rule.__module__ = "fla.ops.gated_delta_rule.chunk"
+        self.assertTrue(service.fast_kernels(self.model(chunk_gated_delta_rule)))
+
+    def test_the_silent_torch_fallback_is_detected(self):
+        self.assertFalse(service.fast_kernels(self.model(None)))
+
+    def test_a_model_without_gated_deltanet_needs_no_kernels(self):
+        self.assertIsNone(service.fast_kernels(self.model(None, layer_types=("full_attention",))))
+
+
 class HttpTests(unittest.TestCase):
     def call(self, app, body, *, headers=None, path="/v1/systemone", method="POST"):
         raw = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -914,6 +952,48 @@ class HttpTests(unittest.TestCase):
         eng.batcher.withdraw(WS)
         self.assertEqual(self.call(app, request())[0], 200)
         self.assertEqual((dict(eng.batcher.pending), app.renders, app.active), ({}, {}, 0))
+
+    def test_a_client_that_disconnects_cancels_its_queued_job(self):
+        release = threading.Event()
+        ran = []
+
+        def forward(sequences, width):
+            ran.extend(sequences)
+            release.wait(5)
+            return [[0.0]] * len(sequences)
+
+        head, _ = fake_head()
+        eng = service.Engine(CharTokenizer(), forward, head_store(lambda ws, v: None, loader=lambda found, backbone: head))
+        blocker = eng.batcher.submit("other", [7, 7, 7])  # holds the GPU thread
+        deadline = time.monotonic() + 5
+        while not ran and time.monotonic() < deadline:
+            time.sleep(0.01)
+        app = service.App(eng)
+        raw = json.dumps(request()).encode()
+        sent, messages = [], [{"type": "http.request", "body": raw, "more_body": False}]
+
+        async def receive():
+            if messages:
+                return messages.pop(0)
+            await asyncio.sleep(0.05)
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "path": "/v1/systemone", "method": "POST",
+                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())]}
+        asyncio.run(app(scope, receive, send))
+        self.assertEqual(sent, [], "nobody left to answer")
+        self.assertEqual(app.active, 0)
+        release.set()
+        blocker.result(5)
+        deadline = time.monotonic() + 5
+        while eng.batcher.queued and time.monotonic() < deadline:
+            time.sleep(0.01)
+        time.sleep(0.1)
+        self.assertEqual(ran, [[7, 7, 7]], "the cancelled request never reached the GPU")
+        self.assertEqual(dict(eng.batcher.pending), {})
 
     def test_busy_slots_are_429_and_auth_is_required(self):
         eng, _ = engine()

@@ -98,6 +98,10 @@ class InvalidRequest(Exception):
     pass
 
 
+class ClientGone(Exception):
+    """The HTTP client disconnected before its answer was ready."""
+
+
 class Busy(Exception):
     """The runtime or this tenant's queue is full (429), or a request waited too long (503)."""
 
@@ -836,7 +840,7 @@ class App:
         try:
             data = await self._read_json(headers, receive)
             if data is not None:
-                await self._infer(send, data)
+                await self._infer(send, data, receive)
         except HttpError as exc:
             await respond_error(send, exc.status, exc.message)
         finally:
@@ -961,7 +965,7 @@ class App:
         except Exception:
             raise HttpError(422, "invalid request") from None
 
-    async def _infer(self, send, data):
+    async def _infer(self, send, data, receive=None):
         loop = asyncio.get_running_loop()
         model = data.get("model") if isinstance(data, dict) else None
         match = RUNTIME_NAME.match(model) if isinstance(model, str) else None
@@ -980,9 +984,10 @@ class App:
             started = time.perf_counter()
             submitted = True  # from here the batcher owns the reservation, even if submit fails
             future = self.engine.submit(prepared, admitted=True)
-            # Cancelling this await (the client went away) cancels the queued job too.
-            logits = await asyncio.wrap_future(future)
+            logits = await self._unless_disconnected(asyncio.wrap_future(future), receive)
             result = self.engine.finish(prepared, logits, started)
+        except ClientGone:
+            return  # its queued job is cancelled, so the batcher skips it; nobody to answer
         except InvalidRequest as exc:
             return await respond_error(send, 422, str(exc))
         except HeadUnavailable as exc:
@@ -996,6 +1001,31 @@ class App:
             if not submitted:
                 batcher.withdraw(tenant)
         await respond_json(send, 200, result)
+
+    @staticmethod
+    async def _unless_disconnected(work, receive):
+        """``work``'s result, unless the client disconnects first: then ``work`` is cancelled, which
+        cancels the queued job (the batcher skips a cancelled future), and ClientGone is raised.
+        The body has been read, so the next ASGI message is the disconnect."""
+        work = asyncio.ensure_future(work)
+        if receive is None:
+            return await work
+
+        async def disconnected():
+            # One message: the disconnect, or (unexpected after the whole body) anything else,
+            # after which there is nothing more to learn from this connection.
+            if (await receive())["type"] != "http.disconnect":
+                await asyncio.Event().wait()
+
+        watch = asyncio.ensure_future(disconnected())
+        try:
+            done, _ = await asyncio.wait({work, watch}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            watch.cancel()
+        if work in done:
+            return work.result()
+        work.cancel()
+        raise ClientGone()
 
     @contextlib.asynccontextmanager
     async def _render_slot(self, tenant):
@@ -1077,14 +1107,25 @@ def load_backbone(repository, revision, layer, device, dtype_name, cache, requir
 
 
 def fast_kernels(lm):
-    """Whether the Gated DeltaNet layers use flash-linear-attention (None: the model has none)."""
-    found = None
-    for module in lm.modules():
-        kernel = getattr(module, "chunk_gated_delta_rule", None)
-        if kernel is not None:
-            fast = getattr(kernel, "__module__", "").startswith("fla.")
-            found = fast if found is None else found and fast
-    return found
+    """Whether the Gated DeltaNet layers run flash-linear-attention's kernel (None: the model has none).
+
+    Transformers (5.23) selects the implementation once, when its modeling module is imported: the
+    module-level ``torch_chunk_gated_delta_rule`` wraps fla's ``chunk_gated_delta_rule`` if fla
+    imports, else falls back to the PyTorch path, silently. The choice lives in the wrapper's
+    closure (``implementation``), not on the layers, so that is what is checked."""
+    import inspect
+
+    if "linear_attention" not in (getattr(lm.config, "layer_types", None) or ()):
+        return None
+    modeling = sys.modules.get(type(lm).__module__)
+    wrapper = getattr(modeling, "torch_chunk_gated_delta_rule", None)
+    if wrapper is None:
+        return False
+    try:
+        implementation = inspect.getclosurevars(wrapper).nonlocals.get("implementation")
+    except TypeError:
+        return False
+    return getattr(implementation, "__module__", "").startswith("fla.")
 
 
 WARMUP = [{"role": "system", "content": "You route requests."}, {"role": "user", "content": "Warm up the backbone."}]

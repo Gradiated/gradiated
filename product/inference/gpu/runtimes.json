@@ -176,6 +176,33 @@
     "request_memory": "96Gi",
     "startup_timeout": 1800
   },
+  "064c233be1d138c8b4d5e2c1e62b853ae299207453a8c450a5b03e09bbeaf193": {
+    "image": "gradiated/linden-bundle@sha256:064c233be1d138c8b4d5e2c1e62b853ae299207453a8c450a5b03e09bbeaf193",
+    "bundles": {
+      "ubuntu24-cuda13-amd64-v3": "064c233be1d138c8b4d5e2c1e62b853ae299207453a8c450a5b03e09bbeaf193"
+    },
+    "model_id": "gradiated/linden-1",
+    "release": {
+      "protocol": "system_one",
+      "schema_version": 1,
+      "model_path": "gradiated/linden-1",
+      "model_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+      "tokenizer_path": "gradiated/linden-1",
+      "tokenizer_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
+      "runtime_revision": "linden-064c233be1d1",
+      "head_formats": ["decision_bundle"]
+    },
+    "gpus": 1,
+    "active_requests": 8,
+    "cpu": "16",
+    "memory": "96Gi",
+    "request_memory": "96Gi",
+    "startup_timeout": 1800,
+    "environment": {
+      "GRADIATED_API_BASE_URL": "http://127.0.0.1:3004",
+      "LORA_DOWNLOAD_HOSTS": "gradiated-prod-model-artifacts-873716897517.s3.us-east-1.amazonaws.com,gradiated-prod-training-873716897517.s3.us-east-1.amazonaws.com"
+    }
+  },
   "60d996c744e868424025405b0c090a52d905a5fe6a2f5937ec09b3da0a1d757b": {
     "image": "gradiated/deepseek-sglang-bundle@sha256:60d996c744e868424025405b0c090a52d905a5fe6a2f5937ec09b3da0a1d757b",
     "bundles": {

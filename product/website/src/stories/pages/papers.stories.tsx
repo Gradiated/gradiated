@@ -37,7 +37,7 @@ export const IndexFilteredCategory: WebsitePageStory = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const categoryButton = await canvas.findByRole("button", {
-      name: /RL & Reasoning/,
+      name: /Reinforcement Learning/,
     });
 
     await userEvent.click(categoryButton);

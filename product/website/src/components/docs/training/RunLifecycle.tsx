@@ -2,51 +2,38 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
 import { Link } from "react-router-dom";
 
-import { useSdkLanguage } from "../DocsLanguage";
-import { CodeSample } from "./CodeSample";
-import type { SdkLanguage } from "./data";
+import { CodeSample, SdkCodeSample } from "./CodeSample";
+import { SDK_SAMPLES } from "./api-sdk";
+import recorded from "../../../docs/training/generated/api-responses.json";
 
 type Station = {
   id: string;
   name: string;
   gives: string;
   what: string;
-  cli: string;
-  sdk: Record<Exclude<SdkLanguage, "CLI">, string>;
+  operation: string;
   output?: string;
   outputLabel?: string;
   href: string;
 };
 
-/* The plan output is print_plan's text form of grad's train_dry_run CLI
-   snapshot (cli/tests/snapshots/train_dry_run.json). */
+const plan = recorded.responses.planRun.body;
+
 const STATIONS: Station[] = [
   {
     id: "traces",
     name: "Traces",
     gives: "records",
     what: "Production logs or labeled examples, as chat records. Push a file, import from Hugging Face, or sync Langfuse, LangSmith, Braintrust or PostHog on a schedule.",
-    cli: "grad import ./traces.jsonl --dataset support-prod",
-    sdk: {
-      Python: 'client.datasets.push("support-prod", "./traces.jsonl")',
-      TypeScript: 'await dataset.importFile("./traces.jsonl").wait();',
-      Go: 'dataset.ImportFile(ctx, "./traces.jsonl").Wait(ctx)',
-      Rust: 'client.datasets().push_file("support-prod", path, &opts, |_| {}).await?;',
-    },
+    operation: "pushDatasetRecords",
     href: "/docs/training/trajectories/",
   },
   {
     id: "dataset",
     name: "Dataset",
-    gives: "version @3",
+    gives: "versioned records",
     what: "Every push, import or sync adds an immutable version, and a run pins one, so you can always say what a model learned from. Preview which tokens will train before you pay for anything.",
-    cli: "grad render support-prod --model qwen/qwen3-8b",
-    sdk: {
-      Python: 'client.datasets.render(dataset, model="qwen/qwen3-8b")',
-      TypeScript: 'await dataset.render({ model: "qwen/qwen3-8b" });',
-      Go: 'client.Datasets.Render(ctx, "support-prod", grad.RenderOptions{Model: "qwen/qwen3-8b"})',
-      Rust: 'client.datasets().render("support-prod", &request).await?;',
-    },
+    operation: "renderDataset",
     href: "/docs/training/trajectories/",
   },
   {
@@ -54,27 +41,18 @@ const STATIONS: Station[] = [
     name: "Plan",
     gives: "$0 plan",
     what: "A dry run resolves every default, checks your records, splits train and eval by session, and prices the run in tokens. Nothing starts and nothing is billed.",
-    cli: "grad runs plan --dataset support-prod --name support-router --recipe router",
-    sdk: {
-      Python:
-        'client.runs.plan(dataset=dataset, name="support-router", recipe=RouterRecipe())',
-      TypeScript:
-        'await grad.runs.plan({ dataset, name: "support-router", recipe: recipes.router() });',
-      Go: "client.Runs.Plan(ctx, params)",
-      Rust: "client.runs().plan(&request).await?;",
-    },
-    outputLabel: "Output",
-    output: `Plan for support-router (router on qwen/qwen3-0.6b, dataset support-prod v3)
-  records   : 4,820 usable of 4,820
-  split     : 4,097 train / 723 eval (by_session, 15% held out)
-  steps     : 33 (batch 128, 1 epoch)
-  lr        : 5.0e-4 (auto)
-  tokens    : ~1.1M (62.0% trained)
-  est. cost : $0.17 at $0.15/1M tokens
-  adapter   : kind=lora, rank=32
-  warnings:
-    - 3 records have no scores
-  Start it with: grad runs create --dataset support-prod --name support-router --recipe router --max-cost-usd 20 --wait`,
+    operation: "planRun",
+    outputLabel: "Recorded plan",
+    output: JSON.stringify(
+      {
+        model: plan.resolved_config.model,
+        dataset_version: plan.dataset_version,
+        estimated_steps: plan.estimated_steps,
+        estimated_tokens: plan.estimated_tokens,
+      },
+      null,
+      2,
+    ),
     href: "/docs/training/recipes/",
   },
   {
@@ -82,15 +60,7 @@ const STATIONS: Station[] = [
     name: "Run",
     gives: "checkpoints",
     what: "The run waits for a GPU, trains, evaluates on the held-out split and checkpoints as it goes. If the worker is lost it requeues and resumes from the last checkpoint; at max_cost_usd it stops with stopped_budget and keeps a checkpoint.",
-    cli: "grad runs create --dataset support-prod --name support-router --recipe router --max-cost-usd 20 --wait",
-    sdk: {
-      Python:
-        "client.runs.create(dataset=dataset, name=..., recipe=..., max_cost_usd=20).wait()",
-      TypeScript:
-        "await grad.runs.create({ dataset, name, recipe, maxCostUsd: 20 }).wait();",
-      Go: "client.Runs.Create(ctx, params).Wait(ctx)",
-      Rust: "client.runs().wait(&run.id, &WaitOptions::default()).await?;",
-    },
+    operation: "createRun",
     href: "/docs/training/tuning-troubleshooting/",
   },
   {
@@ -98,13 +68,7 @@ const STATIONS: Station[] = [
     name: "Artifact",
     gives: "adapter",
     what: "The best checkpoint by held-out eval, as a versioned .grad bundle: a PEFT LoRA adapter, merged weights, or a task bundle for routers and decision models. Its manifest records the base model, template and training settings.",
-    cli: "grad artifacts download support-router@latest --output ./support-router",
-    sdk: {
-      Python: 'run.download("./support-router")',
-      TypeScript: 'await run.download("./support-router");',
-      Go: 'run.Download(ctx, "./support-router")',
-      Rust: 'client.artifacts().download("support-router@latest", &DownloadOptions::extract("./support-router")).await?;',
-    },
+    operation: "downloadArtifact",
     href: "/docs/training/artifacts/",
   },
   {
@@ -112,30 +76,15 @@ const STATIONS: Station[] = [
     name: "Evaluate",
     gives: "scorecard",
     what: "Score the artifact against its base and any other model on held-out tasks, with confidence intervals, pass@k and cost per thousand tasks.",
-    cli: "grad evals create --models qwen/qwen3-8b,support-sft@latest --dataset sql-eval-holdout --rubric ./rubric.yaml --wait",
-    sdk: {
-      Python:
-        "client.evals.create(dataset=..., models=[...], rubric=...).wait()",
-      TypeScript:
-        "await grad.evals.create({ dataset, models, rubric }).wait();",
-      Go: "client.Evals.Create(ctx, params).Wait(ctx)",
-      Rust: "client.evals().create(&request).await?;",
-    },
+    operation: "createEval",
     href: "/docs/training/evaluations/",
   },
   {
     id: "serve",
     name: "Serve",
-    gives: "version @4",
+    gives: "next version",
     what: "Serve the adapter on vLLM or SGLang (one-click Gradiated Cloud publishing is coming soon) and log outcomes in your observability tool. A source sync turns them into the next dataset version, and the loop starts again.",
-    cli: "vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules support-sft=./support-sft",
-    sdk: {
-      Python: "source.sync().wait()  # traces + scores become support-prod@4",
-      TypeScript:
-        "await source.sync().wait(); // traces + scores become support-prod@4",
-      Go: "source.Sync(ctx).Wait(ctx) // traces + scores become support-prod@4",
-      Rust: "client.sources().sync(&source.id, false).await?; // support-prod@4",
-    },
+    operation: "syncSource",
     href: "/docs/training/deploying/",
   },
 ];
@@ -161,7 +110,6 @@ export const RunLifecycle = ({
   const [active, setActive] = useState(initial);
   const [phase, setPhase] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const language = useSdkLanguage();
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const panelId = useId();
   const station = STATIONS[active];
@@ -209,9 +157,6 @@ export const RunLifecycle = ({
     tabs.current[index]?.focus();
   };
 
-  const sdkLine =
-    language === "CLI" ? null : { code: station.sdk[language], lang: language };
-
   return (
     <figure className="gr-dx gr-dx-life">
       <div className="gr-dx-life-track">
@@ -246,7 +191,7 @@ export const RunLifecycle = ({
           ))}
         </div>
         <div aria-hidden="true" className="gr-dx-life-loop">
-          <span>next sync: support-prod@4</span>
+          <span>next sync: new dataset version</span>
         </div>
       </div>
 
@@ -307,25 +252,17 @@ export const RunLifecycle = ({
         </div>
 
         <div className="gr-dx-life-code">
-          <CodeSample
-            code={station.cli}
-            lang="bash"
-            label={station.id === "serve" ? "Shell" : "CLI"}
-          />
-          {sdkLine ? (
+          {station.id === "serve" ? (
             <CodeSample
-              code={sdkLine.code}
-              lang={
-                {
-                  Python: "python",
-                  TypeScript: "typescript",
-                  Go: "go",
-                  Rust: "rust",
-                }[sdkLine.lang]
-              }
-              label={sdkLine.lang}
+              code="vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules support-sft=./support-sft"
+              lang="bash"
+              label="Serve · Shell"
             />
           ) : null}
+          <SdkCodeSample
+            title={station.id === "serve" ? "Sync source" : station.name}
+            samples={SDK_SAMPLES[station.operation] ?? {}}
+          />
           {station.output ? (
             <div className="gr-dx-output">
               <span className="gr-dx-small-label">{station.outputLabel}</span>

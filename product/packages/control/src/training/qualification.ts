@@ -139,13 +139,16 @@ export const createAdapterQualifier = ({
       ),
     ).slice(0, maxTargets);
     const cartridge = version.adapter.format === "cartridge";
+    const decision = version.adapter.format === "decision_bundle";
     if (!candidates.length) {
       finish("no_capacity", 0);
       throw new ControlServiceError(
         "unavailable",
         cartridge
           ? "No deployment of this base model serves cartridges right now. The version was not promoted."
-          : "No serving capacity for this base model can load adapters right now. Try again later.",
+          : decision
+            ? "No deployment of this base model serves decision heads right now. Try again later. The version was not promoted."
+            : "No serving capacity for this base model can load adapters right now. Try again later.",
       );
     }
 
@@ -177,7 +180,9 @@ export const createAdapterQualifier = ({
         "conflict",
         cartridge
           ? "The serving runtime could not load this cartridge, or it did not change the model's output. The version was not promoted."
-          : "The serving runtime could not load this adapter. Check that it targets modules this base model supports. The version was not promoted.",
+          : decision
+            ? "The serving runtime could not load this decision model: its heads, base revision or prompt format do not match what serving runs. Retrain it with the current decision recipe. The version was not promoted."
+            : "The serving runtime could not load this adapter. Check that it targets modules this base model supports. The version was not promoted.",
       );
     }
 

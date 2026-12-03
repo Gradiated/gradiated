@@ -36,7 +36,8 @@ const hostProxyUrl = (instance: typeof instances.$inferSelect) =>
   privateServingUrl(instance.id);
 
 // Allocations that load adapters: LoRA/cartridge runtimes, and for qualification
-// probes also router runtimes (head bundles), which serve no adapter metrics.
+// probes also SystemOne runtimes that serve head bundles (release head_formats),
+// which report no adapter metrics.
 const adapterAllocations = async (
   database: ControlDatabase,
   modelId?: string,

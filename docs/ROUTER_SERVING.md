@@ -234,6 +234,12 @@ router_version, fallback}`:
   `fallback = true`, `decision_id = null`, empty probabilities, and logs one
   warning naming the cause. It raises only with `strict=True`.
 
+**A failure falls back to a model the call allows.** That is a per-call
+`fallback` if one is given, else the handle's. When the call's `candidates` leave
+the handle's fallback out (for example during that provider's outage), it is
+the first of `candidates`. A per-call `fallback` outside the call's candidates is
+an argument error.
+
 **The fallback is known client-side.** The developer passes `fallback` when
 creating the handle. It is required: failing open must work with no network at
 all, including on the first call after a process starts, and the developer

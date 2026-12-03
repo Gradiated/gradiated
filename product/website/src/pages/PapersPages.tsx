@@ -872,7 +872,11 @@ export const PaperDetailPage = ({
                 </ol>
               </section>
 
-              <section className="gr-paper-section" id="implementation">
+              <section
+                className="gr-paper-section"
+                data-editor={paper.slug === "grpo" || undefined}
+                id="implementation"
+              >
                 <h2 className="gr-paper-section-title">Implementation</h2>
 
                 <div className="gr-paper-code-head">
@@ -891,11 +895,21 @@ export const PaperDetailPage = ({
                   </div>
                 </div>
 
-                <CodeBlock
-                  code={activeSnippet.code}
-                  copyable={false}
-                  language={activeSnippet.language}
-                />
+                <div className="gr-paper-code-body">
+                  {paper.slug === "grpo" && (
+                    <span aria-hidden="true" className="gr-paper-line-numbers">
+                      {activeSnippet.code
+                        .split("\n")
+                        .map((_, index) => index + 1)
+                        .join("\n")}
+                    </span>
+                  )}
+                  <CodeBlock
+                    code={activeSnippet.code}
+                    copyable={false}
+                    language={activeSnippet.language}
+                  />
+                </div>
               </section>
 
               {paper.benchmarkCharts.length > 0 ? (
@@ -1032,7 +1046,11 @@ export const PaperDetailPage = ({
                               <strong>{useWhen.signal}</strong>
                               {useWhen.after}
                             </td>
-                            <td>{reason}</td>
+                            <td>
+                              {reason.before}
+                              <strong>{reason.mechanism}</strong>
+                              {reason.after}
+                            </td>
                           </tr>
                         ))}
                       </tbody>

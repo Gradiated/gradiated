@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   decisionPydantic,
+  decisionTypeScript,
+  scoreScale,
   decisionReportOf,
   decisionZod,
   examplesQuery,
@@ -226,5 +228,60 @@ describe("run report", () => {
     expect(formatPoints(0.0198)).toBe("2 pts");
     expect(formatPercent(0.62)).toBe("62%");
     expect(formatPercent(null)).toBe("—");
+  });
+
+  it("gives score fields the trained scale and every field a description", () => {
+    const q = (options: string[], extra: Record<string, unknown> = {}) =>
+      ({
+        type: "score",
+        text: "How urgent?",
+        options,
+        examples: { train: 1, selection: 0, report: 0 },
+        labels: { train: {}, report: {} },
+        training: null,
+        calibration: null,
+        ...extra,
+      }) as never;
+    expect(scoreScale(q(["1", "2", "3"], { levels: [1, 2, 3] }))).toEqual({
+      kind: "range",
+      lo: 1,
+      hi: 3,
+    });
+    expect(scoreScale(q(["1", "2", "3"], { levels: [1, 3, 5] }))).toEqual({
+      kind: "ints",
+      values: [1, 3, 5],
+    });
+    expect(scoreScale(q(["low", "mid", "high"]))).toEqual({
+      kind: "ordinal",
+      names: ["low", "mid", "high"],
+    });
+    expect(
+      scoreScale(
+        q(["1", "2"], {
+          optionText: {
+            "1": "1 - calm, nothing is on fire",
+            "2": "2 - urgent, a customer is blocked right now",
+          },
+        }),
+      ),
+    ).toEqual({ kind: "range", lo: 1, hi: 2 });
+    const ordinal = {
+      level: q(["low", "mid", "high"], { levels: ["low", "mid", "high"] }),
+    };
+    expect(decisionPydantic("t", ordinal)).toContain(
+      'level: Annotated[Literal["low", "mid", "high"], grad.ordinal] = Field(description="How urgent?")',
+    );
+    expect(decisionPython("t", ordinal).match(/^import grad$/gm)).toHaveLength(
+      1,
+    );
+    expect(decisionTypeScript("t", ordinal)).toContain(
+      'import { Grad, grad } from "@gradiated/grad";',
+    );
+    expect(decisionTypeScript("t", ordinal)).toContain(
+      'const decision = client.decision("t", { schema: T });',
+    );
+    expect(
+      decisionPydantic("t", { calm: q(["low", "high"], { text: null }) }),
+    ).toContain('description="calm"');
   });
 });

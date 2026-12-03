@@ -1,22 +1,7 @@
-"""Published head bundles on one frozen serving model: fetched through the adapter grant path, verified,
-kept on disk and in a byte-bounded LRU.
+"""Published head bundles on one frozen serving model, fetched through the adapter grant path.
 
-Runtimes that hold one frozen model and serve many small published versions on it (linden-1's
-``decision_bundle`` heads; the router runtime's ``router_bundle`` heads, which still carry their own copy
-of this code) use these pieces:
-
-- :class:`HeadStore`: a version's head is loaded once per process, kept in an LRU bounded by bytes, and a
-  failed load is remembered for a while so a broken version answers at once instead of being fetched again.
-- :func:`bundle_fetcher`: the adapter grant path (``grants.py``, ``artifacts.py``): ask the API for a grant
-  for the version, download from an allowed host, verify the archive and every file against the grad
-  manifest, and keep only the extracted payload on disk (:class:`BundleCache`, least recently used out).
-- :func:`local_fetcher`: ``<root>/<version UUID>/`` read as is, for development without the grant path.
-- :func:`read_f32_safetensors`: a strict numpy reader for heads stored as F32 safetensors (no torch).
-
-Errors: a loader raises ``ValueError`` (or ``KeyError``/``TypeError``) for a bundle whose content this runtime
-cannot serve, which :class:`HeadUnavailable` reports with ``invalid=True`` (qualification answers
-``422 invalid_adapter``: retraining is needed). Anything else is ``invalid=False`` (``503``, retried): the API, a
-malformed or partial grant, the network, a truncated download (:class:`BundleUnavailable`), the disk.
+A loader's ``ValueError``/``KeyError``/``TypeError`` means the bundle's content can't be served
+(``HeadUnavailable(invalid=True)``, a 422 that needs retraining); every other failure is retryable (503).
 """
 from __future__ import annotations
 

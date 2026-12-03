@@ -947,6 +947,20 @@ class PinnedBundleTests(Case):
         del bundle
 
 
+    def test_qualification_probes_the_bundle_it_loaded(self):
+        engine, _, fetch = self.engine()
+        app = service.RuntimeApp(engine)
+        original = engine.bundle
+
+        def evicting(model):
+            loaded = original(model)
+            engine.heads.heads.clear()  # evicted by other loads before the canary runs
+            return loaded
+        engine.bundle = evicting
+        status, body = HttpTests.call(self, app, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE})
+        self.assertEqual((status, body, fetch.calls, app.slot.used), (200, {'ready': True}, 1, 0))
+
+
 class DiskCacheTests(Case):
     def test_abandoned_staging_is_removed_and_counts_toward_the_byte_limit(self):
         root = self.tmp / 'cache'

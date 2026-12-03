@@ -207,9 +207,9 @@ class Engine:
         workspace_id, version_id = self._version(model)
         return self.heads.peek(workspace_id, version_id)
 
-    def probe(self, workspace_id, version_id):
+    def probe(self, workspace_id, version_id, bundle=None):
         model = f'{workspace_id}/{version_id}'
-        bundle = self.bundle(model)
+        bundle = bundle or self.bundle(model)
         questions = bundle.probe_questions()
         out = self.answer({'model': model, 'state': 'Qualification request: the parcel arrived two days late.',
                            'questions': questions}, bundle)
@@ -411,12 +411,12 @@ class RuntimeApp(App):
         if not all(isinstance(v, str) and decision.UUID_RE.match(v) for v in ids):
             return await respond_json(send, 422, {'error': 'invalid_adapter'})
         try:
-            await asyncio.to_thread(self.engine.bundle, f'{ids[0]}/{ids[1]}')
+            bundle = await asyncio.to_thread(self.engine.bundle, f'{ids[0]}/{ids[1]}')
             if not self.slot.acquire(blocking=False):
                 self.busy_rejections += 1
                 return await respond_error(send, 429, 'runtime busy')
             try:
-                await asyncio.to_thread(self.engine.probe, *ids)
+                await asyncio.to_thread(self.engine.probe, *ids, bundle)
             finally:
                 self.slot.release()
         except HeadUnavailable as exc:

@@ -857,6 +857,16 @@ class FetchFailureTests(FetcherBase):
             self.store(fetch).get(WORKSPACE, VERSION)
         self.assertFalse(caught.exception.invalid)
 
+    def test_a_verified_but_unreadable_archive_is_invalid(self):
+        import gzip
+
+        for archive in (b'not a gzip archive' * 10, gzip.compress(b'not a tar archive' * 10),
+                        gzip.compress(self.archive)[:-40]):
+            self.archive = archive  # the grant's digest and size match these bytes
+            with self.subTest(size=len(archive)), self.assertRaises(head_bundles.HeadUnavailable) as caught:
+                self.store(self.fetcher()).get(WORKSPACE, VERSION)
+            self.assertTrue(caught.exception.invalid)
+
     def test_malformed_grants_are_unavailable_and_foreign_formats_invalid(self):
         for grant, invalid in (({'version': {'id': VERSION, 'name': VERSION}}, False),
                                ({'version': {'id': VERSION, 'name': VERSION, 'adapter': {'format': 'decision_bundle',

@@ -3,6 +3,7 @@ unservable content (422, retrain); every other failure is retryable (503)."""
 from __future__ import annotations
 
 import collections
+import gzip
 import json
 import logging
 import math
@@ -11,8 +12,10 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import tarfile
 import threading
 import time
+import zlib
 
 log = logging.getLogger("head_bundles")
 
@@ -293,8 +296,11 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, *, adapter_format, payload
             except Exception as exc:  # The network, a truncated or corrupted download, an untrusted host: retry.
                 raise BundleUnavailable(f"download failed: {type(exc).__name__}: {exc}") from None
             # The archive is the published one: anything wrong inside it is the bundle's content.
-            artifacts.extract(archive, staging, max_bytes, deadline=deadline, payload=payload, grad=True,
-                              adapter_format=adapter_format)
+            try:
+                artifacts.extract(archive, staging, max_bytes, deadline=deadline, payload=payload, grad=True,
+                                  adapter_format=adapter_format)
+            except (tarfile.TarError, gzip.BadGzipFile, EOFError, zlib.error) as exc:
+                raise ValueError(f"the published archive is unreadable: {type(exc).__name__}: {exc}") from None
             archive.unlink()
             files = {path.name: artifacts.file_hash(path, deadline) for path in staging.iterdir()}
             (staging / VERIFIED).write_text(json.dumps({"sha256": digest, "files": files}))

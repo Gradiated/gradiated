@@ -1,8 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
-import { useSdkLanguage } from "../DocsLanguage";
-import { CodeSample } from "./CodeSample";
+import { CodeSample, SdkCodeSample } from "./CodeSample";
 import { useLandOn } from "./hooks";
 import RECORDED_JSON from "../../../docs/training/generated/api-responses.json";
 import REQUEST_EXAMPLES_JSON from "./api-examples.json";
@@ -23,7 +22,6 @@ import {
 } from "./api-schema";
 import type { Operation, Param, Schema } from "./api-schema";
 import { SDK_SAMPLES } from "./api-sdk";
-import type { SdkLanguage } from "./data";
 
 /* Inline `code` in the spec's descriptions. */
 const prose = (text: string): ReactNode[] =>
@@ -205,55 +203,13 @@ export const curlFor = (op: Operation): string => {
   return lines.join(" \\\n");
 };
 
-const SDK_LANG: Record<SdkLanguage, string> = {
-  Python: "python",
-  TypeScript: "typescript",
-  Go: "go",
-  Rust: "rust",
-  CLI: "bash",
-};
-
-const RequestSample = ({ op }: { op: Operation }): ReactElement => {
-  const language = useSdkLanguage();
-  const sdkCode = SDK_SAMPLES[op.id]?.[language] ?? null;
-  const [mode, setMode] = useState<"sdk" | "http" | null>(null);
-  const shown = sdkCode && mode !== "http" ? "sdk" : "http";
-
-  return (
-    <div className="gr-api-sample">
-      <div className="gr-api-sample-head">
-        <span className="gr-api-sample-title">Request</span>
-        <div
-          className="gr-api-sample-modes"
-          role="group"
-          aria-label="Request sample"
-        >
-          <button
-            aria-pressed={shown === "sdk"}
-            disabled={!sdkCode}
-            onClick={() => setMode("sdk")}
-            title={sdkCode ? undefined : `No ${language} wrapper; use HTTP`}
-            type="button"
-          >
-            {language}
-          </button>
-          <button
-            aria-pressed={shown === "http"}
-            onClick={() => setMode("http")}
-            type="button"
-          >
-            curl
-          </button>
-        </div>
-      </div>
-      {shown === "sdk" && sdkCode ? (
-        <CodeSample code={sdkCode} label={language} lang={SDK_LANG[language]} />
-      ) : (
-        <CodeSample code={curlFor(op)} label="curl" lang="bash" />
-      )}
-    </div>
-  );
-};
+const RequestSample = ({ op }: { op: Operation }): ReactElement => (
+  <SdkCodeSample
+    title="Request"
+    samples={SDK_SAMPLES[op.id] ?? {}}
+    curl={curlFor(op)}
+  />
+);
 
 const STATUS_TEXT: Record<number, string> = {
   200: "OK",

@@ -1,6 +1,6 @@
 ---
 name: Scott Lewis
-role: Chief of Staff
+role: Technical Staff
 summary: Keeps the people and operations around the founding team moving, creating room for focused work and fast decisions.
 order: 5
 # Where you are based, to the city. Public, and puts you on the map.

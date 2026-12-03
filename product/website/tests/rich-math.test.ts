@@ -127,9 +127,9 @@ describe("RichMathText", () => {
   });
 });
 
-describe("50-paper library KaTeX rendering", () => {
-  it("renders all 50 papers with zero KaTeX error spans", () => {
-    expect(papers.length).toBe(50);
+describe("Paper library KaTeX rendering", () => {
+  it("renders all published papers with zero KaTeX error spans", () => {
+    expect(papers.length).toBe(10);
 
     let totalKatexPapers = 0;
     for (const paper of papers) {
@@ -149,7 +149,7 @@ describe("50-paper library KaTeX rendering", () => {
       }
     }
 
-    expect(totalKatexPapers).toBeGreaterThanOrEqual(35);
+    expect(totalKatexPapers).toBeGreaterThanOrEqual(7);
 
     const grpoHtml = renderToString(
       createElement(

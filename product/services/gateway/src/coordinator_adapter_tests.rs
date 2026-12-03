@@ -281,3 +281,128 @@ async fn a_version_published_from_an_artifact_never_degrades_to_its_base_model()
         Some(GatewayError::ModelUnavailable)
     );
 }
+
+fn router_state(head_bundles: Option<bool>) -> TestServingState {
+    let mut state = state();
+    let adapter = state.adapter.as_mut().unwrap();
+    adapter.format = crate::AdapterFormat::RouterBundle;
+    adapter.source_kind = Some("grad".to_owned());
+    let release = &mut state.model.as_mut().unwrap().deployments[0].release;
+    release.protocol = Some(crate::RuntimeProtocol::SystemOne);
+    release.lora_enabled = None;
+    release.head_bundles_enabled = head_bundles;
+    state
+}
+
+async fn router_request(state: TestServingState) -> Result<QualifiedRequest, GatewayError> {
+    let mut body = crate::systemone::fixtures::request_value();
+    body["model"] = serde_json::json!("acme/task-a");
+    super::support::qualify(
+        Arc::new(state),
+        &super::support::headers(&super::support::WORKSPACE_KEY),
+        &serde_json::to_vec(&body).unwrap(),
+        RequestKind::SystemOne,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_router_runs_on_a_head_bundle_systemone_runtime_under_its_runtime_name() {
+    let request = router_request(router_state(Some(true))).await.unwrap();
+    let release = &request.local_capacity().deployment.release;
+    assert!(release.is_system_one() && release.head_bundles_enabled == Some(true));
+    assert_eq!(
+        request.request.runtime_model_name.as_deref(),
+        Some(format!("{WORKSPACE_ID}/{}", Uuid::from_u128(77)).as_str())
+    );
+    assert_eq!(request.request.model, "acme/task-a/task-a-v1");
+    assert!(
+        request
+            .request
+            .decision
+            .as_ref()
+            .unwrap()
+            .independent_choices
+    );
+    // Fails closed: neither the base model nor OpenRouter answers for a router.
+    assert_eq!((&request.base, &request.external), (&None, &None));
+}
+
+#[tokio::test]
+async fn a_router_never_runs_on_lora_or_ordinary_systemone_deployments() {
+    for head_bundles in [None, Some(false)] {
+        assert_eq!(
+            router_request(router_state(head_bundles)).await.err(),
+            Some(GatewayError::ModelUnavailable),
+            "{head_bundles:?}"
+        );
+    }
+    let mut state = router_state(Some(true));
+    state.adapter.as_mut().unwrap().base_model_revision = "another-backbone".to_owned();
+    assert_eq!(
+        router_request(state).await.err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+    // A router over the chat endpoint is refused, like any SystemOne model.
+    let mut lora_deployment = router_state(Some(true));
+    let release = &mut lora_deployment.model.as_mut().unwrap().deployments[0].release;
+    release.protocol = None;
+    release.lora_enabled = Some(true);
+    assert_eq!(
+        router_request(lora_deployment).await.err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+}
+
+#[tokio::test]
+async fn a_lora_never_runs_on_a_router_runtime() {
+    let mut state = router_state(Some(true));
+    let adapter = state.adapter.as_mut().unwrap();
+    adapter.format = crate::AdapterFormat::PeftLora;
+    adapter.source_kind = None;
+    assert!(private_request(Arc::new(state), "acme/task-a")
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn ordinary_systemone_models_keep_checking_that_probabilities_sum_to_one() {
+    let mut state = TestServingState::ready();
+    state.model.as_mut().unwrap().deployments[0]
+        .release
+        .protocol = Some(crate::RuntimeProtocol::SystemOne);
+    let mut body = crate::systemone::fixtures::request_value();
+    body["model"] = serde_json::json!(state.model.as_ref().unwrap().id);
+    let request = super::support::qualify(
+        Arc::new(state),
+        &super::support::headers(&super::support::WORKSPACE_KEY),
+        &serde_json::to_vec(&body).unwrap(),
+        RequestKind::SystemOne,
+    )
+    .await
+    .unwrap();
+    assert!(
+        !request
+            .request
+            .decision
+            .as_ref()
+            .unwrap()
+            .independent_choices
+    );
+}
+
+#[tokio::test]
+async fn a_router_runtime_never_answers_under_its_base_models_name() {
+    let mut state = router_state(Some(true));
+    state.adapter = None;
+    let mut body = crate::systemone::fixtures::request_value();
+    body["model"] = serde_json::json!(state.model.as_ref().unwrap().id);
+    let result = super::support::qualify(
+        Arc::new(state),
+        &super::support::headers(&super::support::WORKSPACE_KEY),
+        &serde_json::to_vec(&body).unwrap(),
+        RequestKind::SystemOne,
+    )
+    .await;
+    assert!(result.is_err());
+}

@@ -91,6 +91,40 @@ describe("servesAdapter", () => {
   });
 });
 
+describe("router qualification", () => {
+  it("serves routers only from SystemOne router runtimes with the exact backbone", () => {
+    const router = (
+      overrides: Partial<ModelDeploymentRelease> = {},
+      omit: (keyof ModelDeploymentRelease)[] = [],
+    ): ModelDeploymentRelease => {
+      const { lora_enabled: _lora, ...base } = release({
+        protocol: "system_one",
+        head_bundles_enabled: true,
+        ...overrides,
+      });
+      return Object.fromEntries(
+        Object.entries(base).filter(([key]) => !omit.includes(key as never)),
+      ) as ModelDeploymentRelease;
+    };
+    expect(servesAdapter(router(), "training", "router_bundle")).toBe(true);
+    expect(servesAdapter(router(), "serving", "router_bundle")).toBe(false);
+    expect(servesAdapter(router(), undefined, "router_bundle")).toBe(false);
+    expect(
+      servesAdapter(
+        router({}, ["head_bundles_enabled"]),
+        "training",
+        "router_bundle",
+      ),
+    ).toBe(false);
+    expect(
+      servesAdapter(router({}, ["protocol"]), "training", "router_bundle"),
+    ).toBe(false);
+    // A LoRA deployment never takes a router, and a router runtime never takes a LoRA.
+    expect(servesAdapter(release(), "training", "router_bundle")).toBe(false);
+    expect(servesAdapter(router(), "training")).toBe(false);
+  });
+});
+
 describe("createAdapterQualifier", () => {
   it("probes the validated revision's allocations and reports success", async () => {
     const probe = vi.fn<AdapterProbe>(async () => ({ ok: true }));

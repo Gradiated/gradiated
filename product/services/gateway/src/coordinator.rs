@@ -128,6 +128,9 @@ impl HostedRequest {
             .map_or(0, crate::PrivateAdapter::cartridge_tokens);
         if let Some(decision) = &mut request.decision {
             decision.model.clone_from(&model.id);
+            decision.independent_choices = adapter
+                .as_ref()
+                .is_some_and(crate::PrivateAdapter::is_router);
         }
 
         request.session_id = cache_key.as_ref().map(|key| key.value.clone());
@@ -646,7 +649,23 @@ impl RequestCoordinator {
             });
             base
         });
-        if let Some(adapter) = &adapter {
+        if let Some(adapter) = adapter.as_ref().filter(|adapter| adapter.is_router()) {
+            // A router head runs only on a SystemOne router runtime holding the exact
+            // backbone revision it was trained on.
+            model.deployments.retain(|deployment| {
+                deployment.release.is_system_one()
+                    && deployment.release.head_bundles_enabled == Some(true)
+                    && deployment
+                        .release
+                        .lora_base_model_revision
+                        .as_ref()
+                        .unwrap_or(&deployment.release.model_revision)
+                        == &adapter.base_model_revision
+            });
+            if model.deployments.is_empty() {
+                return Err(GatewayError::ModelUnavailable);
+            }
+        } else if let Some(adapter) = &adapter {
             model.deployments.retain(|deployment| {
                 deployment.release.lora_enabled == Some(true)
                     && (!adapter.is_cartridge()
@@ -663,6 +682,13 @@ impl RequestCoordinator {
             if model.deployments.is_empty() && base.is_none() {
                 return Err(GatewayError::ModelUnavailable);
             }
+        }
+
+        if adapter.is_none() {
+            // A router runtime answers only for router versions, never under its base name.
+            model
+                .deployments
+                .retain(|deployment| deployment.release.head_bundles_enabled != Some(true));
         }
 
         if model.status != ModelStatus::Available {

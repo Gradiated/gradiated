@@ -8,6 +8,8 @@ pub enum AdapterFormat {
     #[default]
     PeftLora,
     Cartridge,
+    /// A router head on the router runtime's frozen backbone, served over SystemOne.
+    RouterBundle,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
@@ -47,7 +49,7 @@ impl PrivateAdapter {
                 .bytes()
                 .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
             && match self.format {
-                AdapterFormat::PeftLora => self.num_tokens.is_none(),
+                AdapterFormat::PeftLora | AdapterFormat::RouterBundle => self.num_tokens.is_none(),
                 AdapterFormat::Cartridge => self.num_tokens.is_some_and(|tokens| tokens > 0),
             }
     }
@@ -56,10 +58,16 @@ impl PrivateAdapter {
         self.format == AdapterFormat::Cartridge
     }
 
+    /// A router version: served only by a SystemOne router runtime, never by the base
+    /// model's chat deployments.
+    pub fn is_router(&self) -> bool {
+        self.format == AdapterFormat::RouterBundle
+    }
+
     /// Answers without the adapter would not be the version's, so neither the base
     /// model nor external capacity may stand in for it.
     pub fn fails_closed(&self) -> bool {
-        self.is_cartridge() || self.source_kind.as_deref() == Some("grad")
+        self.is_cartridge() || self.is_router() || self.source_kind.as_deref() == Some("grad")
     }
 
     /// Prompt positions the runtime adds for this adapter, which are not billed.
@@ -87,6 +95,8 @@ impl PrivateAdapter {
         // LoRA keeps its earlier identity, so its served digests do not change.
         if self.is_cartridge() {
             identity["format"] = "cartridge".into();
+        } else if self.is_router() {
+            identity["format"] = "router_bundle".into();
         }
         format!(
             "sha256:{:x}",
@@ -146,6 +156,18 @@ mod tests {
             adapter(AdapterFormat::Cartridge, Some(4)).served_digest("sha256:base"),
             lora.served_digest("sha256:base")
         );
+        assert_ne!(
+            adapter(AdapterFormat::RouterBundle, None).served_digest("sha256:base"),
+            lora.served_digest("sha256:base")
+        );
+    }
+
+    #[test]
+    fn a_router_has_no_length_and_fails_closed() {
+        let router = adapter(AdapterFormat::RouterBundle, None);
+        assert!(router.is_valid() && router.is_router() && router.fails_closed());
+        assert!(!adapter(AdapterFormat::RouterBundle, Some(4)).is_valid());
+        assert_eq!(router.cartridge_tokens(), 0);
     }
 
     #[test]
@@ -168,6 +190,11 @@ mod tests {
         assert_eq!(
             (cartridge.format, cartridge.num_tokens),
             (AdapterFormat::Cartridge, Some(512))
+        );
+        let router = record("router_bundle", serde_json::Value::Null);
+        assert_eq!(
+            (router.format, router.num_tokens),
+            (AdapterFormat::RouterBundle, None)
         );
     }
 }

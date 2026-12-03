@@ -363,3 +363,31 @@ fn validates_answers_to_every_question_of_a_large_request() {
         .remove(&format!("q{}", count - 1));
     assert!(check(&response).is_err());
 }
+
+#[test]
+fn router_choice_probabilities_are_independent_but_still_bounded() {
+    let mut router = request();
+    router.independent_choices = true;
+    let mut body = response();
+    // Two candidates can both be likely to succeed: no sum check for a router's choice.
+    body["answers"]["pick"]["probabilities"] = json!({"a": 0.9, "b": 0.97});
+    body["answers"]["pick"]["confidence"] = json!(0.97);
+    assert!(normalize_response(&serde_json::to_vec(&body).unwrap(), &router, &models()).is_ok());
+    // Ordinary SystemOne models keep the distribution check.
+    assert!(normalize(&body).is_err());
+
+    // Bounds, keys and the chosen option are still enforced, and scores stay distributions.
+    for (pointer, value) in [
+        ("/answers/pick/probabilities/a", json!(1.2)),
+        ("/answers/pick/probabilities", json!({"a": 0.9})),
+        ("/answers/pick/choice", json!("c")),
+        ("/answers/level/probabilities", json!({"0": 0.9, "1": 0.9})),
+    ] {
+        let mut bad = body.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        assert!(
+            normalize_response(&serde_json::to_vec(&bad).unwrap(), &router, &models()).is_err(),
+            "{pointer}"
+        );
+    }
+}

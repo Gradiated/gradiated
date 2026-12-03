@@ -50,8 +50,25 @@ export const servesAdapter = (
   revision: string | undefined,
   format: TaskVersionRecord["adapter"]["format"] = "peft_lora",
 ) =>
-  // Router bundles need a SystemOne router runtime; none serves them yet.
-  format !== "router_bundle" &&
+  format === "router_bundle"
+    ? servesRouter(release, revision)
+    : servesLoraOrCartridge(release, revision, format);
+
+// A router head runs only on a SystemOne router runtime with its exact backbone revision.
+const servesRouter = (
+  release: ModelDeploymentRelease,
+  revision: string | undefined,
+) =>
+  release.protocol === "system_one" &&
+  release.head_bundles_enabled === true &&
+  !!revision &&
+  (release.lora_base_model_revision ?? release.model_revision) === revision;
+
+const servesLoraOrCartridge = (
+  release: ModelDeploymentRelease,
+  revision: string | undefined,
+  format: TaskVersionRecord["adapter"]["format"],
+) =>
   release.lora_enabled === true &&
   (format !== "cartridge" || release.cartridge_enabled === true) &&
   !!revision &&

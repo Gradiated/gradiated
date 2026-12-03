@@ -19,6 +19,17 @@
      laptop screen whole rather than scrolling inside the drawer. */
   --rail-card: clamp(140px, calc((100vh - 600px) / 1.3), 250px);
   --rail-content: calc(2 * var(--rail-card) + var(--rail-under-gap));
+  /* Two rows of portrait art must share one screen: the card narrows with
+     the viewport's height (about 360px goes to the titles, captions, gaps and
+     the padding; the rest is two 4:5 posters). A little under a full card:
+     the posters introduce their lists rather than outweigh them. */
+  --row-card: calc(min(var(--rail-card), (100vh - 360px) * 0.4) * 0.85);
+  /* The columns the Product rows are built from: a
+     card column with a floor for its caption, the wider gap before a list,
+     and the list with a floor for a long name. */
+  --rail-card-col: max(var(--row-card), 200px);
+  --rail-list-gap: calc(var(--rail-under-gap) * 1.75);
+  --rail-list-col: max(var(--rail-card), 240px);
   --rail-shift: min(
     calc(var(--rail-content) + 2 * var(--rail-under-pad)),
     calc(100vw - var(--rail-w) - 120px)
@@ -451,8 +462,10 @@
 .gr-rail-under {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: clamp(32px, 6vh, 64px) var(--rail-under-pad);
+  /* Safe: a reveal taller than the screen starts at its top and scrolls,
+     rather than centring and clipping its title off the top. */
+  justify-content: safe center;
+  padding: clamp(24px, 4vh, 64px) var(--rail-under-pad);
   color: #fafafa;
   /* Taller reveals scroll internally — stretching the base shifts the
      nav under the cursor and oscillates the peek. */
@@ -476,6 +489,117 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, var(--rail-card)));
   gap: var(--rail-under-gap);
+}
+
+/* A product card with its list beside it, one row per product: the list's
+   heading lines up with the top of the card. */
+.gr-rail-under-rows {
+  display: grid;
+  /* Rows hug their content, so the divider is as wide as the row. */
+  justify-items: start;
+  gap: clamp(14px, 3vh, 40px);
+}
+
+/* The same rule as the one above the models list. */
+.gr-rail-under-row + .gr-rail-under-row {
+  border-top: 1px solid #27272a;
+  padding-top: clamp(14px, 3vh, 40px);
+}
+
+.gr-rail-under-row {
+  display: grid;
+  /* The column keeps a floor so the blurb stays on two lines when a short
+     screen narrows the poster (the poster itself takes --row-card), and
+     the list keeps one so a long model name stays on one line. */
+  grid-template-columns: minmax(0, var(--rail-card-col)) minmax(
+      0,
+      var(--rail-list-col)
+    );
+  /* Wider than between cards: the list is a separate thing, not a third card. */
+  gap: clamp(10px, 1.6vh, 18px) var(--rail-list-gap);
+  align-items: start;
+}
+
+.gr-rail-under-row .gr-rail-under-art {
+  width: var(--row-card);
+}
+
+/* A rule between the cards and a list under them, as in Library. */
+.gr-rail-under-rule {
+  border: none;
+  border-top: 1px solid #27272a;
+  max-width: var(--rail-content);
+  margin: clamp(20px, 3vh, 40px) 0 0;
+}
+
+.gr-rail-root .gr-rail-under-rule + .gr-rail-list .gr-rail-list-label {
+  margin-top: clamp(16px, 2.6vh, 32px);
+}
+
+/* The card heads its row: name, then poster and blurb, all one link. It
+   shares the row's tracks (subgrid), so the list beside it starts level
+   with the poster rather than with the name. */
+.gr-rail-under-card[data-headed] {
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: normal;
+}
+
+.gr-rail-under-card[data-headed] .gr-rail-under-name {
+  font-size: 24px;
+}
+
+.gr-rail-under-card-body {
+  display: grid;
+  gap: 8px;
+}
+
+.gr-rail-under-row > .gr-rail-list {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+/* A row's list is labelled, not linked: the link to the rest sits under
+   the list, where a reader who wants more has just finished it. */
+.gr-rail-root .gr-rail-list-label {
+  margin: 0 0 clamp(10px, 1.6vh, 16px);
+  color: #71717a;
+}
+
+.gr-rail-list-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  align-self: flex-start;
+  margin-top: clamp(10px, 1.8vh, 20px);
+  font-size: 14.5px;
+  font-weight: 500;
+  color: #a1a1aa;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.gr-rail-list-more:hover {
+  color: #fafafa;
+}
+
+.gr-rail-list-more:hover .gr-arrow {
+  translate: 0.15em 0;
+}
+
+.gr-rail-list-more:hover .gr-arrow-shaft {
+  clip-path: inset(0);
+}
+
+.gr-rail-under-row .gr-rail-models {
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(8px, 1.2vh, 12px);
+}
+
+.gr-rail-under-row .gr-rail-model-tile,
+.gr-rail-under-rule + .gr-rail-list .gr-rail-model-tile {
+  width: clamp(36px, 4.6vh, 44px);
+  height: clamp(36px, 4.6vh, 44px);
 }
 
 .gr-rail-under-card {
@@ -515,11 +639,12 @@
 }
 
 /* The site's text-link gesture, driven from the whole card. */
+/* Text, not a flex row: a flex row turns a wrapped name into one box
+   with the arrow parked at its middle right. As text, the arrow follows
+   the last word. */
 .gr-rail-under-name {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45em;
+  display: inline-block;
   justify-self: start;
   font-family: var(--font-title);
   font-size: 20px;
@@ -557,28 +682,17 @@
   color: #a1a1aa;
 }
 
-/* -- the models rail -------------------------------------------------------- */
+/* -- the lists ------------------------------------------------------------ */
 
-.gr-rail-under-rule {
-  border: none;
-  border-top: 1px solid #27272a;
-  max-width: var(--rail-content);
-  margin: clamp(24px, 5vh, 56px) 0 0;
-}
-
-.gr-rail-models-lede {
-  align-self: flex-start;
-  margin: clamp(16px, 3vh, 32px) 0 18px;
-  font-family: var(--font-title);
-  font-size: 20px;
-  font-weight: var(--weight-heading);
-  color: #fafafa;
+.gr-rail-list {
+  display: flex;
+  flex-direction: column;
 }
 
 .gr-rail-models {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, var(--rail-card)));
-  gap: 20px var(--rail-under-gap);
+  gap: clamp(12px, 2vh, 20px) var(--rail-under-gap);
 }
 
 .gr-rail-model {
@@ -605,9 +719,16 @@
 }
 
 .gr-rail-model-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45em;
+  display: inline-block;
+}
+
+/* The arrow as a glyph in the line: the flex gap it used to get, set as
+   margin (net of the base's pull-in for the shaft's empty columns). */
+.gr-rail-under-name .gr-arrow,
+.gr-rail-model-name .gr-arrow {
+  display: inline-block;
+  vertical-align: 0.08em;
+  margin-inline-start: calc(0.45em - 2 * var(--arrow-pixel));
 }
 
 .gr-rail-model-tile {
@@ -624,6 +745,28 @@
 .gr-rail-model-tile img {
   width: 22px;
   height: 22px;
+}
+
+/* A paper's tile carries its short name, set in the mono face like code,
+   since that is what the papers are: methods you can run. */
+.gr-rail-paper-tile {
+  color: #18181b;
+  font-family: var(--font-code);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.gr-rail-paper-text {
+  display: grid;
+  gap: 2px;
+}
+
+.gr-rail-paper-expanded {
+  color: #71717a;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
 }
 
 .gr-rail-model-initial {
@@ -683,6 +826,14 @@
   transition:
     transform 0.5s cubic-bezier(0.3, 0, 0.06, 1),
     margin-left 0.65s cubic-bezier(0.65, 0, 0.15, 1);
+}
+
+/* The sheet slides as far as the open reveal is wide: Product's rows can
+   be wider than the two-card default on a short screen. */
+.gr-rail-root[data-peek="product"] {
+  --rail-content: calc(
+    var(--rail-card-col) + var(--rail-list-gap) + var(--rail-list-col)
+  );
 }
 
 .gr-rail-root[data-peek] .gr-rail-sheet {
@@ -955,13 +1106,20 @@
     gap: 28px 16px;
   }
 
-  /* Cards in a row are stretched to one height; their parts stay at the top. */
+  /* Cards in a row are stretched to one height; their parts stay at the
+     top, the name close over its blurb. */
   .gr-rail-menu-reveal .gr-rail-under-card {
     align-content: start;
+    gap: 4px;
   }
 
   .gr-rail-menu-reveal .gr-rail-under-name {
     font-size: 16px;
+  }
+
+  /* No hover underline on a phone: a tap leaves it stuck on. */
+  .gr-rail-menu-reveal .gr-rail-under-name::after {
+    content: none;
   }
 
   .gr-rail-menu-reveal .gr-rail-under-blurb {
@@ -973,22 +1131,85 @@
     gap: 14px;
   }
 
-  .gr-rail-menu-reveal .gr-rail-models-lede {
-    /* Blockified: an inline anchor ignores vertical margins, and the
-       menu reveal is a block container (the desktop reveal is flex). */
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45em;
-    font-size: 16px;
-    margin: 28px 0 16px;
+  /* On a phone a row stacks: its title, the card, then its list. The
+     poster a little under the column's width, so the list isn't a screen
+     away. Library's articles stack the same way, at the same size: two
+     across was too cramped to read. */
+  .gr-rail-menu-reveal .gr-rail-under-row .gr-rail-under-art,
+  .gr-rail-menu-reveal
+    .gr-rail-list-label
+    + .gr-rail-under-cards
+    .gr-rail-under-art {
+    width: 85%;
   }
 
-  .gr-rail-menu-reveal .gr-rail-models {
-    padding-bottom: 32px;
+  .gr-rail-menu-reveal .gr-rail-list-label + .gr-rail-under-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  /* A stacked card has the width for a readable blurb. */
+  .gr-rail-menu-reveal .gr-rail-under-card-body .gr-rail-under-blurb,
+  .gr-rail-menu-reveal
+    .gr-rail-list-label
+    + .gr-rail-under-cards
+    .gr-rail-under-blurb {
+    font-size: 15px;
+  }
+
+  /* A label that opens the reveal needs no space above it. */
+  .gr-rail-menu-reveal .gr-rail-list:first-child > .gr-rail-list-label {
+    margin-top: 0;
   }
 
   .gr-rail-menu-reveal .gr-rail-under-rule {
     margin-top: 24px;
+  }
+
+  .gr-rail-menu-reveal .gr-rail-under-card[data-headed] {
+    grid-row: auto;
+    grid-template-rows: none;
+    gap: 14px;
+  }
+
+  .gr-rail-menu-reveal .gr-rail-under-card[data-headed] .gr-rail-under-name {
+    font-size: 18px;
+  }
+
+  .gr-rail-menu-reveal .gr-rail-under-row > .gr-rail-list {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .gr-rail-menu-reveal .gr-rail-under-rows {
+    justify-items: stretch;
+    gap: 0;
+  }
+
+  .gr-rail-menu-reveal .gr-rail-under-row + .gr-rail-under-row {
+    padding-top: 28px;
+  }
+
+  .gr-rail-menu-reveal .gr-rail-under-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  /* Further from the card above, closer to the items it labels. */
+  .gr-rail-menu-reveal .gr-rail-list-label {
+    margin: 36px 0 16px;
+    font-size: 14px;
+  }
+
+  /* The site gives whatever follows a label its own space above
+     (.gr-label + *); here the label's margin is the whole gap. */
+  .gr-rail-menu-reveal .gr-rail-list > .gr-rail-list-label + * {
+    margin-top: 0;
+  }
+
+  .gr-rail-menu-reveal .gr-rail-list-more {
+    display: inline-flex;
+    margin: 18px 0 32px;
   }
 
   .gr-rail-strip-bottom {

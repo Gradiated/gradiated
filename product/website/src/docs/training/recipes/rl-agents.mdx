@@ -124,6 +124,8 @@ fmt.Println(run.Artifact.ID, run.EvalReport)
 
 Built-in deterministic validators for `GRPORecipe`: `math` (alias `math_equivalence`), `exact_match`, `contains`, `final_number`, `choice`, `json` (alias `json_valid`), `non_empty`, and `regex` (paired with `validator_pattern=` / `--validator-pattern`). See [GRPORecipe parameters](/docs/reference/training-parameters/#grporecipe) for every option.
 
+If you have a saved GRPO specialist for each domain and want to deploy one model, [consolidate the specialists with multi-teacher on-policy distillation](/docs/training/recipes/distillation/#consolidate-grpo-specialists-into-one-model).
+
 ## Custom single-turn RL on the Trainer API
 
 When you need custom Python scoring functions, composite rubrics, or `GroupScorer` rewards (such as conciseness bonuses), drive a `Trainer` directly with a local `Environment`, `grad.KL`, `losses.StableReinforce` (Clip-Higher `0.2 / 0.28` with bounded k3 KL guard), and `trainer.train_step(...)`. See [`examples/rl_math.py`](https://github.com/Gradiated/grad/blob/main/examples/rl_math.py) for the full script:

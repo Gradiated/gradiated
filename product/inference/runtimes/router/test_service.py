@@ -541,7 +541,7 @@ class BatcherTests(unittest.TestCase):
         self.assertEqual(job_lengths(b.take()), [("a", 100)] * 4)
 
     def test_fair_by_tokens_not_requests(self):
-        b = self.batcher(max_batch=11)
+        b = self.batcher(max_batch=11, max_batch_tokens=65536)
         for _ in range(5):
             b.submit("long", [1] * 1000)
         for _ in range(20):

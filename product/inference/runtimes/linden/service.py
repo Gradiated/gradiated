@@ -30,8 +30,9 @@ from kev_http import App, HttpError, InvalidRequest, respond_error, respond_json
 import prompt
 
 HERE = Path(__file__).resolve().parent
-# The bundle ships the shared lora modules under lora/; in the repository they are product/inference/lora.
-for _lora in (HERE / 'lora', HERE.parents[1] / 'lora'):
+# The bundle ships the shared lora modules under lora/ (/bundle/lora); in the repository they are
+# product/inference/lora, two levels up.
+for _lora in (HERE / 'lora', HERE.parent.parent / 'lora'):
     if (_lora / 'head_bundles.py').is_file():
         sys.path.insert(0, str(_lora))
         break
@@ -192,6 +193,11 @@ class Engine:
         self.healthy = True
         self.decision_requests = 0
 
+    def needs_load(self, model):
+        """Whether a request for ``model`` would first have to load a decision version."""
+        match = decision.RUNTIME_NAME.match(model) if isinstance(model, str) and model != MODEL else None
+        return match is not None and self.heads is not None and not self.heads.loaded(*match.groups())
+
     def bundle(self, model):
         """The published decision version a runtime name names (HeadUnavailable: 503 for that version)."""
         match = decision.RUNTIME_NAME.match(model) if isinstance(model, str) else None
@@ -199,7 +205,9 @@ class Engine:
             raise InvalidRequest(f'model must be {MODEL} or a published decision version')
         if self.heads is None:
             raise HeadUnavailable('this runtime does not serve published decision versions')
-        return self.heads.get(match.group(1), match.group(2))
+        # No request waits on another request's load of the same version (it would hold a worker thread, and a
+        # request slot, for up to the gate wait): it gets 503 with Retry-After instead.
+        return self.heads.get(match.group(1), match.group(2), wait=False)
 
     def probe(self, workspace_id, version_id):
         """Qualification: load the version's heads and answer a canary with every trained question."""
@@ -233,13 +241,22 @@ class Engine:
         asked = {key: q for key, q in bound.items() if key not in answers}
         certain = {key: q for key, q in bound.items() if key in answers}
         try:
-            # Rendering problems (too many options for the label set, unrenderable JSON) are the client's.
-            rendered = self.renderer.render(state, asked) if asked else None
+            # Rendering problems (too many options for the label set, unrenderable JSON) are the client's. A decision
+            # version renders every trained question (bundle order) and forwards only the requested ones.
+            rendered = (self.renderer.render(state, bundle.render_set(asked) if bundle else asked)
+                        if asked else None)
             certain_tokens = self._question_tokens(certain)
         except (ValueError, KeyError, TypeError) as exc:
             raise InvalidRequest(f'invalid decision request: {exc}') from None
+        outputs = None
         try:
-            input_tokens = self._score(rendered, asked, answers, bundle) if asked else self._count(state)
+            # Only the engine runs here: any failure in this block is the engine's, and needs a restart.
+            if not asked:
+                input_tokens = self._count(state)
+            elif bundle is None:
+                input_tokens = self._score(rendered, asked, answers)
+            else:
+                input_tokens, outputs = self._forward(rendered, asked, bundle.hidden_size)
         except self.sglang.http_error as exc:
             # SGLang answers 400 for a prompt over the context length; anything else is a failed engine.
             if exc.response is not None and exc.response.status_code == 400:
@@ -254,17 +271,55 @@ class Engine:
             # SGLang enforces the limit only for prompts it sees; a question answered without the model gets the same
             # limit on the state-plus-question prompt it would have had.
             raise InvalidRequest(f'request exceeds {MAX_TOKENS} tokens')
+        if outputs is not None:
+            self._apply_heads(model, bundle, asked, outputs, answers)
         # Questions answered without the model still count: their rendered text is input like any other.
         input_tokens += certain_tokens
         answers = {key: answers[key] for key in questions}
-        if any(not valid_answer(answers[key], question) for key, question in questions.items()):
+        if bundle is None and any(not valid_answer(answers[key], question) for key, question in questions.items()):
             self.healthy = False
             raise RuntimeError('invalid decision model output')
         return {'model': model, 'answers': answers,
                 'usage': {'input_tokens': input_tokens, 'cached_input_tokens': 0, 'output_tokens': 0}}
 
-    def _score(self, rendered, asked, answers, bundle=None):
+    def _apply_heads(self, model, bundle, asked, outputs, answers):
+        """The version's heads over the engine's outputs. Any failure here (non-finite logits, an answer the gateway
+        would refuse) belongs to the version: it answers 503 (qualification 422) and is negative-cached, and the
+        runtime stays healthy."""
+        try:
+            for (key, question), (row, hidden) in zip(asked.items(), outputs):
+                answer = bundle.heads[key].answer(question, hidden, row)
+                if not valid_answer(answer, question):
+                    raise decision.HeadError('decision head produced an invalid answer')
+                answers[key] = answer
+        except Exception as exc:
+            log.error('decision_head_failed model=%s error=%s: %s', model, type(exc).__name__, exc)
+            workspace_id, version_id = decision.RUNTIME_NAME.match(model).groups()
+            self.heads.invalidate(workspace_id, version_id)
+            raise HeadUnavailable('this decision version produced an invalid answer', invalid=True) from None
+
+    def _forward(self, rendered, asked, width):
+        """Engine outputs for a decision version: -> (input tokens, [(label log probabilities, last hidden state)]).
+        Missing or malformed outputs are engine faults."""
         keys = [rendered.prompts[key][1] for key in asked]
+        results, input_tokens = self._run(rendered, asked, keys, hidden=True)
+        outputs = []
+        for (row, _, hidden) in results:
+            if not all(math.isfinite(v) for v in row) or hidden.shape != (width,):
+                raise RuntimeError('SGLang returned no label log probabilities or hidden state of the model width')
+            outputs.append((row, hidden))
+        return input_tokens, outputs
+
+    def _score(self, rendered, asked, answers):
+        keys = [rendered.prompts[key][1] for key in asked]
+        results, input_tokens = self._run(rendered, asked, keys)
+        for (key, question), question_keys, (row, _) in zip(asked.items(), keys, results):
+            answers[key] = prompt.answer(question, question_keys, row)
+        return input_tokens
+
+    def _run(self, rendered, asked, keys, hidden=False):
+        """One batched engine call for the asked questions' prompts (the shared prefix prefilled first when the
+        one-pass batch would be large). -> (results, distinct input tokens)."""
         label_ids = [self.renderer.label_ids[:len(k)] for k in keys]
         prefix_tokens = self.renderer.count(rendered.prefix) if len(asked) > 1 else 0
         if prefix_tokens:
@@ -273,23 +328,14 @@ class Engine:
             if one_pass > ONE_PASS_MAX_TOKENS:
                 self.sglang.prefill(rendered.prefix)
         texts = [rendered.prompts[key][0] for key in asked]
-        if bundle is None:
-            results = self.sglang.score(texts, label_ids)
-            for (key, question), question_keys, (row, _) in zip(asked.items(), keys, results):
-                answers[key] = prompt.answer(question, question_keys, row)
-        else:
-            results = self.sglang.score(texts, label_ids, hidden=True)
-            for (key, question), question_keys, (row, _, hidden) in zip(asked.items(), keys, results):
-                head = bundle.heads[key]
-                if tuple(question_keys) != head.options:
-                    raise RuntimeError('rendered options differ from the trained order')
-                if not all(math.isfinite(v) for v in row) or hidden.shape != head.norm_weight.shape:
-                    raise RuntimeError('SGLang returned no label log probabilities or hidden state of the model width')
-                answers[key] = head.answer(question, hidden, row)
+        results = (self.sglang.score(texts, label_ids, hidden=True) if hidden
+                   else self.sglang.score(texts, label_ids))
+        if len(results) != len(texts):
+            raise RuntimeError('SGLang returned a different number of results')
         # Usage counts the distinct tokens of the request: the shared prefix once, then each question's own part.
         if not prefix_tokens:
-            return sum(result[1] for result in results)
-        return prefix_tokens + sum(max(0, result[1] - prefix_tokens) for result in results)
+            return results, sum(result[1] for result in results)
+        return results, prefix_tokens + sum(max(0, result[1] - prefix_tokens) for result in results)
 
     def _question_tokens(self, questions):
         """Tokens of the question blocks of questions answered without the model."""
@@ -325,6 +371,19 @@ class Slots:
             return self.used >= self.count
 
 
+class Busy(Exception):
+    """Every request slot is taken (429)."""
+
+
+async def respond_unavailable(send, message, retry_after=None):
+    body = json.dumps({'error': {'message': message}}).encode()
+    headers = [(b'content-type', b'application/json'), (b'content-length', str(len(body)).encode())]
+    if retry_after:
+        headers.append((b'retry-after', str(int(retry_after)).encode()))
+    await send({'type': 'http.response.start', 'status': 503, 'headers': headers})
+    await send({'type': 'http.response.body', 'body': body})
+
+
 class RuntimeApp(App):
     def __init__(self, engine, token=None, active_requests=ACTIVE_REQUESTS):
         super().__init__(engine, token)
@@ -348,33 +407,36 @@ class RuntimeApp(App):
             return await respond_error(send, 401, 'unauthorized')
         if scope['method'] != 'POST':
             return await respond_error(send, 405, 'method not allowed')
-        # A probe loads heads and runs the engine like a request, so it takes a request slot.
-        if not self.slot.acquire(blocking=False):
-            self.busy_rejections += 1
-            return await respond_error(send, 429, 'runtime busy')
         try:
-            try:
-                body = await self._read_body(headers, receive)
-            except HttpError as exc:
-                return await respond_error(send, exc.status, exc.message)
-            if body is None:
-                return
-            ids = (body.get('workspace_id'), body.get('name')) if isinstance(body, dict) else (None, None)
-            if not all(isinstance(v, str) and decision.UUID_RE.match(v) for v in ids):
-                return await respond_json(send, 422, {'error': 'invalid_adapter'})
+            body = await self._read_body(headers, receive)
+        except HttpError as exc:
+            return await respond_error(send, exc.status, exc.message)
+        if body is None:
+            return
+        ids = (body.get('workspace_id'), body.get('name')) if isinstance(body, dict) else (None, None)
+        if not all(isinstance(v, str) and decision.UUID_RE.match(v) for v in ids):
+            return await respond_json(send, 422, {'error': 'invalid_adapter'})
+        try:
+            # The load runs outside the request slots (it is bounded by the head store's load slots); the canary
+            # then takes a request slot like any request.
+            await asyncio.to_thread(self.engine.bundle, f'{ids[0]}/{ids[1]}')
+            if not self.slot.acquire(blocking=False):
+                self.busy_rejections += 1
+                return await respond_error(send, 429, 'runtime busy')
             try:
                 await asyncio.to_thread(self.engine.probe, *ids)
-            except HeadUnavailable as exc:
-                return await respond_json(send, 422 if exc.invalid else 503,
-                                          {'error': 'invalid_adapter' if exc.invalid else 'adapter_unavailable'})
-            except InvalidRequest:
-                return await respond_json(send, 422, {'error': 'invalid_adapter'})
-            except Exception as exc:
-                log.error('decision_probe_failed error=%s', type(exc).__name__)
-                return await respond_json(send, 503, {'error': 'preparation_failed'})
-            return await respond_json(send, 200, {'ready': True})
-        finally:
-            self.slot.release()
+            finally:
+                self.slot.release()
+        except HeadUnavailable as exc:
+            error = ('invalid_adapter' if exc.invalid else 'capacity_unavailable' if exc.retry_after
+                     else 'adapter_unavailable')
+            return await respond_json(send, 422 if exc.invalid else 503, {'error': error})
+        except InvalidRequest:
+            return await respond_json(send, 422, {'error': 'invalid_adapter'})
+        except Exception as exc:
+            log.error('decision_probe_failed error=%s', type(exc).__name__)
+            return await respond_json(send, 503, {'error': 'preparation_failed'})
+        return await respond_json(send, 200, {'ready': True})
 
     async def _read_body(self, headers, receive):
         """kev_http's bounded JSON body read (-> None if the client left)."""
@@ -428,22 +490,39 @@ class RuntimeApp(App):
             result = await asyncio.shield(task)
         except InvalidRequest as exc:
             return await respond_error(send, 422, str(exc))
+        except Busy:
+            return await respond_error(send, 429, 'runtime busy')
         except HeadUnavailable as exc:
-            return await respond_error(send, 503, str(exc))
+            return await respond_unavailable(send, str(exc), exc.retry_after)
         except Exception:
             return await respond_error(send, 500, 'inference failed')
         await respond_json(send, 200, result)
 
     def work(self, data):
+        held = True
         try:
+            if self.engine.needs_load(data.get('model')):
+                # A cold load (download and parse, up to DECISION_FETCH_SECONDS) does not hold one of the request
+                # slots warm traffic and linden-1 need: it gives its slot back, loads under the head store's own load
+                # slots (busy: 503 with Retry-After), then takes a slot again for the forward pass. Only the request
+                # that starts a load waits for it; one for a version another request is loading gets 503 with
+                # Retry-After at once instead of holding a worker thread.
+                self.slot.release()
+                held = False
+                self.engine.bundle(data['model'])
+                if not self.slot.acquire(blocking=False):
+                    self.busy_rejections += 1
+                    raise Busy()
+                held = True
             return self.engine.answer(data)
-        except (InvalidRequest, HeadUnavailable):
+        except (InvalidRequest, HeadUnavailable, Busy):
             raise
         except Exception as exc:
             log.error('inference_failed error=%s', type(exc).__name__)
             raise
         finally:
-            self.slot.release()
+            if held:
+                self.slot.release()
 
     def _metrics(self):
         heads = self.engine.heads

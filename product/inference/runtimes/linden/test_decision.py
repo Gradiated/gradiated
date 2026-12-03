@@ -2,6 +2,7 @@
 without a GPU: a fake SGLang returns label log probabilities and last hidden states."""
 import asyncio
 import copy
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -73,7 +74,7 @@ def fixture_config(hidden_size=FIXTURE['hidden_size'], head_hidden=FIXTURE['head
         'pooling': 'answer_token', 'prompt_format': 'linden@1', 'prompt_sha256': decision.PROMPT_SHA256,
         'hidden_size': hidden_size, 'max_seq_len': 8192,
         'questions': {name: {'type': q['type'], 'options': q['options'],
-                             'instructions': json.dumps(f'About {name}?'), 'criteria': json.dumps(q['criteria'])}
+                             'instructions': f'About {name}?', 'criteria': q['criteria']}
                       for name, q in questions.items()},
         'heads': {name: {'init': q['init'], 'temperature': q['temperature'], 'outputs': q['outputs'],
                          'loss': q['loss']} for name, q in questions.items()},
@@ -484,7 +485,7 @@ class HeadStoreTests(Case):
             engine.answer({'model': 'org/name', 'state': 's', 'questions': request_questions()})
 
 
-class FetcherTests(Case):
+class FetcherBase(Case):
     """The grant path end to end through lora/artifacts.py, with the grant and the download faked."""
 
     def setUp(self):
@@ -502,11 +503,12 @@ class FetcherTests(Case):
         head_bundles.write_f32_safetensors(self.tmp / 'big.safetensors', big)
         files[decision.HEAD_FILE] = (self.tmp / 'big.safetensors').read_bytes()
         self.archive = grad_bundle(files, adapter_format='decision_bundle', manifest={'format_version': 3})
+        self.served = None  # What the fake download writes, when not the archive
         self.downloads = 0
 
-    def fetcher(self, size=None, adapter_format='decision_bundle', max_bytes=decision.MAX_BUNDLE_BYTES):
+    def fetcher(self, size=None, adapter_format='decision_bundle', max_bytes=decision.MAX_BUNDLE_BYTES, grant=None):
         digest = hashlib.sha256(self.archive).hexdigest()
-        grant = {'version': {'id': VERSION, 'name': VERSION, 'adapter': {
+        grant = grant or {'version': {'id': VERSION, 'name': VERSION, 'adapter': {
             'format': adapter_format, 'sha256': digest, 'size_bytes': size or len(self.archive)}}}
 
         class Grants:
@@ -523,13 +525,16 @@ class FetcherTests(Case):
             @staticmethod
             def download(spec, destination, allowed_hosts, deadline):
                 test.downloads += 1
-                destination.write_bytes(test.archive)
+                destination.write_bytes(test.archive if test.served is None else test.served)
 
         return head_bundles.bundle_fetcher('http://127.0.0.1:3004', self.tmp / 'cache', frozenset(),
                                            adapter_format='decision_bundle', payload=decision.PAYLOAD,
                                            max_bytes=max_bytes, deadline_seconds=30, keep=2,
                                            artifacts=Artifacts(), grants=Grants())
 
+
+
+class FetcherTests(FetcherBase):
     def test_bundles_come_through_the_grant_path_and_stay_on_disk(self):
         fetch = self.fetcher()
         directory, _ = fetch(WORKSPACE, VERSION)
@@ -629,6 +634,248 @@ class HttpTests(Case):
         for line in ('linden_decision_requests_total 1', 'linden_decision_versions 1',
                      'linden_decision_head_loads_total 1', 'linden_decision_head_load_failures_total 0', 'kev_busy 0'):
             self.assertIn(line, text)
+
+
+class PoisonTests(Case):
+    """A bad head is the version's failure, never the runtime's (review blocker)."""
+
+    def poisoned(self):
+        def loader(found):
+            bundle = load(*found)
+            # Finite at load, non-finite at serving time: alpha * base overflows.
+            heads = dict(bundle.heads)
+            heads['late'] = dataclasses.replace(heads['late'], alpha=np.float32(np.inf))
+            return dataclasses.replace(bundle, heads=heads)
+
+        engine, sglang, fetch = self.engine()
+        engine.heads.loader = loader
+        return engine, sglang, fetch
+
+    def test_huge_or_large_weights_are_refused_at_load(self):
+        for value in (3e38, 2e4):
+            tensors = fixture_tensors()
+            tensors['desk.fc1.weight'] = np.full_like(tensors['desk.fc1.weight'], value)
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                load(write_bundle(self.tmp / f'b{value:g}', tensors=tensors))
+
+    def test_a_poisoned_version_answers_503_and_linden_1_keeps_serving(self):
+        engine, _, fetch = self.poisoned()
+        app = service.RuntimeApp(engine)
+        status, body = HttpTests.call(self, app, '/v1/systemone',
+                                      {'model': MODEL, 'state': 's', 'questions': request_questions()})
+        self.assertEqual(status, 503)
+        self.assertTrue(engine.healthy)
+        self.assertEqual(HttpTests.call(self, app, '/health', method='GET')[0], 200)
+        base = {'model': service.MODEL, 'state': 'The parcel is late.',
+                'questions': {'late': {'type': 'noul', 'instructions': 'Is it late?'}}}
+        status, body = HttpTests.call(self, app, '/v1/systemone', base)
+        self.assertEqual((status, body['model']), (200, service.MODEL))
+        # Negative-cached: answered at once, without another fetch.
+        status, _ = HttpTests.call(self, app, '/v1/systemone', {'model': MODEL, 'state': 's',
+                                                                'questions': request_questions()})
+        self.assertEqual((status, fetch.calls, engine.heads.loaded(WORKSPACE, VERSION)), (503, 1, False))
+        self.assertEqual(app.slot.used, 0)
+
+    def test_a_poisoned_version_fails_qualification_as_invalid(self):
+        engine, _, _ = self.poisoned()
+        app = service.RuntimeApp(engine)
+        self.assertEqual(HttpTests.call(self, app, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE}),
+                         (422, {'error': 'invalid_adapter'}))
+        self.assertTrue(engine.healthy)
+
+    def test_an_answer_the_gateway_would_refuse_is_the_versions_failure(self):
+        engine, _, _ = self.engine()
+        original = decision.Head.answer
+        decision.Head.answer = lambda self, question, h, z: {'type': 'noul', 'noul': 2.0}
+        try:
+            with self.assertRaises(head_bundles.HeadUnavailable) as caught:
+                engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+        finally:
+            decision.Head.answer = original
+        self.assertTrue(caught.exception.invalid)
+        self.assertTrue(engine.healthy)
+
+
+class FullSetRenderingTests(Case):
+    """Contract update 1.1: every trained question is rendered, in bundle order; only requested ones are sent."""
+
+    def prompts(self, questions, state):
+        engine, sglang, _ = self.engine()
+        engine.answer({'model': MODEL, 'state': state, 'questions': questions})
+        return dict(zip(questions, sglang.texts))
+
+    def test_subsets_and_reorders_get_the_full_set_prompts(self):
+        full = request_questions()
+        trained_order = FIXTURE['questions']['desk']['options']
+        for state in ('The parcel is three days late.', {'report': 'word ' * (prompt.READ_TWICE_MAX_TOKENS + 500)}):
+            reference = self.prompts(full, state)
+            reordered = {name: full[name] for name in reversed(list(full))}
+            reordered['desk'] = request_questions(order=list(reversed(trained_order)))['desk']
+            cases = {'reordered': reordered, 'late': {'late': full['late']},
+                     'urgency, desk': {'urgency': full['urgency'], 'desk': full['desk']}}
+            for case, asked in cases.items():
+                with self.subTest(case=case, long=not isinstance(state, str)):
+                    got = self.prompts(asked, state)
+                    self.assertEqual(set(got), set(asked))
+                    for name, text in got.items():
+                        self.assertEqual(text, reference[name])
+
+    def test_questions_not_sent_use_their_trained_definition(self):
+        state = {'report': 'word ' * (prompt.READ_TWICE_MAX_TOKENS + 500)}
+        text = self.prompts({'late': request_questions()['late']}, state)['late']
+        # The header lists every trained question's stem, in bundle order.
+        header = prompt.HEADER + '\n'.join(f'- About {name}?' for name in FIXTURE['questions'])
+        self.assertIn(header, text)
+
+    def test_the_requests_wording_is_used_for_the_questions_it_sends(self):
+        state = 'The parcel is three days late.'
+        reworded = dict(request_questions())
+        reworded['late'] = {**reworded['late'], 'instructions': 'Has the delivery date passed?'}
+        text = self.prompts(reworded, state)['late']
+        self.assertIn('Question: Has the delivery date passed?', text)
+        self.assertNotIn('Question: About late?', text)
+
+
+class LoadSlotTests(Case):
+    def blocking_fetch(self, started, release):
+        directory = write_bundle(self.tmp / VERSION)
+
+        def fetch(workspace_id, version_id):
+            started.set()
+            release.wait(5)
+            return directory, None
+        return fetch
+
+    def test_cold_loads_are_bounded_and_do_not_hold_request_slots(self):
+        import threading
+
+        started, release = threading.Event(), threading.Event()
+        engine, _, _ = self.engine()
+        engine.heads.fetch = self.blocking_fetch(started, release)
+        engine.heads.load_slots = threading.BoundedSemaphore(1)
+        app = service.RuntimeApp(engine, active_requests=1)
+        app.slot.acquire(blocking=False)  # what kev_http's admission takes for this request
+        result = {}
+        worker = threading.Thread(target=lambda: result.setdefault('out', app.work(
+            {'model': MODEL, 'state': 's', 'questions': request_questions()})))
+        worker.start()
+        self.assertTrue(started.wait(5))
+        # The cold load holds no request slot: linden-1 is admitted meanwhile.
+        self.assertEqual(app.slot.used, 0)
+        self.assertTrue(app.slot.acquire(blocking=False))
+        base = engine.answer({'model': service.MODEL, 'state': 's',
+                              'questions': {'q': {'type': 'noul', 'instructions': 'Late?'}}})
+        self.assertEqual(base['model'], service.MODEL)
+        app.slot.release()
+        # Another version's cold load waits for a load slot: 503 with Retry-After, not a queued request.
+        other = '0b3c6f1e-6a43-4bd4-9a39-6d6f0c2f8a11/77777777-1a2b-4c3d-8e9f-0a1b2c3d4e5f'
+        with self.assertRaises(head_bundles.HeadUnavailable) as caught:
+            engine.bundle(other)
+        self.assertEqual((caught.exception.retry_after, caught.exception.invalid), (2, False))
+        release.set()
+        worker.join(5)
+        self.assertEqual(set(result['out']['answers']), set(FIXTURE['questions']))
+        self.assertEqual(app.slot.used, 0)
+
+    def test_requests_never_wait_on_another_requests_load(self):
+        import threading
+        import time
+
+        started, release = threading.Event(), threading.Event()
+        engine, _, _ = self.engine()
+        engine.heads.fetch = self.blocking_fetch(started, release)
+        app = service.RuntimeApp(engine)
+        request = {'model': MODEL, 'state': 's', 'questions': request_questions()}
+        result = {}
+        app.slot.acquire(blocking=False)
+        loader = threading.Thread(target=lambda: result.setdefault('out', app.work(dict(request))))
+        loader.start()
+        self.assertTrue(started.wait(5))
+        # Thirty more requests for the version being loaded: each is answered at once, holding nothing.
+        began = time.monotonic()
+        for _ in range(30):
+            app.slot.acquire(blocking=False)
+            with self.assertRaises(head_bundles.HeadUnavailable) as caught:
+                app.work(dict(request))
+            self.assertEqual((caught.exception.retry_after, caught.exception.invalid), (2, False))
+        self.assertLess(time.monotonic() - began, 1.0)
+        self.assertEqual((app.slot.used, engine.heads.failures), (0, 0))
+        self.assertEqual(engine.heads.loading[(WORKSPACE, VERSION)].refs, 1)  # only the loader holds the gate
+        # Qualification of the same version meanwhile is retried later too.
+        status, body = HttpTests.call(self, app, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE})
+        self.assertEqual((status, body), (503, {'error': 'capacity_unavailable'}))
+        release.set()
+        loader.join(5)
+        self.assertEqual(set(result['out']['answers']), set(FIXTURE['questions']))
+        # Once loaded, the version answers without any wait.
+        app.slot.acquire(blocking=False)
+        self.assertEqual(app.work(dict(request))['model'], MODEL)
+        self.assertEqual((app.slot.used, engine.heads.loads), (0, 1))
+
+    def test_busy_loads_answer_503_with_retry_after(self):
+        import threading
+
+        engine, _, _ = self.engine()
+        engine.heads.load_slots = threading.BoundedSemaphore(1)
+        engine.heads.load_slots.acquire()
+        app = service.RuntimeApp(engine)
+        raw = json.dumps({'model': MODEL, 'state': 's', 'questions': request_questions()}).encode()
+        sent = []
+
+        async def receive():
+            return {'type': 'http.request', 'body': raw, 'more_body': False}
+
+        async def send(message):
+            sent.append(message)
+
+        headers = [(b'content-type', b'application/json'), (b'content-length', str(len(raw)).encode())]
+        asyncio.run(app({'type': 'http', 'path': '/v1/systemone', 'method': 'POST', 'headers': headers}, receive, send))
+        self.assertEqual(sent[0]['status'], 503)
+        self.assertIn((b'retry-after', b'2'), sent[0]['headers'])
+        self.assertEqual(app.slot.used, 0)
+        status, body = HttpTests.call(self, app, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE})
+        self.assertEqual((status, body), (503, {'error': 'capacity_unavailable'}))
+
+
+class FetchFailureTests(FetcherBase):
+    """Transport and integrity failures are retryable (503), never "invalid" (retrain)."""
+
+    def store(self, fetch):
+        return head_bundles.HeadStore(fetch, lambda found: load(*found), 1 << 30)
+
+    def test_a_truncated_download_is_unavailable(self):
+        fetch = self.fetcher()
+        self.served = self.archive[: len(self.archive) // 2]
+        with self.assertRaises(head_bundles.HeadUnavailable) as caught:
+            self.store(fetch).get(WORKSPACE, VERSION)
+        self.assertFalse(caught.exception.invalid)
+
+    def test_malformed_grants_are_unavailable_and_foreign_formats_invalid(self):
+        for grant, invalid in (({'version': {'id': VERSION, 'name': VERSION}}, False),
+                               ({'version': {'id': VERSION, 'name': VERSION, 'adapter': {'format': 'decision_bundle',
+                                                                                          'size_bytes': 10}}}, False),
+                               ({'version': {'id': VERSION, 'name': VERSION, 'adapter': {
+                                   'format': 'peft_lora', 'size_bytes': 10, 'sha256': '0' * 64}}}, True)):
+            fetch = self.fetcher(grant=grant)
+            with self.subTest(grant=grant), self.assertRaises(head_bundles.HeadUnavailable) as caught:
+                self.store(fetch).get(WORKSPACE, VERSION)
+            self.assertEqual(caught.exception.invalid, invalid)
+
+    def test_long_configs_fit_their_own_limit(self):
+        from fixtures import grad_bundle
+
+        config = fixture_config()
+        config['questions']['desk']['instructions'] = 'x' * (2 * 1024 * 1024)
+        files = {decision.CONFIG_FILE: json.dumps(config).encode(),
+                 decision.HEAD_FILE: (write_bundle(self.tmp / 'src') / decision.HEAD_FILE).read_bytes()}
+        self.archive = grad_bundle(files, adapter_format='decision_bundle', manifest={'format_version': 3})
+        directory, _ = self.fetcher()(WORKSPACE, VERSION)
+        self.assertEqual(load(directory).heads['desk'].definition['instructions'], 'x' * (2 * 1024 * 1024))
+        config['questions']['desk']['instructions'] = 'x' * (5 * 1024 * 1024)
+        files[decision.CONFIG_FILE] = json.dumps(config).encode()
+        self.archive = grad_bundle(files, adapter_format='decision_bundle', manifest={'format_version': 3})
+        with self.assertRaises(ValueError):
+            self.fetcher()(WORKSPACE, VERSION)
 
 
 if __name__ == '__main__':

@@ -124,9 +124,8 @@ def synth_bundle(args):
             f'{name}.fc2.weight': np.zeros((k, width)) if identity else rng.normal(0, 2 * width ** -0.5, (k, width)),
             f'{name}.fc2.bias': np.zeros(k),
         })
-        config_questions[name] = {'type': kind, 'options': options,
-                                  'instructions': json.dumps(question.get('instructions')),
-                                  'criteria': json.dumps(question.get('criteria'))}
+        config_questions[name] = {'type': kind, 'options': options, 'instructions': question.get('instructions'),
+                                  'criteria': question.get('criteria')}
         heads[name] = {'init': 'residual', 'temperature': SCORE_TEMPERATURE if kind == 'score' else 1.0,
                        'outputs': k, 'loss': decision.LOSSES[kind]}
     config = {

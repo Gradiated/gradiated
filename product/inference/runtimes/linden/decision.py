@@ -10,6 +10,11 @@ prompt's last token and ``z`` its option-label log probabilities, and the answer
     noul:   noul = sigmoid(logits[0] / T)
     score:  p = softmax(logits / T); score = sum(i * p_i); confidence as linden-1
 
+Prompts are rendered with every trained question, in bundle order: a question the request sends uses the request's
+definition, the others their trained one, choice criteria in trained option order. Only the requested questions'
+prompts go to the engine. This is exactly how grad renders training records, so a request gets the training-time
+prompt for each question whatever subset or order it asks (contract update 1).
+
 The trainer reads ``z`` as logits; the runtime's log probabilities differ by one constant per prompt, which
 cancels in the softmax and in ``z_true - z_false``. The head runs in float32 (numpy); probabilities are
 computed in float64 from its logits. The contract is grad's ``docs/ARTIFACT_FORMATS.md`` (``decision_bundle``).
@@ -46,6 +51,8 @@ MAX_HEAD_HIDDEN = 4096
 # One question's head on linden-1 is about 5.5 MB (fc1 is 256 x 5,376 F32); 64 questions fit in 360 MB.
 MAX_QUESTIONS = 64
 MAX_BUNDLE_BYTES = 512 * 1024 * 1024
+# Every head tensor must be finite and at most this large in magnitude (grad refuses to export anything else).
+MAX_ABS_WEIGHT = 1e4
 UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 RUNTIME_NAME = re.compile(rf'^({UUID})/({UUID})$')
 UUID_RE = re.compile(rf'^{UUID}$')
@@ -61,9 +68,13 @@ class Serving:
     max_tokens: int
 
 
+class HeadError(Exception):
+    """A head produced an unusable answer: a failure of that version, never of the engine."""
+
+
 @dataclasses.dataclass(frozen=True)
 class Head:
-    """One question's trained head: its options in trained order and its float32 weights."""
+    """One question's trained head: its options in trained order, its trained definition and float32 weights."""
 
     kind: str
     options: tuple
@@ -76,6 +87,8 @@ class Head:
     fc1_bias: np.ndarray
     fc2_weight: np.ndarray
     fc2_bias: np.ndarray
+    # The trained question as linden-1 is asked it: {type, instructions?, criteria in trained option order}.
+    definition: dict = dataclasses.field(default=None)
 
     @property
     def outputs(self):
@@ -97,7 +110,7 @@ class Head:
         """The SystemOne answer, with exactly linden-1's fields (prompt.answer); ``question`` is the request's."""
         logits = [float(v) for v in self.logits(h, z)]
         if not all(math.isfinite(v) for v in logits):
-            raise RuntimeError('decision head produced non-finite logits')
+            raise HeadError('decision head produced non-finite logits')
         if self.kind == 'noul':
             return {'type': 'noul', 'noul': _sigmoid(logits[0] / self.temperature)}
         probabilities = prompt.softmax(logits, self.temperature)
@@ -129,6 +142,15 @@ class Bundle:
     heads: dict  # question name -> Head, in the config's order
     nbytes: int
 
+    @property
+    def hidden_size(self):
+        return int(self.config['hidden_size'])
+
+    def render_set(self, bound):
+        """Every trained question in bundle order, as rendered: the request's (bound) definition where it sends one,
+        else the trained one. ``bound`` comes from :meth:`bind`."""
+        return {name: bound.get(name, head.definition) for name, head in self.heads.items()}
+
     def bind(self, questions):
         """The request's questions checked against the trained ones and with criteria in trained option order,
         ready to render. Instructions and criteria text are used as sent."""
@@ -154,13 +176,8 @@ class Bundle:
         return bound
 
     def probe_questions(self):
-        """Every trained question, with criteria built from its options: a qualification canary."""
-        out = {}
-        for name, head in self.heads.items():
-            criteria = ({key: None for key in head.options} if head.kind == 'choice'
-                        else [f'level {key}' for key in head.options] if head.kind == 'score' else None)
-            out[name] = {'type': head.kind, 'instructions': f'Qualification question {name}.', 'criteria': criteria}
-        return out
+        """Every trained question with its trained definition: a qualification canary."""
+        return {name: dict(head.definition) for name, head in self.heads.items()}
 
 
 def _problem(condition, message, problems):
@@ -232,6 +249,16 @@ def _check_question(name, question, head, problems):
         problems.append(f'score question {name!r} must have the options "0".."K-1", 2 to {prompt.MAX_OPTIONS}')
     elif kind == 'choice' and not 2 <= len(options) <= prompt.MAX_OPTIONS:
         problems.append(f'choice question {name!r} must have 2 to {prompt.MAX_OPTIONS} options')
+    criteria = question.get('criteria')
+    if kind == 'choice':
+        valid = isinstance(criteria, dict) and list(criteria) == list(options)
+    elif kind == 'score':
+        valid = isinstance(criteria, list) and len(criteria) == len(options)
+    else:
+        valid = criteria is None or (isinstance(criteria, dict) and not set(criteria) - {'true', 'false'})
+    if not valid:
+        problems.append(f'question {name!r} needs its trained criteria: choice keys in option order, one score level '
+                        f'per option, noul only "true"/"false"')
     outputs = 1 if kind == 'noul' else len(options)
     if (not isinstance(head, dict) or head.get('init') not in INITS or not _positive(head.get('temperature'))
             or head.get('outputs') != outputs or type(head.get('outputs')) is not int
@@ -239,7 +266,10 @@ def _check_question(name, question, head, problems):
         problems.append(f'head {name!r} must have an init of {"/".join(INITS)}, a positive temperature, '
                         f'{outputs} outputs and the {LOSSES[kind]} loss')
         return None
-    return kind, tuple(options)
+    definition = {'type': kind, 'criteria': criteria}
+    if question.get('instructions') is not None:
+        definition['instructions'] = question['instructions']
+    return kind, tuple(options), definition
 
 
 TENSORS = ('alpha', 'norm.weight', 'norm.bias', 'fc1.weight', 'fc1.bias', 'fc2.weight', 'fc2.bias')
@@ -284,21 +314,22 @@ def _parse(directory, adapter, serving, read_tensors):
     width, size = cfg['head']['hidden'], serving.hidden_size
     eps = float(cfg['head']['layer_norm_eps'])
     heads, nbytes = {}, 0
-    for name, (kind, options) in trained.items():
+    for name, (kind, options, definition) in trained.items():
         k = 1 if kind == 'noul' else len(options)
         shapes = {'alpha': (1,), 'norm.weight': (size,), 'norm.bias': (size,), 'fc1.weight': (width, size),
                   'fc1.bias': (width,), 'fc2.weight': (k, width), 'fc2.bias': (k,)}
         t = {}
         for tensor, shape in shapes.items():
             value = np.asarray(tensors[f'{name}.{tensor}'])
-            if value.dtype != np.float32 or value.shape != shape or not np.isfinite(value).all():
-                raise ValueError(f'{name}.{tensor} must be finite F32 of shape {list(shape)}')
+            if (value.dtype != np.float32 or value.shape != shape or not np.isfinite(value).all()
+                    or (value.size and float(np.abs(value).max()) > MAX_ABS_WEIGHT)):
+                raise ValueError(f'{name}.{tensor} must be finite F32 of shape {list(shape)}, |x| <= {MAX_ABS_WEIGHT:g}')
             # An owned, aligned copy: matmuls on a view into the file's bytes are several times slower.
             t[tensor] = np.array(value, dtype=np.float32, order='C', copy=True)
             nbytes += value.nbytes
         heads[name] = Head(kind, options, float(cfg['heads'][name]['temperature']), eps, np.float32(t['alpha'][0]),
                            t['norm.weight'], t['norm.bias'], t['fc1.weight'], t['fc1.bias'], t['fc2.weight'],
-                           t['fc2.bias'])
+                           t['fc2.bias'], definition)
     return Bundle(cfg, heads, nbytes)
 
 
@@ -311,5 +342,5 @@ def _check_published(trained, adapter):
     if not isinstance(published, dict) or set(published) != set(trained) or any(
             not isinstance(published[name], dict) or published[name].get('type') != kind
             or list(published[name].get('options') or []) != list(options)
-            for name, (kind, options) in trained.items()):
+            for name, (kind, options, _) in trained.items()):
         raise ValueError(f"{CONFIG_FILE} does not match the published version's questions")

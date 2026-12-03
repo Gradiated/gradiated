@@ -40,8 +40,12 @@ BODY_READ_TIMEOUT_SECONDS = 15
 MAX_ACTIVE = 8
 MAX_DEPTH = 32
 MAX_OPTIONS = 255
+MAX_CANDIDATES = 64  # MAX_ROUTER_CANDIDATES in the contracts: publish refuses more.
+# lora/artifacts.py extracts router_head.safetensors under its 1 MiB limit for small files:
+# 64 candidates fit up to a 4,080-wide backbone (the locked 0.6B backbone is 1,024 wide).
+MAX_HEAD_BYTES = 1024 * 1024 - 4096
 MAX_NAME = 200
-HEAD_CACHE_ENTRIES = 4096
+HEAD_CACHE_BYTES = 512 * 1024 * 1024  # float64 heads: 64 candidates x 1,024 wide is 512 KiB.
 HEAD_FILES = ("router_config.json", "router_head.safetensors")
 PRIORITIES = (-10, 0, 10)
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -95,9 +99,12 @@ def check_config(cfg, backbone):
     if cfg.get("head_file") != "router_head.safetensors":
         problems.append("head_file is not router_head.safetensors")
     candidates = cfg.get("candidates")
-    if (not isinstance(candidates, list) or len(candidates) < 2 or len(set(candidates)) != len(candidates)
+    if (not isinstance(candidates, list) or not 2 <= len(candidates) <= MAX_CANDIDATES
+            or len(set(candidates)) != len(candidates)
             or not all(isinstance(c, str) and 0 < len(c) <= MAX_NAME for c in candidates)):
-        problems.append("candidates must be 2 or more distinct names")
+        problems.append(f"candidates must be 2 to {MAX_CANDIDATES} distinct names")
+    elif type(cfg.get("hidden_size")) is int and len(candidates) * cfg["hidden_size"] * 4 > MAX_HEAD_BYTES:
+        problems.append("the head exceeds the 1 MiB the shared bundle extractor allows for it")
     if problems:
         raise ValueError("; ".join(problems))
 
@@ -115,6 +122,11 @@ class Head:
 
     def logits(self, pooled):
         return (self.weight @ pooled + self.bias).tolist()
+
+    @property
+    def nbytes(self):
+        size = getattr(self.weight, "nbytes", None)
+        return int(size) + int(self.bias.nbytes) if size is not None else 0
 
 
 def load_head(directory, backbone):
@@ -138,10 +150,12 @@ def load_head(directory, backbone):
 
 
 class HeadStore:
-    """Heads by version, loaded once per (workspace, version) and kept in an LRU."""
+    """Heads by version, loaded once per (workspace, version) and kept in an LRU bounded by bytes."""
 
-    def __init__(self, fetch, backbone, capacity=HEAD_CACHE_ENTRIES, loader=load_head):
-        self.fetch, self.backbone, self.capacity, self.loader = fetch, backbone, capacity, loader
+    def __init__(self, fetch, backbone, capacity_bytes=HEAD_CACHE_BYTES, loader=load_head, size=None):
+        self.fetch, self.backbone, self.capacity, self.loader = fetch, backbone, capacity_bytes, loader
+        self.size = size or (lambda head: getattr(head, "nbytes", 0))
+        self.bytes = 0
         self.heads = collections.OrderedDict()
         self.lock = threading.Lock()
         self.loading = {}
@@ -161,17 +175,18 @@ class HeadStore:
             try:
                 head = self.loader(self.fetch(workspace_id, version_id), self.backbone)
             except Exception as exc:
+                # The gate stays: waiters retry one at a time instead of racing a second gate.
                 with self.lock:
                     self.failures += 1
-                    self.loading.pop(key, None)
                 log.warning("head_load_failed version=%s error=%s: %s", version_id, type(exc).__name__, exc)
                 invalid = isinstance(exc, (ValueError, KeyError, TypeError))
                 raise HeadUnavailable("this router version could not be loaded", invalid) from None
             with self.lock:
                 self.loads += 1
                 self.heads[key] = head
-                while len(self.heads) > self.capacity:
-                    self.heads.popitem(last=False)
+                self.bytes += self.size(head)
+                while self.bytes > self.capacity and len(self.heads) > 1:
+                    self.bytes -= self.size(self.heads.popitem(last=False)[1])
                 self.loading.pop(key, None)
             return head
 

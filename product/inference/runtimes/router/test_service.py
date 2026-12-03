@@ -221,8 +221,8 @@ class EngineTests(unittest.TestCase):
 class HeadStoreTests(unittest.TestCase):
     def test_caches_evicts_and_loads_each_version_once(self):
         calls = []
-        store = service.HeadStore(lambda ws, v: calls.append(v) or v, BACKBONE, capacity=2,
-                                  loader=lambda found, backbone: (time.sleep(0.05), found)[1])
+        store = service.HeadStore(lambda ws, v: calls.append(v) or v, BACKBONE, capacity_bytes=2,
+                                  loader=lambda found, backbone: (time.sleep(0.05), found)[1], size=lambda head: 1)
         threads = [threading.Thread(target=store.get, args=(WS, "v1")) for _ in range(4)]
         [t.start() for t in threads]
         [t.join() for t in threads]
@@ -232,6 +232,33 @@ class HeadStoreTests(unittest.TestCase):
         self.assertEqual([k[1] for k in store.heads], ["v2", "v3"])
         self.assertEqual(store.get(WS, "v1"), "v1")
         self.assertEqual(calls, ["v1", "v2", "v3", "v1"])
+
+    def test_waiters_on_a_failed_load_retry_on_the_same_gate(self):
+        attempts, active, overlap = [], [0], []
+
+        def fetch(ws, v):
+            active[0] += 1
+            overlap.append(active[0])
+            time.sleep(0.03)
+            active[0] -= 1
+            attempts.append(v)
+            if len(attempts) == 1:
+                raise OSError("grant refused")
+            return v
+
+        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found)
+
+        def get():
+            try:
+                store.get(WS, "v1")
+            except service.HeadUnavailable:
+                pass
+
+        threads = [threading.Thread(target=get) for _ in range(4)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(max(overlap), 1, "two fetches of one version ran at once")
+        self.assertEqual(attempts, ["v1", "v1"])
 
     def test_a_failed_load_is_unavailable_and_retried_later(self):
         attempts = []
@@ -262,6 +289,7 @@ class BundleCheckTests(unittest.TestCase):
             "max_seq_len": {"max_seq_len": 40_000},
             "renderer": {"template_revision": "unknown@1"},
             "candidates": {"candidates": ["only"]},
+            "64 distinct": {"candidates": [f"m{i}" for i in range(65)]},
             "chat_template_kwargs": {"chat_template_kwargs": {"add_generation_prompt": False, "enable_thinking": True}},
         }
         for message, overrides in cases.items():

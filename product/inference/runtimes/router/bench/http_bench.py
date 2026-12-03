@@ -39,6 +39,13 @@ def render_sha256(cfg):
     return service.render_sha256(cfg)
 
 
+def fingerprint(candidates, fallback):
+    body = json.dumps({"candidates": sorted(candidates), "fallback": fallback}, sort_keys=True,
+                      separators=(",", ":"), ensure_ascii=False)
+    import hashlib
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
 def make_bundles(root, tenants=16, versions=4, hidden=2048, layer=12, units=256):
     import torch
     from safetensors.torch import save_file
@@ -62,6 +69,7 @@ def make_bundles(root, tenants=16, versions=4, hidden=2048, layer=12, units=256)
                    "serving_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
                    "head": {"kind": "mlp", "hidden": units, "activation": "gelu_erf", "layer_norm_eps": 1e-5}}
             cfg["render_sha256"] = render_sha256(cfg)
+            cfg["fingerprint"] = fingerprint(cands, cands[-1])
             d = root / vid
             d.mkdir(parents=True, exist_ok=True)
             (d / "router_config.json").write_text(json.dumps(cfg))

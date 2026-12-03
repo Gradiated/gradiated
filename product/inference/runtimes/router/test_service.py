@@ -47,6 +47,7 @@ CONFIG = {
     "base_model_revision": BACKBONE.revision, "serving_revision": BACKBONE.revision,
 }
 CONFIG["render_sha256"] = service.render_sha256(CONFIG)
+CONFIG["fingerprint"] = service.router_fingerprint(CONFIG["candidates"], CONFIG["fallback_model"])
 MESSAGES = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "I was charged twice."}]
 
 
@@ -476,6 +477,8 @@ class BundleCheckTests(unittest.TestCase):
             "format version 3": {"format_version": 2},
             "serving_revision": {"serving_revision": "c" * 40},
             "render_sha256": {"render_sha256": "0" * 64},
+            "fingerprint": {"fingerprint": "0" * 64},
+            "fingerprint fallback": {"fallback_model": "cheap"},
             "render_sha256 thinking": {"preserve_thinking": True},
             "too wide": {"head": dict(CONFIG["head"], hidden=4096)},
             "extra field": {"head": dict(CONFIG["head"], dropout=0.15)},
@@ -751,7 +754,8 @@ def head_parity_bundle(directory):
     backbone = service.BackboneSpec(BACKBONE.repository, BACKBONE.revision, features["shape"][1], features["layer"])
     candidates = fixture["candidates"]
     config = dict(CONFIG, candidates=candidates, route_order=candidates[:-1], fallback_model=candidates[-1],
-                  hidden_size=backbone.hidden_size, layer=backbone.layer, head=fixture["head"])
+                  hidden_size=backbone.hidden_size, layer=backbone.layer, head=fixture["head"],
+                  fingerprint=service.router_fingerprint(candidates, candidates[-1]))
     (directory / "router_config.json").write_text(json.dumps(config))
     save_file({k: fixture_tensor(v) for k, v in fixture["tensors"].items()}, str(directory / "router_head.safetensors"))
     return backbone, fixture_tensor(features), fixture_tensor(fixture["logits"])

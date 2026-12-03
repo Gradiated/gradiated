@@ -162,6 +162,8 @@ def check_config(cfg, backbone):
         problems.append(f"candidates must be 2 to {MAX_CANDIDATES} distinct names")
     elif not problems and head_bytes(cfg["hidden_size"], head["hidden"], len(candidates)) > MAX_HEAD_BYTES:
         problems.append(f"the head exceeds {MAX_HEAD_BYTES // 2**20} MiB")
+    if isinstance(candidates, list) and cfg.get("fingerprint") != router_fingerprint(candidates, cfg.get("fallback_model")):
+        problems.append("fingerprint does not match the candidates and fallback_model")
     # As the decision bundle's check: calibration must be finite, temperatures positive.
     temperatures = cfg.get("temperatures", {})
     if (not isinstance(temperatures, dict) or (isinstance(candidates, list) and set(temperatures) - set(candidates))
@@ -205,6 +207,17 @@ def render_sha256(cfg):
                               bool(cfg.get("preserve_thinking", False)))
     except InvalidRequest:
         return None
+
+
+def router_fingerprint(candidates, fallback):
+    """grad's router contract fingerprint: SHA-256 of the canonical JSON of the sorted candidates
+    and the fallback, which the SDKs compare against a router before routing with it."""
+    try:
+        body = json.dumps({"candidates": sorted(candidates), "fallback": fallback}, sort_keys=True,
+                          separators=(",", ":"), ensure_ascii=False)
+    except TypeError:
+        return None
+    return hashlib.sha256(body.encode()).hexdigest()
 
 
 def _number(value):

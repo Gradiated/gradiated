@@ -162,8 +162,10 @@ def _download_part(url, destination, start, end, total, deadline):
 
 
 ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
-# Files allowed past the 1 MiB metadata limit. A decision_bundle v3 head is about 5.5 MB per question on linden-1.
-LARGE_FILES = {"adapter_model.safetensors", "cartridge.safetensors", "decision_head.safetensors"}
+# Files allowed past the 1 MiB metadata limit, within the bundle's own budget: a decision_bundle v3 head
+# is about 5.5 MB per question on linden-1, and a router's MLP head about 2.1 MB on Qwen3.5-2B.
+LARGE_FILES = {"adapter_model.safetensors", "cartridge.safetensors", "decision_head.safetensors",
+               "router_head.safetensors"}
 # Metadata files with their own limit above 1 MiB: a decision model's config holds up to 64 questions' wording.
 FILE_LIMITS = {"decision_config.json": 4 * 1024 * 1024}
 GRAD_BUNDLE = "grad.artifact/1"
@@ -179,10 +181,11 @@ def is_grad_bundle(adapter):
     )
 
 
-# Version 2 only adds provenance to the manifest (grad's ARTIFACT_FORMATS). decision_bundle version 3 is the
-# frozen linden-1 head, which only the linden-1 runtime serves; it validates the payload itself.
+# Version 2 only adds provenance to the manifest (grad's ARTIFACT_FORMATS). Head bundles' version 3 (decision_bundle
+# on a frozen linden-1, router_bundle on a cut Qwen3.5) is served only by their own runtimes, which validate the
+# payload themselves.
 GRAD_FORMAT_VERSIONS = (1, 2)
-GRAD_FORMAT_VERSIONS_BY_FORMAT = {"decision_bundle": (1, 2, 3)}
+GRAD_FORMAT_VERSIONS_BY_FORMAT = {"decision_bundle": (1, 2, 3), "router_bundle": (1, 2, 3)}
 # A promoted checkpoint keeps its resume state, which loaders ignore.
 GRAD_IGNORED_PREFIX = "trainer_state/"
 

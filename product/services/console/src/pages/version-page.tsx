@@ -1,5 +1,3 @@
-import { AdapterExplorerButton } from "@/components/adapter-explorer/explorer-dialog";
-import { useFeatureFlag } from "@/lib/feature-flags";
 import { WorkloadBenchmarkCard } from "@/components/fine-tuning/workload-benchmark";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,7 +27,7 @@ import {
   getVersionFileContent,
   getVersionFileDownload,
   listVersionFiles,
-} from "@/api/training";
+} from "@/api/tasks";
 import {
   VersionActionDialog,
   type VersionAction,
@@ -50,11 +48,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProductContext } from "@/hooks/use-product-context";
 import {
-  trainingKey,
+  tasksKey,
   useTask,
-  useTaskHistory,
-  useTrainingMutation,
-} from "@/hooks/use-training";
+  useTaskVersions,
+  useTaskActions,
+} from "@/hooks/use-tasks";
 import { errorMessage } from "@/lib/errors";
 import { formatFileSize } from "@/lib/format";
 import { usePrivateModelName } from "@/hooks/use-private-model-name";
@@ -114,8 +112,8 @@ const VersionView = ({
   task: TaskRow;
   versionId: string;
 }) => {
-  const history = useTaskHistory(task);
-  const versions = history.data?.versions ?? [];
+  const history = useTaskVersions(task.name);
+  const versions = history.data ?? [];
   const version = versions.find((candidate) => candidate.id === versionId);
 
   if (history.isPending)
@@ -164,10 +162,9 @@ const VersionReport = ({
   const openCase = useSearch({ from: "/tasks/$taskId/versions/$versionId" });
   const navigate = useNavigate({ from: "/tasks/$taskId/versions/$versionId" });
 
-  const exploreWeights = useFeatureFlag("explore-weights");
   const modelName = usePrivateModelName();
   const { workspaceId, user } = useProductContext();
-  const { canEdit } = useTrainingMutation(task.name);
+  const { canEdit } = useTaskActions(task.name);
   const client = useQueryClient();
   const [action, setAction] = useState<VersionAction | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -180,7 +177,7 @@ const VersionReport = ({
     task: task.name,
     version_id: version.id,
   };
-  const filesKey = [...trainingKey(workspaceId), "files", version.id];
+  const filesKey = [...tasksKey(workspaceId), "files", version.id];
   const files = useQuery({
     queryKey: filesKey,
     queryFn: ({ signal }) => listVersionFiles(path, signal),
@@ -423,22 +420,9 @@ const VersionReport = ({
               <Download className="size-4" />
               Download
             </Button>
-            {exploreWeights === true &&
-            version.adapter.format === "peft_lora" ? (
-              <AdapterExplorerButton
-                target={{
-                  workspaceId,
-                  task: task.name,
-                  versionId: version.id,
-                  baseModelId: version.base_model_id,
-                }}
-                title={`${task.name}/${version.name}`}
-                baseModelId={version.base_model_id}
-              />
-            ) : null}
             <ShareMenu
               path={path}
-              queryKey={[...trainingKey(workspaceId), "share", version.id]}
+              queryKey={[...tasksKey(workspaceId), "share", version.id]}
             />
           </div>
 
@@ -453,7 +437,9 @@ const VersionReport = ({
             adapter={
               version.adapter.format === "cartridge"
                 ? `Cartridge, ${version.adapter.num_tokens.toLocaleString()} tokens`
-                : `LoRA, rank ${version.adapter.rank}`
+                : version.adapter.format === "router_bundle"
+                  ? `Router over ${version.adapter.candidates.join(", ")}; falls back to ${version.adapter.fallback_model}`
+                  : `LoRA, rank ${version.adapter.rank}`
             }
             sizeBytes={version.adapter.size_bytes}
           />

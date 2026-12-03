@@ -1,4 +1,3 @@
-import { MODEL_CATALOG } from "@gradiated/contracts/model-catalog";
 import { expect, test } from "./fixtures";
 import { apiPathEndsWith, fulfillJson, fulfillProblem } from "./routes";
 
@@ -8,7 +7,6 @@ test.beforeEach(async ({ page }) => {
     base_model_id: null,
     comparison_model_id: null,
     production_version_id: null,
-    judge_model_id: "Qwen/Qwen3-0.6B",
   };
   await page.route(apiPathEndsWith("/tasks"), (route) =>
     fulfillJson(route, { data: [task] }),
@@ -16,12 +14,9 @@ test.beforeEach(async ({ page }) => {
   await page.route(apiPathEndsWith("/tasks/support-triage"), (route) =>
     fulfillJson(route, task),
   );
-  for (const resource of ["runs", "versions"]) {
-    await page.route(
-      apiPathEndsWith(`/tasks/support-triage/${resource}`),
-      (route) => fulfillJson(route, { data: [] }),
-    );
-  }
+  await page.route(apiPathEndsWith("/tasks/support-triage/versions"), (route) =>
+    fulfillJson(route, { data: [] }),
+  );
 });
 
 const id = "0198ae50-94d8-7d4d-a8be-000000000001";
@@ -247,80 +242,4 @@ test.skip("trace generations render chronologically without a selector, with a l
   await expect(page.getByRole("combobox", { name: "Generation" })).toHaveCount(
     0,
   );
-});
-
-// The task page hides its training runs, data and settings tabs while models are delivered by hand.
-test.skip("model selectors use supported roles and save comparison selections", async ({
-  page,
-}) => {
-  const task = {
-    id: "0198ae50-94d8-7d4d-a8be-000000000003",
-    name: "support-triage",
-    base_model_id: "Qwen/Qwen3-0.6B",
-    comparison_model_id: "Qwen/Qwen3-0.6B",
-    production_version_id: null,
-    judge_model_id: "Qwen/Qwen3-0.6B",
-    training_schedule: null,
-  };
-  let saved: unknown;
-  await page.route(apiPathEndsWith("/tasks/support-triage"), (route) => {
-    if (route.request().method() === "PATCH") {
-      saved = route.request().postDataJSON();
-      Object.assign(task, saved);
-      return fulfillJson(route, task);
-    }
-    return fulfillJson(route, task);
-  });
-  await page.route(apiPathEndsWith("/training-runs"), (route) =>
-    fulfillJson(route, { data: [] }),
-  );
-  await page.route(apiPathEndsWith("/models"), async (route) => {
-    const url = new URL(route.request().url());
-    const external = url.searchParams.get("external") === "true";
-    const response = await route.fetch({
-      url: new URL(url.pathname, url.origin).toString(),
-    });
-    const catalog = await response.json();
-    const model = catalog.data[0];
-    return fulfillJson(route, {
-      ...catalog,
-      data: external
-        ? MODEL_CATALOG.filter((entry) =>
-            /^(openai|anthropic)\//.test(entry.id),
-          ).map((entry) => ({
-            ...model,
-            id: entry.id,
-            name: entry.displayName,
-            icon: entry.icon,
-            status: "available",
-          }))
-        : [
-            { ...model, id: "Qwen/Qwen3-0.6B", status: "unavailable" },
-            { ...model, id: "jaredpalmer/kev-9b", status: "available" },
-          ],
-    });
-  });
-  await page.goto("/tasks/support-triage");
-  await page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await page.getByRole("combobox", { name: "Base model" }).click();
-  await expect(page.getByRole("option", { name: /Qwen/ })).toBeVisible();
-  await expect(page.getByRole("option", { name: /Kev/ })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await page.getByRole("combobox", { name: "Comparison model" }).click();
-  await expect(
-    page.getByRole("option", { name: "Kev 9B", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("option", {
-      name: "Claude Opus 5.5",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await page.getByRole("option", { name: "GPT-6 Astra", exact: true }).click();
-  await expect
-    .poll(() => saved)
-    .toEqual({ comparison_model_id: "openai/gpt-6-astra" });
-  await expect(
-    page.getByRole("combobox", { name: "Comparison model" }),
-  ).toContainText("GPT-6 Astra");
 });

@@ -1,5 +1,4 @@
 import type { Meta } from "@storybook/react-vite";
-
 import { Page, pageMeta, type PageStory } from "@/stories/page-story";
 import { acmeAdmin, acmeMember, handlersFor } from "@/stories/handlers";
 

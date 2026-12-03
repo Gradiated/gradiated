@@ -10,7 +10,7 @@ A **trajectory** is a recorded model interaction: input messages, assistant outp
 1. **Chat records** pushed from code or JSONL (standard OpenAI fine-tuning format).
 2. **Hugging Face datasets** imported server-side by repo name.
 3. **Trace exports** in JSONL, JSON, or Parquet.
-4. **Scheduled syncs** from Langfuse, LangSmith, Braintrust, PostHog, or Arize Phoenix.
+4. **Scheduled syncs** from Langfuse, LangSmith, Braintrust or PostHog.
 
 ## Start from chat messages
 
@@ -164,7 +164,7 @@ grad datasets import hf HuggingFaceH4/MATH-500 --split test \
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`answer` populates `expected_output` and `completion` populates the target assistant turn. Preserve extra Hugging Face columns in `record.metadata` with repeatable `--metadata-column KEY=COLUMN` mappings or `--keep-extra-metadata` (useful for benchmark metadata and custom scorers). Pass `limit=N` to cap rows. For private or gated repos, connect Hugging Face once (`grad integrations add huggingface`); imports use it by default, or name one with `integration="hf"` (`--integration hf`). See [Hugging Face imports](/docs/training/integrations/#hugging-face-imports).
+`answer` populates `expected_output` and `completion` populates the target assistant turn. Preserve extra Hugging Face columns in `record.metadata` with repeatable `--metadata-column KEY=COLUMN` mappings or `--keep-extra-metadata` (useful for benchmark metadata and custom scorers). Pass `limit=N` to cap rows. For private or gated repos, connect Hugging Face once (`grad integrations add huggingface`); imports use it by default, and with several Hugging Face integrations you name one (`integration="huggingface"`, `--integration huggingface`). See [Hugging Face imports](/docs/training/integrations/#hugging-face-imports).
 
 ## Push trajectories with metadata
 
@@ -410,7 +410,7 @@ short_chats = dataset.filter(lambda t: len(t.input.messages) <= 6)
 
 ## Sync from observability providers
 
-Connect your observability provider once as an [integration](/docs/training/integrations/), then add a source to pull new traces and late feedback on a UTC cron schedule. Credentials are encrypted at rest, never returned by the API, and only sent to the integration's host. In the console, the dataset's **Add source** dialog connects the provider and creates the source in one step.
+Connect your observability provider once as an [integration](/docs/training/integrations/), then add a source to pull new traces and late feedback on a UTC cron schedule. Credentials are encrypted at rest, never returned by the API, and only sent to the integration's host.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -479,7 +479,7 @@ grad sources sync src_01J9X --wait
 
 ### When a sync fails
 
-A failed sync leaves the dataset and watermark untouched so no records are skipped. Failed scheduled sources back off exponentially (up to 1 hour) and pause after 10 consecutive failures; running `grad sources sync <id>` or rotating the integration's keys (`grad integrations update NAME`, or **Settings → Integrations** in the console) resumes them.
+A failed sync leaves the dataset and watermark untouched so no records are skipped. Failed scheduled sources back off exponentially (up to 1 hour) and pause after 10 consecutive failures; running `grad sources sync <id>` or rotating the integration's keys (`grad integrations update NAME`) resumes them.
 
 ```bash
 grad sources list
@@ -489,16 +489,15 @@ grad sources list
 
 ### Supported providers
 
-| Provider                      | File import `--format` | Sync provider (`grad sources create`) | Guide                                                           |
-| ----------------------------- | ---------------------- | ------------------------------------- | --------------------------------------------------------------- |
-| Langfuse                      | `langfuse`             | `langfuse`                            | [Langfuse](/docs/training/integrations/langfuse/)               |
-| LangSmith                     | `langsmith`            | `langsmith`                           | [LangSmith](/docs/training/integrations/langsmith/)             |
-| Braintrust                    | `braintrust`           | `braintrust`                          | [Braintrust](/docs/training/integrations/braintrust/)           |
-| PostHog                       | `posthog`              | `posthog`                             | [PostHog](/docs/training/integrations/posthog/)                 |
-| Arize Phoenix (OpenInference) | `otel`                 | `phoenix`                             | [Arize Phoenix](/docs/training/integrations/phoenix/)           |
-| OpenAI chat fine-tuning       | `openai_chat`          | — (`dataset.push()`)                  |                                                                 |
-| Native schema                 | `grad_trajectories`    | — (`dataset.push()`)                  |                                                                 |
-| Hugging Face Hub              | —                      | — (`grad datasets import hf`)         | [Import a Hugging Face dataset](#import-a-hugging-face-dataset) |
+| Provider                | File import `--format` | Sync provider (`grad sources create`) | Guide                                                           |
+| ----------------------- | ---------------------- | ------------------------------------- | --------------------------------------------------------------- |
+| Langfuse                | `langfuse`             | `langfuse`                            | [Langfuse](/docs/training/integrations/langfuse/)               |
+| LangSmith               | `langsmith`            | `langsmith`                           | [LangSmith](/docs/training/integrations/langsmith/)             |
+| Braintrust              | `braintrust`           | `braintrust`                          | [Braintrust](/docs/training/integrations/braintrust/)           |
+| PostHog                 | `posthog`              | `posthog`                             | [PostHog](/docs/training/integrations/posthog/)                 |
+| OpenAI chat fine-tuning | `openai_chat`          | — (`dataset.push()`)                  |                                                                 |
+| Native schema           | `grad_trajectories`    | — (`dataset.push()`)                  |                                                                 |
+| Hugging Face Hub        | —                      | — (`grad datasets import hf`)         | [Import a Hugging Face dataset](#import-a-hugging-face-dataset) |
 
 Braintrust and PostHog require `--project` (Braintrust project ID/name; numeric PostHog project ID). OpenTelemetry GenAI exports import with `--format otel`. Automatic gateway capture via the `gradiated` source is coming soon on Gradiated Cloud.
 
@@ -562,23 +561,6 @@ logger.logFeedback({
   expected: "It is in Billing > Invoices.",
   comment: "Wrong menu",
 });
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Phoenix">
-
-```python
-from phoenix.otel import using_attributes
-from opentelemetry.trace import format_span_id, get_current_span
-from phoenix.client import Client
-
-with using_attributes(session_id="sess_42", user_id="user_7", metadata={"model": "your-org/support-sft", "version": "v42"}):
-    ...  # call the model inside an instrumented span
-    span_id = format_span_id(get_current_span().get_span_context().span_id)
-
-Client().spans.add_span_annotation(
-    span_id=span_id, annotation_name="resolved", annotator_kind="HUMAN", label="thumbs-up", score=1
-)
 ```
 
   </DocsCodeTab>

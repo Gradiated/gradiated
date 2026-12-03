@@ -5,28 +5,25 @@
   then use them to sync datasets, import private repos and log training runs.
 </DocsLead>
 
-An **integration** is your workspace's connection to one provider: its host and its credentials. Credentials are encrypted at rest, never shown again by any API, CLI or console page, and only ever sent to the integration's host. Connect a provider once and use it everywhere:
+An **integration** is your workspace's connection to one provider: its host and its credentials. On Gradiated Cloud they are workspace settings stored with your workspace; a self-hosted grad server keeps them itself. The API, SDKs and CLI work the same either way. Credentials are encrypted at rest, never shown again by any API, CLI or console page, and only ever sent to the integration's host. Connect a provider once and use it everywhere:
 
-- **Sources** sync traces and feedback from Langfuse, LangSmith, Braintrust, PostHog or Arize Phoenix into a [`Dataset`](/docs/training/trajectories/) on a schedule. One integration can feed many datasets.
+- **Sources** sync traces and feedback from Langfuse, LangSmith, Braintrust or PostHog into a [`Dataset`](/docs/training/trajectories/) on a schedule. One integration can feed many datasets.
 - **[Hugging Face imports](#hugging-face-imports)** read gated or private datasets and model repos.
 - **[Training loggers](#training-loggers)** send a run's metrics to Weights &amp; Biases or MLflow.
 
-| Provider                                              | Used for         | Credentials                       | `--from-env` reads                                            |
-| ----------------------------------------------------- | ---------------- | --------------------------------- | ------------------------------------------------------------- |
-| [Langfuse](/docs/training/integrations/langfuse/)     | Sources          | Public key and secret key         | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` |
-| [LangSmith](/docs/training/integrations/langsmith/)   | Sources          | API key                           | `LANGSMITH_API_KEY`, `LANGSMITH_ENDPOINT`                     |
-| [Braintrust](/docs/training/integrations/braintrust/) | Sources          | API key                           | `BRAINTRUST_API_KEY`                                          |
-| [PostHog](/docs/training/integrations/posthog/)       | Sources          | Personal API key                  | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_HOST`                    |
-| [Arize Phoenix](/docs/training/integrations/phoenix/) | Sources          | API key (optional); host required | `PHOENIX_API_KEY`                                             |
-| [Hugging Face](#hugging-face-imports)                 | Imports          | Access token                      | `HF_TOKEN`                                                    |
-| [Weights &amp; Biases](#training-loggers)             | Training loggers | API key                           | `WANDB_API_KEY`                                               |
-| [MLflow](#training-loggers)                           | Training loggers | Token (optional); host required   | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN`                |
+| Provider                                              | Used for         | Credentials                     | `--from-env` reads                                            |
+| ----------------------------------------------------- | ---------------- | ------------------------------- | ------------------------------------------------------------- |
+| [Langfuse](/docs/training/integrations/langfuse/)     | Sources          | Public key and secret key       | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` |
+| [LangSmith](/docs/training/integrations/langsmith/)   | Sources          | API key                         | `LANGSMITH_API_KEY`, `LANGSMITH_ENDPOINT`                     |
+| [Braintrust](/docs/training/integrations/braintrust/) | Sources          | API key                         | `BRAINTRUST_API_KEY`                                          |
+| [PostHog](/docs/training/integrations/posthog/)       | Sources          | Personal API key                | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_HOST`                    |
+| [Hugging Face](#hugging-face-imports)                 | Imports          | Access token                    | `HF_TOKEN`                                                    |
+| [Weights &amp; Biases](#training-loggers)             | Training loggers | API key                         | `WANDB_API_KEY`                                               |
+| [MLflow](#training-loggers)                           | Training loggers | Token (optional); host required | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN`                |
 
 `LANGFUSE_BASE_URL` works in place of `LANGFUSE_HOST`.
 
 ## Connect a provider
-
-In the console, open **Settings → Integrations → Add integration**, pick the provider and paste its keys. Or connect one while adding a source: the dataset page's **Add source** dialog creates the integration without leaving the page.
 
 From the CLI, `--from-env` reads the environment variables the provider's own SDK uses. Without it, `grad integrations add` prompts for each credential with hidden input (`grad integrations add huggingface`), or reads them from stdin (`printf '%s' "$WANDB_API_KEY" | grad integrations add wandb --credentials-stdin`); it never takes keys as arguments. Every `add` and `update` tests the connection and prints the result. From the SDKs, call `test()`.
 
@@ -54,7 +51,7 @@ langfuse = client.integrations.create(
         "secret_key": os.environ["LANGFUSE_SECRET_KEY"],
     },
 )
-print(langfuse.test().status)  # ok, failing or untested
+print(langfuse.test().status)  # pending, active or failing
 ```
 
   </DocsCodeTab>
@@ -71,7 +68,7 @@ const langfuse = await grad.integrations.create({
     secretKey: process.env.LANGFUSE_SECRET_KEY!,
   },
 });
-console.log((await langfuse.test()).status); // ok, failing or untested
+console.log((await langfuse.test()).status); // pending, active or failing
 ```
 
   </DocsCodeTab>
@@ -91,29 +88,29 @@ if err != nil {
 if err := langfuse.Test(ctx); err != nil {
 	log.Fatal(err)
 }
-fmt.Println(langfuse.Status) // ok, failing or untested
+fmt.Println(langfuse.Status) // pending, active or failing
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-The name defaults to the provider (`langfuse`, then `langfuse-2`); pass `--name` (`name=`) to choose one. The host defaults to the provider's public host: `https://cloud.langfuse.com`, `https://api.smith.langchain.com`, `https://api.braintrust.dev`, `https://us.posthog.com`, `https://huggingface.co` and `https://api.wandb.ai`. Set `--host` for a regional or self-hosted instance; Phoenix (your space URL) and MLflow (the tracking URI) always need one.
+The name defaults to the provider (`langfuse`, then `langfuse-2`); pass `--name` (`name=`) to choose one. The host defaults to the provider's public host: `https://cloud.langfuse.com`, `https://api.smith.langchain.com`, `https://api.braintrust.dev`, `https://us.posthog.com`, `https://huggingface.co` and `https://api.wandb.ai`. Set `--host` for a regional or self-hosted instance; MLflow (the tracking URI) always needs one.
 
 ### Rotate keys and remove integrations
 
-`grad integrations update NAME` (`client.integrations.update(...)`, or **Update** in the console) replaces the credentials you give and keeps the rest; changing the host needs every credential again. Rotating resumes every source that paused after failed syncs.
+`grad integrations update NAME` (`client.integrations.update(...)`) replaces the credentials you give and keeps the rest; changing the host needs every credential again. Rotating resumes every source that paused after failed syncs.
 
 ```bash
 grad integrations update langfuse --from-env
 ```
 
-An integration's status is `ok`, `failing` (with the provider's error) or `untested`, and **Used by** lists the sources, running imports and running training jobs that use it. `grad integrations rm NAME` deletes one; while anything uses it, the server refuses with `409 integration_in_use` and lists what, so remove those first.
+An integration's status is `pending` (not tested since it was created or changed), `active` (the last test passed) or `failing` (with the provider's error), and **Used by** lists the sources, running imports and running training jobs that use it. `grad integrations rm NAME` deletes one; while anything uses it, the server refuses with `409 integration_in_use` and lists what, so remove those first.
 
 ## Add a source
 
 A **source** reads traces from one integration into one dataset on a UTC cron schedule (or on demand). Your application keeps logging traces and feedback through the provider's SDK; `grad` pulls new traces and late feedback into immutable dataset versions.
 
-In the console, open the dataset's **Sources** tab and choose **Add source**: pick the provider, pick or connect the integration, set filters, schedule and sampling, and the first sync starts right away. From code, name the integration. With exactly one integration of a provider you can name the provider instead (`--provider langfuse`, `provider=sources.Langfuse()`); with several, that fails with `422 integration_ambiguous` listing their names, and with neither an integration nor a provider, `422 source_provider_required`.
+Name the integration when you add a source. With exactly one integration of a provider you can name the provider instead (`--provider langfuse`, `provider=sources.Langfuse()`); with several, that fails with `422 integration_ambiguous` listing their names, and with neither an integration nor a provider, `422 source_provider_required`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
@@ -173,7 +170,7 @@ _, _ = source.Sync(ctx).Wait(ctx)
   </DocsCodeTab>
 </DocsCodeTabs>
 
-Feedback arrives through the same syncs: Langfuse scores, LangSmith feedback and corrections, Braintrust scores, PostHog survey responses and Phoenix annotations land on the traces they belong to, including traces synced earlier. One source feeds one dataset; a dataset can have several sources. Deleting a dataset removes its sources; deleting a source (`grad sources delete <id>`) keeps the dataset.
+Feedback arrives through the same syncs: Langfuse scores, LangSmith feedback and corrections, Braintrust scores and PostHog survey responses land on the traces they belong to, including traces synced earlier. One source feeds one dataset; a dataset can have several sources. Deleting a dataset removes its sources; deleting a source (`grad sources delete <id>`) keeps the dataset.
 
 ## Choose which traces sync
 

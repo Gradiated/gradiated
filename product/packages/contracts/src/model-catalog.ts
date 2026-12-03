@@ -313,13 +313,6 @@ export const TRAINING_ONLY_MODELS = TRAINING_BASE_MODELS.filter(
     !(model.supportedUses as readonly ModelUseCase[]).includes("serving"),
 );
 
-// Temporary user-authorized reference rates, not provider or GPU charges.
-export const QWEN_PLACEHOLDER_PRICING = {
-  model_id: "Qwen/Qwen3-0.6B",
-  input_nano_usd_per_token: 50,
-  output_nano_usd_per_token: 100,
-} as const;
-
 export const isLegacyModelId = (id: string) =>
   LEGACY_MODEL_CATALOG.some((model) => model.id === id);
 

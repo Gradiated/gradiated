@@ -15,6 +15,7 @@ on:
       - "product/inference/host/**"
       - "product/inference/runtimes/kev/**"
       - "product/inference/runtimes/decider/**"
+      - "product/inference/runtimes/router/**"
       - "product/inference/runtimes/linden/**"
       - "product/inference/runtimes/jevk5/**"
       - "product/inference/runtimes/jeeves/**"
@@ -32,7 +33,6 @@ on:
       - "product/services/collector/**"
       - "product/services/rust-service.Dockerfile"
       - "product/services/worker/**"
-      - "product/services/temporal-worker/**"
       - "product/services/ops-mcp/**"
       - "product/services/mcp/**"
       - "product/services/gpu-fleet/**"
@@ -151,6 +151,8 @@ jobs:
     env:
       VITE_API_URL: https://api.gradiated.com
       VITE_POSTHOG_KEY: ${{ vars.CONSOLE_POSTHOG_KEY }}
+      # Must match application-deployment.yml: it is part of the console artifact key.
+      VITE_GRAD_API_URL: https://api.gradiated.com
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -410,8 +412,9 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: >-
           uv run --no-project --python 3.12
-          --with fastapi --with httpx --with pytest
+          --with fastapi --with httpx --with pytest --with numpy
           python -m pytest -p no:cacheprovider product/inference/runtimes/kev product/inference/runtimes/decider product/inference/runtimes/linden
+          product/inference/runtimes/router
           product/inference/runtimes/jevk5 product/inference/runtimes/jeeves product/inference/runtimes/posthog -q
 
   gateway-contract:

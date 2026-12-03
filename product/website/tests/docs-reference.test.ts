@@ -188,6 +188,17 @@ describe("error codes", () => {
     }
   });
 
+  it("sends the removed Phoenix guide to the integrations overview", () => {
+    expect(vercel.redirects).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: "/docs/training/integrations/phoenix/",
+          destination: "/docs/training/integrations/",
+        }),
+      ]),
+    );
+  });
+
   it("sends a problem's type URL to its entry", () => {
     expect(vercel.redirects).toEqual(
       expect.arrayContaining([

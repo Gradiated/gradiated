@@ -1,16 +1,13 @@
 import { WorkloadBenchmarkCard } from "./workload-benchmark";
-import { useState } from "react";
-import { EvaluationResultsDialog } from "./evaluation-results-dialog";
-import { EvaluationPanel } from "@/components/fine-tuning/evaluation-panel";
 import { DownloadAdapterDialog } from "@/components/fine-tuning/download-adapter-dialog";
 import { PromoteDialog } from "@/components/fine-tuning/promote-dialog";
 import { UseModelDialog } from "@/components/fine-tuning/use-model-dialog";
 import { Button } from "@/components/ui/button";
 import type { TaskRow, VersionView } from "@/store/fine-tuning-types";
-import { useTaskHistory } from "@/hooks/use-training";
+import { useTaskVersions } from "@/hooks/use-tasks";
 
 export type VersionAction = Readonly<{
-  kind: "use" | "download" | "promote" | "results";
+  kind: "use" | "download" | "promote";
   versionId: string;
 }>;
 
@@ -44,33 +41,9 @@ export const VersionActionButtons = ({
   </>
 );
 
-export const VersionEvaluation = ({ version }: { version: VersionView }) => {
-  const [showResults, setShowResults] = useState(false);
-
-  return (
-    <>
-      <WorkloadBenchmarkCard task={version.task} versionId={version.id} />
-      {version.summary ? (
-        <>
-          <EvaluationPanel
-            summary={version.summary}
-            onViewResults={() => setShowResults(true)}
-          />
-          {showResults ? (
-            <EvaluationResultsDialog
-              version={version}
-              onClose={() => setShowResults(false)}
-            />
-          ) : null}
-        </>
-      ) : version.training_run_id ? (
-        <p className="text-sm text-muted-foreground">
-          Automated evaluation not available yet.
-        </p>
-      ) : null}
-    </>
-  );
-};
+export const VersionEvaluation = ({ version }: { version: VersionView }) => (
+  <WorkloadBenchmarkCard task={version.task} versionId={version.id} />
+);
 
 export const VersionActionDialog = ({
   task,
@@ -81,7 +54,7 @@ export const VersionActionDialog = ({
   action: VersionAction;
   onClose: () => void;
 }) => {
-  const versions = useTaskHistory(task).data?.versions ?? [];
+  const versions = useTaskVersions(task.name).data ?? [];
   const version = versions.find(
     (candidate) => candidate.id === action.versionId,
   );
@@ -91,8 +64,6 @@ export const VersionActionDialog = ({
     return null;
 
   switch (action.kind) {
-    case "results":
-      return <EvaluationResultsDialog version={version} onClose={onClose} />;
     case "use":
       return (
         <UseModelDialog

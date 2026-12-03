@@ -1,13 +1,12 @@
 import { and, eq, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import {
-  EvaluationJudgeSchema,
   GradArtifactIdSchema,
   UuidSchema,
   type TaskVersionAdapter,
 } from "@gradiated/contracts";
 import type { ControlDatabase } from "../db/client.js";
-import { tasks, taskVersions, workspaces } from "../db/schema/index.js";
+import { models, tasks, taskVersions, workspaces } from "../db/schema/index.js";
 import { ControlServiceError } from "../errors.js";
 import {
   TaskRecordSchema,
@@ -20,6 +19,15 @@ import { isTakenModelName, TAKEN_MODEL_NAME } from "./model-names.js";
 const artifactIdOf = sql`${taskVersions.adapter}->'source'->>'artifact_id'`;
 
 export const createPublishStore = (database: ControlDatabase) => ({
+  async modelExists(id: string) {
+    const [row] = await database
+      .select({ id: models.id })
+      .from(models)
+      .where(eq(models.id, id));
+
+    return row !== undefined;
+  },
+
   async findArtifactVersion(taskId: string, artifactId: string) {
     const [row] = await database
       .select()
@@ -46,7 +54,7 @@ export const createPublishStore = (database: ControlDatabase) => ({
     return database
       .transaction(async (tx) => {
         const [workspace] = await tx
-          .select({ judge: workspaces.defaultJudgeModel })
+          .select({ id: workspaces.id })
           .from(workspaces)
           .where(eq(workspaces.id, UuidSchema.parse(input.workspaceId)));
         if (!workspace)
@@ -65,9 +73,7 @@ export const createPublishStore = (database: ControlDatabase) => ({
               name: input.task,
               baseModelId: input.baseModelId,
               comparisonModelId: null,
-              judgeModelId: EvaluationJudgeSchema.parse(workspace.judge),
               productionVersionId: null,
-              trainingSchedule: null,
             }),
           )
           .onConflictDoNothing();

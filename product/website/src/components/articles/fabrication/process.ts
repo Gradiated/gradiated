@@ -413,17 +413,16 @@ export const materialSurfaceHeight = (state: PatternState, x = 0, y = 0) => {
 export const resistTopHeight = (state: PatternState, mask: MaskId) => {
   const coated = mask === "gate" ? { ...state, patternGate: 0 } : state;
 
-  return (
-    Math.max(
-      ...[
-        [0, 0],
-        [26, 8],
-        [50, 23],
-        [74, 8],
-        [94, 23],
-      ].map(([x, y]) => materialSurfaceHeight(coated, x, y)),
-    ) + 9
-  );
+  const surfaces = [
+    [0, 0],
+    [26, 8],
+    [50, 23],
+    [74, 8],
+    [94, 23],
+  ].map(([x, y]) => materialSurfaceHeight(coated, x, y));
+  const top = Math.max(...surfaces) + 9;
+
+  return top + (Math.min(...surfaces) - top) * state[`${mask}Strip`];
 };
 
 export const resistThickness = (
@@ -445,7 +444,7 @@ export const resistThickness = (
       (topHeight ?? resistTopHeight(state, mask)) -
         materialSurfaceHeight(state, x, y),
     ) *
-    amount *
+    state[`${mask}Coat`] *
     retained
   );
 };

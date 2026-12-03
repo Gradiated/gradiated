@@ -12,8 +12,7 @@ This document defines the contracts for **`Gradiated/grad`**: an open-source (in
 Related Gradiated contracts:
 - [docs/TRACES_PLAN.md](TRACES_PLAN.md) — `GenerationContent` (`gradiated.generation-content/1`), relay/hosted capture, and S3 batch layout.
 - [docs/TASK_FINE_TUNING_GATEWAY_CONTRACT.md](TASK_FINE_TUNING_GATEWAY_CONTRACT.md) — Rust gateway credentialing, model resolution, headers, and bounded capture.
-- [docs/TASK_FINE_TUNING_RUN_CONTRACT.md](TASK_FINE_TUNING_RUN_CONTRACT.md) — Temporal workflow orchestration, PostgreSQL run state, and S3 artifacts.
-- [docs/TASK_FINE_TUNING_EVALUATION_CONTRACT.md](TASK_FINE_TUNING_EVALUATION_CONTRACT.md) — Frozen holdouts, deterministic judge protocol, and ClickHouse run events.
+- [docs/TRAINING_CLOUD_INTEGRATION.md](TRAINING_CLOUD_INTEGRATION.md) — grad, which runs training and evaluation; the old Temporal run and evaluation contracts are retired.
 - [docs/CARTRIDGE_SERVING_PLAN.md](CARTRIDGE_SERVING_PLAN.md) — Compressed KV-cache Cartridge serving.
 
 ---

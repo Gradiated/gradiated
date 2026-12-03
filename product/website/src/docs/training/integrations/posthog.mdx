@@ -50,7 +50,7 @@ posthog.capture(
 
 ## Connect PostHog to `grad`
 
-Connect PostHog with a **personal API key** that has **Query Read** permission (project ingestion keys cannot query), then add a source with your numeric project ID. In the console, the dataset's **Add source** dialog does both.
+Connect PostHog with a **personal API key** that has **Query Read** permission (project ingestion keys cannot query), then add a source with your numeric project ID.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
@@ -128,7 +128,7 @@ _, _ = source.Sync(ctx).Wait(ctx)
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update posthog` or **Settings → Integrations** in the console; that also resumes a source paused after failed syncs.
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update posthog`; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

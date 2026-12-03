@@ -2,7 +2,8 @@ import { Grad } from "@gradiated/grad";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { ApiError } from "@/api/client";
+import { ApiError, api, requireData } from "@/api/client";
+import type { components } from "@/api/schema";
 import { authorizedFetch, type TokenSource } from "@/lib/grad/authorized-fetch";
 
 const PRODUCT_API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -92,18 +93,12 @@ export const createGradSession = ({
   };
 };
 
-const publishedVersionSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  qualification: z
-    .object({
-      outcome: z.enum(["passed", "rejected", "pending"]),
-      detail: z.string().optional(),
-    })
-    .optional(),
-});
-
-export type PublishedVersion = z.infer<typeof publishedVersionSchema>;
+export type PublishedVersion = Pick<
+  components["schemas"]["PublishedTaskVersion"],
+  "id" | "name"
+> & {
+  qualification?: components["schemas"]["PublishedTaskVersion"]["qualification"];
+};
 
 export class DeployUnavailableError extends Error {
   constructor() {
@@ -124,30 +119,32 @@ export const publishArtifactVersion = async ({
   artifactId,
   version,
   idempotencyKey,
+  signal,
 }: {
   workspaceId: string;
   model: string;
   artifactId: string;
   version: string;
   idempotencyKey: string;
+  signal?: AbortSignal;
 }): Promise<PublishedVersion> => {
-  const response = await fetch(
-    productUrl(
-      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/tasks/${encodeURIComponent(model)}/versions`,
-    ),
-    {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify({ artifact: artifactId, name: version }),
-    },
-  );
+  try {
+    return await requireData(
+      api.POST("/api/v1/workspaces/{workspace_id}/tasks/{task}/versions", {
+        params: { path: { workspace_id: workspaceId, task: model } },
+        body: {
+          artifact: artifactId,
+          ...(version ? { name: version } : {}),
+        },
+        headers: { "Idempotency-Key": idempotencyKey },
+        signal: signal ?? null,
+      }),
+    );
+  } catch (error) {
+    if (error instanceof ApiError && UNAVAILABLE_STATUSES.has(error.status)) {
+      throw new DeployUnavailableError();
+    }
 
-  if (UNAVAILABLE_STATUSES.has(response.status))
-    throw new DeployUnavailableError();
-
-  return publishedVersionSchema.parse(await productJson(response));
+    throw error;
+  }
 };

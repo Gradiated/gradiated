@@ -179,17 +179,13 @@ export {
 export { createContentStore, type ContentStore } from "./traces/storage.js";
 export { createTraceService, type TraceService } from "./traces/service.js";
 export { createTraceCleanup } from "./traces/cleanup.js";
-export {
-  createTrainingArtifactCleanup,
-  deleteArchivedTasks,
-  deleteRetiredTrainingSchedules,
-} from "./training/artifact-cleanup.js";
+export { createTrainingArtifactCleanup } from "./training/artifact-cleanup.js";
+export { deleteArchivedTasks } from "./training/archived-tasks.js";
 
 export {
   createTrainingService,
   type TaskRecord,
   type TaskVersionRecord,
-  type TrainingRunRecord,
   type TrainingService,
 } from "./training/service.js";
 
@@ -199,10 +195,29 @@ export {
 } from "./training/downloads.js";
 export {
   createGradArtifacts,
+  createGradIntegrations,
   GradArtifactSchema,
   type GradArtifact,
   type GradArtifacts,
+  type GradIntegrations,
+  type GradScope,
 } from "./training/grad.js";
+export {
+  createCredentialsCipher,
+  type CredentialsCipher,
+  type KeyWrapper,
+  type SealedCredentials,
+} from "./workspace-integrations/cipher.js";
+export { WorkspaceIntegrationError } from "./workspace-integrations/errors.js";
+export { createKmsKeyWrapper } from "./workspace-integrations/kms.js";
+export {
+  createWorkspaceIntegrationService,
+  newIntegrationId,
+  type IntegrationPage,
+  type PublicIntegrationRecord,
+  type WorkspaceIntegrationRecord,
+  type WorkspaceIntegrationService,
+} from "./workspace-integrations/service.js";
 export { ModelUploadsClosedError } from "./training/uploads.js";
 export {
   ServingBasesSchema,
@@ -212,7 +227,6 @@ export {
   type PublishErrorCode,
   type PublishResult,
 } from "./training/publish.js";
-export { ADAPTER_DEMOS, seedAdapterDemos } from "./training/adapter-demos.js";
 export {
   createAdapterHostingService,
   type AdapterHostingService,
@@ -228,38 +242,7 @@ export {
   type AdapterQualifier,
   type QualificationLock,
 } from "./training/qualification.js";
-export {
-  TrainingAdmissionError,
-  type TrainingEngine,
-  type TrainingInput,
-} from "./training/types.js";
-export { prepareTraining } from "./training/admission.js";
-export { countTrainingTraces } from "./training/traces.js";
-export { createTrainingRunStore } from "./training/run-store.js";
-export {
-  createTemporalTrainingEngine,
-  reconcileTrainingRun,
-} from "./training/engine.js";
-export { trainingScheduleId } from "./training/schedules.js";
-
-export {
-  buildSftDataset,
-  sha256,
-  type SftExample,
-} from "./training/dataset.js";
-export {
-  createTrainingArtifacts,
-  EXPIRING_TRAINING_INPUT_TAGS,
-  type TrainingArtifacts,
-  type TrainingArtifact,
-} from "./training/artifacts.js";
-export { trainingNodes } from "./training/hosts.js";
-export { QWEN_SFT_MODEL, validateSftInput } from "./training/recipe.js";
-export {
-  readTrainingMetrics,
-  type TrainingMetric,
-} from "./training/metrics.js";
-
+export { TrainingRunsDisabledError } from "./training/types.js";
 export {
   ObjectStorage,
   type ObjectReadOptions,

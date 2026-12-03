@@ -48,7 +48,7 @@ logger.logFeedback({
 
 ## Connect Braintrust to `grad`
 
-Connect Braintrust with an API key that can read the project, then add a source (the project is required). In the console, the dataset's **Add source** dialog does both.
+Connect Braintrust with an API key that can read the project, then add a source (the project is required).
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
@@ -126,7 +126,7 @@ _, _ = source.Sync(ctx).Wait(ctx)
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update braintrust` or **Settings → Integrations** in the console; that also resumes a source paused after failed syncs.
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update braintrust`; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

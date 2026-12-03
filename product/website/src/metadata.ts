@@ -92,6 +92,12 @@ const pageMetadata: Record<string, PageMetadataContent> = {
     description:
       "Join Gradiated to make open-model inference more efficient across models, software, systems, and silicon.",
   },
+  "/careers/internal-referral/": {
+    title: "Internal referrals",
+    description:
+      "Introduce Gradiated to someone great: tell us about them and we'll take a look at their experience.",
+    index: false,
+  },
   "/handbook/": {
     title: "Handbook",
     description:
@@ -302,7 +308,7 @@ const pageMetadata: Record<string, PageMetadataContent> = {
   "/docs/training/integrations/": {
     title: "Trace integrations",
     description:
-      "Sync traces, scores and corrections from Langfuse, LangSmith, Braintrust, PostHog, Arize Phoenix or the Gradiated gateway into versioned datasets.",
+      "Sync traces, scores and corrections from Langfuse, LangSmith, Braintrust, PostHog or the Gradiated gateway into versioned datasets.",
   },
   "/docs/training/integrations/langfuse/": {
     title: "Langfuse integration",
@@ -323,11 +329,6 @@ const pageMetadata: Record<string, PageMetadataContent> = {
     title: "PostHog integration",
     description:
       "Sync PostHog LLM analytics traces and user feedback into a Gradiated dataset.",
-  },
-  "/docs/training/integrations/phoenix/": {
-    title: "Arize Phoenix integration",
-    description:
-      "Sync Arize Phoenix (OpenInference) traces and span annotations into a Gradiated dataset.",
   },
   "/docs/api-reference/": {
     title: "API reference",
@@ -421,7 +422,11 @@ const metadataDetailsFor = (
       kind: "documentation",
     };
   }
-  if (pathname !== "/careers/" && pathname.startsWith("/careers/")) {
+  if (
+    pathname !== "/careers/" &&
+    pathname !== "/careers/internal-referral/" &&
+    pathname.startsWith("/careers/")
+  ) {
     return {
       image: "/assets/editorial/working-with-us-v2.png",
       kind: "job",

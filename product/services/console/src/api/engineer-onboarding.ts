@@ -43,6 +43,37 @@ export const getGithubInstallations = (
     }),
   );
 
+const installation = (organizationId: string, installationId: number) => ({
+  params: {
+    path: {
+      ...organization(organizationId),
+      installation_id: installationId,
+    },
+  },
+});
+
+export const connectGithubInstallation = (
+  organizationId: string,
+  installationId: number,
+) =>
+  requireData(
+    api.PUT(
+      "/api/v1/organizations/{organization_id}/github-installations/{installation_id}",
+      installation(organizationId, installationId),
+    ),
+  );
+
+export const disconnectGithubInstallation = (
+  organizationId: string,
+  installationId: number,
+) =>
+  requireData(
+    api.DELETE(
+      "/api/v1/organizations/{organization_id}/github-installations/{installation_id}",
+      installation(organizationId, installationId),
+    ),
+  );
+
 export const createSlackInvitation = (
   organizationId: string,
   invitation: {

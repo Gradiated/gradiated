@@ -71,8 +71,8 @@ release. No release PR or workflow approval is required.
 
 One shared Argo Rollouts installation manages API, gateway and proxy in
 `gradiated` and GPU models in `gpu-inference`. Its controller runs with three
-replicas in `gpu-inference` and watches the cluster. Worker, Temporal worker and
-collector remain Deployments. GPU model Rollouts retain their SDK qualification.
+replicas in `gpu-inference` and watches the cluster. Worker and collector
+remain Deployments. GPU model Rollouts retain their SDK qualification.
 Host bundles are managed by the GPU host controller, independently of these
 application Rollouts.
 
@@ -196,7 +196,6 @@ healthy. S3 versioning keeps previous entry points for recovery.
   - Gradiated CI (contents write, no bypass): screenshot commits on PR branches.
   - Gradiated Docs (contents and pull requests write, no bypass): the daily
     developer docs pull request from `.github/workflows/docs-refresh.yml`.
-  - Gradiated Autotrain Reader (contents read on `autotrain`): runtime builds.
   - Gradiated Argo CD (contents read): the
     `gradiated/prod/gitops/argocd-github-app` repository credential.
     To rotate a key, generate a new one on the app's settings page, pipe it into

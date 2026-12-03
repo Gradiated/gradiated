@@ -34,7 +34,6 @@ release_paths=(
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/proxy.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/collector.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/worker.yaml"
-  "${prefix}environments/prod/us-east-1/kubernetes/workloads/temporal-worker.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/mcp.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/operations/ops-mcp/workload.yaml"
 )

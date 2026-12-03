@@ -3,7 +3,6 @@ import {
   asc,
   desc,
   eq,
-  gt,
   inArray,
   isNotNull,
   isNull,
@@ -15,12 +14,8 @@ import {
 import { z } from "zod";
 import {
   ModelSchema,
-  TaskSchema,
-  TrainingRunListQuerySchema,
-  TrainingRunEventsQuerySchema,
   UpdateTaskSchema,
   UuidSchema,
-  WorkspaceSchema,
 } from "@gradiated/contracts";
 import { ModelRecordSchema } from "../catalog/records.js";
 import type { ControlDatabase } from "../db/client.js";
@@ -30,41 +25,16 @@ import {
   taskVersions,
   taskVersionFiles,
   trainingRuns,
-  trainingRunEvents,
   workspaces,
   organizations,
-  ORGANIZATION_STATUSES,
 } from "../db/schema/index.js";
 import {
   TaskRecordSchema,
-  RunRecordSchema,
   VersionRecordSchema,
-  EventRecordSchema,
   TaskUpdateSchema,
   VersionUpdateSchema,
 } from "./records.js";
 import { modelNameProblem } from "./model-names.js";
-
-const RunViewSchema = RunRecordSchema.extend({
-  task: TaskSchema.shape.name,
-  versionId: UuidSchema.nullable(),
-});
-const LatestRunSchema = RunViewSchema.extend({
-  versionName: z.string().nullable(),
-});
-const WorkspaceTrainingSchema = z.object({
-  id: UuidSchema,
-  archivedAt: z.date().nullable(),
-  traceCaptureEnabled: WorkspaceSchema.shape.trace_capture_enabled,
-});
-const OrganizationTrainingSchema = z.object({
-  status: z.enum(ORGANIZATION_STATUSES),
-});
-const AdmissionContextSchema = z.object({
-  task: TaskRecordSchema,
-  workspace: WorkspaceTrainingSchema,
-  organization: OrganizationTrainingSchema,
-});
 
 export const createTrainingStore = (database: ControlDatabase) => {
   const archivedWorkspaceIds = () =>
@@ -72,22 +42,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
       .select({ id: workspaces.id })
       .from(workspaces)
       .where(isNotNull(workspaces.archivedAt));
-  const selectRuns = () =>
-    database
-      .select({
-        run: trainingRuns,
-        task: tasks.name,
-        versionId: taskVersions.id,
-      })
-      .from(trainingRuns)
-      .innerJoin(tasks, eq(tasks.id, trainingRuns.taskId))
-      .leftJoin(taskVersions, eq(taskVersions.trainingRunId, trainingRuns.id));
-  const flatten = (row: { run: unknown; task: unknown; versionId: unknown }) =>
-    RunViewSchema.parse({
-      ...RunRecordSchema.parse(row.run),
-      task: row.task,
-      versionId: row.versionId,
-    });
 
   return {
     async getTask(workspaceId: string, name: string) {
@@ -106,20 +60,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
 
     modelNameProblem: (workspaceId: string, name: string) =>
       modelNameProblem(database, workspaceId, name),
-
-    async getTaskById(workspaceId: string, taskId: string) {
-      const [row] = await database
-        .select()
-        .from(tasks)
-        .where(
-          and(
-            eq(tasks.workspaceId, UuidSchema.parse(workspaceId)),
-            eq(tasks.id, UuidSchema.parse(taskId)),
-          ),
-        );
-
-      return row && TaskRecordSchema.parse(row);
-    },
 
     // Base models are public: an organization's own model is never a base,
     // and another organization must not learn that one exists.
@@ -157,8 +97,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
           TaskUpdateSchema.parse({
             baseModelId: input.base_model_id,
             comparisonModelId: input.comparison_model_id,
-            judgeModelId: input.judge_model_id,
-            trainingSchedule: input.training_schedule,
             updatedAt: new Date(),
           }),
         )
@@ -249,34 +187,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
           .orderBy(asc(tasks.name)),
       );
 
-      const latest = await database
-        .selectDistinctOn([trainingRuns.taskId], {
-          run: trainingRuns,
-          task: tasks.name,
-          versionId: taskVersions.id,
-          versionName: taskVersions.name,
-        })
-        .from(trainingRuns)
-        .innerJoin(tasks, eq(tasks.id, trainingRuns.taskId))
-        .leftJoin(taskVersions, eq(taskVersions.trainingRunId, trainingRuns.id))
-        .where(eq(tasks.workspaceId, id))
-        .orderBy(
-          asc(trainingRuns.taskId),
-          desc(trainingRuns.createdAt),
-          desc(trainingRuns.id),
-        );
-
-      const byTask = new Map(
-        latest.map((row) => {
-          const run = LatestRunSchema.parse({
-            ...flatten(row),
-            versionName: row.versionName,
-          });
-
-          return [run.taskId, run] as const;
-        }),
-      );
-
       const latestVersions = VersionRecordSchema.array().parse(
         await database
           .selectDistinctOn([taskVersions.taskId])
@@ -294,62 +204,8 @@ export const createTrainingStore = (database: ControlDatabase) => {
 
       return rows.map((task) => ({
         ...task,
-        latestRun: byTask.get(task.id) ?? null,
         latestVersion: versionsByTask.get(task.id) ?? null,
       }));
-    },
-
-    async listRuns(
-      workspaceId: string,
-      value: z.input<typeof TrainingRunListQuerySchema>,
-    ) {
-      const filters = TrainingRunListQuerySchema.parse(value);
-
-      const rows = await selectRuns()
-        .where(
-          and(
-            eq(tasks.workspaceId, UuidSchema.parse(workspaceId)),
-            filters.task_id === undefined
-              ? undefined
-              : eq(trainingRuns.taskId, filters.task_id),
-          ),
-        )
-        .orderBy(desc(trainingRuns.createdAt));
-
-      return rows.map(flatten);
-    },
-
-    async getRun(workspaceId: string, runId: string) {
-      const [row] = await selectRuns().where(
-        and(
-          eq(tasks.workspaceId, UuidSchema.parse(workspaceId)),
-          eq(trainingRuns.id, UuidSchema.parse(runId)),
-        ),
-      );
-
-      return row && flatten(row);
-    },
-
-    async listRunEvents(
-      runId: string,
-      value: z.input<typeof TrainingRunEventsQuerySchema>,
-    ) {
-      const page = TrainingRunEventsQuerySchema.parse(value);
-      return EventRecordSchema.array().parse(
-        await database
-          .select()
-          .from(trainingRunEvents)
-          .where(
-            and(
-              eq(trainingRunEvents.runId, UuidSchema.parse(runId)),
-              page.after === undefined
-                ? undefined
-                : gt(trainingRunEvents.id, page.after),
-            ),
-          )
-          .orderBy(asc(trainingRunEvents.id))
-          .limit(page.limit),
-      );
     },
 
     async listVersions(taskId: string) {
@@ -480,121 +336,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
         .limit(4096);
 
       return rows.map((row) => VersionRecordSchema.parse(row.version));
-    },
-
-    async clearTrainingScheduleForBases(taskId: string, baseIds: string[]) {
-      const patch = TaskRecordSchema.pick({
-        trainingSchedule: true,
-        updatedAt: true,
-      }).parse({
-        trainingSchedule: null,
-        updatedAt: new Date(),
-      });
-      await database
-        .update(tasks)
-        .set(patch)
-        .where(
-          and(
-            eq(tasks.id, UuidSchema.parse(taskId)),
-            inArray(tasks.baseModelId, baseIds),
-          ),
-        );
-    },
-
-    async tasksForTrainingBases(baseIds: string[], after?: string) {
-      const rows = await database
-        .select({ id: tasks.id })
-        .from(tasks)
-        .where(
-          and(
-            inArray(tasks.baseModelId, baseIds),
-            isNotNull(tasks.trainingSchedule),
-            after ? gt(tasks.id, UuidSchema.parse(after)) : undefined,
-          ),
-        )
-        .orderBy(asc(tasks.id))
-        .limit(100);
-
-      return UuidSchema.array().parse(rows.map((row) => row.id));
-    },
-
-    async admissionContext(
-      target: string | { workspaceId: string; name: string },
-    ) {
-      const [row] = await database
-        .select({
-          task: tasks,
-          workspace: {
-            id: workspaces.id,
-            archivedAt: workspaces.archivedAt,
-            traceCaptureEnabled: workspaces.traceCaptureEnabled,
-          },
-          organization: { status: organizations.status },
-        })
-        .from(tasks)
-        .innerJoin(workspaces, eq(tasks.workspaceId, workspaces.id))
-        .innerJoin(
-          organizations,
-          eq(workspaces.organizationId, organizations.id),
-        )
-        .where(
-          typeof target === "string"
-            ? eq(tasks.id, UuidSchema.parse(target))
-            : and(
-                eq(tasks.workspaceId, UuidSchema.parse(target.workspaceId)),
-                eq(tasks.name, target.name),
-              ),
-        );
-
-      return row && AdmissionContextSchema.parse(row);
-    },
-
-    async activeRun(taskId: string) {
-      const [row] = await database
-        .select()
-        .from(trainingRuns)
-        .where(
-          and(
-            eq(trainingRuns.taskId, UuidSchema.parse(taskId)),
-            isNull(trainingRuns.finishedAt),
-          ),
-        )
-        .limit(1);
-
-      return row && RunRecordSchema.parse(row);
-    },
-
-    async lastSuccessfulCutoff(taskId: string) {
-      const [row] = await database
-        .select({ inputCutoff: trainingRuns.inputCutoff })
-        .from(trainingRuns)
-        .where(
-          and(
-            eq(trainingRuns.taskId, UuidSchema.parse(taskId)),
-            eq(trainingRuns.stage, "succeeded"),
-          ),
-        )
-        .orderBy(desc(trainingRuns.inputCutoff))
-        .limit(1);
-
-      return row
-        ? RunRecordSchema.pick({ inputCutoff: true }).parse(row).inputCutoff
-        : null;
-    },
-
-    async isTaskLive(taskId: string) {
-      const [row] = await database
-        .select({ id: tasks.id })
-        .from(tasks)
-        .innerJoin(workspaces, eq(workspaces.id, tasks.workspaceId))
-        .where(
-          and(
-            eq(tasks.id, UuidSchema.parse(taskId)),
-            isNull(workspaces.archivedAt),
-          ),
-        );
-
-      return Boolean(row);
     },
 
     async archivedRunToDelete(finishedBefore: Date, createdBefore: Date) {

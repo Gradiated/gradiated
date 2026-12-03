@@ -117,7 +117,7 @@ describe("buildTools", () => {
             : tool.name === "get_adapter_configuration"
               ? ["model_id"]
               : tool.name === "update_task"
-                ? ["base_model_id", "comparison_model_id", "judge_model_id"]
+                ? ["base_model_id", "comparison_model_id"]
                 : [],
       );
     }

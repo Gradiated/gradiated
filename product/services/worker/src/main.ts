@@ -8,6 +8,7 @@ import {
   createKubernetesDeploymentStore,
   createTraceCleanup,
   createTrainingArtifactCleanup,
+  deleteArchivedTasks,
   createGenerationSettlementReader,
   createGenerationSettlementStore,
   createGenerationWriter,
@@ -219,6 +220,27 @@ if (environment.TRAINING_ARTIFACTS_BUCKET) {
     }),
   );
 }
+
+supervisors.push(
+  supervise({
+    loop: "archived_task_cleanup",
+    readinessPath: "/tmp/gradiated-archived-task-cleanup-ready",
+    metrics,
+    signal,
+    run: async (markReady) => {
+      while (!signal.aborted) {
+        const start = performance.now();
+        await deleteArchivedTasks(database);
+        metrics.recordPass(
+          "archived_task_cleanup",
+          (performance.now() - start) / 1000,
+        );
+        await markReady();
+        await sleep(60_000, signal);
+      }
+    },
+  }),
+);
 
 if (environment.STRIPE_SECRET_KEY) {
   const pass = {

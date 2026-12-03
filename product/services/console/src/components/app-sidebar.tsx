@@ -2,23 +2,22 @@ import NiceModal from "@ebay/nice-modal-react";
 import { Link, useMatchRoute, type LinkProps } from "@tanstack/react-router";
 import {
   Building2,
-  ChartColumn,
   ChartNoAxesCombined,
   Check,
   ChevronsUpDown,
-  CircleDollarSign,
   Database,
-  FlaskConical,
   FlaskRound,
   KeyRound,
   LogOut,
   Logs,
   MessagesSquare,
+  Package,
   PackageOpen,
   Plus,
-  WalletCards,
+  Rocket,
   Settings,
   ShieldCheck,
+  WalletCards,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -58,7 +57,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useTrainingAvailable } from "@/lib/grad/config";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { canManageOrganization } from "@/lib/roles";
 import { useScopeCreation } from "@/hooks/use-product-context";
 import type { SignOutResult } from "@/hooks/use-session";
@@ -69,32 +68,46 @@ interface NavGroup {
     to: NonNullable<LinkProps["to"]>;
     label: string;
     icon: LucideIcon;
+    activeRoutes?: readonly NonNullable<LinkProps["to"]>[];
   }[];
 }
 
-const TRAINING_ITEMS: NavGroup["items"] = [
-  { to: "/training/runs", label: "Training runs", icon: FlaskRound },
+const DEPLOYED_MODELS_ITEM: NavGroup["items"][number] = {
+  to: "/tasks",
+  label: "Deployed models",
+  icon: Rocket,
+};
+
+export const TRAINING_ITEMS: NavGroup["items"] = [
   { to: "/training/datasets", label: "Datasets", icon: Database },
-  { to: "/training/evals", label: "Evals", icon: ChartColumn },
-  { to: "/training/usage", label: "Training usage", icon: CircleDollarSign },
+  {
+    to: "/training/runs",
+    label: "Runs",
+    icon: FlaskRound,
+    activeRoutes: ["/training/runs", "/training/trainers"],
+  },
+  { to: "/training/artifacts", label: "Artifacts", icon: Package },
+  DEPLOYED_MODELS_ITEM,
 ];
 
-const NAV_GROUPS: NavGroup[] = [
+const INFERENCE_GROUP: NavGroup = {
+  label: "Inference",
+  items: [
+    { to: "/models", label: "Models", icon: PackageOpen },
+    { to: "/playground", label: "Playground", icon: MessagesSquare },
+    { to: "/api-keys", label: "API keys", icon: KeyRound },
+    { to: "/usage", label: "Usage", icon: ChartNoAxesCombined },
+    { to: "/logs", label: "Logs", icon: Logs },
+    { to: "/billing", label: "Billing", icon: WalletCards },
+  ],
+};
+
+export const sidebarNavGroups = (gradTraining: boolean): NavGroup[] => [
   {
-    label: "Research",
-    items: [{ to: "/tasks", label: "Training", icon: FlaskConical }],
+    label: "Training",
+    items: gradTraining ? TRAINING_ITEMS : [DEPLOYED_MODELS_ITEM],
   },
-  {
-    label: "Inference",
-    items: [
-      { to: "/models", label: "Models", icon: PackageOpen },
-      { to: "/playground", label: "Playground", icon: MessagesSquare },
-      { to: "/api-keys", label: "API keys", icon: KeyRound },
-      { to: "/usage", label: "Usage", icon: ChartNoAxesCombined },
-      { to: "/logs", label: "Logs", icon: Logs },
-      { to: "/billing", label: "Billing", icon: WalletCards },
-    ],
-  },
+  INFERENCE_GROUP,
 ];
 
 export const AppSidebar = ({
@@ -116,14 +129,7 @@ export const AppSidebar = ({
 }) => {
   const { isMobile } = useSidebar();
   const matchRoute = useMatchRoute();
-  const gradTraining = useTrainingAvailable() === true;
-  const groups = gradTraining
-    ? NAV_GROUPS.map((group) =>
-        group.label === "Research"
-          ? { ...group, items: [...group.items, ...TRAINING_ITEMS] }
-          : group,
-      )
-    : NAV_GROUPS;
+  const groups = sidebarNavGroups(TRAINING_AVAILABLE);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const { organizationCreated, workspaceCreated } = useScopeCreation();
   const selectedWorkspace = workspaces.find(
@@ -337,20 +343,23 @@ const NavSection = ({
       <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu>
-          {group.items.map(({ to, label, icon: Icon }) => (
-            <SidebarMenuItem key={label}>
-              <SidebarMenuButton
-                asChild
-                isActive={Boolean(matchRoute({ to, fuzzy: true }))}
-                tooltip={label}
-              >
-                <Link to={to}>
-                  <Icon />
-                  <span>{label}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
+          {group.items.map(({ to, label, icon: Icon, activeRoutes }) => {
+            const routes = activeRoutes ?? [to];
+            const isActive = routes.some((routeTo) =>
+              Boolean(matchRoute({ to: routeTo, fuzzy: true })),
+            );
+
+            return (
+              <SidebarMenuItem key={to}>
+                <SidebarMenuButton asChild isActive={isActive} tooltip={label}>
+                  <Link to={to}>
+                    <Icon />
+                    <span>{label}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            );
+          })}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

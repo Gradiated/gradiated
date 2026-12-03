@@ -12,9 +12,7 @@ const task = {
   name: "support-triage",
   base_model_id: "Qwen/Qwen3-0.6B",
   comparison_model_id: null,
-  judge_model_id: "openai/gpt-6.1-sol",
   production_version_id: null,
-  training_schedule: null,
 };
 const version = {
   id: "00000000-0000-4000-8000-000000000004",
@@ -33,7 +31,7 @@ const setup = async (
   busyOnce = false,
   promotion: "pass" | "reject" = "pass",
 ) => {
-  let completions = 0;
+  let publishes = 0;
   let uploaded = false;
   let promoted = false;
   let promotions = 0;
@@ -43,7 +41,8 @@ const setup = async (
       : version;
   const currentTask = () =>
     promoted ? { ...task, production_version_id: version.id } : task;
-  let received: Record<string, unknown> | undefined;
+  let imported: Record<string, unknown> | undefined;
+  let published: { task: string; body: Record<string, unknown> } | undefined;
   let uploads = 0;
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -71,7 +70,11 @@ const setup = async (
         featureFlags: {},
         flags: {},
       });
-    if (!path.startsWith("/api/") && !path.startsWith("/storage/"))
+    if (
+      !path.startsWith("/api/") &&
+      !path.startsWith("/grad-api/") &&
+      !path.startsWith("/storage/")
+    )
       return route.continue();
     if (path === "/api/v1/me")
       return json({
@@ -100,7 +103,7 @@ const setup = async (
             slug: "test-org",
             name: "Test workspace",
             is_default: true,
-            default_judge_model: task.judge_model_id,
+            default_judge_model: "openai/gpt-6.1-sol",
             trace_capture_enabled: true,
             trace_retention_days: 90,
           },
@@ -113,22 +116,46 @@ const setup = async (
           { id: task.base_model_id, name: "Qwen3 0.6B", status: "unavailable" },
         ],
       });
-    if (path.endsWith("/model-uploads")) {
-      received = route.request().postDataJSON();
+    if (path.endsWith("/training-tokens"))
       return json({
-        id: version.id,
-        config_url: `${url.origin}/storage/config`,
-        weights_url: `${url.origin}/storage/weights`,
-        expires_at: "2026-11-03T13:00:00Z",
+        token: "test-training-token",
+        expires_at: "2030-01-01T00:00:00Z",
       });
-    }
+    if (path === "/grad-api/v1/base-models") return json({ data: [] });
+    if (path === "/grad-api/v1/uploads")
+      return json({
+        upload_id: "f".repeat(64),
+        method: "PUT",
+        url: `${url.origin}/storage/adapter`,
+        headers: {},
+        expires_at: "2030-01-01T00:00:00Z",
+      });
     if (path.startsWith("/storage/")) {
       uploads++;
       return route.fulfill({ status: 200 });
     }
-    if (path.endsWith(`/model-uploads/${version.id}/version`)) {
-      completions++;
-      if (busyOnce && completions === 1)
+    if (path === "/grad-api/v1/artifact-imports") {
+      imported = route.request().postDataJSON();
+      return route.fulfill({
+        status: 201,
+        json: {
+          id: "imp_test",
+          status: "completed",
+          artifact_id: `${String(imported?.name)}@1`,
+          error: null,
+          error_code: null,
+        },
+      });
+    }
+    if (path.startsWith("/grad-api/"))
+      return route.fulfill({ status: 404, json: { detail: "Not found" } });
+    if (path.endsWith("/versions") && route.request().method() === "POST") {
+      publishes++;
+      published = {
+        task: decodeURIComponent(path.split("/").at(-2)!),
+        body: route.request().postDataJSON(),
+      };
+      if (busyOnce && publishes === 1)
         return route.fulfill({
           status: 503,
           json: {
@@ -137,7 +164,10 @@ const setup = async (
           },
         });
       uploaded = true;
-      return json(version);
+      return route.fulfill({
+        status: 201,
+        json: { ...version, qualification: { outcome: "pending" } },
+      });
     }
     if (
       path.endsWith(`/tasks/${task.name}/production`) &&
@@ -160,7 +190,6 @@ const setup = async (
         data: [
           {
             ...currentTask(),
-            latest_run: null,
             latest_version: uploaded ? currentVersion() : null,
           },
         ],
@@ -168,13 +197,14 @@ const setup = async (
     if (path.endsWith(`/tasks/${task.name}`)) return json(currentTask());
     if (path.endsWith("/versions"))
       return json({ data: uploaded ? [currentVersion()] : [] });
-    if (path.endsWith("/training-runs") || path.endsWith("/generations"))
+    if (path.endsWith("/generations"))
       return json({ data: [], next_cursor: null });
     if (path.startsWith("/api/")) return json({ data: [] });
     return route.continue();
   });
   return {
-    received: () => received,
+    imported: () => imported,
+    published: () => published,
     uploads: () => uploads,
     promotions: () => promotions,
     errors,
@@ -219,7 +249,7 @@ const selectFiles = async (page: Page, rank = 2) => {
 };
 
 for (const flags of ["absent", "unavailable"]) {
-  test(`training navigation and direct reload work with flags ${flags}`, async ({
+  test(`deployed models navigation and direct reload work with flags ${flags}`, async ({
     page,
   }) => {
     await setup(page);
@@ -230,28 +260,32 @@ for (const flags of ["absent", "unavailable"]) {
     await expect(
       page.getByRole("heading", { name: task.name, exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Training", exact: true }),
-    ).toBeVisible();
+    const navigation = page.locator('[data-sidebar="content"]');
+    const deployed = navigation.getByRole("link", {
+      name: "Deployed models",
+      exact: true,
+    });
+    await expect(deployed).toBeVisible();
     await page.reload();
     await expect(
       page.getByRole("heading", { name: task.name, exact: true }),
     ).toBeVisible();
-    await page.getByRole("link", { name: "Training", exact: true }).click();
+    await deployed.click();
     await expect(
       page.getByRole("button", { name: "Add model", exact: true }),
     ).toBeEnabled();
-    const navigation = page.locator('[data-sidebar="content"]');
+    await expect(deployed).toHaveAttribute("data-active", "true");
+    for (const name of ["Datasets", "Runs", "Artifacts"])
+      await expect(
+        navigation.getByRole("link", { name, exact: true }),
+      ).toBeVisible();
     await expect(
-      navigation.getByRole("link", { name: "Training", exact: true }),
-    ).toBeVisible();
-    await expect(
-      navigation.getByRole("link", { name: "Training", exact: true }),
-    ).toHaveAttribute("data-active", "true");
+      page.getByRole("link", { name: "Train a model", exact: true }),
+    ).toHaveAttribute("href", "/training/runs/new");
   });
 }
 
-test("retries busy validation without retransmitting uploaded files", async ({
+test("retries a busy publish without re-uploading or re-importing the adapter", async ({
   page,
 }) => {
   const state = await setup(page, "admin", true);
@@ -267,10 +301,14 @@ test("retries busy validation without retransmitting uploaded files", async ({
       "Another adapter is being validated. Please try again shortly.",
     ),
   ).toBeVisible();
-  expect(state.uploads()).toBe(2);
+  expect(state.uploads()).toBe(1);
   await submit.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(state.uploads()).toBe(2);
+  expect(state.uploads()).toBe(1);
+  expect(state.published()).toEqual({
+    task: "retry-model",
+    body: { artifact: "retry-model@1", name: version.name },
+  });
 });
 
 const uploadThenPromote = async (page: Page) => {
@@ -383,18 +421,22 @@ for (const mobile of [false, true]) {
       page.getByText("Not yet served", { exact: false }),
     ).toBeVisible();
     const modelName = `test-org/${task.name}/${version.name}`;
-    await expect(page.getByText(`Model name: ${modelName}`)).toBeVisible();
+    await expect(
+      page.getByText(`published as ${modelName}`, { exact: false }),
+    ).toBeVisible();
     await expect(
       page.getByRole("heading", { level: 2, name: modelName }),
     ).toBeVisible();
-    expect(state.received()).toMatchObject({
-      create_task: true,
-      task: task.name,
-      name: version.name,
-      base_model_id: task.base_model_id,
+    expect(state.imported()).toMatchObject({
+      source: { kind: "upload", upload_id: "f".repeat(64) },
+      format: "peft_lora",
+      name: task.name,
     });
-    expect(state.received()).not.toHaveProperty("base_model_revision");
-    expect(state.uploads()).toBe(2);
+    expect(state.published()).toEqual({
+      task: task.name,
+      body: { artifact: `${task.name}@1`, name: version.name },
+    });
+    expect(state.uploads()).toBe(1);
     expect(state.errors).toEqual([]);
   });
 }
@@ -423,9 +465,9 @@ test("uploads another version from an existing task and rejects unsupported file
     .last()
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(state.received()).toMatchObject({
-    create_task: false,
+  expect(state.published()).toMatchObject({
     task: task.name,
+    body: { name: version.name },
   });
 });
 
@@ -549,36 +591,6 @@ test("shows detected adapter details without model or revision fields", async ({
   await expect(
     dialog.getByRole("textbox", { name: "Base checkpoint revision" }),
   ).toHaveCount(0);
-});
-
-// Settings are hidden while models are delivered by the Gradiated team.
-test.skip("model dropdown scrolls with the mouse wheel", async ({ page }) => {
-  await setup(page);
-  await page.route("**/api/v1/models?external=true", (route) =>
-    route.fulfill({
-      json: {
-        data: Array.from({ length: 24 }, (_, index) => ({
-          id: `test/model-${index}`,
-          name: `External model ${index}`,
-          status: "available",
-        })),
-      },
-    }),
-  );
-  await page.goto(`/tasks/${task.name}?tab=settings`);
-  await page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await page
-    .getByRole("combobox", { name: "Comparison model", exact: true })
-    .click();
-  const list = page.locator("[cmdk-list]");
-  await expect(
-    page.getByRole("option", { name: "External model 23" }),
-  ).toHaveCount(1);
-  await list.hover();
-  await page.mouse.wheel(0, 500);
-  await expect
-    .poll(() => list.evaluate((element) => element.scrollTop))
-    .toBeGreaterThan(0);
 });
 
 test("slugifies model and version names as they are typed", async ({
@@ -879,7 +891,6 @@ test("switching playground models clears the report version task context", async
           {
             ...task,
             production_version_id: version.id,
-            latest_run: null,
             latest_version: deliveredVersion,
           },
           {
@@ -887,7 +898,6 @@ test("switching playground models clears the report version task context", async
             id: "00000000-0000-4000-8000-000000000007",
             name: "other-model",
             production_version_id: version.id,
-            latest_run: null,
             latest_version: deliveredVersion,
           },
         ],

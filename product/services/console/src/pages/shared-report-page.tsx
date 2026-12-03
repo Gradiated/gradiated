@@ -2,13 +2,13 @@ import { VERSION_REPORT_FILE } from "@gradiated/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { FileText } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 
 import {
   getSharedReport,
   getSharedReportFileContent,
   getSharedReportFileDownload,
-} from "@/api/training";
+} from "@/api/tasks";
 import {
   parseReport,
   type ParsedReport,
@@ -18,8 +18,6 @@ import {
   type ReportFile,
   type ReportSource,
 } from "@/components/report/training-report";
-import { AdapterExplorerButton } from "@/components/adapter-explorer/explorer-dialog";
-import { loadAnonymousFlags, useFeatureFlag } from "@/lib/feature-flags";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReportContents, VersionFacts } from "@/components/report/version-rail";
 import { httpStatus } from "@/lib/errors";
@@ -93,8 +91,6 @@ export const SharedReportPage = () => {
   });
   const openCase = useSearch({ from: "/share/$versionId/$signature" });
   const navigate = useNavigate({ from: "/share/$versionId/$signature" });
-  useEffect(loadAnonymousFlags, []);
-  const exploreWeights = useFeatureFlag("explore-weights");
   const link = useMemo(
     () => ({ version_id: versionId, signature }),
     [versionId, signature],
@@ -204,14 +200,6 @@ export const SharedReportPage = () => {
           aria-label="Version"
           className="flex w-full flex-col lg:sticky lg:top-6 lg:w-72 lg:flex-none [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"
         >
-          {exploreWeights === true &&
-          shared.data.adapter.format === "peft_lora" ? (
-            <AdapterExplorerButton
-              target={{ kind: "shared", versionId, signature }}
-              title={`${summary.task}/${summary.version}`}
-              baseModelId={summary.baseModelId}
-            />
-          ) : null}
           <ReportContents headings={report.data?.headings} />
           <VersionFacts
             baseModelId={summary.baseModelId}
@@ -219,7 +207,9 @@ export const SharedReportPage = () => {
             adapter={
               shared.data.adapter.format === "cartridge"
                 ? `Cartridge, ${(shared.data.adapter.num_tokens ?? 0).toLocaleString()} tokens`
-                : `LoRA, rank ${shared.data.adapter.rank ?? "unknown"}`
+                : shared.data.adapter.format === "router_bundle"
+                  ? "Router"
+                  : `LoRA, rank ${shared.data.adapter.rank ?? "unknown"}`
             }
             sizeBytes={shared.data.adapter.size_bytes}
           />

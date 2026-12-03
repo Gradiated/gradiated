@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef } from "react";
 import type { ReactElement } from "react";
+import { ArticleOpening } from "../../../../../../hardware/publishing/sand-to-thought/shared/ArticleOpening";
 import { SectionFab } from "../../design";
 import { useRailDocNav } from "../../design/RailShell";
 import { SandCircuitArtwork } from "../../design/SandCircuitArtwork";
@@ -29,7 +30,7 @@ const chapters = [
   ...contents,
 ];
 
-export const SandJourney = (): ReactElement => {
+export const SandJourney = ({ author }: { author: string }): ReactElement => {
   const hostRef = useRef<HTMLElement>(null);
   const subsections = useSandSubsections(hostRef, chapters);
   const headings = useMemo(
@@ -103,7 +104,11 @@ export const SandJourney = (): ReactElement => {
           >
             <SandCircuitArtwork />
           </figure>
-          <SandMarkup className="sand-intro" html={introduction} />
+          <ArticleOpening
+            className="sand-intro"
+            html={introduction}
+            author={author}
+          />
           <div className="post">
             <div className="stage-col">
               <SandStage />

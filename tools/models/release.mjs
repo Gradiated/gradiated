@@ -34,11 +34,6 @@ export const bundles = {
     "tools/virtual-kubelet/host_agent_test.py",
     "tools/virtual-kubelet/host_state_test.py",
   ],
-  training: [
-    "product/inference/training",
-    "product/packages/autotrain",
-    "product/packages/contracts/src/training-recipe.json",
-  ],
   "glm-5-3-flash-sglang": [
     "product/inference/bundles/glm-5-3-flash-sglang",
     "product/inference/runtimes/glm-sglang",
@@ -112,6 +107,13 @@ export const bundles = {
   "kev-9b": [
     "product/inference/bundles/kev-9b",
     "product/inference/runtimes/kev/adapter.py",
+  ],
+  "router-heads": [
+    "product/inference/bundles/router-heads",
+    "product/inference/runtimes/router",
+    "product/inference/runtimes/kev/adapter.py",
+    "product/inference/lora/artifacts.py",
+    "product/inference/lora/grants.py",
   ],
   "jevk5-sglang": [
     "product/inference/bundles/jevk5-sglang",

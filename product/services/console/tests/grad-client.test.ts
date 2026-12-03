@@ -8,7 +8,7 @@ import {
   tokenStaleTime,
   trainingTokenQuery,
 } from "@/api/grad";
-import { ApiError } from "@/api/client";
+import { ApiError, api } from "@/api/client";
 import { authorizedFetch } from "@/lib/grad/authorized-fetch";
 import {
   GRAD_KEY,
@@ -55,6 +55,7 @@ const tokens = () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("authorizedFetch", () => {
@@ -345,10 +346,11 @@ describe("product API calls", () => {
   it.each([405, 501])(
     "treats %i from publish as not available yet",
     async (status) => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async () => new Response(null, { status })),
-      );
+      vi.spyOn(api, "POST").mockResolvedValue({
+        data: undefined,
+        error: undefined,
+        response: new Response(null, { status }),
+      } as Awaited<ReturnType<typeof api.POST>>);
 
       await expect(
         publishArtifactVersion({
@@ -363,15 +365,12 @@ describe("product API calls", () => {
   );
 
   it("shows a 404 from publish as the server's answer", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        Response.json(
-          { code: "not_found", detail: "The artifact was not found." },
-          { status: 404 },
-        ),
-      ),
-    );
+    const error = { code: "not_found", detail: "The artifact was not found." };
+    vi.spyOn(api, "POST").mockResolvedValue({
+      data: undefined,
+      error,
+      response: Response.json(error, { status: 404 }),
+    } as Awaited<ReturnType<typeof api.POST>>);
 
     await expect(
       publishArtifactVersion({
@@ -388,18 +387,18 @@ describe("product API calls", () => {
   });
 
   it("publishes an artifact as a model version", async () => {
-    const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
-      Response.json(
-        {
-          id: "ver_1",
-          name: "2026-11-26-1",
-          status: "unavailable",
-          qualification: { outcome: "pending" },
-        },
-        { status: 201 },
-      ),
-    );
-    vi.stubGlobal("fetch", fetch);
+    const published = {
+      id: "ver_1",
+      name: "2026-11-26-1",
+      status: "unavailable",
+      qualification: { outcome: "pending" as const },
+    };
+    const post = vi.spyOn(api, "POST").mockResolvedValue({
+      data: published,
+      error: undefined,
+      response: Response.json(published, { status: 201 }),
+    } as Awaited<ReturnType<typeof api.POST>>);
+    const controller = new AbortController();
 
     await expect(
       publishArtifactVersion({
@@ -408,35 +407,38 @@ describe("product API calls", () => {
         artifactId: "support@2026-11-26-1",
         version: "2026-11-26-1",
         idempotencyKey: "key",
+        signal: controller.signal,
       }),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       id: "ver_1",
       name: "2026-11-26-1",
       qualification: { outcome: "pending" },
     });
 
-    const [url, init] = fetch.mock.calls[0] ?? [];
-    expect(url).toBe("/api/v1/workspaces/ws-1/tasks/support/versions");
-    expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("key");
-    expect(JSON.parse(String(init?.body))).toEqual({
-      artifact: "support@2026-11-26-1",
-      name: "2026-11-26-1",
-    });
+    expect(post).toHaveBeenCalledWith(
+      "/api/v1/workspaces/{workspace_id}/tasks/{task}/versions",
+      {
+        params: { path: { workspace_id: "ws-1", task: "support" } },
+        body: {
+          artifact: "support@2026-11-26-1",
+          name: "2026-11-26-1",
+        },
+        headers: { "Idempotency-Key": "key" },
+        signal: controller.signal,
+      },
+    );
   });
 
   it("surfaces publish refusals such as a taken model name", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        Response.json(
-          {
-            code: "model_name_taken",
-            detail: "Another workspace owns this name.",
-          },
-          { status: 409 },
-        ),
-      ),
-    );
+    const error = {
+      code: "model_name_taken",
+      detail: "Another workspace owns this name.",
+    };
+    vi.spyOn(api, "POST").mockResolvedValue({
+      data: undefined,
+      error,
+      response: Response.json(error, { status: 409 }),
+    } as Awaited<ReturnType<typeof api.POST>>);
 
     await expect(
       publishArtifactVersion({
@@ -451,16 +453,10 @@ describe("product API calls", () => {
 });
 
 describe("training availability", () => {
-  it("is off without grad's URL, whatever the flag says", () => {
-    expect(trainingAvailability(true, undefined)).toBe(false);
-    expect(trainingAvailability("loading", undefined)).toBe(false);
-    expect(trainingAvailability(true, "https://api.gradiated.com")).toBe(true);
-    expect(trainingAvailability(false, "https://api.gradiated.com")).toBe(
-      false,
-    );
-    expect(trainingAvailability("loading", "https://api.gradiated.com")).toBe(
-      "loading",
-    );
+  it("follows grad's URL: no flag gates it", () => {
+    expect(trainingAvailability(undefined)).toBe(false);
+    expect(trainingAvailability("")).toBe(false);
+    expect(trainingAvailability("https://api.gradiated.com")).toBe(true);
   });
 });
 

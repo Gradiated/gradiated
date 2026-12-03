@@ -37,7 +37,9 @@ const fixture = (t) => {
     writeFileSync(
       path.join(checkout, file),
       file === recovery
-        ? "            image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product:old\n".repeat(3)
+        ? "            image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product:old\n".repeat(
+            3,
+          )
         : "# fixture manifest\n",
     );
   }
@@ -135,7 +137,10 @@ test("publishes recovery worker image updates together with the release", (t) =>
     updated.trim(),
   );
   assert.deepEqual(
-    f.git(f.checkout, "diff", "--name-only", "HEAD^", "HEAD").split("\n").sort(),
+    f
+      .git(f.checkout, "diff", "--name-only", "HEAD^", "HEAD")
+      .split("\n")
+      .sort(),
     [metadata, recovery].sort(),
   );
 });

@@ -6,7 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { ArrowUpRight, Download } from "lucide-react";
 import { useState } from "react";
 
-import { getAdapterDownload } from "@/api/training";
+import { getAdapterDownload } from "@/api/tasks";
 import { CodeSnippet } from "@/components/code-snippet";
 import { CopyStateIcon } from "@/components/copy-state-icon";
 import { ModelOption, modelOption } from "@/components/model-label";
@@ -130,7 +130,9 @@ export const DownloadAdapterDialog = ({
           <DialogDescription>
             {adapter.format === "cartridge"
               ? "A cartridge: learned input embeddings that go in front of the system prompt of the unchanged base model."
-              : "A standard PEFT LoRA adapter you can serve anywhere its base model runs."}
+              : adapter.format === "router_bundle"
+                ? "A router: a small head on a frozen backbone that picks which candidate model to call."
+                : "A standard PEFT LoRA adapter you can serve anywhere its base model runs."}
           </DialogDescription>
         </DialogHeader>
 
@@ -154,11 +156,21 @@ export const DownloadAdapterDialog = ({
               <span className="text-muted-foreground">Unknown</span>
             )}
           </Detail>
-          <Detail label={adapter.format === "cartridge" ? "Tokens" : "Rank"}>
+          <Detail
+            label={
+              adapter.format === "cartridge"
+                ? "Tokens"
+                : adapter.format === "router_bundle"
+                  ? "Candidates"
+                  : "Rank"
+            }
+          >
             <span className="tabular-nums">
               {adapter.format === "cartridge"
                 ? adapter.num_tokens.toLocaleString()
-                : adapter.rank}
+                : adapter.format === "router_bundle"
+                  ? adapter.candidates.length
+                  : adapter.rank}
             </span>
           </Detail>
           <Detail label="Size">
@@ -191,6 +203,13 @@ export const DownloadAdapterDialog = ({
               ? " and the token IDs they were trained behind"
               : ""}
             .
+          </p>
+        ) : adapter.format === "router_bundle" ? (
+          <p className="text-xs text-muted-foreground">
+            <span className="font-mono">router_config.json</span> holds the
+            candidates and routing policy;{" "}
+            <span className="font-mono">router_head.safetensors</span> holds the
+            head.
           </p>
         ) : (
           <div className="space-y-2">

@@ -2,14 +2,23 @@ import { Link, useParams } from "@tanstack/react-router";
 import { CircleStop, LoaderCircle, Play, RefreshCw } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
+import { ModelLabel } from "@/components/model-label";
+import { Timestamp } from "@/components/timestamp";
 import { ArtifactCard } from "@/components/training/artifact-card";
 import { CheckpointsTable } from "@/components/training/checkpoints-table";
+import { CopyIdChip } from "@/components/training/cli-command-dialogs";
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { EvalChart, LossChart } from "@/components/training/run-charts";
 import { RunProgress } from "@/components/training/run-progress";
 import { RunTimeline } from "@/components/training/run-timeline";
 import { RunStatusBadge } from "@/components/training/status-badge";
-import { BackLink, Stat, StatGrid } from "@/components/training/training-ui";
+import {
+  BackLink,
+  DetailList,
+  SectionCard,
+  Stat,
+  StatGrid,
+} from "@/components/training/training-ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,7 +40,7 @@ import {
 import { useProductContext } from "@/hooks/use-product-context";
 import { useRunEvents, type RunEventsState } from "@/hooks/use-run-events";
 import { formatMetric } from "@/lib/grad/eval-report";
-import { formatCost, formatDateTime, formatTokens } from "@/lib/grad/format";
+import { formatCost, formatSci, formatTokens } from "@/lib/grad/format";
 import { canResumeRun, isTerminalRun, RECIPE_LABEL } from "@/lib/grad/labels";
 import { lossSeries } from "@/lib/grad/run-events";
 import type { Run } from "@/lib/grad/types";
@@ -45,7 +54,7 @@ export const RunPage = () => {
   return <RunPageBody key={`${workspaceId}:${runId}`} runId={runId} />;
 };
 
-const back = <BackLink to="/training/runs">Training runs</BackLink>;
+const back = <BackLink to="/training/runs">Runs</BackLink>;
 
 const RunPageBody = ({ runId }: { runId: string }) => {
   const run = useRun(runId);
@@ -121,6 +130,11 @@ const RunDetail = ({ run }: { run: Run }) => {
     series.findLast((point) => point.evalLoss !== undefined)?.evalLoss ??
     metric?.evalLoss;
 
+  const adapterSummary =
+    run.resolvedConfig.adapter.kind === "lora"
+      ? `LoRA r${run.resolvedConfig.adapter.rank} α${run.resolvedConfig.adapter.alpha}`
+      : run.resolvedConfig.adapter.kind;
+
   return (
     <ConsolePage
       page="training"
@@ -128,12 +142,12 @@ const RunDetail = ({ run }: { run: Run }) => {
       width="wide"
       back={back}
       description={
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <RunStatusBadge status={run.status} />
-          <span>{RECIPE_LABEL[run.recipeKind]}</span>
-          <span aria-hidden="true">·</span>
-          <code className="font-mono text-xs">{run.resolvedConfig.model}</code>
-          <span aria-hidden="true">·</span>
+          <ModelLabel
+            id={run.resolvedConfig.model}
+            className="text-sm text-foreground"
+          />
           <Link
             to="/training/datasets/$datasetName"
             params={{ datasetName: run.datasetName }}
@@ -141,12 +155,12 @@ const RunDetail = ({ run }: { run: Run }) => {
           >
             {run.datasetName} v{run.datasetVersion}
           </Link>
-          <span aria-hidden="true">·</span>
-          <span>Created {formatDateTime(run.createdAt)}</span>
+          <Timestamp value={run.createdAt} />
         </span>
       }
       actions={
-        <>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <CopyIdChip id={run.id} label="Copy run ID" />
           {!isTerminalRun(run.status) ? (
             <Button
               variant="outline"
@@ -179,7 +193,7 @@ const RunDetail = ({ run }: { run: Run }) => {
               Resume
             </Button>
           ) : null}
-        </>
+        </div>
       }
     >
       <div className="space-y-5">
@@ -230,7 +244,46 @@ const RunDetail = ({ run }: { run: Run }) => {
             <CheckpointsTable
               checkpoints={checkpoints.data ?? []}
               loading={checkpoints.isPending}
+              runName={run.name}
+              datasetName={run.datasetName}
+              canDeploy={canManageOrganization(selectedOrganization)}
             />
+            <SectionCard title="Configuration">
+              <DetailList
+                items={[
+                  { label: "Recipe", value: RECIPE_LABEL[run.recipeKind] },
+                  {
+                    label: "Base model",
+                    value: <ModelLabel id={run.resolvedConfig.model} />,
+                  },
+                  { label: "Adapter", value: adapterSummary },
+                  {
+                    label: "Learning rate",
+                    value: (
+                      <span className="tabular-nums">
+                        {formatSci(run.resolvedConfig.lr)}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: "Batch size",
+                    value: (
+                      <span className="tabular-nums">
+                        {run.resolvedConfig.batchSize}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: "Epochs",
+                    value: (
+                      <span className="tabular-nums">
+                        {run.resolvedConfig.epochs}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </SectionCard>
           </div>
           <RunTimeline
             events={stream.events}

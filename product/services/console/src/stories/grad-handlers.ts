@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 
-import type { Run, RunEvent } from "@/lib/grad/types";
+import { defaultIntegrationName, providerSpec } from "@/lib/grad/integrations";
+import type { Integration, Run, RunEvent } from "@/lib/grad/types";
 import {
   artifact,
   baseModels,
@@ -9,16 +10,31 @@ import {
   evalFailures,
   evals,
   imports,
+  integrations,
   plan,
+  readyTrainer,
   records,
   runEvents,
   runs,
   sources,
+  trainerHistoryOps,
+  trainerOps,
+  trainers,
+  trainerSnapshots,
   usageSummary,
 } from "@/stories/grad-fixtures";
 import { handlers } from "@/stories/handlers";
 
 const API = "/grad-api/v1";
+// The main API owns integrations; grad only tests them.
+const INTEGRATIONS = "/api/v1/workspaces/:workspaceId/integrations";
+
+const noUsage: Integration["usedBy"] = {
+  count: 0,
+  sources: [],
+  imports: [],
+  runs: [],
+};
 
 // Digits do not follow one rule on the wire (`recall_at_10` but `quality_drop_ci95`).
 const WIRE_NAMES: Record<string, string> = {
@@ -81,20 +97,24 @@ const eventStream = (
 
 export interface GradStoryOptions {
   runs?: readonly Run[];
+  trainers?: typeof trainers;
   datasets?: typeof datasets;
   evals?: typeof evals;
   deploy?: "unavailable" | "published";
   planError?: boolean;
   loading?: boolean;
+  integrations?: readonly Integration[];
 }
 
 export const gradHandlers = ({
   runs: runRows = runs,
+  trainers: trainerRows = trainers,
   datasets: datasetRows = datasets,
   evals: evalRows = evals,
   deploy = "unavailable",
   planError = false,
   loading = false,
+  integrations: integrationRows = integrations,
 }: GradStoryOptions = {}) => {
   const findRun = (id: unknown) => runRows.find((run) => run.id === id);
 
@@ -176,6 +196,11 @@ export const gradHandlers = ({
         : json(plan),
     ),
     http.post(`${API}/runs`, () => json(runRows[0])),
+    http.get(`${API}/artifacts`, async () => {
+      if (loading) await delay("infinite");
+
+      return page([artifact]);
+    }),
     http.get(`${API}/artifacts/:id/download-url`, () =>
       json({
         url: "https://storage.example.com/artifact.grad.tar.gz",
@@ -186,6 +211,207 @@ export const gradHandlers = ({
       }),
     ),
     http.get(`${API}/artifacts/:id`, () => json(artifact)),
+    http.get(`${API}/trainers`, async () => {
+      if (loading) await delay("infinite");
+
+      return page(trainerRows);
+    }),
+    http.get(`${API}/trainers/:id`, ({ params }) => {
+      const found = trainerRows.find((trainer) => trainer.id === params.id);
+
+      return found
+        ? json(found)
+        : problem(404, "not_found", "Trainer not found");
+    }),
+    http.post(`${API}/trainers`, () =>
+      json({ ...readyTrainer, mode: "sample", status: "ready" }),
+    ),
+    http.post(`${API}/trainers/:id/close`, ({ params }) => {
+      const found = trainerRows.find((trainer) => trainer.id === params.id);
+
+      return found
+        ? json({ ...found, status: "closed", closing: true })
+        : problem(404, "not_found", "Trainer not found");
+    }),
+    http.get(`${API}/trainers/:id/snapshots`, () =>
+      json({ data: trainerSnapshots }),
+    ),
+    http.delete(`${API}/trainers/:id/snapshots/:seq`, ({ params }) =>
+      json({
+        ...trainerSnapshots[0],
+        seq: Number(params.seq),
+        status: "released",
+      }),
+    ),
+    http.get(`${API}/trainers/:id/ops`, () =>
+      page([...trainerOps, ...trainerHistoryOps]),
+    ),
+    http.get(`${API}/trainers/:id/ops/:opId`, ({ params }) => {
+      const found = [...trainerOps, ...trainerHistoryOps].find(
+        (op) => op.id === params.opId,
+      );
+
+      return found ? json(found) : problem(404, "not_found", "Op not found");
+    }),
+    http.get(`${API}/checkpoints/:id`, ({ params }) =>
+      json({
+        id: String(params.id),
+        workspaceId: "00000000-0000-4000-8000-000000000002",
+        runId: null,
+        trainerId: readyTrainer.id,
+        attempt: 1,
+        step: 48,
+        evalScore: null,
+        format: "peft_lora",
+        sha256: "9f2c".padEnd(64, "0"),
+        sizeBytes: 167_772_160,
+        metadata: { tag: "eval-best" },
+        best: false,
+        final: false,
+        expiresAt: "2026-11-27T10:45:00Z",
+        createdAt: "2026-11-26T10:45:00Z",
+      }),
+    ),
+    http.post(`${API}/checkpoints/:id/promote`, async ({ request }) => {
+      const body = (await request.json().catch(() => ({}))) as {
+        name?: string;
+      };
+      const name = body.name ?? artifact.name;
+
+      return json({
+        ...artifact,
+        id: `${name}@2026-12-02-1`,
+        name,
+        version: "2026-12-02-1",
+      });
+    }),
+    http.patch(`${API}/checkpoints/:id`, ({ params }) =>
+      json({
+        id: String(params.id),
+        workspaceId: "00000000-0000-4000-8000-000000000002",
+        runId: null,
+        trainerId: readyTrainer.id,
+        attempt: 1,
+        step: 48,
+        evalScore: null,
+        format: "peft_lora",
+        sha256: "9f2c".padEnd(64, "0"),
+        sizeBytes: 167_772_160,
+        metadata: {},
+        best: false,
+        final: false,
+        expiresAt: null,
+        createdAt: "2026-11-26T10:45:00Z",
+      }),
+    ),
+    http.post(`${API}/media`, () =>
+      json({
+        id: "med_0123456789abcdef01234567",
+        kind: "image",
+        mime: "image/png",
+        sizeBytes: 128,
+        sha256: "a".repeat(64),
+        createdAt: "2026-11-26T11:00:00Z",
+      }),
+    ),
+    http.get("/api/v1/organizations/:organizationId/github-installations", () =>
+      HttpResponse.json({
+        status: "installed",
+        installations: [
+          {
+            id: 4201,
+            account: "acme",
+            account_type: "Organization",
+            manage_url:
+              "https://github.com/organizations/acme/settings/installations/4201",
+            repository_selection: "selected",
+            repository_count: 3,
+            repositories: ["acme/trainer", "acme/eval-harness", "acme/data"],
+          },
+        ],
+      }),
+    ),
+    http.get("/api/v1/organizations/:organizationId/engineer-onboarding", () =>
+      HttpResponse.json({
+        nda: null,
+        slack: {
+          channel_id: "C0STORYBOOK",
+          channel_name: "ext-acme-gradiated",
+          status: "pending",
+          invited_email: "alex@acme.com",
+          invited_at: "2026-11-26T10:00:00.000Z",
+        },
+        github_installations: [
+          { id: 4201, account: "acme", repository_selection: "selected" },
+        ],
+        contact_channel: "slack",
+        submitted_at: "2026-11-26T10:30:00.000Z",
+      }),
+    ),
+    http.get(INTEGRATIONS, () => page(integrationRows)),
+    http.post(INTEGRATIONS, async ({ request }) => {
+      const body = (await request.json().catch(() => ({}))) as {
+        provider?: Integration["provider"];
+        name?: string;
+        host?: string;
+      };
+      const provider = body.provider ?? "langfuse";
+      return json({
+        id: "int_0000000000000000000000ff",
+        workspaceId: "00000000-0000-4000-8000-000000000002",
+        name: body.name ?? defaultIntegrationName(provider, integrationRows),
+        provider,
+        host: body.host ?? providerSpec(provider).defaultHost ?? "",
+        status: "pending",
+        lastError: null,
+        lastCheckedAt: null,
+        usedBy: noUsage,
+        createdAt: "2026-11-26T12:00:00Z",
+        updatedAt: "2026-11-26T12:00:00Z",
+      });
+    }),
+    http.post(`${API}/integrations/:name/test`, ({ params }) => {
+      const name = String(params.name);
+      const found = integrationRows.find((i) => i.name === name);
+      return json({
+        ...(found ?? { ...integrations[0]!, name, usedBy: noUsage }),
+        status: "active",
+        lastError: null,
+        lastCheckedAt: "2026-11-26T12:00:05Z",
+      });
+    }),
+    http.patch(`${INTEGRATIONS}/:name`, async ({ params, request }) => {
+      const found = integrationRows.find((i) => i.name === params.name);
+      const body = (await request.json().catch(() => ({}))) as {
+        host?: string;
+        credentials?: Record<string, string>;
+      };
+      // New credentials must name the host they are for, as the main API requires.
+      if (Object.keys(body.credentials ?? {}).length > 0 && !body.host)
+        return problem(
+          422,
+          "integration_host_required",
+          "Send the integration's host with its new credentials.",
+        );
+      return found
+        ? json({ ...found, updatedAt: "2026-11-26T12:00:00Z" })
+        : problem(404, "not_found", "Integration not found");
+    }),
+    http.delete(`${INTEGRATIONS}/:name`, ({ params }) => {
+      const found = integrationRows.find((i) => i.name === params.name);
+      return found && found.usedBy.count > 0
+        ? HttpResponse.json(
+            {
+              type: "about:blank",
+              status: 409,
+              code: "integration_in_use",
+              detail: `Integration '${found.name}' is in use.`,
+              used_by: toWire(found.usedBy),
+            },
+            { status: 409 },
+          )
+        : new HttpResponse(null, { status: 204 });
+    }),
     http.get(`${API}/base-models`, () => json({ data: baseModels })),
     http.get(`${API}/datasets`, async () => {
       if (loading) await delay("infinite");
@@ -214,6 +440,9 @@ export const gradHandlers = ({
     }),
     http.get(`${API}/sources`, () => page(sources)),
     http.post(`${API}/sources/:id/sync`, () => json(imports[0])),
+    http.post(`${API}/datasets/:name/sources`, ({ params }) =>
+      json({ ...sources[0]!, id: "src_new", dataset: String(params.name) }),
+    ),
     http.get(`${API}/imports`, () => page(imports)),
     http.post(`${API}/uploads`, () =>
       json({

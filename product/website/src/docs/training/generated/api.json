@@ -1,5 +1,5 @@
 {
- "version": "0.2.0-alpha.15",
+ "version": "0.2.0-alpha.16",
  "title": "Gradiated Training & Serving API",
  "operations": [
   {
@@ -3388,7 +3388,7 @@
    "responses": [
     {
      "status": 201,
-     "description": "The new integration (untested).",
+     "description": "The new integration (pending).",
      "contentType": "application/json",
      "schema": {
       "$ref": "Integration"
@@ -5836,6 +5836,17 @@
      "type": "string",
      "format": "date-time",
      "description": "When it was released."
+    },
+    "console_url": {
+     "description": "Web console deep-link when GRAD_CONSOLE_URL is configured; null otherwise.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   },
@@ -7222,6 +7233,17 @@
     "updated_at": {
      "type": "string",
      "format": "date-time"
+    },
+    "console_url": {
+     "description": "Web console deep-link when GRAD_CONSOLE_URL is configured; null otherwise.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   },
@@ -9692,7 +9714,7 @@
    "properties": {
     "id": {
      "type": "string",
-     "description": "Integration id (`int_` and 24 hex characters).",
+     "description": "Opaque id: `int_…` on a self-hosted server, a UUID on Gradiated Cloud. Never parse it.",
      "minLength": 1
     },
     "workspace_id": {
@@ -9790,11 +9812,11 @@
   },
   "IntegrationStatus": {
    "type": "string",
-   "description": "`ok`: the last connection test passed. `failing`: it failed (`last_error` says why). `untested`: never tested since it was created or changed.",
+   "description": "`pending`: not verified yet (created or changed since its last connection test). `active`: the last connection test passed. `failing`: it failed (`last_error` says why).",
    "enum": [
-    "ok",
-    "failing",
-    "untested"
+    "pending",
+    "active",
+    "failing"
    ]
   },
   "IntegrationUsage": {
@@ -15491,7 +15513,7 @@
   },
   "UpdateIntegrationRequest": {
    "type": "object",
-   "description": "Changes the host or rotates credentials; the status returns to `untested`. Credential fields left out keep their value (send only `secret_key` to rotate a Langfuse secret key). Rotating resumes every paused source that uses the integration.",
+   "description": "Changes the host or rotates credentials; the status returns to `pending`. Credential fields left out keep their value (send only `secret_key` to rotate a Langfuse secret key). Rotating resumes every paused source that uses the integration.",
    "properties": {
     "host": {
      "type": [
@@ -16037,6 +16059,17 @@
     },
     "capabilities": {
      "$ref": "WhoamiCapabilities"
+    },
+    "console_url": {
+     "description": "The web console's runs page for this workspace when GRAD_CONSOLE_URL is configured; null otherwise. `grad ui` opens it on Gradiated Cloud.",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   }

@@ -3,7 +3,6 @@ import { createPostHogServer } from "@gradiated/analytics/server";
 import { createApiAnalytics, createSignupHandler } from "./analytics.js";
 import { createEvaluationModelValidator } from "./catalog/evaluation-models.js";
 import { MODEL_CATALOG } from "@gradiated/contracts/model-catalog";
-import { createTrainingEngine } from "./training/engine.js";
 import {
   createAdapterProbe,
   createQualificationLock,
@@ -28,7 +27,11 @@ import {
   createTraceService,
   createTrainingService,
   createAdapterDownloads,
+  createCredentialsCipher,
   createGradArtifacts,
+  createGradIntegrations,
+  createKmsKeyWrapper,
+  createWorkspaceIntegrationService,
   ServingBasesSchema,
   createAdapterHostingService,
   createAdapterQualifier,
@@ -217,7 +220,6 @@ metrics.initializeAdapterQualifications(
   ),
 );
 
-const trainingEngine = createTrainingEngine(process.env);
 const artifactStorage = environment.TRAINING_ARTIFACTS_BUCKET
   ? new ObjectStorage(environment.TRAINING_ARTIFACTS_BUCKET)
   : undefined;
@@ -239,6 +241,29 @@ const grad = environment.GRAD_SERVER_URL
   : undefined;
 const adapterDownloads = createAdapterDownloads(artifactStorage, gradBundles);
 
+const workspaceIntegrations = createWorkspaceIntegrationService(database, {
+  cipher: createCredentialsCipher({
+    kmsKeyId: environment.INTEGRATIONS_KMS_KEY_ID,
+    kms: environment.INTEGRATIONS_KMS_KEY_ID
+      ? createKmsKeyWrapper()
+      : undefined,
+    localKey: environment.INTEGRATIONS_ENCRYPTION_KEY,
+  }),
+  grad: environment.GRAD_SERVER_URL
+    ? createGradIntegrations({
+        baseUrl: environment.GRAD_SERVER_URL,
+        authorization: async ({ workspaceId, scopes }) =>
+          (
+            await auth.signServiceToken({
+              service: "api",
+              workspaceId,
+              scopes,
+            })
+          ).token,
+      })
+    : undefined,
+});
+
 const deploymentStore = createDeploymentStore(database);
 const qualifyAdapter = createAdapterQualifier({
   targets: (modelId) => deploymentStore.adapterProbeTargets(modelId),
@@ -256,7 +281,6 @@ const training = createTrainingService(
   database,
   contents,
   adapterDownloads,
-  trainingEngine.engine,
   validateEvaluationModel,
   artifactStorage,
   qualifyAdapter,
@@ -271,6 +295,13 @@ const training = createTrainingService(
       ? {
           servingBases: ServingBasesSchema.parse(
             JSON.parse(environment.GRAD_SERVING_BASES),
+          ),
+        }
+      : {}),
+    ...(environment.GRAD_ROUTER_BACKBONES
+      ? {
+          routerBackbones: ServingBasesSchema.parse(
+            JSON.parse(environment.GRAD_ROUTER_BACKBONES),
           ),
         }
       : {}),
@@ -337,6 +368,7 @@ const app = createApp({
     usage: createUsageService(database, clickhouse),
     waitlist: createWaitlistService(database),
     workspaces: createWorkspaceApiKeyService(database, validateEvaluationModel),
+    workspaceIntegrations,
     oauthDevice: createOAuthDeviceService(database),
     traces: createTraceService(database, contents),
     training,
@@ -406,6 +438,7 @@ const trainingInternalServer = environment.TRAINING_INTERNAL_TOKEN
           database,
           createUsageEventWriter(clickhouse),
         ),
+        integrations: workspaceIntegrations.internal,
       }).fetch,
       hostname: environment.TRAINING_INTERNAL_HOST,
       port: environment.TRAINING_INTERNAL_PORT,
@@ -453,7 +486,6 @@ const shutdown = async (signal: NodeJS.Signals) => {
     if (valkey.isOpen) await valkey.quit();
   });
   await release("clickhouse", () => clickhouse.close());
-  await release("temporal", trainingEngine.close);
   await release("postgres", () => pool.end());
 };
 

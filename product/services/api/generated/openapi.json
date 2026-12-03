@@ -1322,6 +1322,9 @@
               ]
             },
             "maxItems": 100
+          },
+          "used_by": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationUsage"
           }
         },
         "required": [
@@ -1331,6 +1334,83 @@
           "detail",
           "code",
           "request_id"
+        ]
+      },
+      "WorkspaceIntegrationUsage": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Everything that uses the integration: sources, plus imports and runs that have not finished. At most 100 of each kind are listed."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "dataset": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "dataset"
+              ]
+            },
+            "maxItems": 100,
+            "description": "Sources syncing through it."
+          },
+          "imports": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id"
+              ]
+            },
+            "maxItems": 100,
+            "description": "Queued or running Hugging Face imports."
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "maxItems": 100,
+            "description": "Queued or running runs logging through it."
+          }
+        },
+        "required": [
+          "count",
+          "sources",
+          "imports",
+          "runs"
         ]
       },
       "BillingAccount": {
@@ -3067,6 +3147,197 @@
         ],
         "additionalProperties": false
       },
+      "WorkspaceIntegrationList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceIntegration"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "WorkspaceIntegration": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.",
+            "example": "langfuse-prod"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationProvider"
+          },
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Where its credentials go: the provider's base URL."
+          },
+          "status": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationStatus"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "example": "2026-08-16T12:00:00.000Z"
+          },
+          "used_by": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationUsage"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-16T12:00:00.000Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-16T12:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "provider",
+          "host",
+          "status",
+          "last_error",
+          "last_checked_at",
+          "used_by",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "A workspace's connection to a provider (Langfuse, Hugging Face, W&B, ...), used by training sources, imports and loggers. Its credentials are write-only."
+      },
+      "WorkspaceIntegrationProvider": {
+        "type": "string",
+        "enum": [
+          "langfuse",
+          "langsmith",
+          "braintrust",
+          "posthog",
+          "huggingface",
+          "wandb",
+          "mlflow"
+        ]
+      },
+      "WorkspaceIntegrationStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "active",
+          "failing"
+        ],
+        "description": "`active`: the last connection test passed. `failing`: it failed (`last_error` says why). `pending`: not tested since it was created or changed."
+      },
+      "CreateWorkspaceIntegration": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationProvider"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "Default: the provider (`langfuse`), then `langfuse-2`, `langfuse-3`, ...",
+            "example": "langfuse-prod"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The provider's base URL (https). Defaults to its public host. Required for mlflow (the tracking URI). Credentials are only ever sent to this host."
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationCredentials"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "additionalProperties": false
+      },
+      "WorkspaceIntegrationCredentials": {
+        "type": "object",
+        "properties": {
+          "public_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Langfuse public key (`pk-lf-...`)."
+          },
+          "secret_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Langfuse secret key (`sk-lf-...`)."
+          },
+          "api_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "LangSmith, Braintrust or W&B API key."
+          },
+          "personal_api_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "PostHog personal API key (`phx_...`)."
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Hugging Face access token; MLflow tracking-server bearer token (optional)."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; huggingface `token`; mlflow `token` (optional)."
+      },
+      "UpdateWorkspaceIntegration": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048,
+            "description": "The provider's base URL (https). Defaults to its public host. Required for mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Required with `credentials`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request."
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/WorkspaceIntegrationCredentials"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Changes the host or rotates credentials; the status returns to `pending`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration."
+      },
       "McpToolList": {
         "type": "object",
         "properties": {
@@ -3586,13 +3857,17 @@
           },
           {
             "$ref": "#/components/schemas/CartridgeAdapter"
+          },
+          {
+            "$ref": "#/components/schemas/RouterBundleAdapter"
           }
         ],
         "discriminator": {
           "propertyName": "format",
           "mapping": {
             "peft_lora": "#/components/schemas/PeftLoraAdapter",
-            "cartridge": "#/components/schemas/CartridgeAdapter"
+            "cartridge": "#/components/schemas/CartridgeAdapter",
+            "router_bundle": "#/components/schemas/RouterBundleAdapter"
           }
         }
       },
@@ -3760,31 +4035,69 @@
           "has_slot_token_ids"
         ]
       },
-      "StartTrainingRunResponse": {
+      "RouterBundleAdapter": {
         "type": "object",
         "properties": {
-          "id": {
+          "format": {
             "type": "string",
-            "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            "enum": [
+              "router_bundle"
+            ]
+          },
+          "artifact_uri": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/GradArtifactSource"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "base_model_revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Immutable training checkpoint declared in the adapter config, when known."
+          },
+          "declared_base_model_revision": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "validated_base_model_revision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$",
+            "description": "Supported base checkpoint used for deterministic tensor validation; this is not proof of training provenance."
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 2,
+            "maxItems": 64,
+            "description": "The models the router chooses between: the options a SystemOne choice question may offer."
+          },
+          "fallback_model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The candidate the router's policy keeps when no other is worth routing to."
           }
         },
         "required": [
-          "id"
-        ]
-      },
-      "StartTrainingRun": {
-        "type": "object",
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
-            "description": "Task to train within this workspace."
-          }
-        },
-        "required": [
-          "task_id"
+          "format",
+          "artifact_uri",
+          "sha256",
+          "size_bytes",
+          "candidates",
+          "fallback_model"
         ]
       },
       "TaskList": {
@@ -4058,329 +4371,9 @@
                   "created_at"
                 ],
                 "description": "Latest model version, including externally uploaded adapters."
-              },
-              "latest_run": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/TrainingRun"
-                  },
-                  {
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "properties": {
-                      "version_name": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "version_name"
-                    ]
-                  }
-                ],
-                "description": "Latest training run by creation time, with its own recorded evaluation and published version name."
               }
-            },
-            "required": [
-              "latest_run"
-            ]
+            }
           }
-        ]
-      },
-      "TaskTrainingSchedule": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "minLength": 1,
-        "maxLength": 256,
-        "description": "Automatic training cron in UTC (minute, hour, day of month, month, day of week). Supports lists, ranges, steps and month/day names. Day of month and day of week must both match when restricted. Null disables automatic training."
-      },
-      "RunStage": {
-        "type": "string",
-        "enum": [
-          "queued",
-          "building_dataset",
-          "awaiting_capacity",
-          "training",
-          "verifying",
-          "publishing",
-          "evaluating",
-          "cancelling",
-          "succeeded",
-          "failed",
-          "cancelled"
-        ]
-      },
-      "RunDatasetSummary": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "properties": {
-          "oldest_trace_at": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-08-16T12:00:00.000Z"
-          },
-          "newest_trace_at": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-08-16T12:00:00.000Z"
-          },
-          "eligible_examples": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "duplicates_removed": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "train": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "validation": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "test": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "evaluation_examples": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "eligible_examples",
-          "duplicates_removed",
-          "train",
-          "validation",
-          "test"
-        ]
-      },
-      "RunEvaluation": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "properties": {
-          "judging_method": {
-            "type": "string",
-            "enum": [
-              "randomized_single",
-              "both_orders"
-            ]
-          },
-          "holdout_groups": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "holdout_examples": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "comparison_model_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "judge_model_id": {
-            "$ref": "#/components/schemas/EvaluationJudge"
-          },
-          "vs_comparison": {
-            "type": "object",
-            "properties": {
-              "comparator_model_id": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
-              },
-              "win": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "tie": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "loss": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "unresolved": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              }
-            },
-            "required": [
-              "comparator_model_id",
-              "win",
-              "tie",
-              "loss",
-              "unresolved"
-            ]
-          },
-          "cost_per_request_nano_usd": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "properties": {
-              "fine_tuned": {
-                "type": "number",
-                "minimum": 0
-              },
-              "comparison": {
-                "type": "number",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "fine_tuned",
-              "comparison"
-            ]
-          },
-          "cost_basis": {
-            "type": "string",
-            "enum": [
-              "placeholder_output_only",
-              "catalog_token_estimate"
-            ]
-          },
-          "output_tokens_per_second": {
-            "type": "object",
-            "properties": {
-              "fine_tuned": {
-                "type": "number",
-                "minimum": 0
-              },
-              "comparison": {
-                "type": "number",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "fine_tuned",
-              "comparison"
-            ]
-          },
-          "error_rate": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
-          }
-        },
-        "required": [
-          "holdout_groups",
-          "holdout_examples",
-          "comparison_model_id",
-          "judge_model_id",
-          "vs_comparison",
-          "cost_per_request_nano_usd",
-          "output_tokens_per_second",
-          "error_rate"
-        ]
-      },
-      "TrainingRun": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-          },
-          "task": {
-            "type": "string"
-          },
-          "trigger": {
-            "type": "string",
-            "enum": [
-              "automation",
-              "manual"
-            ]
-          },
-          "requested_by": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-          },
-          "stage": {
-            "$ref": "#/components/schemas/RunStage"
-          },
-          "base_model_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "input_cutoff": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-08-16T12:00:00.000Z"
-          },
-          "dataset": {
-            "$ref": "#/components/schemas/RunDatasetSummary"
-          },
-          "evaluation": {
-            "$ref": "#/components/schemas/RunEvaluation"
-          },
-          "version_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-          },
-          "cancel_requested_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "example": "2026-08-16T12:00:00.000Z"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-08-16T12:00:00.000Z"
-          },
-          "finished_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "example": "2026-08-16T12:00:00.000Z"
-          }
-        },
-        "required": [
-          "id",
-          "task",
-          "trigger",
-          "requested_by",
-          "stage",
-          "base_model_id",
-          "input_cutoff",
-          "dataset",
-          "evaluation",
-          "version_id",
-          "cancel_requested_at",
-          "created_at",
-          "finished_at"
         ]
       },
       "Task": {
@@ -4417,12 +4410,6 @@
             ],
             "format": "uuid",
             "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-          },
-          "judge_model_id": {
-            "$ref": "#/components/schemas/EvaluationJudge"
-          },
-          "training_schedule": {
-            "$ref": "#/components/schemas/TaskTrainingSchedule"
           }
         },
         "required": [
@@ -4430,9 +4417,7 @@
           "name",
           "base_model_id",
           "comparison_model_id",
-          "production_version_id",
-          "judge_model_id",
-          "training_schedule"
+          "production_version_id"
         ]
       },
       "UpdateTask": {
@@ -4449,657 +4434,9 @@
             "minLength": 1,
             "maxLength": 200,
             "description": "The catalog model ID that evaluations compare trained versions against."
-          },
-          "judge_model_id": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/EvaluationJudge"
-              },
-              {
-                "description": "The catalog model ID that judges evaluations."
-              }
-            ]
-          },
-          "training_schedule": {
-            "$ref": "#/components/schemas/TaskTrainingSchedule"
           }
         },
         "additionalProperties": false
-      },
-      "TrainingRunList": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TrainingRun"
-            }
-          }
-        },
-        "required": [
-          "data"
-        ]
-      },
-      "TrainingRunEventList": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TrainingRunEvent"
-            }
-          },
-          "next_cursor": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "data",
-          "next_cursor"
-        ]
-      },
-      "TrainingRunEvent": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "exclusiveMinimum": 0
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-08-16T12:00:00.000Z"
-          },
-          "source": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
-            "description": "Service that emitted the event, such as api, worker or trainer."
-          },
-          "attempt": {
-            "type": "integer",
-            "exclusiveMinimum": 0
-          },
-          "payload": {
-            "$ref": "#/components/schemas/TrainingRunEventPayload"
-          }
-        },
-        "required": [
-          "id",
-          "at",
-          "source",
-          "attempt",
-          "payload"
-        ]
-      },
-      "TrainingRunEventPayload": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "run_created"
-                ]
-              },
-              "trigger": {
-                "type": "string",
-                "enum": [
-                  "automation",
-                  "manual"
-                ]
-              },
-              "requested_by": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "uuid",
-                "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-              },
-              "base_model_id": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
-              }
-            },
-            "required": [
-              "type",
-              "trigger",
-              "requested_by",
-              "base_model_id"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "stage_entered"
-                ]
-              },
-              "stage": {
-                "$ref": "#/components/schemas/RunStage"
-              }
-            },
-            "required": [
-              "type",
-              "stage"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "dataset_built"
-                ]
-              },
-              "oldest_trace_at": {
-                "type": "string",
-                "format": "date-time",
-                "example": "2026-08-16T12:00:00.000Z"
-              },
-              "newest_trace_at": {
-                "type": "string",
-                "format": "date-time",
-                "example": "2026-08-16T12:00:00.000Z"
-              },
-              "eligible_examples": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "duplicates_removed": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "train": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "validation": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "test": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "evaluation_examples": {
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "type",
-              "eligible_examples",
-              "duplicates_removed",
-              "train",
-              "validation",
-              "test"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "capacity_granted"
-                ]
-              },
-              "host_id": {
-                "type": "string"
-              },
-              "gpu": {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string"
-                  },
-                  "count": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0
-                  }
-                },
-                "required": [
-                  "type",
-                  "count"
-                ]
-              }
-            },
-            "required": [
-              "type",
-              "host_id",
-              "gpu"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "job_submitted"
-                ]
-              },
-              "runner": {
-                "type": "string"
-              },
-              "provider_job_id": {
-                "type": "string"
-              },
-              "host_id": {
-                "type": "string"
-              },
-              "gpu": {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string"
-                  },
-                  "count": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0
-                  }
-                },
-                "required": [
-                  "type",
-                  "count"
-                ]
-              }
-            },
-            "required": [
-              "type",
-              "runner",
-              "provider_job_id",
-              "host_id",
-              "gpu"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "job_status"
-                ]
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "running",
-                  "complete",
-                  "lost",
-                  "failed"
-                ]
-              },
-              "message": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "state"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "artifact_verified"
-                ]
-              },
-              "version_id": {
-                "type": "string",
-                "format": "uuid",
-                "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-              },
-              "sha256": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              "size_bytes": {
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "type",
-              "version_id",
-              "sha256",
-              "size_bytes"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "adapter_loaded"
-                ]
-              },
-              "host_id": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "host_id"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "evaluation_progress"
-                ]
-              },
-              "completed": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "total": {
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "type",
-              "completed",
-              "total"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "evaluation_completed"
-                ]
-              },
-              "judge": {
-                "$ref": "#/components/schemas/EvaluationJudge"
-              },
-              "groups": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "win": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "tie": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "loss": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "unresolved": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              }
-            },
-            "required": [
-              "type",
-              "judge",
-              "groups",
-              "win",
-              "tie",
-              "loss",
-              "unresolved"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "published"
-                ]
-              },
-              "version_id": {
-                "type": "string",
-                "format": "uuid",
-                "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-              },
-              "name": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "version_id",
-              "name"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "cancel_requested"
-                ]
-              },
-              "requested_by": {
-                "type": "string",
-                "format": "uuid",
-                "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-              }
-            },
-            "required": [
-              "type",
-              "requested_by"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "run_finished"
-                ]
-              },
-              "stage": {
-                "type": "string",
-                "enum": [
-                  "succeeded",
-                  "failed",
-                  "cancelled"
-                ]
-              },
-              "error_code": {
-                "type": "string",
-                "enum": [
-                  "internal",
-                  "attempt_deadline"
-                ]
-              },
-              "message": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "stage"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "note"
-                ]
-              },
-              "level": {
-                "type": "string",
-                "enum": [
-                  "info",
-                  "warning",
-                  "error"
-                ]
-              },
-              "message": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "type",
-              "level",
-              "message"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "trainer_progress"
-                ]
-              },
-              "step": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Completed optimizer updates, cumulative across checkpoint resumes."
-              },
-              "total_steps": {
-                "type": "integer",
-                "exclusiveMinimum": 0
-              },
-              "train_loss": {
-                "type": "number",
-                "description": "Primary training objective loss for this logging interval; its definition and aggregation belong to the training recipe."
-              },
-              "tokens_per_second": {
-                "type": "number",
-                "minimum": 0,
-                "description": "Non-padding input tokens per second across all training devices in this logging interval."
-              },
-              "eta_seconds": {
-                "type": "number",
-                "minimum": 0
-              },
-              "metrics": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "number"
-                },
-                "description": "Additional finite numeric measurements; metric names are extensible."
-              }
-            },
-            "required": [
-              "type",
-              "step"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "trainer_observation"
-                ]
-              },
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "message": {
-                "type": "string",
-                "minLength": 1
-              },
-              "level": {
-                "type": "string",
-                "enum": [
-                  "debug",
-                  "info",
-                  "warning",
-                  "error"
-                ]
-              },
-              "step": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "metrics": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "number"
-                },
-                "description": "Additional finite numeric measurements; metric names are extensible."
-              },
-              "details": {
-                "type": "object",
-                "additionalProperties": {}
-              }
-            },
-            "required": [
-              "type",
-              "name",
-              "message"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "trainer_checkpoint"
-                ]
-              },
-              "step": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "key": {
-                "type": "string",
-                "minLength": 1
-              },
-              "sha256": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              "size_bytes": {
-                "type": "integer",
-                "exclusiveMinimum": 0
-              }
-            },
-            "required": [
-              "type",
-              "step",
-              "key",
-              "sha256",
-              "size_bytes"
-            ]
-          }
-        ]
       },
       "TaskVersionList": {
         "type": "object",
@@ -5114,268 +4451,6 @@
         "required": [
           "data"
         ]
-      },
-      "EvaluationResults": {
-        "type": "array",
-        "items": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "group": {
-                  "type": "string"
-                },
-                "fine_tuned": {
-                  "type": "object",
-                  "properties": {
-                    "cost_nano_usd": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "description": "Saved token cost estimate in nano-USD."
-                    },
-                    "text": {
-                      "type": "string"
-                    },
-                    "tokens": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "seconds": {
-                      "type": "number",
-                      "exclusiveMinimum": 0
-                    },
-                    "usage": {
-                      "type": "object",
-                      "properties": {
-                        "input_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "output_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "cached_input_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "cache_write_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
-                      },
-                      "required": [
-                        "input_tokens",
-                        "output_tokens"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "text",
-                    "tokens",
-                    "seconds"
-                  ]
-                },
-                "comparison": {
-                  "type": "object",
-                  "properties": {
-                    "cost_nano_usd": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "description": "Saved token cost estimate in nano-USD."
-                    },
-                    "text": {
-                      "type": "string"
-                    },
-                    "tokens": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "seconds": {
-                      "type": "number",
-                      "exclusiveMinimum": 0
-                    },
-                    "usage": {
-                      "type": "object",
-                      "properties": {
-                        "input_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "output_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "cached_input_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "cache_write_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
-                      },
-                      "required": [
-                        "input_tokens",
-                        "output_tokens"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "text",
-                    "tokens",
-                    "seconds"
-                  ]
-                },
-                "judgment": {
-                  "type": "string"
-                },
-                "fine_tuned_first": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "id",
-                "group",
-                "fine_tuned",
-                "comparison",
-                "judgment",
-                "fine_tuned_first"
-              ]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "group": {
-                  "type": "string"
-                },
-                "fine_tuned": {
-                  "type": "object",
-                  "properties": {
-                    "cost_nano_usd": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "description": "Saved token cost estimate in nano-USD."
-                    },
-                    "text": {
-                      "type": "string"
-                    },
-                    "tokens": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "seconds": {
-                      "type": "number",
-                      "exclusiveMinimum": 0
-                    },
-                    "usage": {
-                      "type": "object",
-                      "properties": {
-                        "input_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "output_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "cached_input_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "cache_write_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
-                      },
-                      "required": [
-                        "input_tokens",
-                        "output_tokens"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "text",
-                    "tokens",
-                    "seconds"
-                  ]
-                },
-                "comparison": {
-                  "type": "object",
-                  "properties": {
-                    "cost_nano_usd": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "description": "Saved token cost estimate in nano-USD."
-                    },
-                    "text": {
-                      "type": "string"
-                    },
-                    "tokens": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "seconds": {
-                      "type": "number",
-                      "exclusiveMinimum": 0
-                    },
-                    "usage": {
-                      "type": "object",
-                      "properties": {
-                        "input_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "output_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "cached_input_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "cache_write_tokens": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
-                      },
-                      "required": [
-                        "input_tokens",
-                        "output_tokens"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "text",
-                    "tokens",
-                    "seconds"
-                  ]
-                },
-                "judgments": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              },
-              "required": [
-                "id",
-                "group",
-                "fine_tuned",
-                "comparison",
-                "judgments"
-              ]
-            }
-          ]
-        },
-        "minItems": 1,
-        "maxItems": 64
       },
       "AdapterDownload": {
         "type": "object",
@@ -5395,138 +4470,6 @@
         "required": [
           "url",
           "expires_at"
-        ]
-      },
-      "AdapterWeights": {
-        "type": "object",
-        "properties": {
-          "rank": {
-            "type": "integer",
-            "exclusiveMinimum": 0
-          },
-          "alpha": {
-            "type": "number",
-            "exclusiveMinimum": 0
-          },
-          "scale": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Multiplier PEFT applies to B · A: alpha / rank."
-          },
-          "parameters": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "LoRA A and B parameters in the adapter."
-          },
-          "modules": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdapterWeightModule"
-            },
-            "maxItems": 16384
-          }
-        },
-        "required": [
-          "rank",
-          "alpha",
-          "scale",
-          "parameters",
-          "modules"
-        ]
-      },
-      "AdapterWeightModule": {
-        "type": "object",
-        "properties": {
-          "module": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256,
-            "description": "Module path inside a decoder layer, such as self_attn.q_proj, or lm_head. Expert indices are folded into one module."
-          },
-          "layer": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0,
-            "description": "Decoder layer index; null for lm_head."
-          },
-          "shape": {
-            "type": "array",
-            "prefixItems": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              },
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              }
-            ],
-            "description": "Output and input features of the adapted projection."
-          },
-          "experts": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "description": "Experts folded into this module; 1 for a dense projection."
-          },
-          "rank": {
-            "type": "integer",
-            "exclusiveMinimum": 0
-          },
-          "norm": {
-            "type": "number",
-            "minimum": 0,
-            "description": "Frobenius norm of the update the adapter adds: ΔW = scale · B · A."
-          },
-          "singular_values": {
-            "type": "array",
-            "items": {
-              "type": "number",
-              "minimum": 0
-            },
-            "maxItems": 1024,
-            "description": "Singular values of ΔW, largest first. Empty when the module folds several experts or the rank is above 64."
-          },
-          "heatmap_shape": {
-            "type": "array",
-            "prefixItems": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              },
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              }
-            ],
-            "description": "Rows (output blocks) and columns (input blocks) of heatmap."
-          },
-          "heatmap": {
-            "type": "string",
-            "maxLength": 8192,
-            "description": "Base64 bytes, row-major. Each byte is the Frobenius norm of one block of ΔW, with 255 at heatmap_max."
-          },
-          "heatmap_max": {
-            "type": "number",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "module",
-          "layer",
-          "shape",
-          "experts",
-          "rank",
-          "norm",
-          "singular_values",
-          "heatmap_shape",
-          "heatmap",
-          "heatmap_max"
         ]
       },
       "PublishedTaskVersion": {
@@ -5648,7 +4591,8 @@
                 "type": "string",
                 "enum": [
                   "peft_lora",
-                  "cartridge"
+                  "cartridge",
+                  "router_bundle"
                 ]
               },
               "rank": {
@@ -5657,7 +4601,7 @@
                   "null"
                 ],
                 "exclusiveMinimum": 0,
-                "description": "LoRA rank; null for cartridges."
+                "description": "LoRA rank; null for other formats."
               },
               "num_tokens": {
                 "type": [
@@ -5665,7 +4609,7 @@
                   "null"
                 ],
                 "exclusiveMinimum": 0,
-                "description": "Cartridge positions; null for LoRA adapters."
+                "description": "Cartridge positions; null for other formats."
               },
               "size_bytes": {
                 "type": "integer",
@@ -5930,7 +4874,7 @@
                 },
                 "minProperties": 1,
                 "maxProperties": 255,
-                "description": "Per-option probabilities, rounded independently by Kev; their sum need not be exactly one."
+                "description": "Per-option probabilities, rounded independently by some runtimes, so their sum need not be exactly one. For a published router (a router_bundle model), each is that candidate model's calibrated probability of succeeding on the state: independent estimates, not a distribution, so they need not sum to one at all."
               }
             },
             "required": [
@@ -10420,413 +9364,6 @@
         }
       }
     },
-    "/api/v1/workspaces/{workspace_id}/training-runs": {
-      "post": {
-        "operationId": "startTrainingRun",
-        "summary": "Start training run",
-        "description": "Starts training a task.",
-        "tags": [
-          "Training"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "workspace_id",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StartTrainingRun"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Training accepted.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StartTrainingRunResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Already training.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Training prerequisites are not met.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "operationId": "listTrainingRuns",
-        "summary": "List training runs",
-        "description": "Lists the workspace's training runs.",
-        "tags": [
-          "Training"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "workspace_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
-              "description": "Filter runs by task ID within this workspace."
-            },
-            "required": false,
-            "description": "Filter runs by task ID within this workspace.",
-            "name": "task_id",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Runs, newest first.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TrainingRunList"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Upload conflict or invalid adapter.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspaces/{workspace_id}/training-runs/{run_id}": {
-      "delete": {
-        "operationId": "cancelTrainingRun",
-        "summary": "Cancel training run",
-        "description": "Cancels a training run.",
-        "tags": [
-          "Training"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "workspace_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "run_id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Cancellation requested."
-          },
-          "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Upload conflict or invalid adapter.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "operationId": "getTrainingRun",
-        "summary": "Get training run",
-        "description": "Gets a training run.",
-        "tags": [
-          "Training"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "workspace_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "run_id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The run.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TrainingRun"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Upload conflict or invalid adapter.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/workspaces/{workspace_id}/tasks": {
       "get": {
         "operationId": "listTasks",
@@ -11029,7 +9566,7 @@
       "patch": {
         "operationId": "updateTask",
         "summary": "Update task",
-        "description": "Changes a task's settings.",
+        "description": "Changes a task's base or comparison model.",
         "tags": [
           "Training"
         ],
@@ -11073,133 +9610,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Task"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Upload conflict or invalid adapter.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspaces/{workspace_id}/training-runs/{run_id}/events": {
-      "get": {
-        "operationId": "listTrainingRunEvents",
-        "summary": "List training run events",
-        "description": "Lists a training run's progress events.",
-        "tags": [
-          "Training"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "workspace_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "run_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "minimum": 0
-            },
-            "required": false,
-            "name": "after",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "default": 500
-            },
-            "required": false,
-            "name": "limit",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Events in order, after the cursor.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TrainingRunEventList"
                 }
               }
             }
@@ -11723,124 +10133,6 @@
         }
       }
     },
-    "/api/v1/workspaces/{workspace_id}/tasks/{task}/versions/{version_id}/evaluation": {
-      "get": {
-        "operationId": "getEvaluationResults",
-        "summary": "Get evaluation results",
-        "description": "Gets a task version's evaluation results.",
-        "tags": [
-          "Training"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "workspace_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "description": "The task's name, as sent in the capture header and shown in the console."
-            },
-            "required": true,
-            "description": "The task's name, as sent in the capture header and shown in the console.",
-            "name": "task",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "description": "The version's name or ID."
-            },
-            "required": true,
-            "description": "The version's name or ID.",
-            "name": "version_id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Held-out responses and judge decisions.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EvaluationResults"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Upload conflict or invalid adapter.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/workspaces/{workspace_id}/tasks/{task}/versions/{version_id}/adapter": {
       "get": {
         "operationId": "getAdapterDownload",
@@ -11892,124 +10184,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdapterDownload"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Upload conflict or invalid adapter.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspaces/{workspace_id}/tasks/{task}/versions/{version_id}/adapter/weights": {
-      "get": {
-        "operationId": "getAdapterWeights",
-        "summary": "Get adapter weight summary",
-        "description": "Summarizes how a task version's LoRA adapter changes each projection of the base model: the norm and singular values of each update and a coarse block heatmap. The first request for a version reads the whole adapter and can take several seconds; later requests are served from a cache.",
-        "tags": [
-          "Training"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "workspace_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "description": "The task's name, as sent in the capture header and shown in the console."
-            },
-            "required": true,
-            "description": "The task's name, as sent in the capture header and shown in the console.",
-            "name": "task",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "description": "The version's name or ID."
-            },
-            "required": true,
-            "description": "The version's name or ID.",
-            "name": "version_id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Per-projection adapter weight summary.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdapterWeights"
                 }
               }
             }
@@ -12348,156 +10522,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SharedReport"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/shared-reports/{version_id}/{signature}/adapter/weights": {
-      "get": {
-        "operationId": "getSharedAdapterWeights",
-        "summary": "Get shared adapter weight summary",
-        "description": "Public. Summarizes how a shared version's adapter changes each projection of the base model, as the workspace route does. Needs no authentication.",
-        "tags": [
-          "Shared reports"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "version_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{43}$",
-              "description": "HMAC-SHA256 of the version ID under a server-side key, base64url-encoded."
-            },
-            "required": true,
-            "description": "HMAC-SHA256 of the version ID under a server-side key, base64url-encoded.",
-            "name": "signature",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Per-projection adapter weight summary.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdapterWeights"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/shared-reports/{version_id}/{signature}/adapter/configuration": {
-      "get": {
-        "operationId": "getSharedAdapterConfiguration",
-        "summary": "Get shared adapter base structure",
-        "description": "Public. Gets the layer structure of a shared version's base model. Needs no authentication.",
-        "tags": [
-          "Shared reports"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "version_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{43}$",
-              "description": "HMAC-SHA256 of the version ID under a server-side key, base64url-encoded."
-            },
-            "required": true,
-            "description": "HMAC-SHA256 of the version ID under a server-side key, base64url-encoded.",
-            "name": "signature",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Pinned checkpoint structure.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdapterConfiguration"
                 }
               }
             }

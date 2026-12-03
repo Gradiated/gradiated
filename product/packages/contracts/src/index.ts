@@ -213,7 +213,6 @@ export {
   TRAINING_BASE_MODELS,
   type ModelUseCase,
 } from "./model-catalog.js";
-export * from "./training-dataset.js";
 
 export * from "./training-recipe.js";
 
@@ -276,3 +275,43 @@ export {
   type UsageEventBatch,
   type UsageEventRejectionCode,
 } from "./training-billing.js";
+export {
+  CREDENTIAL_FIELDS,
+  CreateWorkspaceIntegrationSchema,
+  GradIntegrationUsageResponseSchema,
+  IntegrationCredentialsSchema,
+  IntegrationIdSchema,
+  IntegrationNameSchema,
+  IntegrationUsageSchema,
+  InternalCreateIntegrationSchema,
+  InternalIntegrationListQuerySchema,
+  InternalIntegrationListSchema,
+  InternalIntegrationPathSchema,
+  InternalIntegrationSchema,
+  InternalResolveIntegrationSchema,
+  InternalResolvedIntegrationSchema,
+  InternalUpdateIntegrationSchema,
+  InternalWorkspacePathSchema,
+  MAX_CREDENTIAL_BYTES,
+  MAX_INTEGRATION_PAGE,
+  MAX_USED_BY_IDS,
+  UpdateWorkspaceIntegrationSchema,
+  WORKSPACE_INTEGRATION_PROVIDERS,
+  WORKSPACE_INTEGRATION_STATUSES,
+  WorkspaceIntegrationListQuerySchema,
+  WorkspaceIntegrationListSchema,
+  WorkspaceIntegrationPathSchema,
+  WorkspaceIntegrationProviderSchema,
+  WorkspaceIntegrationSchema,
+  WorkspaceIntegrationStatusSchema,
+  type CreateWorkspaceIntegration,
+  type CredentialField,
+  type IntegrationCredentials,
+  type IntegrationUsage,
+  type InternalCreateIntegration,
+  type InternalUpdateIntegration,
+  type UpdateWorkspaceIntegration,
+  type WorkspaceIntegration,
+  type WorkspaceIntegrationProvider,
+  type WorkspaceIntegrationStatus,
+} from "./workspace-integrations.js";

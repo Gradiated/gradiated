@@ -5,6 +5,7 @@ import type { components } from "@/api/schema";
 import { Page } from "@/stories/page-story";
 import { adapterProjectionShapes } from "@gradiated/contracts/adapter-shapes";
 import { qwen3_0_6b } from "@/stories/base-model-configs";
+import { settle } from "@/stories/grad-story";
 import { handlers } from "@/stories/handlers";
 
 const task = {
@@ -13,8 +14,6 @@ const task = {
   base_model_id: "Qwen/Qwen3-0.6B",
   comparison_model_id: null,
   production_version_id: null,
-  judge_model_id: "openai/gpt-6.1-sol",
-  training_schedule: null,
 } satisfies components["schemas"]["Task"];
 const version = {
   id: "00000000-0000-4000-8000-000000000004",
@@ -89,7 +88,6 @@ const uploadHandlers = ({
             ? [
                 {
                   ...currentTask(),
-                  latest_run: null,
                   latest_version: completed ? current() : null,
                 },
               ]
@@ -119,61 +117,69 @@ const uploadHandlers = ({
         return HttpResponse.json(currentTask());
       },
     ),
-    http.get("/api/v1/workspaces/:workspaceId/training-runs", () =>
-      HttpResponse.json({ data: [] }),
+    http.post("/api/v1/workspaces/:workspaceId/training-tokens", () =>
+      HttpResponse.json({
+        token: "storybook-training-token",
+        expires_at: "2030-01-01T00:00:00Z",
+      }),
     ),
-    http.post("/api/v1/workspaces/:workspaceId/model-uploads", () =>
-      HttpResponse.json(
-        {
-          id: version.id,
-          config_url: new URL(
-            "/storybook-adapter-files/config",
-            location.origin,
-          ).href,
-          weights_url: new URL(
-            "/storybook-adapter-files/weights",
-            location.origin,
-          ).href,
-          expires_at: "2026-10-02T13:00:00Z",
-        },
-        { status: 201 },
-      ),
+    http.get("/grad-api/v1/base-models", () => HttpResponse.json({ data: [] })),
+    http.post("/grad-api/v1/uploads", () =>
+      HttpResponse.json({
+        upload_id: "f00d".padEnd(64, "0"),
+        method: "PUT",
+        url: "/storybook-adapter-upload",
+        headers: {},
+        expires_at: "2030-01-01T00:00:00Z",
+      }),
     ),
-    http.put("/storybook-adapter-files/:file", async () => {
+    http.put("/storybook-adapter-upload", async () => {
       if (phase === "uploading") await delay("infinite");
       return new HttpResponse(null, {
         status: phase === "upload-error" ? 500 : 200,
       });
     }),
-    http.put(
-      "/api/v1/workspaces/:workspaceId/model-uploads/:uploadId/version",
-      async () => {
-        if (phase === "validating") await delay("infinite");
-        if (phase === "validation-error")
-          return HttpResponse.json(
-            {
-              detail:
+    http.post("/grad-api/v1/artifact-imports", async () => {
+      if (phase === "validating") await delay("infinite");
+      return HttpResponse.json(
+        phase === "validation-error"
+          ? {
+              id: "imp_storybook",
+              status: "failed",
+              artifact_id: null,
+              error:
                 "Invalid LoRA adapter. The tensor rank does not match the config.",
+              error_code: "invalid_artifact",
+            }
+          : {
+              id: "imp_storybook",
+              status: "completed",
+              artifact_id: `${task.name}@1`,
+              error: null,
+              error_code: null,
             },
-            { status: 409 },
-          );
-
-        completed = true;
-        return HttpResponse.json(version);
-      },
-    ),
+        { status: 201 },
+      );
+    }),
+    http.post("/api/v1/workspaces/:workspaceId/tasks/:task/versions", () => {
+      completed = true;
+      return HttpResponse.json(
+        {
+          id: version.id,
+          name: version.name,
+          qualification: { outcome: "pending" },
+        },
+        { status: 201 },
+      );
+    }),
     ...handlers,
   ];
 };
 
 const openUpload = async (canvasElement: HTMLElement, existing = false) => {
   const canvas = within(canvasElement);
-  if (!existing)
-    await canvas.findByRole(
-      "heading",
-      { name: "No tasks yet" },
-      { timeout: 10000 },
-    );
+  // The page remounts once the workspace resolves, so open the dialog after.
+  await settle(canvasElement);
   const trigger = await canvas.findByRole(
     "button",
     { name: existing ? "Upload version" : "Add model" },
@@ -312,7 +318,7 @@ export const Uploading: Story = {
       dialog.getByRole("button", { name: "Create task & upload" }),
     );
     await expect(
-      await dialog.findByRole("button", { name: "Uploading files…" }),
+      await dialog.findByRole("button", { name: "Uploading adapter…" }),
     ).toBeDisabled();
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
   },
@@ -325,9 +331,7 @@ export const Validating: Story = {
       dialog.getByRole("button", { name: "Create task & upload" }),
     );
     await expect(
-      await dialog.findByRole("button", {
-        name: "Checking adapter compatibility…",
-      }),
+      await dialog.findByRole("button", { name: "Validating artifact…" }),
     ).toBeDisabled();
   },
 };
@@ -371,7 +375,7 @@ export const UploadError: Story = {
     );
     await expect(
       await within(document.body).findByText(
-        "File upload failed. Please try again.",
+        "File upload failed (HTTP 500). Please try again.",
       ),
     ).toBeInTheDocument();
     await expect(dialog.queryByRole("alert")).toBeNull();
@@ -440,7 +444,11 @@ export const PromoteUploadedVersion: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Production")).toBeVisible();
+    // The sidebar's workspace is also named Production.
+    await waitFor(() =>
+      expect(canvas.queryByText("Not in production")).toBeNull(),
+    );
+    await expect(canvas.queryByRole("button", { name: "Promote" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Use" })).toBeEnabled();
     await expect(canvas.queryByText(/Not yet served/)).toBeNull();
   },
@@ -467,6 +475,7 @@ export const PromoteUploadedVersionTesting: Story = {
 };
 
 export const PromoteUploadedVersionRejected: Story = {
+  tags: ["request-failure"],
   args: { path: `/tasks/${task.name}` },
   parameters: {
     msw: uploadHandlers({

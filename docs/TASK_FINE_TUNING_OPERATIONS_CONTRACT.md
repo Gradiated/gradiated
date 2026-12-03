@@ -4,13 +4,13 @@ Status: specified design; deployment evidence and backup configuration still req
 
 ## Stores
 
-| Store | Owns | Never used for |
-| --- | --- | --- |
-| PostgreSQL | Policy, task configuration, task and version identities, run config and lifecycle state, model lifecycle, production pointers, host enrollment | Bodies, high-rate telemetry |
-| ClickHouse | Traces, generations, structured training execution history, checkpoint references, evaluation results, best-effort action audit events, and summaries; execution history supports recovery decisions | Required synchronous gateway state |
-| S3 | Immutable content named by accepted manifests | Anything mutable |
-| Kubernetes | Actual workload placement, allocation lifecycle and serving-process recovery | Product authorisation, training retry decisions or adapter readiness |
-| Valkey | Gateway projections, admission counters, leases, one `generation-events` stream | Source of truth for anything |
+| Store      | Owns                                                                                                                                                                                                 | Never used for                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| PostgreSQL | Policy, task configuration, task and version identities, run config and lifecycle state, model lifecycle, production pointers, host enrollment                                                       | Bodies, high-rate telemetry                                          |
+| ClickHouse | Traces, generations, structured training execution history, checkpoint references, evaluation results, best-effort action audit events, and summaries; execution history supports recovery decisions | Required synchronous gateway state                                   |
+| S3         | Immutable content named by accepted manifests                                                                                                                                                        | Anything mutable                                                     |
+| Kubernetes | Actual workload placement, allocation lifecycle and serving-process recovery                                                                                                                         | Product authorisation, training retry decisions or adapter readiness |
+| Valkey     | Gateway projections, admission counters, leases, one `generation-events` stream                                                                                                                      | Source of truth for anything                                         |
 
 Valkey is the gateway's only required synchronous internal state store. ClickHouse capture writes must not block inference. Training, evaluation and control-plane operations may depend on ClickHouse or PostgreSQL as needed. There is no requirement for training recovery to remain available during a ClickHouse outage.
 
@@ -18,17 +18,17 @@ Logical records live in the existing control modular monolith; schemas and const
 
 ## Decisions in this contract
 
-| Decision | Reason | Rejected |
-| --- | --- | --- |
-| ClickHouse owns training execution history used for logs and recovery; PostgreSQL defines runs and stores product control records; Kubernetes owns allocation state | Store each fact where it is used; avoid duplicate training step records | A blanket ban on ClickHouse recovery decisions |
-| `MergeTree` plus explicit logical dedupe | Correctness never depends on background merges | `ReplacingMergeTree`, `FINAL` |
-| Projections carry `(bootstrap_epoch, revision)` with compare-and-set; tombstones ordered | An old worker cannot resurrect a deleted model or reopen a policy | Last-write-wins projections |
-| Restriction is a three-step barrier (intent and denial, project and acknowledge, commit) | Denial takes effect before the flag flips; nothing reopens through a stale snapshot | Flipping a boolean |
-| Retention classes: sources 30 days, datasets and evidence indefinite, models by operator cleanup, intermediates 30 days | Training window, customer evidence and cost are different needs | One blanket TTL |
-| Grants are scoped by the run token; no static IAM signer; presigned URLs at most 15 minutes | Least privilege with short-lived credentials | A long-lived signer user |
-| Console-only management; one permission level for all active members | No customers yet; roles are removed rather than migrated | Role hierarchy; management API keys |
-| Availability uses Prometheus request counters, edge metrics and external probes; internal target 99.9% per month | Use existing monitoring; show missing telemetry as unknown | Per-request availability event ledger |
-| Standard managed backups of the stores in use | No custom backup service | A bespoke pipeline |
+| Decision                                                                                                                                                            | Reason                                                                              | Rejected                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------- |
+| ClickHouse owns training execution history used for logs and recovery; PostgreSQL defines runs and stores product control records; Kubernetes owns allocation state | Store each fact where it is used; avoid duplicate training step records             | A blanket ban on ClickHouse recovery decisions |
+| `MergeTree` plus explicit logical dedupe                                                                                                                            | Correctness never depends on background merges                                      | `ReplacingMergeTree`, `FINAL`                  |
+| Projections carry `(bootstrap_epoch, revision)` with compare-and-set; tombstones ordered                                                                            | An old worker cannot resurrect a deleted model or reopen a policy                   | Last-write-wins projections                    |
+| Restriction is a three-step barrier (intent and denial, project and acknowledge, commit)                                                                            | Denial takes effect before the flag flips; nothing reopens through a stale snapshot | Flipping a boolean                             |
+| Retention classes: sources 30 days, datasets and evidence indefinite, models by operator cleanup, intermediates 30 days                                             | Training window, customer evidence and cost are different needs                     | One blanket TTL                                |
+| Grants are scoped by the run token; no static IAM signer; presigned URLs at most 15 minutes                                                                         | Least privilege with short-lived credentials                                        | A long-lived signer user                       |
+| Console-only management; one permission level for all active members                                                                                                | No customers yet; roles are removed rather than migrated                            | Role hierarchy; management API keys            |
+| Availability uses Prometheus request counters, edge metrics and external probes; internal target 99.9% per month                                                    | Use existing monitoring; show missing telemetry as unknown                          | Per-request availability event ledger          |
+| Standard managed backups of the stores in use                                                                                                                       | No custom backup service                                                            | A bespoke pipeline                             |
 
 ## OPS-01 Database authority and barriers
 
@@ -61,16 +61,16 @@ Concurrent intents on one resource are serialised. A projection failure leaves a
 
 ## OPS-02 Retention
 
-| Content | Lifetime |
-| --- | --- |
-| Source traces and every copy or buffer | 30 days from trusted request start; reads and selection reject at expiry |
-| Accepted datasets and final evaluation evidence | Until the workspace is deleted, including copies of customer text |
-| Published model payloads and manifests | No expiry field; SERV-04 operator cleanup after 365 days unused |
-| Serving caches | Host-managed eviction when unused; cached files are not the authoritative artifact |
+| Content                                                   | Lifetime                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Source traces and every copy or buffer                    | 30 days from trusted request start; reads and selection reject at expiry              |
+| Accepted datasets and final evaluation evidence           | Until the workspace is deleted, including copies of customer text                     |
+| Published model payloads and manifests                    | No expiry field; SERV-04 operator cleanup after 365 days unused                       |
+| Serving caches                                            | Host-managed eviction when unused; cached files are not the authoritative artifact    |
 | Structured training execution events and result summaries | Indefinite for run history; checkpoint events do not extend checkpoint-file retention |
-| Intermediate checkpoints and retained run files | 30 days from the run's terminal `finished_at`, the single execution |
-| Unaccepted staging, partial uploads, disposable caches | Operation deadline or source expiry, whichever first |
-| Content-free audit, names, accounting, deletion evidence | Existing durable metadata policy |
+| Intermediate checkpoints and retained run files           | 30 days from the run's terminal `finished_at`, the single execution                   |
+| Unaccepted staging, partial uploads, disposable caches    | Operation deadline or source expiry, whichever first                                  |
+| Content-free audit, names, accounting, deletion evidence  | Existing durable metadata policy                                                      |
 
 Within `runs/<run_id>/`, input staging, accepted datasets, checkpoints, output and evaluation files keep their own retention classes. There is no separate quarantine prefix or blanket run-prefix deletion.
 
@@ -86,7 +86,7 @@ Private data: `us-east-1`, encryption at rest, TLS, private bucket policies, sep
 
 **Grants.** New grants require a currently authorized, non-terminal run and an unexpired JWT; cancellation does not revoke previously issued JWTs. A grant names a purpose; the server resolves one exact object and version. Authorised by the run token's `artifacts:read:<purpose>` or `artifacts:write:<purpose>` scope (RUN-04). Purposes: dataset input, run output, bounded intermediate output. Refused: arbitrary keys, prefix listing, cross-run access. URLs last at most 15 minutes and no longer than the operation or source deadline. No static IAM signer: the control service's short-lived workload credentials sign, bounded by their validity; S3 and KMS access validated together. Job specs and Kubernetes Job specifications hold identities, never signed URLs or provider keys. A write inventory precedes every PUT or multipart grant. Exports use the same exact-version inventory and lifecycle checks.
 
-**Cleanup.** Deleting a workspace archives it, which stops use at once. The worker's `training_artifact_cleanup` loop then deletes, for each run of an archived workspace, every object under `runs/<run_id>/` and then the run row (cascading to its events and task version). It waits until three hours after the run finished, so no upload grant is still valid, or until 48 hours after an unfinished run was created, past the workflow's 24-hour execution timeout. Once an archived task has no runs left, the temporal-worker deletes its Temporal schedule, whatever `training_schedule` says, and then the task row. A task update that recreated the schedule during that deletion sees the archived workspace and deletes the schedule again. The model artifacts bucket is versioned; its lifecycle rule removes noncurrent `runs/` versions 30 days after deletion. There is no per-run purge endpoint. Source TTL, temporary-file cleanup and the existing operator cleanup of unused model artifacts remain. Other cleanup uses object manifests and storage lifecycle rules.
+**Cleanup.** Deleting a workspace archives it, which stops use at once. The worker's `training_artifact_cleanup` loop then deletes, for each run of an archived workspace, every object under `runs/<run_id>/` and then the run row (cascading to its events and task version). It waits until three hours after the run finished, so no upload grant is still valid, or until 48 hours after an unfinished run was created, past the workflow's 24-hour execution timeout. Once an archived task has no runs and no Version files left, the worker's `archived_task_cleanup` loop deletes the task row. The model artifacts bucket is versioned; its lifecycle rule removes noncurrent `runs/` versions 30 days after deletion. There is no per-run purge endpoint. Source TTL, temporary-file cleanup and the existing operator cleanup of unused model artifacts remain. Other cleanup uses object manifests and storage lifecycle rules.
 
 Artifact uploads, validation and publication use structured training-run events and S3 manifests. There is no generic artifact-operation table. Grants identify exact objects; the run log records issued upload grants and their expiry before use. Model records reference published artifacts. Incomplete uploads and temporary files are cleaned within their retention bounds. Cleanup must account for non-current object versions and outstanding upload lifetimes.
 
@@ -102,36 +102,36 @@ Console-only management with authenticated sessions and the generated client. Ev
 
 No customer retire or unpublish action; `retired` is for operator cleanup; promotion never retires the previous version.
 
-| Action | Checks and result |
-| --- | --- |
-| Read task, run, model, evaluation | Membership, scope; bounded pagination |
-| Set the capture switch | Disclosure; OPS-01 barrier; no second switch |
-| Configure a task | Immutable slug; exact base, reference, recipe; field errors |
-| Request a run | Switch and permission; valid sources and recipe; one non-terminal run per task; no caps |
-| Cancel a run | RUN-02 and RUN-04 durable cancel; models stay available |
-| Promote or roll back | SERV-03; any valid available version; previous stays callable; no score gate |
-| Export a version | Membership; not restricted for deletion; short-lived exact-object grant |
-| Archive task or workspace | Restrict new capture, inference, runs; stop owned work; keep records; no deletion |
+| Action                            | Checks and result                                                                       |
+| --------------------------------- | --------------------------------------------------------------------------------------- |
+| Read task, run, model, evaluation | Membership, scope; bounded pagination                                                   |
+| Set the capture switch            | Disclosure; OPS-01 barrier; no second switch                                            |
+| Configure a task                  | Immutable slug; exact base, reference, recipe; field errors                             |
+| Request a run                     | Switch and permission; valid sources and recipe; one non-terminal run per task; no caps |
+| Cancel a run                      | RUN-02 and RUN-04 durable cancel; models stay available                                 |
+| Promote or roll back              | SERV-03; any valid available version; previous stays callable; no score gate            |
+| Export a version                  | Membership; not restricted for deletion; short-lived exact-object grant                 |
+| Archive task or workspace         | Restrict new capture, inference, runs; stop owned work; keep records; no deletion       |
 
 A task seen in valid traffic exists before configuration, collects eligible data when the switch permits, and shows `configuration_required` until base, reference, recipe and permissions are explicit. A base is never guessed from a provider name. Slugs never rename. Restore is an explicit revisioned action.
 
-| Method and path | Request and response |
-| --- | --- |
-| `GET /workspaces/:workspaceId/tasks` | Cursor, page size; summaries and next cursor |
-| `GET /workspaces/:workspaceId/connection-status` | Latest valid customer request and task from generations; capture policy; ingestion freshness; works with capture off |
-| `POST /workspaces/:workspaceId/tasks` | `slug`, `display_name`, idempotency key; 201 or existing identical result |
-| `PATCH /workspaces/:workspaceId/trace-capture` | `enabled`, `expected_revision`, disclosure version, idempotency key; 202 policy operation |
-| `PATCH /workspaces/:workspaceId` | Expected workspace revision and typed `proxy_settings`; complete projection before success, or explicit pending state |
-| `PATCH /tasks/:taskId` | Expected revision plus any of `display_name`, `base_release_id`, `reference_model_id`, `recipe_version`, `evaluation_judge_id`; 200; no slug change |
-| `POST /tasks/:taskId/training-runs` | Expected task revision, idempotency key, optional explicit source selection; 202 run |
-| `GET /training-runs/:runId` | Stage, deadline, execution identity, blocked reason, model and evaluation references |
-| `POST /training-runs/:runId/cancel` | Expected revision, idempotency key; 202 |
-| `PATCH /tasks/:taskId/production` | Target model id and expected production revision; prepare and set pointer; 200 with updated task after projection, or explicit propagation-pending response after commit |
-| `POST /models/:modelId/exports` | Idempotency key; 201 bounded download operation |
-| `POST /tasks/:taskId/archive`, `POST /workspaces/:workspaceId/archive` | Expected revision, idempotency key; 202 |
-| `POST /tasks/:taskId/restore`, `POST /workspaces/:workspaceId/restore` | Expected revision, idempotency key; 202, subject to policy and capacity |
-| `GET /operations/:operationId` | State, result reference, reason, observed revision |
-| `GET /tasks/:taskId/models`, `GET /models/:modelId`, `GET /training-runs/:runId/evaluation` | Scoped views, bounded pagination |
+| Method and path                                                                             | Request and response                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /workspaces/:workspaceId/tasks`                                                        | Cursor, page size; summaries and next cursor                                                                                                                             |
+| `GET /workspaces/:workspaceId/connection-status`                                            | Latest valid customer request and task from generations; capture policy; ingestion freshness; works with capture off                                                     |
+| `POST /workspaces/:workspaceId/tasks`                                                       | `slug`, `display_name`, idempotency key; 201 or existing identical result                                                                                                |
+| `PATCH /workspaces/:workspaceId/trace-capture`                                              | `enabled`, `expected_revision`, disclosure version, idempotency key; 202 policy operation                                                                                |
+| `PATCH /workspaces/:workspaceId`                                                            | Expected workspace revision and typed `proxy_settings`; complete projection before success, or explicit pending state                                                    |
+| `PATCH /tasks/:taskId`                                                                      | Expected revision plus any of `display_name`, `base_release_id`, `reference_model_id`, `recipe_version`, `evaluation_judge_id`; 200; no slug change                      |
+| `POST /tasks/:taskId/training-runs`                                                         | Expected task revision, idempotency key, optional explicit source selection; 202 run                                                                                     |
+| `GET /training-runs/:runId`                                                                 | Stage, deadline, execution identity, blocked reason, model and evaluation references                                                                                     |
+| `POST /training-runs/:runId/cancel`                                                         | Expected revision, idempotency key; 202                                                                                                                                  |
+| `PATCH /tasks/:taskId/production`                                                           | Target model id and expected production revision; prepare and set pointer; 200 with updated task after projection, or explicit propagation-pending response after commit |
+| `POST /models/:modelId/exports`                                                             | Idempotency key; 201 bounded download operation                                                                                                                          |
+| `POST /tasks/:taskId/archive`, `POST /workspaces/:workspaceId/archive`                      | Expected revision, idempotency key; 202                                                                                                                                  |
+| `POST /tasks/:taskId/restore`, `POST /workspaces/:workspaceId/restore`                      | Expected revision, idempotency key; 202, subject to policy and capacity                                                                                                  |
+| `GET /operations/:operationId`                                                              | State, result reference, reason, observed revision                                                                                                                       |
+| `GET /tasks/:taskId/models`, `GET /models/:modelId`, `GET /training-runs/:runId/evaluation` | Scoped views, bounded pagination                                                                                                                                         |
 
 Unknown fields rejected. Same key and payload returns the same operation; different payload 409. 401 without authentication; 404 for inaccessible resources with no cross-tenant disclosure; 409 stale revision; 422 field errors. Pending operations are never shown as completed. Membership removals serialise on the organisation row.
 

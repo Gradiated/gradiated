@@ -42,7 +42,7 @@ ls.create_feedback(
 
 ## Connect LangSmith to `grad`
 
-Connect LangSmith with a personal access token or service key that can read (`lsv2_tr_...` write-only tracing keys cannot sync), then add a source. In the console, the dataset's **Add source** dialog does both.
+Connect LangSmith with a personal access token or service key that can read (`lsv2_tr_...` write-only tracing keys cannot sync), then add a source.
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
@@ -120,7 +120,7 @@ _, _ = source.Sync(ctx).Wait(ctx)
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update langsmith` or **Settings → Integrations** in the console; that also resumes a source paused after failed syncs.
+`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update langsmith`; that also resumes a source paused after failed syncs.
 
 ## Provider details
 

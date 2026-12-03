@@ -12,25 +12,15 @@ import {
   ModelUploadSchema,
   ModelUploadPathSchema,
   TaskVersionSchema,
-  StartTrainingRunResponseSchema,
-  StartTrainingRunSchema,
   PromoteVersionSchema,
   PublishedTaskVersionSchema,
   PublishTaskVersionSchema,
   TaskVersionPathSchema,
   AdapterDownloadSchema,
-  AdapterWeightsSchema,
-  EvaluationResultsSchema,
   TaskListSchema,
   TaskPathSchema,
   TaskSchema,
   TaskVersionListSchema,
-  TrainingRunEventListSchema,
-  TrainingRunEventsQuerySchema,
-  TrainingRunListSchema,
-  TrainingRunListQuerySchema,
-  TrainingRunPathSchema,
-  TrainingRunSchema,
   UpdateTaskSchema,
   WorkspacePathSchema,
   SharedReportFilePathSchema,
@@ -40,14 +30,14 @@ import {
   problemContent,
   type Task,
   type TaskVersion,
-  type TrainingRun,
 } from "@gradiated/contracts";
-import type {
-  TaskRecord,
-  TaskVersionRecord,
-  TrainingRunRecord,
-  TrainingService,
+import {
+  TrainingRunsDisabledError,
+  type TaskRecord,
+  type TaskVersionRecord,
+  type TrainingService,
 } from "@gradiated/control";
+import type { Context } from "hono";
 import { ApiProblem, problems, requireUser } from "../http/problems.js";
 import type { ApiEnvironment } from "../types.js";
 
@@ -181,86 +171,13 @@ const updateTask = createRoute({
   path: `${base}/tasks/{task}`,
   operationId: "updateTask",
   summary: "Update task",
-  description: "Changes a task's settings.",
+  description: "Changes a task's base or comparison model.",
   tags: ["Training"],
   request: {
     params: TaskPathSchema,
     body: { content: { "application/json": { schema: UpdateTaskSchema } } },
   },
   responses: { 200: json(TaskSchema, "The updated task."), ...errors },
-});
-const listRuns = createRoute({
-  method: "get",
-  path: `${base}/training-runs`,
-  operationId: "listTrainingRuns",
-  summary: "List training runs",
-  description: "Lists the workspace's training runs.",
-  tags: ["Training"],
-  request: { params: WorkspacePathSchema, query: TrainingRunListQuerySchema },
-  responses: {
-    200: json(TrainingRunListSchema, "Runs, newest first."),
-    ...errors,
-  },
-});
-const startRun = createRoute({
-  method: "post",
-  path: `${base}/training-runs`,
-  operationId: "startTrainingRun",
-  summary: "Start training run",
-  description: "Starts training a task.",
-  tags: ["Training"],
-  request: {
-    params: WorkspacePathSchema,
-    body: {
-      required: true,
-      content: { "application/json": { schema: StartTrainingRunSchema } },
-    },
-  },
-  responses: {
-    ...errors,
-    202: json(StartTrainingRunResponseSchema, "Training accepted."),
-    409: { description: "Already training.", content: problemContent },
-    422: {
-      description: "Training prerequisites are not met.",
-      content: problemContent,
-    },
-  },
-});
-const cancelRun = createRoute({
-  method: "delete",
-  path: `${base}/training-runs/{run_id}`,
-  operationId: "cancelTrainingRun",
-  summary: "Cancel training run",
-  description: "Cancels a training run.",
-  tags: ["Training"],
-  request: { params: TrainingRunPathSchema },
-  responses: { 202: { description: "Cancellation requested." }, ...errors },
-});
-const getRun = createRoute({
-  method: "get",
-  path: `${base}/training-runs/{run_id}`,
-  operationId: "getTrainingRun",
-  summary: "Get training run",
-  description: "Gets a training run.",
-  tags: ["Training"],
-  request: { params: TrainingRunPathSchema },
-  responses: { 200: json(TrainingRunSchema, "The run."), ...errors },
-});
-const listRunEvents = createRoute({
-  method: "get",
-  path: `${base}/training-runs/{run_id}/events`,
-  operationId: "listTrainingRunEvents",
-  summary: "List training run events",
-  description: "Lists a training run's progress events.",
-  tags: ["Training"],
-  request: {
-    params: TrainingRunPathSchema,
-    query: TrainingRunEventsQuerySchema,
-  },
-  responses: {
-    200: json(TrainingRunEventListSchema, "Events in order, after the cursor."),
-    ...errors,
-  },
 });
 const listVersions = createRoute({
   method: "get",
@@ -322,22 +239,6 @@ const getVersion = createRoute({
     ...errors,
   },
 });
-const evaluationResults = createRoute({
-  method: "get",
-  path: `${base}/tasks/{task}/versions/{version_id}/evaluation`,
-  operationId: "getEvaluationResults",
-  summary: "Get evaluation results",
-  description: "Gets a task version's evaluation results.",
-  tags: ["Training"],
-  request: { params: TaskVersionPathSchema },
-  responses: {
-    200: json(
-      EvaluationResultsSchema,
-      "Held-out responses and judge decisions.",
-    ),
-    ...errors,
-  },
-});
 const downloadAdapter = createRoute({
   method: "get",
   path: `${base}/tasks/{task}/versions/{version_id}/adapter`,
@@ -351,20 +252,6 @@ const downloadAdapter = createRoute({
       AdapterDownloadSchema,
       "A short-lived adapter archive download link.",
     ),
-    ...errors,
-  },
-});
-const adapterWeights = createRoute({
-  method: "get",
-  path: `${base}/tasks/{task}/versions/{version_id}/adapter/weights`,
-  operationId: "getAdapterWeights",
-  summary: "Get adapter weight summary",
-  description:
-    "Summarizes how a task version's LoRA adapter changes each projection of the base model: the norm and singular values of each update and a coarse block heatmap. The first request for a version reads the whole adapter and can take several seconds; later requests are served from a cache.",
-  tags: ["Training"],
-  request: { params: TaskVersionPathSchema },
-  responses: {
-    200: json(AdapterWeightsSchema, "Per-projection adapter weight summary."),
     ...errors,
   },
 });
@@ -391,25 +278,7 @@ const taskResponse = (task: TaskRecord): Task => ({
   name: task.name,
   base_model_id: task.baseModelId,
   comparison_model_id: task.comparisonModelId,
-  judge_model_id: task.judgeModelId,
   production_version_id: task.productionVersionId,
-  training_schedule: task.trainingSchedule,
-});
-
-const runResponse = (run: TrainingRunRecord): TrainingRun => ({
-  id: run.id,
-  task: run.task,
-  trigger: run.trigger,
-  requested_by: run.requestedBy,
-  stage: run.stage,
-  base_model_id: run.baseModelId,
-  input_cutoff: run.inputCutoff.toISOString(),
-  dataset: run.dataset,
-  evaluation: run.evaluation,
-  version_id: run.versionId,
-  cancel_requested_at: run.cancelRequestedAt?.toISOString() ?? null,
-  created_at: run.createdAt.toISOString(),
-  finished_at: run.finishedAt?.toISOString() ?? null,
 });
 
 export const versionResponse = (
@@ -545,34 +414,6 @@ const getSharedReport = createRoute({
     ...sharedErrors,
   },
 });
-const sharedAdapterWeights = createRoute({
-  method: "get",
-  path: "/api/v1/shared-reports/{version_id}/{signature}/adapter/weights",
-  operationId: "getSharedAdapterWeights",
-  summary: "Get shared adapter weight summary",
-  description:
-    "Public. Summarizes how a shared version's adapter changes each projection of the base model, as the workspace route does. Needs no authentication.",
-  tags: ["Shared reports"],
-  request: { params: SharedReportPathSchema },
-  responses: {
-    200: json(AdapterWeightsSchema, "Per-projection adapter weight summary."),
-    ...sharedErrors,
-  },
-});
-const sharedAdapterConfiguration = createRoute({
-  method: "get",
-  path: "/api/v1/shared-reports/{version_id}/{signature}/adapter/configuration",
-  operationId: "getSharedAdapterConfiguration",
-  summary: "Get shared adapter base structure",
-  description:
-    "Public. Gets the layer structure of a shared version's base model. Needs no authentication.",
-  tags: ["Shared reports"],
-  request: { params: SharedReportPathSchema },
-  responses: {
-    200: json(AdapterConfigurationSchema, "Pinned checkpoint structure."),
-    ...sharedErrors,
-  },
-});
 const sharedReportFileContent = createRoute({
   method: "get",
   path: "/api/v1/shared-reports/{version_id}/{signature}/files/{file_id}/content",
@@ -632,11 +473,20 @@ export const registerTrainingRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   training: TrainingService,
 ) => {
+  const gone = async (c: Context<ApiEnvironment>) => {
+    await requireUser(c);
+    throw new TrainingRunsDisabledError();
+  };
+  const honoBase = "/api/v1/workspaces/:workspace_id";
+  app.all(`${honoBase}/training-runs`, gone);
+  app.all(`${honoBase}/training-runs/*`, gone);
+  app.all(`${honoBase}/tasks/:task/versions/:version_id/evaluation`, gone);
+
   app.openapi(adapterConfiguration, async (c) => {
     const user = await requireUser(c);
     const { workspace_id, model_id } = c.req.valid("param");
     return c.json(
-      await training.uploads.configuration(user.id, workspace_id, model_id),
+      await training.adapterConfiguration(user.id, workspace_id, model_id),
       200,
     );
   });
@@ -659,36 +509,6 @@ export const registerTrainingRoutes = (
     );
     return c.json(versionResponse(task, version), 200);
   });
-  app.openapi(startRun, async (c) => {
-    const user = await requireUser(c);
-    const p = c.req.valid("param");
-
-    const taskId = c.req.valid("json").task_id;
-    const run = await training.startRun(user.id, p.workspace_id, taskId);
-    c.get("analytics")?.trackWorkspace(user.id, "training_run_requested", {
-      workspace_id: p.workspace_id,
-      task_id: taskId,
-      run_id: run.id,
-    });
-
-    return c.json(run, 202);
-  });
-  app.openapi(cancelRun, async (c) => {
-    const user = await requireUser(c);
-    const p = c.req.valid("param");
-    await training.cancelRun(user.id, p.workspace_id, p.run_id);
-
-    c.get("analytics")?.trackWorkspace(
-      user.id,
-      "training_run_cancellation_requested",
-      {
-        workspace_id: p.workspace_id,
-        run_id: p.run_id,
-      },
-    );
-
-    return c.body(null, 202);
-  });
   app.openapi(listTasks, async (c) => {
     const user = await requireUser(c);
     const { workspace_id } = c.req.valid("param");
@@ -700,12 +520,6 @@ export const registerTrainingRoutes = (
           workload_benchmark: task.workloadBenchmark ?? null,
           latest_version: task.latestVersion
             ? versionResponse(task, task.latestVersion)
-            : null,
-          latest_run: task.latestRun
-            ? {
-                ...runResponse(task.latestRun),
-                version_name: task.latestRun.versionName,
-              }
             : null,
         })),
       },
@@ -737,49 +551,6 @@ export const registerTrainingRoutes = (
 
     return c.json(taskResponse(task), 200);
   });
-  app.openapi(listRuns, async (c) => {
-    const user = await requireUser(c);
-    const p = c.req.valid("param");
-    const runs = await training.listRuns(
-      user.id,
-      p.workspace_id,
-      c.req.valid("query"),
-    );
-    return c.json({ data: runs.map(runResponse) }, 200);
-  });
-  app.openapi(getRun, async (c) => {
-    const user = await requireUser(c);
-    const p = c.req.valid("param");
-    return c.json(
-      runResponse(await training.getRun(user.id, p.workspace_id, p.run_id)),
-      200,
-    );
-  });
-  app.openapi(listRunEvents, async (c) => {
-    const user = await requireUser(c);
-    const p = c.req.valid("param");
-    const page = c.req.valid("query");
-    const events = await training.listRunEvents(
-      user.id,
-      p.workspace_id,
-      p.run_id,
-      page,
-    );
-    return c.json(
-      {
-        data: events.map((event) => ({
-          id: event.id,
-          at: event.at.toISOString(),
-          source: event.source,
-          attempt: event.attempt,
-          payload: event.payload,
-        })),
-        next_cursor:
-          events.length === page.limit ? String(events.at(-1)!.id) : null,
-      },
-      200,
-    );
-  });
   app.openapi(listVersions, async (c) => {
     const user = await requireUser(c);
     const p = c.req.valid("param");
@@ -804,18 +575,6 @@ export const registerTrainingRoutes = (
     );
     return c.json(versionResponse(task, version), 200);
   });
-  app.openapi(evaluationResults, async (c) => {
-    const user = await requireUser(c);
-    const p = c.req.valid("param");
-    const results = await training.evaluationResults(
-      user.id,
-      p.workspace_id,
-      p.task,
-      p.version_id,
-    );
-    c.header("Cache-Control", "no-store");
-    return c.json(results, 200);
-  });
   app.openapi(downloadAdapter, async (c) => {
     const user = await requireUser(c);
     const p = c.req.valid("param");
@@ -827,19 +586,6 @@ export const registerTrainingRoutes = (
     );
     c.header("Cache-Control", "no-store");
     return c.json(download, 200);
-  });
-  app.openapi(adapterWeights, async (c) => {
-    const user = await requireUser(c);
-    const p = c.req.valid("param");
-    const weights = await training.adapterWeights(
-      user.id,
-      p.workspace_id,
-      p.task,
-      p.version_id,
-    );
-    // Versions never change their adapter, but membership can change.
-    c.header("Cache-Control", "private, max-age=300");
-    return c.json(weights, 200);
   });
   app.openapi(publishVersion, async (c) => {
     const user = await requireUser(c);
@@ -949,21 +695,6 @@ export const registerTrainingRoutes = (
       },
       200,
     );
-  });
-  app.openapi(sharedAdapterWeights, async (c) => {
-    const { version_id, signature } = c.req.valid("param");
-    const weights = await training.sharedAdapterWeights(version_id, signature);
-    sharedHeaders(c);
-    return c.json(weights, 200);
-  });
-  app.openapi(sharedAdapterConfiguration, async (c) => {
-    const { version_id, signature } = c.req.valid("param");
-    const structure = await training.sharedAdapterConfiguration(
-      version_id,
-      signature,
-    );
-    sharedHeaders(c);
-    return c.json(structure, 200);
   });
   app.openapi(sharedReportFileContent, async (c) => {
     const { version_id, signature, file_id } = c.req.valid("param");

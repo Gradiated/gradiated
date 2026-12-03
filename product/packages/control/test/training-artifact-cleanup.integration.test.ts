@@ -1,5 +1,3 @@
-import { createCatalogService } from "../src/catalog/service.js";
-import { createGlm53FlashModelConfiguration } from "../src/catalog/models/glm-5-3-flash.js";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
@@ -18,11 +16,8 @@ import {
   trainingRuns,
   workspaces,
 } from "../src/db/schema/index.js";
-import {
-  createTrainingArtifactCleanup,
-  deleteArchivedTasks,
-  deleteRetiredTrainingSchedules,
-} from "../src/training/artifact-cleanup.js";
+import { createTrainingArtifactCleanup } from "../src/training/artifact-cleanup.js";
+import { deleteArchivedTasks } from "../src/training/archived-tasks.js";
 import type { ContentStore } from "../src/traces/storage.js";
 import { createMemoryContentStore } from "./support/content-store.js";
 import { createTestDatabase, type TestDatabase } from "./support/postgres.js";
@@ -36,9 +31,6 @@ describe("training artifact cleanup", () => {
   let store: ContentStore;
   let clock: number;
   const now = () => new Date(clock);
-  const engine = {
-    updateSchedule: vi.fn(async (_taskId: string, _cron: string | null) => {}),
-  };
 
   beforeAll(async () => {
     db = await createTestDatabase();
@@ -48,7 +40,6 @@ describe("training artifact cleanup", () => {
     objects = new Map();
     store = createMemoryContentStore(objects);
     clock = Date.now();
-    engine.updateSchedule.mockReset().mockResolvedValue(undefined);
   });
 
   const seedRun = async (finished = true) => {
@@ -92,87 +83,6 @@ describe("training artifact cleanup", () => {
     return { ...seed, runId };
   };
 
-  it("removes retired-base Temporal timers while retaining tasks and other bases", async () => {
-    const retired = await seedTrainingTask(db.database);
-    const other = await seedTrainingTask(db.database);
-    const base = createGlm53FlashModelConfiguration();
-    await createCatalogService(db.database).upsertModel(base);
-    await db.database
-      .update(tasks)
-      .set({ baseModelId: base.id, trainingSchedule: "0 3 * * 1" })
-      .where(eq(tasks.id, retired.task.id));
-
-    await deleteRetiredTrainingSchedules(db.database, engine);
-
-    expect(engine.updateSchedule).toHaveBeenCalledWith(retired.task.id, null);
-    expect(engine.updateSchedule).not.toHaveBeenCalledWith(other.task.id, null);
-    const [stored] = await db.database
-      .select()
-      .from(tasks)
-      .where(eq(tasks.id, retired.task.id));
-    expect(stored?.trainingSchedule).toBeNull();
-    engine.updateSchedule.mockClear();
-    await deleteRetiredTrainingSchedules(db.database, engine);
-    expect(engine.updateSchedule).not.toHaveBeenCalledWith(
-      retired.task.id,
-      null,
-    );
-  });
-
-  it("restores a valid timer when the task changes base during cleanup", async () => {
-    const own = await seedTrainingTask(db.database);
-    const base = createGlm53FlashModelConfiguration();
-    await createCatalogService(db.database).upsertModel(base);
-    await db.database
-      .update(tasks)
-      .set({ baseModelId: base.id })
-      .where(eq(tasks.id, own.task.id));
-    engine.updateSchedule.mockImplementation(async (id, cron) => {
-      if (id === own.task.id && cron === null)
-        await db.database
-          .update(tasks)
-          .set({ baseModelId: own.input.baseModelId })
-          .where(eq(tasks.id, id));
-    });
-
-    await deleteRetiredTrainingSchedules(db.database, engine);
-
-    expect(engine.updateSchedule).toHaveBeenCalledWith(
-      own.task.id,
-      "0 3 * * 1",
-    );
-  });
-
-  it("removes a restored timer if the user disables it during restoration", async () => {
-    const own = await seedTrainingTask(db.database);
-    const base = createGlm53FlashModelConfiguration();
-    await createCatalogService(db.database).upsertModel(base);
-    await db.database
-      .update(tasks)
-      .set({ baseModelId: base.id })
-      .where(eq(tasks.id, own.task.id));
-    engine.updateSchedule.mockImplementation(async (id, cron) => {
-      if (id !== own.task.id) return;
-      await db.database
-        .update(tasks)
-        .set(
-          cron === null
-            ? { baseModelId: own.input.baseModelId }
-            : { trainingSchedule: null },
-        )
-        .where(eq(tasks.id, id));
-    });
-
-    await deleteRetiredTrainingSchedules(db.database, engine);
-
-    expect(engine.updateSchedule).toHaveBeenLastCalledWith(own.task.id, null);
-    const [stored] = await db.database
-      .select()
-      .from(tasks)
-      .where(eq(tasks.id, own.task.id));
-    expect(stored?.trainingSchedule).toBeNull();
-  });
-
   const archive = (workspaceId: string) =>
     db.database
       .update(workspaces)
@@ -181,7 +91,7 @@ describe("training artifact cleanup", () => {
 
   const drain = async (cleanup: () => Promise<void>) => {
     for (let pass = 0; pass < 20; pass++) await cleanup();
-    await deleteArchivedTasks(db.database, engine);
+    await deleteArchivedTasks(db.database);
   };
 
   const rows = async (taskId: string, runId: string) => ({
@@ -203,7 +113,7 @@ describe("training artifact cleanup", () => {
   const runObjects = (runId: string) =>
     [...objects.keys()].filter((key) => key.startsWith(`runs/${runId}/`));
 
-  it("deletes the artifacts, rows and schedules of a deleted workspace", async () => {
+  it("deletes the artifacts and rows of a deleted workspace", async () => {
     const kept = await seedRun();
     const deleted = await seedRun();
     await archive(deleted.workspaceId);
@@ -211,7 +121,7 @@ describe("training artifact cleanup", () => {
 
     await drain(cleanup);
     expect(runObjects(deleted.runId)).toHaveLength(4);
-    expect(engine.updateSchedule).not.toHaveBeenCalled();
+    expect((await rows(deleted.task.id, deleted.runId)).tasks).toHaveLength(1);
 
     clock += 3 * HOUR + 1;
     await drain(cleanup);
@@ -223,10 +133,6 @@ describe("training artifact cleanup", () => {
       events: [],
       versions: [],
     });
-    expect(engine.updateSchedule).toHaveBeenCalledExactlyOnceWith(
-      deleted.task.id,
-      null,
-    );
     expect(runObjects(kept.runId)).toHaveLength(4);
     const live = await rows(kept.task.id, kept.runId);
     expect(live.tasks).toHaveLength(1);
@@ -247,80 +153,6 @@ describe("training artifact cleanup", () => {
     await drain(cleanup);
     expect(objects.size).toBe(0);
     expect((await rows(deleted.task.id, deleted.runId)).runs).toEqual([]);
-  });
-
-  it("deletes the schedule of a task with automatic training off, then the task", async () => {
-    const deleted = await seedRun();
-    await db.database
-      .update(tasks)
-      .set({ trainingSchedule: null })
-      .where(eq(tasks.id, deleted.task.id));
-    await archive(deleted.workspaceId);
-    clock += 4 * HOUR;
-    engine.updateSchedule.mockRejectedValueOnce(new Error("Temporal outage"));
-    const cleanup = createTrainingArtifactCleanup(db.database, store, now);
-
-    await expect(drain(cleanup)).rejects.toThrow("Temporal outage");
-    expect(objects.size).toBe(0);
-    expect((await rows(deleted.task.id, deleted.runId)).tasks).toHaveLength(1);
-
-    await drain(cleanup);
-    expect(engine.updateSchedule).toHaveBeenLastCalledWith(
-      deleted.task.id,
-      null,
-    );
-    expect((await rows(deleted.task.id, deleted.runId)).tasks).toEqual([]);
-  });
-
-  it("deletes other tasks when one schedule deletion fails", async () => {
-    const failing = await seedTrainingTask(db.database);
-    const other = await seedTrainingTask(db.database);
-    await archive(failing.workspaceId);
-    await archive(other.workspaceId);
-    engine.updateSchedule.mockImplementation(async (taskId: string) => {
-      if (taskId === failing.task.id) throw new Error("Temporal outage");
-    });
-
-    try {
-      await expect(deleteArchivedTasks(db.database, engine)).rejects.toThrow(
-        "Temporal outage",
-      );
-    } finally {
-      engine.updateSchedule.mockImplementation(async () => {});
-    }
-
-    const remaining = async (taskId: string) =>
-      db.database.select().from(tasks).where(eq(tasks.id, taskId));
-    expect(await remaining(failing.task.id)).toHaveLength(1);
-    expect(await remaining(other.task.id)).toEqual([]);
-  });
-
-  it("keeps a task whose run is created while its schedule is deleted", async () => {
-    const seed = await seedTrainingTask(db.database);
-    await archive(seed.workspaceId);
-    const runId = randomUUID();
-    engine.updateSchedule.mockImplementation(async (taskId: string) => {
-      if (taskId !== seed.task.id) return;
-      await db.database.insert(trainingRuns).values({
-        id: runId,
-        taskId,
-        stage: "queued",
-        trigger: "automation",
-        baseModelId: seed.input.baseModelId,
-        inputCutoff: new Date(seed.input.inputCutoff),
-      });
-    });
-
-    try {
-      await deleteArchivedTasks(db.database, engine);
-    } finally {
-      engine.updateSchedule.mockImplementation(async () => {});
-    }
-
-    expect(engine.updateSchedule).toHaveBeenCalledWith(seed.task.id, null);
-    const kept = await rows(seed.task.id, runId);
-    expect(kept.tasks).toHaveLength(1);
-    expect(kept.runs).toHaveLength(1);
   });
 
   it("waits for an unfinished run until it finishes or is abandoned", async () => {

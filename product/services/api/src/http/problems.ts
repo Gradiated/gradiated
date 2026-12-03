@@ -3,7 +3,8 @@ import {
   ControlServiceError,
   ModelUploadsClosedError,
   PublishError,
-  TrainingAdmissionError,
+  TrainingRunsDisabledError,
+  WorkspaceIntegrationError,
   type PublishErrorCode,
 } from "@gradiated/control";
 import type { Context } from "hono";
@@ -238,11 +239,11 @@ const billingProblem = (error: BillingPaymentsError): ApiProblem => {
 
 export const toApiProblem = (error: unknown): ApiProblem | undefined => {
   if (error instanceof ApiProblem) return error;
-  if (error instanceof TrainingAdmissionError)
+  if (error instanceof TrainingRunsDisabledError)
     return new ApiProblem({
-      type: problemType(error.code),
-      title: "Training cannot start",
-      status: error.code === "already_training" ? 409 : 422,
+      type: problemType("training-moved-to-grad"),
+      title: "Training moved to grad",
+      status: 410,
       code: error.code,
       detail: error.message,
     });
@@ -262,6 +263,25 @@ export const toApiProblem = (error: unknown): ApiProblem | undefined => {
       code: error.code,
       detail: error.message,
     });
+  if (error instanceof WorkspaceIntegrationError)
+    return new ApiProblem(
+      {
+        type: problemType(error.code.replaceAll("_", "-")),
+        title:
+          error.status === 404
+            ? "Not found"
+            : error.status === 409
+              ? "Conflict"
+              : error.status === 422
+                ? "Unprocessable request"
+                : "Service unavailable",
+        status: error.status,
+        code: error.code,
+        detail: error.message,
+        ...(error.usedBy ? { used_by: error.usedBy } : {}),
+      },
+      error.cause,
+    );
   if (error instanceof ControlServiceError) return controlProblem(error);
   if (error instanceof BillingPaymentsError) return billingProblem(error);
   if (error instanceof HTTPException && error.status === 400) {

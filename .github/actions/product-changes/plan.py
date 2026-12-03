@@ -53,7 +53,8 @@ JOB_PATHS = {
     ),
     "native_kev": ("product/inference/runtimes/kev/*", "product/inference/runtimes/decider/*",
                    "product/inference/runtimes/linden/*", "product/inference/runtimes/jevk5/*",
-                   "product/inference/runtimes/jeeves/*", "product/inference/runtimes/posthog/*"),
+                   "product/inference/runtimes/jeeves/*", "product/inference/runtimes/posthog/*",
+                   "product/inference/runtimes/router/*"),
     "gateway_contract": (*GATEWAY, *RUNTIMES, "product/docker-compose.yml"),
     "proxy_e2e": (
         *PROXY,
@@ -73,6 +74,7 @@ JOB_PATHS = {
         "product/docker-compose.yml",
     ),
     "website": (
+        "hardware/publishing/*",
         "product/website/*",
         "product/services/api/generated/openapi.json",
         "product/packages/contracts/*",
@@ -122,10 +124,9 @@ def unit_matrix(packages):
     groups = [{"name": name.rsplit("/", 1)[-1], "packages": [name], "rust": True, "target_minutes": 10}
               for name in packages if name in rust]
     remaining = [name for name in packages if name not in rust]
-    for name in ("@gradiated/temporal-worker", "@gradiated/control"):
-        if name in remaining:
-            groups.append({"name": name.rsplit("/", 1)[-1], "packages": [name], "rust": False, "target_minutes": 5})
-            remaining.remove(name)
+    if "@gradiated/control" in remaining:
+        groups.append({"name": "control", "packages": ["@gradiated/control"], "rust": False, "target_minutes": 5})
+        remaining.remove("@gradiated/control")
     for index in range(min(2, len(remaining))):
         groups.append({"name": f"typescript-{index + 1}", "packages": remaining[index::2], "rust": False, "target_minutes": 5})
     return {"include": groups}
@@ -136,7 +137,8 @@ def plan(paths: list[str], root: Path = ROOT, force: bool = False) -> dict:
     paths = [
         path
         for path in paths
-        if not path.endswith(".md") and "/screenshots/" not in path
+        if (not path.endswith(".md") or path.startswith("hardware/publishing/"))
+        and "/screenshots/" not in path
     ]
     # A leaf manifest affects its workspace and consumers, just like its source.
     # Removed workspaces cannot be recovered from the current dependency graph.

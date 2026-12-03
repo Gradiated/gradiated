@@ -7,6 +7,16 @@ const OptionalSecret = z.preprocess(
   z.string().trim().min(1).optional(),
 );
 
+// "true" or "false"; unset or empty takes the default.
+const Flag = (fallback: "true" | "false") =>
+  z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .enum(["true", "false"])
+      .default(fallback)
+      .transform((value) => value === "true"),
+  );
+
 const ApiOnlyEnvironmentSchema = z.object({
   SLACK_BOT_TOKEN: OptionalSecret,
   PANDADOC_API_KEY: OptionalSecret,
@@ -27,15 +37,21 @@ const ApiOnlyEnvironmentSchema = z.object({
   GRAD_ARTIFACTS_BUCKET: z.string().min(1).optional(),
   // grad-server's internal listener, such as http://grad-internal.training.svc:8789.
   GRAD_SERVER_URL: z.url().optional(),
-  // New model uploads answer 410 and point at `grad artifacts upload`.
-  MODEL_UPLOADS_CLOSED: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((value) => value === "true"),
+  // New model uploads answer 410 and point at `grad artifacts upload`. On by
+  // default since grad is the only training path; "false" is the rollback.
+  MODEL_UPLOADS_CLOSED: Flag("true"),
   // JSON map from grad's base model ID to the serving base that hosts its
   // adapters: {"qwen/qwen3-8b": {"model_id", "repository", "revision"}}. Bases
   // not listed fall back to the catalog's training profiles.
   GRAD_SERVING_BASES: z.string().min(2).optional(),
+  // Router backbones by Hugging Face repository, in GRAD_SERVING_BASES's shape. Publishing
+  // router_bundle artifacts stays off until one is set (docs/ROUTER_SERVING.md).
+  GRAD_ROUTER_BACKBONES: z.string().min(2).optional(),
+  // Workspace integration credentials are sealed with data keys from this KMS
+  // key (ARN or alias). Locally, INTEGRATIONS_ENCRYPTION_KEY (32 random bytes
+  // in base64) seals them instead. With neither, integrations answer 503.
+  INTEGRATIONS_KMS_KEY_ID: OptionalSecret,
+  INTEGRATIONS_ENCRYPTION_KEY: OptionalSecret,
   CONTENTS_BUCKET: z.string().min(1).optional(),
   METRICS_PORT: PortSchema.default(9_464),
   MCP_RESOURCE_URL: z.url().default("https://mcp.gradiated.com/mcp"),
@@ -96,6 +112,11 @@ export const parseApiEnvironment = (
   if (own.TRAINING_INTERNAL_TOKEN_PREVIOUS && !own.TRAINING_INTERNAL_TOKEN)
     throw new Error(
       "TRAINING_INTERNAL_TOKEN_PREVIOUS needs TRAINING_INTERNAL_TOKEN.",
+    );
+
+  if (environment.NODE_ENV === "production" && own.INTEGRATIONS_ENCRYPTION_KEY)
+    throw new Error(
+      "INTEGRATIONS_ENCRYPTION_KEY is for local development; production uses INTEGRATIONS_KMS_KEY_ID.",
     );
 
   const shared = parseEnvironment(environment);

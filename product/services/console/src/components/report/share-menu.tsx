@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link2, LoaderCircle, Share2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { getVersionShare } from "@/api/training";
+import { getVersionShare } from "@/api/tasks";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

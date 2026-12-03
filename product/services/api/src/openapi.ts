@@ -95,8 +95,8 @@ export const unservedDependencies = (): AppDependencies => ({
       content: unserved("traces.content"),
     },
     training: {
+      adapterConfiguration: unserved("training.adapterConfiguration"),
       uploads: {
-        configuration: unserved("training.uploads.configuration"),
         create: unserved("training.uploads.create"),
         complete: unserved("training.uploads.complete"),
       },
@@ -119,23 +119,12 @@ export const unservedDependencies = (): AppDependencies => ({
         sharedContent: unserved("training.shares.sharedContent"),
         sharedDownload: unserved("training.shares.sharedDownload"),
       },
-      startRun: unserved("training.startRun"),
-      cancelRun: unserved("training.cancelRun"),
       listTasks: unserved("training.listTasks"),
       getTask: unserved("training.getTask"),
       updateTask: unserved("training.updateTask"),
-      listRuns: unserved("training.listRuns"),
-      getRun: unserved("training.getRun"),
-      listRunEvents: unserved("training.listRunEvents"),
       listVersions: unserved("training.listVersions"),
       getVersion: unserved("training.getVersion"),
-      evaluationResults: unserved("training.evaluationResults"),
       downloadAdapter: unserved("training.downloadAdapter"),
-      adapterWeights: unserved("training.adapterWeights"),
-      sharedAdapterWeights: unserved("training.sharedAdapterWeights"),
-      sharedAdapterConfiguration: unserved(
-        "training.sharedAdapterConfiguration",
-      ),
       promote: unserved("training.promote"),
     },
     usage: {
@@ -161,6 +150,13 @@ export const unservedDependencies = (): AppDependencies => ({
       selectOAuthWorkspace: unserved("workspaces.selectOAuthWorkspace"),
       requirePlaygroundAccess: unserved("workspaces.requirePlaygroundAccess"),
       describeTrainingMember: unserved("workspaces.describeTrainingMember"),
+    },
+    workspaceIntegrations: {
+      list: unserved("workspaceIntegrations.list"),
+      get: unserved("workspaceIntegrations.get"),
+      create: unserved("workspaceIntegrations.create"),
+      update: unserved("workspaceIntegrations.update"),
+      delete: unserved("workspaceIntegrations.delete"),
     },
     oauthDevice: {
       findPublicClient: unserved("oauthDevice.findPublicClient"),

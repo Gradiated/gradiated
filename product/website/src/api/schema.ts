@@ -416,6 +416,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/organizations/{organization_id}/github-installations/{installation_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Connect a GitHub App installation to the organization
+     * @description Verifies the installation with GitHub using the signed-in admin's linked GitHub account, as starting a project does, then records it for the organization. Connecting it again refreshes the recorded account and repository selection.
+     */
+    put: operations["connectGithubInstallation"];
+    post?: never;
+    /**
+     * Disconnect a GitHub App installation from the organization
+     * @description Removes the organization's record of the installation, so Gradiated no longer uses it. The app stays installed on GitHub until it is uninstalled there. Disconnecting an installation that is not connected changes nothing.
+     */
+    delete: operations["disconnectGithubInstallation"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/organizations/{organization_id}/engineer-onboarding": {
     parameters: {
       query?: never;
@@ -789,6 +813,55 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/workspaces/{workspace_id}/integrations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List integrations
+     * @description The workspace's integrations by name, each with what uses it (from the training service).
+     */
+    get: operations["listWorkspaceIntegrations"];
+    put?: never;
+    /**
+     * Create an integration
+     * @description Connects a provider. Credentials are encrypted and never returned; the status is `pending` until grad's connection test runs.
+     */
+    post: operations["createWorkspaceIntegration"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/workspaces/{workspace_id}/integrations/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get an integration */
+    get: operations["getWorkspaceIntegration"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete an integration
+     * @description Deletes the integration and its credentials, unless something still uses it.
+     */
+    delete: operations["deleteWorkspaceIntegration"];
+    options?: never;
+    head?: never;
+    /**
+     * Update an integration
+     * @description Changes the host or rotates credentials, and resets the status to `pending`. After a rotation the training service resumes the sources it paused; if it can't be told, the answer is 503 with the credentials already saved, and repeating the request is safe.
+     */
+    patch: operations["updateWorkspaceIntegration"];
+    trace?: never;
+  };
   "/api/v1/workspaces/{workspace_id}/playground/mcp-tool-lists": {
     parameters: {
       query?: never;
@@ -929,54 +1002,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/workspaces/{workspace_id}/training-runs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List training runs
-     * @description Lists the workspace's training runs.
-     */
-    get: operations["listTrainingRuns"];
-    put?: never;
-    /**
-     * Start training run
-     * @description Starts training a task.
-     */
-    post: operations["startTrainingRun"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workspaces/{workspace_id}/training-runs/{run_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get training run
-     * @description Gets a training run.
-     */
-    get: operations["getTrainingRun"];
-    put?: never;
-    post?: never;
-    /**
-     * Cancel training run
-     * @description Cancels a training run.
-     */
-    delete: operations["cancelTrainingRun"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/v1/workspaces/{workspace_id}/tasks": {
     parameters: {
       query?: never;
@@ -1016,29 +1041,9 @@ export interface paths {
     head?: never;
     /**
      * Update task
-     * @description Changes a task's settings.
+     * @description Changes a task's base or comparison model.
      */
     patch: operations["updateTask"];
-    trace?: never;
-  };
-  "/api/v1/workspaces/{workspace_id}/training-runs/{run_id}/events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List training run events
-     * @description Lists a training run's progress events.
-     */
-    get: operations["listTrainingRunEvents"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
     trace?: never;
   };
   "/api/v1/workspaces/{workspace_id}/tasks/{task}/versions": {
@@ -1089,26 +1094,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/workspaces/{workspace_id}/tasks/{task}/versions/{version_id}/evaluation": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get evaluation results
-     * @description Gets a task version's evaluation results.
-     */
-    get: operations["getEvaluationResults"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/v1/workspaces/{workspace_id}/tasks/{task}/versions/{version_id}/adapter": {
     parameters: {
       query?: never;
@@ -1121,26 +1106,6 @@ export interface paths {
      * @description Gets a download link for a task version's adapter.
      */
     get: operations["getAdapterDownload"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workspaces/{workspace_id}/tasks/{task}/versions/{version_id}/adapter/weights": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get adapter weight summary
-     * @description Summarizes how a task version's LoRA adapter changes each projection of the base model: the norm and singular values of each update and a coarse block heatmap. The first request for a version reads the whole adapter and can take several seconds; later requests are served from a cache.
-     */
-    get: operations["getAdapterWeights"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1201,46 +1166,6 @@ export interface paths {
      * @description Public. Gets a shared version report's summary and the files it can read. Needs no authentication.
      */
     get: operations["getSharedReport"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/shared-reports/{version_id}/{signature}/adapter/weights": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get shared adapter weight summary
-     * @description Public. Summarizes how a shared version's adapter changes each projection of the base model, as the workspace route does. Needs no authentication.
-     */
-    get: operations["getSharedAdapterWeights"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/shared-reports/{version_id}/{signature}/adapter/configuration": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get shared adapter base structure
-     * @description Public. Gets the layer structure of a shared version's base model. Needs no authentication.
-     */
-    get: operations["getSharedAdapterConfiguration"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1879,6 +1804,25 @@ export interface components {
       errors?: {
         path: string;
         message: string;
+      }[];
+      used_by?: components["schemas"]["WorkspaceIntegrationUsage"];
+    };
+    WorkspaceIntegrationUsage: {
+      /** @description Everything that uses the integration: sources, plus imports and runs that have not finished. At most 100 of each kind are listed. */
+      count: number;
+      /** @description Sources syncing through it. */
+      sources: {
+        id: string;
+        dataset: string;
+      }[];
+      /** @description Queued or running Hugging Face imports. */
+      imports: {
+        id: string;
+      }[];
+      /** @description Queued or running runs logging through it. */
+      runs: {
+        id: string;
+        name: string;
       }[];
     };
     BillingAccount: {
@@ -2562,6 +2506,93 @@ export interface components {
        */
       expires_at?: string | null;
     };
+    WorkspaceIntegrationList: {
+      data: components["schemas"]["WorkspaceIntegration"][];
+      next_cursor: string | null;
+    };
+    /** @description A workspace's connection to a provider (Langfuse, Hugging Face, W&B, ...), used by training sources, imports and loggers. Its credentials are write-only. */
+    WorkspaceIntegration: {
+      /**
+       * Format: uuid
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
+      id: string;
+      /**
+       * Format: uuid
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
+      workspace_id: string;
+      /**
+       * @description Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters.
+       * @example langfuse-prod
+       */
+      name: string;
+      provider: components["schemas"]["WorkspaceIntegrationProvider"];
+      /** @description Where its credentials go: the provider's base URL. */
+      host: string;
+      status: components["schemas"]["WorkspaceIntegrationStatus"];
+      last_error: string | null;
+      /**
+       * Format: date-time
+       * @example 2026-08-16T12:00:00.000Z
+       */
+      last_checked_at: string | null;
+      used_by: components["schemas"]["WorkspaceIntegrationUsage"];
+      /**
+       * Format: date-time
+       * @example 2026-08-16T12:00:00.000Z
+       */
+      created_at: string;
+      /**
+       * Format: date-time
+       * @example 2026-08-16T12:00:00.000Z
+       */
+      updated_at: string;
+    };
+    /** @enum {string} */
+    WorkspaceIntegrationProvider:
+      | "langfuse"
+      | "langsmith"
+      | "braintrust"
+      | "posthog"
+      | "huggingface"
+      | "wandb"
+      | "mlflow";
+    /**
+     * @description `active`: the last connection test passed. `failing`: it failed (`last_error` says why). `pending`: not tested since it was created or changed.
+     * @enum {string}
+     */
+    WorkspaceIntegrationStatus: "pending" | "active" | "failing";
+    CreateWorkspaceIntegration: {
+      provider: components["schemas"]["WorkspaceIntegrationProvider"];
+      /**
+       * @description Default: the provider (`langfuse`), then `langfuse-2`, `langfuse-3`, ...
+       * @example langfuse-prod
+       */
+      name?: string;
+      /** @description The provider's base URL (https). Defaults to its public host. Required for mlflow (the tracking URI). Credentials are only ever sent to this host. */
+      host?: string;
+      credentials?: components["schemas"]["WorkspaceIntegrationCredentials"];
+    };
+    /** @description Write-only: stored encrypted and never returned. langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; huggingface `token`; mlflow `token` (optional). */
+    WorkspaceIntegrationCredentials: {
+      /** @description Langfuse public key (`pk-lf-...`). */
+      public_key?: string;
+      /** @description Langfuse secret key (`sk-lf-...`). */
+      secret_key?: string;
+      /** @description LangSmith, Braintrust or W&B API key. */
+      api_key?: string;
+      /** @description PostHog personal API key (`phx_...`). */
+      personal_api_key?: string;
+      /** @description Hugging Face access token; MLflow tracking-server bearer token (optional). */
+      token?: string;
+    };
+    /** @description Changes the host or rotates credentials; the status returns to `pending`. Credential fields left out keep their value. Rotating resumes every paused source that uses the integration. */
+    UpdateWorkspaceIntegration: {
+      /** @description The provider's base URL (https). Defaults to its public host. Required for mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Required with `credentials`: the host they are for (send the current host to rotate). Changing the host of an integration that holds credentials needs every credential again, in this request. */
+      host?: string | null;
+      credentials?: components["schemas"]["WorkspaceIntegrationCredentials"];
+    };
     McpToolList: {
       server: {
         name: string;
@@ -2748,7 +2779,8 @@ export interface components {
     };
     TaskVersionAdapter:
       | components["schemas"]["PeftLoraAdapter"]
-      | components["schemas"]["CartridgeAdapter"];
+      | components["schemas"]["CartridgeAdapter"]
+      | components["schemas"]["RouterBundleAdapter"];
     PeftLoraAdapter: {
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -2802,20 +2834,25 @@ export interface components {
       /** @description Whether the cartridge records the token IDs it was trained behind. */
       has_slot_token_ids: boolean;
     };
-    StartTrainingRunResponse: {
+    RouterBundleAdapter: {
       /**
-       * Format: uuid
-       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
        */
-      id: string;
-    };
-    StartTrainingRun: {
-      /**
-       * Format: uuid
-       * @description Task to train within this workspace.
-       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
-       */
-      task_id: string;
+      format: "router_bundle";
+      artifact_uri: string;
+      source?: components["schemas"]["GradArtifactSource"];
+      sha256: string;
+      size_bytes: number;
+      /** @description Immutable training checkpoint declared in the adapter config, when known. */
+      base_model_revision?: string;
+      declared_base_model_revision?: string;
+      /** @description Supported base checkpoint used for deterministic tensor validation; this is not proof of training provenance. */
+      validated_base_model_revision?: string;
+      /** @description The models the router chooses between: the options a SystemOne choice question may offer. */
+      candidates: string[];
+      /** @description The candidate the router's policy keeps when no other is worth routing to. */
+      fallback_model: string;
     };
     TaskList: {
       data: components["schemas"]["TaskListItem"][];
@@ -2884,114 +2921,6 @@ export interface components {
          */
         created_at: string;
       } | null;
-      /** @description Latest training run by creation time, with its own recorded evaluation and published version name. */
-      latest_run: components["schemas"]["TrainingRun"] &
-        ({
-          version_name: string | null;
-        } | null);
-    };
-    /** @description Automatic training cron in UTC (minute, hour, day of month, month, day of week). Supports lists, ranges, steps and month/day names. Day of month and day of week must both match when restricted. Null disables automatic training. */
-    TaskTrainingSchedule: string | null;
-    /** @enum {string} */
-    RunStage:
-      | "queued"
-      | "building_dataset"
-      | "awaiting_capacity"
-      | "training"
-      | "verifying"
-      | "publishing"
-      | "evaluating"
-      | "cancelling"
-      | "succeeded"
-      | "failed"
-      | "cancelled";
-    RunDatasetSummary: {
-      /**
-       * Format: date-time
-       * @example 2026-08-16T12:00:00.000Z
-       */
-      oldest_trace_at?: string;
-      /**
-       * Format: date-time
-       * @example 2026-08-16T12:00:00.000Z
-       */
-      newest_trace_at?: string;
-      eligible_examples: number;
-      duplicates_removed: number;
-      train: number;
-      validation: number;
-      test: number;
-      evaluation_examples?: number;
-    } | null;
-    RunEvaluation: {
-      /** @enum {string} */
-      judging_method?: "randomized_single" | "both_orders";
-      holdout_groups: number;
-      holdout_examples: number;
-      comparison_model_id: string;
-      judge_model_id: components["schemas"]["EvaluationJudge"];
-      vs_comparison: {
-        comparator_model_id: string;
-        win: number;
-        tie: number;
-        loss: number;
-        unresolved: number;
-      };
-      cost_per_request_nano_usd: {
-        fine_tuned: number;
-        comparison: number;
-      } | null;
-      /** @enum {string} */
-      cost_basis?: "placeholder_output_only" | "catalog_token_estimate";
-      output_tokens_per_second: {
-        fine_tuned: number;
-        comparison: number;
-      };
-      error_rate: number;
-    } | null;
-    TrainingRun: {
-      /**
-       * Format: uuid
-       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
-       */
-      id: string;
-      task: string;
-      /** @enum {string} */
-      trigger: "automation" | "manual";
-      /**
-       * Format: uuid
-       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
-       */
-      requested_by: string | null;
-      stage: components["schemas"]["RunStage"];
-      base_model_id: string;
-      /**
-       * Format: date-time
-       * @example 2026-08-16T12:00:00.000Z
-       */
-      input_cutoff: string;
-      dataset: components["schemas"]["RunDatasetSummary"];
-      evaluation: components["schemas"]["RunEvaluation"];
-      /**
-       * Format: uuid
-       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
-       */
-      version_id: string | null;
-      /**
-       * Format: date-time
-       * @example 2026-08-16T12:00:00.000Z
-       */
-      cancel_requested_at: string | null;
-      /**
-       * Format: date-time
-       * @example 2026-08-16T12:00:00.000Z
-       */
-      created_at: string;
-      /**
-       * Format: date-time
-       * @example 2026-08-16T12:00:00.000Z
-       */
-      finished_at: string | null;
     };
     Task: {
       /**
@@ -3007,276 +2936,16 @@ export interface components {
        * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
        */
       production_version_id: string | null;
-      judge_model_id: components["schemas"]["EvaluationJudge"];
-      training_schedule: components["schemas"]["TaskTrainingSchedule"];
     };
     UpdateTask: {
       /** @description The catalog model ID that new versions are trained from. */
       base_model_id?: string;
       /** @description The catalog model ID that evaluations compare trained versions against. */
       comparison_model_id?: string;
-      judge_model_id?: components["schemas"]["EvaluationJudge"] & unknown;
-      training_schedule?: components["schemas"]["TaskTrainingSchedule"];
     };
-    TrainingRunList: {
-      data: components["schemas"]["TrainingRun"][];
-    };
-    TrainingRunEventList: {
-      data: components["schemas"]["TrainingRunEvent"][];
-      next_cursor: string | null;
-    };
-    TrainingRunEvent: {
-      id: number;
-      /**
-       * Format: date-time
-       * @example 2026-08-16T12:00:00.000Z
-       */
-      at: string;
-      /** @description Service that emitted the event, such as api, worker or trainer. */
-      source: string;
-      attempt: number;
-      payload: components["schemas"]["TrainingRunEventPayload"];
-    };
-    TrainingRunEventPayload:
-      | {
-          /** @enum {string} */
-          type: "run_created";
-          /** @enum {string} */
-          trigger: "automation" | "manual";
-          /**
-           * Format: uuid
-           * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
-           */
-          requested_by: string | null;
-          base_model_id: string;
-        }
-      | {
-          /** @enum {string} */
-          type: "stage_entered";
-          stage: components["schemas"]["RunStage"];
-        }
-      | {
-          /** @enum {string} */
-          type: "dataset_built";
-          /**
-           * Format: date-time
-           * @example 2026-08-16T12:00:00.000Z
-           */
-          oldest_trace_at?: string;
-          /**
-           * Format: date-time
-           * @example 2026-08-16T12:00:00.000Z
-           */
-          newest_trace_at?: string;
-          eligible_examples: number;
-          duplicates_removed: number;
-          train: number;
-          validation: number;
-          test: number;
-          evaluation_examples?: number;
-        }
-      | {
-          /** @enum {string} */
-          type: "capacity_granted";
-          host_id: string;
-          gpu: {
-            type: string;
-            count: number;
-          };
-        }
-      | {
-          /** @enum {string} */
-          type: "job_submitted";
-          runner: string;
-          provider_job_id: string;
-          host_id: string;
-          gpu: {
-            type: string;
-            count: number;
-          };
-        }
-      | {
-          /** @enum {string} */
-          type: "job_status";
-          /** @enum {string} */
-          state: "running" | "complete" | "lost" | "failed";
-          message?: string;
-        }
-      | {
-          /** @enum {string} */
-          type: "artifact_verified";
-          /**
-           * Format: uuid
-           * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
-           */
-          version_id: string;
-          sha256: string;
-          size_bytes: number;
-        }
-      | {
-          /** @enum {string} */
-          type: "adapter_loaded";
-          host_id: string;
-        }
-      | {
-          /** @enum {string} */
-          type: "evaluation_progress";
-          completed: number;
-          total: number;
-        }
-      | {
-          /** @enum {string} */
-          type: "evaluation_completed";
-          judge: components["schemas"]["EvaluationJudge"];
-          groups: number;
-          win: number;
-          tie: number;
-          loss: number;
-          unresolved: number;
-        }
-      | {
-          /** @enum {string} */
-          type: "published";
-          /**
-           * Format: uuid
-           * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
-           */
-          version_id: string;
-          name: string;
-        }
-      | {
-          /** @enum {string} */
-          type: "cancel_requested";
-          /**
-           * Format: uuid
-           * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
-           */
-          requested_by: string;
-        }
-      | {
-          /** @enum {string} */
-          type: "run_finished";
-          /** @enum {string} */
-          stage: "succeeded" | "failed" | "cancelled";
-          /** @enum {string} */
-          error_code?: "internal" | "attempt_deadline";
-          message?: string;
-        }
-      | {
-          /** @enum {string} */
-          type: "note";
-          /** @enum {string} */
-          level: "info" | "warning" | "error";
-          message: string;
-        }
-      | {
-          /** @enum {string} */
-          type: "trainer_progress";
-          /** @description Completed optimizer updates, cumulative across checkpoint resumes. */
-          step: number;
-          total_steps?: number;
-          /** @description Primary training objective loss for this logging interval; its definition and aggregation belong to the training recipe. */
-          train_loss?: number;
-          /** @description Non-padding input tokens per second across all training devices in this logging interval. */
-          tokens_per_second?: number;
-          eta_seconds?: number;
-          /** @description Additional finite numeric measurements; metric names are extensible. */
-          metrics?: {
-            [key: string]: number;
-          };
-        }
-      | {
-          /** @enum {string} */
-          type: "trainer_observation";
-          name: string;
-          message: string;
-          /** @enum {string} */
-          level?: "debug" | "info" | "warning" | "error";
-          step?: number;
-          /** @description Additional finite numeric measurements; metric names are extensible. */
-          metrics?: {
-            [key: string]: number;
-          };
-          details?: {
-            [key: string]: unknown;
-          };
-        }
-      | {
-          /** @enum {string} */
-          type: "trainer_checkpoint";
-          step: number;
-          key: string;
-          sha256: string;
-          size_bytes: number;
-        };
     TaskVersionList: {
       data: components["schemas"]["TaskVersion"][];
     };
-    EvaluationResults: (
-      | {
-          id: string;
-          group: string;
-          fine_tuned: {
-            /** @description Saved token cost estimate in nano-USD. */
-            cost_nano_usd?: number;
-            text: string;
-            tokens: number;
-            seconds: number;
-            usage?: {
-              input_tokens: number;
-              output_tokens: number;
-              cached_input_tokens?: number;
-              cache_write_tokens?: number;
-            };
-          };
-          comparison: {
-            /** @description Saved token cost estimate in nano-USD. */
-            cost_nano_usd?: number;
-            text: string;
-            tokens: number;
-            seconds: number;
-            usage?: {
-              input_tokens: number;
-              output_tokens: number;
-              cached_input_tokens?: number;
-              cache_write_tokens?: number;
-            };
-          };
-          judgment: string;
-          fine_tuned_first: boolean;
-        }
-      | {
-          id: string;
-          group: string;
-          fine_tuned: {
-            /** @description Saved token cost estimate in nano-USD. */
-            cost_nano_usd?: number;
-            text: string;
-            tokens: number;
-            seconds: number;
-            usage?: {
-              input_tokens: number;
-              output_tokens: number;
-              cached_input_tokens?: number;
-              cache_write_tokens?: number;
-            };
-          };
-          comparison: {
-            /** @description Saved token cost estimate in nano-USD. */
-            cost_nano_usd?: number;
-            text: string;
-            tokens: number;
-            seconds: number;
-            usage?: {
-              input_tokens: number;
-              output_tokens: number;
-              cached_input_tokens?: number;
-              cache_write_tokens?: number;
-            };
-          };
-          judgments: string[];
-        }
-    )[];
     AdapterDownload: {
       /**
        * Format: uri
@@ -3289,35 +2958,6 @@ export interface components {
        * @example 2026-08-16T12:00:00.000Z
        */
       expires_at: string;
-    };
-    AdapterWeights: {
-      rank: number;
-      alpha: number;
-      /** @description Multiplier PEFT applies to B · A: alpha / rank. */
-      scale: number;
-      /** @description LoRA A and B parameters in the adapter. */
-      parameters: number;
-      modules: components["schemas"]["AdapterWeightModule"][];
-    };
-    AdapterWeightModule: {
-      /** @description Module path inside a decoder layer, such as self_attn.q_proj, or lm_head. Expert indices are folded into one module. */
-      module: string;
-      /** @description Decoder layer index; null for lm_head. */
-      layer: number | null;
-      /** @description Output and input features of the adapted projection. */
-      shape: [number, number];
-      /** @description Experts folded into this module; 1 for a dense projection. */
-      experts: number;
-      rank: number;
-      /** @description Frobenius norm of the update the adapter adds: ΔW = scale · B · A. */
-      norm: number;
-      /** @description Singular values of ΔW, largest first. Empty when the module folds several experts or the rank is above 64. */
-      singular_values: number[];
-      /** @description Rows (output blocks) and columns (input blocks) of heatmap. */
-      heatmap_shape: [number, number];
-      /** @description Base64 bytes, row-major. Each byte is the Frobenius norm of one block of ΔW, with 255 at heatmap_max. */
-      heatmap: string;
-      heatmap_max: number;
     };
     PublishedTaskVersion: components["schemas"]["TaskVersion"] & {
       /** @description The serving check run after publishing. */
@@ -3362,10 +3002,10 @@ export interface components {
       created_at: string;
       adapter: {
         /** @enum {string} */
-        format: "peft_lora" | "cartridge";
-        /** @description LoRA rank; null for cartridges. */
+        format: "peft_lora" | "cartridge" | "router_bundle";
+        /** @description LoRA rank; null for other formats. */
         rank: number | null;
-        /** @description Cartridge positions; null for LoRA adapters. */
+        /** @description Cartridge positions; null for other formats. */
         num_tokens: number | null;
         size_bytes: number;
         /** @description Base model revision the adapter applies to, when known. */
@@ -3469,7 +3109,7 @@ export interface components {
           choice: string;
           /** @description Probability or confidence in [0, 1]. */
           confidence: number;
-          /** @description Per-option probabilities, rounded independently by Kev; their sum need not be exactly one. */
+          /** @description Per-option probabilities, rounded independently by some runtimes, so their sum need not be exactly one. For a published router (a router_bundle model), each is that candidate model's calibrated probability of succeeding on the state: independent estimates, not a distribution, so they need not sum to one at all. */
           probabilities: {
             [key: string]: number;
           };
@@ -5636,6 +5276,137 @@ export interface operations {
       };
     };
   };
+  connectGithubInstallation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The customer organization. */
+        organization_id: string;
+        /** @description The GitHub App installation. */
+        installation_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The installation is connected. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EngineerOnboarding"];
+        };
+      };
+      /** @description A signed-in user is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description A verified organization admin is required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description github_authorization_required, github_installation_unverified or github_repositories_required; conflict when the installation belongs to another organization. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Invalid installation ID. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description A provider is not configured or unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  disconnectGithubInstallation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The customer organization. */
+        organization_id: string;
+        /** @description The GitHub App installation. */
+        installation_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The installation is not connected. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EngineerOnboarding"];
+        };
+      };
+      /** @description A signed-in user is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description A verified organization admin is required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Invalid installation ID. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description A provider is not configured or unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getEngineerOnboarding: {
     parameters: {
       query?: never;
@@ -7003,6 +6774,330 @@ export interface operations {
       };
     };
   };
+  listWorkspaceIntegrations: {
+    parameters: {
+      query?: {
+        provider?: components["schemas"]["WorkspaceIntegrationProvider"];
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of integrations. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceIntegrationList"];
+        };
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  createWorkspaceIntegration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateWorkspaceIntegration"];
+      };
+    };
+    responses: {
+      /** @description The integration. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceIntegration"];
+        };
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Only organization admins can change integrations, and not in archived workspaces. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `integration_exists`: the name is taken. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `integration_host_required`, `integration_host_invalid`, `integration_credentials_invalid` or a malformed body. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getWorkspaceIntegration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        /** @description Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The integration. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceIntegration"];
+        };
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  deleteWorkspaceIntegration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        /** @description Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The integration is deleted. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Only organization admins can change integrations, and not in archived workspaces. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `integration_in_use`: `used_by` lists the sources, imports and runs that use it. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateWorkspaceIntegration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspace_id: string;
+        /** @description Unique per workspace: lowercase letters, digits, `.`, `_` and `-`, at most 64 characters. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateWorkspaceIntegration"];
+      };
+    };
+    responses: {
+      /** @description The integration. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceIntegration"];
+        };
+      };
+      /** @description Authentication is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Only organization admins can change integrations, and not in archived workspaces. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The workspace or integration was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `integration_credentials_required` (a new host needs every credential again), `integration_host_invalid`, `integration_credentials_invalid` or a malformed body. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description `training_unavailable`: the training service could not report what uses the integration or hear about new credentials. `integrations_unavailable`: credentials can't be encrypted. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   listPlaygroundMcpTools: {
     parameters: {
       query?: never;
@@ -7582,317 +7677,6 @@ export interface operations {
       };
     };
   };
-  listTrainingRuns: {
-    parameters: {
-      query?: {
-        /** @description Filter runs by task ID within this workspace. */
-        task_id?: string;
-      };
-      header?: never;
-      path: {
-        workspace_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Runs, newest first. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TrainingRunList"];
-        };
-      };
-      /** @description Authentication required. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not allowed. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Upload conflict or invalid adapter. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Invalid request parameters or body. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Storage unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  startTrainingRun: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspace_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["StartTrainingRun"];
-      };
-    };
-    responses: {
-      /** @description Training accepted. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["StartTrainingRunResponse"];
-        };
-      };
-      /** @description Authentication required. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not allowed. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Already training. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Training prerequisites are not met. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Storage unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getTrainingRun: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspace_id: string;
-        run_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The run. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TrainingRun"];
-        };
-      };
-      /** @description Authentication required. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not allowed. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Upload conflict or invalid adapter. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Invalid request parameters or body. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Storage unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  cancelTrainingRun: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspace_id: string;
-        run_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Cancellation requested. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Authentication required. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not allowed. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Upload conflict or invalid adapter. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Invalid request parameters or body. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Storage unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
   listTasks: {
     parameters: {
       query?: never;
@@ -8071,86 +7855,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Task"];
-        };
-      };
-      /** @description Authentication required. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not allowed. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Upload conflict or invalid adapter. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Invalid request parameters or body. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Storage unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  listTrainingRunEvents: {
-    parameters: {
-      query?: {
-        after?: number | null;
-        limit?: number;
-      };
-      header?: never;
-      path: {
-        workspace_id: string;
-        run_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Events in order, after the cursor. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TrainingRunEventList"];
         };
       };
       /** @description Authentication required. */
@@ -8536,86 +8240,6 @@ export interface operations {
       };
     };
   };
-  getEvaluationResults: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspace_id: string;
-        /** @description The task's name, as sent in the capture header and shown in the console. */
-        task: string;
-        /** @description The version's name or ID. */
-        version_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Held-out responses and judge decisions. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EvaluationResults"];
-        };
-      };
-      /** @description Authentication required. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not allowed. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Upload conflict or invalid adapter. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Invalid request parameters or body. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Storage unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
   getAdapterDownload: {
     parameters: {
       query?: never;
@@ -8638,86 +8262,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdapterDownload"];
-        };
-      };
-      /** @description Authentication required. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not allowed. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Upload conflict or invalid adapter. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Invalid request parameters or body. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Storage unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getAdapterWeights: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspace_id: string;
-        /** @description The task's name, as sent in the capture header and shown in the console. */
-        task: string;
-        /** @description The version's name or ID. */
-        version_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Per-projection adapter weight summary. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdapterWeights"];
         };
       };
       /** @description Authentication required. */
@@ -8958,108 +8502,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SharedReport"];
-        };
-      };
-      /** @description Not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Invalid request parameters or body. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Storage unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getSharedAdapterWeights: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        version_id: string;
-        /** @description HMAC-SHA256 of the version ID under a server-side key, base64url-encoded. */
-        signature: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Per-projection adapter weight summary. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdapterWeights"];
-        };
-      };
-      /** @description Not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Invalid request parameters or body. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Storage unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getSharedAdapterConfiguration: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        version_id: string;
-        /** @description HMAC-SHA256 of the version ID under a server-side key, base64url-encoded. */
-        signature: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Pinned checkpoint structure. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdapterConfiguration"];
         };
       };
       /** @description Not found. */

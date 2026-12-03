@@ -161,6 +161,12 @@
   color: var(--color-text-muted);
 }
 
+.gr-papers-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(1.5 * var(--u));
+}
+
 .gr-paper-ext-icon {
   display: inline-block;
   flex: none;
@@ -802,6 +808,22 @@
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.gr-papers-comparison tbody th {
+  font: inherit;
+  font-weight: 600;
+  text-transform: none;
+  white-space: normal;
+}
+
+.gr-papers-comparison tbody th,
+.gr-papers-comparison tbody td {
+  vertical-align: top;
+}
+
+.gr-papers-comparison tbody tr:last-child th {
+  border-bottom: 0;
 }
 
 .gr-paper-model-cell {

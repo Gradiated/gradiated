@@ -20,6 +20,7 @@ import { useRailBack } from "../components/design/RailShell";
 import { PaperBenchmarkCharts } from "../components/PaperBenchmarkChart";
 import { RichMathText } from "../components/RichMathText";
 import { papers, paperCategories } from "../papers";
+import { grpoFamily } from "../papers/grpo-family";
 import {
   buildAgentPrompt,
   buildOneClickConsoleUrl,
@@ -155,6 +156,121 @@ const PaperModelCell = ({
   );
 };
 
+const PaperCatalogListing = ({
+  label,
+  items,
+  view,
+}: {
+  label: string;
+  items: readonly PaperGuide[];
+  view: "list" | "grid";
+}): ReactElement =>
+  view === "list" ? (
+    <div aria-label={label} className="gr-papers-index" role="region">
+      <div aria-hidden="true" className="gr-papers-index-head">
+        <span className="gr-label">Year</span>
+        <span className="gr-label">Paper</span>
+        <span className="gr-label">Category</span>
+      </div>
+
+      {items.map((paper) => {
+        const launchUrl = buildOneClickConsoleUrl(paper);
+
+        return (
+          <article className="gr-papers-row" key={paper.slug}>
+            <span className="gr-papers-year">{paper.year}</span>
+            <div className="gr-papers-col-paper">
+              <Link
+                className="gr-papers-title-link gr-papers-stretched-link"
+                to={`/papers/${paper.slug}/`}
+              >
+                {paper.shortTitle}
+              </Link>
+              <p className="gr-papers-oneliner">
+                <RichMathText inline text={paper.oneLiner} />
+              </p>
+              <div className="gr-papers-row-meta">
+                <span>{paper.authors}</span>
+                <a
+                  aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
+                  className="gr-papers-arxiv"
+                  href={paper.arxivUrl}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  <span>arXiv</span>
+                  <ExternalArrowIcon />
+                </a>
+              </div>
+            </div>
+
+            <div className="gr-papers-col-category">
+              <span className="gr-papers-category-label">{paper.category}</span>
+              {launchUrl ? (
+                <a className="gr-papers-launch-link" href={launchUrl}>
+                  Launch
+                  <Arrow />
+                </a>
+              ) : null}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  ) : (
+    <div className="gr-papers-grid">
+      {items.map((paper) => {
+        const launchUrl = buildOneClickConsoleUrl(paper);
+
+        return (
+          <article className="gr-papers-card" key={paper.slug}>
+            <div className="gr-papers-card-main">
+              <div className="gr-papers-card-top">
+                <span className="gr-papers-card-meta">
+                  <span>{paper.year}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{paper.category}</span>
+                </span>
+                <a
+                  aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
+                  className="gr-papers-arxiv"
+                  href={paper.arxivUrl}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  <span>arXiv</span>
+                  <ExternalArrowIcon />
+                </a>
+              </div>
+
+              <div className="gr-papers-card-body">
+                <Link
+                  className="gr-papers-card-title gr-papers-stretched-link"
+                  to={`/papers/${paper.slug}/`}
+                >
+                  {paper.shortTitle}
+                </Link>
+                <p className="gr-papers-oneliner">
+                  <RichMathText inline text={paper.oneLiner} />
+                </p>
+              </div>
+            </div>
+
+            <div className="gr-papers-card-foot">
+              <span className="gr-papers-authors">{paper.authors}</span>
+              {launchUrl ? (
+                <a className="gr-papers-launch-link" href={launchUrl}>
+                  Launch
+                  <Arrow />
+                </a>
+              ) : null}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+
 export const PapersIndexPage = ({
   initialView = "list",
   items = papers,
@@ -179,6 +295,21 @@ export const PapersIndexPage = ({
   const visible = useMemo(
     () => filterPapers(items, { category, query }),
     [items, category, query],
+  );
+
+  const reinforcementLearning = visible.filter(
+    (paper) => paper.category === "Reinforcement Learning",
+  );
+  const family = [...grpoFamily].flatMap(([slug, guidance]) => {
+    const paper = reinforcementLearning.find((item) => item.slug === slug);
+
+    return paper ? [{ paper, ...guidance }] : [];
+  });
+  const otherRlPapers = reinforcementLearning.filter(
+    (paper) => !grpoFamily.has(paper.slug),
+  );
+  const otherPapers = visible.filter(
+    (paper) => paper.category !== "Reinforcement Learning",
   );
 
   const hasActiveFilter = query.trim().length > 0 || category !== "All";
@@ -326,115 +457,101 @@ export const PapersIndexPage = ({
                 Reset filters
               </button>
             </div>
-          ) : view === "list" ? (
-            <div
-              aria-label="Paper index"
-              className="gr-papers-index"
-              role="region"
-            >
-              <div aria-hidden="true" className="gr-papers-index-head">
-                <span className="gr-label">Year</span>
-                <span className="gr-label">Paper</span>
-                <span className="gr-label">Category</span>
-              </div>
-
-              {visible.map((paper) => {
-                const launchUrl = buildOneClickConsoleUrl(paper);
-
-                return (
-                  <article className="gr-papers-row" key={paper.slug}>
-                    <span className="gr-papers-year">{paper.year}</span>
-                    <div className="gr-papers-col-paper">
-                      <Link
-                        className="gr-papers-title-link gr-papers-stretched-link"
-                        to={`/papers/${paper.slug}/`}
-                      >
-                        {paper.shortTitle}
-                      </Link>
-                      <p className="gr-papers-oneliner">
-                        <RichMathText inline text={paper.oneLiner} />
-                      </p>
-                      <div className="gr-papers-row-meta">
-                        <span>{paper.authors}</span>
-                        <a
-                          aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
-                          className="gr-papers-arxiv"
-                          href={paper.arxivUrl}
-                          rel="noopener noreferrer"
-                          target="_blank"
-                        >
-                          <span>arXiv</span>
-                          <ExternalArrowIcon />
-                        </a>
-                      </div>
-                    </div>
-
-                    <div className="gr-papers-col-category">
-                      <span className="gr-papers-category-label">
-                        {paper.category}
-                      </span>
-                      {launchUrl ? (
-                        <a className="gr-papers-launch-link" href={launchUrl}>
-                          Launch
-                          <Arrow />
-                        </a>
-                      ) : null}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
           ) : (
-            <div className="gr-papers-grid">
-              {visible.map((paper) => {
-                const launchUrl = buildOneClickConsoleUrl(paper);
-
-                return (
-                  <article className="gr-papers-card" key={paper.slug}>
-                    <div className="gr-papers-card-main">
-                      <div className="gr-papers-card-top">
-                        <span className="gr-papers-card-meta">
-                          <span>{paper.year}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{paper.category}</span>
-                        </span>
-                        <a
-                          aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
-                          className="gr-papers-arxiv"
-                          href={paper.arxivUrl}
-                          rel="noopener noreferrer"
-                          target="_blank"
+            <div className="gr-papers-groups">
+              {reinforcementLearning.length > 0 ? (
+                <section
+                  aria-labelledby="paper-reinforcement-learning"
+                  className="gr-papers-groups"
+                >
+                  <h2
+                    className="gr-paper-section-title"
+                    id="paper-reinforcement-learning"
+                  >
+                    Reinforcement Learning
+                  </h2>
+                  {family.length > 0 ? (
+                    <section
+                      aria-labelledby="paper-grpo-family"
+                      className="gr-paper-section"
+                    >
+                      <h3 className="gr-heading" id="paper-grpo-family">
+                        GRPO Family
+                      </h3>
+                      <p className="gr-paper-prose">
+                        These methods score several completions for the same
+                        prompt and use their relative rewards to update the
+                        policy. Start with GRPO, then choose a variant based on
+                        what limits your run.
+                      </p>
+                      <PaperCatalogListing
+                        items={family.map(({ paper }) => paper)}
+                        label="GRPO family paper index"
+                        view={view}
+                      />
+                      {family.length > 1 ? (
+                        <section
+                          aria-labelledby="paper-grpo-comparison"
+                          className="gr-paper-section"
                         >
-                          <span>arXiv</span>
-                          <ExternalArrowIcon />
-                        </a>
-                      </div>
-
-                      <div className="gr-papers-card-body">
-                        <Link
-                          className="gr-papers-card-title gr-papers-stretched-link"
-                          to={`/papers/${paper.slug}/`}
-                        >
-                          {paper.shortTitle}
-                        </Link>
-                        <p className="gr-papers-oneliner">
-                          <RichMathText inline text={paper.oneLiner} />
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="gr-papers-card-foot">
-                      <span className="gr-papers-authors">{paper.authors}</span>
-                      {launchUrl ? (
-                        <a className="gr-papers-launch-link" href={launchUrl}>
-                          Launch
-                          <Arrow />
-                        </a>
+                          <h4 className="gr-heading" id="paper-grpo-comparison">
+                            When to use each GRPO variant
+                          </h4>
+                          <div className="gr-paper-table-scroll">
+                            <table
+                              aria-labelledby="paper-grpo-comparison"
+                              className="gr-paper-table gr-papers-comparison"
+                            >
+                              <thead>
+                                <tr>
+                                  <th scope="col">Method</th>
+                                  <th scope="col">When to use it</th>
+                                  <th scope="col">Why it helps</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {family.map(({ paper, useWhen, reason }) => (
+                                  <tr key={paper.slug}>
+                                    <th scope="row">
+                                      <Link
+                                        className="gr-link"
+                                        to={`/papers/${paper.slug}/`}
+                                      >
+                                        {paper.shortTitle}
+                                      </Link>
+                                    </th>
+                                    <td>{useWhen}</td>
+                                    <td>{reason}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </section>
                       ) : null}
-                    </div>
-                  </article>
-                );
-              })}
+                    </section>
+                  ) : null}
+                  {otherRlPapers.length > 0 ? (
+                    <section className="gr-paper-section">
+                      {family.length > 0 ? (
+                        <h3 className="gr-heading">Other RL methods</h3>
+                      ) : null}
+                      <PaperCatalogListing
+                        items={otherRlPapers}
+                        label="Other reinforcement learning papers"
+                        view={view}
+                      />
+                    </section>
+                  ) : null}
+                </section>
+              ) : null}
+              {otherPapers.length > 0 ? (
+                <PaperCatalogListing
+                  items={otherPapers}
+                  label="Distillation and inference-time paper index"
+                  view={view}
+                />
+              ) : null}
             </div>
           )}
         </Module>

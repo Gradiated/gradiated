@@ -1,4 +1,5 @@
 import { CONSOLE_BASE_URL } from "../urls";
+import { grpoFamily } from "./grpo-family";
 import type {
   ManagedRecipeKind,
   PaperCategory,
@@ -380,6 +381,7 @@ export const filterPapers = (
       paper.arxivId,
       String(paper.year),
       paper.category,
+      grpoFamily.has(paper.slug) ? "GRPO Family" : "",
       paper.oneLiner,
       paper.computeTier,
       paper.oneClick?.recipe ?? "",

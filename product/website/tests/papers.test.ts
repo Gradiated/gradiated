@@ -421,6 +421,12 @@ describe("papers helpers", () => {
     ).toBe(true);
 
     expect(
+      filterPapers(papers, { category: "All", query: "GRPO Family" }).map(
+        (paper) => paper.slug,
+      ),
+    ).toEqual(["grpo", "dapo", "dr-grpo", "cispo"]);
+
+    expect(
       filterPapers(papers, {
         category: "All",
         query: s1Paper.arxivId,
@@ -460,6 +466,21 @@ describe("papers pages SSR", () => {
     expect(html).toContain(trainerPaper.shortTitle);
     expect(html).toContain(s1Paper.shortTitle);
 
+    expect(html).toContain('id="paper-reinforcement-learning"');
+    expect(html).toContain('id="paper-grpo-family">GRPO Family</h3>');
+    const comparison = html.match(
+      /<table aria-labelledby="paper-grpo-comparison".*?<\/table>/,
+    )?.[0];
+    expect(
+      [...(comparison ?? "").matchAll(/href="\/papers\/([^/]+)\/"/g)].map(
+        ([, slug]) => slug,
+      ),
+    ).toEqual(["grpo", "dr-grpo", "dapo", "cispo"]);
+    expect(html).toContain("Other RL methods");
+    for (const slug of ["gspo", "rloo", "vapo"]) {
+      expect(html).toContain(`href="/papers/${slug}/"`);
+    }
+
     expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(10);
 
     expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
@@ -493,6 +514,8 @@ describe("papers pages SSR", () => {
     expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
     expect(html).toContain(grpoPaper.authors);
     expect(html).toContain(trainerPaper.authors);
+    expect(html).toContain('id="paper-grpo-family">GRPO Family</h3>');
+    expect(html).toContain('<table aria-labelledby="paper-grpo-comparison"');
     expect(html).not.toContain("Launch 1× GPU");
     expect(html).not.toContain("Effortless");
     expect(html).not.toContain("LoC");

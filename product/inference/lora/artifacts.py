@@ -162,7 +162,8 @@ def _download_part(url, destination, start, end, total, deadline):
 
 
 ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
-LARGE_FILES = {"adapter_model.safetensors", "cartridge.safetensors"}
+# Files allowed past the 1 MiB metadata limit. A decision_bundle v3 head is about 5.5 MB per question on linden-1.
+LARGE_FILES = {"adapter_model.safetensors", "cartridge.safetensors", "decision_head.safetensors"}
 GRAD_BUNDLE = "grad.artifact/1"
 GRAD_RESERVED = ("manifest.json", "eval_report.json")
 
@@ -176,8 +177,10 @@ def is_grad_bundle(adapter):
     )
 
 
-# Version 2 only adds provenance to the manifest (grad's ARTIFACT_FORMATS).
+# Version 2 only adds provenance to the manifest (grad's ARTIFACT_FORMATS). decision_bundle version 3 is the
+# frozen linden-1 head, which only the linden-1 runtime serves; it validates the payload itself.
 GRAD_FORMAT_VERSIONS = (1, 2)
+GRAD_FORMAT_VERSIONS_BY_FORMAT = {"decision_bundle": (1, 2, 3)}
 # A promoted checkpoint keeps its resume state, which loaders ignore.
 GRAD_IGNORED_PREFIX = "trainer_state/"
 
@@ -208,7 +211,7 @@ def verify_grad_manifest(directory, payload, skipped, adapter_format, deadline=N
         or manifest.get("kind") not in ("final", "checkpoint")
         or manifest.get("format") != adapter_format
         or type(format_version) is not int
-        or format_version not in GRAD_FORMAT_VERSIONS
+        or format_version not in GRAD_FORMAT_VERSIONS_BY_FORMAT.get(adapter_format, GRAD_FORMAT_VERSIONS)
         or not isinstance(files, dict)
         or set(files) != set(payload) | set(skipped)
     ):

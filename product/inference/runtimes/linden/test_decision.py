@@ -1,0 +1,635 @@
+"""Published decision versions on linden-1 (decision.py, the shared head_bundles module and service.py's decision path),
+without a GPU: a fake SGLang returns label log probabilities and last hidden states."""
+import asyncio
+import copy
+import hashlib
+import importlib.util
+import json
+import math
+from pathlib import Path
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent
+LORA = ROOT.parents[1] / 'lora'
+spec = importlib.util.spec_from_file_location('kev_http', ROOT.parent / 'kev/adapter.py')
+adapter = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = adapter
+spec.loader.exec_module(adapter)
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(LORA))
+import decision  # noqa: E402
+import head_bundles  # noqa: E402
+import prompt  # noqa: E402
+
+spec = importlib.util.spec_from_file_location('linden_service_decision', ROOT / 'service.py')
+service = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(service)
+
+
+
+class Tokenizer:
+    """test_linden_service's word-level stand-in for the Gemma tokenizer."""
+
+    def __init__(self):
+        self.vocab = {}
+
+    def apply_chat_template(self, messages, tokenize=False, add_generation_prompt=True, enable_thinking=False):
+        text = ''.join(f'<{m["role"]}>\n{m["content"]}\n' for m in messages)
+        return text + ('<assistant>\n' if add_generation_prompt else '')
+
+    def encode(self, text, add_special_tokens=False):
+        return [self.vocab.setdefault(piece, len(self.vocab)) for piece in re.findall(r'\s*\S+|\s+$', text)]
+
+    def decode(self, ids):
+        reverse = {v: k for k, v in self.vocab.items()}
+        return ''.join(reverse[i] for i in ids)
+
+
+class HTTPError(Exception):
+    def __init__(self, status):
+        super().__init__(status)
+        self.response = type('Response', (), {'status_code': status})()
+
+FIXTURE = json.loads((ROOT / 'fixtures/decision_parity.json').read_text())
+WORKSPACE = '0b3c6f1e-6a43-4bd4-9a39-6d6f0c2f8a11'
+VERSION = '5d7e8f90-1a2b-4c3d-8e9f-0a1b2c3d4e5f'
+MODEL = f'{WORKSPACE}/{VERSION}'
+
+
+def fixture_config(hidden_size=FIXTURE['hidden_size'], head_hidden=FIXTURE['head_hidden']):
+    questions = FIXTURE['questions']
+    return {
+        'format': 'decision_bundle', 'format_version': 3, 'base_model': 'gradiated/linden-1',
+        'base_model_repo': 'gradiated/linden-1', 'base_model_revision': decision.FEATURE_REVISION,
+        'serving_revision': service.REVISION, 'adapter': {'kind': 'frozen_head'},
+        'head': {'kind': 'residual_mlp', 'hidden': head_hidden, 'activation': 'gelu_erf',
+                 'layer_norm_eps': FIXTURE['layer_norm_eps']},
+        'pooling': 'answer_token', 'prompt_format': 'linden@1', 'prompt_sha256': decision.PROMPT_SHA256,
+        'hidden_size': hidden_size, 'max_seq_len': 8192,
+        'questions': {name: {'type': q['type'], 'options': q['options'],
+                             'instructions': json.dumps(f'About {name}?'), 'criteria': json.dumps(q['criteria'])}
+                      for name, q in questions.items()},
+        'heads': {name: {'init': q['init'], 'temperature': q['temperature'], 'outputs': q['outputs'],
+                         'loss': q['loss']} for name, q in questions.items()},
+        'calibrated': True, 'head_file': 'decision_head.safetensors',
+    }
+
+
+def fixture_tensors():
+    return {f'{name}.{key}': np.asarray(value, dtype=np.float32)
+            for name, q in FIXTURE['questions'].items() for key, value in q['tensors'].items()}
+
+
+def write_bundle(directory, config=None, tensors=None):
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / decision.CONFIG_FILE).write_text(json.dumps(fixture_config() if config is None else config))
+    head_bundles.write_f32_safetensors(directory / decision.HEAD_FILE, fixture_tensors() if tensors is None else tensors)
+    return directory
+
+
+SERVING = decision.Serving('gradiated/linden-1', service.REVISION, FIXTURE['hidden_size'], service.MAX_TOKENS)
+
+
+def load(directory, adapter=None):
+    return decision.load_bundle((directory, adapter), SERVING, head_bundles.read_f32_safetensors)
+
+
+def reference(kind, tensors, temperature, eps, h, z):
+    """The brief's Answer block in float64, written independently of decision.py."""
+    t = {k: np.asarray(v, dtype=np.float64) for k, v in tensors.items()}
+    h = np.asarray(h, dtype=np.float64)
+    z = np.asarray(z, dtype=np.float64)
+    base = np.array([z[0] - z[1]]) if kind == 'noul' else z[:t['fc2.bias'].shape[0]]
+    x = (h - h.mean()) / np.sqrt(h.var() + eps) * t['norm.weight'] + t['norm.bias']
+    x = t['fc1.weight'] @ x + t['fc1.bias']
+    x = 0.5 * x * (1 + np.array([math.erf(v / math.sqrt(2)) for v in x]))
+    return t['alpha'][0] * base + t['fc2.weight'] @ x + t['fc2.bias']
+
+
+class FakeSGLang:
+    """Label log probabilities favouring the first label, and a hidden state derived from the prompt text."""
+
+    http_error = HTTPError
+
+    def __init__(self, tokenizer, width, hidden=None, logprobs=None):
+        self.tokenizer, self.width = tokenizer, width
+        self.hidden_override, self.logprobs = hidden, logprobs
+        self.calls, self.prefills, self.texts = [], [], []
+
+    def prefill(self, text):
+        self.prefills.append(text)
+        return len(self.tokenizer.encode(text))
+
+    def hidden(self, text):
+        seed = int.from_bytes(hashlib.sha256(text.encode()).digest()[:4], 'little')
+        return np.random.default_rng(seed).normal(0.3, 2.0, self.width).astype(np.float32)
+
+    def score(self, texts, label_ids, hidden=False):
+        self.calls.append(hidden)
+        self.texts.extend(texts)
+        out = []
+        for text, ids in zip(texts, label_ids):
+            row = list(self.logprobs or [-0.2 - 0.7 * i for i in range(len(ids))])[:len(ids)]
+            tokens = len(self.tokenizer.encode(text))
+            if hidden:
+                vector = self.hidden(text) if self.hidden_override is None else self.hidden_override
+                out.append((row, tokens, vector))
+            else:
+                out.append((row, tokens))
+        return out
+
+
+def request_questions(order=None):
+    questions = {}
+    for name, q in FIXTURE['questions'].items():
+        criteria = q['criteria']
+        if q['type'] == 'choice' and order is not None:
+            criteria = {key: criteria[key] for key in order}
+        questions[name] = {'type': q['type'], 'instructions': f'About {name}?', 'criteria': criteria}
+    return questions
+
+
+class Fetch:
+    def __init__(self, directory, error=None):
+        self.directory, self.error, self.calls, self.released = directory, error, 0, 0
+
+    def __call__(self, workspace_id, version_id):
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.directory, None
+
+    def release(self, found):
+        self.released += 1
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def engine(self, fetch=None, width=FIXTURE['hidden_size'], **fake):
+        tokenizer = Tokenizer()
+        sglang = FakeSGLang(tokenizer, width, **fake)
+        fetch = fetch or Fetch(write_bundle(self.tmp / VERSION))
+        heads = head_bundles.HeadStore(fetch, lambda found: load(*found), 1 << 30, noun='decision version')
+        return service.Engine(prompt.Renderer(tokenizer), sglang, lambda: True, heads), sglang, fetch
+
+
+class ParityTests(Case):
+    def test_heads_match_grads_recipe_code(self):
+        bundle = load(write_bundle(self.tmp / 'b'))
+        self.assertEqual(list(bundle.heads), list(FIXTURE['questions']))
+        for name, q in FIXTURE['questions'].items():
+            head = bundle.heads[name]
+            question = {'type': q['type'], 'instructions': None, 'criteria': q['criteria']}
+            for case in q['cases']:
+                np.testing.assert_allclose(head.logits(case['h'], case['z']), case['logits'], atol=1e-5, rtol=0)
+                got, want = head.answer(question, case['h'], case['z']), case['answer']
+                self.assertEqual(set(got), set(want))
+                self.assertTrue(service.valid_answer(got, question))
+                for field, value in want.items():
+                    if isinstance(value, dict) and field == 'probabilities':
+                        self.assertEqual(list(got[field]), list(value))
+                        np.testing.assert_allclose(list(got[field].values()), list(value.values()), atol=1e-5)
+                    elif isinstance(value, float):
+                        self.assertAlmostEqual(got[field], value, delta=1e-5)
+                    else:
+                        self.assertEqual(got[field], value)
+
+    def test_float32_heads_match_a_float64_reference_at_linden_width(self):
+        rng = np.random.default_rng(7)
+        width, size = 256, service.SERVING_HIDDEN_SIZE
+        for kind, k in (('choice', 7), ('noul', 1), ('score', 5)):
+            tensors = {'alpha': rng.normal(1, 0.2, 1), 'norm.weight': rng.normal(1, 0.1, size),
+                       'norm.bias': rng.normal(0, 0.1, size), 'fc1.weight': rng.normal(0, size ** -0.5, (width, size)),
+                       'fc1.bias': rng.normal(0, 0.05, width), 'fc2.weight': rng.normal(0, width ** -0.5, (k, width)),
+                       'fc2.bias': rng.normal(0, 0.05, k)}
+            tensors = {key: value.astype(np.float32) for key, value in tensors.items()}
+            options = ('true', 'false') if kind == 'noul' else tuple(str(i) for i in range(k))
+            head = decision.Head(kind, options, 1.0, 1e-5, np.float32(tensors['alpha'][0]), tensors['norm.weight'],
+                                 tensors['norm.bias'], tensors['fc1.weight'], tensors['fc1.bias'],
+                                 tensors['fc2.weight'], tensors['fc2.bias'])
+            for _ in range(5):
+                # linden-1's final hidden states are large and uneven; the label log probabilities are negative.
+                h = (rng.normal(0, 4, size) * rng.choice([1, 1, 1, 30], size)).astype(np.float32)
+                z = -rng.gamma(2, 3, max(k, 2))
+                np.testing.assert_allclose(head.logits(h, z), reference(kind, tensors, 1.0, 1e-5, h, z),
+                                           atol=1e-5, rtol=1e-6)
+
+    def test_a_constant_shift_of_the_label_log_probabilities_changes_no_answer(self):
+        bundle = load(write_bundle(self.tmp / 'b'))
+        for name, q in FIXTURE['questions'].items():
+            case, question = q['cases'][0], {'type': q['type'], 'criteria': q['criteria']}
+            shifted = [v - 3.75 for v in case['z']]
+            a, b = bundle.heads[name].answer(question, case['h'], case['z']), bundle.heads[name].answer(
+                question, case['h'], shifted)
+            for field in a:
+                if isinstance(a[field], float):
+                    self.assertAlmostEqual(a[field], b[field], delta=1e-5)
+
+
+class BundleValidationTests(Case):
+    def assert_refused(self, mutate=None, tensors=None, adapter=None, text=None):
+        config = copy.deepcopy(fixture_config())
+        if mutate:
+            mutate(config)
+        directory = write_bundle(self.tmp / f'b{len(list(self.tmp.iterdir()))}', config, tensors)
+        if text is not None:
+            (directory / decision.CONFIG_FILE).write_text(text)
+        with self.assertRaises(ValueError) as caught:
+            load(directory, adapter)
+        return str(caught.exception)
+
+    def test_the_contract_is_enforced_at_load(self):
+        def setter(path, value):
+            def mutate(config):
+                target = config
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = value
+            return mutate
+
+        refusals = {
+            ('format',): 'router_bundle', ('format_version',): 2, ('base_model_repo',): 'google/gemma-4-31b',
+            ('base_model_revision',): 'f' * 40, ('serving_revision',): 'e' * 40, ('adapter', 'kind'): 'lora',
+            ('head', 'kind'): 'mlp', ('head', 'activation'): 'gelu_tanh', ('head', 'layer_norm_eps'): 0,
+            ('pooling',): 'last_token', ('prompt_format',): 'linden@2', ('prompt_sha256',): '0' * 64,
+            ('hidden_size',): 5376, ('max_seq_len',): 0, ('head_file',): 'head.safetensors',
+            ('heads', 'desk', 'temperature'): 0, ('heads', 'urgency', 'temperature'): -1.0,
+            ('heads', 'late', 'outputs'): 2, ('heads', 'urgency', 'loss'): 'cross_entropy',
+            ('heads', 'desk', 'init'): 'warm', ('questions', 'late', 'options'): ['yes', 'no'],
+            ('questions', 'urgency', 'options'): ['1', '2', '3', '4'],
+            ('questions', 'desk', 'options'): ['billing', 'billing', 'returns'], ('calibrated',): 'yes',
+        }
+        for path, value in refusals.items():
+            with self.subTest(path=path):
+                self.assert_refused(setter(path, value))
+
+    def test_question_names_and_heads_must_agree(self):
+        def rename(config):
+            config['questions']['a.b'] = config['questions'].pop('desk')
+            config['heads']['a.b'] = config['heads'].pop('desk')
+        self.assert_refused(rename)
+        self.assert_refused(lambda config: config['heads'].pop('late'))
+        self.assert_refused(lambda config: config['questions'].clear())
+
+    def test_tensors_must_be_exactly_the_questions_finite_f32_heads(self):
+        tensors = fixture_tensors()
+        missing = {k: v for k, v in tensors.items() if k != 'desk.fc1.bias'}
+        self.assertIn('missing', self.assert_refused(tensors=missing))
+        self.assert_refused(tensors={**tensors, 'extra.alpha': np.ones(1, np.float32)})
+        bad = dict(tensors)
+        bad['late.fc1.weight'] = bad['late.fc1.weight'].copy()
+        bad['late.fc1.weight'][0, 0] = np.nan
+        self.assert_refused(tensors=bad)
+        wrong = dict(tensors)
+        wrong['urgency.fc2.weight'] = np.zeros((3, FIXTURE['head_hidden']), np.float32)
+        self.assert_refused(tensors=wrong)
+
+    def test_configs_must_be_strict_json(self):
+        text = json.dumps(fixture_config())
+        self.assert_refused(text=text.replace('"calibrated": true', '"calibrated": true, "calibrated": true'))
+        self.assert_refused(text=text.replace('"temperature": 1.3', '"temperature": NaN'))
+        self.assert_refused(text='[]')
+
+    def test_the_bundle_must_be_the_published_one(self):
+        published = {name: {'type': q['type'], 'options': q['options']} for name, q in FIXTURE['questions'].items()}
+        load(write_bundle(self.tmp / 'ok'), {'questions': published})
+        renamed = copy.deepcopy(published)
+        renamed['desk']['options'] = ['billing', 'returns', 'shipping']
+        self.assert_refused(adapter={'questions': renamed})
+
+    def test_the_runtime_pins_its_own_prompt_and_revisions(self):
+        self.assertEqual(decision.PROMPT_SHA256, hashlib.sha256((ROOT / 'prompt.py').read_bytes()).hexdigest())
+        self.assertEqual(decision.PROMPT_SHA256, 'f8e71d4fa9d0d25476e4b93b3046f8e4e313ec71917cfa3ca4227139f5ef7e47')
+        self.assertEqual(service.REVISION, 'ca21f84254e58d108e49747deefe08ceb3dfe939')
+
+
+class SafetensorsTests(Case):
+    def test_reader_round_trips_and_refuses_anything_but_packed_f32(self):
+        path = self.tmp / 'h.safetensors'
+        head_bundles.write_f32_safetensors(path, {'a': np.arange(6, dtype=np.float32).reshape(2, 3)})
+        np.testing.assert_array_equal(head_bundles.read_f32_safetensors(path, 1 << 20)['a'], [[0, 1, 2], [3, 4, 5]])
+        with self.assertRaises(ValueError):
+            head_bundles.read_f32_safetensors(path, 10)
+
+        def raw(header, data):
+            encoded = json.dumps(header).encode()
+            path.write_bytes(len(encoded).to_bytes(8, 'little') + encoded + data)
+            return path
+
+        for header, data in (({'a': {'dtype': 'F16', 'shape': [2], 'data_offsets': [0, 4]}}, b'\0' * 4),
+                             ({'a': {'dtype': 'F32', 'shape': [2], 'data_offsets': [0, 8]}}, b'\0' * 12),
+                             ({'a': {'dtype': 'F32', 'shape': [1], 'data_offsets': [4, 8]}}, b'\0' * 8),
+                             ({'a': {'dtype': 'F32', 'shape': [3], 'data_offsets': [0, 8]}}, b'\0' * 8)):
+            with self.subTest(header=header), self.assertRaises(ValueError):
+                head_bundles.read_f32_safetensors(raw(header, data), 1 << 20)
+        path.write_bytes((100).to_bytes(8, 'little') + b'{}')
+        with self.assertRaises(ValueError):
+            head_bundles.read_f32_safetensors(path, 1 << 20)
+
+
+class EngineTests(Case):
+    def ask(self, engine, questions=None, state='The parcel is three days late.', model=MODEL):
+        return engine.answer({'model': model, 'state': state, 'questions': questions or request_questions()})
+
+    def test_decision_versions_answer_with_their_heads(self):
+        engine, sglang, _ = self.engine()
+        result = self.ask(engine)
+        self.assertEqual(result['model'], MODEL)
+        self.assertEqual(sglang.calls, [True])
+        bundle = engine.heads.get(WORKSPACE, VERSION)
+        rendered = engine.renderer.render('The parcel is three days late.', request_questions())
+        for name, q in request_questions().items():
+            self.assertTrue(service.valid_answer(result['answers'][name], q))
+            text, keys = rendered.prompts[name]
+            z = [-0.2 - 0.7 * i for i in range(len(keys))]
+            self.assertEqual(result['answers'][name], bundle.heads[name].answer(q, sglang.hidden(text), z))
+        self.assertGreater(result['usage']['input_tokens'], 0)
+        json.dumps(result, allow_nan=False)
+
+    def test_base_requests_do_not_ask_for_hidden_states(self):
+        engine, sglang, fetch = self.engine()
+        questions = {'q': {'type': 'choice', 'instructions': 'Pick', 'criteria': {'a': None, 'b': None}}}
+        self.assertEqual(self.ask(engine, questions, model=service.MODEL)['model'], service.MODEL)
+        self.assertEqual((sglang.calls, fetch.calls), ([False], 0))
+
+    def test_choice_criteria_are_rendered_in_trained_order(self):
+        engine, sglang, _ = self.engine()
+        trained = FIXTURE['questions']['desk']['options']
+        shuffled = request_questions(order=list(reversed(trained)))
+        a = self.ask(engine, shuffled)
+        sent = list(sglang.texts)
+        b = self.ask(engine, request_questions())
+        self.assertEqual(sent, sglang.texts[len(sent):])
+        self.assertEqual(a['answers'], b['answers'])
+        self.assertEqual(list(a['answers']['desk']['probabilities']), trained)
+
+    def test_any_subset_of_the_trained_questions(self):
+        engine, _, _ = self.engine()
+        subset = {'late': request_questions()['late']}
+        self.assertEqual(set(self.ask(engine, subset)['answers']), {'late'})
+
+    def test_questions_must_match_the_trained_ones(self):
+        engine, _, _ = self.engine()
+        questions = request_questions()
+        cases = {
+            'unknown': {**questions, 'other': {'type': 'noul', 'criteria': None}},
+            'type': {**questions, 'late': {'type': 'choice', 'criteria': {'true': None, 'false': None}}},
+            'options': {**questions, 'desk': {'type': 'choice', 'criteria': {'billing': None, 'shipping': None}}},
+            'levels': {**questions, 'urgency': {'type': 'score', 'criteria': ['low', 'high']}},
+        }
+        for case, asked in cases.items():
+            with self.subTest(case=case), self.assertRaises(adapter.InvalidRequest) as caught:
+                self.ask(engine, asked)
+            if case == 'unknown':
+                self.assertIn("'desk', 'late', 'urgency'", str(caught.exception))
+        self.assertTrue(engine.healthy)
+
+    def test_long_requests_prefill_the_shared_prefix_for_decision_versions_too(self):
+        engine, sglang, _ = self.engine()
+        self.ask(engine, state={'report': 'word ' * 3000})
+        self.assertEqual((len(sglang.prefills), sglang.calls), (1, [True]))
+
+    def test_missing_or_misshapen_hidden_states_are_engine_faults(self):
+        for fake in ({'hidden': np.zeros(3, np.float32)}, {'logprobs': [float('-inf')] * 4}):
+            engine, _, _ = self.engine(**fake)
+            with self.subTest(fake=list(fake)), self.assertRaises(RuntimeError):
+                self.ask(engine)
+            self.assertFalse(engine.healthy)
+
+    def test_hidden_states_parse_in_every_shape_sglang_returns(self):
+        np.testing.assert_array_equal(service.last_hidden_state([1, 2]), [1, 2])
+        np.testing.assert_array_equal(service.last_hidden_state([[1, 2]]), [1, 2])
+        np.testing.assert_array_equal(service.last_hidden_state([[1, 2], [3, 4]]), [3, 4])
+        for bad in (None, [], [[1, 2], [3]], [float('nan')]):
+            with self.subTest(bad=bad), self.assertRaises((RuntimeError, ValueError)):
+                service.last_hidden_state(bad)
+
+    def test_sglang_is_asked_for_the_last_hidden_state_only_for_decision_versions(self):
+        bodies = []
+
+        class Session:
+            def post(self, url, json, timeout):
+                bodies.append(json)
+                meta = {'output_token_ids_logprobs': [[[-0.1, 7], [-2.0, 8]]], 'prompt_tokens': 5}
+                if json.get('return_hidden_states') == 'last':
+                    meta['hidden_states'] = [[0.5, 1.5, 2.5]]
+                one = {'meta_info': meta}
+                return type('R', (), {'raise_for_status': lambda self: None,
+                                      'json': lambda self: [one] * len(json['text'])})()
+
+        sglang = service.SGLang('http://x', Session(), HTTPError)
+        (row, tokens), = sglang.score(['p'], [[7, 8]])
+        self.assertNotIn('return_hidden_states', bodies[-1])
+        (row, tokens, hidden), _ = sglang.score(['p', 'q'], [[7, 8], [7, 8]], hidden=True)
+        self.assertEqual(bodies[-1]['return_hidden_states'], 'last')
+        self.assertEqual((row, tokens, hidden.tolist()), ([-0.1, -2.0], 5, [0.5, 1.5, 2.5]))
+
+    def test_engine_starts_with_last_hidden_state_capture_only(self):
+        command = service.sglang_command('/m', 1, 'none')
+        self.assertEqual(command[command.index('--return-hidden-states-mode') + 1], 'last')
+        self.assertNotIn('--enable-return-hidden-states', command)
+
+
+class HeadStoreTests(Case):
+    def test_versions_load_once_and_failures_are_remembered(self):
+        clock = [0.0]
+        engine, _, fetch = self.engine(fetch=Fetch(self.tmp / 'missing', error=OSError('down')))
+        engine.heads.clock = lambda: clock[0]
+        for _ in range(3):
+            with self.assertRaises(head_bundles.HeadUnavailable) as caught:
+                engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+            self.assertFalse(caught.exception.invalid)
+        self.assertEqual((fetch.calls, engine.heads.failures), (1, 1))
+        clock[0] = head_bundles.FAILED_LOAD_TTL_SECONDS + 1
+        fetch.error = None
+        fetch.directory = write_bundle(self.tmp / VERSION)
+        engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+        engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+        self.assertEqual((fetch.calls, engine.heads.loads, fetch.released), (2, 1, 1))
+        self.assertTrue(engine.healthy)
+
+    def test_unservable_bundles_are_invalid(self):
+        config = fixture_config()
+        config['serving_revision'] = '0' * 40
+        engine, _, _ = self.engine(fetch=Fetch(write_bundle(self.tmp / 'bad', config)))
+        with self.assertRaises(head_bundles.HeadUnavailable) as caught:
+            engine.probe(WORKSPACE, VERSION)
+        self.assertTrue(caught.exception.invalid)
+
+    def test_the_lru_is_bounded_by_bytes(self):
+        store = head_bundles.HeadStore(lambda w, v: v, lambda found: found, capacity_bytes=10, size=lambda head: 4)
+        for version in 'abc':
+            store.get('w', version)
+        self.assertEqual((list(store.heads), store.bytes, store.evictions), ([('w', 'b'), ('w', 'c')], 8, 1))
+        store.get('w', 'b')
+        store.get('w', 'd')
+        self.assertEqual(list(store.heads), [('w', 'b'), ('w', 'd')])
+
+    def test_a_runtime_without_decision_versions_answers_503(self):
+        tokenizer = Tokenizer()
+        engine = service.Engine(prompt.Renderer(tokenizer), FakeSGLang(tokenizer, 8), lambda: True)
+        with self.assertRaises(head_bundles.HeadUnavailable):
+            engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+        with self.assertRaises(adapter.InvalidRequest):
+            engine.answer({'model': 'org/name', 'state': 's', 'questions': request_questions()})
+
+
+class FetcherTests(Case):
+    """The grant path end to end through lora/artifacts.py, with the grant and the download faked."""
+
+    def setUp(self):
+        super().setUp()
+        sys.path.insert(0, str(LORA))
+        import artifacts
+        from fixtures import grad_bundle
+
+        self.artifacts = artifacts
+        source = write_bundle(self.tmp / 'source')
+        files = {name: (source / name).read_bytes() for name in decision.PAYLOAD}
+        # A real bundle's head is several MB: past the 1 MiB the extractor allows for metadata files.
+        big = fixture_tensors()
+        big['desk.pad'] = np.zeros(300_000, np.float32)
+        head_bundles.write_f32_safetensors(self.tmp / 'big.safetensors', big)
+        files[decision.HEAD_FILE] = (self.tmp / 'big.safetensors').read_bytes()
+        self.archive = grad_bundle(files, adapter_format='decision_bundle', manifest={'format_version': 3})
+        self.downloads = 0
+
+    def fetcher(self, size=None, adapter_format='decision_bundle', max_bytes=decision.MAX_BUNDLE_BYTES):
+        digest = hashlib.sha256(self.archive).hexdigest()
+        grant = {'version': {'id': VERSION, 'name': VERSION, 'adapter': {
+            'format': adapter_format, 'sha256': digest, 'size_bytes': size or len(self.archive)}}}
+
+        class Grants:
+            @staticmethod
+            def resolver(url):
+                return lambda name, workspace_id, deadline=None: grant
+
+        test = self
+
+        class Artifacts:
+            def __getattr__(self, name):
+                return getattr(test.artifacts, name)
+
+            @staticmethod
+            def download(spec, destination, allowed_hosts, deadline):
+                test.downloads += 1
+                destination.write_bytes(test.archive)
+
+        return head_bundles.bundle_fetcher('http://127.0.0.1:3004', self.tmp / 'cache', frozenset(),
+                                           adapter_format='decision_bundle', payload=decision.PAYLOAD,
+                                           max_bytes=max_bytes, deadline_seconds=30, keep=2,
+                                           artifacts=Artifacts(), grants=Grants())
+
+    def test_bundles_come_through_the_grant_path_and_stay_on_disk(self):
+        fetch = self.fetcher()
+        directory, _ = fetch(WORKSPACE, VERSION)
+        self.assertEqual(sorted(p.name for p in directory.iterdir()),
+                         ['.verified.json', decision.CONFIG_FILE, decision.HEAD_FILE])
+        fetch.release((directory, None))
+        again, _ = fetch(WORKSPACE, VERSION)
+        self.assertEqual((again, self.downloads), (directory, 1))
+        fetch.release((again, None))
+        with self.assertRaises(ValueError):  # the padded head has a tensor no question owns
+            load(directory)
+
+    def test_oversized_or_foreign_grants_are_refused_before_download(self):
+        for fetch in (self.fetcher(max_bytes=100), self.fetcher(adapter_format='router_bundle')):
+            with self.assertRaises(ValueError):
+                fetch(WORKSPACE, VERSION)
+        self.assertEqual(self.downloads, 0)
+
+    def test_other_formats_keep_their_manifest_versions(self):
+        self.assertEqual(self.artifacts.GRAD_FORMAT_VERSIONS_BY_FORMAT.get('peft_lora', self.artifacts.GRAD_FORMAT_VERSIONS),
+                         (1, 2))
+
+
+class HttpTests(Case):
+    def call(self, app, path, body=None, method='POST'):
+        raw = json.dumps(body).encode() if body is not None else b''
+        events = [{'type': 'http.request', 'body': raw, 'more_body': False}]
+        sent = []
+
+        async def receive():
+            return events.pop(0) if events else {'type': 'http.disconnect'}
+
+        async def send(message):
+            sent.append(message)
+
+        headers = [(b'content-type', b'application/json'), (b'content-length', str(len(raw)).encode())]
+        asyncio.run(app({'type': 'http', 'path': path, 'method': method, 'headers': headers}, receive, send))
+        payload = sent[1]['body']
+        return sent[0]['status'], (json.loads(payload) if path != '/metrics' else payload.decode())
+
+    def test_decision_requests_round_trip(self):
+        engine, _, _ = self.engine()
+        app = service.RuntimeApp(engine)
+        status, result = self.call(app, '/v1/systemone', {'model': MODEL, 'state': {'ticket': 'Late parcel'},
+                                                          'questions': request_questions(), 'priority': 10})
+        self.assertEqual((status, result['model'], set(result['answers'])), (200, MODEL, set(FIXTURE['questions'])))
+        status, _ = self.call(app, '/v1/systemone', {'model': 'org/name', 'state': 's', 'questions': request_questions()})
+        self.assertEqual(status, 422)
+        status, result = self.call(app, '/v1/systemone', {'model': MODEL, 'state': 's', 'questions': {
+            'other': {'type': 'noul'}}})
+        self.assertEqual(status, 422)
+        self.assertIn('this model answers', result['error']['message'])
+        self.assertEqual(app.slot.used, 0)
+
+    def test_unloadable_versions_answer_503_and_keep_the_runtime_healthy(self):
+        engine, _, _ = self.engine(fetch=Fetch(None, error=OSError('down')))
+        app = service.RuntimeApp(engine)
+        status, _ = self.call(app, '/v1/systemone', {'model': MODEL, 'state': 's', 'questions': request_questions()})
+        self.assertEqual(status, 503)
+        self.assertTrue(engine.healthy)
+        status, _ = self.call(app, '/health', method='GET')
+        self.assertEqual(status, 200)
+
+    def test_probe_follows_the_adapter_loader_contract(self):
+        engine, sglang, _ = self.engine()
+        app = service.RuntimeApp(engine)
+        status, body = self.call(app, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE})
+        self.assertEqual((status, body), (200, {'ready': True}))
+        self.assertEqual(sglang.calls, [True])
+        self.assertEqual(self.call(app, '/internal/adapters/probe', {'name': 'x', 'workspace_id': WORKSPACE}),
+                         (422, {'error': 'invalid_adapter'}))
+        config = fixture_config()
+        config['prompt_sha256'] = '1' * 64
+        invalid = service.RuntimeApp(self.engine(fetch=Fetch(write_bundle(self.tmp / 'bad', config)))[0])
+        self.assertEqual(self.call(invalid, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE}),
+                         (422, {'error': 'invalid_adapter'}))
+        down = service.RuntimeApp(self.engine(fetch=Fetch(None, error=OSError('down')))[0])
+        self.assertEqual(self.call(down, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE}),
+                         (503, {'error': 'adapter_unavailable'}))
+        broken = service.RuntimeApp(self.engine(hidden=np.zeros(2, np.float32))[0])
+        self.assertEqual(self.call(broken, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE}),
+                         (503, {'error': 'preparation_failed'}))
+        for each in (app, invalid, down, broken):
+            self.assertEqual(each.slot.used, 0)
+
+    def test_probe_requires_the_token(self):
+        engine, _, _ = self.engine()
+        app = service.RuntimeApp(engine, token=b'secret')
+        status, _ = self.call(app, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE})
+        self.assertEqual(status, 401)
+
+    def test_metrics_report_decision_versions(self):
+        engine, _, _ = self.engine()
+        app = service.RuntimeApp(engine)
+        self.call(app, '/v1/systemone', {'model': MODEL, 'state': 's', 'questions': request_questions()})
+        _, text = self.call(app, '/metrics', method='GET')
+        for line in ('linden_decision_requests_total 1', 'linden_decision_versions 1',
+                     'linden_decision_head_loads_total 1', 'linden_decision_head_load_failures_total 0', 'kev_busy 0'):
+            self.assertIn(line, text)
+
+
+if __name__ == '__main__':
+    unittest.main()

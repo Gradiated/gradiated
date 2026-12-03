@@ -24,7 +24,8 @@ RUN /bundle/python/bin/python3 /tmp/flashinfer-seed/fetch-artifacts.py --output 
 
 FROM dependencies AS package
 COPY bundles/package.sh /package.sh
-COPY runtimes/linden/service.py runtimes/linden/prompt.py /bundle/
+COPY runtimes/linden/service.py runtimes/linden/prompt.py runtimes/linden/decision.py /bundle/
+COPY lora/artifacts.py lora/grants.py lora/head_bundles.py /bundle/lora/
 COPY runtimes/glm-sglang/artifact-cache.py /bundle/artifact-cache.py
 COPY runtimes/linden/verify-build.py /bundle/verify-build.py
 COPY runtimes/kev/adapter.py /bundle/kev_http.py

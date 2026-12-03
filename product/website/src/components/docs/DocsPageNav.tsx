@@ -5,11 +5,21 @@ import { Link } from "react-router-dom";
 
 type Heading = { id: string; text: string; level: 2 | 3 };
 
+const headingText = (element: HTMLElement): string => {
+  const copy = element.cloneNode(true) as HTMLElement;
+
+  copy
+    .querySelectorAll(".gr-doc-step-number, .gr-doc-anchor")
+    .forEach((child) => child.remove());
+
+  return (copy.textContent ?? "").replace(/#$/, "").trim();
+};
+
 const readHeadings = (root: HTMLElement): Heading[] =>
   Array.from(root.querySelectorAll<HTMLElement>("h2[id], h3[id]")).map(
     (element) => ({
       id: element.id,
-      text: (element.textContent ?? "").replace(/#$/, "").trim(),
+      text: headingText(element),
       level: element.tagName === "H2" ? 2 : 3,
     }),
   );

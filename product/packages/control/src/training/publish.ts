@@ -462,11 +462,11 @@ export const createArtifactPublisher = ({
     };
 
     if (decision) {
-      // Checkpoints export heads before temperatures are fit on the selection fold;
-      // only the run's final artifact is calibrated.
+      // Temperatures are fit on the held-out selection fold at the end of a run, so a
+      // checkpoint, or a final artifact from a run without held-out data, is uncalibrated.
       if (manifest["calibrated"] !== true)
         throw invalid(
-          "This decision model is not calibrated: it is a training checkpoint, exported before its per-question temperatures were fit. Deploy the run's final artifact instead.",
+          "This decision model is uncalibrated (a training checkpoint, or a run without held-out data to fit temperatures). Deploy the run's final artifact, trained with held-out data.",
         );
       const parsed = DecisionBundleAdapterSchema.safeParse({
         format: "decision_bundle",

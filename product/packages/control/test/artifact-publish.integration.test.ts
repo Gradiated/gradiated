@@ -601,8 +601,8 @@ describe("publishing grad artifacts", () => {
       LINDEN_SERVING_REVISION,
     ],
     [{ serving_revision: undefined }, "base_revision_mismatch", "(unknown)"],
-    [{ calibrated: false }, "invalid_artifact", "final artifact"],
-    [{ calibrated: undefined }, "invalid_artifact", "not calibrated"],
+    [{ calibrated: false }, "invalid_artifact", "trained with held-out data"],
+    [{ calibrated: undefined }, "invalid_artifact", "uncalibrated"],
     [{ questions: undefined }, "invalid_artifact", "questions"],
     [
       {

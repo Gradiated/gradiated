@@ -35,9 +35,13 @@ export interface DeploymentStore {
 const hostProxyUrl = (instance: typeof instances.$inferSelect) =>
   privateServingUrl(instance.id);
 
+// Allocations that load adapters: LoRA/cartridge runtimes, and for qualification
+// probes also SystemOne runtimes that serve decision heads, which report no
+// adapter metrics.
 const adapterAllocations = async (
   database: ControlDatabase,
   modelId?: string,
+  { decisionHeads = false }: { decisionHeads?: boolean } = {},
 ) => {
   const rows = await database
     .select({
@@ -51,7 +55,9 @@ const adapterAllocations = async (
     .innerJoin(instances, eq(modelDeployments.instanceId, instances.id))
     .where(
       and(
-        sql`${modelDeployments.release}->>'lora_enabled' = 'true'`,
+        decisionHeads
+          ? sql`(${modelDeployments.release}->>'lora_enabled' = 'true' or ${modelDeployments.release}->>'decision_heads_enabled' = 'true')`
+          : sql`${modelDeployments.release}->>'lora_enabled' = 'true'`,
         eq(modelDeployments.status, "available"),
         isNull(instances.retiredAt),
         modelId === undefined
@@ -88,6 +94,7 @@ export const createDeploymentStore = (
     adapterAllocations(
       database,
       ModelDeploymentRecordSchema.shape.modelId.parse(modelId),
+      { decisionHeads: true },
     ),
 
   replicas: async () => {

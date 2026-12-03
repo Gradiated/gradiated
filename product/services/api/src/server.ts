@@ -33,6 +33,7 @@ import {
   createKmsKeyWrapper,
   createWorkspaceIntegrationService,
   ServingBasesSchema,
+  DecisionBackbonesSchema,
   createAdapterHostingService,
   createAdapterQualifier,
   createDeploymentStore,
@@ -302,6 +303,13 @@ const training = createTrainingService(
       ? {
           routerBackbones: ServingBasesSchema.parse(
             JSON.parse(environment.GRAD_ROUTER_BACKBONES),
+          ),
+        }
+      : {}),
+    ...(environment.GRAD_DECISION_BACKBONES
+      ? {
+          decisionBackbones: DecisionBackbonesSchema.parse(
+            JSON.parse(environment.GRAD_DECISION_BACKBONES),
           ),
         }
       : {}),

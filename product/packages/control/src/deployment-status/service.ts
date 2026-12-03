@@ -61,6 +61,9 @@ export const servedReleaseDigest = (
     ...(release.cartridge_enabled === undefined
       ? {}
       : { cartridge_enabled: release.cartridge_enabled }),
+    ...(release.decision_heads_enabled === undefined
+      ? {}
+      : { decision_heads_enabled: release.decision_heads_enabled }),
   };
 
   return `sha256:${createHash("sha256")

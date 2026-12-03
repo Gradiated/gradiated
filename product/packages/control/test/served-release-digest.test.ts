@@ -68,4 +68,30 @@ describe("served release digest", () => {
     );
     expect(servedReleaseDigest(chat)).not.toBe(servedReleaseDigest(decision));
   });
+
+  it("includes decision_heads_enabled when a linden release declares it", () => {
+    const linden = {
+      schema_version: 1 as const,
+      runtime_revision: "linden-66d1e0c0bbf4",
+      protocol: "system_one" as const,
+      model_path: "gradiated/linden-1",
+      model_revision: "ca21f84254e58d108e49747deefe08ceb3dfe939",
+      tokenizer_path: "gradiated/linden-1",
+      tokenizer_revision: "ca21f84254e58d108e49747deefe08ceb3dfe939",
+    };
+
+    expect(
+      servedReleaseDigest({ ...linden, decision_heads_enabled: true }),
+    ).toBe(
+      "sha256:f4f9cc21a11cc61e3ccc7f8449719a134e35605301d460cf37c909749bd63fbb",
+    );
+    expect(
+      servedReleaseDigest({ ...linden, decision_heads_enabled: false }),
+    ).toBe(
+      "sha256:d3b18f5c523b22de605b49883fe7ad4b2e98a3c3b72c0ef7430641625c7289d0",
+    );
+    expect(servedReleaseDigest(linden)).not.toBe(
+      servedReleaseDigest({ ...linden, decision_heads_enabled: false }),
+    );
+  });
 });

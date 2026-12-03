@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { v7 as uuidv7 } from "uuid";
 import {
+  DECISION_BUNDLE_FORMAT_VERSION,
+  DecisionBundleAdapterSchema,
   DEPLOYABLE_ARTIFACT_FORMATS,
   GRAD_ARTIFACT_BUNDLE,
   HEAD_ARTIFACT_FORMATS,
@@ -68,6 +70,12 @@ export type PublishResult = {
 const deployable = new Set<string>(DEPLOYABLE_ARTIFACT_FORMATS);
 // Version 2 only adds provenance to the manifest (ARTIFACT_FORMATS, "Opening a bundle").
 const SUPPORTED_FORMAT_VERSIONS = new Set([1, 2]);
+// A decision bundle serves only as version 3: residual heads on a frozen linden-1.
+// Versions 1 and 2 carried a LoRA or a linear head that no runtime serves.
+const formatVersionSupported = (format: string, version: number) =>
+  format === "decision_bundle"
+    ? version === DECISION_BUNDLE_FORMAT_VERSION
+    : SUPPORTED_FORMAT_VERSIONS.has(version);
 const planned = new Set<string>(PLANNED_ARTIFACT_FORMATS);
 const heads = new Set<string>(HEAD_ARTIFACT_FORMATS);
 
@@ -99,9 +107,14 @@ export type GradManifest = z.infer<typeof GradManifestSchema>;
 export const checkArtifactFormat = (
   artifact: GradArtifact,
   routerBackbones: ServingBases = {},
+  decisionBackbones: DecisionBackbones = {},
 ) => {
   if (heads.has(artifact.format)) {
-    if (Object.keys(routerBackbones).length > 0) return;
+    const configured =
+      artifact.format === "decision_bundle"
+        ? decisionBackbones
+        : routerBackbones;
+    if (Object.keys(configured).length > 0) return;
     throw new PublishError(
       "format_not_servable_yet",
       `Gradiated Cloud does not serve ${artifact.format} artifacts yet. Supported formats: ${DEPLOYABLE_ARTIFACT_FORMATS.join(", ")}.`,
@@ -133,6 +146,22 @@ export type ServingBase = {
   repository: string;
   revision: string;
 };
+
+/**
+ * Decision backbones by grad base model ID, such as gradiated/linden-1. A decision
+ * head is trained on `revision` (linden-1's BF16 Hub commit) and served by the
+ * catalog model `model_id` at `serving_revision`: the commit its runtime runs, which
+ * is its deployments' release model_revision.
+ */
+export const DecisionBackboneSchema = ServingBaseSchema.extend({
+  serving_revision: z.string().regex(/^[0-9a-f]{40}$/),
+});
+export const DecisionBackbonesSchema = z.record(
+  z.string(),
+  DecisionBackboneSchema,
+);
+export type DecisionBackbones = z.infer<typeof DecisionBackbonesSchema>;
+export type DecisionBase = ServingBase & { servingRevision: string };
 
 // grad names bases by catalog ID and Hugging Face repo; serving names them by
 // its own catalog ID. Configured bases win, then the catalog's training profiles.
@@ -215,6 +244,69 @@ export const routerBackbone = (
   };
 };
 
+/**
+ * The serving base for a decision bundle. A decision model is residual heads on a
+ * frozen backbone, so the bundle must name exactly the configured repository, the
+ * training revision and the serving revision.
+ */
+export const decisionBackbone = (
+  manifest: GradManifest,
+  decisionBackbones: DecisionBackbones,
+): DecisionBase => {
+  const kind = manifest.adapter?.["kind"];
+  const supported = Object.values(decisionBackbones)
+    .map((base) => base.repository)
+    .join(", ");
+  if (kind !== "frozen_head")
+    throw new PublishError(
+      "format_not_servable",
+      `Gradiated Cloud serves decision models trained as heads on a frozen ${supported} (adapter kind frozen_head). This model's adapter kind is ${typeof kind === "string" ? kind : "missing"}; retrain it with the current decision recipe.`,
+    );
+  const configured = Object.values(decisionBackbones).find(
+    (base) => base.repository === manifest.base_model_repo,
+  );
+  if (!configured)
+    throw new PublishError(
+      "base_model_not_servable",
+      `Gradiated Cloud serves decision models on ${supported}; this one was trained on ${manifest.base_model_repo ?? manifest.base_model ?? "an unknown base model"}.`,
+    );
+  const serving = manifest["serving_revision"];
+  if (
+    manifest.base_model_revision !== configured.revision ||
+    serving !== configured.serving_revision
+  )
+    throw new PublishError(
+      "base_revision_mismatch",
+      `The decision model was trained on ${configured.repository} revision ${manifest.base_model_revision ?? "(unknown)"} for serving revision ${typeof serving === "string" ? serving : "(unknown)"}, but serving pins revision ${configured.revision} served as ${configured.serving_revision}. Retrain it with the current decision recipe.`,
+    );
+
+  return {
+    modelId: configured.model_id,
+    repository: configured.repository,
+    revision: configured.revision,
+    servingRevision: configured.serving_revision,
+  };
+};
+
+// The manifest's questions carry their full definitions (instructions, criteria);
+// a version records only what dispatch checks: each question's type and options.
+const trainedQuestions = (questions: unknown) => {
+  if (!questions || typeof questions !== "object" || Array.isArray(questions))
+    return questions;
+
+  return Object.fromEntries(
+    Object.entries(questions).map(([name, question]) => [
+      name,
+      question && typeof question === "object"
+        ? {
+            type: (question as Record<string, unknown>)["type"],
+            options: (question as Record<string, unknown>)["options"],
+          }
+        : question,
+    ]),
+  );
+};
+
 const invalid = (message: string) =>
   new PublishError("invalid_artifact", message);
 
@@ -226,6 +318,7 @@ export const createArtifactPublisher = ({
   lockQualification,
   servingBases = {},
   routerBackbones = {},
+  decisionBackbones = {},
 }: {
   database: ControlDatabase;
   grad?: GradArtifacts;
@@ -234,6 +327,7 @@ export const createArtifactPublisher = ({
   lockQualification?: QualificationLock;
   servingBases?: ServingBases;
   routerBackbones?: ServingBases;
+  decisionBackbones?: DecisionBackbones;
 }) => {
   const store = createPublishStore(database);
   const records = createTrainingStore(database);
@@ -257,6 +351,19 @@ export const createArtifactPublisher = ({
       throw new PublishError(
         "format_not_servable_yet",
         `Gradiated Cloud does not serve router_bundle artifacts yet: the router model ${base.modelId} is not in the catalog.`,
+      );
+
+    return base;
+  };
+
+  // Decision versions attach to the backbone's catalog model (linden-1) as LoRA
+  // versions attach to their base; publishing stays off until that model exists.
+  const servedDecisionBackbone = async (manifest: GradManifest) => {
+    const base = decisionBackbone(manifest, decisionBackbones);
+    if (!(await store.modelExists(base.modelId)))
+      throw new PublishError(
+        "format_not_servable_yet",
+        `Gradiated Cloud does not serve decision_bundle artifacts yet: the model ${base.modelId} is not in the catalog.`,
       );
 
     return base;
@@ -292,7 +399,7 @@ export const createArtifactPublisher = ({
     if (
       manifest.format !== artifact.format ||
       manifest.format_version === undefined ||
-      !SUPPORTED_FORMAT_VERSIONS.has(manifest.format_version) ||
+      !formatVersionSupported(artifact.format, manifest.format_version) ||
       manifest.deployable !== true
     )
       throw invalid(
@@ -300,16 +407,19 @@ export const createArtifactPublisher = ({
       );
 
     const router = artifact.format === "router_bundle";
-    const base = router
+    const decision = artifact.format === "decision_bundle";
+    const base: ServingBase & { servingRevision?: string } = router
       ? await servedRouterBackbone(manifest)
-      : servingBase(
-          {
-            base_model: manifest.base_model ?? artifact.base_model,
-            base_model_repo: manifest.base_model_repo ?? null,
-            base_model_revision: manifest.base_model_revision ?? null,
-          },
-          servingBases,
-        );
+      : decision
+        ? await servedDecisionBackbone(manifest)
+        : servingBase(
+            {
+              base_model: manifest.base_model ?? artifact.base_model,
+              base_model_repo: manifest.base_model_repo ?? null,
+              base_model_revision: manifest.base_model_revision ?? null,
+            },
+            servingBases,
+          );
 
     let object: Awaited<ReturnType<typeof storage.head>>;
     try {
@@ -347,8 +457,23 @@ export const createArtifactPublisher = ({
       size_bytes: artifact.size_bytes,
       source,
       base_model_revision: base.revision,
-      validated_base_model_revision: base.revision,
+      // A decision head is validated against the serving revision its runtime runs.
+      validated_base_model_revision: base.servingRevision ?? base.revision,
     };
+
+    if (decision) {
+      const parsed = DecisionBundleAdapterSchema.safeParse({
+        format: "decision_bundle",
+        ...common,
+        questions: trainedQuestions(manifest["questions"]),
+      });
+      if (!parsed.success)
+        throw invalid(
+          "Invalid decision metadata in artifact manifest: questions must name 1 to 1,024 questions (names of 1 to 200 characters without '.'), each with its type and trained options (choice: 1 to 255 distinct names; noul: true and false; score: levels 0..K-1).",
+        );
+
+      return { base, adapter: parsed.data };
+    }
 
     if (router) {
       const parsed = RouterBundleAdapterSchema.safeParse({
@@ -466,7 +591,7 @@ export const createArtifactPublisher = ({
     if (!artifact)
       throw new ControlServiceError("not_found", "The artifact was not found.");
 
-    checkArtifactFormat(artifact, routerBackbones);
+    checkArtifactFormat(artifact, routerBackbones, decisionBackbones);
     const taskName = ModelNameSegmentSchema.safeParse(
       input.task ?? artifact.name,
     );

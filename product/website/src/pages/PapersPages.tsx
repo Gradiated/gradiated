@@ -1032,12 +1032,26 @@ export const PaperDetailPage = ({
                               <strong>{useWhen.signal}</strong>
                               {useWhen.after}
                             </td>
-                            <td>{reason}</td>
+                            <td>
+                              {reason.before}
+                              <strong>{reason.mechanism}</strong>
+                              {reason.after}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
+                  <p className="gr-paper-prose">
+                    Survey reference: Wang et al.,{" "}
+                    <a
+                      className="gr-link"
+                      href="https://arxiv.org/abs/2407.16216v4"
+                    >
+                      Reinforcement Learning for LLM Post-Training: A Survey
+                    </a>
+                    .
+                  </p>
                 </section>
               ) : null}
 

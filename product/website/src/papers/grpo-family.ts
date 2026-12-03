@@ -7,8 +7,12 @@ export const grpoFamily = new Map([
         signal: "same prompt",
         after: " often earn different rewards.",
       },
-      reason:
-        "It learns from within-prompt differences without a critic. Check the fraction of mixed-reward groups. With a binary correctness reward, even 50% overall accuracy gives zero reward advantage if every sampled group is all correct or all wrong.",
+      reason: {
+        before: "It learns from ",
+        mechanism: "within-prompt differences",
+        after:
+          " without a critic. Check the fraction of mixed-reward groups. With a binary correctness reward, even 50% overall accuracy gives zero reward advantage if every sampled group is all correct or all wrong.",
+      },
     },
   ],
   [
@@ -19,8 +23,12 @@ export const grpoFamily = new Map([
         signal: "Wrong answers keep getting longer.",
         after: " Track correct and incorrect lengths separately to spot this.",
       },
-      reason:
-        "Removing per-answer length normalization stops long mistakes from receiving a weaker penalty per token. Removing per-prompt reward scaling also prevents small reward spreads from amplifying updates.",
+      reason: {
+        before: "",
+        mechanism: "Removing per-answer length normalization",
+        after:
+          " stops long mistakes from receiving a weaker penalty per token. Removing per-prompt reward scaling also prevents small reward spreads from amplifying updates.",
+      },
     },
   ],
   [
@@ -32,8 +40,12 @@ export const grpoFamily = new Map([
         after:
           ", or policy entropy drops rapidly and samples for the same prompt become nearly identical.",
       },
-      reason:
-        "Dynamic sampling refills the batch with mixed groups. A higher upper clipping bound gives promising rare tokens more room to gain probability. Count the extra generations when comparing cost.",
+      reason: {
+        before: "Dynamic sampling ",
+        mechanism: "refills the batch with mixed groups",
+        after:
+          ". A higher upper clipping bound gives promising rare tokens more room to gain probability. Count the extra generations when comparing cost.",
+      },
     },
   ],
   [
@@ -44,8 +56,12 @@ export const grpoFamily = new Map([
         signal: "clipping repeatedly silences rare tokens",
         after: " in successful answers, such as a self-correction.",
       },
-      reason:
-        "CISPO caps the weight on each token’s gradient. In a response with above-average reward, a token still contributes to the update when its probability ratio exceeds the cap.",
+      reason: {
+        before: "CISPO ",
+        mechanism: "caps the weight on each token’s gradient",
+        after:
+          ". In a response with above-average reward, a token still contributes to the update when its probability ratio exceeds the cap.",
+      },
     },
   ],
 ]);
@@ -60,8 +76,12 @@ export const grpoComparison = new Map([
         signal: "token-level probability ratios are noisy",
         after: ", especially with mixture-of-experts routing.",
       },
-      reason:
-        "It computes one length-normalized ratio per answer and clips at that level. All tokens in the answer share the clipping decision.",
+      reason: {
+        before: "It computes ",
+        mechanism: "one length-normalized ratio per answer",
+        after:
+          " and clips at that level. All tokens in the answer share the clipping decision.",
+      },
     },
   ],
   [
@@ -72,8 +92,12 @@ export const grpoComparison = new Map([
         signal: "two completions per prompt",
         after: " and the size of the reward gap is meaningful.",
       },
-      reason:
-        "Each answer’s baseline is the mean reward of the other answers to that prompt. With two completions, their reward gap weights the pair’s gradient, so near ties carry little weight.",
+      reason: {
+        before: "Each answer’s baseline is the ",
+        mechanism: "mean reward of the other answers",
+        after:
+          " to that prompt. With two completions, their reward gap weights the pair’s gradient, so near ties carry little weight.",
+      },
     },
   ],
 ]);

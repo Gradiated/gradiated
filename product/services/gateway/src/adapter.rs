@@ -70,7 +70,10 @@ impl PrivateAdapter {
     /// Whether a router may answer this question: one `choice` whose options are all
     /// candidates it was trained on. The runtime checks it too; this keeps the error a
     /// clear `400` for the `questions` parameter instead of a runtime failure.
-    pub fn router_accepts(&self, shapes: &[(String, crate::systemone::AnswerShape)]) -> bool {
+    pub(crate) fn router_accepts(
+        &self,
+        shapes: &[(String, crate::systemone::AnswerShape)],
+    ) -> bool {
         matches!(shapes, [(_, crate::systemone::AnswerShape::Choice { options })]
             if options.iter().all(|option| self.candidates.contains(option)))
     }

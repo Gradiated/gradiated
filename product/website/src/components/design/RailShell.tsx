@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -10,7 +11,11 @@ import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Arrow } from "./icons";
 import { Logo } from "./Logo";
+import { FEATURED_WRITING as WRITING_PICKS, NOTE_ART } from "../../library-art";
 import { models } from "../../models";
+import { paperMeta } from "../../papers/meta";
+import type { PaperMeta } from "../../papers/meta";
+import type { PaperCategory } from "../../papers/types";
 import { PixelIcon } from "./PixelIcon";
 import { CONSOLE_BASE_URL } from "../../urls";
 import { applyTheme, readStoredTheme, storeTheme } from "../../theme";
@@ -150,6 +155,55 @@ const RAIL_MODELS: readonly Model[] = models.map((model) => ({
   gradiated: model.gradiated,
 }));
 
+type Paper = {
+  name: string;
+  href: string;
+  /** Short enough to set in the tile itself. */
+  mark: string;
+  color: string;
+  /** What the name stands for, under it. */
+  expanded: string;
+};
+
+/* A paper's tile takes its family's colour, from the models' palette, so the
+   two lists read as one system. */
+const PAPER_COLORS: Record<PaperCategory, string> = {
+  "Reinforcement Learning": "#b8b2f5",
+  Distillation: "#9fd8b4",
+  "Inference-time reasoning": "#f4ce56",
+};
+
+const toPaper = (meta: PaperMeta): Paper => ({
+  name: meta.shortTitle,
+  href: `/papers/${meta.slug}/`,
+  mark: meta.shortTitle.replace(/[^A-Za-z0-9]/g, "").slice(0, 4),
+  color: PAPER_COLORS[meta.category],
+  expanded: meta.expandedName,
+});
+
+/* The papers that run as a managed recipe: the ones a reader can try in the
+   product straight away, rather than by writing a training loop. */
+const RUNNABLE_PAPERS: readonly Paper[] = paperMeta
+  .filter((meta) => meta.computeTier === "1× GPU · Managed CLI")
+  .map(toPaper);
+
+/* Four that cover the three families: two RL, one distillation, one
+   inference-time. */
+const FEATURED_PAPERS: readonly Paper[] = ["grpo", "dapo", "gkd", "s1"]
+  .map((slug) => paperMeta.find((meta) => meta.slug === slug))
+  .filter((meta): meta is PaperMeta => meta !== undefined)
+  .map(toPaper);
+
+/* Two, because a third would start a second row of tall cards. */
+const FEATURED_WRITING: readonly Card[] = WRITING_PICKS.slice(0, 2).map(
+  (pick) => ({
+    title: pick.title,
+    blurb: pick.blurb ?? "",
+    href: pick.href,
+    image: NOTE_ART[pick.href]?.tall,
+  }),
+);
+
 type Section = {
   id: string;
   label: string;
@@ -158,7 +212,24 @@ type Section = {
   panel?: boolean;
   title?: string;
   cards?: readonly Card[];
+  /* A card with its list beside it: the product, then what it runs. */
+  rows?: readonly { card: Card; list: RailList }[];
+  /* A section label over the cards. */
+  cardsLabel?: string;
+  /* A link under the cards, to the section's own page. */
+  cardsMore?: string;
+  /* A list under the cards, past a rule. */
+  list?: RailList;
+};
+
+type RailList = {
+  /** A section label over the list. */
+  label: string;
+  href: string;
+  /** The link under the list, to the rest of it. */
+  more: string;
   models?: readonly Model[];
+  papers?: readonly Paper[];
 };
 
 const SECTIONS: readonly Section[] = [
@@ -167,22 +238,51 @@ const SECTIONS: readonly Section[] = [
     label: "Product",
     href: "/inference/",
     panel: true,
-    title: "The AI lab focused on inference and training.",
-    cards: [
+    rows: [
       {
-        title: "Training",
-        blurb: "Automatic fine-tuning from your traffic.",
-        href: "/training/",
-        image: "/brand/nav/training.webp",
+        card: {
+          title: "Training",
+          blurb: "Automatic fine-tuning from your production traces.",
+          href: "/training/",
+          image: "/brand/nav/training.webp",
+        },
+        list: {
+          label: "Methods",
+          href: "/papers/",
+          more: "More papers",
+          papers: RUNNABLE_PAPERS,
+        },
       },
       {
-        title: "Inference",
-        blurb: "Open-model inference, pay based on your latency requirement.",
-        href: "/inference/",
-        image: "/brand/nav/inference.webp",
+        card: {
+          title: "Inference",
+          blurb: "Open-model inference, pay based on your latency requirement.",
+          href: "/inference/",
+          image: "/brand/nav/inference.webp",
+        },
+        list: {
+          label: "Models",
+          href: "/models/",
+          more: "More models",
+          models: RAIL_MODELS.slice(0, 4),
+        },
       },
     ],
-    models: RAIL_MODELS,
+  },
+  {
+    id: "library",
+    label: "Library",
+    href: "/library/",
+    panel: true,
+    cardsLabel: "Latest",
+    cardsMore: "Read more",
+    cards: FEATURED_WRITING,
+    list: {
+      label: "Papers",
+      href: "/papers/",
+      more: "More papers",
+      papers: FEATURED_PAPERS,
+    },
   },
   {
     id: "company",
@@ -215,11 +315,6 @@ const SECTIONS: readonly Section[] = [
         image: "/brand/nav/thesis.webp",
       },
     ],
-  },
-  {
-    id: "library",
-    label: "Library",
-    href: "/library/",
   },
   {
     id: "docs",
@@ -339,74 +434,141 @@ const ModelTile = ({ color, gradiated, icon, name }: Model): ReactElement => (
   </span>
 );
 
+const RevealCard = ({
+  card,
+  headed = false,
+}: {
+  card: Card;
+  /** In a row, the name heads the card instead of captioning it. One link
+   *  either way, so the name and the poster answer the pointer together. */
+  headed?: boolean;
+}): ReactElement => {
+  const name = (
+    <span className="gr-rail-under-name">
+      {card.title} <Arrow />
+    </span>
+  );
+  const art = (
+    <span
+      className="gr-rail-under-art"
+      data-framed={card.framed || undefined}
+      style={
+        (card.image || card.video) && !card.art
+          ? undefined
+          : { background: card.art, color: card.ink }
+      }
+    >
+      {card.video ? (
+        <video
+          autoPlay
+          loop
+          muted
+          playsInline
+          poster={`/brand/nav/${card.video}-poster.jpg`}
+          ref={(el) => {
+            if (el && card.rate) el.playbackRate = card.rate;
+          }}
+          style={{
+            transform: card.zoom ? `scale(${card.zoom})` : undefined,
+            mixBlendMode: card.art ? "screen" : undefined,
+          }}
+        >
+          <source src={`/brand/nav/${card.video}.webm`} type="video/webm" />
+          <source src={`/brand/nav/${card.video}.mp4`} type="video/mp4" />
+        </video>
+      ) : (
+        card.image && <img alt="" src={card.image} />
+      )}
+    </span>
+  );
+  const blurb = <span className="gr-rail-under-blurb">{card.blurb}</span>;
+
+  return headed ? (
+    <a className="gr-rail-under-card" data-headed href={card.href}>
+      {name}
+      <span className="gr-rail-under-card-body">
+        {art}
+        {blurb}
+      </span>
+    </a>
+  ) : (
+    <a className="gr-rail-under-card" href={card.href}>
+      {art}
+      {name}
+      {blurb}
+    </a>
+  );
+};
+
+const RevealList = ({ list }: { list: RailList }): ReactElement => (
+  <div className="gr-rail-list">
+    <p className="gr-label gr-rail-list-label">{list.label}</p>
+    <div className="gr-rail-models">
+      {list.models?.map((model) => (
+        <a className="gr-rail-model" href={model.href} key={model.href}>
+          <ModelTile {...model} />
+          <span className="gr-rail-model-name">
+            {model.name} <Arrow />
+          </span>
+        </a>
+      ))}
+      {list.papers?.map((paper) => (
+        <a className="gr-rail-model" href={paper.href} key={paper.href}>
+          <span
+            className="gr-rail-model-tile gr-rail-paper-tile"
+            style={{ background: paper.color }}
+          >
+            {paper.mark}
+          </span>
+          <span className="gr-rail-paper-text">
+            <span className="gr-rail-model-name">
+              {paper.name} <Arrow />
+            </span>
+            <span className="gr-rail-paper-expanded">{paper.expanded}</span>
+          </span>
+        </a>
+      ))}
+    </div>
+    <a className="gr-rail-list-more" href={list.href}>
+      {list.more} <Arrow />
+    </a>
+  </div>
+);
+
 const SectionReveal = ({ section }: { section: Section }): ReactElement => (
   <>
     {section.title && <h2 className="gr-rail-under-title">{section.title}</h2>}
-    {section.cards && (
-      <div className="gr-rail-under-cards">
-        {section.cards.map((card) => (
-          <a className="gr-rail-under-card" href={card.href} key={card.title}>
-            <span
-              className="gr-rail-under-art"
-              data-framed={card.framed || undefined}
-              style={
-                (card.image || card.video) && !card.art
-                  ? undefined
-                  : { background: card.art, color: card.ink }
-              }
-            >
-              {card.video ? (
-                <video
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  poster={`/brand/nav/${card.video}-poster.jpg`}
-                  ref={(el) => {
-                    if (el && card.rate) el.playbackRate = card.rate;
-                  }}
-                  style={{
-                    transform: card.zoom ? `scale(${card.zoom})` : undefined,
-                    mixBlendMode: card.art ? "screen" : undefined,
-                  }}
-                >
-                  <source
-                    src={`/brand/nav/${card.video}.webm`}
-                    type="video/webm"
-                  />
-                  <source
-                    src={`/brand/nav/${card.video}.mp4`}
-                    type="video/mp4"
-                  />
-                </video>
-              ) : (
-                card.image && <img alt="" src={card.image} />
-              )}
-            </span>
-            <span className="gr-rail-under-name">
-              {card.title} <Arrow />
-            </span>
-            <span className="gr-rail-under-blurb">{card.blurb}</span>
-          </a>
+    {section.rows && (
+      <div className="gr-rail-under-rows">
+        {section.rows.map((row) => (
+          <div className="gr-rail-under-row" key={row.card.href}>
+            <RevealCard card={row.card} headed />
+            <RevealList list={row.list} />
+          </div>
         ))}
       </div>
     )}
-    {section.models && (
-      <>
-        <hr className="gr-rail-under-rule" />
-        <a className="gr-rail-models-lede" href="/models/">
-          Models <Arrow />
-        </a>
-        <div className="gr-rail-models">
-          {section.models.map((model) => (
-            <a className="gr-rail-model" href={model.href} key={model.name}>
-              <ModelTile {...model} />
-              <span className="gr-rail-model-name">
-                {model.name} <Arrow />
-              </span>
-            </a>
+    {section.cards && (
+      <div className="gr-rail-list">
+        {section.cardsLabel && (
+          <p className="gr-label gr-rail-list-label">{section.cardsLabel}</p>
+        )}
+        <div className="gr-rail-under-cards">
+          {section.cards.map((card) => (
+            <RevealCard card={card} key={card.href} />
           ))}
         </div>
+        {section.cardsMore && (
+          <a className="gr-rail-list-more" href={section.href}>
+            {section.cardsMore} <Arrow />
+          </a>
+        )}
+      </div>
+    )}
+    {section.list && (
+      <>
+        <hr className="gr-rail-under-rule" />
+        <RevealList list={section.list} />
       </>
     )}
   </>
@@ -421,6 +583,31 @@ export const RailShell = ({
   const [menu, setMenu] = useState(false);
   /* Product opens by default: the menu lands on the offer, not a list. */
   const [menuOpen, setMenuOpen] = useState<string | null>("product");
+  const menuRef = useRef<HTMLDivElement>(null);
+  /* The section a tap just opened. Opening one closes the one above it,
+     and the panel keeps its scroll position, so without this the reader
+     lands at the foot of what they opened. */
+  const menuAnchor = useRef<string | null>(null);
+  const openMenuSection = (id: string) => {
+    menuAnchor.current = menuOpen === id ? null : id;
+    setMenuOpen((open) => (open === id ? null : id));
+  };
+
+  /* Before paint, so the jump never shows: the opened section's heading
+     goes to the top of the panel, under its padding. */
+  useLayoutEffect(() => {
+    const id = menuAnchor.current;
+    const panel = menuRef.current;
+    menuAnchor.current = null;
+    if (!id || id !== menuOpen || !panel) return;
+    const item = panel.querySelector<HTMLElement>(`[data-menu-item="${id}"]`);
+    if (!item) return;
+    const pad = parseFloat(getComputedStyle(panel).paddingTop) || 0;
+    panel.scrollTop +=
+      item.getBoundingClientRect().top -
+      panel.getBoundingClientRect().top -
+      pad;
+  }, [menuOpen]);
   /* The menu is always mounted (it is the base layer the sheet slides
      off), but its reveal carries the posters — those only load once the
      menu has actually been opened. */
@@ -669,16 +856,14 @@ export const RailShell = ({
           <PixelIcon name="caret-double-right" />
         </button>
       )}
-      <div className="gr-rail-menu" inert={!menu}>
+      <div className="gr-rail-menu" inert={!menu} ref={menuRef}>
         <nav>
           {shown && (
-            <div className="gr-rail-menu-item">
+            <div className="gr-rail-menu-item" data-menu-item="doc">
               <div className="gr-rail-menu-section">
                 <button
                   aria-expanded={menuOpen === "doc"}
-                  onClick={() =>
-                    setMenuOpen((open) => (open === "doc" ? null : "doc"))
-                  }
+                  onClick={() => openMenuSection("doc")}
                   type="button"
                 >
                   {shown.title} <Arrow />
@@ -728,17 +913,17 @@ export const RailShell = ({
             </div>
           )}
           {SECTIONS.map((section, index) => (
-            <div className="gr-rail-menu-item" key={section.id}>
+            <div
+              className="gr-rail-menu-item"
+              data-menu-item={section.id}
+              key={section.id}
+            >
               {(index > 0 || shown) && <hr className="gr-rail-menu-rule" />}
               {section.panel ? (
                 <div className="gr-rail-menu-section">
                   <button
                     aria-expanded={menuOpen === section.id}
-                    onClick={() =>
-                      setMenuOpen((open) =>
-                        open === section.id ? null : section.id,
-                      )
-                    }
+                    onClick={() => openMenuSection(section.id)}
                     type="button"
                   >
                     {section.label} <Arrow />

@@ -426,9 +426,7 @@
         "model_revision": "backbone-revision",
         "tokenizer_path": "Qwen/Qwen3.5-2B",
         "tokenizer_revision": "backbone-revision",
-        "head_formats": [
-          "router_bundle"
-        ]
+        "head_formats": ["router_bundle"]
       },
       "digest": "sha256:e73e4e48c0b27583fbd9ea21e06e86b9bb529f05b4241cce3be7c0096e2336e1"
     }

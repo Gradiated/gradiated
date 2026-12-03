@@ -108,6 +108,13 @@ export const bundles = {
     "product/inference/bundles/kev-9b",
     "product/inference/runtimes/kev/adapter.py",
   ],
+  "router-heads": [
+    "product/inference/bundles/router-heads",
+    "product/inference/runtimes/router",
+    "product/inference/runtimes/kev/adapter.py",
+    "product/inference/lora/artifacts.py",
+    "product/inference/lora/grants.py",
+  ],
   "jevk5-sglang": [
     "product/inference/bundles/jevk5-sglang",
     "product/inference/runtimes/jevk5",

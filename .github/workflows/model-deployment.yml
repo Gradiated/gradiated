@@ -15,6 +15,7 @@ on:
       - product/inference/bundles/**
       - product/packages/contracts/src/training-recipe.json
       - product/inference/runtimes/decider/**
+      - product/inference/runtimes/router/**
       - product/inference/runtimes/linden/**
       - product/inference/runtimes/jevk5/**
       - product/inference/runtimes/jeeves/**

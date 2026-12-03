@@ -212,6 +212,32 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(list(answer["probabilities"]), ["cheap", "mid"])
         self.assertEqual(answer["choice"], "mid")
 
+    def test_the_base_name_answers_the_workers_verification_canary(self):
+        head, _ = fake_head()
+        store = service.HeadStore(lambda ws, v: None, BACKBONE, loader=lambda found, backbone: head)
+        seen = []
+
+        def forward(sequences, width):
+            seen.extend(sequences)
+            return [[0.5, -1.0]] * len(sequences)
+
+        eng = service.Engine(CharTokenizer(), forward, store)
+        # The worker's request (product/services/worker/src/model-verification.ts).
+        body = {"model": "gradiated/router-heads",
+                "state": {"message": "I was charged twice. This is a billing problem.", "verification": "x"},
+                "questions": {"category": {"type": "choice", "instructions": "Choose the support department",
+                                           "criteria": {"billing": "Payments and charges",
+                                                        "technical": "Software errors"}}}}
+        out = eng.answer(body)
+        self.assertEqual(out["model"], "gradiated/router-heads")
+        self.assertEqual(out["answers"]["category"], {"type": "choice", "choice": "billing", "confidence": 1.0,
+                                                      "probabilities": {"billing": 1.0, "technical": 0.0}})
+        self.assertGreater(out["usage"]["input_tokens"], 0)
+        self.assertEqual(len(seen), 1, "the canary runs the shared backbone")
+        broken = service.Engine(CharTokenizer(), lambda sequences, width: [[float("nan")]] * len(sequences), store)
+        with self.assertRaisesRegex(RuntimeError, "invalid backbone output"):
+            broken.answer(body)
+
     def test_unknown_candidates_name_the_trained_ones(self):
         eng, _ = engine()
         body = request(questions={"model": {"type": "choice", "criteria": {"cheap": None, "gpt-x": None}}})

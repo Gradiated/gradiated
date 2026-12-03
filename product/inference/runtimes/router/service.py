@@ -51,9 +51,9 @@ MAX_QUEUED = 192
 MAX_QUEUED_PER_TENANT = 48
 MAX_BATCH = 64
 # Padded tokens per batch; a lone prompt longer than this still runs, alone. On an H100 the
-# cut backbone saturates at about 80k tokens/s from about 2k tokens per pass, so larger
-# batches add latency (and a light tenant's wait) without adding throughput.
-MAX_BATCH_TOKENS = 16384
+# cut Qwen3.5-2B saturates at about 180k tokens/s from about 4k tokens per pass, so larger
+# batches add latency (and a light tenant's wait for the pass ahead of it) without throughput.
+MAX_BATCH_TOKENS = 8192
 QUEUE_TIMEOUT_SECONDS = 2.0
 PAD_MULTIPLE = 64  # padded widths are multiples of this, bounding the shapes the kernels see
 LONG_WIDTH = 4096  # ... and above it, of LONG_MULTIPLE
@@ -628,6 +628,47 @@ class Prepared:
 # --------------------------------------------------------------------------- requests
 
 
+class CanaryHead:
+    """Answers the runtime's base name, which the gateway forwards only for the platform's own
+    replica verification (a targeted request from the verification workspace; #167). The worker
+    verifies every new runtime process with a fixed SystemOne request before it is Ready. A
+    router has no head for it, so the state's JSON runs through the shared backbone like any
+    prompt, and the answer is the first offered option if the features are finite. It is a
+    liveness check of the full serving path, not a routing decision."""
+
+    config = {"template_revision": "qwen3.5@1", "thinking": "auto", "max_seq_len": 4096}
+    nbytes = 0
+
+    @staticmethod
+    def apply(features, rows):
+        out = []
+        for row in rows:
+            value = features[row]
+            try:
+                out.append(bool(value.isfinite().all()))
+            except AttributeError:
+                out.append(all(math.isfinite(v) for v in value))
+        return out
+
+
+CANARY = CanaryHead()
+
+
+def validate_canary(data):
+    """A base-name request: any JSON state and one choice question."""
+    if not isinstance(data, dict) or set(data) - {"model", "state", "questions", "priority"}:
+        raise InvalidRequest("unknown request fields or invalid object")
+    questions = data.get("questions")
+    if not isinstance(questions, dict) or len(questions) != 1:
+        raise InvalidRequest("a router answers exactly one choice question")
+    (name, question), = questions.items()
+    criteria = question.get("criteria") if isinstance(question, dict) else None
+    if question.get("type") != "choice" or not isinstance(criteria, dict) or not 1 <= len(criteria) <= MAX_OPTIONS:
+        raise InvalidRequest("a router answers a choice question")
+    state = json.dumps(data.get("state"), sort_keys=True, ensure_ascii=False, allow_nan=False)
+    return name, list(criteria), [{"role": "user", "content": state}]
+
+
 def validate(data):
     """The closed SystemOne envelope for a router: chat messages and one choice question."""
     if not isinstance(data, dict) or set(data) - {"model", "state", "questions", "priority"}:
@@ -693,6 +734,10 @@ class Engine:
         """Validate, load the version's head and tokenize (CPU, off the event loop)."""
         if not self.healthy:
             raise RuntimeError("runtime requires restart")
+        if isinstance(data, dict) and data.get("model") == SERVED_MODEL:
+            name, offered, state = validate_canary(data)
+            ids = prompt_ids(self.tokenizer, CANARY.config, state)
+            return Prepared(SERVED_MODEL, "", name, offered, CANARY, ids)
         workspace_id, version_id, name, offered, state = validate(data)
         head = self.heads.get(workspace_id, version_id)
         unknown = [m for m in offered if m not in head.candidates]
@@ -708,7 +753,14 @@ class Engine:
     @staticmethod
     def finish(prepared, logits, started):
         head = prepared.head
-        decision = head.policy.decide(logits, allowed=prepared.offered)
+        if head is CANARY:
+            if logits is not True:
+                raise RuntimeError("invalid backbone output")
+            first = prepared.offered[0]
+            decision = {"choice": first, "confidence": 1.0,
+                        "probabilities": {name: float(name == first) for name in prepared.offered}}
+        else:
+            decision = head.policy.decide(logits, allowed=prepared.offered)
         values = [decision["confidence"], *decision["probabilities"].values()]
         if not all(math.isfinite(v) and 0 <= v <= 1 for v in values):
             raise RuntimeError("invalid router output")

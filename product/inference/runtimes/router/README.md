@@ -1,12 +1,13 @@
 # Router runtime
 
 Native SystemOne serving for routers trained with grad's router recipe
-(`router_bundle`). One process per GPU holds one frozen backbone: Qwen3.5-4B cut
-after decoder layer L (`bundles/router-heads/backbone.json`, L = 16). Each
-published router version adds only its linear head and config, loaded on first
-use. Requests from every router and every customer share the backbone through
-one micro-batcher. The design is
-[docs/ROUTER_SERVING.md](../../../../docs/ROUTER_SERVING.md).
+(`router_bundle`). One process per GPU holds one frozen backbone: Qwen3.5-2B cut
+after decoder layer L (`bundles/router-heads/backbone.json`, L = 12, 2,048 wide).
+Each published router version adds only its MLP head (about 2 MB) and config,
+loaded on first use. Requests from every router and every customer share the
+backbone through one micro-batcher. The design is
+[docs/ROUTER_SERVING.md](../../../../docs/ROUTER_SERVING.md). The rollout, and what
+each step restarts, is in [docs/ROUTER_ROLLOUT.md](../../../../docs/ROUTER_ROLLOUT.md).
 
 ## Request
 
@@ -21,6 +22,12 @@ name, `<workspace UUID>/<version UUID>`:
   models and must be a subset of the bundle's trained `candidates`; an unknown
   option is `422` naming the trained ones. Instructions and option descriptions
   are ignored.
+
+The base name `gradiated/router-heads` answers only the worker's replica
+verification. The gateway forwards it only as a targeted request from the platform's
+verification workspace. Its state's JSON runs through the shared backbone, and the
+answer is the first offered option if the features are finite (`CanaryHead`). It
+checks liveness and is not a routing decision.
 
 The answer is `{type: "choice", choice, confidence, probabilities}` from grad's
 `RouterPolicy.decide` with the bundle's `router_config.json`. `probabilities`
@@ -48,8 +55,8 @@ output.
   the identity, in BF16 with SDPA. The feature is the raw residual stream after layer L
   (Hugging Face `hidden_states[L]`) at the last real token of a right-padded batch, as
   the recipe encodes it. Gated DeltaNet layers run on flash-linear-attention
-  (`fla-core`); without it the runtime refuses to start. Heads are applied in float64,
-  like the reference loader.
+  (`fla-core`); without it the runtime refuses to start. Features stay on the GPU in
+  float32, as `RouterTask.pooled` hands them to the head.
 - **Feature fixture:** `fixtures/feature_parity.*` holds features that grad's encoder
   computed on an H100. `test_gpu_parity.py` checks the runtime's own, alone and in mixed
   batches, against them (bf16 batch shapes differ slightly, so with a tolerance).
@@ -63,9 +70,12 @@ runtime's exact backbone repository and revision, with:
 - last-token pooling, left truncation and the same `hidden_size`;
 - `max_seq_len` of at most 32,768;
 - a template the vendored renderer knows;
-- finite F32 head tensors of the declared shapes: `weight` [C, hidden] and `bias` [C]
-  on raw features, or with `mean` and `std` [hidden] for a head on standardized
-  features, which the loader folds into one on raw features. The recipe folds them itself.
+- the recipe's MLP head: `head: {type: "mlp", hidden: H, activation: "gelu", norm:
+  "layernorm"}` (H at most 1,024). `router_head.safetensors` must hold exactly
+  `ln.weight`, `ln.bias` [2048], `fc1.weight` [H, 2048], `fc1.bias` [H], `fc2.weight`
+  [C, H] and `fc2.bias` [C]: finite F32, at most 12 MiB. It runs as
+  `LayerNorm → Linear → GELU → Linear` with torch's defaults (eps 1e-5, exact GELU),
+  in eval mode, so the training dropout is off.
 
 The bundle's candidates and fallback must also match the version's published adapter. Anything else is a `503` for that version only. A failed load is remembered for 30 seconds, so the version answers `503` at once instead of being fetched again; requests wait at most 5 seconds for another request's load of the same version.
 
@@ -78,7 +88,7 @@ version loads once per process.
 
 ## Many customers on one backbone
 
-Heads are a few hundred KiB, so one GPU serves every published router version.
+Heads are about 2 MB, so one GPU serves every published router version.
 
 - **Admission:** up to 256 requests are in flight per process. More are `429` with
   `Retry-After: 1`.
@@ -86,11 +96,19 @@ Heads are a few hundred KiB, so one GPU serves every published router version.
   tenant, then wait for the GPU without holding a thread.
 - **Micro-batching:** one GPU thread runs the backbone. Whenever it is free, it takes
   what is queued and runs it in one batch, so a lone request never waits for company.
-  A batch holds at most 64 requests and 16,384 padded tokens; a longer prompt runs
-  alone. (On an H100 the backbone saturates at about 80k tokens/s from about 2k tokens
-  per pass, so bigger batches only add latency.) It is cut into forward passes of similar length (sorted, with each pass
-  at most twice the cost of running its prompts alone). Then each request gets its
-  own head on the CPU.
+  A batch holds at most 64 requests and 8,192 padded tokens; a longer prompt runs
+  alone. On an H100 the backbone saturates at about 180k tokens/s from about 4k tokens
+  per pass, so bigger batches only add latency. The batch is cut into forward passes
+  of similar length (sorted, with each pass at most twice the cost of running its
+  prompts alone).
+- **Heads:** after each pass, each router version's head runs once over its rows, on
+  the GPU. Measured on an H100: 0.10 ms for one row, 0.14 ms for 64 rows of one head,
+  and 5.8 ms for 64 different routers in one batch. A head that fails fails only its
+  own requests.
+- **Head cache:** heads stay resident in GPU memory in an LRU bounded at 4 GiB, about
+  2,000 routers at 2.0 MiB each. An evicted head reloads from its verified bundle on
+  disk (2,048 kept). Each version loads once at a time, and a failed load is
+  remembered for 30 seconds.
 - **Bounded shapes:** flash-linear-attention autotunes some kernels per batch size
   (about 0.7 s on an H100), and compiles again for some long widths (about 9 s). So a
   pass only ever has a shape the warmup ran:
@@ -98,9 +116,10 @@ Heads are a few hundred KiB, so one GPU serves every published router version.
     long one is cut into power-of-two runs;
   - widths in multiples of 64 tokens up to 4,096, and of 1,024 above.
 
-  The warmup runs every such class, 71 shapes, before `/health` turns ready. On a
-  fresh host it takes about 2 minutes; after that, Triton's disk cache makes it a few
-  seconds. On an H100, 300 random batches after warmup showed no compile stall.
+  The warmup runs every such class before `/health` turns ready. On a fresh host it
+  takes about 2 minutes; after that, Triton's disk cache makes it about 8 seconds. On
+  an H100, 200 random batches after warmup (prompts up to 32k tokens) showed no
+  compile stall.
 - **Fairness:** a batch is filled by start-time fair queueing over tenants
   (workspaces), weighted by tokens. The waiting tenant with the fewest tokens served
   goes next, and a tenant that was idle joins at the least-served waiting tenant's
@@ -118,7 +137,7 @@ Heads are a few hundred KiB, so one GPU serves every published router version.
 - The body limit is 8 MiB, with a 15-second body deadline.
 - Optional bearer authentication applies to all routes, and the server binds to
   loopback.
-- `/health` turns ready after the backbone loads and two warmup forward passes.
+- `/health` turns ready after the backbone loads and the warmup runs.
   A GPU error fails health until restart.
 - `/metrics` reports:
   - active requests, busy rejections, cached heads and their bytes, head loads and
@@ -138,7 +157,7 @@ Start through `bundles/router-heads/entrypoint` with the fleet-assigned GPU,
 `LORA_DOWNLOAD_HOSTS`. The backbone is pinned in the bundle's `backbone.json`
 (repository, revision and layer). It must match the API's `GRAD_ROUTER_BACKBONES`,
 for example
-`{"qwen/qwen3.5-4b": {"model_id": "gradiated/router-heads", "repository": "Qwen/Qwen3.5-4B", "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a", "layer": 16}}`.
+`{"qwen/qwen3.5-2b": {"model_id": "gradiated/router-heads", "repository": "Qwen/Qwen3.5-2B", "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc", "layer": 12}}`.
 Publishing refuses a router trained at another layer. Locally, without the grant path:
 
 ```sh
@@ -160,8 +179,32 @@ CI runs these without torch. They cover:
 
 - request validation, rendering parity and the vendored policy;
 - the head cache and HTTP;
-- the micro-batcher: fairness, bounds, timeouts, cancellation, length cuts and
-  failure.
+- the micro-batcher: fairness, bounds, timeouts, cancellation, length cuts, heads
+  per router version, and failure;
+- the verification canary.
 
-Head loading and token-ID parity run where torch and the tokenizer are installed.
+Head loading (against a hand-written reference MLP) and token-ID parity run where
+torch and the tokenizer are installed.
 Feature parity and the benchmark need a GPU; see `test_gpu_parity.py`.
+
+## Measured (one H100, bf16, HTTP end to end)
+
+64 router versions across 16 workspaces, with MLP heads:
+
+| Prompt | Concurrency | p50 | p99 | Requests/s |
+| --- | --- | --- | --- | --- |
+| 1.2k tokens | 1 | 24 ms | 57 ms | 40 |
+| 1.2k tokens | 8 | 78 ms | 115 ms | 99 |
+| 1.2k tokens | 32 | 257 ms | 860 ms | 101 |
+| 1.2k tokens | 128 | 1.2 s | 2.0 s | 101 (2% `503` after waiting 2 s) |
+| 4.9k tokens | 1 | 48 ms | 50 ms | 20 |
+| 4.9k tokens | 8 | 109 ms | 1.0 s | 29 |
+| 4.9k tokens | 32 | 0.94 s | 2.0 s | 29 |
+
+- **Backbone forward alone, single prompt:** 16.6 ms at 1k tokens, 23 ms at 4k,
+  45 ms at 8k.
+- **Fairness:** one workspace floods with 128 concurrent 4.9k prompts. Another
+  workspace's 1.2k prompts go from p50 27 ms alone to p50 92 ms during the flood
+  (p99 1.1 s, 40 samples). The flood is refused (`429`) beyond its 48 places.
+
+`bench/` regenerates these numbers (2026-12-03, Nebius `gpu-h100-sxm`).

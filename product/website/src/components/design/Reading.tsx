@@ -68,6 +68,7 @@ export const Reading = ({
   author,
   authorHref,
   authorTitle,
+  readingMinutes,
   byline,
   bylineDateTime,
   children,
@@ -84,6 +85,7 @@ export const Reading = ({
   /** The author's profile. */
   authorHref?: string;
   authorTitle?: string;
+  readingMinutes?: number;
   byline?: string;
   bylineDateTime?: string;
   children: ReactNode;
@@ -260,13 +262,21 @@ export const Reading = ({
             {lede ? <p className="gr-read-lede">{lede}</p> : null}
             {author ? (
               <p className="gr-read-author">
-                {authorHref ? (
-                  <a className="gr-read-author-name" href={authorHref}>
-                    {author}
-                  </a>
-                ) : (
-                  <span className="gr-read-author-name">{author}</span>
-                )}
+                <span>
+                  {authorHref ? (
+                    <a className="gr-read-author-name" href={authorHref}>
+                      {author}
+                    </a>
+                  ) : (
+                    <span className="gr-read-author-name">{author}</span>
+                  )}
+                  {readingMinutes ? (
+                    <span className="gr-muted">
+                      {" "}
+                      · {readingMinutes} min read
+                    </span>
+                  ) : null}
+                </span>
                 {authorTitle ? (
                   <span className="gr-label gr-read-author-title">
                     {authorTitle}

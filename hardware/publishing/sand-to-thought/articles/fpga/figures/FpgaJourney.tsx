@@ -273,7 +273,7 @@ const scrollScenes = scenes.filter(
   (scene) => !closingSceneKeys.some((key) => key === scene.key),
 );
 
-export const FpgaJourney = ({ author }: { author: string }) => {
+export const FpgaJourney = ({ author, readingMinutes }: { author: string; readingMinutes?: number }) => {
   const host = useRef<HTMLElement>(null);
   const { active, zoom } = useActiveScene(host, scrollScenes.length, experimentAnchors);
   const scene = scrollScenes[active];
@@ -311,7 +311,7 @@ export const FpgaJourney = ({ author }: { author: string }) => {
             <ChipLayersArtwork variant="fpga" />
           </a>
           <header className="fpga-introduction">
-            <ArticleOpening html={introduction} author={author} />
+            <ArticleOpening html={introduction} author={author} readingMinutes={readingMinutes} />
           </header>
           <div className="fpga-opening-figures">
             <FpgaInferenceProfile />

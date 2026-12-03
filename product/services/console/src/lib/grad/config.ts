@@ -19,6 +19,8 @@ export const gradKeys = {
     ["grad", workspaceId, "run", id] as const,
   runEvents: (workspaceId: string, id: string) =>
     ["grad", workspaceId, "run-events", id] as const,
+  runExamples: (workspaceId: string, runId: string, query: object) =>
+    ["grad", workspaceId, "run-examples", runId, query] as const,
   checkpoints: (workspaceId: string, runId: string) =>
     ["grad", workspaceId, "checkpoints", runId] as const,
   checkpoint: (workspaceId: string, id: string) =>

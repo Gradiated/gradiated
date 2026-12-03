@@ -8,6 +8,7 @@ import { ArtifactCard } from "@/components/training/artifact-card";
 import { CheckpointsTable } from "@/components/training/checkpoints-table";
 import { CopyIdChip } from "@/components/training/cli-command-dialogs";
 import { EvalReportCard } from "@/components/training/eval-report-card";
+import { ModelRunView } from "@/components/training/model-run-view";
 import { EvalChart, LossChart } from "@/components/training/run-charts";
 import { RunProgress } from "@/components/training/run-progress";
 import { RunTimeline } from "@/components/training/run-timeline";
@@ -43,6 +44,7 @@ import { formatMetric } from "@/lib/grad/eval-report";
 import { formatCost, formatSci, formatTokens } from "@/lib/grad/format";
 import { canResumeRun, isTerminalRun, RECIPE_LABEL } from "@/lib/grad/labels";
 import { lossSeries } from "@/lib/grad/run-events";
+import { modelShapeOf } from "@/lib/grad/run-report";
 import type { Run } from "@/lib/grad/types";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -135,6 +137,44 @@ const RunDetail = ({ run }: { run: Run }) => {
       ? `LoRA r${run.resolvedConfig.adapter.rank} α${run.resolvedConfig.adapter.alpha}`
       : run.resolvedConfig.adapter.kind;
 
+  const shape = modelShapeOf(run.recipeKind);
+  const configuration = (
+    <SectionCard title="Configuration">
+      <DetailList
+        items={[
+          { label: "Recipe", value: RECIPE_LABEL[run.recipeKind] },
+          {
+            label: "Base model",
+            value: <ModelLabel id={run.resolvedConfig.model} />,
+          },
+          { label: "Adapter", value: adapterSummary },
+          {
+            label: "Learning rate",
+            value: (
+              <span className="tabular-nums">
+                {formatSci(run.resolvedConfig.lr)}
+              </span>
+            ),
+          },
+          {
+            label: "Batch size",
+            value: (
+              <span className="tabular-nums">
+                {run.resolvedConfig.batchSize}
+              </span>
+            ),
+          },
+          {
+            label: "Epochs",
+            value: (
+              <span className="tabular-nums">{run.resolvedConfig.epochs}</span>
+            ),
+          },
+        ]}
+      />
+    </SectionCard>
+  );
+
   return (
     <ConsolePage
       page="training"
@@ -199,97 +239,93 @@ const RunDetail = ({ run }: { run: Run }) => {
       <div className="space-y-5">
         <RunProgress run={run} />
 
-        <StatGrid>
-          <Stat
-            label="Train loss"
-            value={trainLoss === undefined ? "—" : formatMetric(trainLoss)}
-          />
-          <Stat
-            label="Eval loss"
-            value={evalLoss == null ? "—" : formatMetric(evalLoss)}
-          />
-          <Stat
-            label="Tokens"
-            value={formatTokens(run.tokensProcessed)}
-            detail={`${formatCost(run.pricePerMillionTokens)} per million`}
-          />
-          <Stat
-            label="Cost"
-            value={formatCost(run.costUsd)}
-            detail={
-              run.maxCostUsd === null
-                ? "No cost cap"
-                : `Cap ${formatCost(run.maxCostUsd)}`
-            }
-          />
-        </StatGrid>
-
-        <div className="grid gap-5 lg:grid-cols-2">
-          <LossChart events={stream.events} />
-          <EvalChart events={stream.events} />
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
-          <div className="min-w-0 space-y-5">
-            <EvalReportCard
-              kind={run.recipeKind}
-              report={run.evalReport}
-              checkpointEvals={run.checkpointEvals}
-            />
-            <ArtifactCard
+        {shape ? (
+          <>
+            <ModelRunView
+              run={run}
+              shape={shape}
               artifact={artifact.data}
-              loading={Boolean(run.artifactId) && artifact.isPending}
               canDeploy={canManageOrganization(selectedOrganization)}
             />
-            <CheckpointsTable
-              checkpoints={checkpoints.data ?? []}
-              loading={checkpoints.isPending}
-              runName={run.name}
-              datasetName={run.datasetName}
-              canDeploy={canManageOrganization(selectedOrganization)}
-            />
-            <SectionCard title="Configuration">
-              <DetailList
-                items={[
-                  { label: "Recipe", value: RECIPE_LABEL[run.recipeKind] },
-                  {
-                    label: "Base model",
-                    value: <ModelLabel id={run.resolvedConfig.model} />,
-                  },
-                  { label: "Adapter", value: adapterSummary },
-                  {
-                    label: "Learning rate",
-                    value: (
-                      <span className="tabular-nums">
-                        {formatSci(run.resolvedConfig.lr)}
-                      </span>
-                    ),
-                  },
-                  {
-                    label: "Batch size",
-                    value: (
-                      <span className="tabular-nums">
-                        {run.resolvedConfig.batchSize}
-                      </span>
-                    ),
-                  },
-                  {
-                    label: "Epochs",
-                    value: (
-                      <span className="tabular-nums">
-                        {run.resolvedConfig.epochs}
-                      </span>
-                    ),
-                  },
-                ]}
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
+              <div className="min-w-0 space-y-5">
+                <ArtifactCard
+                  artifact={artifact.data}
+                  loading={Boolean(run.artifactId) && artifact.isPending}
+                  canDeploy={canManageOrganization(selectedOrganization)}
+                />
+                {configuration}
+              </div>
+              <RunTimeline
+                events={stream.events}
+                live={
+                  <LiveIndicator state={stream.state} onRetry={stream.retry} />
+                }
               />
-            </SectionCard>
-          </div>
-          <RunTimeline
-            events={stream.events}
-            live={<LiveIndicator state={stream.state} onRetry={stream.retry} />}
-          />
-        </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <StatGrid>
+              <Stat
+                label="Train loss"
+                value={trainLoss === undefined ? "—" : formatMetric(trainLoss)}
+              />
+              <Stat
+                label="Eval loss"
+                value={evalLoss == null ? "—" : formatMetric(evalLoss)}
+              />
+              <Stat
+                label="Tokens"
+                value={formatTokens(run.tokensProcessed)}
+                detail={`${formatCost(run.pricePerMillionTokens)} per million`}
+              />
+              <Stat
+                label="Cost"
+                value={formatCost(run.costUsd)}
+                detail={
+                  run.maxCostUsd === null
+                    ? "No cost cap"
+                    : `Cap ${formatCost(run.maxCostUsd)}`
+                }
+              />
+            </StatGrid>
+
+            <div className="grid gap-5 lg:grid-cols-2">
+              <LossChart events={stream.events} />
+              <EvalChart events={stream.events} />
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
+              <div className="min-w-0 space-y-5">
+                <EvalReportCard
+                  kind={run.recipeKind}
+                  report={run.evalReport}
+                  checkpointEvals={run.checkpointEvals}
+                />
+                <ArtifactCard
+                  artifact={artifact.data}
+                  loading={Boolean(run.artifactId) && artifact.isPending}
+                  canDeploy={canManageOrganization(selectedOrganization)}
+                />
+                <CheckpointsTable
+                  checkpoints={checkpoints.data ?? []}
+                  loading={checkpoints.isPending}
+                  runName={run.name}
+                  datasetName={run.datasetName}
+                  canDeploy={canManageOrganization(selectedOrganization)}
+                />
+                {configuration}
+              </div>
+              <RunTimeline
+                events={stream.events}
+                live={
+                  <LiveIndicator state={stream.state} onRetry={stream.retry} />
+                }
+              />
+            </div>
+          </>
+        )}
         {stream.state === "failed" ? (
           <p className="text-sm text-muted-foreground">
             Live updates stopped: {stream.error?.message}

@@ -24,6 +24,7 @@ import {
   usageSummary,
 } from "@/stories/grad-fixtures";
 import { handlers } from "@/stories/handlers";
+import { examplesPage } from "@/stories/run-report-fixtures";
 
 const API = "/grad-api/v1";
 // The main API owns integrations; grad only tests them.
@@ -104,6 +105,10 @@ export interface GradStoryOptions {
   planError?: boolean;
   loading?: boolean;
   integrations?: readonly Integration[];
+  /** Held-out examples per run id (`GET /v1/runs/{id}/examples`); null: none recorded. */
+  examples?: Readonly<
+    Record<string, readonly Record<string, unknown>[] | null>
+  >;
 }
 
 export const gradHandlers = ({
@@ -115,6 +120,7 @@ export const gradHandlers = ({
   planError = false,
   loading = false,
   integrations: integrationRows = integrations,
+  examples = {},
 }: GradStoryOptions = {}) => {
   const findRun = (id: unknown) => runRows.find((run) => run.id === id);
 
@@ -166,6 +172,24 @@ export const gradHandlers = ({
         nextCursor: null,
         tailCursor: String(events.length),
       });
+    }),
+    http.get(`${API}/runs/:id/examples`, ({ params, request }) => {
+      const run = findRun(params.id);
+      if (!run) return problem(404, "not_found", "Run not found");
+      const fallback =
+        typeof run.evalReport?.fallbackModel === "string"
+          ? run.evalReport.fallbackModel
+          : null;
+
+      return json(
+        examplesPage(
+          run.id,
+          (examples[run.id] as Record<string, unknown>[] | null | undefined) ??
+            null,
+          new URL(request.url),
+          fallback,
+        ),
+      );
     }),
     http.get(`${API}/runs/:id/checkpoints`, ({ params }) => {
       const run = findRun(params.id);

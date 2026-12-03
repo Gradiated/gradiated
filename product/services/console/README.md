@@ -95,7 +95,15 @@ their provider; Test connection calls grad. A dataset's Add source dialog
 connects one with the same form logic without leaving it.
 `Pages/Settings/Integrations` stories cover each state.
 
-Run pages follow the run's event stream over SSE and resume after the last
+Router and decision runs get a recipe-aware run page
+(`components/training/model-run-view.tsx`): what is being trained, loss over
+epochs with the best epoch, held-out examples with labels and predictions,
+results, calibration, Deploy and typed SDK snippets. It reads grad's run
+report contract v1 (grad `docs/RUN_REPORTS.md`): `eval_report.router` and
+`eval_report.decision` through `lib/grad/run-report.ts`, which accepts them
+decoded or as wire JSON, and `GET /v1/runs/{id}/examples` through the session's
+authorized fetch until the SDK release that wraps it.
+`Pages/Training runs/Router and decision` stories cover each state. Run pages follow the run's event stream over SSE and resume after the last
 event with `Last-Event-ID`. Interruptions are worded as compute reclaimed,
 worker lost, worker error or out of GPU memory. Deploy publishes the run's
 artifact as a version of a model through the product API's

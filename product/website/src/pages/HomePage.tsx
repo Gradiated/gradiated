@@ -9,6 +9,7 @@ import {
   StoryRow,
   Substrate,
 } from "../components/design";
+import { articles } from "../articles";
 import { libraryStories } from "../library-stories";
 import { CONSOLE_BASE_URL } from "../urls";
 import { ChipRunner } from "./ChipRunner";
@@ -16,6 +17,16 @@ import { HeroCollage } from "./HeroCollage";
 import { ModelRoadmap } from "./ModelRoadmap";
 import "../styles/index.css";
 import "./home-lab.css";
+
+/* The line above the headline. It points at a Library piece and only shows
+   while that piece exists, so a draft's link stays off the live site until
+   the piece is published. */
+const ANNOUNCEMENT = {
+  path: "/library/introducing-grad/",
+  label: "Introducing Grad",
+  icon: "/brand/gradiated-mark.svg",
+};
+const launch = articles.find((article) => article.path === ANNOUNCEMENT.path);
 
 export const HomePage = (): ReactElement => (
   <Substrate>
@@ -26,6 +37,19 @@ export const HomePage = (): ReactElement => (
         <div className="gr-lab-stage">
           <HeroCollage />
           <div className="gr-lab-hero">
+            {launch && (
+              <Link className="gr-announce" to={launch.path}>
+                <img
+                  alt=""
+                  className="gr-announce-icon"
+                  height={20}
+                  src={ANNOUNCEMENT.icon}
+                  width={20}
+                />
+                <span>{ANNOUNCEMENT.label}</span>
+                <Arrow />
+              </Link>
+            )}
             <h1 className="gr-display gr-home-title">
               <span>Open</span> <span>Source AI</span> <span>Research</span>
             </h1>

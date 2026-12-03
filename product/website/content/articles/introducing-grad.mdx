@@ -1,0 +1,87 @@
+---
+title: "Introducing Grad"
+description: "An open-source SDK for post-training: turn the work your AI already does into a small model that does one job well."
+author: James Hawkins
+path: /library/introducing-grad/
+category: notes
+status: draft
+publishedAt: "2026-12-01"
+image: /brand/library/grad-launch.png
+film:
+  src: /brand/library/launch/film.mp4
+  poster: /brand/library/launch/film-poster.jpg
+---
+
+Last week, I wrote that cheaper isn't enough. Quality is the bottleneck for most teams trying to use open-weight models, and most agents are still running on vibes because nobody has good evals for them.
+
+We've spent the last couple of months fixing that by hand for customers: taking their production traces, building evals around the work their agents actually do, and training smaller models to do that work. It's been slow, fiddly, and very educational. So we turned what we kept rebuilding into a tool.
+
+Today we're releasing **Grad**, an open-source SDK for post-training.
+
+## What post-training actually means
+
+A model like GPT or Claude is a generalist. It's been trained to be decent at almost everything, and you pay for all of that every time you call it, even when you only need it to do one thing.
+
+Post-training is how you take a general model and teach it a specific job. You show it lots of examples of the job being done well, and it gets better at that job. Done right, a small model that's been taught one thing can match a much bigger model at that thing, for a fraction of the cost, running on hardware you choose.
+
+The examples are the hard part. Most teams already have them though. Every time your product calls a model, it leaves a trace: what went in, what came out, and often whether it worked. That's a training set sitting in your logs.
+
+Grad is the toolkit for turning those traces into a model.
+
+## How it works
+
+Grad is an SDK, which means it's something developers call from their own code. There's a Python, TypeScript, Go and Rust version, plus a command line tool. The loop looks like this:
+
+1. **Push your traces.** Grad reads the formats you probably already have: OpenAI-style logs, OpenTelemetry, PostHog, Langfuse, Braintrust or LangSmith exports.
+2. **See the cost before you spend anything.** Grad plans the run and tells you what it'll cost, and warns you about problems with your data, for $0.
+3. **Train under a hard spending cap.** If the run hits the cap, it stops cleanly and keeps its progress.
+4. **Check it actually got better.** Grad evaluates the new model against what you use today, with confidence intervals, so "it seems better" becomes a number.
+5. **Take the weights.** You download the model and run it wherever you like. They're yours.
+
+In Python, that's about this much code:
+
+```python
+from grad import Grad
+from grad.recipes import RouterRecipe
+
+client = Grad()
+dataset = client.datasets.push("support-prod", "./support_traces.jsonl")
+
+recipe = RouterRecipe(rubric="resolved")
+print(client.runs.plan(dataset=dataset, name="support-router", recipe=recipe))
+
+run = client.runs.create(
+    dataset=dataset, name="support-router", recipe=recipe, max_cost_usd=20
+).wait()
+print(run.eval_report)
+```
+
+## What you can make with it
+
+Grad ships with recipes for the jobs we keep seeing customers need. A few examples:
+
+- **A router** that sends easy requests to a cheap model and keeps the hard ones on the frontier model. You don't have to replace your whole AI bill to cut it. This is the one I mentioned last month, and it's where we'd suggest most people start.
+- **A fine-tune** of a small open-weight model that takes over one specific call you're currently paying a frontier model for.
+- **A search model** tuned to your own documents, so retrieval finds the right thing more often.
+
+There are more (distillation, preference tuning, reward models, and a lower-level trainer for people who want to write their own reinforcement learning loops), but you don't need any of them to get started.
+
+## Why it's built this way
+
+A few lessons from working with customers shaped most of the decisions.
+
+**Training has to pay for itself.** If you spend $1K a month on inference, a $30K training run is a bad deal, however good the result. That's why Grad shows you the cost before you start and won't let a run go over the limit you set.
+
+**You need to know if you've made things worse.** Before you can swap a model out, you need evidence that the new one is at least as good. Evals are built in, not an afterthought.
+
+**You should own the result.** The weights are yours to download and serve on your own GPUs, ours, or anyone else's.
+
+**It should run anywhere.** The same thing runs on your laptop, in your own cloud, or on Gradiated Cloud if you'd rather we handled the GPUs. It's MIT licensed, and the code is all on [GitHub](https://github.com/Gradiated/grad).
+
+## It's early
+
+Grad is in alpha. Some things will be rough, and we'll be changing things based on what people actually do with it. That's rather the point of releasing it now. The lesson from the last two months still holds: talk to customers every day. If you try it, we'd really like to hear what worked and what didn't.
+
+If your product makes a lot of calls to a model to do the same kind of job over and over, you're who we built this for.
+
+[Start training your own model with Grad](https://console.gradiated.com)

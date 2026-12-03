@@ -300,11 +300,9 @@ export const PapersIndexPage = ({
   const reinforcementLearning = visible.filter(
     (paper) => paper.category === "Reinforcement Learning",
   );
-  const family = [...grpoFamily].flatMap(([slug, guidance]) => {
-    const paper = reinforcementLearning.find((item) => item.slug === slug);
-
-    return paper ? [{ paper, ...guidance }] : [];
-  });
+  const family = [...grpoFamily.keys()].flatMap((slug) =>
+    reinforcementLearning.filter((paper) => paper.slug === slug),
+  );
   const otherRlPapers = reinforcementLearning.filter(
     (paper) => !grpoFamily.has(paper.slug),
   );
@@ -481,53 +479,21 @@ export const PapersIndexPage = ({
                       <p className="gr-paper-prose">
                         These methods score several completions for the same
                         prompt and use their relative rewards to update the
-                        policy. Start with GRPO, then choose a variant based on
-                        what limits your run.
+                        policy.
                       </p>
                       <PaperCatalogListing
-                        items={family.map(({ paper }) => paper)}
+                        items={family}
                         label="GRPO family paper index"
                         view={view}
                       />
-                      {family.length > 1 ? (
-                        <section
-                          aria-labelledby="paper-grpo-comparison"
-                          className="gr-paper-section"
+                      {family.length > 1 &&
+                      family.some((paper) => paper.slug === "grpo") ? (
+                        <Link
+                          className="gr-link"
+                          to="/papers/grpo/#paper-grpo-comparison"
                         >
-                          <h4 className="gr-heading" id="paper-grpo-comparison">
-                            When to use each GRPO variant
-                          </h4>
-                          <div className="gr-paper-table-scroll">
-                            <table
-                              aria-labelledby="paper-grpo-comparison"
-                              className="gr-paper-table gr-papers-comparison"
-                            >
-                              <thead>
-                                <tr>
-                                  <th scope="col">Method</th>
-                                  <th scope="col">When to use it</th>
-                                  <th scope="col">Why it helps</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {family.map(({ paper, useWhen, reason }) => (
-                                  <tr key={paper.slug}>
-                                    <th scope="row">
-                                      <Link
-                                        className="gr-link"
-                                        to={`/papers/${paper.slug}/`}
-                                      >
-                                        {paper.shortTitle}
-                                      </Link>
-                                    </th>
-                                    <td>{useWhen}</td>
-                                    <td>{reason}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </section>
+                          Compare GRPO variants
+                        </Link>
                       ) : null}
                     </section>
                   ) : null}
@@ -807,6 +773,19 @@ export const PaperDetailPage = ({
     [paper.relatedPapers, paperLookup],
   );
 
+  const grpoVariants =
+    paper.slug === "grpo"
+      ? [...grpoFamily].flatMap(([slug, guidance]) => {
+          const target = slug === paper.slug ? paper : paperLookup.get(slug);
+
+          return target ? [{ target, ...guidance }] : [];
+        })
+      : [];
+  const showGrpoComparison = grpoVariants.length > 1;
+  const relatedPapers = showGrpoComparison
+    ? resolvedRelated.filter(({ target }) => !grpoFamily.has(target.slug))
+    : resolvedRelated;
+
   const currentIndex = items.findIndex((entry) => entry.slug === paper.slug);
   const prevPaper = currentIndex > 0 ? items[currentIndex - 1] : null;
   const nextPaper =
@@ -1030,30 +1009,76 @@ export const PaperDetailPage = ({
                 </section>
               ) : null}
 
-              {resolvedRelated.length > 0 ? (
+              {showGrpoComparison || relatedPapers.length > 0 ? (
                 <section className="gr-paper-section" id="related-papers">
                   <h2 className="gr-paper-section-title">Related papers</h2>
-                  <ul className="gr-paper-related-list">
-                    {resolvedRelated.map(({ note, target }) => (
-                      <li className="gr-paper-related-item" key={target.slug}>
-                        <div className="gr-paper-related-head">
-                          <Link
-                            className="gr-link"
-                            to={`/papers/${target.slug}/`}
-                          >
-                            {target.shortTitle}
-                            <Arrow />
-                          </Link>
-                          <span className="gr-paper-code-file">
-                            {target.year} · {target.category}
-                          </span>
-                        </div>
-                        <p className="gr-paper-prose">
-                          <RichMathText inline text={note} />
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
+                  {showGrpoComparison ? (
+                    <section
+                      aria-labelledby="paper-grpo-comparison"
+                      className="gr-paper-section"
+                    >
+                      <h3 className="gr-heading" id="paper-grpo-comparison">
+                        Choosing a GRPO variant
+                      </h3>
+                      <div className="gr-paper-table-scroll">
+                        <table
+                          aria-labelledby="paper-grpo-comparison"
+                          className="gr-paper-table gr-papers-comparison"
+                        >
+                          <thead>
+                            <tr>
+                              <th scope="col">Method</th>
+                              <th scope="col">When to use it</th>
+                              <th scope="col">Why it helps</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {grpoVariants.map(({ target, useWhen, reason }) => (
+                              <tr key={target.slug}>
+                                <th scope="row">
+                                  {target.slug === paper.slug ? (
+                                    target.shortTitle
+                                  ) : (
+                                    <Link
+                                      className="gr-link"
+                                      to={`/papers/${target.slug}/`}
+                                    >
+                                      {target.shortTitle}
+                                    </Link>
+                                  )}
+                                </th>
+                                <td>{useWhen}</td>
+                                <td>{reason}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  ) : null}
+                  {relatedPapers.length > 0 ? (
+                    <ul className="gr-paper-related-list">
+                      {relatedPapers.map(({ note, target }) => (
+                        <li className="gr-paper-related-item" key={target.slug}>
+                          <div className="gr-paper-related-head">
+                            <Link
+                              className="gr-link"
+                              to={`/papers/${target.slug}/`}
+                            >
+                              {target.shortTitle}
+                              <Arrow />
+                            </Link>
+                            <span className="gr-paper-code-file">
+                              {target.year} · {target.category}
+                            </span>
+                          </div>
+                          <p className="gr-paper-prose">
+                            <RichMathText inline text={note} />
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </section>
               ) : null}
 

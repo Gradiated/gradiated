@@ -478,24 +478,11 @@ export const PapersIndexPage = ({
                       <h3 className="gr-heading" id="paper-grpo-family">
                         GRPO Family
                       </h3>
-                      <p className="gr-paper-prose">
-                        These methods score several completions for the same
-                        prompt and use their relative rewards to update the
-                        policy.
-                      </p>
                       <PaperCatalogListing
                         items={family}
                         label="GRPO family paper index"
                         view={view}
                       />
-                      {showGrpoVariants ? (
-                        <Link
-                          className="gr-link"
-                          to="/papers/grpo/#paper-grpo-comparison"
-                        >
-                          Compare GRPO variants and alternatives
-                        </Link>
-                      ) : null}
                     </section>
                   ) : null}
                   {otherRlPapers.length > 0 ? (

@@ -35,17 +35,18 @@ VERSION = "0193a1b2-0000-7000-8000-0000000000aa"
 NAME = f"{WS}/{VERSION}"
 BACKBONE = service.BackboneSpec("Qwen/Qwen3.5-2B", "b" * 40, 4, 12)
 CONFIG = {
-    "format": "router_bundle", "format_version": 2,
+    "format": "router_bundle", "format_version": 3,
     "candidates": ["cheap", "mid", "strong"], "route_order": ["cheap", "mid"], "fallback_model": "strong",
     "policy": "threshold", "lambda": None, "threshold": 0.7, "temperature": 1.5, "pricing": None,
     "max_quality_drop": 0.02, "calibrated": True, "head_file": "router_head.safetensors",
     "adapter": {"kind": "frozen_head"}, "pooling": "last_token", "hidden_size": 4, "max_seq_len": 64, "layer": 12,
-    "head": {"type": "mlp", "hidden": 8, "activation": "gelu", "norm": "layernorm"},
+    "head": {"kind": "mlp", "hidden": 8, "activation": "gelu_erf", "layer_norm_eps": 1e-5},
     "chat_template_kwargs": {"add_generation_prompt": True, "enable_thinking": True},
     "truncation_side": "left", "template_revision": "qwen3.5@1", "thinking": "auto", "preserve_thinking": False,
     "base_model": "qwen/qwen3.5-2b", "base_model_repo": BACKBONE.repository,
-    "base_model_revision": BACKBONE.revision,
+    "base_model_revision": BACKBONE.revision, "serving_revision": BACKBONE.revision,
 }
+CONFIG["render_sha256"] = service.render_sha256(CONFIG)
 MESSAGES = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "I was charged twice."}]
 
 
@@ -154,6 +155,14 @@ class RenderParityTests(unittest.TestCase):
         tokenizer = AutoTokenizer.from_pretrained(os.environ["ROUTER_TOKENIZER"])
         for case in self.fixture["cases"]:
             self.assertEqual(service.prompt_ids(tokenizer, case["config"], case["messages"]), case["ids"])
+
+    def test_the_render_hash_covers_grads_render_probe(self):
+        probe = service.render_probe()
+        self.assertEqual(len(probe), 3)
+        self.assertTrue(all(m["role"] in ("system", "user", "assistant") for c in probe for m in c))
+        self.assertRegex(service.render_sha256(CONFIG), r"^[0-9a-f]{64}$")
+        self.assertNotEqual(service.render_sha256(CONFIG), service.render_sha256(dict(CONFIG, preserve_thinking=True)))
+        self.assertIsNone(service.render_sha256(dict(CONFIG, template_revision="unknown@1")))
 
     def test_left_truncation_keeps_the_last_max_seq_len_tokens(self):
         cfg = dict(CONFIG, max_seq_len=8)
@@ -457,8 +466,13 @@ class BundleCheckTests(unittest.TestCase):
             "temperatures nan": {"temperatures": {"cheap": float("nan")}},
             "temperatures foreign": {"temperatures": {"gpt-x": 1.0}},
             "threshold": {"threshold": "high"},
-            "linear head": {"head": {"type": "linear"}},
+            "linear head": {"head": {"kind": "linear"}},
             "tanh": {"head": dict(CONFIG["head"], activation="gelu_tanh")},
+            "eps": {"head": dict(CONFIG["head"], layer_norm_eps=1e-6)},
+            "format version 3": {"format_version": 2},
+            "serving_revision": {"serving_revision": "c" * 40},
+            "render_sha256": {"render_sha256": "0" * 64},
+            "render_sha256 thinking": {"preserve_thinking": True},
             "too wide": {"head": dict(CONFIG["head"], hidden=4096)},
             "extra field": {"head": dict(CONFIG["head"], dropout=0.15)},
             "chat_template_kwargs": {"chat_template_kwargs": {"add_generation_prompt": False, "enable_thinking": True}},
@@ -468,8 +482,7 @@ class BundleCheckTests(unittest.TestCase):
                 service.check_config(dict(CONFIG, **overrides), BACKBONE)
 
     def test_the_head_is_the_recipes_mlp(self):
-        service.check_config(dict(CONFIG, head={"type": "mlp", "hidden": 256, "activation": "gelu",
-                                                "norm": "layernorm"}), BACKBONE)
+        service.check_config(dict(CONFIG, head=dict(CONFIG["head"], hidden=256)), BACKBONE)
         self.assertEqual(service.head_bytes(2048, 256, 8), 4 * (2 * 2048 + 256 * 2048 + 256 + 8 * 256 + 8))
         self.assertLess(service.head_bytes(2048, 256, 64), 2.2e6)
 
@@ -529,7 +542,7 @@ class BundleCheckTests(unittest.TestCase):
             self.assertTrue(torch.allclose(got, want, atol=1e-6), (got, want))
             self.assertEqual(head.nbytes, service.head_bytes(4, 8, 3))
             for broken in [dict(tensors, **{"fc2.bias": torch.full((3,), float("nan"))}),
-                           {k: v for k, v in tensors.items() if k != "ln.bias"},
+                           {k: v for k, v in tensors.items() if k != "norm.bias"},
                            dict(tensors, weight=torch.zeros(3, 4)),
                            dict(tensors, **{"fc1.weight": tensors["fc1.weight"].double()})]:
                 save_file(broken, str(directory / "router_head.safetensors"))
@@ -699,7 +712,7 @@ class BatcherTests(unittest.TestCase):
 def mlp_tensors(hidden, units, count):
     import torch
 
-    return {"ln.weight": 1 + 0.1 * torch.randn(hidden), "ln.bias": 0.1 * torch.randn(hidden),
+    return {"norm.weight": 1 + 0.1 * torch.randn(hidden), "norm.bias": 0.1 * torch.randn(hidden),
             "fc1.weight": torch.randn(units, hidden) / hidden ** 0.5, "fc1.bias": 0.1 * torch.randn(units),
             "fc2.weight": torch.randn(count, units) / units ** 0.5, "fc2.bias": 0.1 * torch.randn(count)}
 
@@ -711,7 +724,7 @@ def reference_mlp(tensors, x):
     x = x.double()
     t = {k: v.double() for k, v in tensors.items()}
     mean, var = x.mean(-1, keepdim=True), x.var(-1, unbiased=False, keepdim=True)
-    h = (x - mean) / torch.sqrt(var + 1e-5) * t["ln.weight"] + t["ln.bias"]
+    h = (x - mean) / torch.sqrt(var + 1e-5) * t["norm.weight"] + t["norm.bias"]
     h = h @ t["fc1.weight"].T + t["fc1.bias"]
     h = 0.5 * h * (1 + torch.erf(h / 2 ** 0.5))
     return h @ t["fc2.weight"].T + t["fc2.bias"]

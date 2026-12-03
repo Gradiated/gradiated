@@ -78,10 +78,16 @@ runtime's exact backbone repository and revision, with:
 - last-token pooling, left truncation and the same `hidden_size`;
 - `max_seq_len` of at most 32,768;
 - a template the vendored renderer knows;
-- the recipe's MLP head: `head: {type: "mlp", hidden: H, activation: "gelu", norm:
-  "layernorm"}` (H at most 1,024). `router_head.safetensors` must hold exactly
-  `ln.weight`, `ln.bias` [2048], `fc1.weight` [H, 2048], `fc1.bias` [H], `fc2.weight`
-  [C, H] and `fc2.bias` [C]: finite F32, at most 12 MiB. It runs as
+- `format_version` 3, which mirrors `decision_bundle` v3:
+  - `serving_revision` must equal the runtime's revision; it serves the training
+    weights, bf16;
+  - `render_sha256` must equal the runtime's own hash of grad's `RENDER_PROBE`
+    (`service.render_sha256`), rendered with the bundle's template and thinking
+    settings. `RENDER_PROBE` is read from the vendored recipe;
+- the recipe's MLP head: `head: {kind: "mlp", hidden: H, activation: "gelu_erf",
+  layer_norm_eps: 1e-5}`, with H at most 1,024. `router_head.safetensors` must hold
+  exactly `norm.weight` and `norm.bias` [2048], `fc1.weight` [H, 2048], `fc1.bias` [H],
+  `fc2.weight` [C, H] and `fc2.bias` [C]: finite F32, at most 12 MiB. It runs as
   `LayerNorm → Linear → GELU → Linear` with torch's defaults (eps 1e-5, exact GELU),
   in eval mode, so the training dropout is off.
 

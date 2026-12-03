@@ -77,7 +77,9 @@ MAX_OPTIONS = 255
 MAX_CANDIDATES = 64  # MAX_ROUTER_CANDIDATES in the contracts: publish refuses more.
 # The MLP head: LayerNorm(hidden) -> Linear(hidden, head.hidden) -> GELU -> Linear(head.hidden, C).
 # On Qwen3.5-2B (2,048 wide) with 256 hidden units it is about 0.53M parameters, 2.1 MB in F32.
-HEAD_SPEC = {"type": "mlp", "activation": "gelu", "norm": "layernorm"}
+# router_bundle format_version 3, which mirrors decision_bundle v3 (grad's ARTIFACT_FORMATS).
+FORMAT_VERSION = 3
+HEAD_SPEC = {"kind": "mlp", "activation": "gelu_erf", "layer_norm_eps": 1e-5}
 MAX_HEAD_HIDDEN = 1024
 MAX_HEAD_BYTES = 12 * 1024 * 1024  # within the 16 MiB a router bundle may unpack to
 MAX_NAME = 200
@@ -118,13 +120,16 @@ class BackboneSpec:
 def check_config(cfg, backbone):
     """The bundle must be a frozen-head router trained on exactly this backbone."""
     problems = []
-    if cfg.get("format") != "router_bundle" or cfg.get("format_version") not in (1, 2):
-        problems.append("not a router_bundle config of format version 1 or 2")
+    if cfg.get("format") != "router_bundle" or cfg.get("format_version") != FORMAT_VERSION:
+        problems.append(f"not a router_bundle config of format version {FORMAT_VERSION}")
     if (cfg.get("adapter") or {}).get("kind") != "frozen_head":
         problems.append("adapter kind is not frozen_head")
     if cfg.get("base_model_repo") != backbone.repository or cfg.get("base_model_revision") != backbone.revision:
         problems.append(f"trained on {cfg.get('base_model_repo')}@{cfg.get('base_model_revision')}, "
                         f"not {backbone.repository}@{backbone.revision}")
+    # This runtime serves the training revision itself (bf16), so the two are one commit.
+    if cfg.get("serving_revision") != backbone.revision:
+        problems.append(f"serving_revision {cfg.get('serving_revision')} is not this runtime's {backbone.revision}")
     if cfg.get("pooling") != "last_token" or cfg.get("truncation_side") != "left":
         problems.append("pooling or truncation differs from last_token/left")
     # A bundle without `layer` read the full-depth model after its final norm: another feature.
@@ -146,8 +151,10 @@ def check_config(cfg, backbone):
     if (not isinstance(head, dict) or set(head) != {*HEAD_SPEC, "hidden"}
             or any(head.get(k) != v for k, v in HEAD_SPEC.items())
             or type(head.get("hidden")) is not int or not 0 < head["hidden"] <= MAX_HEAD_HIDDEN):
-        problems.append(f"head must be {{type: mlp, hidden: 1..{MAX_HEAD_HIDDEN}, activation: gelu, norm: layernorm}}, "
-                        f"not {head!r}")
+        problems.append(f"head must be {{kind: mlp, hidden: 1..{MAX_HEAD_HIDDEN}, activation: gelu_erf, "
+                        f"layer_norm_eps: 1e-5}}, not {head!r}")
+    if cfg.get("template_revision") in TEMPLATE_REVISIONS and cfg.get("render_sha256") != render_sha256(cfg):
+        problems.append("render_sha256 differs from this runtime's rendering of grad's RENDER_PROBE")
     candidates = cfg.get("candidates")
     if (not isinstance(candidates, list) or not 2 <= len(candidates) <= MAX_CANDIDATES
             or len(set(candidates)) != len(candidates)
@@ -164,6 +171,40 @@ def check_config(cfg, backbone):
         problems.append("threshold and lambda must be finite numbers or null")
     if problems:
         raise ValueError("; ".join(problems))
+
+
+@functools.lru_cache(maxsize=1)
+def render_probe():
+    """grad's RENDER_PROBE conversations, read from the vendored recipe (data only: it imports torch)."""
+    import ast
+
+    tree = ast.parse((HERE / "vendor/router_recipe.py.txt").read_text())
+    for node in tree.body:
+        target = node.target if isinstance(node, ast.AnnAssign) else (
+            node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else None)
+        if isinstance(target, ast.Name) and target.id == "RENDER_PROBE":
+            return ast.literal_eval(node.value)
+    raise RuntimeError("the vendored router recipe has no RENDER_PROBE")
+
+
+@functools.lru_cache(maxsize=64)
+def _render_sha256(template_revision, thinking, preserve_thinking):
+    cfg = {"template_revision": template_revision, "thinking": thinking, "preserve_thinking": preserve_thinking}
+    digest = hashlib.sha256()
+    for messages in render_probe():
+        digest.update(render(cfg, [dict(m) for m in messages]).text.encode() + b"\x1e")
+    return digest.hexdigest()
+
+
+def render_sha256(cfg):
+    """SHA-256 of grad's RENDER_PROBE rendered with the bundle's settings, as grad's
+    RouterTask.render_sha256 computes it: each prompt's text in UTF-8, then 0x1E. Equal hashes
+    mean this runtime renders prompts as the run that trained the head did."""
+    try:
+        return _render_sha256(cfg["template_revision"], cfg.get("thinking", "auto"),
+                              bool(cfg.get("preserve_thinking", False)))
+    except InvalidRequest:
+        return None
 
 
 def _number(value):
@@ -240,14 +281,15 @@ def _parse_head(directory, backbone, expected, device):
         raise ValueError("route_order names a model that is not a candidate")
     tensors = load_file(str(directory / "router_head.safetensors"))
     count, hidden, units = len(cfg["candidates"]), backbone.hidden_size, cfg["head"]["hidden"]
-    shapes = {"ln.weight": (hidden,), "ln.bias": (hidden,), "fc1.weight": (units, hidden), "fc1.bias": (units,),
+    shapes = {"norm.weight": (hidden,), "norm.bias": (hidden,), "fc1.weight": (units, hidden), "fc1.bias": (units,),
               "fc2.weight": (count, units), "fc2.bias": (count,)}
     if (set(tensors) != set(shapes) or any(t.dtype != torch.float32 or tuple(t.shape) != shapes[n]
                                            or not bool(torch.isfinite(t).all()) for n, t in tensors.items())):
-        raise ValueError("router_head.safetensors must hold finite F32 ln, fc1 and fc2 weights and biases "
+        raise ValueError("router_head.safetensors must hold finite F32 norm, fc1 and fc2 weights and biases "
                          f"of shapes {shapes}")
     module = torch.nn.Sequential(collections.OrderedDict([
-        ("ln", torch.nn.LayerNorm(hidden)), ("fc1", torch.nn.Linear(hidden, units)), ("gelu", torch.nn.GELU()),
+        ("norm", torch.nn.LayerNorm(hidden, eps=cfg["head"]["layer_norm_eps"])), ("fc1", torch.nn.Linear(hidden, units)),
+        ("gelu", torch.nn.GELU()),
         ("fc2", torch.nn.Linear(units, count))]))
     module.load_state_dict(tensors, strict=True)
     module = module.to(device).eval().requires_grad_(False)

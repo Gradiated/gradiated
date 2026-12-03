@@ -106,7 +106,7 @@ def head_parity(found):
     with torch.no_grad():
         logits = module(x)
     tensors = {k: v.contiguous() for k, v in module.state_dict().items()}  # what export_backbone saves
-    return {"head": {"type": head.type, "hidden": head.hidden, "activation": "gelu", "norm": "layernorm"},
+    return {"head": {**head.config(), "hidden": head.hidden},
             "candidates": candidates, "tensors": {k: f32(v) for k, v in tensors.items()}, "logits": f32(logits)}
 
 

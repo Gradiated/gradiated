@@ -27,6 +27,18 @@ def pct(values, p):
     return values[min(len(values) - 1, int(round(p / 100 * (len(values) - 1))))]
 
 
+def render_sha256(cfg):
+    """The runtime's own hash of grad's RENDER_PROBE for these settings (service.render_sha256)."""
+    import importlib.util
+
+    sys.path.insert(0, str(RUNTIME))
+    spec = importlib.util.spec_from_file_location("router_service", RUNTIME / "service.py")
+    service = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = service
+    spec.loader.exec_module(service)
+    return service.render_sha256(cfg)
+
+
 def make_bundles(root, tenants=16, versions=4, hidden=2048, layer=12, units=256):
     import torch
     from safetensors.torch import save_file
@@ -37,7 +49,7 @@ def make_bundles(root, tenants=16, versions=4, hidden=2048, layer=12, units=256)
         for v in range(versions):
             vid = str(uuid.uuid4())
             cands = [f"model-{i}" for i in range(4 + (t + v) % 5)]
-            cfg = {"format": "router_bundle", "format_version": 2, "candidates": cands,
+            cfg = {"format": "router_bundle", "format_version": 3, "candidates": cands,
                    "route_order": cands[:-1], "fallback_model": cands[-1], "policy": "threshold", "lambda": None,
                    "threshold": 0.6, "temperature": 1.0, "temperatures": {c: 1.0 for c in cands}, "pricing": None,
                    "max_quality_drop": 0.02, "calibrated": True, "head_file": "router_head.safetensors",
@@ -47,11 +59,13 @@ def make_bundles(root, tenants=16, versions=4, hidden=2048, layer=12, units=256)
                    "template_revision": "qwen3.5@1", "thinking": "auto", "preserve_thinking": False,
                    "base_model": "qwen/qwen3.5-2b", "base_model_repo": "Qwen/Qwen3.5-2B",
                    "base_model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
-                   "head": {"type": "mlp", "hidden": units, "activation": "gelu", "norm": "layernorm"}}
+                   "serving_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+                   "head": {"kind": "mlp", "hidden": units, "activation": "gelu_erf", "layer_norm_eps": 1e-5}}
+            cfg["render_sha256"] = render_sha256(cfg)
             d = root / vid
             d.mkdir(parents=True, exist_ok=True)
             (d / "router_config.json").write_text(json.dumps(cfg))
-            save_file({"ln.weight": torch.ones(hidden), "ln.bias": torch.zeros(hidden),
+            save_file({"norm.weight": torch.ones(hidden), "norm.bias": torch.zeros(hidden),
                        "fc1.weight": torch.randn(units, hidden) * 0.02, "fc1.bias": torch.zeros(units),
                        "fc2.weight": torch.randn(len(cands), units) * 0.05, "fc2.bias": torch.zeros(len(cands))},
                       str(d / "router_head.safetensors"))

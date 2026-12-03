@@ -834,7 +834,10 @@
   font: inherit;
   font-weight: 600;
   text-transform: none;
-  white-space: normal;
+}
+
+.gr-papers-comparison tbody td {
+  text-wrap: pretty;
 }
 
 .gr-papers-comparison tbody th,

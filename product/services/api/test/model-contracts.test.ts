@@ -1,3 +1,4 @@
+import { DecisionQuestionSchema } from "@gradiated/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -127,6 +128,19 @@ describe("modelContract", () => {
       levels: [1, 2, 3],
     });
     expect(withLevels.fingerprint).toBe(question().fingerprint);
+  });
+
+  it("rejects a score's levels that don't give one value per option", () => {
+    const score = (levels: unknown) =>
+      DecisionQuestionSchema.safeParse({
+        type: "score",
+        options: ["0", "1", "2"],
+        criteria: ["calm", "mild", "urgent"],
+        levels,
+      }).success;
+    expect(score([1, 2, 3])).toBe(true);
+    expect(score([1, 2])).toBe(false);
+    expect(score([1, 2, 3, 4])).toBe(false);
   });
 
   it("skips the contract of a row it can't derive one from", () => {

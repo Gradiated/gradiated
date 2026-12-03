@@ -187,25 +187,33 @@ export const DecisionQuestionSchema = z
           'A yes/no question\'s options are ["true", "false"].',
         ),
     }),
-    z.strictObject({
-      type: z.literal("score"),
-      ...TrainedWordingFields,
-      levels: z
-        .array(z.union([z.string(), z.number()]))
-        .max(MAX_DECISION_OPTIONS)
-        .optional()
-        .describe(
-          "A score trained from a schema (DecisionModelRecipe(schema=...)): each level's native value in level order, which labels were mapped to by value. The SDKs map answers back with it. Not part of the fingerprint.",
-        ),
-      options: z
-        .array(z.string().regex(/^(0|[1-9]\d*)$/))
-        .min(1)
-        .max(MAX_DECISION_OPTIONS)
-        .refine(
-          (levels) => levels.every((level, index) => level === String(index)),
-          "Score levels are 0..K-1 in order.",
-        ),
-    }),
+    z
+      .strictObject({
+        type: z.literal("score"),
+        ...TrainedWordingFields,
+        levels: z
+          .array(z.union([z.string(), z.number()]))
+          .max(MAX_DECISION_OPTIONS)
+          .optional()
+          .describe(
+            "A score trained from a schema (DecisionModelRecipe(schema=...)): each level's native value in level order, which labels were mapped to by value. The SDKs map answers back with it. Not part of the fingerprint.",
+          ),
+        options: z
+          .array(z.string().regex(/^(0|[1-9]\d*)$/))
+          .min(1)
+          .max(MAX_DECISION_OPTIONS)
+          .refine(
+            (levels) => levels.every((level, index) => level === String(index)),
+            "Score levels are 0..K-1 in order.",
+          ),
+      })
+      .refine(
+        (q) => q.levels === undefined || q.levels.length === q.options.length,
+        {
+          message: "A score question's levels give one value per option.",
+          path: ["levels"],
+        },
+      ),
   ])
   .describe(
     "A trained question: its type, options in trained order (choice: option names; noul: true and false; score: levels 0..K-1) and trained wording.",

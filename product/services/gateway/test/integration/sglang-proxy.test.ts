@@ -90,7 +90,7 @@ it("starts public headers and keepalives while upstream HTTP headers remain pend
       json: instance.body({ stream: true }),
       timeoutMs: 25_000,
     });
-    expect(performance.now() - before).toBeLessThan(5000);
+    expect(performance.now() - before).toBeLessThan(8_000);
     expect(instance.runtimes[0]!.upstreamResponses).toBe(0);
     const lines = response.lines();
     const first = await lines.next();

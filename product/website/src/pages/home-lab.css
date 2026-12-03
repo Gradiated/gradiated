@@ -669,12 +669,17 @@
        screen, the desk started a screen down, 150-400px under the buttons. */
     min-height: 0;
     padding-block: calc(6 * var(--u)) calc(2 * var(--u));
+    /* One column no wider than the screen: an auto column grows to its
+       widest unbreakable child (the button pair), which pushed the copy
+       to the right edge. */
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  /* The buttons side by side, as on the wide layout, rather than stacked,
-     with room to breathe from the copy and from each other. */
+  /* The buttons side by side, as on the wide layout, with room to breathe
+     from the copy and from each other — wrapping only on a phone too narrow
+     to hold the pair. */
   .gr-root .gr-lab-hero .gr-home-actions {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 0.875rem;
     margin-block-start: 1.75rem;
   }
@@ -690,6 +695,9 @@
   /* Height comes from the button scale, the same as every other CTA. */
   .gr-root .gr-lab-hero .gr-button {
     white-space: nowrap;
+    /* Tighter sides than the desktop's 24px, so the pair fits a large
+       phone (a 430px screen) on one line. */
+    padding-inline: 1rem;
   }
 
   .gr-root .gr-lab-hero .gr-lab-lede {

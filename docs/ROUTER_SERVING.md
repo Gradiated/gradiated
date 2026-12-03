@@ -170,7 +170,9 @@ tokenizer; the runtime's test renders the same conversations and must produce
 the same IDs. The SDKs send messages unmodified, so the SDKs cannot introduce a
 difference.
 
-Text only in v1: image, audio or file content parts are `422`.
+Text only in v1: image, audio or file content parts are `422`. OpenAI's
+`developer` role renders as `system`, as grad's trace import maps it for
+training. Candidate names keep their case (grad #55).
 
 ## Policy
 
@@ -244,13 +246,22 @@ gateway and network for a client in North America with headroom, while staying
 small next to an LLM call. It is per call (`timeout=`), and the handle default
 is configurable.
 
-**Candidates.** SystemOne requires the options in the request. `candidates=None`
-offers every trained candidate: the handle uses the list passed when it was
-created, or else fetches the router's metadata (`info()`) inside the same
-timeout. The metadata is cached for 5 minutes and dropped as soon as the router
-rejects a request (`400`, `404`, `409`, `422`), because promoting a new version can
-change the candidates. If the fetch fails, `select` falls back like any other
-failure. A per-call `candidates=` restricts that call.
+**Candidates.** SystemOne requires the options in the request.
+`candidates` on the handle makes every call a single round trip with no
+metadata reads. Without them, the trained candidates come from the router's
+metadata (`info()`):
+- it loads in the background under its own 5-second budget, never inside a
+  `select` deadline, with one load in flight per handle;
+- each caller waits only until its own deadline, and the first calls fall back
+  until the load lands;
+- it is refreshed every 5 minutes while the cached copy keeps serving, and
+  dropped as soon as the router rejects a request (`400`, `404`, `409`, `422`);
+- requests then name `org/name/<version>`, the version whose candidates they
+  offer.
+
+A per-call `candidates=` restricts that call. The timeout is a hard deadline in
+every SDK (Python runs the request under an overall deadline because httpx
+timeouts are per phase).
 
 **Self-hosted grad.** v1 is Cloud only. On a self-hosted base URL `select`
 falls back with the warning "routers are served on Gradiated Cloud only" (or
@@ -406,7 +417,8 @@ versions.
 | Bundle backbone ≠ served backbone | publish `422`; runtime refuses at load | fallback |
 | LoRA router bundle | publish `422 format_not_servable` | n/a |
 | Corrupt or tampered bundle | runtime refuses at load (checksum) | fallback |
-| Cold head load | first call per version per replica downloads a few KB; qualification and startup preload warm production versions | may fall back once |
+| Cold head load | first call per version per replica downloads a few KB; qualification and startup preload warm production versions; concurrent requests wait at most 5 s for it | may fall back once |
+| Head load fails (grant, S3, bad bundle) | that version answers `503` at once for 30 s, then retries | fallback, warning |
 | Self-hosted grad | no `/v1/systemone` | fallback, warning "Cloud only" |
 
 ## Rollout

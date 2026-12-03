@@ -260,7 +260,12 @@ class Head:
 
         with torch.inference_mode():
             index = torch.tensor(rows, device=features.device)
-            return self.module(features.index_select(0, index)).double().cpu().tolist()
+            logits = self.module(features.index_select(0, index)).double()
+            # A head that overflows for some input is this version's fault: raised here, inside the
+            # batcher's per-head handler, it invalidates the version instead of failing late.
+            if not bool(torch.isfinite(logits).all()):
+                raise ValueError("router head produced non-finite logits")
+            return logits.cpu().tolist()
 
 
 def router_heads(fetch, backbone, device="cpu", capacity_bytes=HEAD_CACHE_BYTES, **options):
@@ -593,7 +598,9 @@ class Batcher:
                     if group[rows_of_head[0]].key is not None:
                         self.on_head_failed(group[rows_of_head[0]].key)
                     for row in rows_of_head:
-                        group[row].future.set_exception(RuntimeError("router head failed"))
+                        # This version's fault, not the runtime's: 503 for its requests, and
+                        # invalid_adapter for qualification.
+                        group[row].future.set_exception(HeadUnavailable("router head failed", invalid=True))
                     continue
                 for row, result in zip(rows_of_head, results):
                     group[row].future.set_result(result)
@@ -984,13 +991,21 @@ class App:
         except Exception:
             return await respond_error(send, 500, "inference failed")
         submitted = False
-        try:
+
+        async def render_and_run():
+            nonlocal submitted
             async with self._render_slot(tenant):
                 prepared = await loop.run_in_executor(self.render_pool, self.engine.prepare, data)
             started = time.perf_counter()
             submitted = True  # from here the batcher owns the reservation, even if submit fails
             future = self.engine.submit(prepared, admitted=True)
-            logits = await self._unless_disconnected(asyncio.wrap_future(future), receive)
+            # Cancelling this await cancels the queued job: the batcher skips a cancelled future.
+            return prepared, await asyncio.wrap_future(future), started
+
+        try:
+            # The client may leave while waiting for a render slot, during a cold fetch, or while
+            # queued: any of these cancels the work, and the reservation is released below.
+            prepared, logits, started = await self._unless_disconnected(render_and_run(), receive)
             result = self.engine.finish(prepared, logits, started)
         except ClientGone:
             return  # its queued job is cancelled, so the batcher skips it; nobody to answer

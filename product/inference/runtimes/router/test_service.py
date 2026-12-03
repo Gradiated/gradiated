@@ -320,12 +320,24 @@ class EngineTests(unittest.TestCase):
         head = Broken(CONFIG, (0.0, 0.0, 0.0))
         store = head_store(lambda ws, v: None, loader=lambda found, backbone: head)
         eng = service.Engine(CharTokenizer(), lambda sequences, width: [[0.0]] * len(sequences), store)
-        with self.assertRaisesRegex(RuntimeError, "router head failed"):
+        with self.assertRaisesRegex(service.HeadUnavailable, "router head failed"):
             eng.answer(request())
         self.assertEqual(store.heads, {})
         with self.assertRaisesRegex(service.HeadUnavailable, "could not be loaded"):
             store.get(WS, VERSION)  # remembered as failed for failure_ttl
         self.assertTrue(eng.healthy)
+
+    def test_a_failing_head_fails_qualification_as_invalid(self):
+        class Broken(FakeHead):
+            def apply(self, features, rows):
+                raise ValueError("router head produced non-finite logits")
+
+        head = Broken(CONFIG, (0.0, 0.0, 0.0))
+        eng = service.Engine(CharTokenizer(), lambda sequences, width: [[0.0]] * len(sequences),
+                             head_store(lambda ws, v: None, loader=lambda found, backbone: head))
+        status, body = HttpTests.call(self, service.App(eng), {"name": VERSION, "workspace_id": WS},
+                                      path="/internal/adapters/probe")
+        self.assertEqual((status, body), (422, {"error": "invalid_adapter"}))
 
     def test_a_malformed_canary_question_is_a_422(self):
         for questions in [{"q": "choice"}, {"q": ["choice"]}, {"q": None}]:
@@ -588,6 +600,24 @@ class BundleCheckTests(unittest.TestCase):
                 service.load_head(directory, BACKBONE)
 
     @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
+    def test_a_head_that_overflows_raises_inside_its_own_apply(self):
+        import tempfile
+
+        import torch
+        from safetensors.torch import save_file
+
+        torch.manual_seed(0)
+        tensors = mlp_tensors(4, 8, 3)
+        tensors["fc2.weight"] = torch.full((3, 8), 3e38)  # finite in F32, overflows to inf in use
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "router_config.json").write_text(json.dumps(CONFIG))
+            save_file(tensors, str(directory / "router_head.safetensors"))
+            head = service.load_head(directory, BACKBONE)
+        with self.assertRaisesRegex(ValueError, "non-finite logits"):
+            head.apply(torch.randn(2, 4), [0, 1])
+
+    @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
     def test_loads_an_mlp_head_and_refuses_a_bad_one(self):
         import tempfile
 
@@ -780,7 +810,7 @@ class BatcherTests(unittest.TestCase):
         self.assertEqual((one.calls, two.calls), ([[0, 2, 4]], [[1]]))
         self.assertEqual([jobs[i].result(0) for i in (0, 1, 2, 4)],
                          [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
-        with self.assertRaisesRegex(RuntimeError, "router head failed"):
+        with self.assertRaisesRegex(service.HeadUnavailable, "router head failed"):
             jobs[3].result(0)
         self.assertEqual(dropped, [("t", "v3")])
         self.assertTrue(b.healthy)
@@ -1014,6 +1044,43 @@ class HttpTests(unittest.TestCase):
         time.sleep(0.1)
         self.assertEqual(ran, [[7, 7, 7]], "the cancelled request never reached the GPU")
         self.assertEqual(dict(eng.batcher.pending), {})
+
+    def test_a_client_that_disconnects_during_a_cold_load_releases_its_place(self):
+        fetching, release, ran = threading.Event(), threading.Event(), []
+        head, _ = fake_head()
+
+        def fetch(ws, v):
+            fetching.set()
+            release.wait(5)  # a slow cold fetch
+            return None
+
+        def forward(sequences, width):
+            ran.extend(sequences)
+            return [[0.0]] * len(sequences)
+
+        eng = service.Engine(CharTokenizer(), forward, head_store(fetch, loader=lambda found, backbone: head))
+        app = service.App(eng)
+        raw = json.dumps(request()).encode()
+        sent, messages = [], [{"type": "http.request", "body": raw, "more_body": False}]
+
+        async def receive():
+            if messages:
+                return messages.pop(0)
+            while not fetching.is_set():
+                await asyncio.sleep(0.01)
+            return {"type": "http.disconnect"}  # leaves while the head is still being fetched
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "path": "/v1/systemone", "method": "POST",
+                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())]}
+        asyncio.run(app(scope, receive, send))
+        self.assertEqual(sent, [])
+        self.assertEqual((app.active, dict(eng.batcher.pending)), (0, {}), "admission and the tenant's place are free")
+        release.set()
+        time.sleep(0.2)
+        self.assertEqual((ran, eng.batcher.queued), ([], 0), "the abandoned request never ran")
 
     def test_busy_slots_are_429_and_auth_is_required(self):
         eng, _ = engine()

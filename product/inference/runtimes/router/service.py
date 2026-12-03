@@ -47,8 +47,7 @@ MAX_HEAD_BYTES = 1024 * 1024 - 4096
 MAX_NAME = 200
 HEAD_CACHE_BYTES = 512 * 1024 * 1024
 FAILED_LOAD_TTL_SECONDS = 30  # A version that failed to load answers 503 at once for this long.
-GATE_WAIT_SECONDS = 5
-MAX_GATES = 8192  # Concurrent requests wait this long for another request's head load.
+GATE_WAIT_SECONDS = 5  # Concurrent requests wait this long for another request's head load.
 BUNDLE_FETCH_SECONDS = 10  # float64 heads: 64 candidates x 1,024 wide is 512 KiB.
 HEAD_FILES = ("router_config.json", "router_head.safetensors")
 PRIORITIES = (-10, 0, 10)
@@ -143,15 +142,29 @@ class Head:
 def load_head(found, backbone):
     """``found`` is the bundle directory, or ``(directory, adapter)`` with the published version's
     adapter metadata, whose candidates and fallback the bundle must match."""
-    import torch
-    from safetensors.torch import load_file
-
     directory, expected = found if isinstance(found, tuple) else (found, None)
-    cfg = json.loads((Path(directory) / "router_config.json").read_text(), object_pairs_hook=_object)
+    try:
+        return _parse_head(Path(directory), backbone, expected)
+    except (ValueError, OSError):
+        raise  # ValueError: an unservable bundle (422); OSError: the disk, not the bundle (503).
+    except Exception as exc:
+        # A malformed bundle (bad safetensors, a config of the wrong JSON type, ...) is
+        # unservable, not a transient failure.
+        raise ValueError(f"malformed router bundle: {type(exc).__name__}: {exc}") from exc
+
+
+def _parse_head(directory, backbone, expected):
+    cfg = json.loads((directory / "router_config.json").read_text(), object_pairs_hook=_object)
+    if not isinstance(cfg, dict):
+        raise ValueError("router_config.json must be a JSON object")
     check_config(cfg, backbone)
     check_published(cfg, expected)
     policy = RouterPolicy.from_config(cfg)  # validates the policy fields the way grad does
-    tensors = load_file(str(Path(directory) / "router_head.safetensors"))
+
+    import torch
+    from safetensors.torch import load_file
+
+    tensors = load_file(str(directory / "router_head.safetensors"))
     count = len(cfg["candidates"])
     weight, bias = tensors.get("weight"), tensors.get("bias")
     if (set(tensors) != {"weight", "bias"} or weight.dtype != torch.float32 or bias.dtype != torch.float32
@@ -162,6 +175,14 @@ def load_head(found, backbone):
         raise ValueError("route_order names a model that is not a candidate")
     # The reference loader (docs/ARTIFACT_FORMATS.md) reads heads in float64.
     return Head(cfg, policy, weight.double(), bias.double())
+
+
+class _Gate:
+    """A version's load lock and how many requests hold or wait on it."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.refs = 0
 
 
 class HeadStore:
@@ -186,17 +207,31 @@ class HeadStore:
                 self.heads.move_to_end(key)
                 return self.heads[key]
             self._raise_if_failed(key)
-            gate = self.loading.setdefault(key, threading.Lock())
-        # One load per version; others wait for it, but not longer than gate_wait.
-        if not gate.acquire(timeout=self.gate_wait):
-            raise HeadUnavailable("this router version is still loading")
+            # A gate lives while any request holds or waits on it, so two requests for one
+            # version always share it; the last one out removes it.
+            gate = self.loading.setdefault(key, _Gate())
+            gate.refs += 1
+        try:
+            # One load per version; others wait for it, but not longer than gate_wait.
+            if not gate.lock.acquire(timeout=self.gate_wait):
+                raise HeadUnavailable("this router version is still loading")
+        except BaseException:
+            self._leave(key, gate)
+            raise
         try:
             with self.lock:
                 if key in self.heads:
                     return self.heads[key]
                 self._raise_if_failed(key)
             try:
-                head = self.loader(self.fetch(workspace_id, version_id), self.backbone)
+                found = self.fetch(workspace_id, version_id)
+                try:
+                    head = self.loader(found, self.backbone)
+                finally:
+                    # The bundle directory may be pruned from disk once it is parsed.
+                    release = getattr(self.fetch, "release", None)
+                    if release is not None:
+                        release(found)
             except Exception as exc:
                 # The gate stays, and the failure is remembered for failure_ttl: waiters and
                 # later requests answer 503 at once instead of fetching again one by one.
@@ -215,14 +250,16 @@ class HeadStore:
                 while self.bytes > self.capacity and len(self.heads) > 1:
                     self.bytes -= self.size(self.heads.popitem(last=False)[1])
                 self.failed.pop(key, None)
-                # Gates stay, so a waiter queued on this one and a later request can never load the
-                # same version at once (for example after an eviction); idle ones are pruned.
-                if len(self.loading) > MAX_GATES:
-                    for idle in [k for k, g in self.loading.items() if k != key and not g.locked()]:
-                        del self.loading[idle]
             return head
         finally:
-            gate.release()
+            gate.lock.release()
+            self._leave(key, gate)
+
+    def _leave(self, key, gate):
+        with self.lock:
+            gate.refs -= 1
+            if gate.refs == 0 and self.loading.get(key) is gate:
+                del self.loading[key]
 
     def _raise_if_failed(self, key):
         failed = self.failed.get(key)
@@ -566,15 +603,47 @@ class App:
 MAX_DISK_BUNDLES = 2048  # Extracted bundles kept on disk, about 0.3 MB each on the 0.6B backbone.
 
 
-def prune_bundles(root, keep=MAX_DISK_BUNDLES):
-    """Delete the least recently used extracted bundles beyond ``keep``. Heads already loaded
-    stay in memory; an evicted version is fetched again on its next cold load."""
-    import shutil
+class BundleCache:
+    """Extracted bundles on disk, at most ``keep`` of them, least recently used out. A directory a
+    load is still parsing is never pruned: loads ``use`` it and ``release`` it after parsing, and
+    pruning and taking a directory into use share one lock."""
 
-    bundles = sorted((p for p in Path(root).iterdir() if p.is_dir() and not p.name.endswith(".partial")),
-                     key=lambda p: p.stat().st_mtime)
-    for stale in bundles[: max(0, len(bundles) - keep)]:
-        shutil.rmtree(stale, ignore_errors=True)
+    def __init__(self, root, keep=MAX_DISK_BUNDLES):
+        self.root, self.keep = Path(root), keep
+        self.lock = threading.Lock()
+        self.in_use = collections.Counter()
+
+    def use(self, directory):
+        with self.lock:
+            self.in_use[Path(directory).name] += 1
+            os.utime(directory)
+        return directory
+
+    def use_existing(self, directory):
+        """Take a verified bundle on disk into use; False when there is none."""
+        with self.lock:
+            if not (Path(directory) / ".verified.json").is_file():
+                return False
+            self.in_use[Path(directory).name] += 1
+            os.utime(directory)
+            return True
+
+    def release(self, directory):
+        with self.lock:
+            name = Path(directory).name
+            self.in_use[name] -= 1
+            if self.in_use[name] <= 0:
+                del self.in_use[name]
+
+    def prune(self):
+        import shutil
+
+        with self.lock:
+            bundles = sorted((p for p in self.root.iterdir() if p.is_dir() and not p.name.endswith(".partial")),
+                             key=lambda p: p.stat().st_mtime)
+            for stale in bundles[: max(0, len(bundles) - self.keep)]:
+                if stale.name not in self.in_use:
+                    shutil.rmtree(stale, ignore_errors=True)
 
 
 def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024,
@@ -591,6 +660,7 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024
     resolve = grants.resolver(api_base_url)
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
+    cache = BundleCache(root, keep)
 
     def fetch(workspace_id, version_id):
         deadline = time.monotonic() + deadline_seconds
@@ -600,14 +670,17 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024
             raise ValueError("the grant is not this router version")
         destination = root / artifacts.cache_key(grant["version"])
         verified = destination / ".verified.json"
-        if verified.is_file():
-            record = artifacts.strict_json(verified.read_bytes())
-            if record.get("sha256") == adapter["sha256"] and all(
-                artifacts.file_hash(destination / name, deadline) == digest
-                for name, digest in record.get("files", {}).items()
-            ):
-                os.utime(destination)
-                return destination, adapter
+        if cache.use_existing(destination):  # Taken into use first, so pruning cannot race the check.
+            try:
+                record = artifacts.strict_json(verified.read_bytes())
+                if record.get("sha256") == adapter["sha256"] and all(
+                    artifacts.file_hash(destination / name, deadline) == digest
+                    for name, digest in record.get("files", {}).items()
+                ):
+                    return destination, adapter
+            except (OSError, ValueError):
+                pass
+            cache.release(destination)
         staging = root / (destination.name + ".partial")
         shutil.rmtree(staging, ignore_errors=True)
         shutil.rmtree(destination, ignore_errors=True)
@@ -625,9 +698,11 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024
             staging.rename(destination)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
-        prune_bundles(root, keep)
+        cache.use(destination)
+        cache.prune()
         return destination, adapter
 
+    fetch.release = lambda found: cache.release(found[0])
     return fetch
 
 

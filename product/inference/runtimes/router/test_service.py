@@ -299,6 +299,26 @@ class HeadStoreTests(unittest.TestCase):
         self.assertEqual(store.bytes, len(store.heads))
         self.assertLessEqual(store.bytes, 1)
 
+    def test_gates_are_shared_while_used_and_removed_after(self):
+        lock, active, peak = threading.Lock(), {}, {}
+
+        def fetch(ws, v):
+            with lock:
+                active[v] = active.get(v, 0) + 1
+                peak[v] = max(peak.get(v, 0), active[v])
+            time.sleep(0.01)
+            with lock:
+                active[v] -= 1
+            return v
+
+        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found,
+                                  capacity_bytes=1, size=lambda head: 1)
+        threads = [threading.Thread(target=store.get, args=(WS, f"v{i % 3}")) for i in range(30)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(max(peak.values()), 1, peak)
+        self.assertEqual(store.loading, {}, "every gate is removed once nobody holds or waits on it")
+
     def test_waiting_for_another_load_is_bounded(self):
         release = threading.Event()
 
@@ -320,18 +340,57 @@ class HeadStoreTests(unittest.TestCase):
 
 
 class DiskCacheTests(unittest.TestCase):
+    def dirs(self, root, names):
+        for i, name in enumerate(names):
+            (root / name).mkdir()
+            (root / name / ".verified.json").write_text("{}")
+            os.utime(root / name, (1000 + i, 1000 + i))
+
     def test_keeps_the_most_recently_used_bundles(self):
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for i, name in enumerate(["a", "b", "c", "d"]):
-                (root / name).mkdir()
-                os.utime(root / name, (1000 + i, 1000 + i))
+            self.dirs(root, ["a", "b", "c", "d"])
             (root / "e.partial").mkdir()
             os.utime(root / "a", (2000, 2000))  # "a" was used again most recently.
-            service.prune_bundles(root, keep=2)
+            service.BundleCache(root, keep=2).prune()
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["a", "d", "e.partial"])
+
+    def test_a_bundle_being_parsed_is_never_pruned(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.dirs(root, ["old", "new"])
+            cache = service.BundleCache(root, keep=1)
+            self.assertTrue(cache.use_existing(root / "old"))  # A load is parsing "old" ...
+            os.utime(root / "old", (1000, 1000))  # ... and it is the least recently used.
+            cache.prune()
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["new", "old"])
+            cache.release(root / "old")
+            cache.prune()
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["new"])
+            self.assertFalse(cache.use_existing(root / "old"))
+
+    def test_the_store_releases_a_bundle_once_it_is_parsed(self):
+        released = []
+
+        def fetch(ws, v):
+            return (v, {})
+
+        fetch.release = released.append
+        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found[0])
+        self.assertEqual(store.get(WS, "v1"), "v1")
+        self.assertEqual(released, [("v1", {})])
+
+        def broken(found, backbone):
+            raise ValueError("bad bundle")
+
+        store = service.HeadStore(fetch, BACKBONE, loader=broken)
+        with self.assertRaises(service.HeadUnavailable):
+            store.get(WS, "v2")
+        self.assertEqual(released[-1], ("v2", {}))
 
 
 class BundleCheckTests(unittest.TestCase):
@@ -361,6 +420,34 @@ class BundleCheckTests(unittest.TestCase):
         for adapter in [dict(published, candidates=["cheap", "strong"]), dict(published, fallback_model="cheap")]:
             with self.assertRaisesRegex(ValueError, "published version"):
                 service.check_published(CONFIG, adapter)
+
+    def test_a_malformed_bundle_is_invalid_not_unavailable(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for text in ["[1, 2]", '{"format": "router_bundle", "adapter": "frozen_head"}', "{not json"]:
+                (directory / "router_config.json").write_text(text)
+                with self.subTest(text), self.assertRaises(ValueError):
+                    service.load_head(directory, BACKBONE)
+            store = service.HeadStore(lambda ws, v: directory, BACKBONE)
+            with self.assertRaises(service.HeadUnavailable) as caught:
+                store.get(WS, VERSION)
+            self.assertTrue(caught.exception.invalid)
+            app = service.App(service.Engine(CharTokenizer(), lambda ids: None, service.HeadStore(lambda ws, v: directory, BACKBONE)))
+            status, body = HttpTests.call(self, app, {"name": VERSION, "workspace_id": WS}, path="/internal/adapters/probe")
+            self.assertEqual((status, body), (422, {"error": "invalid_adapter"}))
+
+    @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
+    def test_corrupt_head_tensors_are_invalid(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "router_config.json").write_text(json.dumps(CONFIG))
+            (directory / "router_head.safetensors").write_bytes(b"\x08\x00\x00\x00\x00\x00\x00\x00not-json")
+            with self.assertRaisesRegex(ValueError, "malformed router bundle"):
+                service.load_head(directory, BACKBONE)
 
     @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
     def test_loads_a_head_and_refuses_a_bad_one(self):

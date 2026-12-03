@@ -9,10 +9,10 @@ Routing is smart, and smart is better than intelligent.
 
 Please gather the following.
 
-*  A list of the models you'd like your router to use.
-*  A prompt set that reflects the diversity in your work.
+- A list of the models you'd like your router to use.
+- A prompt set that reflects the diversity in your work.
 
-In order to train the router, `grad` needs trace data from the models on your list running your work. 
+In order to train the router, `grad` needs trace data from the models on your list running your work.
 We've prepared some agent skills to help with this. In summary, each prompt in your dataset should be sent to every model. The trace of each of these requests should be stored. Afterwards, the results of how well each model responded to the prompt are scored.
 
 ### Trace structure
@@ -38,7 +38,7 @@ We are able to train your router to include any model, from any provider as `gra
 
 This walkthrough uses a small customer-support prompt dataset with 48 prompts.
 
-Each has been answered by a small Qwen3 (8B) and a larger Qwen3 (32B). The results have been scored `resolved` or not. 
+Each has been answered by a small Qwen3 (8B) and a larger Qwen3 (32B). The results have been scored `resolved` or not.
 
 <DocsSteps id="router-quickstart">
 <DocsStep title="Download the example traces">
@@ -54,10 +54,8 @@ curl -LO https://raw.githubusercontent.com/Gradiated/grad/main/examples/support_
 grad import support_traces.jsonl --dataset support-traces
 ```
 
-
 </DocsStep>
 <DocsStep title="Estimate training costs">
-
 
 ```bash
 grad train --plan --dataset support-traces --name support-router --recipe router --rubric resolved
@@ -77,62 +75,25 @@ grad sets 15% of your prompts aside, trains on the rest, then uses the set-aside
 </DocsStep>
 <DocsStep title="Read the result">
 
-When training finishes, look at three numbers in the report:
-
-- **Offload rate:** how often it sends prompts to a cheaper model.
-- **Cost savings:** how much less you'd spend than always using your best model.
-- **Quality drop:** how much worse the answers get, with a range. If the top of the range is above 2%, you need more prompts.
-
-If it says **routes any traffic: no**, the router sends everything to your best model. Add more prompts, or allow a bigger quality drop.
-
-The full report is in the Gradiated console: open **Runs**, pick your run, and scroll to **Training results**. It compares your router with always using your cheapest or your best model, breaks the results down by candidate, and shows the other cost and quality trade-offs it could make.
+...
 
 </DocsStep>
-<DocsStep title="Download it">
+<DocsStep title="Download or Deploy">
 
 ```bash
 grad artifacts download support-router@latest --output ./support-router
 ```
 
-You get the router model, its settings (`router_config.json`) and the full report (`eval_report.json`).
+...
 
 </DocsStep>
 </DocsSteps>
 
 ## Use the router
 
-Hosted routing on Gradiated Cloud is coming soon. Until then, you run the router yourself: load the router model with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle), run it on each prompt, and pass its output to `RouterPolicy`, which returns the model to call.
+...
 
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-from grad import RouterPolicy
-
-policy = RouterPolicy.from_config("./support-router")
-probs = policy.probabilities(raw_head_logits)  # the router model's output for one prompt
-chosen = policy.route(probs)                   # e.g. "qwen/qwen3-8b"
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { readFileSync } from "node:fs";
-import { RouterPolicy } from "@gradiated/grad";
-
-const config = JSON.parse(
-  readFileSync("./support-router/router_config.json", "utf8"),
-);
-const policy = RouterPolicy.fromConfig(config);
-const probs = policy.probabilities(rawHeadLogits); // the router model's output for one prompt
-const chosen = policy.route(probs); // e.g. "qwen/qwen3-8b"
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-To keep the router sharp as your traffic changes, send production scores back with a [source](/docs/training/trajectories/#send-feedback-from-production) and train a new version.
+...
 
 ## Settings
 

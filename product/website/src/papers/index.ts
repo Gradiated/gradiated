@@ -1,11 +1,6 @@
-import { agentsToolsPapers } from "./agents-tools";
-import { distillationCompressionPapers } from "./distillation-compression";
-import { embeddingsMultimodalPapers } from "./embeddings-multimodal";
-import { peftMergingSafetyPapers } from "./peft-merging-safety";
-import { preferenceAlignmentPapers } from "./preference-alignment";
-import { rewardVerifiersPapers } from "./reward-verifiers";
+import { distillationPapers } from "./distillation";
 import { rlReasoningPapers } from "./rl-reasoning";
-import { routingSteeringTtsPapers } from "./routing-steering-tts";
+import { inferenceTimePapers } from "./inference-time";
 import type { PaperGuide } from "./types";
 
 export type {
@@ -27,13 +22,8 @@ export { paperCategories } from "./types";
 
 export const papers: PaperGuide[] = [
   ...rlReasoningPapers,
-  ...preferenceAlignmentPapers,
-  ...distillationCompressionPapers,
-  ...rewardVerifiersPapers,
-  ...agentsToolsPapers,
-  ...routingSteeringTtsPapers,
-  ...peftMergingSafetyPapers,
-  ...embeddingsMultimodalPapers,
+  ...distillationPapers,
+  ...inferenceTimePapers,
 ];
 
 export const paperBySlug = (slug: string): PaperGuide | undefined =>

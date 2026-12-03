@@ -128,9 +128,12 @@ impl HostedRequest {
             .map_or(0, crate::PrivateAdapter::cartridge_tokens);
         if let Some(decision) = &mut request.decision {
             decision.model.clone_from(&model.id);
-            decision.independent_choices = adapter
-                .as_ref()
-                .is_some_and(crate::PrivateAdapter::is_router);
+            if let Some(router) = adapter.as_ref().filter(|adapter| adapter.is_router()) {
+                if !router.router_accepts(decision.answer_shapes()) {
+                    return Err(GatewayError::invalid_request(Some("questions")));
+                }
+                decision.independent_choices = true;
+            }
         }
 
         request.session_id = cache_key.as_ref().map(|key| key.value.clone());

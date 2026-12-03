@@ -32,6 +32,9 @@ pub struct PrivateAdapter {
     /// `grad` for a version published from a grad artifact.
     #[serde(default)]
     pub source_kind: Option<String>,
+    /// A router's trained candidate models: the only options its choice question may offer.
+    #[serde(default)]
+    pub candidates: Vec<String>,
 }
 
 impl PrivateAdapter {
@@ -62,6 +65,14 @@ impl PrivateAdapter {
     /// model's chat deployments.
     pub fn is_router(&self) -> bool {
         self.format == AdapterFormat::RouterBundle
+    }
+
+    /// Whether a router may answer this question: one `choice` whose options are all
+    /// candidates it was trained on. The runtime checks it too; this keeps the error a
+    /// clear `400` for the `questions` parameter instead of a runtime failure.
+    pub fn router_accepts(&self, shapes: &[(String, crate::systemone::AnswerShape)]) -> bool {
+        matches!(shapes, [(_, crate::systemone::AnswerShape::Choice { options })]
+            if options.iter().all(|option| self.candidates.contains(option)))
     }
 
     /// Answers without the adapter would not be the version's, so neither the base
@@ -124,6 +135,7 @@ mod tests {
             format,
             num_tokens,
             source_kind: None,
+            candidates: Vec::new(),
         }
     }
 

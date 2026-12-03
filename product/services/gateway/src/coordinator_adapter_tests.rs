@@ -20,6 +20,7 @@ fn state() -> TestServingState {
         format: crate::AdapterFormat::PeftLora,
         num_tokens: None,
         source_kind: None,
+        candidates: Vec::new(),
     });
     state
 }
@@ -287,6 +288,7 @@ fn router_state(head_bundles: Option<bool>) -> TestServingState {
     let adapter = state.adapter.as_mut().unwrap();
     adapter.format = crate::AdapterFormat::RouterBundle;
     adapter.source_kind = Some("grad".to_owned());
+    adapter.candidates = vec!["openai/gpt-5-mini".to_owned(), "openai/gpt-5.5".to_owned()];
     let release = &mut state.model.as_mut().unwrap().deployments[0].release;
     release.protocol = Some(crate::RuntimeProtocol::SystemOne);
     release.lora_enabled = None;
@@ -295,8 +297,15 @@ fn router_state(head_bundles: Option<bool>) -> TestServingState {
 }
 
 async fn router_request(state: TestServingState) -> Result<QualifiedRequest, GatewayError> {
-    let mut body = crate::systemone::fixtures::request_value();
-    body["model"] = serde_json::json!("acme/task-a");
+    let questions = serde_json::json!({"model": {"type": "choice", "criteria": ["openai/gpt-5-mini", "openai/gpt-5.5"]}});
+    router_request_with(state, questions).await
+}
+
+async fn router_request_with(
+    state: TestServingState,
+    questions: serde_json::Value,
+) -> Result<QualifiedRequest, GatewayError> {
+    let body = serde_json::json!({"model": "acme/task-a", "state": [{"role": "user", "content": "hi"}], "questions": questions});
     super::support::qualify(
         Arc::new(state),
         &super::support::headers(&super::support::WORKSPACE_KEY),
@@ -405,4 +414,28 @@ async fn a_router_runtime_never_answers_under_its_base_models_name() {
     )
     .await;
     assert!(result.is_err());
+}
+
+#[tokio::test]
+async fn a_router_accepts_only_one_choice_over_its_trained_candidates() {
+    let subset = serde_json::json!({"pick": {"type": "choice", "criteria": ["openai/gpt-5.5"]}});
+    assert!(router_request_with(router_state(Some(true)), subset)
+        .await
+        .is_ok());
+    for questions in [
+        serde_json::json!({"model": {"type": "choice", "criteria": ["openai/gpt-5.5", "gpt-x"]}}),
+        serde_json::json!({"model": {"type": "noul"}}),
+        serde_json::json!({
+            "a": {"type": "choice", "criteria": ["openai/gpt-5.5"]},
+            "b": {"type": "choice", "criteria": ["openai/gpt-5.5"]}
+        }),
+    ] {
+        assert_eq!(
+            router_request_with(router_state(Some(true)), questions.clone())
+                .await
+                .err(),
+            Some(GatewayError::invalid_request(Some("questions"))),
+            "{questions}"
+        );
+    }
 }

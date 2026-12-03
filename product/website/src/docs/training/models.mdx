@@ -66,9 +66,9 @@ Multi-GPU training and DeepSeek MoE training are on the roadmap.
 
 ### Decision model backbone
 
-| Model ID             | Used by               | Notes                                                                                                                                                                                                                                                               |
-| -------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gradiated/linden-1` | `DecisionModelRecipe` | The only backbone for `Choice`, `Noul`, and `Score` questions: per-question heads on frozen linden-1. Self-hosted training needs its weights (a gated Hugging Face repo: an `HF_TOKEN` with access, or `GRAD_MODEL_PATHS`) and a GPU with at least 80 GB of memory. |
+| Model ID             | Used by               | Notes                                                                                                                                                                                                                                                                       |
+| -------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gradiated/linden-1` | `DecisionModelRecipe` | The only backbone for `Choice`, `Noul`, and `Score` questions: per-question heads on frozen linden-1. Its weights are public on Hugging Face and download automatically (62.5 GB in BF16, no token needed); self-hosted training needs a GPU with at least 80 GB of memory. |
 
 ### Querying the live catalog
 

@@ -60,7 +60,7 @@ describe("adapter qualification on promotion", () => {
     const decision = {
       ...deploymentRelease(),
       protocol: "system_one" as const,
-      decision_heads_enabled: true,
+      head_formats: ["decision_bundle"],
     };
     const pod = (
       modelId: string,
@@ -84,6 +84,11 @@ describe("adapter qualification on promotion", () => {
       pod(otherModelId, lora),
       pod(decisionModelId, decision),
       pod(decisionModelId, { ...deploymentRelease(), protocol: "system_one" }),
+      pod(decisionModelId, {
+        ...deploymentRelease(),
+        protocol: "system_one",
+        head_formats: [],
+      }),
     ];
     loraDeploymentIds = [pods[0]!.id, pods[1]!.id];
     decisionDeploymentId = pods[5]!.id;

@@ -190,7 +190,8 @@ fn application(
         completions.metrics(),
     ));
     let coordinator = RequestCoordinator::new(serving_state)
-        .with_verification_workspace(config.verification_workspace_id);
+        .with_verification_workspace(config.verification_workspace_id)
+        .with_head_preview_workspaces(config.head_preview_workspace_ids.clone());
     let coordinator = if config.use_openrouter_fallback() {
         coordinator.with_legacy_openrouter_fallback()
     } else {

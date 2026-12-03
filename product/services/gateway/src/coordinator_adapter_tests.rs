@@ -421,7 +421,57 @@ async fn a_router_runtime_never_answers_under_its_base_models_name() {
         RequestKind::SystemOne,
     )
     .await;
-    assert!(result.is_err());
+    // Not a 5xx: with only heads-only runtimes, the base name is simply not callable.
+    assert_eq!(result.err(), Some(GatewayError::ModelUnavailable));
+}
+
+async fn router_version_with_preview(preview: Vec<Uuid>) -> Result<QualifiedRequest, GatewayError> {
+    let mut state = router_state(Some(true));
+    state.model.as_mut().unwrap().status = crate::model::ModelStatus::Unavailable;
+    let questions = serde_json::json!({"model": {"type": "choice", "criteria": ["openai/gpt-5-mini", "openai/gpt-5.5"]}});
+    let body = serde_json::json!({"model": "acme/task-a", "state": [{"role": "user", "content": "hi"}], "questions": questions});
+    let body = serde_json::to_vec(&body).unwrap();
+    let coordinator =
+        RequestCoordinator::new(Arc::new(state)).with_head_preview_workspaces(preview);
+    let request_headers = super::support::headers(&super::support::WORKSPACE_KEY);
+    let classified = coordinator
+        .classify(
+            &request_headers,
+            &body,
+            crate::test_support::metadata().received_at,
+            Protocol::OpenAiChat,
+        )
+        .await?;
+    coordinator.qualify(
+        crate::test_support::metadata(),
+        &request_headers,
+        classified.hosted,
+        &body,
+        RequestKind::SystemOne,
+    )
+}
+
+#[tokio::test]
+async fn an_allowlisted_workspace_runs_its_head_bundle_versions_before_launch() {
+    // By default an unavailable base model refuses its router versions too.
+    assert_eq!(
+        router_version_with_preview(Vec::new()).await.err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+    assert_eq!(
+        router_version_with_preview(vec![Uuid::from_u128(5)])
+            .await
+            .err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+    let request = router_version_with_preview(vec![WORKSPACE_ID])
+        .await
+        .unwrap();
+    assert!(request
+        .local_capacity()
+        .deployment
+        .release
+        .serves_head_format("router_bundle"));
 }
 
 async fn verify_router_base_name(

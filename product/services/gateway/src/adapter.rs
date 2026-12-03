@@ -135,9 +135,6 @@ impl PrivateAdapter {
         self.is_router() || self.is_decision()
     }
 
-    /// Whether a head bundle can answer these questions, by its format's rule (a router's
-    /// one choice over its candidates, a decision model's trained questions). Other
-    /// adapters take any question.
     /// The `head_formats` entry a runtime lists to serve this head bundle.
     pub fn head_format(&self) -> Option<&'static str> {
         match self.format {
@@ -147,6 +144,9 @@ impl PrivateAdapter {
         }
     }
 
+    /// Whether a head bundle can answer these questions, by its format's rule (a router's
+    /// one choice over its candidates, a decision model's trained questions). Other
+    /// adapters take any question.
     pub(crate) fn head_accepts(&self, shapes: &[(String, AnswerShape)]) -> bool {
         match self.format {
             AdapterFormat::RouterBundle => self.router_accepts(shapes),

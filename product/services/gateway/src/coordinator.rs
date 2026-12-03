@@ -277,6 +277,10 @@ impl Authorization {
 pub struct RequestCoordinator {
     serving_state: Arc<dyn ServingState>,
     verification_workspace_id: Option<Uuid>,
+    /// Workspaces whose head-bundle versions (routers, decision models) are served while
+    /// their base model's catalog row is still unavailable: pre-launch end-to-end checks.
+    /// Empty by default (GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS).
+    head_preview_workspace_ids: Vec<Uuid>,
     fallback_routes: Option<FallbackRoutes>,
 }
 
@@ -285,12 +289,18 @@ impl RequestCoordinator {
         Self {
             serving_state,
             verification_workspace_id: None,
+            head_preview_workspace_ids: Vec::new(),
             fallback_routes: (!cfg!(test)).then(FallbackRoutes::default),
         }
     }
 
     pub fn with_verification_workspace(mut self, workspace_id: Option<Uuid>) -> Self {
         self.verification_workspace_id = workspace_id;
+        self
+    }
+
+    pub fn with_head_preview_workspaces(mut self, workspace_ids: Vec<Uuid>) -> Self {
+        self.head_preview_workspace_ids = workspace_ids;
         self
     }
 
@@ -700,12 +710,26 @@ impl RequestCoordinator {
         if adapter.is_none() && !heads_only_verification {
             // A heads-only runtime answers only for its versions, never under its base name.
             // A runtime that also serves its own model (linden-1) keeps every base request.
+            let before = model.deployments.len();
             model
                 .deployments
                 .retain(|deployment| !deployment.release.serves_only_heads());
+            // Only heads-only runtimes serve this model (gradiated/router-heads): its base
+            // name is not callable, which is the caller's error, not an inconsistent state.
+            if before > 0 && model.deployments.is_empty() {
+                return Err(GatewayError::ModelUnavailable);
+            }
         }
 
-        if model.status != ModelStatus::Available && !heads_only_verification {
+        // A head-bundle version from an allowlisted workspace runs before its base model is
+        // listed as available, so the rollout can check it end to end (no customer can reach it).
+        let head_preview = adapter.as_ref().is_some_and(|adapter| {
+            adapter.is_head_bundle()
+                && self
+                    .head_preview_workspace_ids
+                    .contains(&adapter.workspace_id)
+        });
+        if model.status != ModelStatus::Available && !heads_only_verification && !head_preview {
             return Err(GatewayError::ModelUnavailable);
         }
 

@@ -21,14 +21,21 @@ const CountSchema = z.number().int().nonnegative();
 export const GRAD_ARTIFACT_BUNDLE = "grad.artifact/1";
 export const DEPLOYABLE_ARTIFACT_FORMATS = ["peft_lora", "cartridge"] as const;
 // Head bundles (a frozen shared backbone plus a small per-version head) are
-// deployable only where a router backbone is configured; see docs/ROUTER_SERVING.md.
-export const HEAD_ARTIFACT_FORMATS = ["router_bundle"] as const;
+// deployable only where their backbone is configured: GRAD_ROUTER_BACKBONES for
+// routers (docs/ROUTER_SERVING.md), GRAD_DECISION_BACKBONES for decision models.
+export const HEAD_ARTIFACT_FORMATS = [
+  "router_bundle",
+  "decision_bundle",
+] as const;
 export const PLANNED_ARTIFACT_FORMATS = [
   "encoder_safetensors",
-  "decision_bundle",
   "reward_bundle",
 ] as const;
 export const MAX_ROUTER_CANDIDATES = 64;
+// decision_bundle format_version 3: residual heads on a frozen linden-1.
+export const DECISION_BUNDLE_FORMAT_VERSION = 3;
+export const MAX_DECISION_QUESTIONS = 64;
+export const MAX_DECISION_OPTIONS = 255;
 export const ARTIFACT_SOURCES = ["run", "trainer", "upload", "import"] as const;
 export const GradArtifactIdSchema = z
   .string()
@@ -123,17 +130,82 @@ export const RouterBundleAdapterSchema = z
     ),
   })
   .openapi("RouterBundleAdapter");
+// SystemOne question names: 1..200 characters. Decision heads are stored under
+// `<name>.<tensor>`, so a trained question's name has no '.'.
+export const DecisionQuestionNameSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[^.]+$/, "Question names cannot contain '.'.");
+export const DecisionQuestionSchema = z
+  .discriminatedUnion("type", [
+    z.strictObject({
+      type: z.literal("choice"),
+      options: z
+        .array(z.string().min(1).max(200))
+        .min(1)
+        .max(MAX_DECISION_OPTIONS)
+        .refine(
+          (options) => new Set(options).size === options.length,
+          "Options must be distinct.",
+        ),
+    }),
+    z.strictObject({
+      type: z.literal("noul"),
+      options: z
+        .array(z.enum(["true", "false"]))
+        .length(2)
+        .refine(
+          ([first, second]) => first === "true" && second === "false",
+          'A yes/no question\'s options are ["true", "false"].',
+        ),
+    }),
+    z.strictObject({
+      type: z.literal("score"),
+      options: z
+        .array(z.string().regex(/^(0|[1-9]\d*)$/))
+        .min(1)
+        .max(MAX_DECISION_OPTIONS)
+        .refine(
+          (levels) => levels.every((level, index) => level === String(index)),
+          "Score levels are 0..K-1 in order.",
+        ),
+    }),
+  ])
+  .describe(
+    "A trained question: its type and options in trained order (choice: option names; noul: true and false; score: levels 0..K-1).",
+  )
+  .openapi("DecisionQuestion");
+export type DecisionQuestion = z.infer<typeof DecisionQuestionSchema>;
+export const DecisionBundleAdapterSchema = z
+  .object({
+    format: z.literal("decision_bundle"),
+    ...AdapterArtifactFields,
+    questions: z
+      .record(DecisionQuestionNameSchema, DecisionQuestionSchema)
+      .refine((questions) => {
+        const count = Object.keys(questions).length;
+        return count >= 1 && count <= MAX_DECISION_QUESTIONS;
+      }, `Expected 1..${MAX_DECISION_QUESTIONS} questions`)
+      .openapi({ minProperties: 1, maxProperties: MAX_DECISION_QUESTIONS })
+      .describe(
+        "The questions the version was trained on. A SystemOne request may ask any non-empty subset, each with its trained type and options.",
+      ),
+  })
+  .openapi("DecisionBundleAdapter");
 export const TaskVersionAdapterSchema = z
   .discriminatedUnion("format", [
     PeftLoraAdapterSchema,
     CartridgeAdapterSchema,
     RouterBundleAdapterSchema,
+    DecisionBundleAdapterSchema,
   ])
   .openapi("TaskVersionAdapter");
 export type TaskVersionAdapter = z.infer<typeof TaskVersionAdapterSchema>;
 export type PeftLoraAdapter = z.infer<typeof PeftLoraAdapterSchema>;
 export type CartridgeAdapter = z.infer<typeof CartridgeAdapterSchema>;
 export type RouterBundleAdapter = z.infer<typeof RouterBundleAdapterSchema>;
+export type DecisionBundleAdapter = z.infer<typeof DecisionBundleAdapterSchema>;
 
 export const TaskVersionSchema = z
   .object({
@@ -422,7 +494,12 @@ export const SharedReportSchema = z
     base_model_id: ModelIdSchema,
     created_at: TimestampSchema.describe("When the version was delivered."),
     adapter: z.object({
-      format: z.enum(["peft_lora", "cartridge", "router_bundle"]),
+      format: z.enum([
+        "peft_lora",
+        "cartridge",
+        "router_bundle",
+        "decision_bundle",
+      ]),
       rank: z
         .number()
         .int()

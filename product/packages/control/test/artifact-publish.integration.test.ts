@@ -4,6 +4,7 @@ import { tasks, taskVersions } from "../src/db/schema/index.js";
 import {
   createArtifactPublisher,
   servingBase,
+  type DecisionBackbones,
   type ServingBases,
 } from "../src/training/publish.js";
 import { createTrainingStore } from "../src/training/store.js";
@@ -65,6 +66,61 @@ const routerBackbones: ServingBases = {
   },
 };
 
+const LINDEN = "gradiated/linden-1";
+const LINDEN_TRAINING_REVISION = "eba925a94f6308f486334be5669399bd620f8fce";
+const LINDEN_SERVING_REVISION = "ca21f84254e58d108e49747deefe08ceb3dfe939";
+const decisionBackbones: DecisionBackbones = {
+  [LINDEN]: {
+    model_id: LINDEN,
+    repository: LINDEN,
+    revision: LINDEN_TRAINING_REVISION,
+    serving_revision: LINDEN_SERVING_REVISION,
+  },
+};
+
+// grad's decision_bundle format_version 3 manifest: decision_config.json's fields.
+const decisionManifest = (
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  schema: "grad.artifact/1",
+  kind: "final",
+  format: "decision_bundle",
+  format_version: 3,
+  recipe_kind: "decision",
+  base_model: LINDEN,
+  base_model_repo: LINDEN,
+  base_model_revision: LINDEN_TRAINING_REVISION,
+  serving_revision: LINDEN_SERVING_REVISION,
+  deployable: true,
+  adapter: { kind: "frozen_head" },
+  head: { kind: "residual_mlp", hidden: 256 },
+  calibrated: true,
+  pooling: "answer_token",
+  prompt_format: "linden@1",
+  hidden_size: 5376,
+  questions: {
+    intent: {
+      type: "choice",
+      options: ["refund", "billing", "other"],
+      instructions: '"Which team should handle this ticket?"',
+      criteria: '{"refund":"Wants money back","billing":null,"other":null}',
+    },
+    urgent: {
+      type: "noul",
+      options: ["true", "false"],
+      instructions: null,
+      criteria: "null",
+    },
+    quality: {
+      type: "score",
+      options: ["0", "1", "2"],
+      instructions: null,
+      criteria: '["poor","fair","good"]',
+    },
+  },
+  ...overrides,
+});
+
 const routerManifest = (
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> => ({
@@ -96,15 +152,21 @@ describe("publishing grad artifacts", () => {
     qualify = vi.fn<AdapterQualifier>(async () => undefined),
     servingBases = {},
     routerBackbones: backbones = {},
+    decisionBackbones: decisions = {},
   }: {
     qualify?: AdapterQualifier;
     servingBases?: ServingBases;
     routerBackbones?: ServingBases;
+    decisionBackbones?: DecisionBackbones;
   } = {}) => {
     const member = await seedTrainingTask(db.database, "Qwen/Qwen3-0.6B");
     if (Object.keys(backbones).length)
       await createCatalogService(db.database).upsertModel(
         modelInput({ id: ROUTER_MODEL }),
+      );
+    if (Object.keys(decisions).length)
+      await createCatalogService(db.database).upsertModel(
+        modelInput({ id: LINDEN, type: "decision" }),
       );
     const objects = new Map<
       string,
@@ -146,6 +208,7 @@ describe("publishing grad artifacts", () => {
       qualifyAdapter: qualify,
       servingBases,
       routerBackbones: backbones,
+      decisionBackbones: decisions,
     });
     const add = (
       manifest: Record<string, unknown> = loraManifest(),
@@ -450,6 +513,193 @@ describe("publishing grad artifacts", () => {
       });
     },
   );
+
+  it("publishes a decision model onto linden-1 with its trained questions", async () => {
+    const qualify = vi.fn<AdapterQualifier>(async () => undefined);
+    const { member, publisher, add } = await setup({
+      decisionBackbones,
+      qualify,
+    });
+    add(decisionManifest(), { name: "ticket-triage" });
+
+    const { task, version, qualification } = await publisher.publish(
+      member.userId,
+      member.workspaceId,
+      { artifact: "ticket-triage@2026-11-26-1" },
+    );
+
+    expect(task.baseModelId).toBe(LINDEN);
+    expect(qualification.outcome).toBe("passed");
+    expect(qualify).toHaveBeenCalledOnce();
+    expect(version.adapter).toEqual({
+      format: "decision_bundle",
+      artifact_uri: expect.stringMatching(/^s3:\/\/grad-test\//),
+      sha256: expect.any(String),
+      size_bytes: 4096,
+      // Trained on the BF16 commit; validated for (and dispatched to) the serving commit.
+      base_model_revision: LINDEN_TRAINING_REVISION,
+      validated_base_model_revision: LINDEN_SERVING_REVISION,
+      source: {
+        kind: "grad",
+        artifact_id: "ticket-triage@2026-11-26-1",
+        artifact_source: "run",
+        bundle: "grad.artifact/1",
+      },
+      // Only what dispatch checks; the definitions stay in the bundle.
+      questions: {
+        intent: { type: "choice", options: ["refund", "billing", "other"] },
+        urgent: { type: "noul", options: ["true", "false"] },
+        quality: { type: "score", options: ["0", "1", "2"] },
+      },
+    });
+  });
+
+  it("keeps decision publishing off until linden-1 is configured and in the catalog", async () => {
+    const off = await setup();
+    const artifact = off.add(decisionManifest(), { name: "ticket-triage" });
+    await expect(
+      off.publisher.publish(off.member.userId, off.member.workspaceId, {
+        artifact: artifact.id,
+      }),
+    ).rejects.toMatchObject({ code: "format_not_servable_yet" });
+
+    const missing = await setup({
+      decisionBackbones: {
+        [LINDEN]: { ...decisionBackbones[LINDEN]!, model_id: "gradiated/nope" },
+      },
+    });
+    const other = missing.add(decisionManifest(), { name: "ticket-triage" });
+    await expect(
+      missing.publisher.publish(
+        missing.member.userId,
+        missing.member.workspaceId,
+        { artifact: other.id },
+      ),
+    ).rejects.toMatchObject({
+      code: "format_not_servable_yet",
+      message: expect.stringContaining("not in the catalog"),
+    });
+  });
+
+  it.each([
+    [{ format_version: 2 }, "invalid_artifact", "format version"],
+    [
+      { adapter: { kind: "lora", rank: 8 } },
+      "format_not_servable",
+      "frozen_head",
+    ],
+    [{ adapter: undefined }, "format_not_servable", "missing"],
+    [{ base_model_repo: "Qwen/Qwen3-8B" }, "base_model_not_servable", LINDEN],
+    [
+      { base_model_revision: "c".repeat(40) },
+      "base_revision_mismatch",
+      "Retrain",
+    ],
+    [
+      { serving_revision: "d".repeat(40) },
+      "base_revision_mismatch",
+      LINDEN_SERVING_REVISION,
+    ],
+    [{ serving_revision: undefined }, "base_revision_mismatch", "(unknown)"],
+    [{ calibrated: false }, "invalid_artifact", "trained with held-out data"],
+    [{ calibrated: undefined }, "invalid_artifact", "uncalibrated"],
+    [{ questions: undefined }, "invalid_artifact", "questions"],
+    [
+      {
+        questions: Object.fromEntries(
+          Array.from({ length: 65 }, (_, index) => [
+            `q${index}`,
+            { type: "noul", options: ["true", "false"] },
+          ]),
+        ),
+      },
+      "invalid_artifact",
+      "1 to 64 questions",
+    ],
+    [{ questions: {} }, "invalid_artifact", "questions"],
+    [
+      { questions: { "a.b": { type: "noul", options: ["true", "false"] } } },
+      "invalid_artifact",
+      "'.'",
+    ],
+    [
+      { questions: { q: { type: "choice", options: ["a", "a"] } } },
+      "invalid_artifact",
+      "questions",
+    ],
+    [
+      { questions: { q: { type: "noul", options: ["false", "true"] } } },
+      "invalid_artifact",
+      "questions",
+    ],
+    [
+      { questions: { q: { type: "score", options: ["1", "2"] } } },
+      "invalid_artifact",
+      "questions",
+    ],
+    [
+      { questions: { q: { type: "rank", options: ["a"] } } },
+      "invalid_artifact",
+      "questions",
+    ],
+  ] as const)(
+    "refuses a decision model whose manifest has %o with %s",
+    async (overrides, code, message) => {
+      const { member, publisher, add } = await setup({ decisionBackbones });
+      const artifact = add(decisionManifest(overrides), {
+        name: "ticket-triage",
+      });
+
+      await expect(
+        publisher.publish(member.userId, member.workspaceId, {
+          artifact: artifact.id,
+        }),
+      ).rejects.toMatchObject({
+        code,
+        message: expect.stringContaining(message),
+      });
+    },
+  );
+
+  it("accepts a decision model with 64 questions", async () => {
+    const { member, publisher, add } = await setup({ decisionBackbones });
+    const artifact = add(
+      decisionManifest({
+        questions: Object.fromEntries(
+          Array.from({ length: 64 }, (_, index) => [
+            `q${index}`,
+            { type: "noul", options: ["true", "false"] },
+          ]),
+        ),
+      }),
+      { name: "many-questions" },
+    );
+
+    const { version } = await publisher.publish(
+      member.userId,
+      member.workspaceId,
+      { artifact: artifact.id },
+    );
+    expect(
+      version.adapter.format === "decision_bundle" &&
+        Object.keys(version.adapter.questions),
+    ).toHaveLength(64);
+  });
+
+  it("keeps a decision model for decision heads only", async () => {
+    const { member, publisher, add } = await setup({ decisionBackbones });
+    add(decisionManifest(), { name: "ticket-triage" });
+    await publisher.publish(member.userId, member.workspaceId, {
+      artifact: "ticket-triage@2026-11-26-1",
+    });
+    const lora = add(loraManifest(), { name: "ticket-triage" });
+
+    await expect(
+      publisher.publish(member.userId, member.workspaceId, {
+        artifact: lora.id,
+      }),
+    ).rejects.toMatchObject({ code: "model_base_mismatch" });
+  });
 
   it("keeps a router model for routers only", async () => {
     const { member, publisher, add } = await setup({ routerBackbones });

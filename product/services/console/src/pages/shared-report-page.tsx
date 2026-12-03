@@ -209,7 +209,9 @@ export const SharedReportPage = () => {
                 ? `Cartridge, ${(shared.data.adapter.num_tokens ?? 0).toLocaleString()} tokens`
                 : shared.data.adapter.format === "router_bundle"
                   ? "Router"
-                  : `LoRA, rank ${shared.data.adapter.rank ?? "unknown"}`
+                  : shared.data.adapter.format === "decision_bundle"
+                    ? "Decision heads"
+                    : `LoRA, rank ${shared.data.adapter.rank ?? "unknown"}`
             }
             sizeBytes={shared.data.adapter.size_bytes}
           />

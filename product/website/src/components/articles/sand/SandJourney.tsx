@@ -30,7 +30,13 @@ const chapters = [
   ...contents,
 ];
 
-export const SandJourney = ({ author }: { author: string }): ReactElement => {
+export const SandJourney = ({
+  author,
+  readingMinutes,
+}: {
+  author: string;
+  readingMinutes?: number;
+}): ReactElement => {
   const hostRef = useRef<HTMLElement>(null);
   const subsections = useSandSubsections(hostRef, chapters);
   const headings = useMemo(
@@ -105,6 +111,7 @@ export const SandJourney = ({ author }: { author: string }): ReactElement => {
             <SandCircuitArtwork />
           </figure>
           <ArticleOpening
+            readingMinutes={readingMinutes}
             className="sand-intro"
             html={introduction}
             author={author}

@@ -38,6 +38,7 @@ export type Story = {
   /** Human-readable date; `dateTime` carries the machine-readable one. */
   date: string;
   dateTime?: string;
+  readingMinutes?: number;
   /** The opening of the piece itself, trimmed. */
   excerpt?: string;
   href: string;
@@ -101,6 +102,9 @@ export const StoryCard = ({
             ) : (
               story.date
             )}
+            {story.readingMinutes
+              ? ` · ${story.readingMinutes} min read`
+              : null}
           </span>
         ) : null}
       </span>
@@ -164,6 +168,9 @@ export const StoryList = ({ stories }: { stories: Story[] }): ReactElement => (
             ) : (
               story.date
             )}
+            {story.readingMinutes
+              ? ` · ${story.readingMinutes} min read`
+              : null}
           </span>
           <span className="gr-storylist-text">
             <span className="gr-storylist-title">{story.title}</span>

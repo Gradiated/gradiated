@@ -468,6 +468,7 @@ describe("papers pages SSR", () => {
 
     expect(html).toContain('id="paper-reinforcement-learning"');
     expect(html).toContain('id="paper-grpo-family">GRPO Family</h3>');
+    expect(html).toContain('data-parent-paper="grpo"');
     expect(html).toContain('href="/papers/grpo/#paper-grpo-comparison"');
     expect(html).not.toContain(
       '<table aria-labelledby="paper-grpo-comparison"',
@@ -511,6 +512,7 @@ describe("papers pages SSR", () => {
     expect(html).toContain(grpoPaper.authors);
     expect(html).toContain(trainerPaper.authors);
     expect(html).toContain('id="paper-grpo-family">GRPO Family</h3>');
+    expect(html).toContain('data-parent-paper="grpo"');
     expect(html).toContain('href="/papers/grpo/#paper-grpo-comparison"');
     expect(html).not.toContain(
       '<table aria-labelledby="paper-grpo-comparison"',

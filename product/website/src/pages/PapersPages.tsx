@@ -303,6 +303,7 @@ export const PapersIndexPage = ({
   const family = [...grpoFamily.keys()].flatMap((slug) =>
     reinforcementLearning.filter((paper) => paper.slug === slug),
   );
+  const showGrpoVariants = family.length > 1 && family[0]?.slug === "grpo";
   const otherRlPapers = reinforcementLearning.filter(
     (paper) => !grpoFamily.has(paper.slug),
   );
@@ -472,6 +473,7 @@ export const PapersIndexPage = ({
                     <section
                       aria-labelledby="paper-grpo-family"
                       className="gr-paper-section"
+                      data-parent-paper={showGrpoVariants ? "grpo" : undefined}
                     >
                       <h3 className="gr-heading" id="paper-grpo-family">
                         GRPO Family
@@ -486,8 +488,7 @@ export const PapersIndexPage = ({
                         label="GRPO family paper index"
                         view={view}
                       />
-                      {family.length > 1 &&
-                      family.some((paper) => paper.slug === "grpo") ? (
+                      {showGrpoVariants ? (
                         <Link
                           className="gr-link"
                           to="/papers/grpo/#paper-grpo-comparison"

@@ -188,32 +188,35 @@ Inspect `run.eval_report` before shipping. `RouterRecipe` separates calibration 
 Gradiated Cloud serves routers trained with a **frozen backbone and a linear head** on the pinned `qwen/qwen3-0.6b` revision. Every router shares one serving pool and adds only its small head. Train a router you will host on Cloud with that adapter:
 
 ```python
+from grad import Judge
 from grad.recipes import RouterRecipe, adapters
 
 recipe = RouterRecipe(
     model="qwen/qwen3-0.6b",
     adapter=adapters.FrozenHead(),  # Cloud serves frozen-head routers only
-    models=["gpt-5-mini", "gpt-5.5"],
-    pricing={"gpt-5-mini": 0.0004, "gpt-5.5": 0.01},
+    models=["qwen/qwen3-8b", "qwen/qwen3-32b"],
+    rubric=Judge(name="resolved", model="{{SONNET_MODEL}}", prompt="Did the assistant solve the user's issue accurately?"),
 )
 ```
 
 The recipe's default adapter is a LoRA, and it can also train larger backbones. Those routers serve only on your own hardware: publishing one answers `format_not_servable`, naming the supported backbone and adapter.
 
-Publish the router's artifact as a model on Gradiated Cloud, then ask it which model to call before each LLM call. You keep calling the model yourself, with your own client, keys and billing; the router never sits in that path.
+Publish the router's artifact as a model on Gradiated Cloud, then ask it which model to call before each LLM call. You keep calling the model yourself, with your own client, keys and billing; the router never sits in that path. This router chooses between the Gradiated-hosted `qwen/qwen3-8b` and `qwen/qwen3-32b`, so the examples call them through Gradiated's OpenAI-compatible endpoint; a router trained on other providers' models returns their names for your own clients.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
 
 ```python
+import os
+
 from grad import Grad
 from openai import OpenAI
 
-router = Grad().router("your-org/support-router", fallback="gpt-5.5")
-openai = OpenAI()
+router = Grad().router("your-org/support-router", fallback="qwen/qwen3-32b")
+llm = OpenAI(base_url="https://api.gradiated.com/v1", api_key=os.environ["GRADIATED_API_KEY"])
 
 pick = router.select(messages)  # never raises on a router failure
-resp = openai.chat.completions.create(model=pick.model, messages=messages)
+resp = llm.chat.completions.create(model=pick.model, messages=messages)
 ```
 
   </DocsCodeTab>
@@ -224,12 +227,15 @@ import { Grad } from "@gradiated/grad";
 import OpenAI from "openai";
 
 const router = new Grad().router("your-org/support-router", {
-  fallback: "gpt-5.5",
+  fallback: "qwen/qwen3-32b",
 });
-const openai = new OpenAI();
+const llm = new OpenAI({
+  baseURL: "https://api.gradiated.com/v1",
+  apiKey: process.env.GRADIATED_API_KEY,
+});
 
 const pick = await router.select(messages); // never throws on a router failure
-const resp = await openai.chat.completions.create({
+const resp = await llm.chat.completions.create({
   model: pick.model,
   messages,
 });
@@ -239,7 +245,7 @@ const resp = await openai.chat.completions.create({
   <DocsCodeTab label="Go">
 
 ```go
-router := client.Router("your-org/support-router", grad.RouterOptions{Fallback: "gpt-5.5"})
+router := client.Router("your-org/support-router", grad.RouterOptions{Fallback: "qwen/qwen3-32b"})
 pick, err := router.Select(ctx, messages, nil) // err only for invalid arguments
 // call pick.Model with your own LLM client
 ```
@@ -248,7 +254,7 @@ pick, err := router.Select(ctx, messages, nil) // err only for invalid arguments
   <DocsCodeTab label="Rust">
 
 ```rust
-let router = client.router("your-org/support-router", grad::RouterOptions::new("gpt-5.5"));
+let router = client.router("your-org/support-router", grad::RouterOptions::new("qwen/qwen3-32b"));
 let pick = router.select(&messages, grad::SelectOptions::default()).await?;
 // call pick.model with your own LLM client
 ```
@@ -260,7 +266,7 @@ let pick = router.select(&messages, grad::SelectOptions::default()).await?;
 - **`select` returns** `model`, `confidence` (the chosen model's calibrated probability of success), `probabilities` (each candidate's, independent of each other, so they don't sum to one), `decision_id`, `router_version` and `fallback`.
 - **It fails open.** On a timeout (300 ms by default), an error or a busy router it returns your `fallback` with `fallback=True` and logs a warning. Pass `strict=True` to raise instead.
 - **Model names** are the candidate names in your training data, the ones the router chooses between, with their case kept (spellings that differ only in case are one model). Train with the names your LLM client expects (`gpt-5.5` for OpenAI's API, `openai/gpt-5.5` for an OpenRouter-style gateway), or map `pick.model` to a client and model before the call when you route across providers.
-- **`candidates`** restricts one call to some of the trained candidates, for example while a provider is down: `router.select(messages, candidates=["gpt-5-mini", "gpt-5.5"])`. A model the router wasn't trained on is an error.
+- **`candidates`** restricts one call to some of the trained candidates, for example while a provider is down: `router.select(messages, candidates=["qwen/qwen3-8b", "qwen/qwen3-32b"])`. A model the router wasn't trained on is an error.
 - **The policy runs on Gradiated Cloud**, as trained: publishing a new version or rolling back changes routing with no SDK upgrade.
 
 The next training set comes from your traces. Your LLM provider or observability tool records which model answered and how it scored; import those traces with a [source](/docs/training/trajectories/#send-feedback-from-production) and retrain. To join routing decisions to those traces, optionally put `pick.decision_id` and `pick.router_version` in your LLM call's metadata or your tracing tool's tags. Traces only score the model the router chose, so a retrained router sees few labels for the alternatives on prompts where it was confident.

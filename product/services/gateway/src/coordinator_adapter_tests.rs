@@ -426,8 +426,15 @@ async fn a_router_runtime_never_answers_under_its_base_models_name() {
 }
 
 async fn router_version_with_preview(preview: Vec<Uuid>) -> Result<QualifiedRequest, GatewayError> {
+    router_version_with_status(preview, crate::model::ModelStatus::Unavailable).await
+}
+
+async fn router_version_with_status(
+    preview: Vec<Uuid>,
+    status: crate::model::ModelStatus,
+) -> Result<QualifiedRequest, GatewayError> {
     let mut state = router_state(Some(true));
-    state.model.as_mut().unwrap().status = crate::model::ModelStatus::Unavailable;
+    state.model.as_mut().unwrap().status = status;
     let questions = serde_json::json!({"model": {"type": "choice", "criteria": ["openai/gpt-5-mini", "openai/gpt-5.5"]}});
     let body = serde_json::json!({"model": "acme/task-a", "state": [{"role": "user", "content": "hi"}], "questions": questions});
     let body = serde_json::to_vec(&body).unwrap();
@@ -460,6 +467,13 @@ async fn an_allowlisted_workspace_runs_its_head_bundle_versions_before_launch() 
     );
     assert_eq!(
         router_version_with_preview(vec![Uuid::from_u128(5)])
+            .await
+            .err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+    // A retired model is not reactivated for an allowlisted workspace.
+    assert_eq!(
+        router_version_with_status(vec![WORKSPACE_ID], crate::model::ModelStatus::Retired)
             .await
             .err(),
         Some(GatewayError::ModelUnavailable)

@@ -723,12 +723,14 @@ impl RequestCoordinator {
 
         // A head-bundle version from an allowlisted workspace runs before its base model is
         // listed as available, so the rollout can check it end to end (no customer can reach it).
-        let head_preview = adapter.as_ref().is_some_and(|adapter| {
-            adapter.is_head_bundle()
-                && self
-                    .head_preview_workspace_ids
-                    .contains(&adapter.workspace_id)
-        });
+        // Only before launch: a retired model stays retired for every workspace.
+        let head_preview = model.status == ModelStatus::Unavailable
+            && adapter.as_ref().is_some_and(|adapter| {
+                adapter.is_head_bundle()
+                    && self
+                        .head_preview_workspace_ids
+                        .contains(&adapter.workspace_id)
+            });
         if model.status != ModelStatus::Available && !heads_only_verification && !head_preview {
             return Err(GatewayError::ModelUnavailable);
         }

@@ -42,7 +42,6 @@ const QWEN3_SMALL: RecipeKind[] = [
   "sft",
   "dpo",
   "grpo",
-  "router",
   "decision",
   "distill",
   "reward",
@@ -83,7 +82,7 @@ const model = (
 
 // prettier-ignore
 export const CATALOG: CatalogModel[] = [
-  model("qwen/qwen3-0.6b", 0.15, 32_768, 8, "qwen3@3", QWEN3_SMALL, ["router"]),
+  model("qwen/qwen3-0.6b", 0.15, 32_768, 8, "qwen3@3", QWEN3_SMALL),
   model("qwen/qwen3-1.7b", 0.22, 32_768, 12, "qwen3@3", QWEN3_SMALL),
   model("qwen/qwen3-4b", 0.3, 32_768, 20, "qwen3@3", QWEN3_LARGE, ["distill"]),
   model("qwen/qwen3-8b", 0.4, 32_768, 36, "qwen3@3", QWEN3_LARGE, ["sft", "dpo", "grpo", "cartridge", "reward"]),
@@ -91,7 +90,7 @@ export const CATALOG: CatalogModel[] = [
   model("qwen/qwen3-32b", 1.2, 32_768, 96, "qwen3@3", []),
   model("qwen/qwen3.5-0.8b", 0.15, 262_144, 12, "qwen3.5@1", MULTIMODAL_RECIPES),
   model("qwen/qwen3.5-2b", 0.22, 262_144, 16, "qwen3.5@1", MULTIMODAL_RECIPES),
-  model("qwen/qwen3.5-4b", 0.3, 262_144, 28, "qwen3.5@1", MULTIMODAL_RECIPES),
+  model("qwen/qwen3.5-4b", 0.3, 262_144, 28, "qwen3.5@1", [...MULTIMODAL_RECIPES, "router"], ["router"]),
   model("qwen/qwen3.5-9b", 0.45, 262_144, 40, "qwen3.5@1", MULTIMODAL_RECIPES),
   model("qwen/qwen3.8-27b", 1.0, 262_144, 76, "qwen3.8@1", MULTIMODAL_RECIPES),
   model("qwen/qwen3.6-35b-a3b", 1.2, 262_144, 76, "qwen3.6@1", MULTIMODAL_RECIPES),

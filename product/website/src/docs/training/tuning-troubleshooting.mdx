@@ -11,17 +11,17 @@ Built-in [recipes](/docs/training/recipes/) resolve calibrated hyperparameters f
 
 Every recipe defaults to `lr="auto"`, backed by per-model learning-rate sweeps measured at `batch_size=128`, `LoRA(rank=32, alpha=32)`, linear decay with 3% warmup, and `AdamW(betas=(0.9, 0.95))`:
 
-| Recipe                 | Default model            | `lr`     | Notes                                                       |
-| ---------------------- | ------------------------ | -------- | ----------------------------------------------------------- |
-| **SFT** (LoRA)         | `qwen/qwen3-8b`          | `5e-4`   |                                                             |
-| **DPO**                | `qwen/qwen3-8b`          | `2e-5`   | ~0.04× SFT LR so formatting learned in SFT stays intact.    |
-| **GRPO**               | `qwen/qwen3-8b`          | `2.5e-5` | Single-GPU verifiable RL with initial-weight KL (`GRPOKL`). |
-| **Model routers**      | `qwen/qwen3-0.6b`        | `5e-4`   |                                                             |
-| **Decision models**    | `gradiated/linden-1`     | `3e-4`   |                                                             |
-| **Context Cartridges** | `qwen/qwen3-8b`          | `1e-2`   | Prefix embeddings require a much higher LR than LoRA.       |
-| **Embeddings**         | `baai/bge-small-en-v1.5` | `2e-5`   | Full encoder fine-tuning.                                   |
-| **Distillation**       | `qwen/qwen3-4b`          | `2e-4`   |                                                             |
-| **Reward models**      | `qwen/qwen3-8b`          | `1e-4`   | Backbone LoRA + scoring head.                               |
+| Recipe                 | Default model            | `lr`     | Notes                                                          |
+| ---------------------- | ------------------------ | -------- | -------------------------------------------------------------- |
+| **SFT** (LoRA)         | `qwen/qwen3-8b`          | `5e-4`   |                                                                |
+| **DPO**                | `qwen/qwen3-8b`          | `2e-5`   | ~0.04× SFT LR so formatting learned in SFT stays intact.       |
+| **GRPO**               | `qwen/qwen3-8b`          | `2.5e-5` | Single-GPU verifiable RL with initial-weight KL (`GRPOKL`).    |
+| **Model routers**      | `qwen/qwen3.5-4b`        | n/a      | Frozen, cut after layer 16; the head is fitted in closed form. |
+| **Decision models**    | `gradiated/linden-1`     | `3e-4`   |                                                                |
+| **Context Cartridges** | `qwen/qwen3-8b`          | `1e-2`   | Prefix embeddings require a much higher LR than LoRA.          |
+| **Embeddings**         | `baai/bge-small-en-v1.5` | `2e-5`   | Full encoder fine-tuning.                                      |
+| **Distillation**       | `qwen/qwen3-4b`          | `2e-4`   |                                                                |
+| **Reward models**      | `qwen/qwen3-8b`          | `1e-4`   | Backbone LoRA + scoring head.                                  |
 
 How `"auto"` scales:
 

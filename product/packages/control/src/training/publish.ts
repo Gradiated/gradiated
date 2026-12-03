@@ -248,6 +248,20 @@ export const createArtifactPublisher = ({
     return { grad, bundles };
   };
 
+  // The router runtime's catalog model must exist before a version can point at it
+  // (task_versions.base_model_id references models); configuring a backbone first
+  // leaves router publishing off rather than failing the insert.
+  const servedRouterBackbone = async (manifest: GradManifest) => {
+    const base = routerBackbone(manifest, routerBackbones);
+    if (!(await store.modelExists(base.modelId)))
+      throw new PublishError(
+        "format_not_servable_yet",
+        `Gradiated Cloud does not serve router_bundle artifacts yet: the router model ${base.modelId} is not in the catalog.`,
+      );
+
+    return base;
+  };
+
   // Trusts grad's internal resolve metadata and verifies the stored S3 object
   // exists with matching size and full-object SHA-256 via HeadObject; the GPU
   // host loader performs full tar + manifest SHA-256 verification on load.
@@ -287,7 +301,7 @@ export const createArtifactPublisher = ({
 
     const router = artifact.format === "router_bundle";
     const base = router
-      ? routerBackbone(manifest, routerBackbones)
+      ? await servedRouterBackbone(manifest)
       : servingBase(
           {
             base_model: manifest.base_model ?? artifact.base_model,

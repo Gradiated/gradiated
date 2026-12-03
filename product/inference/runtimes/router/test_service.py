@@ -464,7 +464,8 @@ class DiskCacheTests(unittest.TestCase):
             (root / "e.partial").mkdir()
             os.utime(root / "a", (2000, 2000))  # "a" was used again most recently.
             service.BundleCache(root, keep=2).prune()
-            self.assertEqual(sorted(p.name for p in root.iterdir()), ["a", "d", "e.partial"])
+            # A .partial this process is not staging is a crash's, and goes too (#179's cache).
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["a", "d"])
 
     def test_a_bundle_being_parsed_is_never_pruned(self):
         import tempfile
@@ -476,10 +477,14 @@ class DiskCacheTests(unittest.TestCase):
             self.assertTrue(cache.use_existing(root / "old"))  # A load is parsing "old" ...
             os.utime(root / "old", (1000, 1000))  # ... and it is the least recently used.
             cache.prune()
-            self.assertEqual(sorted(p.name for p in root.iterdir()), ["new", "old"])
+            # The bundle in use stays; it counts toward keep, so the other one goes.
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["old"])
             cache.release(root / "old")
+            (root / "newer").mkdir()
+            (root / "newer" / ".verified.json").write_text("{}")
+            os.utime(root / "newer", (3000, 3000))
             cache.prune()
-            self.assertEqual(sorted(p.name for p in root.iterdir()), ["new"])
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["newer"])
             self.assertFalse(cache.use_existing(root / "old"))
 
     def test_the_store_releases_a_bundle_once_it_is_parsed(self):

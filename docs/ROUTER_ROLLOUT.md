@@ -71,6 +71,22 @@ see #182 for the tables. A B300 is at least as fast.
 | 4k tokens | 1 | 48 ms | 49 ms | — |
 | 4k tokens | saturated | — | — | about 28 req/s |
 
+## Open decisions for Josh
+
+1. **The controller restart.** Pinning any new runtime restarts the gpu-controller and
+   every virtual node loop; no model process restarts. Either:
+   - accept it in a window. It's what every pin has done, and it's the plan below; or
+   - first change the controller so it reloads its runtime catalogue without restarting
+     (a gpu-controller change, not in these PRs). The pin would then restart nothing,
+     but that change itself rolls the controller once.
+2. **Placement.** Either:
+   - shared EU B300 capacity (the plan below): no new host, plus 90–130 ms per call
+     from us-east-1; or
+   - one dedicated RunPod US host (US-GA-2 / US-NC-1 / US-PA-1, 1× H100 or B300) with
+     a `router` reservation: enrollment plus a `GpuHost` in the **same** render as the
+     pin, so the controller still restarts only once. The pool gains
+     `"reservation": "router"` and the host's `gpu`.
+
 ## Steps
 
 Each step lists what it restarts. Keep the order: a later step depends on an
@@ -78,16 +94,27 @@ earlier one being fully live.
 
 Routers and decision models (linden-1 heads) ship the same way. One generic path
 serves a published head bundle as a SystemOne version, `<workspace>/<version>`, on
-its backbone's pool. The PRs are stacked; merge them in this order:
+its backbone's pool. A deployment release lists the head-bundle formats its runtime
+serves in `head_formats`, and the gateway and qualification use one predicate for
+every format.
+
+**The decision rollout goes first and is never blocked by the router:**
 
 1. #178, publish `decision_bundle`;
-2. #185, one head-backbone check for both formats;
-3. #179, the linden-1 runtime with the shared `lora/head_bundles.py`;
-4. #182, this runtime, which uses that module;
-5. #180, decision dispatch in the gateway;
-6. #167, router dispatch folded into the same head-bundle path, plus the release
-   flag `router_heads_enabled`;
-7. the website docs (#166, #181).
+2. #179, the linden-1 runtime with the shared `lora/head_bundles.py`;
+3. #180, the gateway's `head_formats` dispatch;
+4. #181, docs;
+5. the linden rollout after #180's gateway release.
+
+**The router's PRs follow, each once its base has merged:**
+
+- #185 (publish) after #178;
+- #182 (this runtime) after #179;
+- #167 (gateway: `"router_bundle"` in the same `head_formats` predicate, plus the
+  heads-only base-name rule and its platform-probe exception) after #180;
+- #166, docs.
+
+Nothing in the router PRs is a prerequisite for the decision rollout.
 
 The router's steps below assume the earlier PRs are merged and released.
 
@@ -109,8 +136,8 @@ The router's steps below assume the earlier PRs are merged and released.
 - **Effects:**
   - The catalog gains `gradiated/router-heads`, `unavailable`.
   - Existing models are unchanged. The gateway's router rules apply only to
-    `router_bundle` versions and `router_heads_enabled` deployments, and none
-    exists yet.
+    `router_bundle` versions and to deployments whose `head_formats` lists
+    `router_bundle`, and none exists yet.
 - **Before step 3, confirm that the running gateway pods have this image:**
 
   ```sh
@@ -118,9 +145,11 @@ The router's steps below assume the earlier PRs are merged and released.
   kubectl -n gradiated get pods -l app.kubernetes.io/name=gateway -o jsonpath='{..imageID}'
   ```
 
-  The release carries a new field, `router_heads_enabled`. A gateway that can't parse
-  it marks the whole model `malformed_record`: here only `gradiated/router-heads`,
-  but that is the 2026-11-23 DeepSeek outage pattern.
+  The router release carries `head_formats: ["router_bundle"]`. A gateway that
+  doesn't know `router_bundle` there would dispatch nothing to it. A gateway that
+  can't parse a release field at all marks the whole model `malformed_record` (only
+  `gradiated/router-heads` here, but it's the 2026-11-23 DeepSeek outage pattern).
+  The field itself ships with the decision rollout (#180), so check the image anyway.
 
 ### 3. Pin the runtime (one controller restart)
 
@@ -133,7 +162,7 @@ The router's steps below assume the earlier PRs are merged and released.
     "bundles": {"ubuntu24-cuda13-amd64-v3": "<bundle digest for that base>"},
     "model_id": "gradiated/router-heads",
     "release": {
-      "schema_version": 1, "protocol": "system_one", "router_heads_enabled": true,
+      "schema_version": 1, "protocol": "system_one", "head_formats": ["router_bundle"],
       "model_path": "Qwen/Qwen3.5-2B", "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
       "tokenizer_path": "Qwen/Qwen3.5-2B", "tokenizer_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
       "runtime_revision": "router-heads-<digest12>"

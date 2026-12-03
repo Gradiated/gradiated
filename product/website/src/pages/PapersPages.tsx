@@ -804,7 +804,18 @@ export const PaperDetailPage = ({
               </a>
             </div>
 
-            <h1 className="gr-paper-title">{paper.shortTitle}</h1>
+            <h1 className="gr-paper-title">
+              {paper.slug === "grpo" && (
+                <img
+                  alt=""
+                  className="gr-paper-title-mark"
+                  height={64}
+                  src="/grpo-mark.svg"
+                  width={64}
+                />
+              )}
+              {paper.shortTitle}
+            </h1>
 
             {paper.title !== paper.shortTitle ? (
               <p className="gr-paper-full-title">{paper.title}</p>
@@ -872,7 +883,11 @@ export const PaperDetailPage = ({
                 </ol>
               </section>
 
-              <section className="gr-paper-section" id="implementation">
+              <section
+                className="gr-paper-section"
+                data-editor={paper.slug === "grpo" || undefined}
+                id="implementation"
+              >
                 <h2 className="gr-paper-section-title">Implementation</h2>
 
                 <div className="gr-paper-code-head">
@@ -891,11 +906,21 @@ export const PaperDetailPage = ({
                   </div>
                 </div>
 
-                <CodeBlock
-                  code={activeSnippet.code}
-                  copyable={false}
-                  language={activeSnippet.language}
-                />
+                <div className="gr-paper-code-body">
+                  {paper.slug === "grpo" && (
+                    <span aria-hidden="true" className="gr-paper-line-numbers">
+                      {activeSnippet.code
+                        .split("\n")
+                        .map((_, index) => index + 1)
+                        .join("\n")}
+                    </span>
+                  )}
+                  <CodeBlock
+                    code={activeSnippet.code}
+                    copyable={false}
+                    language={activeSnippet.language}
+                  />
+                </div>
               </section>
 
               {paper.benchmarkCharts.length > 0 ? (

@@ -179,6 +179,10 @@ console.log(response.answers.urgency.score);
 | `noul`   | A probability of “yes” from 0 to 1. Apply your own decision threshold.                                                         |
 | `score`  | An expected score across zero-indexed criteria. The three-level example returns a number from 0 to 2, which can be fractional. |
 
+## Call your own decision model
+
+A [decision model](/docs/training/recipes/decision-model/) you trained on linden-1 and deployed with `grad deploy` is called the same way: set `model` to its name (`<org>/ticket-triage`, or `<org>/ticket-triage/<version>` to pin a version) and ask any of the questions it was trained on, with their trained types and options. Answers have the same shape as linden-1's. A question it was not trained on, or one with other options, is refused with `400 invalid_request` for `questions`.
+
 ## Supported requests
 
 Linden-1 accepts 1–1,024 named questions per request. A choice has 1–255 options, as an object of descriptions or a list of option names, and a score 1–255 ordered criteria; a single option or level is answered with certainty. Instructions are optional: a question without them is asked through its criteria alone. States are text, JSON or a text-only chat; images and other media are not supported. The hosted runtime limits bodies to 1 MiB and each question's prompt, including the state, to 32,768 tokens.

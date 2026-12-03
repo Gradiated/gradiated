@@ -72,6 +72,16 @@ Because every artifact version is immutable, rollbacks simply point your server 
 
 Once enabled, you can publish any workspace artifact (trained, uploaded, or imported) as a model version (`your-org/<name>`) from the console or the Cloud Models API — no GPU fleet to manage.
 
+### Deploy a decision model with `grad deploy`
+
+[Decision models](/docs/training/recipes/decision-model/) are small heads on a frozen `gradiated/linden-1`, so they deploy onto linden-1's serving fleet with nothing to configure. `grad deploy` publishes the artifact as `<org>/<name>`, waits for a linden-1 replica to load and test it, promotes it to production, and prints how to call it:
+
+```bash
+grad deploy ticket-triage@latest
+```
+
+Call it through the [SystemOne API](/docs/systemone-sdk/) with your model's name as `model`, asking any of the questions it was trained on. See [Call your decision model](/docs/training/recipes/decision-model/#call-your-decision-model) for curl, Python, and TypeScript examples.
+
 ### Call a published model
 
 Call your published model through the [OpenAI SDK](/docs/openai-sdk/), [Anthropic SDK](/docs/anthropic-sdk/), or [SystemOne SDK](/docs/systemone-sdk/) by swapping the `model` string. The gateway automatically applies the artifact's pinned chat template and `thinking` configuration:

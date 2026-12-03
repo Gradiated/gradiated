@@ -1,25 +1,33 @@
 # Decision models
 
 <DocsLead>
-  Train a compact, calibrated multi-head model to answer structured `Choice`,
-  `Noul`, and `Score` questions in a single forward pass.
+  Teach `gradiated/linden-1` your own `Choice`, `Noul`, and `Score` questions:
+  train one small calibrated head per question on frozen linden-1, deploy it
+  with `grad deploy`, and call it through the SystemOne API.
 </DocsLead>
 
-A **decision model** takes a `state` (text, JSON, or a conversation) and answers one or more named `questions` simultaneously, returning calibrated categories, probabilities, and ordinal scores instead of free-form text.
+A **decision model** takes a `state` (text, JSON, or a conversation) and answers one or more named `questions` at once, returning calibrated categories, probabilities, and ordinal scores instead of free-form text.
 
-Use **`DecisionModelRecipe`** when you need fast, deterministic structured judgments — routing tickets, flagging escalations, or specializing [`gradiated/linden-1`](/docs/systemone-sdk/) on your own traffic.
+**`DecisionModelRecipe`** specializes [`gradiated/linden-1`](/docs/systemone-sdk/) on your labels. linden-1 stays frozen; the recipe trains one small head per question on top of it. Use it when linden-1's zero-shot answers are close but not right for your data: routing tickets to your own teams, flagging your escalation policy, or scoring against your rubric.
+
+## How it works
+
+- **Frozen linden-1, one head per question.** The recipe renders each record exactly as a SystemOne request with those questions, runs linden-1 once per question, and keeps two things: linden-1's own answer logits and its final hidden state where it reads the answer. Each question gets a small residual MLP that corrects linden-1's logits.
+- **Never worse than zero-shot on held-out data.** Each head is trained twice: once starting exactly at linden-1's zero-shot answer, and once from scratch (which helps when your option names mean nothing to linden-1, like opaque codes). The recipe keeps whichever does better on a held-out selection fold, and the zero-shot starting point is itself a candidate.
+- **Calibrated.** One temperature per question is fit on the selection fold, so `confidence` and probabilities can be thresholded in production. Metrics are reported on a separate held-out report fold, next to linden-1's zero-shot metrics on the same records.
+- **Fast.** Training cost is one linden-1 forward pass per (record, question); fitting the heads takes seconds.
 
 ## Question types
 
 Every decision model supports all three [SystemOne](/docs/systemone-sdk/) question types in one request:
 
-- **`Choice`:** Select one category from a fixed enum (`billing`, `technical`, `other`) with per-option probabilities and a calibrated `confidence`.
+- **`Choice`:** Select one category from a fixed set (`billing`, `technical`, `other`) with per-option probabilities and a calibrated `confidence`.
 - **`Noul`:** Calibrated yes/no probability in `[0, 1]` (`"Does this need immediate attention?"`).
-- **`Score`:** Ordered rating across criteria (`["Can wait", "Needs attention today", "Needs immediate attention"]`) trained with ordinal loss so extreme errors are penalized more heavily than adjacent ones.
+- **`Score`:** Ordered rating across levels (`["Can wait", "Needs attention today", "Needs immediate attention"]`), trained with an ordinal loss so distant mistakes cost more than adjacent ones.
 
 ## What data you need
 
-Push records containing `state`, `questions`, and `expected_output` (~200 examples per option to start; 1,000+ for harder distinctions). Add `session_id` to keep multi-turn items on the same side of the train/eval split. If you don't have labels yet, bootstrap them by querying `gradiated/linden-1` through the [SystemOne SDK](/docs/systemone-sdk/) and reviewing a sample.
+Push records containing `state`, `questions`, and `expected_output`. Start with a few dozen labeled examples per question and add more for harder or rarer distinctions; the evaluation report shows where more data would help. Add `session_id` to keep multi-turn items on the same side of the train/eval split. If you don't have labels yet, bootstrap them by querying `gradiated/linden-1` through the [SystemOne SDK](/docs/systemone-sdk/) and reviewing a sample.
 
 ```python
 from grad import Grad
@@ -61,9 +69,11 @@ dataset = client.datasets.push("ticket-triage", [
 ])
 ```
 
+Write `instructions` and `criteria` the way you will send them in production: the model is trained on that exact wording.
+
 ## Train the decision model
 
-`DecisionModelRecipe` validates your `questions` and `expected_output` schema upfront during `runs.plan()` (`422 invalid_decision_schema` on malformed definitions or invalid answers), selects the matching loss per question type (cross-entropy for `choice`, binary cross-entropy for `noul`, ordinal loss for `score`), and fits per-head calibration temperatures on the held-out 15% split. On self-hosted servers, pass `model="qwen/qwen3-0.6b"` or `"qwen/qwen3-1.7b"` (the default `gradiated/linden-1` requires Gradiated Cloud or local weights via `GRAD_MODEL_PATHS`):
+`DecisionModelRecipe` needs no `model`: it always trains on `gradiated/linden-1`. It validates your `questions` and `expected_output` during `runs.plan()` (`422 invalid_decision_schema` on malformed definitions or answers) and picks the loss per question type (cross-entropy for `choice`, binary cross-entropy for `noul`, cross-entropy plus an ordinal term for `score`). Records whose longest question prompt exceeds `max_seq_len` (default 8,192 tokens) are skipped with a warning.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -78,7 +88,7 @@ dataset = client.datasets.get("ticket-triage")
 run = client.runs.create(
     dataset=dataset,
     name="ticket-triage",
-    recipe=DecisionModelRecipe(model="qwen/qwen3-0.6b"),
+    recipe=DecisionModelRecipe(),
     max_cost_usd=10,
 ).wait()
 
@@ -99,7 +109,7 @@ const run = await grad.runs
   .create({
     dataset,
     name: "ticket-triage",
-    recipe: recipes.decisionModel({ model: "qwen/qwen3-0.6b" }),
+    recipe: recipes.decisionModel(),
     maxCostUsd: 10,
   })
   .wait();
@@ -119,7 +129,7 @@ run, _ := client.Runs.Create(ctx, grad.RunParams{
 	Dataset:    dataset,
 	Name:       "ticket-triage",
 	MaxCostUSD: 10,
-	Recipe:     grad.DecisionModelRecipe{Common: grad.Common{Model: "qwen/qwen3-0.6b"}},
+	Recipe:     grad.DecisionModelRecipe{},
 }).Wait(ctx)
 fmt.Println(run.Artifact.ID, run.EvalReport)
 ```
@@ -128,112 +138,55 @@ fmt.Println(run.Artifact.ID, run.EvalReport)
   <DocsCodeTab label="CLI">
 
 ```bash
-grad runs plan --dataset ticket-triage --name ticket-triage --recipe decision-model --model qwen/qwen3-0.6b
+grad runs plan --dataset ticket-triage --name ticket-triage --recipe decision-model
 grad runs create --dataset ticket-triage --name ticket-triage --recipe decision-model \
-  --model qwen/qwen3-0.6b --max-cost-usd 10 --wait
-grad artifacts download ticket-triage@latest --output ./ticket-triage
+  --max-cost-usd 10 --wait
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-See the [training parameters reference](/docs/reference/training-parameters/#decisionmodelrecipe) for every option (`adapters.FrozenHead()` is available on `gradiated/linden-1`).
+On Gradiated Cloud the run gets a GPU large enough for linden-1. On a self-hosted server, linden-1 (31B, BF16) needs a GPU with at least 80 GB of memory. See the [training parameters reference](/docs/reference/training-parameters/#decisionmodelrecipe) for every option.
 
 ## Read the evaluation report
 
-`run.eval_report.heads` reports metrics per question:
+`run.eval_report.heads` reports metrics per question on the held-out report fold, with linden-1's zero-shot metrics on the same records for comparison:
 
-- **`per_option` precision & recall:** Essential for imbalanced classes (like rare escalations or safety flags) where overall accuracy looks misleadingly high.
-- **`confusion_matrix` & `mae`:** For `score` heads, verify mistakes stay between adjacent levels rather than opposite extremes.
-- **`ece` & `temperature`:** Expected calibration error (target `< 0.05`) so confidence thresholds behave reliably in production. Also includes `accuracy`, `macro_f1` (`choice`/`score`), and `brier` (`noul`).
+- **`per_option` precision, recall, and F1:** Essential for imbalanced classes (rare escalations, safety flags) where overall accuracy looks misleadingly high.
+- **`confusion_matrix`, `mae`, and `qwk`:** For `score` heads, check that mistakes stay between adjacent levels.
+- **`auroc` and `brier`:** For `noul` heads.
+- **`ece` and `temperature`:** Expected calibration error (aim for `< 0.05`) so confidence thresholds behave reliably in production.
 
-## Use the model
+If a head is no better than zero-shot, linden-1 already answers that question well; add labeled examples or sharpen the question's wording.
 
-The run exports a `decision_bundle` (backbone LoRA + `decision_head.safetensors` + `decision_config.json` with calibrated temperatures). Download and run it locally with `transformers` and `peft` using the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#decision_bundle):
+## Deploy with `grad deploy`
 
-```python
-from grad import Grad
+`grad deploy` publishes the run's artifact on Gradiated Cloud as a model named after it (`<org>/ticket-triage`), waits until a linden-1 replica has loaded and tested it, makes it the model's production version, and prints how to call it:
 
-Grad().artifacts.download("ticket-triage@latest", "./ticket-triage", format="files")
+```bash
+grad deploy ticket-triage@latest
 ```
 
-Because every head is temperature-calibrated on held-out data, you can safely escalate low-confidence predictions in application code (e.g., fall back to `gradiated/linden-1` or human review when `confidence < 0.75`).
+- Pass an artifact (`name@version` or `name@latest`), an artifact id, or a run id.
+- `--model NAME` publishes under another model name; `--version NAME` names the version (default: the artifact's version).
+- `--no-promote` publishes and tests the version without sending production traffic to it; promote it later from the console or with `grad deploy` again.
+- `--json` prints the published model, version, and status as JSON.
 
-Once hosted artifact publishing is enabled on Gradiated Cloud (coming soon), you can call the published model directly through the [SystemOne SDK](/docs/systemone-sdk/) by passing `"<org>/ticket-triage"` as `model`:
+Deploying the same artifact again is safe: it returns the existing version. You can also deploy from the console: open the run's artifact and choose **Deploy**. Every version is immutable, so rolling back means promoting the previous version.
 
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
+`grad deploy` is available on Gradiated Cloud only. On a self-hosted server, download the artifact and serve it yourself (see [Serve it yourself](#serve-it-yourself)).
 
-```python
-import os
-from typesafe_sdk import Choice, Noul, Score, TypeSafeClient
+## Call your decision model
 
-with TypeSafeClient(
-    base_url="https://api.gradiated.com",
-    api_key=os.environ["GRADIATED_API_KEY"],
-    model="<org>/ticket-triage",
-) as ts_client:
-    response = ts_client.system_one(
-        state={"ticket": "I was charged twice. Please fix this today."},
-        questions={
-            "category": Choice(
-                instructions="Choose the department for this ticket.",
-                criteria={
-                    "billing": "Charges or payments",
-                    "technical": "Something is broken",
-                    "other": "Anything else",
-                },
-            ),
-            "urgent": Noul(instructions="Does this need immediate attention?"),
-            "effort": Score(
-                instructions="Rate how urgently this ticket needs attention.",
-                criteria=["Can wait", "Needs attention today", "Needs immediate attention"],
-            ),
-        },
-    )
+Call `/v1/systemone` with your model's name as `model`: `<org>/ticket-triage` answers with its production version, and `<org>/ticket-triage/<version>` pins one version. The console's version page lists the questions it was trained on.
 
-cat = response.choices["category"]
-department = cat.choice if cat.confidence >= 0.75 else "human_review"
-is_urgent = response.nouls["urgent"].noul >= 0.5
-urgency = response.scores["effort"].score
-```
+- **Ask any of the trained questions.** Send one, several, or all of them by their trained names.
+- **Keep each question's type and options.** A `choice` question must offer exactly the trained options (in any order), a `score` question the same number of levels, and a `noul` question stays yes/no.
+- **Send the trained wording.** The instructions and criteria you send are what the model reads. Small wording edits are fine; changing a question's options or contradicting the labels it was trained on needs a new training run.
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Node">
+A request that names an unknown question, changes a question's type, or offers other options is refused with `400 invalid_request` for the `questions` parameter.
 
-```javascript
-import { choice, noul, score, TypeSafeClient } from "@typesafe-ai/sdk";
-
-const tsClient = new TypeSafeClient({
-  baseURL: "https://api.gradiated.com",
-  apiKey: process.env.GRADIATED_API_KEY,
-  defaultModel: "<org>/ticket-triage",
-});
-
-const response = await tsClient.systemOne({
-  state: { ticket: "I was charged twice. Please fix this today." },
-  questions: {
-    category: choice("Choose the department for this ticket.", {
-      billing: "Charges or payments",
-      technical: "Something is broken",
-      other: "Anything else",
-    }),
-    urgent: noul("Does this need immediate attention?"),
-    effort: score("Rate how urgently this ticket needs attention.", [
-      "Can wait",
-      "Needs attention today",
-      "Needs immediate attention",
-    ]),
-  },
-});
-
-const cat = response.answers.category;
-const department = cat.confidence >= 0.75 ? cat.choice : "human_review";
-const isUrgent = response.answers.urgent.noul >= 0.5;
-const urgency = response.answers.effort.score;
-```
-
-  </DocsCodeTab>
+<DocsCodeTabs action={<DocsApiKeyAction />}>
   <DocsCodeTab label="cURL">
 
 ```bash
@@ -252,15 +205,104 @@ curl https://api.gradiated.com/v1/systemone \
           "technical": "Something is broken",
           "other": "Anything else"
         }
+      },
+      "urgent": {
+        "type": "noul",
+        "instructions": "Does this need immediate attention?"
       }
     }
   }'
 ```
 
   </DocsCodeTab>
+  <DocsCodeTab label="Python">
+
+```python
+import os
+from typesafe_sdk import Choice, Noul, Score, TypeSafeClient
+
+with TypeSafeClient(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+    model="<org>/ticket-triage",
+) as client:
+    response = client.system_one(
+        state={"ticket": "I was charged twice. Please fix this today."},
+        questions={
+            "category": Choice(
+                instructions="Choose the department for this ticket.",
+                criteria={
+                    "billing": "Charges or payments",
+                    "technical": "Something is broken",
+                    "other": "Anything else",
+                },
+            ),
+            "urgent": Noul(instructions="Does this need immediate attention?"),
+            "effort": Score(
+                instructions="Rate how urgently this ticket needs attention.",
+                criteria=["Can wait", "Needs attention today", "Needs immediate attention"],
+            ),
+        },
+    )
+
+category = response.choices["category"]
+department = category.choice if category.confidence >= 0.75 else "human_review"
+is_urgent = response.nouls["urgent"].noul >= 0.5
+urgency = response.scores["effort"].score
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import { choice, noul, score, TypeSafeClient } from "@typesafe-ai/sdk";
+
+const client = new TypeSafeClient({
+  baseURL: "https://api.gradiated.com",
+  apiKey: process.env.GRADIATED_API_KEY,
+  defaultModel: "<org>/ticket-triage",
+});
+
+const response = await client.systemOne({
+  state: { ticket: "I was charged twice. Please fix this today." },
+  questions: {
+    category: choice("Choose the department for this ticket.", {
+      billing: "Charges or payments",
+      technical: "Something is broken",
+      other: "Anything else",
+    }),
+    urgent: noul("Does this need immediate attention?"),
+    effort: score("Rate how urgently this ticket needs attention.", [
+      "Can wait",
+      "Needs attention today",
+      "Needs immediate attention",
+    ]),
+  },
+});
+
+const category = response.answers.category;
+const department =
+  category.confidence >= 0.75 ? category.choice : "human_review";
+const isUrgent = response.answers.urgent.noul >= 0.5;
+const urgency = response.answers.effort.score;
+```
+
+  </DocsCodeTab>
 </DocsCodeTabs>
 
-Log corrected labels back to your observability provider so your next [source sync](/docs/training/trajectories/#send-feedback-from-production) feeds them into `expected_output`.
+Answers have exactly linden-1's shape, so code written against `gradiated/linden-1` works unchanged when you switch `model`. Pricing is linden-1's per input token. Because every head is calibrated on held-out data, you can escalate low-confidence answers in application code (for example to human review when `confidence < 0.75`).
+
+Log corrected labels back to your observability provider so your next [source sync](/docs/training/trajectories/#send-feedback-from-production) feeds them into `expected_output`, then train again and `grad deploy` the new artifact.
+
+## Serve it yourself
+
+The run exports a `decision_bundle` (format version 3): `decision_config.json` (the trained questions, linden-1 revisions, and calibrated temperatures) and `decision_head.safetensors` (one head per question). It holds no linden-1 weights. Run it next to linden-1 with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#decision_bundle):
+
+```python
+from grad import Grad
+
+Grad().artifacts.download("ticket-triage@latest", "./ticket-triage", format="files")
+```
 
 <DocsNext>
   <a href="/docs/training/recipes/sft/">

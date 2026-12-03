@@ -37,6 +37,12 @@ export const formatDeviceUserCode = (value: string): string => {
     : normalized;
 };
 
+export const oauthPostAuthDestination = (
+  scopes: readonly string[],
+  trainingAvailable: boolean,
+): "/training/runs" | "/" =>
+  trainingAvailable && scopes.includes("training") ? "/training/runs" : "/";
+
 // Organization names are not unique, so a shared name is told apart by its slug.
 export const organizationLabel = (
   organization: { name: string; slug: string },

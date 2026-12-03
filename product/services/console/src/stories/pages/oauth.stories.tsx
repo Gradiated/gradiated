@@ -5,6 +5,7 @@ import { Page, pageMeta, type PageStory } from "@/stories/page-story";
 import {
   oauthConsentHandlers,
   oauthConsentQuery,
+  oauthDeviceHandlers,
   oauthOrganizationsUser,
   oauthSameNameUser,
   oauthSuspendedUser,
@@ -73,5 +74,20 @@ export const NoUsableWorkspace: PageStory = {
       { timeout: 10000 },
     );
     await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
+  },
+};
+
+export const DeviceApproved: PageStory = {
+  args: { path: "/oauth/device?user_code=BCDF-GHJK" },
+  parameters: { msw: oauthDeviceHandlers() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Allow" }, { timeout: 10000 }),
+    );
+    await canvas.findByRole("heading", { name: "grad CLI is connected" });
+    await expect(
+      canvas.getByRole("link", { name: "Go to console" }),
+    ).toBeVisible();
   },
 };

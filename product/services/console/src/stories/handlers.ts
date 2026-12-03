@@ -790,6 +790,220 @@ export const playgroundUnavailableHandlers = [
   ...playgroundHandlers,
 ];
 
+const decisionModel = (
+  id: string,
+  name: string,
+  description: string,
+  status: "available" | "unavailable" = "available",
+): components["schemas"]["Model"] => {
+  const {
+    reasoning: _reasoning,
+    default_parameters: _defaults,
+    ...properties
+  } = model.properties;
+
+  return {
+    ...model,
+    id,
+    name,
+    status,
+    properties: {
+      ...properties,
+      type: "decision",
+      description,
+      output_modalities: [
+        {
+          type: "text",
+          max_length: { value: 1, unit: "token" },
+          default_length: { value: 1, unit: "token" },
+          streaming: false,
+          supported_parameters: {},
+          pricing: [{ type: "completion", unit: "token", cost: 0 }],
+        },
+      ],
+    },
+  };
+};
+
+const ROUTER_CANDIDATES = [
+  "openai/gpt-4.1-mini",
+  "z-ai/glm-5.3-flash",
+  "anthropic/claude-opus-4-7",
+];
+
+const routerTask: components["schemas"]["Task"] = {
+  id: "00000000-0000-4000-8000-000000000031",
+  name: "support-router",
+  base_model_id: "gradiated/router-heads",
+  comparison_model_id: null,
+  production_version_id: "00000000-0000-4000-8000-000000000032",
+};
+
+const routerVersion = {
+  id: "00000000-0000-4000-8000-000000000032",
+  name: "2026-12-03-1",
+  task: routerTask.name,
+  training_run_id: null,
+  base_model_id: "gradiated/router-heads",
+  adapter: {
+    format: "router_bundle",
+    artifact_uri: "s3://example.invalid/router",
+    sha256: "0".repeat(64),
+    size_bytes: 24576,
+    candidates: ROUTER_CANDIDATES,
+    fallback_model: "anthropic/claude-opus-4-7",
+  },
+  status: "available",
+  is_production: true,
+  created_at: createdAt,
+} satisfies components["schemas"]["TaskVersion"];
+
+// Independent success probabilities: the router picks the cheapest candidate
+// that is nearly as likely to succeed as the fallback.
+const ROUTER_SUCCESS: Record<string, number> = {
+  "openai/gpt-4.1-mini": 0.71,
+  "z-ai/glm-5.3-flash": 0.89,
+  "anthropic/claude-opus-4-7": 0.93,
+};
+
+type MockQuestion =
+  | { type: "choice"; criteria: string[] | Record<string, unknown> }
+  | { type: "noul" }
+  | { type: "score"; criteria: unknown[] };
+
+const normalized = (weights: number[]) => {
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+
+  return weights.map((weight) => Math.round((weight / total) * 1000) / 1000);
+};
+
+const mockAnswer = (
+  question: MockQuestion,
+  router: boolean,
+): components["schemas"]["SystemOneAnswer"] => {
+  if (question.type === "noul") return { type: "noul", noul: 0.64 };
+
+  if (question.type === "score") {
+    const probabilities = normalized(
+      question.criteria.map((_, index) => 2 ** index),
+    );
+
+    return {
+      type: "score",
+      score:
+        Math.round(
+          probabilities.reduce((sum, p, index) => sum + p * index, 0) * 100,
+        ) / 100,
+      confidence: Math.max(...probabilities),
+      legend: Object.fromEntries(
+        question.criteria.map((level, index) => [String(index), String(level)]),
+      ),
+      probabilities: Object.fromEntries(
+        probabilities.map((p, index) => [String(index), p]),
+      ),
+    };
+  }
+
+  const options = Array.isArray(question.criteria)
+    ? question.criteria
+    : Object.keys(question.criteria);
+  const probabilities = router
+    ? options.map((option) => ROUTER_SUCCESS[option] ?? 0.5)
+    : normalized(options.map((_, index) => 0.15 ** index));
+  const choice = router
+    ? (options.find((option) => option === "z-ai/glm-5.3-flash") ??
+      options[0] ??
+      "")
+    : (options[0] ?? "");
+
+  return {
+    type: "choice",
+    choice,
+    confidence: probabilities[options.indexOf(choice)] ?? 0,
+    probabilities: Object.fromEntries(
+      options.map((option, index) => [option, probabilities[index] ?? 0]),
+    ),
+  };
+};
+
+const systemOneHandler = http.post("/v1/systemone", async ({ request }) => {
+  const body = (await request.json()) as {
+    model: string;
+    state: unknown;
+    questions: Record<string, MockQuestion>;
+  };
+  const router = body.model.endsWith(`/${routerTask.name}`);
+
+  await delay(250);
+
+  return HttpResponse.json<components["schemas"]["SystemOneResponse"]>({
+    model: body.model,
+    answers: Object.fromEntries(
+      Object.entries(body.questions).map(([name, question]) => [
+        name,
+        mockAnswer(question, router),
+      ]),
+    ),
+    usage: {
+      input_tokens: JSON.stringify(body).length,
+      cached_input_tokens: 0,
+      output_tokens: 0,
+    },
+    latency_ms: 42,
+  });
+});
+
+const decisionModelsHandler = http.get("/api/v1/models", () =>
+  HttpResponse.json<components["schemas"]["ModelList"]>({
+    ...list<components["schemas"]["Model"]>(
+      model,
+      decisionModel(
+        "gradiated/linden-1",
+        "linden-1",
+        "linden-1 answers typed questions about text and structured state, returning calibrated choices, probabilities and scores instead of generated text.",
+      ),
+      decisionModel(
+        "gradiated/router-heads",
+        "Router heads",
+        "Serves routers trained with grad's router recipe.",
+        "unavailable",
+      ),
+    ),
+    service_tiers: [...SERVICE_TIER_PRICING_POLICY],
+  }),
+);
+
+export const decisionPlaygroundHandlers = [
+  decisionModelsHandler,
+  systemOneHandler,
+  http.get("/api/v1/workspaces/:workspaceId/tasks", () =>
+    HttpResponse.json(
+      list<components["schemas"]["Task"]>(
+        { ...task, production_version_id: version.id },
+        routerTask,
+      ),
+    ),
+  ),
+  http.get("/api/v1/workspaces/:workspaceId/tasks/:task/versions", () =>
+    HttpResponse.json(list(routerVersion)),
+  ),
+  ...handlers,
+];
+export const decisionFailureHandlers = [
+  http.post("/v1/systemone", () =>
+    HttpResponse.json(
+      {
+        error: {
+          message:
+            "The questions' prompt is longer than the model's 32,768-token limit.",
+        },
+      },
+      { status: 400 },
+    ),
+  ),
+  ...decisionPlaygroundHandlers,
+];
+
 const otherOrganizationId = "00000000-0000-4000-8000-000000000011";
 const consentWorkspaces: Record<string, components["schemas"]["Workspace"][]> =
   {
@@ -832,6 +1046,25 @@ export const oauthConsentHandlers = (currentUser: CurrentUser = user) => [
     ),
   ),
   ...handlersFor(currentUser),
+];
+
+export const oauthDeviceHandlers = (currentUser: CurrentUser = user) => [
+  http.get("/api/v1/me/oauth-device", () =>
+    HttpResponse.json({
+      client_name: "grad CLI",
+      scopes: ["training", "offline_access"],
+      resource: "https://api.gradiated.com/training",
+      expires_at: "2030-01-01T00:00:00.000Z",
+    }),
+  ),
+  http.post("/api/v1/me/oauth-device", async ({ request }) => {
+    const body = (await request.json()) as { accept?: boolean };
+
+    return HttpResponse.json({
+      status: body.accept ? "approved" : "denied",
+    });
+  }),
+  ...oauthConsentHandlers(currentUser),
 ];
 
 // Two organizations, each with a workspace named Production.

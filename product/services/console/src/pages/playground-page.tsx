@@ -1,22 +1,38 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { MessagesSquare, RotateCcw } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { ModelIcon } from "@/components/model-label";
 import { ChatComposer } from "@/components/playground/chat-composer";
 import { ChatMessage } from "@/components/playground/chat-message";
 import { CodeDialog } from "@/components/playground/code-dialog";
+import { DecisionPlayground } from "@/components/playground/decision-playground";
 import { McpPicker } from "@/components/playground/mcp-picker";
-import { PlaygroundSettingsPanel } from "@/components/playground/playground-settings";
+import {
+  ModelPicker,
+  PlaygroundSettingsPanel,
+} from "@/components/playground/playground-settings";
 import { Button } from "@/components/ui/button";
+import { useDecisionRuns } from "@/hooks/use-decision-runs";
 import { usePlaygroundChat } from "@/hooks/use-playground-chat";
 import { usePlaygroundCredential } from "@/hooks/use-playground-credential";
 import { usePlaygroundMcp } from "@/hooks/use-playground-mcp";
 import { usePlaygroundModels } from "@/hooks/use-playground-models";
 import { useProductContext } from "@/hooks/use-product-context";
+import { useRouterCandidates } from "@/hooks/use-router-candidates";
+import {
+  decisionRequest,
+  decisionSnippet,
+  draftProblems,
+  exampleDraft,
+  hasProblems,
+  routerDraft,
+  type DecisionDraft,
+} from "@/lib/decision";
 import { functionTools } from "@/lib/mcp";
 import {
   chatRequest,
+  requestSnippet,
   DEFAULT_SETTINGS,
   supportsTools,
   NO_CAPABILITIES,
@@ -45,6 +61,7 @@ export const PlaygroundPage = () => {
   const options = { ...DEFAULT_SETTINGS, ...stored?.options };
   const chat = usePlaygroundChat(workspaceId);
   const mcp = usePlaygroundMcp(workspaceId, apiKey);
+  const decisions = useDecisionRuns(workspaceId);
 
   // A model in the URL wins; otherwise reopen the last one used here.
   const model =
@@ -70,6 +87,27 @@ export const PlaygroundPage = () => {
     capabilities: model?.capabilities ?? NO_CAPABILITIES,
   };
   const toolsSupported = supportsTools(settings.capabilities);
+  const decision = model !== undefined && model.kind !== "chat";
+  const router = useRouterCandidates(model);
+  const defaultDraft = useMemo(
+    () =>
+      model?.kind === "router"
+        ? routerDraft(router.candidates ?? [])
+        : exampleDraft(),
+    [model?.id, model?.kind, router.candidates?.join("\n")],
+  );
+  const draft =
+    (modelId ? stored?.decisions?.[modelId] : undefined) ?? defaultDraft;
+  const modelRuns = decisions.runs.filter((run) => run.model === modelId);
+
+  const changeDraft = (next: DecisionDraft) => {
+    if (!modelId) return;
+
+    update(workspaceId, (conversation) => ({
+      ...conversation,
+      decisions: { ...conversation.decisions, [modelId]: next },
+    }));
+  };
 
   const changeSettings = ({
     model: nextModel,
@@ -93,27 +131,54 @@ export const PlaygroundPage = () => {
     <ConsolePage
       page="playground"
       title="Playground"
-      description="Chat with hosted and fine-tuned models before calling them from your application."
+      description="Chat with hosted and fine-tuned models, or ask decision models and routers, before calling them from your application."
       width="wide"
       actions={
-        <>
-          <CodeDialog
-            request={chatRequest(
-              settings,
-              chat.messages,
-              toolsSupported ? functionTools(mcp.tools) : [],
-            )}
-            disabled={!model || !chat.messages.length}
-          />
-          <Button
-            variant="outline"
-            disabled={!chat.messages.length}
-            onClick={chat.clear}
-          >
-            <RotateCcw />
-            Clear
-          </Button>
-        </>
+        decision ? (
+          <>
+            <CodeDialog
+              subject="request"
+              snippet={(language) =>
+                decisionSnippet(language, decisionRequest(model.id, draft))
+              }
+              disabled={hasProblems(
+                draftProblems(draft, { router: model.kind === "router" }),
+              )}
+            />
+            <Button
+              variant="outline"
+              disabled={!modelRuns.length}
+              onClick={() => decisions.clear(model.id)}
+            >
+              <RotateCcw />
+              Clear
+            </Button>
+          </>
+        ) : (
+          <>
+            <CodeDialog
+              snippet={(language) =>
+                requestSnippet(
+                  language,
+                  chatRequest(
+                    settings,
+                    chat.messages,
+                    toolsSupported ? functionTools(mcp.tools) : [],
+                  ),
+                )
+              }
+              disabled={!model || !chat.messages.length}
+            />
+            <Button
+              variant="outline"
+              disabled={!chat.messages.length}
+              onClick={chat.clear}
+            >
+              <RotateCcw />
+              Clear
+            </Button>
+          </>
+        )
       }
     >
       {hosted.isError ? (
@@ -129,43 +194,117 @@ export const PlaygroundPage = () => {
             aria-label="Conversation"
             className="flex h-[calc(100svh-15rem)] min-h-[28rem] flex-col overflow-hidden rounded-xl border bg-card shadow-sm"
           >
-            <Conversation messages={chat.messages} model={model} />
-            <div className="border-t p-3">
-              <ChatComposer
-                disabled={!model}
-                streaming={chat.streaming}
-                placeholder={`Message ${model?.label ?? "the model"}`}
-                onStop={chat.stop}
-                tools={<McpPicker mcp={mcp} toolsSupported={toolsSupported} />}
-                onSend={(content) =>
-                  void chat.send({
-                    apiKey,
-                    settings,
-                    content,
-                    tools: mcp.tools,
-                    callTool: mcp.callTool,
-                  })
+            {decision ? (
+              <DecisionPlayground
+                model={model}
+                draft={draft}
+                candidates={router.candidates}
+                runs={modelRuns}
+                running={decisions.running}
+                onChange={changeDraft}
+                onStop={decisions.stop}
+                onRun={() =>
+                  void decisions.run({ apiKey, model: model.id, draft })
                 }
               />
-            </div>
+            ) : (
+              <>
+                <Conversation messages={chat.messages} model={model} />
+                <div className="border-t p-3">
+                  <ChatComposer
+                    disabled={!model}
+                    streaming={chat.streaming}
+                    placeholder={`Message ${model?.label ?? "the model"}`}
+                    onStop={chat.stop}
+                    tools={
+                      <McpPicker mcp={mcp} toolsSupported={toolsSupported} />
+                    }
+                    onSend={(content) =>
+                      void chat.send({
+                        apiKey,
+                        settings,
+                        content,
+                        tools: mcp.tools,
+                        callTool: mcp.callTool,
+                      })
+                    }
+                  />
+                </div>
+              </>
+            )}
           </section>
           <aside
             aria-label="Settings"
             className="space-y-6 rounded-xl border bg-card p-5 shadow-sm lg:max-h-[max(calc(100svh-15rem),28rem)] lg:self-start lg:overflow-y-auto"
           >
-            <PlaygroundSettingsPanel
-              models={models}
-              loading={hosted.isLoading}
-              tiers={hosted.data?.service_tiers ?? []}
-              settings={settings}
-              onChange={changeSettings}
-            />
+            {decision ? (
+              <div className="space-y-5">
+                <ModelPicker
+                  models={models}
+                  loading={hosted.isLoading}
+                  value={model.id}
+                  onChange={(next) => changeSettings({ model: next })}
+                />
+                <DecisionModelNotes
+                  model={model}
+                  failed={router.failed}
+                  onReset={() => changeDraft(defaultDraft)}
+                />
+              </div>
+            ) : (
+              <PlaygroundSettingsPanel
+                models={models}
+                loading={hosted.isLoading}
+                tiers={hosted.data?.service_tiers ?? []}
+                settings={settings}
+                onChange={changeSettings}
+              />
+            )}
           </aside>
         </div>
       )}
     </ConsolePage>
   );
 };
+
+const DecisionModelNotes = ({
+  model,
+  failed,
+  onReset,
+}: {
+  model: PlaygroundModel;
+  failed: boolean;
+  onReset: () => void;
+}) => (
+  <div className="space-y-4 text-sm">
+    <p className="text-muted-foreground">
+      {model.kind === "router"
+        ? "A router picks which of its candidate models to call for a conversation. It answers one choice question over the candidates with each one's chance of success."
+        : (model.description ??
+          "A decision model answers typed questions about a state with calibrated probabilities instead of generated text.")}
+    </p>
+    {failed ? (
+      <p role="alert" className="text-destructive">
+        The router&apos;s candidates could not be loaded.
+      </p>
+    ) : null}
+    <div className="flex flex-wrap gap-2">
+      <Button variant="outline" size="sm" onClick={onReset}>
+        <RotateCcw />
+        {model.kind === "router" ? "Reset request" : "Load example"}
+      </Button>
+      <Button variant="ghost" size="sm" asChild>
+        <a
+          href="https://gradiated.com/docs/systemone-sdk/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          SystemOne docs
+        </a>
+      </Button>
+    </div>
+  </div>
+);
 
 const PINNED_THRESHOLD_PX = 32;
 

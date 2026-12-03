@@ -173,7 +173,66 @@ export const pageMeta = {
       await waitFor(() => expect(model).toBeEnabled());
       await userEvent.click(model);
       await body.findByRole("group", { name: "Your models" });
-      await body.findByRole("option", { name: "support-assistant" });
+      await body.findByRole("option", { name: "example/support-assistant" });
+    }
+
+    if (
+      parameters.playground === "decision" ||
+      parameters.playground === "decision-failure"
+    ) {
+      const decide = await canvas.findByRole(
+        "button",
+        { name: "Decide" },
+        { timeout: 10000 },
+      );
+      await waitFor(() => expect(decide).toBeEnabled());
+      await userEvent.click(decide);
+    }
+
+    if (parameters.playground === "decision") {
+      const answers = await canvas.findByRole("region", { name: "Answers" });
+      await within(answers).findByRole(
+        "region",
+        { name: "category" },
+        { timeout: 10000 },
+      );
+      await within(answers).findByText(/probability of yes/);
+      await within(answers).findByText(/on 0–2/);
+    }
+
+    if (parameters.playground === "decision-failure") {
+      await canvas.findByText(/32,768-token limit/, {}, { timeout: 10000 });
+    }
+
+    if (parameters.playground === "decision-problems") {
+      await userEvent.click(
+        await canvas.findByRole(
+          "button",
+          { name: "Add question" },
+          { timeout: 10000 },
+        ),
+      );
+      await userEvent.click(canvas.getByRole("button", { name: "Decide" }));
+      await canvas.findByText("Name the question.");
+    }
+
+    if (parameters.playground === "decision-models") {
+      const model = await canvas.findByRole("combobox", { name: "Model" });
+      await waitFor(() => expect(model).toBeEnabled());
+      await userEvent.click(model);
+      await body.findByRole("group", { name: "Decision models" });
+      await body.findByRole("option", { name: "linden-1" });
+      await body.findByRole("option", { name: "example/support-router" });
+    }
+
+    if (parameters.playground === "router") {
+      await canvas.findByRole(
+        "checkbox",
+        { name: "anthropic/claude-opus-4-7" },
+        { timeout: 10000 },
+      );
+      await userEvent.click(canvas.getByRole("button", { name: "Route" }));
+      await canvas.findByText(/need not sum to 100%/, {}, { timeout: 10000 });
     }
 
     await waitFor(
@@ -185,7 +244,11 @@ export const pageMeta = {
           canvasElement.ownerDocument.body.querySelector(".animate-pulse"),
         ).toBeNull();
         expect(body.queryAllByRole("alert")).toHaveLength(
-          parameters.playground === "unavailable" ? 1 : 0,
+          ["unavailable", "decision-failure", "decision-problems"].includes(
+            parameters.playground,
+          )
+            ? 1
+            : 0,
         );
       },
       { timeout: 10000 },

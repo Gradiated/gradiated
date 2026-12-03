@@ -10,6 +10,7 @@ import type {
 import type { Model } from "@/api/queries";
 import type { components } from "@/api/schema";
 import { formatUsd } from "@/lib/format";
+import { ROUTER_MODEL_ID } from "@/lib/decision";
 import { privateModelName } from "@/lib/model-name";
 import type { TaskRow } from "@/store/fine-tuning-types";
 
@@ -101,19 +102,29 @@ export type AssistantMessage = Extract<
 
 export type ModelSource = "hosted" | "workspace";
 
+// Chat models generate text; decision models answer SystemOne questions, and a
+// router is a decision model whose one question picks a model to call.
+export type ModelKind = "chat" | "decision" | "router";
+
 export interface PlaygroundModel {
   id: string;
   label: string;
   iconId: string;
   source: ModelSource;
+  kind: ModelKind;
+  // The published task behind a workspace model.
+  task?: string;
+  description?: string;
   available: boolean;
   capabilities: ModelCapabilities;
 }
 
-export const MODEL_SOURCE_LABEL: Record<ModelSource, string> = {
-  hosted: "Hosted models",
-  workspace: "Your models",
-};
+export const modelGroup = ({ source, kind }: PlaygroundModel) =>
+  source === "workspace"
+    ? "Your models"
+    : kind === "chat"
+      ? "Hosted models"
+      : "Decision models";
 
 // Unset values take the model's catalog default, which the panel shows and requests send.
 export type PlaygroundOptions = Omit<
@@ -200,68 +211,81 @@ const capabilities = (model: Model | undefined): ModelCapabilities => {
   };
 };
 
+const hostedKind = (model: Model): ModelKind =>
+  model.properties.type === "decision" ? "decision" : "chat";
+
+// A task serves what its base model serves; routers publish onto the router model.
+const taskKind = (task: TaskRow, hosted: readonly Model[]): ModelKind => {
+  if (task.base_model_id === ROUTER_MODEL_ID) return "router";
+
+  const base = hosted.find((model) => model.id === task.base_model_id);
+
+  return base ? hostedKind(base) : "chat";
+};
+
 // A task is callable as `<org-slug>/<task>` once it has a production version.
 export const playgroundModels = (
   hosted: readonly Model[],
   tasks: readonly TaskRow[],
   organizationSlug: string,
   version?: { name: string; task: string },
-): PlaygroundModel[] => [
-  ...hosted
+): PlaygroundModel[] => {
+  const servedTask = (task: TaskRow, id: string): PlaygroundModel => ({
+    id,
+    label: id,
+    iconId: task.base_model_id ?? task.name,
+    source: "workspace",
+    kind: taskKind(task, hosted),
+    task: task.name,
+    available: true,
+    capabilities: capabilities(
+      hosted.find((model) => model.id === task.base_model_id),
+    ),
+  });
+  const hostedModels = hosted
     .filter(
       (model) =>
-        model.properties.type === "chat" &&
+        model.id !== ROUTER_MODEL_ID &&
         !TRAINING_ONLY_MODELS.some((base) => base.id === model.id),
     )
-    .map((model) => ({
+    .map((model): PlaygroundModel => ({
       id: model.id,
       label: catalogModel(model.id)?.displayName ?? model.name,
       iconId: model.id,
-      source: "hosted" as const,
+      source: "hosted",
+      kind: hostedKind(model),
+      description: model.properties.description,
       available: model.status === "available",
       capabilities: capabilities(model),
-    })),
-  // The gateway rejects a name that is also a hosted model id as ambiguous.
-  ...tasks
-    .map((task) => ({
-      task,
-      id: privateModelName(organizationSlug, task.name),
-    }))
-    .filter(
-      ({ task, id }) =>
-        task.production_version_id !== null &&
-        !hosted.some((model) => model.id === id),
-    )
-    .map(({ task, id }) => ({
-      id,
-      label: id,
-      iconId: task.base_model_id ?? task.name,
-      source: "workspace" as const,
-      available: true,
-      capabilities: capabilities(
-        hosted.find((model) => model.id === task.base_model_id),
-      ),
-    })),
-  ...tasks
-    .filter(
-      (task) =>
-        version?.task === task.name &&
-        version.name.startsWith(
-          `${privateModelName(organizationSlug, task.name)}/`,
-        ) &&
-        !hosted.some((model) => model.id === version.name),
-    )
-    .map((task) => ({
-      id: version!.name,
-      label: version!.name,
-      iconId: task.base_model_id ?? task.name,
-      source: "workspace" as const,
-      available: true,
-      capabilities: capabilities(
-        hosted.find((model) => model.id === task.base_model_id),
-      ),
-    })),
-];
+    }));
+
+  return [
+    ...hostedModels.filter(({ kind }) => kind === "chat"),
+    ...hostedModels.filter(({ kind }) => kind !== "chat"),
+    // The gateway rejects a name that is also a hosted model id as ambiguous.
+    ...tasks
+      .map((task) => ({
+        task,
+        id: privateModelName(organizationSlug, task.name),
+      }))
+      .filter(
+        ({ task, id }) =>
+          task.production_version_id !== null &&
+          !hosted.some((model) => model.id === id),
+      )
+      .map(({ task, id }) => servedTask(task, id)),
+    ...tasks
+      .filter(
+        (task) =>
+          version?.task === task.name &&
+          version.name.startsWith(
+            `${privateModelName(organizationSlug, task.name)}/`,
+          ) &&
+          !hosted.some((model) => model.id === version.name),
+      )
+      .map((task) => servedTask(task, version!.name)),
+  ];
+};
 
 export type PlaygroundRequest = Omit<ChatCompletionParameters, "session_id">;
 

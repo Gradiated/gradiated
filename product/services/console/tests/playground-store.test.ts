@@ -21,6 +21,8 @@ describe("playgroundConversation", () => {
           messages: [],
           sessionId: "session",
           mcpServers: [],
+          decisions: {},
+          decisionRuns: [],
         },
       },
       "workspace",
@@ -45,6 +47,24 @@ describe("playgroundConversation", () => {
     expect(mcpServers).toMatchObject([
       { id: GRADIATED_MCP_SERVER_ID, enabled: true },
     ]);
+  });
+
+  it("gives conversations saved before decision models no drafts or runs", () => {
+    const { decisions, decisionRuns } = playgroundConversation(
+      {
+        workspace: {
+          model: undefined,
+          options: DEFAULT_SETTINGS,
+          messages: [],
+          sessionId: "session",
+          mcpServers: [],
+        } as unknown as Parameters<typeof playgroundConversation>[0][string],
+      },
+      "workspace",
+    );
+
+    expect(decisions).toEqual({});
+    expect(decisionRuns).toEqual([]);
   });
 });
 

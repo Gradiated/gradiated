@@ -188,17 +188,25 @@ copies (the TypeScript `RouterPolicy` and the recipe's `route`/`route_utility`)
 are tested against one shared fixture file in grad
 (`spec/fixtures/router_policy.json`), so the four cannot drift.
 
-**Subsets.** When the request offers a subset `S` of the candidates:
+**Subsets.** When the request offers a subset `S` of the candidates, the trained
+policy runs unchanged on a restricted `route_order` and fallback:
 
-1. the policy's pool becomes `route_order ∩ S`, in trained order;
-2. the fallback stays `fallback_model` if it is in `S`; otherwise it becomes the
-   member of `S` with the highest calibrated success probability (ties: lower
-   price, then trained candidate order), and is removed from the pool;
-3. the trained `lambda` or `threshold` is applied unchanged over that pool;
+1. the route order becomes `route_order ∩ S`, in trained order;
+2. the fallback stays `fallback_model` if it is in `S`. Otherwise the substitute
+   fallback is the member of `S` with the highest calibrated success
+   probability (ties: lower price, then trained candidate order), and it is
+   taken out of the route order so it is not listed twice;
+3. the trained rule then applies exactly as in `RouterPolicy.route`:
+   - `utility`: `argmax (p − λ·price)` over the route order **plus the
+     fallback**, so the fallback can always win;
+   - `threshold`: the first model in the route order at or above the
+     threshold, else the fallback;
 4. `probabilities` covers exactly `S`.
 
-A single offered candidate is returned as is. The full set behaves exactly as
-the trained policy.
+A single offered candidate is returned as is. With the full set nothing is
+restricted and the result is the trained policy's. The shared fixtures check
+both (`spec/fixtures/router_policy.json`: full-set utility and threshold cases,
+subsets with and without the fallback).
 
 ## SDKs
 

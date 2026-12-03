@@ -1,17 +1,15 @@
 # Training overview
 
-<DocsLead>We built a platform for training task-specific models.</DocsLead>
+<DocsLead>We want you to build task-specific models.</DocsLead>
 
-Our recipes, SDKs and CLI are open-source.
-Run them locally, self-host or connect to [Gradiated Cloud](https://api.gradiated.com).
+Our training recipes, SDKs and CLI are free to use and customize.
+Run them locally, self-host or connect to [Gradiated Cloud](https://api.gradiated.com). Keep your data, and own your models. We'll serve them for you if you like.
 
 ## Quickstart
 
-Our quickstart walks you through a few small tasks and uses Gradiated Cloud for convenience.
-Have your agent take a look at [training.md](/docs/training.md), but here is a human overview.
+Our quickstart walks you through a couple starter tasks to orient you on the platform. It uses Gradiated Cloud for convenience.
 
-When you're ready to get started, take a look at our Model Router Recipe, or Decision Model Recipe.
-If you prefer to orient yourself locally, head to our Self Hosting page.
+If you'd rather not, then head straight to our [Model Router](/docs/training/recipes/router/), or [Decision Model](/docs/training/recipes/decision-model/) recipes. If you're keen to self-host anyways, then this is for you, [Self Hosting Guide](/docs/training/self-hosting/).
 
 <DocsSteps id="training-quickstart">
 <DocsStep title="Install the CLI">
@@ -20,7 +18,7 @@ If you prefer to orient yourself locally, head to our Self Hosting page.
 brew install gradiated/tap/grad
 ```
 
-Check it worked with `grad --version`.
+Did it work? `grad --version`.
 
 </DocsStep>
 <DocsStep title="Sign in">
@@ -29,38 +27,36 @@ Check it worked with `grad --version`.
 grad login
 ```
 
-This opens your browser. New accounts get $5 of free credit, so you don't need a card.
+This opens your browser, and gives you the option to view the UI.
 
 </DocsStep>
 <DocsStep title="Import a dataset">
-
-Much to learn, your model has. Its first lesson, this data is.
 
 ```bash
 grad datasets import hf dvgodoy/yoda_sentences --split train --column prompt=sentence --column completion=translation_extra
 ```
 
+Much to learn, your model has.
+
 </DocsStep>
 <DocsStep title="See what training will cost">
-
-Nothing runs and nothing is charged yet:
 
 ```bash
 grad train --plan --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off
 ```
 
+Use the plan flag to estimate cost before training.
+
 </DocsStep>
 <DocsStep title="Train your model">
 
-Run the same command without `--plan`. `--max-cost-usd 1` stops it before it spends more than $1:
+The following training run will spend a maximum of $0.05 of your $5.00 tutorial balance.
 
 ```bash
-grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 1 --wait
+grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.05 --wait
 ```
 
-You can watch it train live in your terminal:
-
-<DocsRunReplay />
+Use `--max-cost-usd` to set a price caps.
 
 </DocsStep>
 <DocsStep title="Chat with it">
@@ -69,7 +65,10 @@ You can watch it train live in your terminal:
 grad ui
 ```
 
-Open **Artifacts**, pick `yoda` and click **Chat in Playground**. Type any sentence and it comes back the way Yoda would say it. Add `qwen/qwen3-0.6b` alongside it to see what training changed.
+Find your training run in the **Runs** tab, and your trained model under **Artifacts**.
+Click **Chat in Playground**.
+
+Learned, you have. Your model, we shall see. Talk to it, you must.
 
 </DocsStep>
 </DocsSteps>

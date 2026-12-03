@@ -2430,6 +2430,14 @@
   margin-block-start: calc(0.6 * var(--u));
 }
 
+.gr-root .gr-doc-step-body {
+  margin-block-start: 0.6em;
+}
+
+.gr-root .gr-doc-step-body > * + * {
+  margin-block-start: 1.1em;
+}
+
 /* The heading is the positioned box; the number hangs in the step's gutter. */
 .gr-doc-step-number {
   position: absolute;

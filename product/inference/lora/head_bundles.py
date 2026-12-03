@@ -26,6 +26,7 @@ import logging
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import threading
@@ -39,6 +40,8 @@ MAX_DISK_BUNDLES = 2048
 MAX_LOADS = 2  # Cold loads (fetch and parse) at once; another version's cold load answers 503 meanwhile.
 LOAD_RETRY_AFTER_SECONDS = 2
 VERIFIED = ".verified.json"
+SHA256 = re.compile(r"[0-9a-f]{64}")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 class HeadUnavailable(Exception):
@@ -237,16 +240,23 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, *, adapter_format, payload
 
     def fetch(workspace_id, version_id):
         deadline = time.monotonic() + deadline_seconds
+        if not isinstance(version_id, str) or not UUID.fullmatch(version_id):
+            raise BundleUnavailable("the version id is not a UUID")
         try:
             grant = resolve(version_id, workspace_id, deadline=deadline)
             adapter = grant["version"]["adapter"]
             identity, kind, size, digest = (grant["version"]["id"], adapter.get("format"), adapter.get("size_bytes"),
                                             adapter["sha256"])
-            destination = root / artifacts.cache_key(grant["version"])
         except Exception as exc:  # The API, a malformed or partial grant: retry later.
             raise BundleUnavailable(f"no usable grant: {type(exc).__name__}: {exc}") from None
-        if identity != version_id or not isinstance(digest, str):
+        # Both name the cache directory: validated before any path is built from them.
+        if not isinstance(identity, str) or not UUID.fullmatch(identity) or identity != version_id:
             raise BundleUnavailable("the grant is for another version")
+        if not isinstance(digest, str) or not SHA256.fullmatch(digest):
+            raise BundleUnavailable("the grant's sha256 is not 64 lowercase hex characters")
+        destination = root / artifacts.cache_key(grant["version"])
+        if destination.resolve().parent != root.resolve() or destination.name != f"{identity}-{digest}":
+            raise BundleUnavailable("the grant names a cache path outside the bundle directory")
         if kind != adapter_format:
             raise ValueError(f"the version is a {kind}, not a {adapter_format}")
         if type(size) is not int or not 0 < size <= max_bytes:
@@ -300,6 +310,8 @@ def local_fetcher(root):
     root = Path(root)
 
     def fetch(workspace_id, version_id):
+        if not isinstance(version_id, str) or not UUID.fullmatch(version_id):
+            raise ValueError("the version id is not a UUID")
         directory = root / version_id
         if not directory.is_dir():
             raise FileNotFoundError(f"no local bundle {directory}")

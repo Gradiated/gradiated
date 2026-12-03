@@ -861,6 +861,24 @@ class FetchFailureTests(FetcherBase):
                 self.store(fetch).get(WORKSPACE, VERSION)
             self.assertEqual(caught.exception.invalid, invalid)
 
+    def test_grant_values_never_name_a_path_outside_the_cache(self):
+        good = hashlib.sha256(self.archive).hexdigest()
+        victim = self.tmp / 'victim'
+        bad = [('sha256', '../../../../' + str(victim)), ('sha256', good.upper()), ('sha256', good[:63]),
+               ('sha256', good + '/..'), ('sha256', 7), ('id', '../' + VERSION), ('id', VERSION.upper())]
+        for field, value in bad:
+            adapter = {'format': 'decision_bundle', 'size_bytes': len(self.archive), 'sha256': good}
+            version = {'id': VERSION, 'name': VERSION, 'adapter': adapter}
+            (adapter if field == 'sha256' else version)[field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(head_bundles.HeadUnavailable) as caught:
+                self.store(self.fetcher(grant={'version': version})).get(WORKSPACE, VERSION)
+            self.assertFalse(caught.exception.invalid)  # a malformed grant is retryable, not a bad bundle
+        self.assertEqual(self.downloads, 0)
+        self.assertFalse(victim.exists())
+        self.assertEqual([p.name for p in (self.tmp / 'cache').iterdir()], [])
+        with self.assertRaises(ValueError):
+            head_bundles.local_fetcher(self.tmp)(WORKSPACE, '../' + VERSION)
+
     def test_long_configs_fit_their_own_limit(self):
         from fixtures import grad_bundle
 

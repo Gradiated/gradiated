@@ -75,7 +75,7 @@ jobs:
       - name: Create read-only release state token
         if: env.RELEASE_STATE_ROOT != ''
         id: read-release-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -91,7 +91,7 @@ jobs:
           path: infra-release-state
           token: ${{ steps.read-release-token.outputs.token }}
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # v6.2.3
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           aws-region: ${{ env.AWS_REGION }}
           role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/gradiated-prod-deployment
@@ -111,7 +111,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends skopeo
           fi
       - if: steps.verified.outputs.publish == 'true'
-        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
       - name: Publish the verified image without rebuilding
         if: steps.verified.outputs.publish == 'true'
         env:

@@ -17,7 +17,7 @@ All Qwen3 models support hybrid thinking (`thinking="auto"` by default; see [Cha
 
 | Model ID          | Best for                                                          | Adapters        | GPU memory        | Notes                                                                              |
 | ----------------- | ----------------------------------------------------------------- | --------------- | ----------------- | ---------------------------------------------------------------------------------- |
-| `qwen/qwen3-0.6b` | Model routers, fast classifiers, latency-critical SFT             | LoRA            | 8 GB              | Default backbone for `RouterRecipe`.                                               |
+| `qwen/qwen3-0.6b` | Model routers, fast classifiers, latency-critical SFT             | LoRA            | 8 GB              | The only backbone for `RouterRecipe` (a head on the frozen model).                 |
 | `qwen/qwen3-1.7b` | Lightweight extraction, formatting, high-volume structured output | LoRA            | 12 GB             | Fast and cheap; supports `merge_on_export=True`.                                   |
 | `qwen/qwen3-4b`   | Fast assistants, narrow coding and SQL helpers                    | LoRA, Cartridge | 20 GB             | Smallest model supporting Cartridges; default `DistillRecipe` student.             |
 | `qwen/qwen3-8b`   | General SFT, DPO, GRPO, RL, Cartridges, and reward models         | LoRA, Cartridge | 36 GB             | Default for SFT, DPO, GRPO, Cartridge, and reward-model runs.                      |

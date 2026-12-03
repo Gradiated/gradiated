@@ -22,7 +22,7 @@ Start with ~500 prompts per candidate model (2,000+ for diverse workloads) in a 
 
 ## Train the router
 
-By default, `RouterRecipe` trains a `qwen/qwen3-0.6b` router, holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
+`RouterRecipe` always trains the same router: a linear head on frozen `qwen/qwen3-0.6b`, chosen because a LoRA recovered no more of the routing gain on public routing benchmarks while costing a per-router adapter to serve. Each prompt is encoded once and the head is fit on those states, so training is fast. It holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -135,7 +135,7 @@ grad runs create -f support-router.yaml --max-cost-usd 20 --wait
 | `rubric`           | required when >1 score             | Pass a score name (`"resolved"`), a `Judge`, or a `Rubric` of judges/validators.                                   |
 | `max_quality_drop` | `0.02`                             | Maximum acceptable quality drop vs. the fallback model (e.g. `0.01` for stricter SLA, `0.05` for maximum savings). |
 | `pricing`          | from `metrics.cost_usd` or catalog | Override USD-per-request cost per candidate model.                                                                 |
-| `model`            | `"qwen/qwen3-0.6b"`                | Upgrade to `"qwen/qwen3-1.7b"` for subtle routing boundaries.                                                      |
+| `model`, `adapter` | `"qwen/qwen3-0.6b"`, `FrozenHead`  | Fixed: the recipe trains only this configuration. Another base model or adapter is an error before the run starts. |
 
 See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for all options. Combine a router with [SFT](/docs/training/recipes/sft/) or [distillation](/docs/training/recipes/distillation/) by routing between your fine-tuned small model and a frontier fallback (logged and scored via `rubric="<score>"`).
 
@@ -177,9 +177,91 @@ Inspect `run.eval_report` before shipping. `RouterRecipe` separates calibration 
 
 <DocsRouterFrontier />
 
-## Use the router
+## Route with your trained router
 
-The run exports a `router_bundle` containing the backbone LoRA, scoring head, and `router_config.json` (candidates, per-candidate `temperatures`, `policy`, calibrated `lambda` / `threshold`, pricing, and fallback). Download it and apply routing decisions with the zero-dependency **`RouterPolicy`** built into both the Python and TypeScript SDKs (or load weights directly with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle)):
+<DocsCallout label="Rolling out on Gradiated Cloud">
+  Hosted routers need the router serving pool, which is rolling out. Until it is
+  live, publishing a `router_bundle` answers `format_not_servable_yet`; serve
+  the bundle yourself with `RouterPolicy` below.
+</DocsCallout>
+
+Every router is a small head on the same frozen `qwen/qwen3-0.6b`, so all published routers share one serving pool on Gradiated Cloud and each adds only its head. Any router the recipe trains can be published.
+
+Publish the router's artifact as a model on Gradiated Cloud, then ask it which model to call before each LLM call. You keep calling the model yourself, with your own client, keys and billing; the router never sits in that path. This router chooses between the Gradiated-hosted `qwen/qwen3-8b` and `qwen/qwen3-32b`, so the examples call them through Gradiated's OpenAI-compatible endpoint; a router trained on other providers' models returns their names for your own clients.
+
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
+
+```python
+import os
+
+from grad import Grad
+from openai import OpenAI
+
+router = Grad().router("your-org/support-router", fallback="qwen/qwen3-32b")
+llm = OpenAI(base_url="https://api.gradiated.com/v1", api_key=os.environ["GRADIATED_API_KEY"])
+
+pick = router.select(messages)  # never raises on a router failure
+resp = llm.chat.completions.create(model=pick.model, messages=messages)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import { Grad } from "@gradiated/grad";
+import OpenAI from "openai";
+
+const router = new Grad().router("your-org/support-router", {
+  fallback: "qwen/qwen3-32b",
+});
+const llm = new OpenAI({
+  baseURL: "https://api.gradiated.com/v1",
+  apiKey: process.env.GRADIATED_API_KEY,
+});
+
+const pick = await router.select(messages); // never throws on a router failure
+const resp = await llm.chat.completions.create({
+  model: pick.model,
+  messages,
+});
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Go">
+
+```go
+router := client.Router("your-org/support-router", grad.RouterOptions{Fallback: "qwen/qwen3-32b"})
+pick, err := router.Select(ctx, messages, nil) // err only for invalid arguments
+// call pick.Model with your own LLM client
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Rust">
+
+```rust
+let router = client.router("your-org/support-router", grad::RouterOptions::new("qwen/qwen3-32b"));
+let pick = router.select(&messages, grad::SelectOptions::default()).await?;
+// call pick.model with your own LLM client
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
+
+- **`messages`** are the chat messages exactly as you will send them to the LLM. The router renders them with the same template it was trained on. Routers read text only: image, audio or file parts make the call fall back. OpenAI's `developer` role is read as `system`, the same as when your traces were imported for training.
+- **`select` returns** `model`, `confidence` (the chosen model's calibrated probability of success), `probabilities` (each candidate's, independent of each other, so they don't sum to one), `decision_id`, `router_version` and `fallback`.
+- **It fails open.** On a timeout (300 ms by default), an error or a busy router it returns your `fallback` with `fallback=True` and logs a warning. Pass `strict=True` to raise instead.
+- **Model names** are the candidate names in your training data, the ones the router chooses between, with their case kept (spellings that differ only in case are one model). Train with the names your LLM client expects (`gpt-5.5` for OpenAI's API, `openai/gpt-5.5` for an OpenRouter-style gateway), or map `pick.model` to a client and model before the call when you route across providers.
+- **`candidates`** restricts one call to some of the trained candidates, for example while a provider is down: `router.select(messages, candidates=["qwen/qwen3-8b", "qwen/qwen3-32b"])`. A model the router wasn't trained on is an error.
+- **The policy runs on Gradiated Cloud**, as trained: publishing a new version or rolling back changes routing with no SDK upgrade.
+
+The next training set comes from your traces. Your LLM provider or observability tool records which model answered and how it scored; import those traces with a [source](/docs/training/trajectories/#send-feedback-from-production) and retrain. To join routing decisions to those traces, optionally put `pick.decision_id` and `pick.router_version` in your LLM call's metadata or your tracing tool's tags. Traces only score the model the router chose, so a retrained router sees few labels for the alternatives on prompts where it was confident.
+
+## Use the router yourself
+
+To serve a router on your own hardware, run the bundle with the `router_bundle` reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle): it loads the pinned backbone, renders the messages and computes the head's logits. `RouterPolicy` then turns those logits into a routing decision; it does not run the model itself.
+
+The run exports a `router_bundle` containing the scoring head (`router_head.safetensors`) and `router_config.json` (candidates, per-candidate `temperatures`, `policy`, calibrated `lambda` / `threshold`, pricing, and fallback). Download it and apply routing decisions with the zero-dependency **`RouterPolicy`** built into both the Python and TypeScript SDKs (or load weights directly with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle)):
 
 ```bash
 grad artifacts download support-router@latest --output ./support-router

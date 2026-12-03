@@ -2391,44 +2391,6 @@
 
 /* -- tutorial steps -------------------------------------------------------- */
 
-.gr-root .gr-doc-steps-progress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4em 0.9em;
-  margin-block: var(--u);
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.gr-doc-steps-bar {
-  position: relative;
-  flex: 1 1 8rem;
-  max-width: 14rem;
-  height: 3px;
-  background: var(--color-rule);
-}
-
-.gr-doc-steps-bar::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--done, 0%);
-  background: var(--color-interactive);
-  transition: width var(--dur-fast) var(--ease-response);
-}
-
-.gr-doc-steps-progress button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .gr-root .gr-doc-steps-list {
   margin: 0;
   padding: 0;
@@ -2459,6 +2421,14 @@
   margin-block-start: calc(0.6 * var(--u));
 }
 
+.gr-root .gr-doc-step-body {
+  margin-block-start: 0.6em;
+}
+
+.gr-root .gr-doc-step-body > * + * {
+  margin-block-start: 1.1em;
+}
+
 /* The heading is the positioned box; the number hangs in the step's gutter. */
 .gr-doc-step-number {
   position: absolute;
@@ -2475,27 +2445,6 @@
   font-weight: 600;
   line-height: 1;
   transform: translateY(0.15em);
-}
-
-.gr-doc-step[data-done] .gr-doc-step-number {
-  border-color: var(--color-interactive);
-  background: var(--color-interactive);
-  color: var(--color-inverse);
-}
-
-.gr-root .gr-doc-step-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45em;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.gr-doc-step-check input {
-  width: 1rem;
-  height: 1rem;
-  accent-color: var(--color-interactive);
 }
 
 @media (max-width: 40rem) {

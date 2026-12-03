@@ -128,6 +128,11 @@ impl HostedRequest {
             .map_or(0, crate::PrivateAdapter::cartridge_tokens);
         if let Some(decision) = &mut request.decision {
             decision.model.clone_from(&model.id);
+            if adapter.as_ref().is_some_and(|adapter| {
+                adapter.is_decision() && !adapter.decision_accepts(decision.answer_shapes())
+            }) {
+                return Err(GatewayError::invalid_request(Some("questions")));
+            }
         }
 
         request.session_id = cache_key.as_ref().map(|key| key.value.clone());
@@ -646,7 +651,18 @@ impl RequestCoordinator {
             });
             base
         });
-        if let Some(adapter) = &adapter {
+        if let Some(adapter) = adapter.as_ref().filter(|adapter| adapter.is_decision()) {
+            // Decision heads run only on the base model's SystemOne runtimes that declare
+            // them, at the exact serving revision the heads were validated for. Base-name
+            // requests keep every replica, so linden-1 itself is unaffected.
+            model.deployments.retain(|deployment| {
+                deployment.release.serves_head_format("decision_bundle")
+                    && deployment.release.model_revision == adapter.base_model_revision
+            });
+            if model.deployments.is_empty() {
+                return Err(GatewayError::ModelUnavailable);
+            }
+        } else if let Some(adapter) = &adapter {
             model.deployments.retain(|deployment| {
                 deployment.release.lora_enabled == Some(true)
                     && (!adapter.is_cartridge()
@@ -839,11 +855,16 @@ fn available_releases(model: &GatewayModel) -> Vec<(usize, String)> {
         .collect()
 }
 
+/// Replicas serve the same model release when they differ only in runtime revision or
+/// head formats. A rollout that adds head formats (linden-1 gaining `decision_bundle`)
+/// therefore keeps base-name traffic on old and new replicas alike; head-bundle
+/// versions are filtered to the replicas that list their format before this runs.
 fn same_model_release(left: &GatewayModelDeployment, right: &GatewayModelDeployment) -> bool {
     let mut release = left.release.clone();
     release
         .runtime_revision
         .clone_from(&right.release.runtime_revision);
+    release.head_formats.clone_from(&right.release.head_formats);
     release == right.release
 }
 

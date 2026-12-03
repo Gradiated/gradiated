@@ -509,3 +509,5 @@ Prefer primary research, official technical documentation and original teaching
 materials. Verify that each source supports the specific statement being cited.
 Adding this infrastructure does not supply or validate sources for older prose.
 Keep citation research and editorial changes scoped to the passages being revised.
+
+Library reading times use 200 words per minute, rounded up to at least one minute. Estimates exclude frontmatter, imports, markup, comments, and fenced code blocks. Interactive journeys use their rendered article prose (including the published-section limit for Sand), rather than the MDX wrapper. The article registry supplies the same estimate to previews and bylines.

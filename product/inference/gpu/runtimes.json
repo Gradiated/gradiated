@@ -190,9 +190,7 @@
       "tokenizer_path": "gradiated/linden-1",
       "tokenizer_revision": "ca21f84254e58d108e49747deefe08ceb3dfe939",
       "runtime_revision": "linden-064c233be1d1",
-      "head_formats": [
-        "decision_bundle"
-      ]
+      "head_formats": ["decision_bundle"]
     },
     "gpus": 1,
     "active_requests": 8,

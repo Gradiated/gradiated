@@ -46,6 +46,7 @@ export const ArticleReadingPage = ({
       <Band>
         <Module className="gr-module--top" index={0}>
           <Reading
+            readingMinutes={article.readingMinutes}
             author={article.author}
             authorHref={authorOf(article)?.path}
             authorTitle={

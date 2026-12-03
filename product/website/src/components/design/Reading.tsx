@@ -68,6 +68,7 @@ export const Reading = ({
   author,
   authorHref,
   authorTitle,
+  readingMinutes,
   byline,
   bylineDateTime,
   children,
@@ -84,6 +85,7 @@ export const Reading = ({
   /** The author's profile. */
   authorHref?: string;
   authorTitle?: string;
+  readingMinutes?: number;
   byline?: string;
   bylineDateTime?: string;
   children: ReactNode;
@@ -247,13 +249,20 @@ export const Reading = ({
 
         <div className="gr-read-body">
           <header className="gr-read-head">
-            {byline ? (
+            {/* The reading time sits with the date, so the line above the
+                title says when and how long. A draft has no date yet, so
+                the time stands alone. */}
+            {byline || readingMinutes ? (
               <p className="gr-read-byline">
-                {bylineDateTime ? (
-                  <time dateTime={bylineDateTime}>{byline}</time>
-                ) : (
-                  byline
-                )}
+                {byline ? (
+                  bylineDateTime ? (
+                    <time dateTime={bylineDateTime}>{byline}</time>
+                  ) : (
+                    byline
+                  )
+                ) : null}
+                {byline && readingMinutes ? " · " : null}
+                {readingMinutes ? `${readingMinutes} min read` : null}
               </p>
             ) : null}
             <h1 className="gr-read-title">{title}</h1>

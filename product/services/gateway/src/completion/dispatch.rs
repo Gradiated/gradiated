@@ -357,7 +357,7 @@ impl RuntimeCall {
 
                 RuntimeAttempt::Local {
                     runtime: self.runtime.clone(),
-                    deployment: deployment.clone(),
+                    deployment: Box::new(deployment.clone()),
                     request,
                     output_tokens: self.effective_output_tokens,
                     deadline: self.deadline,
@@ -454,7 +454,9 @@ impl RuntimeCall {
 enum RuntimeAttempt {
     Local {
         runtime: Arc<dyn ModelRuntime>,
-        deployment: GatewayModelDeployment,
+        // Boxed: the release grows with its optional fields, and the variants must stay
+        // close in size (clippy::large_enum_variant).
+        deployment: Box<GatewayModelDeployment>,
         request: InferenceRequest,
         output_tokens: u64,
         deadline: DateTime<Utc>,

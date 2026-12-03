@@ -7,6 +7,7 @@ import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { modelsQuery } from "@/api/queries";
+import type { components } from "@/api/schema";
 import { ModelLabel } from "@/components/model-label";
 import { formatFileSize, formatUsd } from "@/lib/format";
 import { tierPriceRows } from "@/pages/model-pricing";
@@ -64,6 +65,63 @@ export const ReportContents = ({
       </nav>
     </RailSection>
   ) : null;
+
+type DecisionQuestion = components["schemas"]["DecisionQuestion"];
+
+const QUESTION_TYPE_LABEL: Record<DecisionQuestion["type"], string> = {
+  choice: "Choice",
+  noul: "Yes/no",
+  score: "Score",
+};
+
+const questionOptions = (question: DecisionQuestion) =>
+  question.type === "noul"
+    ? "true, false"
+    : question.type === "score"
+      ? `levels 0–${question.options.length - 1}`
+      : question.options.join(", ");
+
+// A decision version answers only the questions it was trained on, each with its
+// trained type and options; a SystemOne request may ask any subset of them.
+export const DecisionQuestions = ({
+  questions,
+}: {
+  questions: Record<string, DecisionQuestion>;
+}) => {
+  const entries = Object.entries(questions);
+
+  return (
+    <RailSection
+      title="Questions"
+      aside={
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {entries.length.toLocaleString()} trained
+        </span>
+      }
+    >
+      <dl className="flex flex-col gap-2.5">
+        {entries.map(([name, question]) => (
+          <div key={name} className="flex min-w-0 flex-col gap-0.5 text-sm">
+            <dt className="flex items-baseline justify-between gap-3">
+              <span className="truncate font-mono text-xs" title={name}>
+                {name}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {QUESTION_TYPE_LABEL[question.type]}
+              </span>
+            </dt>
+            <dd
+              className="line-clamp-2 text-xs text-muted-foreground"
+              title={questionOptions(question)}
+            >
+              {questionOptions(question)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </RailSection>
+  );
+};
 
 export const VersionFacts = ({
   baseModelId,

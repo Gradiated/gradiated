@@ -20,6 +20,7 @@ fn state() -> TestServingState {
         format: crate::AdapterFormat::PeftLora,
         num_tokens: None,
         source_kind: None,
+        questions: Default::default(),
     });
     state
 }
@@ -279,5 +280,201 @@ async fn a_version_published_from_an_artifact_never_degrades_to_its_base_model()
     assert_eq!(
         private_request(Arc::new(state), "acme/task-a").await.err(),
         Some(GatewayError::ModelUnavailable)
+    );
+}
+
+fn decision_state(head_formats: Option<&[&str]>) -> TestServingState {
+    let mut state = state();
+    let adapter = state.adapter.as_mut().unwrap();
+    adapter.format = crate::AdapterFormat::DecisionBundle;
+    adapter.source_kind = Some("grad".to_owned());
+    adapter.questions = serde_json::from_value(serde_json::json!({
+        "pick": {"type": "choice", "options": ["a", "b"]},
+        "yes": {"type": "noul", "options": ["true", "false"]},
+        "level": {"type": "score", "options": ["0", "1"]}
+    }))
+    .unwrap();
+    let release = &mut state.model.as_mut().unwrap().deployments[0].release;
+    release.protocol = Some(crate::RuntimeProtocol::SystemOne);
+    release.lora_enabled = None;
+    release.head_formats =
+        head_formats.map(|formats| formats.iter().map(|format| (*format).to_owned()).collect());
+    state
+}
+
+async fn decision_request_with(
+    state: TestServingState,
+    questions: serde_json::Value,
+) -> Result<QualifiedRequest, GatewayError> {
+    let mut body = crate::systemone::fixtures::request_value();
+    body["model"] = serde_json::json!("acme/task-a");
+    body["questions"] = questions;
+    super::support::qualify(
+        Arc::new(state),
+        &super::support::headers(&super::support::WORKSPACE_KEY),
+        &serde_json::to_vec(&body).unwrap(),
+        RequestKind::SystemOne,
+    )
+    .await
+}
+
+async fn decision_request(state: TestServingState) -> Result<QualifiedRequest, GatewayError> {
+    let questions = crate::systemone::fixtures::request_value()["questions"].clone();
+    decision_request_with(state, questions).await
+}
+
+#[tokio::test]
+async fn a_decision_version_runs_on_a_decision_heads_runtime_under_its_runtime_name() {
+    let request = decision_request(decision_state(Some(&["decision_bundle"])))
+        .await
+        .unwrap();
+    let release = &request.local_capacity().deployment.release;
+    assert!(release.is_system_one() && release.serves_head_format("decision_bundle"));
+    assert_eq!(
+        request.request.runtime_model_name.as_deref(),
+        Some(format!("{WORKSPACE_ID}/{}", Uuid::from_u128(77)).as_str())
+    );
+    assert_eq!(request.request.model, "acme/task-a/task-a-v1");
+    // Fails closed: neither linden-1 without the heads nor OpenRouter answers for it.
+    assert_eq!((&request.base, &request.external), (&None, &None));
+}
+
+#[tokio::test]
+async fn a_decision_version_never_runs_without_decision_heads_or_on_another_revision() {
+    for head_formats in [None, Some(&[][..]), Some(&["router_bundle"][..])] {
+        assert_eq!(
+            decision_request(decision_state(head_formats)).await.err(),
+            Some(GatewayError::ModelUnavailable),
+            "{head_formats:?}"
+        );
+    }
+    assert!(
+        decision_request(decision_state(Some(&["router_bundle", "decision_bundle"])))
+            .await
+            .is_ok()
+    );
+    let mut state = decision_state(Some(&["decision_bundle"]));
+    state.adapter.as_mut().unwrap().base_model_revision = "another-revision".to_owned();
+    assert_eq!(
+        decision_request(state).await.err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+    // A LoRA deployment of the same base never takes a decision version.
+    let mut lora = decision_state(Some(&["decision_bundle"]));
+    let release = &mut lora.model.as_mut().unwrap().deployments[0].release;
+    release.protocol = None;
+    release.head_formats = None;
+    release.lora_enabled = Some(true);
+    assert_eq!(
+        decision_request(lora).await.err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+}
+
+#[tokio::test]
+async fn a_lora_never_runs_on_a_decision_heads_runtime() {
+    let mut state = decision_state(Some(&["decision_bundle"]));
+    let adapter = state.adapter.as_mut().unwrap();
+    adapter.format = crate::AdapterFormat::PeftLora;
+    adapter.source_kind = None;
+    adapter.questions.clear();
+    assert!(private_request(Arc::new(state), "acme/task-a")
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn the_base_model_keeps_answering_on_decision_heads_runtimes() {
+    let mut state = decision_state(Some(&["decision_bundle"]));
+    state.adapter = None;
+    let mut body = crate::systemone::fixtures::request_value();
+    body["model"] = serde_json::json!(state.model.as_ref().unwrap().id);
+    let request = super::support::qualify(
+        Arc::new(state),
+        &super::support::headers(&super::support::WORKSPACE_KEY),
+        &serde_json::to_vec(&body).unwrap(),
+        RequestKind::SystemOne,
+    )
+    .await
+    .unwrap();
+    assert_eq!(request.request.runtime_model_name, None);
+}
+
+#[tokio::test]
+async fn a_decision_version_answers_only_its_trained_questions() {
+    let subset = serde_json::json!({"yes": {"type": "noul", "instructions": "Reworded?"}});
+    assert!(
+        decision_request_with(decision_state(Some(&["decision_bundle"])), subset)
+            .await
+            .is_ok()
+    );
+    let reordered =
+        serde_json::json!({"pick": {"type": "choice", "criteria": {"b": "B", "a": null}}});
+    assert!(
+        decision_request_with(decision_state(Some(&["decision_bundle"])), reordered)
+            .await
+            .is_ok()
+    );
+    for questions in [
+        serde_json::json!({"other": {"type": "noul"}}),
+        serde_json::json!({"pick": {"type": "choice", "criteria": ["a", "b", "c"]}}),
+        serde_json::json!({"pick": {"type": "choice", "criteria": ["a"]}}),
+        serde_json::json!({"pick": {"type": "noul"}}),
+        serde_json::json!({"level": {"type": "score", "criteria": ["low", "mid", "high"]}}),
+    ] {
+        assert_eq!(
+            decision_request_with(
+                decision_state(Some(&["decision_bundle"])),
+                questions.clone()
+            )
+            .await
+            .err(),
+            Some(GatewayError::invalid_request(Some("questions"))),
+            "{questions}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_decision_version_over_chat_completions_is_refused() {
+    assert!(private_request(
+        Arc::new(decision_state(Some(&["decision_bundle"]))),
+        "acme/task-a"
+    )
+    .await
+    .is_err());
+}
+
+#[tokio::test]
+async fn a_decision_version_in_a_mixed_rollout_runs_only_on_replicas_listing_its_format() {
+    // Linden mid-rollout: two old replicas, two upgraded ones that list decision_bundle.
+    let mixed = || {
+        let mut state = decision_state(Some(&["decision_bundle"]));
+        let model = state.model.as_mut().unwrap();
+        let template = model.deployments[0].clone();
+        model.deployments = (0..4)
+            .map(|index| {
+                let mut deployment = template.clone();
+                deployment.id = Uuid::from_u128(200 + index);
+                if index < 2 {
+                    deployment.release.runtime_revision = "linden-old".to_owned();
+                    deployment.release.head_formats = None;
+                }
+                deployment
+            })
+            .collect();
+        state
+    };
+    let mut selected = std::collections::HashSet::new();
+    for _ in 0..64 {
+        let request = decision_request(mixed()).await.unwrap();
+        selected.insert(request.local_capacity().deployment.id);
+    }
+    assert!(!selected.is_empty());
+    assert!(
+        selected
+            .iter()
+            .all(|id| *id == Uuid::from_u128(202) || *id == Uuid::from_u128(203)),
+        "{selected:?}"
     );
 }

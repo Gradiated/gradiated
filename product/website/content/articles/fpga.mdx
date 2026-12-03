@@ -12,4 +12,7 @@ publishedAt: "2026-12-02"
 
 import { FpgaJourney } from "../../../../hardware/publishing/sand-to-thought/articles/fpga/figures/FpgaJourney";
 
-<FpgaJourney author={props.article.authorDisplayName ?? props.article.author} />
+<FpgaJourney
+  readingMinutes={props.article.readingMinutes}
+  author={props.article.authorDisplayName ?? props.article.author}
+/>

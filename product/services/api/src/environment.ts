@@ -47,6 +47,12 @@ const ApiOnlyEnvironmentSchema = z.object({
   // Router backbones by Hugging Face repository, in GRAD_SERVING_BASES's shape. Publishing
   // router_bundle artifacts stays off until one is set (docs/ROUTER_SERVING.md).
   GRAD_ROUTER_BACKBONES: z.string().min(2).optional(),
+  // Decision backbones by grad base model ID: GRAD_ROUTER_BACKBONES's shape plus the
+  // serving revision, {"gradiated/linden-1": {"model_id": "gradiated/linden-1",
+  // "repository": "gradiated/linden-1", "revision": "<BF16 training commit>",
+  // "serving_revision": "<linden runtime's commit>"}}. Publishing decision_bundle
+  // artifacts stays off until one is set.
+  GRAD_DECISION_BACKBONES: z.string().min(2).optional(),
   // Workspace integration credentials are sealed with data keys from this KMS
   // key (ARN or alias). Locally, INTEGRATIONS_ENCRYPTION_KEY (32 random bytes
   // in base64) seals them instead. With neither, integrations answer 503.

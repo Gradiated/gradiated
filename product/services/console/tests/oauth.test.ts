@@ -7,6 +7,7 @@ import {
   isOAuthPath,
   normalizeDeviceUserCode,
   OAUTH_SCOPE_DESCRIPTIONS,
+  oauthPostAuthDestination,
   organizationLabel,
 } from "@/lib/oauth";
 
@@ -98,5 +99,15 @@ describe("OAuth device helpers", () => {
     expect(formatDeviceUserCode("bcdfghjk")).toBe("BCDF-GHJK");
     expect(formatDeviceUserCode("bcdf-ghjk-extra")).toBe("BCDF-GHJK");
     expect(formatDeviceUserCode("bcd")).toBe("BCD");
+  });
+
+  it("picks the post-auth console destination from requested scopes and training availability", () => {
+    expect(oauthPostAuthDestination(["training", "offline_access"], true)).toBe(
+      "/training/runs",
+    );
+    expect(
+      oauthPostAuthDestination(["training", "offline_access"], false),
+    ).toBe("/");
+    expect(oauthPostAuthDestination(["mcp", "offline_access"], true)).toBe("/");
   });
 });

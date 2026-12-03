@@ -834,6 +834,25 @@ export const oauthConsentHandlers = (currentUser: CurrentUser = user) => [
   ...handlersFor(currentUser),
 ];
 
+export const oauthDeviceHandlers = (currentUser: CurrentUser = user) => [
+  http.get("/api/v1/me/oauth-device", () =>
+    HttpResponse.json({
+      client_name: "grad CLI",
+      scopes: ["training", "offline_access"],
+      resource: "https://api.gradiated.com/training",
+      expires_at: "2030-01-01T00:00:00.000Z",
+    }),
+  ),
+  http.post("/api/v1/me/oauth-device", async ({ request }) => {
+    const body = (await request.json()) as { accept?: boolean };
+
+    return HttpResponse.json({
+      status: body.accept ? "approved" : "denied",
+    });
+  }),
+  ...oauthConsentHandlers(currentUser),
+];
+
 // Two organizations, each with a workspace named Production.
 export const oauthOrganizationsUser: CurrentUser = {
   ...user,

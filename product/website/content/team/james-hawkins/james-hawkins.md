@@ -1,6 +1,6 @@
 ---
 name: James Hawkins
-role: CEO & Cofounder
+role: CEO
 summary: Co-built PostHog into a unicorn and a beloved developer brand. Strengths are product, brand and early go to market.
 order: 1
 # Where you are based, to the city. Public, and puts you on the map.

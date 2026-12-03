@@ -8,6 +8,12 @@
   features ``RouterTask.pooled`` computes for those prompts, batched in the recipe's
   ``encode_batches`` order, on the cut model from ``tc.load_text_prefix``.
   test_gpu_parity.py checks the runtime's own features against them.
+- ``fixtures/head_parity.json`` (with ``--features``): a head built and fitted by the recipe's
+  own ``MLPHead`` on those features (random targets, 16 hidden units to keep the fixture
+  small; the runtime's code path does not depend on the width), its tensors exactly as the
+  bundle exports them, and the trainer's logits for every case. test_service.py checks the
+  runtime's head reproduces those logits from the same features; test_gpu_parity.py checks
+  them end to end from the runtime's own backbone.
 
     PYTHONPATH=<grad>/server/trainer python make_parity_fixture.py MODEL_DIR GRAD_COMMIT [--features]
 
@@ -25,7 +31,7 @@ from transformers import AutoTokenizer
 from grad_trainer.backends import torch_common as tc
 from grad_trainer.backends.torch_task import TorchTask
 from grad_trainer.recipes.data import prompt_messages
-from grad_trainer.recipes.router import ROUTER_LAYER, ROUTER_MAX_SEQ_LEN, RouterTask, encode_batches
+from grad_trainer.recipes.router import ROUTER_LAYER, ROUTER_MAX_SEQ_LEN, MLPHead, RouterTask, encode_batches
 
 ROOT = Path(__file__).resolve().parent
 PINNED = ROOT.parents[1] / "bundles/router-heads/backbone.json"
@@ -81,6 +87,29 @@ def features(model_dir, cases):
     return torch.stack(out).float().contiguous()
 
 
+def f32(tensor):
+    return {"shape": list(tensor.shape),
+            "f32le": base64.b64encode(tensor.detach().cpu().float().contiguous().numpy().astype("<f4").tobytes()).decode()}
+
+
+def head_parity(found):
+    """The recipe's MLP head fitted on the trainer's features, exported, with its logits."""
+    torch.manual_seed(0)
+    candidates = ["cheap", "mid", "strong"]
+    head = MLPHead()
+    head.hidden = 16
+    module = head.build(found.shape[1], len(candidates)).to("cuda")
+    x = found.to("cuda")
+    y = torch.rand(len(x), len(candidates), generator=torch.Generator().manual_seed(1)).to("cuda")
+    head.fit(module, (x, y, torch.ones_like(y)), None, 0)
+    module.eval()
+    with torch.no_grad():
+        logits = module(x)
+    tensors = {k: v.contiguous() for k, v in module.state_dict().items()}  # what export_backbone saves
+    return {"head": {"type": head.type, "hidden": head.hidden, "activation": "gelu", "norm": "layernorm"},
+            "candidates": candidates, "tensors": {k: f32(v) for k, v in tensors.items()}, "logits": f32(logits)}
+
+
 def main():
     model_dir, commit = sys.argv[1], sys.argv[2]
     assert BACKBONE["layer"] == ROUTER_LAYER, (BACKBONE, ROUTER_LAYER)
@@ -99,6 +128,7 @@ def main():
     fixtures = ROOT / "fixtures"
     if "--features" in sys.argv:
         found = features(model_dir, cases)  # float32 [cases, hidden], little-endian below
+        (fixtures / "head_parity.json").write_text(json.dumps({"grad_commit": commit, **head_parity(found)}) + "\n")
         (fixtures / "feature_parity.json").write_text(json.dumps({
             "grad_commit": commit, "layer": BACKBONE["layer"], "dtype": "bfloat16",
             "device": torch.cuda.get_device_name(), "shape": list(found.shape),

@@ -1,5 +1,5 @@
 {
- "grad_commit": "bde2a6898ac54d99b8dfed5c055644770c6f9852",
+ "grad_commit": "e75d6914dd987ef910dfb2fb99b52641bf49a00f",
  "layer": 12,
  "dtype": "bfloat16",
  "device": "NVIDIA H100 80GB HBM3",

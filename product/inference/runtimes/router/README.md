@@ -57,9 +57,17 @@ output.
   the recipe encodes it. Gated DeltaNet layers run on flash-linear-attention
   (`fla-core`); without it the runtime refuses to start. Features stay on the GPU in
   float32, as `RouterTask.pooled` hands them to the head.
-- **Feature fixture:** `fixtures/feature_parity.*` holds features that grad's encoder
-  computed on an H100. `test_gpu_parity.py` checks the runtime's own, alone and in mixed
-  batches, against them (bf16 batch shapes differ slightly, so with a tolerance).
+- **Feature fixture:** `fixtures/feature_parity.json` holds features that grad's
+  encoder computed on an H100. `test_gpu_parity.py` checks the runtime's own, alone and
+  in mixed batches, against them. bf16 batch shapes differ slightly, so the check has a
+  tolerance: measured 0.015 relative L2, within grad's own 0.016 between batched and
+  alone.
+- **Head fixture:** `fixtures/head_parity.json` holds a head that the recipe's own
+  `MLPHead` fitted and exported, plus the trainer's logits.
+  - On the trainer's features, the runtime reproduces them: `HeadParityTests` checks
+    fp32 tolerance on the CPU, and on an H100 they are bit-exact.
+  - End to end from the runtime's own backbone (`test_gpu_parity.py`), logits differ
+    by at most 0.006 and success probabilities by at most 0.0015.
 
 ## Bundles and heads
 

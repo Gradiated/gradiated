@@ -4,6 +4,7 @@ Torch-dependent head loading runs only where torch is installed. Token-ID parity
 trainer runs when ROUTER_TOKENIZER points at the fixture's tokenizer directory.
 """
 import asyncio
+import base64
 import collections
 import importlib.util
 import json
@@ -701,6 +702,48 @@ def reference_mlp(tensors, x):
     h = h @ t["fc1.weight"].T + t["fc1.bias"]
     h = 0.5 * h * (1 + torch.erf(h / 2 ** 0.5))
     return h @ t["fc2.weight"].T + t["fc2.bias"]
+
+def fixture_tensor(entry):
+    import numpy
+    import torch
+
+    data = entry["f32le"] if "f32le" in entry else entry["features_f32le"]  # feature_parity.json
+    raw = numpy.frombuffer(base64.b64decode(data), dtype="<f4").reshape(entry["shape"])
+    return torch.from_numpy(raw.copy())
+
+
+def head_parity_bundle(directory):
+    """fixtures/head_parity.json as a bundle on disk, and its backbone spec."""
+    from safetensors.torch import save_file
+
+    fixture = json.loads((ROOT / "fixtures/head_parity.json").read_text())
+    features = json.loads((ROOT / "fixtures/feature_parity.json").read_text())
+    backbone = service.BackboneSpec(BACKBONE.repository, BACKBONE.revision, features["shape"][1], features["layer"])
+    candidates = fixture["candidates"]
+    config = dict(CONFIG, candidates=candidates, route_order=candidates[:-1], fallback_model=candidates[-1],
+                  hidden_size=backbone.hidden_size, layer=backbone.layer, head=fixture["head"])
+    (directory / "router_config.json").write_text(json.dumps(config))
+    save_file({k: fixture_tensor(v) for k, v in fixture["tensors"].items()}, str(directory / "router_head.safetensors"))
+    return backbone, fixture_tensor(features), fixture_tensor(fixture["logits"])
+
+
+class HeadParityTests(unittest.TestCase):
+    """fixtures/head_parity.json: a head the recipe's own MLPHead fitted and exported, with the
+    trainer's logits on the trainer's features (make_parity_fixture.py)."""
+
+    @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
+    def test_the_runtime_reproduces_the_trainers_logits(self):
+        import tempfile
+
+        import torch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            backbone, features, want = head_parity_bundle(Path(tmp))
+            head = service.load_head(Path(tmp), backbone)
+            got = torch.tensor(head.apply(features, list(range(len(features)))))
+        # The trainer ran on a CUDA GPU and this runs on the CPU, both in float32.
+        self.assertTrue(torch.allclose(got.float(), want, atol=1e-4, rtol=1e-4), (got - want).abs().max())
+
 
 class HttpTests(unittest.TestCase):
     def call(self, app, body, *, headers=None, path="/v1/systemone", method="POST"):

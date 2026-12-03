@@ -68,6 +68,29 @@ class FeatureParityTests(unittest.TestCase):
         spread = ((have - want).abs().max(dim=0).values / want.std(dim=0)).max()
         self.assertLess(float(spread), 0.4, f"{label}: logit error {float(spread):.4f} of the spread")
 
+    def test_runtime_logits_match_the_trainers_end_to_end(self):
+        """The recipe's fitted head (fixtures/head_parity.json) on the runtime's own backbone
+        features, against the trainer's logits on the trainer's features."""
+        import tempfile
+
+        sys.path.insert(0, str(ROOT))
+        from test_service import head_parity_bundle
+
+        torch = self.torch
+        with tempfile.TemporaryDirectory() as tmp:
+            backbone, _, want = head_parity_bundle(Path(tmp))
+            head = self.service.load_head(Path(tmp), backbone, device="cuda")
+        rows = [self.forward([case["ids"]], self.service.padded_width(len(case["ids"])))[0] for case in self.cases]
+        got = torch.tensor(head.apply(torch.stack(rows), list(range(len(rows)))), dtype=torch.float64)
+        want = want.double()
+        error = ((got - want).abs().max(dim=0).values / want.std(dim=0)).max()
+        # Measured on an H100: the head on the trainer's own features is bit-exact; end to end,
+        # bf16 feature noise moves logits by at most 0.006 (0.5% of their spread across cases)
+        # and success probabilities by at most 0.0015.
+        self.assertLess(float(error), 0.05, f"logit error {float(error):.4f} of the spread across cases")
+        probabilities = torch.sigmoid(got) - torch.sigmoid(want)
+        self.assertLess(float(probabilities.abs().max()), 0.01)
+
     def test_token_ids_match_the_recipe(self):
         for case in self.cases:
             self.assertEqual(self.service.prompt_ids(self.tokenizer, case["config"], case["messages"]), case["ids"])

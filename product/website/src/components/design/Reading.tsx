@@ -249,34 +249,33 @@ export const Reading = ({
 
         <div className="gr-read-body">
           <header className="gr-read-head">
-            {byline ? (
+            {/* The reading time sits with the date, so the line above the
+                title says when and how long. A draft has no date yet, so
+                the time stands alone. */}
+            {byline || readingMinutes ? (
               <p className="gr-read-byline">
-                {bylineDateTime ? (
-                  <time dateTime={bylineDateTime}>{byline}</time>
-                ) : (
-                  byline
-                )}
+                {byline ? (
+                  bylineDateTime ? (
+                    <time dateTime={bylineDateTime}>{byline}</time>
+                  ) : (
+                    byline
+                  )
+                ) : null}
+                {byline && readingMinutes ? " · " : null}
+                {readingMinutes ? `${readingMinutes} min read` : null}
               </p>
             ) : null}
             <h1 className="gr-read-title">{title}</h1>
             {lede ? <p className="gr-read-lede">{lede}</p> : null}
             {author ? (
               <p className="gr-read-author">
-                <span>
-                  {authorHref ? (
-                    <a className="gr-read-author-name" href={authorHref}>
-                      {author}
-                    </a>
-                  ) : (
-                    <span className="gr-read-author-name">{author}</span>
-                  )}
-                  {readingMinutes ? (
-                    <span className="gr-muted">
-                      {" "}
-                      · {readingMinutes} min read
-                    </span>
-                  ) : null}
-                </span>
+                {authorHref ? (
+                  <a className="gr-read-author-name" href={authorHref}>
+                    {author}
+                  </a>
+                ) : (
+                  <span className="gr-read-author-name">{author}</span>
+                )}
                 {authorTitle ? (
                   <span className="gr-label gr-read-author-title">
                     {authorTitle}

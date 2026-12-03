@@ -4,6 +4,7 @@ import { tasks, taskVersions } from "../src/db/schema/index.js";
 import {
   createArtifactPublisher,
   servingBase,
+  type RouterBackbones,
   type ServingBases,
 } from "../src/training/publish.js";
 import { createTrainingStore } from "../src/training/store.js";
@@ -54,14 +55,15 @@ const cartridgeManifest = (
   ...overrides,
 });
 
-const ROUTER_REPO = "Qwen/Qwen3-Embedding-0.6B";
+const ROUTER_REPO = "Qwen/Qwen3.5-4B";
 const ROUTER_REVISION = "b".repeat(40);
 const ROUTER_MODEL = "gradiated/router-heads";
-const routerBackbones: ServingBases = {
+const routerBackbones: RouterBackbones = {
   [ROUTER_REPO]: {
     model_id: ROUTER_MODEL,
     repository: ROUTER_REPO,
     revision: ROUTER_REVISION,
+    layer: 16,
   },
 };
 
@@ -73,13 +75,14 @@ const routerManifest = (
   format: "router_bundle",
   format_version: 2,
   recipe_kind: "router",
-  base_model: "qwen/qwen3-embedding-0.6b",
+  base_model: "qwen/qwen3.5-4b",
   base_model_repo: ROUTER_REPO,
   base_model_revision: ROUTER_REVISION,
   deployable: true,
   adapter: { kind: "frozen_head" },
   pooling: "last_token",
-  hidden_size: 1024,
+  layer: 16,
+  hidden_size: 2560,
   candidates: ["openai/gpt-5-mini", "openai/gpt-5.5"],
   fallback_model: "openai/gpt-5.5",
   ...overrides,
@@ -99,7 +102,7 @@ describe("publishing grad artifacts", () => {
   }: {
     qualify?: AdapterQualifier;
     servingBases?: ServingBases;
-    routerBackbones?: ServingBases;
+    routerBackbones?: RouterBackbones;
   } = {}) => {
     const member = await seedTrainingTask(db.database, "Qwen/Qwen3-0.6B");
     if (Object.keys(backbones).length)
@@ -428,6 +431,8 @@ describe("publishing grad artifacts", () => {
       "base_revision_mismatch",
       "pins revision",
     ],
+    [{ layer: 12 }, "base_revision_mismatch", "after layer 12"],
+    [{ layer: undefined }, "base_revision_mismatch", "at full depth"],
     [{ candidates: ["openai/gpt-5.5"] }, "invalid_artifact", "candidates"],
     [{ candidates: ["a", "a", "b"] }, "invalid_artifact", "distinct"],
     [{ fallback_model: "openai/gpt-9" }, "invalid_artifact", "fallback_model"],

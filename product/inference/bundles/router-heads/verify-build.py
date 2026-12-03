@@ -1,4 +1,5 @@
 """Check the packaged runtime imports and renders without GPU weights or network."""
+import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -17,10 +18,13 @@ import vendor  # noqa: E402
 vendor.verify()
 backbone = json.loads((Path(__file__).resolve().parent / "backbone.json").read_text())
 assert backbone["repository"] and len(backbone["revision"]) == 40, backbone
+assert type(backbone["layer"]) is int and backbone["layer"] > 0, backbone
 assert service.MAX_TOKENS == 32768
-rendered = service.render({"template_revision": "qwen3@3", "thinking": "auto", "max_seq_len": 64},
+# The Gated DeltaNet kernels; load_backbone refuses to start without them on the GPU.
+assert importlib.util.find_spec("fla.ops.gated_delta_rule") is not None, "fla-core is missing"
+rendered = service.render({"template_revision": "qwen3.5@1", "thinking": "auto", "max_seq_len": 64},
                           [{"role": "user", "content": "hello"}])
-assert rendered.text.endswith("<|im_start|>assistant\n"), rendered.text
+assert rendered.text.endswith("<|im_start|>assistant\n<think>\n"), rendered.text
 cases = json.loads((Path(__file__).resolve().parent / "vendor/router_policy.json").read_text())["cases"]
 for case in cases:
     got = service.RouterPolicy.from_config(case["config"]).decide(case["logits"], allowed=case.get("allowed"))

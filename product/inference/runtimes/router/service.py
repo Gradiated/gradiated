@@ -1,15 +1,19 @@
 """Router heads on one frozen backbone, served as native SystemOne (docs/ROUTER_SERVING.md).
 
-One process per GPU holds the backbone the router recipe is locked to. Each published
-router version adds only its head (``router_head.safetensors``) and ``router_config.json``,
-loaded on first use and kept in an LRU. Prompts are rendered by grad's own renderer and the
-policy is grad's ``RouterPolicy``, both vendored at one pinned grad commit (``source.json``).
+One process per GPU holds the backbone the router recipe is locked to: Qwen3.5-4B cut after
+decoder layer L (``backbone.json``), read at the last token's residual stream. Each published
+router version adds only its linear head (``router_head.safetensors``) and
+``router_config.json``, loaded on first use and kept in an LRU bounded by bytes. Requests from
+every router and tenant are micro-batched through one backbone forward pass, then each request
+gets its own head (``Batcher``). Prompts are rendered by grad's own renderer and the policy is
+grad's ``RouterPolicy``, both vendored at one pinned grad commit (``source.json``).
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import collections
+import concurrent.futures
 import dataclasses
 import hashlib
 import hmac
@@ -37,18 +41,36 @@ SERVED_MODEL = "gradiated/router-heads"
 MAX_TOKENS = 32768  # The recipe's own cap: a router left-truncates to its max_seq_len, at most this.
 MAX_BODY = 8 * 1024 * 1024
 BODY_READ_TIMEOUT_SECONDS = 15
-MAX_ACTIVE = 8
+# Admission: requests in flight in this process (rendering, queued or on the GPU). More are 429.
+MAX_ACTIVE = 256
+# The micro-batcher's bounds: queued requests in all and per tenant (workspace), the padded
+# tokens and requests in one forward pass, and how long a request may wait for the GPU.
+MAX_QUEUED = 192
+MAX_QUEUED_PER_TENANT = 48
+MAX_BATCH = 64
+# Padded tokens per batch; a lone prompt longer than this still runs, alone. On an H100 the
+# cut 4B backbone saturates at about 80k tokens/s from about 2k tokens per pass, so larger
+# batches add latency (and a light tenant's wait) without adding throughput.
+MAX_BATCH_TOKENS = 16384
+QUEUE_TIMEOUT_SECONDS = 2.0
+PAD_MULTIPLE = 64  # padded widths are multiples of this, bounding the shapes the kernels see
+LONG_WIDTH = 4096  # ... and of this above it
+# A short pass is bound by kernel launches, not compute (an H100 takes about 22 ms for one
+# prompt of up to 1k tokens): up to this many padded tokens, a pass is filled up to a power
+# of two with copies of a row rather than cut into several passes.
+FILL_ROWS_TOKENS = 4096
+RENDER_THREADS = 8
 MAX_DEPTH = 32
 MAX_OPTIONS = 255
 MAX_CANDIDATES = 64  # MAX_ROUTER_CANDIDATES in the contracts: publish refuses more.
 # lora/artifacts.py extracts router_head.safetensors under its 1 MiB limit for small files:
-# 64 candidates fit up to a 4,080-wide backbone (the locked 0.6B backbone is 1,024 wide).
+# 64 candidates fit up to a 4,080-wide backbone (Qwen3.5-4B is 2,560 wide: 640 KiB).
 MAX_HEAD_BYTES = 1024 * 1024 - 4096
 MAX_NAME = 200
 HEAD_CACHE_BYTES = 512 * 1024 * 1024
 FAILED_LOAD_TTL_SECONDS = 30  # A version that failed to load answers 503 at once for this long.
 GATE_WAIT_SECONDS = 5  # Concurrent requests wait this long for another request's head load.
-BUNDLE_FETCH_SECONDS = 10  # float64 heads: 64 candidates x 1,024 wide is 512 KiB.
+BUNDLE_FETCH_SECONDS = 10
 HEAD_FILES = ("router_config.json", "router_head.safetensors")
 PRIORITIES = (-10, 0, 10)
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -57,6 +79,14 @@ RUNTIME_NAME = re.compile(rf"^({UUID})/({UUID})$")
 
 class InvalidRequest(Exception):
     pass
+
+
+class Busy(Exception):
+    """The runtime or this tenant's queue is full (429), or a request waited too long (503)."""
+
+    def __init__(self, message, status=429):
+        super().__init__(message)
+        self.status = status
 
 
 class HeadUnavailable(Exception):
@@ -72,6 +102,7 @@ class BackboneSpec:
     repository: str
     revision: str
     hidden_size: int
+    layer: int | None = None  # decoder layers run; the feature is the residual after the last one
 
 
 # --------------------------------------------------------------------------- heads
@@ -89,6 +120,9 @@ def check_config(cfg, backbone):
                         f"not {backbone.repository}@{backbone.revision}")
     if cfg.get("pooling") != "last_token" or cfg.get("truncation_side") != "left":
         problems.append("pooling or truncation differs from last_token/left")
+    # A bundle without `layer` read the full-depth model after its final norm: another feature.
+    if cfg.get("layer") != backbone.layer:
+        problems.append(f"trained on the residual after layer {cfg.get('layer')}, not {backbone.layer}")
     if cfg.get("hidden_size") != backbone.hidden_size:
         problems.append(f"hidden_size {cfg.get('hidden_size')} is not {backbone.hidden_size}")
     length = cfg.get("max_seq_len")
@@ -165,16 +199,25 @@ def _parse_head(directory, backbone, expected):
     from safetensors.torch import load_file
 
     tensors = load_file(str(directory / "router_head.safetensors"))
-    count = len(cfg["candidates"])
-    weight, bias = tensors.get("weight"), tensors.get("bias")
-    if (set(tensors) != {"weight", "bias"} or weight.dtype != torch.float32 or bias.dtype != torch.float32
-            or tuple(weight.shape) != (count, backbone.hidden_size) or tuple(bias.shape) != (count,)
-            or not bool(torch.isfinite(weight).all()) or not bool(torch.isfinite(bias).all())):
-        raise ValueError("router_head.safetensors must hold finite F32 weight [C, hidden] and bias [C]")
+    count, hidden = len(cfg["candidates"]), backbone.hidden_size
+    shapes = {"weight": (count, hidden), "bias": (count,), "mean": (hidden,), "std": (hidden,)}
+    if (not {"weight", "bias"} <= set(tensors) <= set(shapes) or ("mean" in tensors) != ("std" in tensors)
+            or any(t.dtype != torch.float32 or tuple(t.shape) != shapes[n] or not bool(torch.isfinite(t).all())
+                   for n, t in tensors.items())):
+        raise ValueError("router_head.safetensors must hold finite F32 weight [C, hidden] and bias [C], "
+                         "and optionally mean and std [hidden]")
     if not set(policy.route_order) <= set(policy.candidates):
         raise ValueError("route_order names a model that is not a candidate")
     # The reference loader (docs/ARTIFACT_FORMATS.md) reads heads in float64.
-    return Head(cfg, policy, weight.double(), bias.double())
+    weight, bias = tensors["weight"].double(), tensors["bias"].double()
+    if "mean" in tensors:
+        # A head on standardized features, (x - mean) / std, folded into one on raw features.
+        mean, std = tensors["mean"].double(), tensors["std"].double()
+        if not bool((std > 0).all()):
+            raise ValueError("router_head.safetensors std must be positive")
+        weight = weight / std
+        bias = bias - weight @ mean
+    return Head(cfg, policy, weight, bias)
 
 
 class _Gate:
@@ -317,6 +360,212 @@ def prompt_ids(tokenizer, cfg, messages):
     return [int(i) for i in ids[-cfg["max_seq_len"]:]]
 
 
+# --------------------------------------------------------------------------- micro-batching
+
+
+def padded_width(length):
+    """Prompts pad to multiples of 64 tokens up to 4,096 and of 4,096 above: the kernels
+    compile again for some long widths (about 9 s each on an H100), so long passes only use
+    the eight widths the warmup has seen."""
+    multiple = PAD_MULTIPLE if length <= LONG_WIDTH else LONG_WIDTH
+    return -(-length // multiple) * multiple
+
+
+@dataclasses.dataclass(eq=False)
+class Job:
+    tenant: str
+    ids: list
+    future: concurrent.futures.Future
+    enqueued: float
+
+
+def power_of_two_chunks(jobs):
+    """Runs of 64, 32, ..., 1 jobs: flash-linear-attention autotunes some kernels per batch
+    size (about 0.7 s on an H100 for each new one), so passes only ever use the sizes the
+    warmup has seen."""
+    chunks, start = [], 0
+    while start < len(jobs):
+        size = 1 << ((len(jobs) - start).bit_length() - 1)
+        chunks.append(jobs[start:start + size])
+        start += size
+    return chunks
+
+
+def passes(batch):
+    """A batch's forward passes: similar lengths together, each pass a power of two in size,
+    or small enough to fill up to one."""
+    for group in split_by_length(batch):
+        width = padded_width(max(len(j.ids) for j in group))
+        if (1 << (len(group) - 1).bit_length()) * width <= FILL_ROWS_TOKENS:
+            yield group
+        else:
+            yield from power_of_two_chunks(group)
+
+
+def split_by_length(jobs):
+    """One batch as forward passes of similar length: sorted, and cut wherever a pass would be
+    more than twice the tokens of running each prompt alone at its own padded width. A causal
+    model's right padding never changes earlier positions, so how a batch is cut changes cost,
+    not features."""
+    groups, current, alone = [], [], 0
+    for job in sorted(jobs, key=lambda j: len(j.ids)):
+        width = padded_width(len(job.ids))
+        if current and width * (len(current) + 1) > 2 * (alone + width):
+            groups.append(current)
+            current, alone = [], 0
+        current.append(job)
+        alone += width
+    return groups + [current] if current else groups
+
+
+class Batcher:
+    """One GPU thread runs the backbone over requests from every router and tenant at once.
+
+    A batch starts as soon as the GPU is free, so a lone request never waits for company. It is
+    filled fairly: the tenant (workspace) with the fewest tokens served among those waiting
+    goes next, and a tenant that was idle joins at the least-served waiting tenant's count, so
+    nobody banks credit. Queues are bounded overall and per tenant (``Busy``, 429), a request
+    that waits ``queue_timeout`` for the GPU is answered 503, and a batch holds at most
+    ``max_batch`` requests and ``max_batch_tokens`` padded tokens. A forward error fails the
+    batch and everything queued, and the runtime then needs a restart.
+    """
+
+    def __init__(self, forward, *, max_batch=MAX_BATCH, max_batch_tokens=MAX_BATCH_TOKENS,
+                 max_queued=MAX_QUEUED, max_queued_per_tenant=MAX_QUEUED_PER_TENANT,
+                 queue_timeout=QUEUE_TIMEOUT_SECONDS, clock=time.monotonic):
+        self.forward, self.clock = forward, clock
+        self.max_batch, self.max_batch_tokens, self.queue_timeout = max_batch, max_batch_tokens, queue_timeout
+        self.max_queued, self.max_queued_per_tenant = max_queued, max_queued_per_tenant
+        self.cond = threading.Condition()
+        self.queues = {}  # tenant -> deque of Jobs, only while it has some
+        self.served = {}  # tenant -> tokens served while waiting (start-time fair queueing)
+        self.queued = 0
+        self.healthy = True
+        self.thread = None
+        self.stats = collections.Counter()
+
+    def start(self):
+        if self.thread is None:
+            self.thread = threading.Thread(target=self._run, name="router-gpu", daemon=True)
+            self.thread.start()
+        return self
+
+    def submit(self, tenant, ids):
+        future = concurrent.futures.Future()
+        with self.cond:
+            if not self.healthy:
+                raise RuntimeError("runtime requires restart")
+            queue = self.queues.get(tenant)
+            if self.queued >= self.max_queued:
+                self.stats["rejected_full"] += 1
+                raise Busy("runtime busy")
+            if queue is not None and len(queue) >= self.max_queued_per_tenant:
+                self.stats["rejected_tenant"] += 1
+                raise Busy("too many requests queued for this workspace")
+            if queue is None:
+                queue = self.queues[tenant] = collections.deque()
+                self.served[tenant] = min(self.served.values(), default=0)
+            queue.append(Job(tenant, ids, future, self.clock()))
+            self.queued += 1
+            self.cond.notify()
+        return future
+
+    def _pop(self, tenant):
+        queue = self.queues[tenant]
+        job = queue.popleft()
+        self.queued -= 1
+        if not queue:
+            del self.queues[tenant], self.served[tenant]
+        return job
+
+    def _expire(self):
+        now = self.clock()
+        for tenant in list(self.queues):
+            queue = self.queues.get(tenant)
+            while queue and (queue[0].future.cancelled() or now - queue[0].enqueued > self.queue_timeout):
+                job = self._pop(tenant)
+                if job.future.set_running_or_notify_cancel():
+                    self.stats["timeouts"] += 1
+                    job.future.set_exception(Busy("the router waited too long for the GPU", 503))
+                queue = self.queues.get(tenant)
+
+    def take(self):
+        """The next batch, fair by tokens across tenants. Holds the lock."""
+        with self.cond:
+            self._expire()
+            batch, width = [], 0
+            while len(batch) < self.max_batch and self.queues:
+                for _, tenant in sorted((served, tenant) for tenant, served in self.served.items()):
+                    grown = max(width, padded_width(len(self.queues[tenant][0].ids)))
+                    if not batch or grown * (len(batch) + 1) <= self.max_batch_tokens:
+                        break
+                else:
+                    break
+                served = self.served[tenant]
+                job = self._pop(tenant)
+                if not job.future.set_running_or_notify_cancel():
+                    continue  # the client went away while it waited
+                if tenant in self.served:
+                    self.served[tenant] = served + len(job.ids)
+                batch.append(job)
+                width = grown
+            return batch
+
+    def run_batch(self, batch):
+        self.stats["batches"] += 1
+        self.stats["requests"] += len(batch)
+        for group in passes(batch):
+            width = padded_width(max(len(j.ids) for j in group))
+            rows = [j.ids for j in group]
+            filled = 1 << (len(rows) - 1).bit_length()
+            if filled * width <= FILL_ROWS_TOKENS:
+                rows += [rows[0]] * (filled - len(rows))
+            self.stats["forward_passes"] += 1
+            self.stats["real_tokens"] += sum(len(j.ids) for j in group)
+            self.stats["padded_tokens"] += width * len(rows)
+            try:
+                features = self.forward(rows, width)
+            except BaseException as exc:
+                self._fail(batch, exc)
+                return False
+            for job, row in zip(group, features):
+                job.future.set_result(row)
+        return True
+
+    def _fail(self, batch, exc):
+        log.error("backbone_failed error=%s: %s", type(exc).__name__, exc)
+        error = RuntimeError("inference failed; runtime requires restart")
+        with self.cond:
+            self.healthy = False
+            while self.queues:
+                job = self._pop(next(iter(self.queues)))
+                if job.future.set_running_or_notify_cancel():
+                    job.future.set_exception(error)
+        for job in batch:
+            if not job.future.done():
+                job.future.set_exception(error)
+
+    def _run(self):
+        while self.healthy:
+            with self.cond:
+                if not self.queued:
+                    self.cond.wait(timeout=0.5)
+                    continue
+            batch = self.take()
+            if batch and not self.run_batch(batch):
+                return
+
+
+@dataclasses.dataclass(frozen=True)
+class Prepared:
+    model: str
+    workspace_id: str
+    question: str
+    offered: list
+    head: Head
+    ids: list
+
+
 # --------------------------------------------------------------------------- requests
 
 
@@ -362,10 +611,13 @@ def validate(data):
 class Engine:
     model = SERVED_MODEL
 
-    def __init__(self, tokenizer, pooled, heads, sync=lambda: None):
-        self.tokenizer, self.pooled, self.heads, self.sync = tokenizer, pooled, heads, sync
-        self.gpu = threading.Lock()
-        self.healthy = True
+    def __init__(self, tokenizer, forward, heads, **batching):
+        self.tokenizer, self.heads = tokenizer, heads
+        self.batcher = Batcher(forward, **batching).start()
+
+    @property
+    def healthy(self):
+        return self.batcher.healthy
 
     def probe(self, workspace_id, version_id):
         """Qualification: load the version's head and answer a canary over every candidate."""
@@ -378,7 +630,8 @@ class Engine:
         if out["answers"]["model"]["choice"] not in head.candidates:
             raise RuntimeError("router probe chose an unknown candidate")
 
-    def answer(self, data):
+    def prepare(self, data):
+        """Validate, load the version's head and tokenize (CPU, off the event loop)."""
         if not self.healthy:
             raise RuntimeError("runtime requires restart")
         workspace_id, version_id, name, offered, state = validate(data)
@@ -387,43 +640,49 @@ class Engine:
         if unknown:
             raise InvalidRequest(
                 f"unknown candidate {', '.join(unknown)}: this router chooses among {', '.join(head.candidates)}")
-        ids = prompt_ids(self.tokenizer, head.config, state)
-        started = time.perf_counter()
-        with self.gpu:
-            try:
-                features = self.pooled(ids)
-                self.sync()
-            except Exception:
-                self.healthy = False
-                raise RuntimeError("inference failed; runtime requires restart") from None
-        latency = (time.perf_counter() - started) * 1000
-        decision = head.policy.decide(head.logits(features), allowed=offered)
+        return Prepared(data["model"], workspace_id, name, offered, head, prompt_ids(self.tokenizer, head.config, state))
+
+    def submit(self, prepared):
+        """Queue the prompt for the shared backbone; the future gives its float64 feature vector."""
+        return self.batcher.submit(prepared.workspace_id, prepared.ids)
+
+    @staticmethod
+    def finish(prepared, features, started):
+        head = prepared.head
+        decision = head.policy.decide(head.logits(features), allowed=prepared.offered)
         values = [decision["confidence"], *decision["probabilities"].values()]
         if not all(math.isfinite(v) and 0 <= v <= 1 for v in values):
             raise RuntimeError("invalid router output")
         return {
-            "model": data["model"],
-            "answers": {name: {"type": "choice", **decision}},
-            "usage": {"input_tokens": len(ids), "cached_input_tokens": 0, "output_tokens": 0},
-            "latency_ms": round(latency, 3),
+            "model": prepared.model,
+            "answers": {prepared.question: {"type": "choice", **decision}},
+            "usage": {"input_tokens": len(prepared.ids), "cached_input_tokens": 0, "output_tokens": 0},
+            # Queueing and the batched forward pass.
+            "latency_ms": round((time.perf_counter() - started) * 1000, 3),
         }
+
+    def answer(self, data, timeout=None):
+        prepared = self.prepare(data)
+        started = time.perf_counter()
+        return self.finish(prepared, self.submit(prepared).result(timeout), started)
 
 
 # --------------------------------------------------------------------------- HTTP
 
 
 class App:
-    """Bounded ASGI: up to MAX_ACTIVE requests render concurrently and share one GPU lock."""
+    """Bounded ASGI: up to MAX_ACTIVE requests in flight. They render on a small thread pool,
+    then wait without a thread for the engine's micro-batcher."""
 
-    def __init__(self, engine, token=None, max_active=MAX_ACTIVE):
+    def __init__(self, engine, token=None, max_active=MAX_ACTIVE, render_threads=RENDER_THREADS):
         self.engine = engine
+        self.render_pool = concurrent.futures.ThreadPoolExecutor(render_threads, thread_name_prefix="router-render")
         self.token_digest = hashlib.sha256(token).digest() if token is not None else None
         self.slots = threading.BoundedSemaphore(max_active)
         self.max_active = max_active
         self.active = 0
         self.counter = threading.Lock()
         self.busy_rejections = 0
-        self.tasks = set()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "lifespan":
@@ -455,17 +714,14 @@ class App:
             return await respond_error(send, 405, "method not allowed")
         if not self._admit():
             return await respond_error(send, 429, "runtime busy")
-        transferred = False
         try:
             data = await self._read_json(headers, receive)
             if data is not None:
-                transferred = True
                 await self._infer(send, data)
         except HttpError as exc:
             await respond_error(send, exc.status, exc.message)
         finally:
-            if not transferred:
-                self._release()
+            self._release()
 
     async def _probe(self, headers, receive, send):
         """The adapter loader's probe contract: {name: version UUID, workspace_id} -> {ready: true}."""
@@ -508,13 +764,13 @@ class App:
             if event["type"] == "lifespan.startup":
                 await send({"type": "lifespan.startup.complete"})
             elif event["type"] == "lifespan.shutdown":
-                if self.tasks:
-                    await asyncio.gather(*self.tasks, return_exceptions=True)
+                self.render_pool.shutdown(wait=False, cancel_futures=True)
                 await send({"type": "lifespan.shutdown.complete"})
                 return
 
     def _metrics(self):
-        heads = self.engine.heads
+        heads, batcher = self.engine.heads, self.engine.batcher
+        stats = batcher.stats
         return (
             "# TYPE router_active gauge\n"
             f"router_active {self.active}\n"
@@ -528,6 +784,26 @@ class App:
             f"router_head_loads_total {heads.loads}\n"
             "# TYPE router_head_load_failures_total counter\n"
             f"router_head_load_failures_total {heads.failures}\n"
+            "# TYPE router_head_bytes gauge\n"
+            f"router_head_bytes {heads.bytes}\n"
+            "# TYPE router_queued gauge\n"
+            f"router_queued {batcher.queued}\n"
+            "# TYPE router_queued_tenants gauge\n"
+            f"router_queued_tenants {len(batcher.queues)}\n"
+            "# TYPE router_queue_rejections_total counter\n"
+            f"router_queue_rejections_total{{reason=\"full\"}} {stats['rejected_full']}\n"
+            f"router_queue_rejections_total{{reason=\"tenant\"}} {stats['rejected_tenant']}\n"
+            "# TYPE router_queue_timeouts_total counter\n"
+            f"router_queue_timeouts_total {stats['timeouts']}\n"
+            "# TYPE router_batches_total counter\n"
+            f"router_batches_total {stats['batches']}\n"
+            "# TYPE router_batched_requests_total counter\n"
+            f"router_batched_requests_total {stats['requests']}\n"
+            "# TYPE router_forward_passes_total counter\n"
+            f"router_forward_passes_total {stats['forward_passes']}\n"
+            "# TYPE router_tokens_total counter\n"
+            f"router_tokens_total{{kind=\"real\"}} {stats['real_tokens']}\n"
+            f"router_tokens_total{{kind=\"padded\"}} {stats['padded_tokens']}\n"
         )
 
     def _authorized(self, headers):
@@ -567,34 +843,23 @@ class App:
             raise HttpError(422, "invalid request") from None
 
     async def _infer(self, send, data):
-        task = asyncio.create_task(asyncio.to_thread(self._work, data))
-        self.tasks.add(task)
-        task.add_done_callback(self._finished)
+        loop = asyncio.get_running_loop()
         try:
-            result = await asyncio.shield(task)
+            prepared = await loop.run_in_executor(self.render_pool, self.engine.prepare, data)
+            started = time.perf_counter()
+            # Cancelling this await (the client went away) cancels the queued job too.
+            features = await asyncio.wrap_future(self.engine.submit(prepared))
+            result = self.engine.finish(prepared, features, started)
         except InvalidRequest as exc:
             return await respond_error(send, 422, str(exc))
         except HeadUnavailable as exc:
             return await respond_error(send, 503, str(exc))
-        except Exception:
-            return await respond_error(send, 500, "inference failed")
-        await respond_json(send, 200, result)
-
-    def _work(self, data):
-        try:
-            return self.engine.answer(data)
-        except (InvalidRequest, HeadUnavailable):
-            raise
+        except Busy as exc:
+            return await respond_error(send, exc.status, str(exc))
         except Exception as exc:
             log.error("inference_failed error=%s", type(exc).__name__)
-            raise
-        finally:
-            self._release()
-
-    def _finished(self, task):
-        self.tasks.discard(task)
-        if not task.cancelled():
-            task.exception()
+            return await respond_error(send, 500, "inference failed")
+        await respond_json(send, 200, result)
 
 
 # --------------------------------------------------------------------------- production loading
@@ -706,80 +971,112 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024
     return fetch
 
 
-# Measured on an L40S, BF16, batch 1: graphs take 4.8 ms up to 128 tokens and 7.4 ms at 512,
-# against about 24 ms eager; from 2,048 tokens eager is as fast (25 vs 29 ms), so longer
-# prompts run eagerly.
-GRAPH_BUCKETS = (128, 256, 512, 1024)
+def load_backbone(repository, revision, layer, device, dtype_name, cache, require_fast_kernels=True):
+    """The pinned backbone cut after decoder layer ``layer``, as the router recipe builds it.
 
+    Qwen3.5 is published as a multimodal checkpoint: the text config keeps its first ``layer``
+    decoder layers (and their layer types), the vision tower and LM head are dropped, and the
+    final norm is replaced by the identity, so the feature is the raw residual stream after
+    layer ``layer`` (Hugging Face ``hidden_states[layer]``) at the last real token. Gated
+    DeltaNet layers run on flash-linear-attention's kernels; without them the runtime refuses
+    to start unless ``require_fast_kernels`` is off (the torch fallback is many times slower).
 
-def load_backbone(repository, revision, device, dtype_name, cache, graphs=True):
-    """The pinned backbone's tokenizer and decoder, returning a features function.
-
-    On CUDA, prompts up to 1,024 tokens run as CUDA graphs captured per length bucket: the
-    prompt is right-padded to its bucket, which a causal model's earlier positions never see,
-    and the feature is read at the last real token. Eager PyTorch at batch 1 is launch-bound
-    (about 24 ms on an L40S whatever the length up to 2,048 tokens). Longer prompts run
-    eagerly. The engine's GPU lock serializes calls, as the graphs share static buffers."""
+    Returns the spec, the tokenizer and ``forward(sequences, width)``: right-padded batches,
+    as the recipe encodes them, giving one float64 feature row per sequence on the CPU."""
     import torch
     from huggingface_hub import snapshot_download
-    from transformers import AutoConfig, AutoModel, AutoTokenizer
+    import transformers
+    from transformers import AutoConfig, AutoTokenizer
 
     path = snapshot_download(repository, revision=revision, cache_dir=cache,
                              allow_patterns=["*.json", "*.safetensors", "*.txt", "*.jinja", "merges.txt"])
     tokenizer = AutoTokenizer.from_pretrained(path)
     config = AutoConfig.from_pretrained(path)
-    dtype = getattr(torch, dtype_name)
-    # AutoModel loads the decoder of a causal-LM checkpoint (the recipe pools lm.model) or an
-    # embedding checkpoint as is; neither keeps an LM head.
-    model = AutoModel.from_pretrained(path, dtype=dtype).to(device).eval()
-    hidden = int(config.get_text_config().hidden_size)
-    captured = {}
-
-    if device == "cuda" and graphs:
-        with torch.inference_mode():
-            for bucket in GRAPH_BUCKETS:
-                static = torch.zeros((1, bucket), dtype=torch.long, device=device)
-                stream = torch.cuda.Stream()
-                stream.wait_stream(torch.cuda.current_stream())
-                with torch.cuda.stream(stream):
-                    for _ in range(3):
-                        model(input_ids=static, use_cache=False)
-                torch.cuda.current_stream().wait_stream(stream)
-                graph = torch.cuda.CUDAGraph()
-                with torch.cuda.graph(graph):
-                    out = model(input_ids=static, use_cache=False).last_hidden_state
-                captured[bucket] = (graph, static, out)
+    text = config.get_text_config()
+    if not 0 < layer <= text.num_hidden_layers:
+        raise ValueError(f"layer {layer} is outside 1..{text.num_hidden_layers}")
+    text.num_hidden_layers = layer
+    if getattr(text, "layer_types", None):
+        text.layer_types = list(text.layer_types)[:layer]
+    # As grad's torch_common.load_text_prefix: the checkpoint's own architecture with the cut
+    # config, so weights of layers past the cut are never materialized.
+    multimodal = text is not config
+    model = getattr(transformers, config.architectures[0]).from_pretrained(
+        path, config=config, dtype=getattr(torch, dtype_name),
+        attn_implementation={"text_config": "sdpa"} if multimodal else "sdpa")
+    lm = model.model.language_model if multimodal else model.model
+    lm.norm = torch.nn.Identity()
+    lm.config.use_cache = False
+    del model
+    lm = lm.to(device).eval().requires_grad_(False)
+    fast = fast_kernels(lm)
+    if fast is False and require_fast_kernels:
+        raise RuntimeError("Gated DeltaNet layers would run on the torch fallback: install fla-core")
+    hidden = int(text.hidden_size)
+    pad_id = int(tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0)
+    log.info("backbone_loaded repository=%s revision=%s layer=%d fast_kernels=%s", repository, revision, layer, fast)
 
     @torch.inference_mode()
-    def pooled(ids):
-        bucket = next((b for b in GRAPH_BUCKETS if b >= len(ids)), None) if captured else None
-        if bucket is None:
-            tensor = torch.tensor([ids], device=device)
-            state = model(input_ids=tensor, use_cache=False).last_hidden_state[0, -1]
-        else:
-            graph, static, out = captured[bucket]
-            static.zero_()
-            static[0, : len(ids)] = torch.tensor(ids, device=device)
-            graph.replay()
-            state = out[0, len(ids) - 1]
-        return state.float().double().cpu()
+    def forward(sequences, width):
+        ids = torch.full((len(sequences), width), pad_id, dtype=torch.long)
+        mask = torch.zeros((len(sequences), width), dtype=torch.long)
+        for row, seq in enumerate(sequences):
+            ids[row, : len(seq)] = torch.tensor(seq, dtype=torch.long)
+            mask[row, : len(seq)] = 1
+        ids, mask = ids.to(device, non_blocking=True), mask.to(device, non_blocking=True)
+        states = lm(input_ids=ids, attention_mask=mask, use_cache=False).last_hidden_state
+        last = torch.tensor([len(seq) - 1 for seq in sequences], device=device)
+        return states[torch.arange(len(sequences), device=device), last].float().double().cpu()
 
-    sync = torch.cuda.synchronize if device == "cuda" else (lambda: None)
-    return BackboneSpec(repository, revision, hidden), tokenizer, pooled, sync
+    return BackboneSpec(repository, revision, hidden, layer), tokenizer, forward
+
+
+def fast_kernels(lm):
+    """Whether the Gated DeltaNet layers use flash-linear-attention (None: the model has none)."""
+    found = None
+    for module in lm.modules():
+        kernel = getattr(module, "chunk_gated_delta_rule", None)
+        if kernel is not None:
+            fast = getattr(kernel, "__module__", "").startswith("fla.")
+            found = fast if found is None else found and fast
+    return found
 
 
 WARMUP = [{"role": "system", "content": "You route requests."}, {"role": "user", "content": "Warm up the backbone."}]
 
 
-def warm(engine, tokenizer, pooled, backbone):
-    """A forward pass on the warmup prompt with a built-in two-candidate head."""
+def warmup_shapes(max_batch=MAX_BATCH, max_batch_tokens=MAX_BATCH_TOKENS):
+    """Every (rows, width) class a pass can have, so no request waits for a kernel to compile
+    or autotune: power-of-two row counts at power-of-two widths within the batch budget, and
+    each long width alone (and in pairs within the budget)."""
+    shapes, rows = [], 1
+    while rows <= max_batch:
+        width = PAD_MULTIPLE
+        while width <= LONG_WIDTH and rows * width <= max(max_batch_tokens, FILL_ROWS_TOKENS):
+            shapes.append((rows, width))
+            width *= 2
+        rows *= 2
+    for width in range(2 * LONG_WIDTH, MAX_TOKENS + 1, LONG_WIDTH):
+        shapes.append((1, width))
+        if 2 * width <= max_batch_tokens:
+            shapes.append((2, width))
+    return shapes
+
+
+def warm(tokenizer, forward, backbone, template_revision="qwen3.5@1", shapes=None):
+    """Forward passes over every shape class traffic can bring (compiled kernels are cached on
+    disk, so this is slow only on a fresh host), and a finite feature for a real prompt."""
     import torch
 
-    cfg = {"template_revision": "qwen3@3", "thinking": "auto", "max_seq_len": 512}
-    for _ in range(2):
-        features = pooled(prompt_ids(tokenizer, cfg, WARMUP))
+    cfg = {"template_revision": template_revision, "thinking": "auto", "max_seq_len": 512}
+    ids = prompt_ids(tokenizer, cfg, WARMUP)
+    started = time.monotonic()
+    for count, width in shapes or warmup_shapes():
+        forward([(ids * (width // len(ids) + 1))[:width]] * count, width)
+    features = forward([ids], padded_width(len(ids)))[0]
     if tuple(features.shape) != (backbone.hidden_size,) or not bool(torch.isfinite(features).all()):
         raise RuntimeError("backbone warmup produced invalid features")
+    log.info("backbone_warm seconds=%.1f", time.monotonic() - started)
 
 
 def main():
@@ -789,25 +1086,33 @@ def main():
     parser.add_argument("--token-file", type=Path)
     parser.add_argument("--backbone", help="Hugging Face repository of the frozen backbone")
     parser.add_argument("--backbone-revision")
+    parser.add_argument("--layer", type=int, help="decoder layers to run; the feature is the residual after them")
     parser.add_argument("--backbone-file", type=Path,
-                        help="JSON {repository, revision}: the bundle's pinned backbone (instead of the two flags)")
+                        help="JSON {repository, revision, layer}: the bundle's pinned backbone (instead of the flags)")
     parser.add_argument("--device", default="cuda", choices=("cuda", "cpu"))
     parser.add_argument("--dtype", default="bfloat16", choices=("bfloat16", "float32"))
-    parser.add_argument("--no-cuda-graphs", action="store_true", help="Run every prompt eagerly")
+    parser.add_argument("--allow-slow-kernels", action="store_true",
+                        help="Start without flash-linear-attention (CPU tests only)")
+    parser.add_argument("--max-active", type=int, default=MAX_ACTIVE)
+    parser.add_argument("--max-batch", type=int, default=MAX_BATCH)
+    parser.add_argument("--max-batch-tokens", type=int, default=MAX_BATCH_TOKENS)
+    parser.add_argument("--max-queued", type=int, default=MAX_QUEUED)
+    parser.add_argument("--max-queued-per-tenant", type=int, default=MAX_QUEUED_PER_TENANT)
     parser.add_argument("--bundle-dir", type=Path)
     parser.add_argument("--local-bundles", type=Path,
                         help="Test only: read <dir>/<version UUID>/ instead of fetching grants")
     args = parser.parse_args()
     if args.backbone_file:
         pinned = json.loads(args.backbone_file.read_text())
-        args.backbone, args.backbone_revision = pinned["repository"], pinned["revision"]
-    if not args.backbone or not re.fullmatch(r"[0-9a-f]{40}", args.backbone_revision or ""):
-        parser.error("pass --backbone and a 40-hex --backbone-revision, or --backbone-file")
+        args.backbone, args.backbone_revision, args.layer = pinned["repository"], pinned["revision"], pinned["layer"]
+    if (not args.backbone or not re.fullmatch(r"[0-9a-f]{40}", args.backbone_revision or "")
+            or type(args.layer) is not int or args.layer < 1):
+        parser.error("pass --backbone, a 40-hex --backbone-revision and --layer, or --backbone-file")
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     token = read_token(args.token_file) if args.token_file else None
     cache = os.environ.get("HF_HOME", str(Path.home() / ".cache/huggingface"))
-    backbone, tokenizer, pooled, sync = load_backbone(args.backbone, args.backbone_revision, args.device, args.dtype, cache,
-                                                      graphs=not args.no_cuda_graphs)
+    backbone, tokenizer, forward = load_backbone(args.backbone, args.backbone_revision, args.layer, args.device,
+                                                 args.dtype, cache, require_fast_kernels=not args.allow_slow_kernels)
     if args.local_bundles:
         fetch = lambda workspace_id, version_id: args.local_bundles / version_id  # noqa: E731
     else:
@@ -816,12 +1121,14 @@ def main():
         # The host agent makes only the allocation's lora/ directory writable by the runtime user.
         bundle_dir = args.bundle_dir or Path(os.environ.get("GRADIATED_RUNTIME_DIR", ".")) / "lora" / "router-heads"
         fetch = bundle_fetcher(os.environ["GRADIATED_API_BASE_URL"], bundle_dir, hosts)
-    engine = Engine(tokenizer, pooled, HeadStore(fetch, backbone), sync)
-    warm(engine, tokenizer, pooled, backbone)
+    warm(tokenizer, forward, backbone, shapes=warmup_shapes(args.max_batch, args.max_batch_tokens))
+    engine = Engine(tokenizer, forward, HeadStore(fetch, backbone), max_batch=args.max_batch,
+                    max_batch_tokens=args.max_batch_tokens, max_queued=args.max_queued,
+                    max_queued_per_tenant=args.max_queued_per_tenant)
     import uvicorn
 
-    uvicorn.run(App(engine, token), host=args.host, port=args.port, workers=1,
-                limit_concurrency=64, timeout_keep_alive=5, access_log=False, log_level="warning")
+    uvicorn.run(App(engine, token, max_active=args.max_active), host=args.host, port=args.port, workers=1,
+                limit_concurrency=args.max_active + 64, timeout_keep_alive=5, access_log=False, log_level="warning")
 
 
 if __name__ == "__main__":

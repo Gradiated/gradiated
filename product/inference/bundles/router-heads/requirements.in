@@ -1,5 +1,5 @@
-# The router recipe's own versions (grad server/trainer/pyproject.toml), so serving computes
-# the same backbone features the heads were trained on.
+# The router recipe's own versions (grad server/trainer/pyproject.toml and requirements-gpu.lock),
+# so serving computes the same backbone features the heads were trained on.
 torch==2.15.0
 transformers==5.23.0
 tokenizers==0.23.3
@@ -7,3 +7,7 @@ safetensors==0.8.0
 huggingface-hub==2.4.0
 numpy==2.5.4
 uvicorn==0.38.0
+# Gated DeltaNet kernels for Qwen3.5's linear-attention layers (the torch fallback is far slower).
+fla-core==0.6.0
+einops==0.8.2
+triton==3.9.0

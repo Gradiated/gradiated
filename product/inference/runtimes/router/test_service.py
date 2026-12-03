@@ -4,6 +4,7 @@ Torch-dependent head loading runs only where torch is installed. Token-ID parity
 trainer runs when ROUTER_TOKENIZER points at the fixture's tokenizer directory.
 """
 import asyncio
+import collections
 import importlib.util
 import json
 import os
@@ -31,16 +32,16 @@ from grad_router import RouterPolicy  # noqa: E402  (vendored; service.py put it
 WS = "0193a1b2-0000-7000-8000-000000000001"
 VERSION = "0193a1b2-0000-7000-8000-0000000000aa"
 NAME = f"{WS}/{VERSION}"
-BACKBONE = service.BackboneSpec("Qwen/Qwen3-Embedding-0.6B", "b" * 40, 4)
+BACKBONE = service.BackboneSpec("Qwen/Qwen3.5-4B", "b" * 40, 4, 16)
 CONFIG = {
     "format": "router_bundle", "format_version": 2,
     "candidates": ["cheap", "mid", "strong"], "route_order": ["cheap", "mid"], "fallback_model": "strong",
     "policy": "threshold", "lambda": None, "threshold": 0.7, "temperature": 1.5, "pricing": None,
     "max_quality_drop": 0.02, "calibrated": True, "head_file": "router_head.safetensors",
-    "adapter": {"kind": "frozen_head"}, "pooling": "last_token", "hidden_size": 4, "max_seq_len": 64,
+    "adapter": {"kind": "frozen_head"}, "pooling": "last_token", "hidden_size": 4, "max_seq_len": 64, "layer": 16,
     "chat_template_kwargs": {"add_generation_prompt": True, "enable_thinking": True},
-    "truncation_side": "left", "template_revision": "qwen3@3", "thinking": "auto", "preserve_thinking": False,
-    "base_model": "qwen/qwen3-embedding-0.6b", "base_model_repo": BACKBONE.repository,
+    "truncation_side": "left", "template_revision": "qwen3.5@1", "thinking": "auto", "preserve_thinking": False,
+    "base_model": "qwen/qwen3.5-4b", "base_model_repo": BACKBONE.repository,
     "base_model_revision": BACKBONE.revision,
 }
 MESSAGES = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "I was charged twice."}]
@@ -79,12 +80,17 @@ def engine(logits=(2.0, 3.0, 0.0), config=CONFIG):
     head, features = fake_head(config, logits)
     seen = []
 
-    def pooled(ids):
-        seen.append(ids)
-        return features
+    def forward(sequences, width):
+        seen.extend(sequences)
+        assert width % service.PAD_MULTIPLE == 0 and width >= max(map(len, sequences))
+        return [features] * len(sequences)
 
     store = service.HeadStore(lambda ws, v: (ws, v), BACKBONE, loader=lambda found, backbone: head)
-    return service.Engine(CharTokenizer(), pooled, store), seen
+    return service.Engine(CharTokenizer(), forward, store), seen
+
+
+def nothing(sequences, width):
+    return [None] * len(sequences)
 
 
 def request(**overrides):
@@ -215,7 +221,7 @@ class EngineTests(unittest.TestCase):
         head, _ = fake_head()
         store = service.HeadStore(lambda ws, v: None, BACKBONE, loader=lambda found, backbone: head)
 
-        def broken(ids):
+        def broken(sequences, width):
             raise RuntimeError("CUDA error")
 
         eng = service.Engine(CharTokenizer(), broken, store)
@@ -401,6 +407,8 @@ class BundleCheckTests(unittest.TestCase):
         cases = {
             "frozen_head": {"adapter": {"kind": "lora", "rank": 8, "alpha": 8, "target_modules": ["q_proj"]}},
             "not Qwen": {"base_model_repo": "Qwen/Qwen3-0.6B"},
+            "full depth": {"layer": None},
+            "layer 12": {"layer": 12},
             "trained on": {"base_model_revision": "c" * 40},
             "hidden_size": {"hidden_size": 8},
             "max_seq_len": {"max_seq_len": 40_000},
@@ -434,7 +442,7 @@ class BundleCheckTests(unittest.TestCase):
             with self.assertRaises(service.HeadUnavailable) as caught:
                 store.get(WS, VERSION)
             self.assertTrue(caught.exception.invalid)
-            app = service.App(service.Engine(CharTokenizer(), lambda ids: None, service.HeadStore(lambda ws, v: directory, BACKBONE)))
+            app = service.App(service.Engine(CharTokenizer(), nothing, service.HeadStore(lambda ws, v: directory, BACKBONE)))
             status, body = HttpTests.call(self, app, {"name": VERSION, "workspace_id": WS}, path="/internal/adapters/probe")
             self.assertEqual((status, body), (422, {"error": "invalid_adapter"}))
 
@@ -464,6 +472,158 @@ class BundleCheckTests(unittest.TestCase):
             self.assertEqual(head.logits(torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float64)), [1.0, 2.0, 3.0])
             save_file({"weight": torch.full((3, 4), float("nan")), "bias": torch.zeros(3)}, str(directory / "router_head.safetensors"))
             with self.assertRaises(ValueError):
+                service.load_head(directory, BACKBONE)
+
+
+def job_lengths(batch):
+    return [(job.tenant, len(job.ids)) for job in batch]
+
+
+class BatcherTests(unittest.TestCase):
+    def batcher(self, forward=None, **options):
+        return service.Batcher(forward or (lambda sequences, width: [sum(s) for s in sequences]), **options)
+
+    def test_a_tenant_with_a_deep_queue_does_not_starve_a_newcomer(self):
+        b = self.batcher(max_batch=4)
+        for _ in range(20):
+            b.submit("a", [1] * 100)
+        for _ in range(2):
+            b.submit("b", [1] * 100)
+        self.assertEqual(job_lengths(b.take()), [("a", 100), ("b", 100), ("a", 100), ("b", 100)])
+        self.assertEqual(job_lengths(b.take()), [("a", 100)] * 4)
+
+    def test_fair_by_tokens_not_requests(self):
+        b = self.batcher(max_batch=11)
+        for _ in range(5):
+            b.submit("long", [1] * 1000)
+        for _ in range(20):
+            b.submit("short", [1] * 100)
+        tenants = collections.Counter(t for t, _ in job_lengths(b.take()))
+        self.assertEqual(tenants, {"long": 1, "short": 10})
+
+    def test_an_idle_tenant_banks_no_credit(self):
+        b = self.batcher(max_batch=1)
+        b.submit("a", [1] * 10)
+        b.take()
+        b.submit("b", [1] * 10)
+        b.submit("b", [1] * 10)
+        b.submit("a", [1] * 10)  # "a" rejoins at "b"'s count, not at zero.
+        self.assertEqual([job_lengths(b.take())[0][0] for _ in range(3)], ["a", "b", "b"])
+
+    def test_queues_are_bounded_overall_and_per_tenant(self):
+        b = self.batcher(max_queued=3, max_queued_per_tenant=2)
+        b.submit("a", [1])
+        b.submit("a", [1])
+        with self.assertRaisesRegex(service.Busy, "queued for this workspace") as caught:
+            b.submit("a", [1])
+        self.assertEqual(caught.exception.status, 429)
+        b.submit("b", [1])
+        with self.assertRaisesRegex(service.Busy, "runtime busy"):
+            b.submit("c", [1])
+        self.assertEqual((b.stats["rejected_tenant"], b.stats["rejected_full"]), (1, 1))
+
+    def test_a_batch_respects_the_padded_token_budget(self):
+        b = self.batcher(max_batch=64, max_batch_tokens=512)
+        for length in (100, 120, 300, 10):
+            b.submit("a", [1] * length)
+        # 100 and 120 pad to 128 each; 300 would pad all three to 320 (960 > 512).
+        self.assertEqual(job_lengths(b.take()), [("a", 100), ("a", 120)])
+        self.assertEqual(job_lengths(b.take()), [("a", 300)])
+        self.assertEqual(job_lengths(b.take()), [("a", 10)])
+
+    def test_waiting_too_long_is_503_and_a_cancelled_request_is_skipped(self):
+        now = [0.0]
+        b = self.batcher(queue_timeout=1.0, clock=lambda: now[0])
+        old = b.submit("a", [1])
+        gone = b.submit("b", [2])
+        gone.cancel()
+        now[0] = 0.5
+        fresh = b.submit("c", [3])
+        now[0] = 1.2
+        self.assertEqual(job_lengths(b.take()), [("c", 1)])
+        with self.assertRaisesRegex(service.Busy, "too long") as caught:
+            old.result(0)
+        self.assertEqual(caught.exception.status, 503)
+        self.assertEqual((b.queued, b.stats["timeouts"], fresh.done()), (0, 1, False))
+
+    def test_cut_into_passes_of_similar_length(self):
+        jobs = [service.Job("t", [1] * n, None, 0) for n in (600, 10, 20, 500, 60)]
+        self.assertEqual([[len(j.ids) for j in g] for g in service.split_by_length(jobs)], [[10, 20, 60], [500, 600]])
+
+    def test_passes_use_power_of_two_batch_sizes(self):
+        jobs = list(range(13))
+        self.assertEqual([len(c) for c in service.power_of_two_chunks(jobs)], [8, 4, 1])
+        self.assertEqual([x for c in service.power_of_two_chunks(jobs) for x in c], jobs)
+        sizes = []
+
+        def forward(sequences, width):
+            sizes.append((len(sequences), width))
+            return [sum(s) for s in sequences]
+
+        b = self.batcher(forward)
+        short = [b.submit("a", [i] * 10) for i in range(7)]
+        b.run_batch(b.take())  # 7 short prompts: one pass filled up to 8 rows
+        long = [b.submit("a", [i] * 1000) for i in range(7)]
+        b.run_batch(b.take())  # 7 x 1,024 padded: 4 + 2 + 1 rows, no filler
+        self.assertEqual(sizes, [(8, 64), (4, 1024), (2, 1024), (1, 1024)])
+        self.assertEqual([f.result(0) for f in short + long], [i * 10 for i in range(7)] + [i * 1000 for i in range(7)])
+
+    def test_each_request_gets_its_own_row_from_concurrent_batches(self):
+        sizes = []
+
+        def forward(sequences, width):
+            sizes.append(len(sequences))
+            time.sleep(0.02)
+            return [sum(s) for s in sequences]
+
+        b = self.batcher(forward).start()
+        futures = {}
+        lock = threading.Lock()
+
+        def submit(i):
+            future = b.submit(f"t{i % 5}", [i] * (1 + i % 7))
+            with lock:
+                futures[i] = future
+
+        threads = [threading.Thread(target=submit, args=(i,)) for i in range(48)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual({i: f.result(5) for i, f in futures.items()}, {i: i * (1 + i % 7) for i in range(48)})
+        self.assertGreater(max(sizes), 1, "concurrent requests share forward passes")
+        self.assertEqual(b.stats["requests"], 48)
+
+    def test_a_forward_error_fails_the_batch_and_the_queue(self):
+        b = self.batcher(lambda sequences, width: (_ for _ in ()).throw(RuntimeError("CUDA error")), max_batch=1)
+        first, second = b.submit("a", [1]), b.submit("b", [2])
+        self.assertFalse(b.run_batch(b.take()))
+        for future in (first, second):
+            with self.assertRaisesRegex(RuntimeError, "requires restart"):
+                future.result(0)
+        with self.assertRaisesRegex(RuntimeError, "requires restart"):
+            b.submit("a", [1])
+
+
+class HeadFileTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
+    def test_a_standardized_head_is_folded_onto_raw_features(self):
+        import tempfile
+
+        import torch
+        from safetensors.torch import save_file
+
+        weight, bias = torch.randn(3, 4), torch.randn(3)
+        mean, std = torch.randn(4), torch.rand(4) + 0.5
+        x = torch.randn(4, dtype=torch.float64)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "router_config.json").write_text(json.dumps(CONFIG))
+            save_file({"weight": weight, "bias": bias, "mean": mean, "std": std}, str(directory / "router_head.safetensors"))
+            got = service.load_head(directory, BACKBONE).logits(x)
+            want = (weight.double() @ ((x - mean.double()) / std.double()) + bias.double()).tolist()
+            for a, b in zip(got, want):
+                self.assertAlmostEqual(a, b, places=9)
+            save_file({"weight": weight, "bias": bias, "mean": mean}, str(directory / "router_head.safetensors"))
+            with self.assertRaisesRegex(ValueError, "optionally mean and std"):
                 service.load_head(directory, BACKBONE)
 
 
@@ -500,7 +660,7 @@ class HttpTests(unittest.TestCase):
 
     def test_an_unloadable_head_is_503_for_that_version(self):
         store = service.HeadStore(lambda ws, v: (_ for _ in ()).throw(OSError("no grant")), BACKBONE)
-        app = service.App(service.Engine(CharTokenizer(), lambda ids: None, store))
+        app = service.App(service.Engine(CharTokenizer(), nothing, store))
         status, body = self.call(app, request())
         self.assertEqual((status, body["error"]["message"]), (503, "this router version could not be loaded"))
 
@@ -520,7 +680,7 @@ class HttpTests(unittest.TestCase):
             (lambda found, backbone: found, lambda ws, v: (_ for _ in ()).throw(OSError("no grant")), (503, {"error": "adapter_unavailable"})),
         ]:
             store = service.HeadStore(fetch, BACKBONE, loader=loader)
-            app = service.App(service.Engine(CharTokenizer(), lambda ids: None, store))
+            app = service.App(service.Engine(CharTokenizer(), nothing, store))
             self.assertEqual(self.call(app, probe, path="/internal/adapters/probe"), want)
 
     def test_busy_slots_are_429_and_auth_is_required(self):

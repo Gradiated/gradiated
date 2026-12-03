@@ -220,6 +220,8 @@ export {
 } from "./workspace-integrations/service.js";
 export { ModelUploadsClosedError } from "./training/uploads.js";
 export {
+  RouterBackbonesSchema,
+  type RouterBackbones,
   ServingBasesSchema,
   type ServingBases,
   PublishError,

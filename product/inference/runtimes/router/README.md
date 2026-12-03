@@ -1,8 +1,11 @@
 # Router runtime
 
 Native SystemOne serving for routers trained with grad's router recipe
-(`router_bundle`). One process per GPU holds one frozen backbone. Each published
-router version adds only its head and config, loaded on first use. The design is
+(`router_bundle`). One process per GPU holds one frozen backbone: Qwen3.5-4B cut
+after decoder layer L (`bundles/router-heads/backbone.json`, L = 16). Each
+published router version adds only its linear head and config, loaded on first
+use. Requests from every router and every customer share the backbone through
+one micro-batcher. The design is
 [docs/ROUTER_SERVING.md](../../../../docs/ROUTER_SERVING.md).
 
 ## Request
@@ -38,19 +41,31 @@ output.
   `ROUTER_TOKENIZER` set to that tokenizer they also check the token IDs.
 - **Policy:** `vendor/router_policy.json` holds grad's shared policy cases, which
   grad's Python and TypeScript `RouterPolicy` and the recipe also pass.
-- **Features:** the backbone loads with `AutoModel` (the decoder, no LM head) in
-  BF16. Features are the last token's final hidden state, and heads are applied in
-  float64 like the reference loader.
+- **Features:** the backbone loads like grad's `load_text_prefix`. The
+  checkpoint's own architecture (`Qwen3_5ForConditionalGeneration`) is loaded with its
+  text config cut to the first L layers and their `layer_types`, so later layers are
+  never materialized. Only the language model is kept, with its final norm replaced by
+  the identity, in BF16 with SDPA. The feature is the raw residual stream after layer L
+  (Hugging Face `hidden_states[L]`) at the last real token of a right-padded batch, as
+  the recipe encodes it. Gated DeltaNet layers run on flash-linear-attention
+  (`fla-core`); without it the runtime refuses to start. Heads are applied in float64,
+  like the reference loader.
+- **Feature fixture:** `fixtures/feature_parity.*` holds features that grad's encoder
+  computed on an H100. `test_gpu_parity.py` checks the runtime's own, alone and in mixed
+  batches, against them (bf16 batch shapes differ slightly, so with a tolerance).
 
 ## Bundles and heads
 
 The runtime accepts a bundle only if it is a `frozen_head` router trained on the
 runtime's exact backbone repository and revision, with:
 
+- the same `layer` (a bundle without one read the full-depth model and is refused);
 - last-token pooling, left truncation and the same `hidden_size`;
 - `max_seq_len` of at most 32,768;
 - a template the vendored renderer knows;
-- finite F32 head tensors of the declared shapes.
+- finite F32 head tensors of the declared shapes: `weight` [C, hidden] and `bias` [C]
+  on raw features, or with `mean` and `std` [hidden] for a head on standardized
+  features, which the loader folds into one on raw features. The recipe folds them itself.
 
 The bundle's candidates and fallback must also match the version's published adapter. Anything else is a `503` for that version only. A failed load is remembered for 30 seconds, so the version answers `503` at once instead of being fetched again; requests wait at most 5 seconds for another request's load of the same version.
 
@@ -61,17 +76,44 @@ every file against `manifest.json` (`lora/artifacts.py`), and caches the files
 under `${GRADIATED_RUNTIME_DIR}/lora/router-heads/<version UUID>-<sha256>`, the directory the host agent makes writable for the runtime user (the archive itself is deleted; at most 2,048 versions stay on disk, least recently used out). Heads stay in an LRU bounded at 512 MiB, and each
 version loads once per process.
 
+## Many customers on one backbone
+
+Heads are a few hundred KiB, so one GPU serves every published router version.
+
+- **Admission:** up to 256 requests are in flight per process. More are `429` with
+  `Retry-After: 1`.
+- **Rendering:** requests render and tokenize on 8 threads, then wait for the GPU
+  without holding a thread.
+- **Micro-batching:** one GPU thread runs the backbone. Whenever it is free, it takes
+  what is queued and runs it in one batch, so a lone request never waits for company.
+  A batch holds at most 64 requests and 16,384 padded tokens; a longer prompt runs
+  alone. (On an H100 the backbone saturates at about 80k tokens/s from about 2k tokens
+  per pass, so bigger batches only add latency.) It is cut into forward passes of similar length (sorted, with each pass
+  at most twice the cost of running its prompts alone), and padded to multiples of 64
+  tokens. Then each request gets its own head on the CPU.
+- **Fairness:** a batch is filled by start-time fair queueing over tenants
+  (workspaces), weighted by tokens. The waiting tenant with the fewest tokens served
+  goes next, and a tenant that was idle joins at the least-served waiting tenant's
+  count, so it banks no credit. A tenant flooding the runtime gets its share of each
+  batch, not all of it.
+- **Bounds:** at most 192 requests are queued, and at most 48 per tenant (`429`). A
+  request that waited 2 seconds for the GPU is `503`. A client that goes away is
+  dropped from the queue.
+- **GPU errors:** an error in a forward pass fails that batch and everything queued,
+  and health fails until restart.
+
 ## Admission and health
 
-- Up to 8 requests are admitted at once. They render concurrently and share one
-  GPU lock for the forward pass; more are `429` with `Retry-After: 1`.
 - The body limit is 8 MiB, with a 15-second body deadline.
 - Optional bearer authentication applies to all routes, and the server binds to
   loopback.
 - `/health` turns ready after the backbone loads and two warmup forward passes.
   A GPU error fails health until restart.
-- `/metrics` reports active requests, busy rejections, cached heads, head loads
-  and head load failures.
+- `/metrics` reports:
+  - active requests, busy rejections, cached heads and their bytes, head loads and
+    head load failures;
+  - queued requests and tenants, queue rejections by reason, queue timeouts;
+  - batches, batched requests, forward passes, and real vs padded tokens.
 - `POST /internal/adapters/probe` follows the adapter loader's qualification
   contract: given `{name: <version UUID>, workspace_id}`, it loads the head and
   answers a canary over every candidate. Success returns `{ready: true}`; a bundle
@@ -82,16 +124,18 @@ version loads once per process.
 
 Start through `bundles/router-heads/entrypoint` with the fleet-assigned GPU,
 `GRADIATED_RUNTIME_ROOT`, `RUNTIME_PORT`, `GRADIATED_API_BASE_URL` and
-`LORA_DOWNLOAD_HOSTS`. The backbone is pinned in the bundle's `backbone.json`,
-which must match the API's `GRAD_ROUTER_BACKBONES`. It holds the router recipe's
-current frozen-head default, Qwen3-0.6B, until the recipe is locked to its
-backbone. Locally, without the grant path:
+`LORA_DOWNLOAD_HOSTS`. The backbone is pinned in the bundle's `backbone.json`
+(repository, revision and layer). It must match the API's `GRAD_ROUTER_BACKBONES`,
+for example
+`{"qwen/qwen3.5-4b": {"model_id": "gradiated/router-heads", "repository": "Qwen/Qwen3.5-4B", "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a", "layer": 16}}`.
+Publishing refuses a router trained at another layer. Locally, without the grant path:
 
 ```sh
-python service.py --port 8019 --backbone Qwen/Qwen3-0.6B \
-  --backbone-revision c1899de289a04d12100db370d81485cdf75e47ca \
-  --device cpu --dtype float32 --local-bundles ./bundles   # ./bundles/<version UUID>/router_config.json, ...
+python service.py --port 8019 --backbone-file ../../bundles/router-heads/backbone.json \
+  --local-bundles ./bundles   # ./bundles/<version UUID>/router_config.json, router_head.safetensors
 ```
+
+On a CPU, add `--device cpu --dtype float32 --allow-slow-kernels`.
 
 ## Tests
 
@@ -101,6 +145,12 @@ PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 \
   python -m pytest -p no:cacheprovider product/inference/runtimes/router -q
 ```
 
-CI runs these without torch: they cover request validation, rendering parity,
-the vendored policy, the head cache and HTTP. Head loading and token-ID parity
-run where torch and the tokenizer are installed.
+CI runs these without torch. They cover:
+
+- request validation, rendering parity and the vendored policy;
+- the head cache and HTTP;
+- the micro-batcher: fairness, bounds, timeouts, cancellation, length cuts and
+  failure.
+
+Head loading and token-ID parity run where torch and the tokenizer are installed.
+Feature parity and the benchmark need a GPU; see `test_gpu_parity.py`.

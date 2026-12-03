@@ -33,7 +33,7 @@ import {
   createKmsKeyWrapper,
   createWorkspaceIntegrationService,
   ServingBasesSchema,
-  DecisionBackbonesSchema,
+  HeadBackbonesSchema,
   createAdapterHostingService,
   createAdapterQualifier,
   createDeploymentStore,
@@ -299,20 +299,23 @@ const training = createTrainingService(
           ),
         }
       : {}),
-    ...(environment.GRAD_ROUTER_BACKBONES
-      ? {
-          routerBackbones: ServingBasesSchema.parse(
-            JSON.parse(environment.GRAD_ROUTER_BACKBONES),
-          ),
-        }
-      : {}),
-    ...(environment.GRAD_DECISION_BACKBONES
-      ? {
-          decisionBackbones: DecisionBackbonesSchema.parse(
-            JSON.parse(environment.GRAD_DECISION_BACKBONES),
-          ),
-        }
-      : {}),
+    // Head bundles (routers, decision models) publish onto these frozen backbones.
+    headBackbones: {
+      ...(environment.GRAD_ROUTER_BACKBONES
+        ? {
+            router_bundle: HeadBackbonesSchema.parse(
+              JSON.parse(environment.GRAD_ROUTER_BACKBONES),
+            ),
+          }
+        : {}),
+      ...(environment.GRAD_DECISION_BACKBONES
+        ? {
+            decision_bundle: HeadBackbonesSchema.parse(
+              JSON.parse(environment.GRAD_DECISION_BACKBONES),
+            ),
+          }
+        : {}),
+    },
   },
 );
 

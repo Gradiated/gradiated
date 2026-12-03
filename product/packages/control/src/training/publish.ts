@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { v7 as uuidv7 } from "uuid";
 import {
-  DECISION_BUNDLE_FORMAT_VERSION,
+  HEAD_BUNDLE_FORMAT_VERSION,
   DecisionBundleAdapterSchema,
   DEPLOYABLE_ARTIFACT_FORMATS,
   GRAD_ARTIFACT_BUNDLE,
@@ -70,11 +70,11 @@ export type PublishResult = {
 const deployable = new Set<string>(DEPLOYABLE_ARTIFACT_FORMATS);
 // Version 2 only adds provenance to the manifest (ARTIFACT_FORMATS, "Opening a bundle").
 const SUPPORTED_FORMAT_VERSIONS = new Set([1, 2]);
-// A decision bundle serves only as version 3: residual heads on a frozen linden-1.
-// Versions 1 and 2 carried a LoRA or a linear head that no runtime serves.
+// Head bundles (router_bundle, decision_bundle) serve only as version 3; earlier
+// versions carried a LoRA or a linear head that no runtime serves.
 const formatVersionSupported = (format: string, version: number) =>
-  format === "decision_bundle"
-    ? version === DECISION_BUNDLE_FORMAT_VERSION
+  heads.has(format)
+    ? version === HEAD_BUNDLE_FORMAT_VERSION
     : SUPPORTED_FORMAT_VERSIONS.has(version);
 const planned = new Set<string>(PLANNED_ARTIFACT_FORMATS);
 const heads = new Set<string>(HEAD_ARTIFACT_FORMATS);
@@ -96,6 +96,8 @@ export const GradManifestSchema = z
       .optional(),
     num_tokens: z.number().int().positive().optional(),
     hidden_size: z.number().int().positive().optional(),
+    // A head on a cut backbone (routers): the decoder layer whose residual it reads.
+    layer: z.number().int().positive().optional(),
     placement: z.string().optional(),
     separator: z.string().max(64).optional(),
     slot_token_id: z.number().int().nonnegative().optional(),
@@ -106,14 +108,10 @@ export type GradManifest = z.infer<typeof GradManifestSchema>;
 
 export const checkArtifactFormat = (
   artifact: GradArtifact,
-  routerBackbones: ServingBases = {},
-  decisionBackbones: DecisionBackbones = {},
+  headBackbones: HeadBackbonesByFormat = {},
 ) => {
   if (heads.has(artifact.format)) {
-    const configured =
-      artifact.format === "decision_bundle"
-        ? decisionBackbones
-        : routerBackbones;
+    const configured = headBackbones[artifact.format as HeadFormat] ?? {};
     if (Object.keys(configured).length > 0) return;
     throw new PublishError(
       "format_not_servable_yet",
@@ -148,20 +146,33 @@ export type ServingBase = {
 };
 
 /**
- * Decision backbones by grad base model ID, such as gradiated/linden-1. A decision
- * head is trained on `revision` (linden-1's BF16 Hub commit) and served by the
- * catalog model `model_id` at `serving_revision`: the commit its runtime runs, which
- * is its deployments' release model_revision.
+ * Head backbones by grad base model ID, one map per head-bundle format
+ * (GRAD_ROUTER_BACKBONES for router_bundle, GRAD_DECISION_BACKBONES for
+ * decision_bundle). A head bundle is a small head trained on a frozen backbone:
+ * - it is trained on `repository` at `revision`;
+ * - it is served by the catalog model `model_id`, whose runtime runs
+ *   `serving_revision` (its deployments' release model_revision; it defaults to
+ *   `revision` when the runtime serves the training weights, as the router's
+ *   bf16 Qwen3.5 does, while linden-1 serves FP8 of a BF16 training revision);
+ * - for a backbone cut after a decoder layer (routers), `layer` is that layer.
  */
-export const DecisionBackboneSchema = ServingBaseSchema.extend({
-  serving_revision: z.string().regex(/^[0-9a-f]{40}$/),
+export const HeadBackboneSchema = ServingBaseSchema.extend({
+  serving_revision: z
+    .string()
+    .regex(/^[0-9a-f]{40}$/)
+    .optional(),
+  layer: z.number().int().positive().optional(),
 });
-export const DecisionBackbonesSchema = z.record(
-  z.string(),
-  DecisionBackboneSchema,
-);
-export type DecisionBackbones = z.infer<typeof DecisionBackbonesSchema>;
-export type DecisionBase = ServingBase & { servingRevision: string };
+export const HeadBackbonesSchema = z.record(z.string(), HeadBackboneSchema);
+export type HeadBackbones = z.infer<typeof HeadBackbonesSchema>;
+export type HeadFormat = "router_bundle" | "decision_bundle";
+export type HeadBackbonesByFormat = Partial<Record<HeadFormat, HeadBackbones>>;
+export type HeadBase = ServingBase & { servingRevision: string };
+
+const HEAD_NOUNS: Record<HeadFormat, string> = {
+  router_bundle: "router",
+  decision_bundle: "decision model",
+};
 
 // grad names bases by catalog ID and Hugging Face repo; serving names them by
 // its own catalog ID. Configured bases win, then the catalog's training profiles.
@@ -206,85 +217,57 @@ export const servingBase = (
 };
 
 /**
- * The router runtime's backbone for a router bundle. Routers share one frozen
- * backbone and add only a head, so the bundle must name exactly the configured
- * repository and revision, and must not carry its own adapter.
+ * The serving base for a head bundle (router_bundle, decision_bundle): one rule for
+ * both. The bundle must be a frozen-backbone head (adapter kind frozen_head) on
+ * exactly the configured repository and training revision, for the configured
+ * serving revision, and at the configured layer when one is pinned.
  */
-export const routerBackbone = (
+export const headBackbone = (
+  format: HeadFormat,
   manifest: GradManifest,
-  routerBackbones: ServingBases,
-): ServingBase => {
+  backbones: HeadBackbones,
+): HeadBase => {
+  const noun = HEAD_NOUNS[format];
   const kind = manifest.adapter?.["kind"];
-  const supported = Object.values(routerBackbones)
+  const supported = Object.values(backbones)
     .map((base) => `${base.repository}@${base.revision}`)
     .join(", ");
   if (kind !== "frozen_head")
     throw new PublishError(
       "format_not_servable",
-      `Gradiated Cloud serves routers trained with a frozen backbone and a linear head (adapter kind frozen_head) on ${supported}. This router's adapter kind is ${typeof kind === "string" ? kind : "missing"}; retrain it with the router recipe's supported configuration.`,
+      `Gradiated Cloud serves ${noun}s trained as heads on a frozen ${supported} (adapter kind frozen_head). This ${noun}'s adapter kind is ${typeof kind === "string" ? kind : "missing"}; retrain it with the current recipe.`,
     );
-  const configured = Object.values(routerBackbones).find(
+  const configured = Object.values(backbones).find(
     (base) => base.repository === manifest.base_model_repo,
   );
   if (!configured)
     throw new PublishError(
       "base_model_not_servable",
-      `Gradiated Cloud serves routers on ${supported}; this router was trained on ${manifest.base_model_repo ?? manifest.base_model ?? "an unknown backbone"}.`,
+      `Gradiated Cloud serves ${noun}s on ${supported}; this one was trained on ${manifest.base_model_repo ?? manifest.base_model ?? "an unknown backbone"}.`,
     );
-  if (manifest.base_model_revision !== configured.revision)
-    throw new PublishError(
-      "base_revision_mismatch",
-      `The router was trained on ${configured.repository} revision ${manifest.base_model_revision ?? "(unknown)"}, but serving pins revision ${configured.revision}. Retrain on the pinned revision.`,
-    );
-
-  return {
-    modelId: configured.model_id,
-    repository: configured.repository,
-    revision: configured.revision,
-  };
-};
-
-/**
- * The serving base for a decision bundle. A decision model is residual heads on a
- * frozen backbone, so the bundle must name exactly the configured repository, the
- * training revision and the serving revision.
- */
-export const decisionBackbone = (
-  manifest: GradManifest,
-  decisionBackbones: DecisionBackbones,
-): DecisionBase => {
-  const kind = manifest.adapter?.["kind"];
-  const supported = Object.values(decisionBackbones)
-    .map((base) => base.repository)
-    .join(", ");
-  if (kind !== "frozen_head")
-    throw new PublishError(
-      "format_not_servable",
-      `Gradiated Cloud serves decision models trained as heads on a frozen ${supported} (adapter kind frozen_head). This model's adapter kind is ${typeof kind === "string" ? kind : "missing"}; retrain it with the current decision recipe.`,
-    );
-  const configured = Object.values(decisionBackbones).find(
-    (base) => base.repository === manifest.base_model_repo,
-  );
-  if (!configured)
-    throw new PublishError(
-      "base_model_not_servable",
-      `Gradiated Cloud serves decision models on ${supported}; this one was trained on ${manifest.base_model_repo ?? manifest.base_model ?? "an unknown base model"}.`,
-    );
+  // Every v3 head bundle names the revision it was validated to be served at:
+  // linden-1's FP8 commit, or the router backbone's training commit itself.
+  const servingRevision = configured.serving_revision ?? configured.revision;
   const serving = manifest["serving_revision"];
   if (
     manifest.base_model_revision !== configured.revision ||
-    serving !== configured.serving_revision
+    serving !== servingRevision
   )
     throw new PublishError(
       "base_revision_mismatch",
-      `The decision model was trained on ${configured.repository} revision ${manifest.base_model_revision ?? "(unknown)"} for serving revision ${typeof serving === "string" ? serving : "(unknown)"}, but serving pins revision ${configured.revision} served as ${configured.serving_revision}. Retrain it with the current decision recipe.`,
+      `The ${noun} was trained on ${configured.repository} revision ${manifest.base_model_revision ?? "(unknown)"} for serving revision ${typeof serving === "string" ? serving : "(unknown)"}, but serving pins revision ${configured.revision}${servingRevision !== configured.revision ? ` served as ${servingRevision}` : ""}. Retrain it on the pinned revision with the current recipe.`,
+    );
+  if (configured.layer !== undefined && manifest.layer !== configured.layer)
+    throw new PublishError(
+      "base_revision_mismatch",
+      `The ${noun} reads ${configured.repository} ${manifest.layer === undefined ? "at full depth" : `after layer ${manifest.layer}`}, but serving reads it after layer ${configured.layer}. Retrain it with the current recipe.`,
     );
 
   return {
     modelId: configured.model_id,
     repository: configured.repository,
     revision: configured.revision,
-    servingRevision: configured.serving_revision,
+    servingRevision,
   };
 };
 
@@ -317,8 +300,7 @@ export const createArtifactPublisher = ({
   qualifyAdapter,
   lockQualification,
   servingBases = {},
-  routerBackbones = {},
-  decisionBackbones = {},
+  headBackbones = {},
 }: {
   database: ControlDatabase;
   grad?: GradArtifacts;
@@ -326,8 +308,7 @@ export const createArtifactPublisher = ({
   qualifyAdapter?: AdapterQualifier;
   lockQualification?: QualificationLock;
   servingBases?: ServingBases;
-  routerBackbones?: ServingBases;
-  decisionBackbones?: DecisionBackbones;
+  headBackbones?: HeadBackbonesByFormat;
 }) => {
   const store = createPublishStore(database);
   const records = createTrainingStore(database);
@@ -342,28 +323,19 @@ export const createArtifactPublisher = ({
     return { grad, bundles };
   };
 
-  // The router runtime's catalog model must exist before a version can point at it
-  // (task_versions.base_model_id references models); configuring a backbone first
-  // leaves router publishing off rather than failing the insert.
-  const servedRouterBackbone = async (manifest: GradManifest) => {
-    const base = routerBackbone(manifest, routerBackbones);
+  // A head bundle's version attaches to its backbone's catalog model (the router
+  // runtime's gradiated/router-heads, or linden-1) as LoRA versions attach to their
+  // base (task_versions.base_model_id references models): configuring a backbone
+  // before that model exists leaves publishing off rather than failing the insert.
+  const servedHeadBackbone = async (
+    format: HeadFormat,
+    manifest: GradManifest,
+  ) => {
+    const base = headBackbone(format, manifest, headBackbones[format] ?? {});
     if (!(await store.modelExists(base.modelId)))
       throw new PublishError(
         "format_not_servable_yet",
-        `Gradiated Cloud does not serve router_bundle artifacts yet: the router model ${base.modelId} is not in the catalog.`,
-      );
-
-    return base;
-  };
-
-  // Decision versions attach to the backbone's catalog model (linden-1) as LoRA
-  // versions attach to their base; publishing stays off until that model exists.
-  const servedDecisionBackbone = async (manifest: GradManifest) => {
-    const base = decisionBackbone(manifest, decisionBackbones);
-    if (!(await store.modelExists(base.modelId)))
-      throw new PublishError(
-        "format_not_servable_yet",
-        `Gradiated Cloud does not serve decision_bundle artifacts yet: the model ${base.modelId} is not in the catalog.`,
+        `Gradiated Cloud does not serve ${format} artifacts yet: the model ${base.modelId} is not in the catalog.`,
       );
 
     return base;
@@ -408,10 +380,9 @@ export const createArtifactPublisher = ({
 
     const router = artifact.format === "router_bundle";
     const decision = artifact.format === "decision_bundle";
-    const base: ServingBase & { servingRevision?: string } = router
-      ? await servedRouterBackbone(manifest)
-      : decision
-        ? await servedDecisionBackbone(manifest)
+    const base: ServingBase & { servingRevision?: string } =
+      router || decision
+        ? await servedHeadBackbone(artifact.format as HeadFormat, manifest)
         : servingBase(
             {
               base_model: manifest.base_model ?? artifact.base_model,
@@ -591,7 +562,7 @@ export const createArtifactPublisher = ({
     if (!artifact)
       throw new ControlServiceError("not_found", "The artifact was not found.");
 
-    checkArtifactFormat(artifact, routerBackbones, decisionBackbones);
+    checkArtifactFormat(artifact, headBackbones);
     const taskName = ModelNameSegmentSchema.safeParse(
       input.task ?? artifact.name,
     );

@@ -20,6 +20,7 @@ fn state() -> TestServingState {
         format: crate::AdapterFormat::PeftLora,
         num_tokens: None,
         source_kind: None,
+        questions: Default::default(),
     });
     state
 }
@@ -279,5 +280,151 @@ async fn a_version_published_from_an_artifact_never_degrades_to_its_base_model()
     assert_eq!(
         private_request(Arc::new(state), "acme/task-a").await.err(),
         Some(GatewayError::ModelUnavailable)
+    );
+}
+
+fn decision_state(decision_heads: Option<bool>) -> TestServingState {
+    let mut state = state();
+    let adapter = state.adapter.as_mut().unwrap();
+    adapter.format = crate::AdapterFormat::DecisionBundle;
+    adapter.source_kind = Some("grad".to_owned());
+    adapter.questions = serde_json::from_value(serde_json::json!({
+        "pick": {"type": "choice", "options": ["a", "b"]},
+        "yes": {"type": "noul", "options": ["true", "false"]},
+        "level": {"type": "score", "options": ["0", "1"]}
+    }))
+    .unwrap();
+    let release = &mut state.model.as_mut().unwrap().deployments[0].release;
+    release.protocol = Some(crate::RuntimeProtocol::SystemOne);
+    release.lora_enabled = None;
+    release.decision_heads_enabled = decision_heads;
+    state
+}
+
+async fn decision_request_with(
+    state: TestServingState,
+    questions: serde_json::Value,
+) -> Result<QualifiedRequest, GatewayError> {
+    let mut body = crate::systemone::fixtures::request_value();
+    body["model"] = serde_json::json!("acme/task-a");
+    body["questions"] = questions;
+    super::support::qualify(
+        Arc::new(state),
+        &super::support::headers(&super::support::WORKSPACE_KEY),
+        &serde_json::to_vec(&body).unwrap(),
+        RequestKind::SystemOne,
+    )
+    .await
+}
+
+async fn decision_request(state: TestServingState) -> Result<QualifiedRequest, GatewayError> {
+    let questions = crate::systemone::fixtures::request_value()["questions"].clone();
+    decision_request_with(state, questions).await
+}
+
+#[tokio::test]
+async fn a_decision_version_runs_on_a_decision_heads_runtime_under_its_runtime_name() {
+    let request = decision_request(decision_state(Some(true))).await.unwrap();
+    let release = &request.local_capacity().deployment.release;
+    assert!(release.is_system_one() && release.decision_heads_enabled == Some(true));
+    assert_eq!(
+        request.request.runtime_model_name.as_deref(),
+        Some(format!("{WORKSPACE_ID}/{}", Uuid::from_u128(77)).as_str())
+    );
+    assert_eq!(request.request.model, "acme/task-a/task-a-v1");
+    // Fails closed: neither linden-1 without the heads nor OpenRouter answers for it.
+    assert_eq!((&request.base, &request.external), (&None, &None));
+}
+
+#[tokio::test]
+async fn a_decision_version_never_runs_without_decision_heads_or_on_another_revision() {
+    for decision_heads in [None, Some(false)] {
+        assert_eq!(
+            decision_request(decision_state(decision_heads)).await.err(),
+            Some(GatewayError::ModelUnavailable),
+            "{decision_heads:?}"
+        );
+    }
+    let mut state = decision_state(Some(true));
+    state.adapter.as_mut().unwrap().base_model_revision = "another-revision".to_owned();
+    assert_eq!(
+        decision_request(state).await.err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+    // A LoRA deployment of the same base never takes a decision version.
+    let mut lora = decision_state(Some(true));
+    let release = &mut lora.model.as_mut().unwrap().deployments[0].release;
+    release.protocol = None;
+    release.decision_heads_enabled = None;
+    release.lora_enabled = Some(true);
+    assert_eq!(
+        decision_request(lora).await.err(),
+        Some(GatewayError::ModelUnavailable)
+    );
+}
+
+#[tokio::test]
+async fn a_lora_never_runs_on_a_decision_heads_runtime() {
+    let mut state = decision_state(Some(true));
+    let adapter = state.adapter.as_mut().unwrap();
+    adapter.format = crate::AdapterFormat::PeftLora;
+    adapter.source_kind = None;
+    adapter.questions.clear();
+    assert!(private_request(Arc::new(state), "acme/task-a")
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn the_base_model_keeps_answering_on_decision_heads_runtimes() {
+    let mut state = decision_state(Some(true));
+    state.adapter = None;
+    let mut body = crate::systemone::fixtures::request_value();
+    body["model"] = serde_json::json!(state.model.as_ref().unwrap().id);
+    let request = super::support::qualify(
+        Arc::new(state),
+        &super::support::headers(&super::support::WORKSPACE_KEY),
+        &serde_json::to_vec(&body).unwrap(),
+        RequestKind::SystemOne,
+    )
+    .await
+    .unwrap();
+    assert_eq!(request.request.runtime_model_name, None);
+}
+
+#[tokio::test]
+async fn a_decision_version_answers_only_its_trained_questions() {
+    let subset = serde_json::json!({"yes": {"type": "noul", "instructions": "Reworded?"}});
+    assert!(decision_request_with(decision_state(Some(true)), subset)
+        .await
+        .is_ok());
+    let reordered =
+        serde_json::json!({"pick": {"type": "choice", "criteria": {"b": "B", "a": null}}});
+    assert!(decision_request_with(decision_state(Some(true)), reordered)
+        .await
+        .is_ok());
+    for questions in [
+        serde_json::json!({"other": {"type": "noul"}}),
+        serde_json::json!({"pick": {"type": "choice", "criteria": ["a", "b", "c"]}}),
+        serde_json::json!({"pick": {"type": "choice", "criteria": ["a"]}}),
+        serde_json::json!({"pick": {"type": "noul"}}),
+        serde_json::json!({"level": {"type": "score", "criteria": ["low", "mid", "high"]}}),
+    ] {
+        assert_eq!(
+            decision_request_with(decision_state(Some(true)), questions.clone())
+                .await
+                .err(),
+            Some(GatewayError::invalid_request(Some("questions"))),
+            "{questions}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_decision_version_over_chat_completions_is_refused() {
+    assert!(
+        private_request(Arc::new(decision_state(Some(true))), "acme/task-a")
+            .await
+            .is_err()
     );
 }

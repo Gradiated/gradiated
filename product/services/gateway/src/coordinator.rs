@@ -128,6 +128,11 @@ impl HostedRequest {
             .map_or(0, crate::PrivateAdapter::cartridge_tokens);
         if let Some(decision) = &mut request.decision {
             decision.model.clone_from(&model.id);
+            if adapter.as_ref().is_some_and(|adapter| {
+                adapter.is_decision() && !adapter.decision_accepts(decision.answer_shapes())
+            }) {
+                return Err(GatewayError::invalid_request(Some("questions")));
+            }
         }
 
         request.session_id = cache_key.as_ref().map(|key| key.value.clone());
@@ -646,7 +651,19 @@ impl RequestCoordinator {
             });
             base
         });
-        if let Some(adapter) = &adapter {
+        if let Some(adapter) = adapter.as_ref().filter(|adapter| adapter.is_decision()) {
+            // Decision heads run only on the base model's SystemOne runtimes that declare
+            // them, at the exact serving revision the heads were validated for. Base-name
+            // requests keep every replica, so linden-1 itself is unaffected.
+            model.deployments.retain(|deployment| {
+                deployment.release.is_system_one()
+                    && deployment.release.decision_heads_enabled == Some(true)
+                    && deployment.release.model_revision == adapter.base_model_revision
+            });
+            if model.deployments.is_empty() {
+                return Err(GatewayError::ModelUnavailable);
+            }
+        } else if let Some(adapter) = &adapter {
             model.deployments.retain(|deployment| {
                 deployment.release.lora_enabled == Some(true)
                     && (!adapter.is_cartridge()

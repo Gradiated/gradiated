@@ -94,6 +94,10 @@ pub struct ModelDeploymentRelease {
     pub lora_base_model_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cartridge_enabled: Option<bool>,
+    /// A SystemOne runtime that also serves decision-bundle task versions: heads on
+    /// its own model (linden-1), asked for as `<workspace>/<version>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_heads_enabled: Option<bool>,
 }
 
 /// The wire protocol a deployment's runtime speaks. Absent means the OpenAI chat
@@ -309,7 +313,7 @@ mod tests {
             serde_json::from_str(include_str!("../test/fixtures/release-digests.json"))
                 .expect("the fixture parses");
         let cases = fixture["cases"].as_array().expect("cases is an array");
-        assert_eq!(cases.len(), 27, "all pinned release cases are covered");
+        assert_eq!(cases.len(), 29, "all pinned release cases are covered");
 
         for case in cases {
             let release: ModelDeploymentRelease =

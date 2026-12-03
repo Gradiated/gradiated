@@ -7,18 +7,15 @@ Routing is smart, and smart is better than intelligent.
 
 ## Before getting started
 
-1. Make a list of candidate models
-2. Build a prompt set that reflects the diversity of your work.
-3. Send the prompt set to each of your candidate models, score their work and record the traces.
-4. Import your trace data
+Please gather the following.
 
-A minimum of 500 prompts is sensible, but 2,000+ is recommended.
+*  A list of the models you'd like your router to use.
+*  A prompt set that reflects the diversity in your work.
 
-Every candidate needs to answer every prompt. The router learns by comparing them, so a prompt only one model answered teaches it nothing.
+In order to train the router, `grad` needs trace data from the models on your list running your work. 
+We've prepared some agent skills to help with this. In summary, each prompt in your dataset should be sent to every model. The trace of each of these requests should be stored. Afterwards, the results of how well each model responded to the prompt are scored.
 
-### What a trace looks like
-
-One line per answer: the conversation, which model answered, and a score from 0 to 1 for how well it did. Cost is optional, but without it the router can't weigh savings.
+### Trace structure
 
 ```json
 {
@@ -35,19 +32,13 @@ One line per answer: the conversation, which model answered, and a score from 0 
 }
 ```
 
-A score can come from anything that tells you an answer was good: a closed support ticket, passing tests, a thumbs-up, a human rating or a judge model. Name it whatever you like.
-
-Candidates can be any models, from any provider. grad never calls them; it only learns from the scores you record.
-
-## How it works
-
-For each incoming prompt, the router predicts how likely each candidate is to answer it well. It picks the cheapest one that keeps your quality within 2% of always using your best model. Your app then sends the prompt to the model it picked.
-
-The router is itself a small model, Qwen3 0.6B by default.
+We are able to train your router to include any model, from any provider as `grad` never calls them. It only learns from the traces you provide.
 
 ## Getting started
 
-This walkthrough uses our example: 48 customer-support prompts, each answered by Qwen3 8B and Qwen3 32B and scored `resolved`. It's small on purpose, so expect warnings about too little data.
+This walkthrough uses a small customer-support prompt dataset with 48 prompts.
+
+Each has been answered by a small Qwen3 (8B) and a larger Qwen3 (32B). The results have been scored `resolved` or not. 
 
 <DocsSteps id="router-quickstart">
 <DocsStep title="Download the example traces">
@@ -57,18 +48,16 @@ curl -LO https://raw.githubusercontent.com/Gradiated/grad/main/examples/support_
 ```
 
 </DocsStep>
-<DocsStep title="Import them">
+<DocsStep title="Import them to grad">
 
 ```bash
 grad import support_traces.jsonl --dataset support-traces
 ```
 
-grad finds the `resolved` score on its own.
 
 </DocsStep>
-<DocsStep title="See what training will cost">
+<DocsStep title="Estimate training costs">
 
-Nothing runs and nothing is charged yet:
 
 ```bash
 grad train --plan --dataset support-traces --name support-router --recipe router --rubric resolved

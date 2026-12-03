@@ -855,11 +855,16 @@ fn available_releases(model: &GatewayModel) -> Vec<(usize, String)> {
         .collect()
 }
 
+/// Replicas serve the same model release when they differ only in runtime revision or
+/// head formats. A rollout that adds head formats (linden-1 gaining `decision_bundle`)
+/// therefore keeps base-name traffic on old and new replicas alike; head-bundle
+/// versions are filtered to the replicas that list their format before this runs.
 fn same_model_release(left: &GatewayModelDeployment, right: &GatewayModelDeployment) -> bool {
     let mut release = left.release.clone();
     release
         .runtime_revision
         .clone_from(&right.release.runtime_revision);
+    release.head_formats.clone_from(&right.release.head_formats);
     release == right.release
 }
 

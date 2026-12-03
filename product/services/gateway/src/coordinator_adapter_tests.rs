@@ -444,3 +444,37 @@ async fn a_decision_version_over_chat_completions_is_refused() {
     .await
     .is_err());
 }
+
+#[tokio::test]
+async fn a_decision_version_in_a_mixed_rollout_runs_only_on_replicas_listing_its_format() {
+    // Linden mid-rollout: two old replicas, two upgraded ones that list decision_bundle.
+    let mixed = || {
+        let mut state = decision_state(Some(&["decision_bundle"]));
+        let model = state.model.as_mut().unwrap();
+        let template = model.deployments[0].clone();
+        model.deployments = (0..4)
+            .map(|index| {
+                let mut deployment = template.clone();
+                deployment.id = Uuid::from_u128(200 + index);
+                if index < 2 {
+                    deployment.release.runtime_revision = "linden-old".to_owned();
+                    deployment.release.head_formats = None;
+                }
+                deployment
+            })
+            .collect();
+        state
+    };
+    let mut selected = std::collections::HashSet::new();
+    for _ in 0..64 {
+        let request = decision_request(mixed()).await.unwrap();
+        selected.insert(request.local_capacity().deployment.id);
+    }
+    assert!(!selected.is_empty());
+    assert!(
+        selected
+            .iter()
+            .all(|id| *id == Uuid::from_u128(202) || *id == Uuid::from_u128(203)),
+        "{selected:?}"
+    );
+}

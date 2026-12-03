@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -93,11 +93,13 @@ impl PrivateAdapter {
                 self.questions.get(name).is_some_and(|trained| match shape {
                     AnswerShape::Noul => trained.kind == "noul",
                     AnswerShape::Choice { options } => {
-                        trained.kind == "choice"
-                            && options.len() == trained.options.len()
-                            && options
+                        trained.kind == "choice" && options.len() == trained.options.len() && {
+                            let trained: HashSet<&str> =
+                                trained.options.iter().map(String::as_str).collect();
+                            options
                                 .iter()
-                                .all(|option| trained.options.contains(option))
+                                .all(|option| trained.contains(option.as_str()))
+                        }
                     }
                     AnswerShape::Score { levels } => {
                         trained.kind == "score" && *levels == trained.options.len()

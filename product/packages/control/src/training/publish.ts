@@ -88,8 +88,6 @@ export const GradManifestSchema = z
       .optional(),
     num_tokens: z.number().int().positive().optional(),
     hidden_size: z.number().int().positive().optional(),
-    // Routers on a cut backbone: the decoder layer whose residual the head reads.
-    layer: z.number().int().positive().optional(),
     placement: z.string().optional(),
     separator: z.string().max(64).optional(),
     slot_token_id: z.number().int().nonnegative().optional(),
@@ -100,7 +98,7 @@ export type GradManifest = z.infer<typeof GradManifestSchema>;
 
 export const checkArtifactFormat = (
   artifact: GradArtifact,
-  routerBackbones: RouterBackbones = {},
+  routerBackbones: ServingBases = {},
 ) => {
   if (heads.has(artifact.format)) {
     if (Object.keys(routerBackbones).length > 0) return;
@@ -129,17 +127,6 @@ export const ServingBaseSchema = z.strictObject({
 });
 export const ServingBasesSchema = z.record(z.string(), ServingBaseSchema);
 export type ServingBases = z.infer<typeof ServingBasesSchema>;
-
-/**
- * The router runtime's backbone (GRAD_ROUTER_BACKBONES): a serving base and,
- * for a backbone cut after a decoder layer, that layer. A router must have
- * been trained reading the same layer.
- */
-export const RouterBackboneSchema = ServingBaseSchema.extend({
-  layer: z.number().int().positive().optional(),
-});
-export const RouterBackbonesSchema = z.record(z.string(), RouterBackboneSchema);
-export type RouterBackbones = z.infer<typeof RouterBackbonesSchema>;
 
 export type ServingBase = {
   modelId: string;
@@ -196,7 +183,7 @@ export const servingBase = (
  */
 export const routerBackbone = (
   manifest: GradManifest,
-  routerBackbones: RouterBackbones,
+  routerBackbones: ServingBases,
 ): ServingBase => {
   const kind = manifest.adapter?.["kind"];
   const supported = Object.values(routerBackbones)
@@ -219,11 +206,6 @@ export const routerBackbone = (
     throw new PublishError(
       "base_revision_mismatch",
       `The router was trained on ${configured.repository} revision ${manifest.base_model_revision ?? "(unknown)"}, but serving pins revision ${configured.revision}. Retrain on the pinned revision.`,
-    );
-  if (configured.layer !== undefined && manifest.layer !== configured.layer)
-    throw new PublishError(
-      "base_revision_mismatch",
-      `The router reads ${configured.repository} ${manifest.layer === undefined ? "at full depth" : `after layer ${manifest.layer}`}, but serving reads it after layer ${configured.layer}. Retrain with the router recipe's pinned layer.`,
     );
 
   return {
@@ -251,7 +233,7 @@ export const createArtifactPublisher = ({
   qualifyAdapter?: AdapterQualifier;
   lockQualification?: QualificationLock;
   servingBases?: ServingBases;
-  routerBackbones?: RouterBackbones;
+  routerBackbones?: ServingBases;
 }) => {
   const store = createPublishStore(database);
   const records = createTrainingStore(database);

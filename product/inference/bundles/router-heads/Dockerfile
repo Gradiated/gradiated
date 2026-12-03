@@ -16,7 +16,7 @@ COPY runtimes/router/service.py runtimes/router/vendor.py runtimes/router/source
 COPY runtimes/router/vendor /bundle/vendor
 COPY bundles/router-heads/verify-build.py bundles/router-heads/backbone.json /bundle/
 COPY runtimes/kev/adapter.py /bundle/kev_http.py
-COPY lora/artifacts.py lora/grants.py /bundle/lora/
+COPY lora/artifacts.py lora/grants.py lora/head_bundles.py /bundle/lora/
 COPY --chmod=755 bundles/router-heads/entrypoint /bundle/entrypoint
 COPY images/gpu-base/base-id /bundle/base-id
 RUN /bundle/python/bin/python3 /bundle/vendor.py && bash /package.sh

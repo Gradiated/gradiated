@@ -19,11 +19,7 @@ import { requireLoadableAdapter } from "./hosting.js";
 import type { AdapterQualifier, QualificationLock } from "./qualification.js";
 import { createTrainingStore } from "./store.js";
 import type { GradArtifacts } from "./grad.js";
-import {
-  createArtifactPublisher,
-  type RouterBackbones,
-  type ServingBases,
-} from "./publish.js";
+import { createArtifactPublisher, type ServingBases } from "./publish.js";
 
 export type { TaskRecord, TaskVersionRecord } from "./records.js";
 
@@ -46,7 +42,7 @@ export const createTrainingService = (
     bundles?: Pick<ObjectStorage, "head" | "uri">;
     uploadsClosed?: boolean;
     servingBases?: ServingBases;
-    routerBackbones?: RouterBackbones;
+    routerBackbones?: ServingBases;
   } = {},
 ) => {
   const records = createTrainingStore(database);

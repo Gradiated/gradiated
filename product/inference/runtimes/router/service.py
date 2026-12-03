@@ -29,12 +29,20 @@ import sys
 import threading
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "vendor"))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "vendor"))
+# The shared head-bundle code (inference/lora): beside service.py in the packaged bundle, two levels up
+# in the repository.
+for _lora in (HERE / "lora", HERE.parents[1] / "lora"):
+    if (_lora / "head_bundles.py").is_file():
+        sys.path.insert(0, str(_lora))
+        break
 
 from grad_router import RouterPolicy  # noqa: E402
 from grad_trainer.errors import RecipeConfigError, RecipeDataError  # noqa: E402
 from grad_trainer.templates import TEMPLATE_REVISIONS, render_chat, tokenize_rendered  # noqa: E402
 
+from head_bundles import BundleCache, HeadStore, HeadUnavailable, bundle_fetcher, local_fetcher  # noqa: E402,F401
 from kev_http import HttpError, _object, read_token, respond_error, respond_json, respond_text  # noqa: E402
 
 log = logging.getLogger("router")
@@ -76,9 +84,8 @@ MAX_NAME = 200
 # Heads stay on the GPU, least recently used out: about 1,900 routers of 2.1 MB in 4 GiB. An
 # evicted head reloads from the verified bundle on disk (MAX_DISK_BUNDLES) in milliseconds.
 HEAD_CACHE_BYTES = 4 * 1024 * 1024 * 1024
-FAILED_LOAD_TTL_SECONDS = 30  # A version that failed to load answers 503 at once for this long.
-GATE_WAIT_SECONDS = 5  # Concurrent requests wait this long for another request's head load.
 BUNDLE_FETCH_SECONDS = 10
+MAX_BUNDLE_BYTES = 16 * 1024 * 1024  # a router bundle's archive and unpacked payload
 HEAD_FILES = ("router_config.json", "router_head.safetensors")
 PRIORITIES = (-10, 0, 10)
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -95,14 +102,6 @@ class Busy(Exception):
     def __init__(self, message, status=429):
         super().__init__(message)
         self.status = status
-
-
-class HeadUnavailable(Exception):
-    """The version's head could not be fetched or does not fit this runtime (503 for that version)."""
-
-    def __init__(self, message, invalid=False):
-        super().__init__(message)
-        self.invalid = invalid  # The bundle itself is unservable here, not just unreachable.
 
 
 @dataclasses.dataclass(frozen=True)
@@ -156,8 +155,19 @@ def check_config(cfg, backbone):
         problems.append(f"candidates must be 2 to {MAX_CANDIDATES} distinct names")
     elif not problems and head_bytes(cfg["hidden_size"], head["hidden"], len(candidates)) > MAX_HEAD_BYTES:
         problems.append(f"the head exceeds {MAX_HEAD_BYTES // 2**20} MiB")
+    # As the decision bundle's check: calibration must be finite, temperatures positive.
+    temperatures = cfg.get("temperatures", {})
+    if (not isinstance(temperatures, dict) or (isinstance(candidates, list) and set(temperatures) - set(candidates))
+            or not all(_number(t) and t > 0 for t in [cfg.get("temperature", 1.0), *temperatures.values()])):
+        problems.append("temperatures must be finite, positive and per candidate")
+    if any(cfg.get(key) is not None and not _number(cfg[key]) for key in ("threshold", "lambda")):
+        problems.append("threshold and lambda must be finite numbers or null")
     if problems:
         raise ValueError("; ".join(problems))
+
+
+def _number(value):
+    return type(value) in (int, float) and math.isfinite(value)
 
 
 def check_published(cfg, adapter):
@@ -193,6 +203,12 @@ class Head:
         with torch.inference_mode():
             index = torch.tensor(rows, device=features.device)
             return self.module(features.index_select(0, index)).double().cpu().tolist()
+
+
+def router_heads(fetch, backbone, device="cpu", capacity_bytes=HEAD_CACHE_BYTES, **options):
+    """The shared head store (lora/head_bundles.py) holding this runtime's router heads."""
+    return HeadStore(fetch, functools.partial(load_head, backbone=backbone, device=device), capacity_bytes,
+                     noun="router version", **options)
 
 
 def load_head(found, backbone, device="cpu"):
@@ -236,98 +252,6 @@ def _parse_head(directory, backbone, expected, device):
     module.load_state_dict(tensors, strict=True)
     module = module.to(device).eval().requires_grad_(False)
     return Head(cfg, policy, module, head_bytes(hidden, units, count))
-
-
-class _Gate:
-    """A version's load lock and how many requests hold or wait on it."""
-
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.refs = 0
-
-
-class HeadStore:
-    """Heads by version, loaded once per (workspace, version) and kept in an LRU bounded by bytes."""
-
-    def __init__(self, fetch, backbone, capacity_bytes=HEAD_CACHE_BYTES, loader=load_head, size=None,
-                 failure_ttl=FAILED_LOAD_TTL_SECONDS, gate_wait=GATE_WAIT_SECONDS, clock=time.monotonic):
-        self.fetch, self.backbone, self.capacity, self.loader = fetch, backbone, capacity_bytes, loader
-        self.failure_ttl, self.gate_wait, self.clock = failure_ttl, gate_wait, clock
-        self.failed = {}  # key -> (retry after, invalid): a broken version answers 503 at once.
-        self.size = size or (lambda head: getattr(head, "nbytes", 0))
-        self.bytes = 0
-        self.heads = collections.OrderedDict()
-        self.lock = threading.Lock()
-        self.loading = {}
-        self.loads = self.failures = 0
-
-    def get(self, workspace_id, version_id):
-        key = (workspace_id, version_id)
-        with self.lock:
-            if key in self.heads:
-                self.heads.move_to_end(key)
-                return self.heads[key]
-            self._raise_if_failed(key)
-            # A gate lives while any request holds or waits on it, so two requests for one
-            # version always share it; the last one out removes it.
-            gate = self.loading.setdefault(key, _Gate())
-            gate.refs += 1
-        try:
-            # One load per version; others wait for it, but not longer than gate_wait.
-            if not gate.lock.acquire(timeout=self.gate_wait):
-                raise HeadUnavailable("this router version is still loading")
-        except BaseException:
-            self._leave(key, gate)
-            raise
-        try:
-            with self.lock:
-                if key in self.heads:
-                    return self.heads[key]
-                self._raise_if_failed(key)
-            try:
-                found = self.fetch(workspace_id, version_id)
-                try:
-                    head = self.loader(found, self.backbone)
-                finally:
-                    # The bundle directory may be pruned from disk once it is parsed.
-                    release = getattr(self.fetch, "release", None)
-                    if release is not None:
-                        release(found)
-            except Exception as exc:
-                # The gate stays, and the failure is remembered for failure_ttl: waiters and
-                # later requests answer 503 at once instead of fetching again one by one.
-                invalid = isinstance(exc, (ValueError, KeyError, TypeError))
-                with self.lock:
-                    self.failures += 1
-                    self.failed[key] = (self.clock() + self.failure_ttl, invalid)
-                log.warning("head_load_failed version=%s error=%s: %s", version_id, type(exc).__name__, exc)
-                raise HeadUnavailable("this router version could not be loaded", invalid) from None
-            with self.lock:
-                self.loads += 1
-                if key in self.heads:
-                    self.bytes -= self.size(self.heads.pop(key))
-                self.heads[key] = head
-                self.bytes += self.size(head)
-                while self.bytes > self.capacity and len(self.heads) > 1:
-                    self.bytes -= self.size(self.heads.popitem(last=False)[1])
-                self.failed.pop(key, None)
-            return head
-        finally:
-            gate.lock.release()
-            self._leave(key, gate)
-
-    def _leave(self, key, gate):
-        with self.lock:
-            gate.refs -= 1
-            if gate.refs == 0 and self.loading.get(key) is gate:
-                del self.loading[key]
-
-    def _raise_if_failed(self, key):
-        failed = self.failed.get(key)
-        if failed is not None:
-            if self.clock() < failed[0]:
-                raise HeadUnavailable("this router version could not be loaded", failed[1])
-            del self.failed[key]
 
 
 # --------------------------------------------------------------------------- prompts
@@ -1008,112 +932,6 @@ class App:
 # --------------------------------------------------------------------------- production loading
 
 
-MAX_DISK_BUNDLES = 2048  # Extracted bundles kept on disk, about 0.3 MB each on the 0.6B backbone.
-
-
-class BundleCache:
-    """Extracted bundles on disk, at most ``keep`` of them, least recently used out. A directory a
-    load is still parsing is never pruned: loads ``use`` it and ``release`` it after parsing, and
-    pruning and taking a directory into use share one lock."""
-
-    def __init__(self, root, keep=MAX_DISK_BUNDLES):
-        self.root, self.keep = Path(root), keep
-        self.lock = threading.Lock()
-        self.in_use = collections.Counter()
-
-    def use(self, directory):
-        with self.lock:
-            self.in_use[Path(directory).name] += 1
-            os.utime(directory)
-        return directory
-
-    def use_existing(self, directory):
-        """Take a verified bundle on disk into use; False when there is none."""
-        with self.lock:
-            if not (Path(directory) / ".verified.json").is_file():
-                return False
-            self.in_use[Path(directory).name] += 1
-            os.utime(directory)
-            return True
-
-    def release(self, directory):
-        with self.lock:
-            name = Path(directory).name
-            self.in_use[name] -= 1
-            if self.in_use[name] <= 0:
-                del self.in_use[name]
-
-    def prune(self):
-        import shutil
-
-        with self.lock:
-            bundles = sorted((p for p in self.root.iterdir() if p.is_dir() and not p.name.endswith(".partial")),
-                             key=lambda p: p.stat().st_mtime)
-            for stale in bundles[: max(0, len(bundles) - self.keep)]:
-                if stale.name not in self.in_use:
-                    shutil.rmtree(stale, ignore_errors=True)
-
-
-def bundle_fetcher(api_base_url, root, allowed_hosts, max_bytes=16 * 1024 * 1024,
-                   deadline_seconds=BUNDLE_FETCH_SECONDS, keep=MAX_DISK_BUNDLES):
-    """Fetch a version's bundle through the adapter grant path and verify it (inference/lora).
-
-    Only the extracted, verified head and config stay on disk (the archive is deleted), and
-    at most ``keep`` versions are kept, least recently used first out."""
-    import shutil
-
-    import artifacts
-    import grants
-
-    resolve = grants.resolver(api_base_url)
-    root = Path(root)
-    root.mkdir(parents=True, exist_ok=True)
-    cache = BundleCache(root, keep)
-
-    def fetch(workspace_id, version_id):
-        deadline = time.monotonic() + deadline_seconds
-        grant = resolve(version_id, workspace_id, deadline=deadline)
-        adapter = grant["version"]["adapter"]
-        if grant["version"]["id"] != version_id or adapter.get("format") != "router_bundle":
-            raise ValueError("the grant is not this router version")
-        destination = root / artifacts.cache_key(grant["version"])
-        verified = destination / ".verified.json"
-        if cache.use_existing(destination):  # Taken into use first, so pruning cannot race the check.
-            try:
-                record = artifacts.strict_json(verified.read_bytes())
-                if record.get("sha256") == adapter["sha256"] and all(
-                    artifacts.file_hash(destination / name, deadline) == digest
-                    for name, digest in record.get("files", {}).items()
-                ):
-                    return destination, adapter
-            except (OSError, ValueError):
-                pass
-            cache.release(destination)
-        staging = root / (destination.name + ".partial")
-        shutil.rmtree(staging, ignore_errors=True)
-        shutil.rmtree(destination, ignore_errors=True)
-        staging.mkdir(mode=0o700)
-        try:
-            archive = staging / "archive.tar.gz"
-            artifacts.download(grant, archive, allowed_hosts, deadline)
-            if archive.stat().st_size != adapter["size_bytes"] or artifacts.file_hash(archive, deadline) != adapter["sha256"]:
-                raise ValueError("archive integrity mismatch")
-            artifacts.extract(archive, staging, max_bytes, deadline=deadline, payload=HEAD_FILES, grad=True,
-                              adapter_format="router_bundle")
-            archive.unlink()
-            files = {path.name: artifacts.file_hash(path, deadline) for path in staging.iterdir()}
-            (staging / ".verified.json").write_text(json.dumps({"sha256": adapter["sha256"], "files": files}))
-            staging.rename(destination)
-        finally:
-            shutil.rmtree(staging, ignore_errors=True)
-        cache.use(destination)
-        cache.prune()
-        return destination, adapter
-
-    fetch.release = lambda found: cache.release(found[0])
-    return fetch
-
-
 def load_backbone(repository, revision, layer, device, dtype_name, cache, require_fast_kernels=True):
     """The pinned backbone cut after decoder layer ``layer``, as the router recipe builds it.
 
@@ -1258,15 +1076,15 @@ def main():
     backbone, tokenizer, forward = load_backbone(args.backbone, args.backbone_revision, args.layer, args.device,
                                                  args.dtype, cache, require_fast_kernels=not args.allow_slow_kernels)
     if args.local_bundles:
-        fetch = lambda workspace_id, version_id: args.local_bundles / version_id  # noqa: E731
+        fetch = local_fetcher(args.local_bundles)
     else:
-        sys.path.insert(0, str(Path(__file__).resolve().parent / "lora"))
         hosts = frozenset(h for h in os.environ.get("LORA_DOWNLOAD_HOSTS", "").split(",") if h)
         # The host agent makes only the allocation's lora/ directory writable by the runtime user.
         bundle_dir = args.bundle_dir or Path(os.environ.get("GRADIATED_RUNTIME_DIR", ".")) / "lora" / "router-heads"
-        fetch = bundle_fetcher(os.environ["GRADIATED_API_BASE_URL"], bundle_dir, hosts)
+        fetch = bundle_fetcher(os.environ["GRADIATED_API_BASE_URL"], bundle_dir, hosts, adapter_format="router_bundle",
+                               payload=HEAD_FILES, max_bytes=MAX_BUNDLE_BYTES, deadline_seconds=BUNDLE_FETCH_SECONDS)
     warm(tokenizer, forward, backbone, shapes=warmup_shapes(args.max_batch, args.max_batch_tokens))
-    heads = HeadStore(fetch, backbone, loader=functools.partial(load_head, device=args.device))
+    heads = router_heads(fetch, backbone, args.device)
     engine = Engine(tokenizer, forward, heads, max_batch=args.max_batch,
                     max_batch_tokens=args.max_batch_tokens, max_queued=args.max_queued,
                     max_queued_per_tenant=args.max_queued_per_tenant)

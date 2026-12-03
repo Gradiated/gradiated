@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lora"))
 import artifacts  # noqa: E402,F401
 import grants  # noqa: E402,F401
+import head_bundles  # noqa: E402,F401
 import safetensors  # noqa: E402,F401
 import torch  # noqa: E402,F401
 import transformers  # noqa: E402,F401

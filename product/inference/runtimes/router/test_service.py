@@ -87,8 +87,16 @@ def engine(logits=(2.0, 3.0, 0.0), config=CONFIG):
         assert width % service.PAD_MULTIPLE == 0 and width >= max(map(len, sequences))
         return [features] * len(sequences)  # a head ignores them
 
-    store = service.HeadStore(lambda ws, v: (ws, v), BACKBONE, loader=lambda found, backbone: head)
+    store = head_store(lambda ws, v: (ws, v), loader=lambda found, backbone: head)
     return service.Engine(CharTokenizer(), forward, store), seen
+
+
+def head_store(fetch, loader=None, capacity_bytes=None, **options):
+    """The runtime's head store (the shared lora/head_bundles.HeadStore); ``loader(found, backbone)``."""
+    if loader is None:
+        return service.router_heads(fetch, BACKBONE, **options)
+    return service.HeadStore(fetch, lambda found: loader(found, BACKBONE),
+                             capacity_bytes or service.HEAD_CACHE_BYTES, noun="router version", **options)
 
 
 def nothing(sequences, width):
@@ -215,7 +223,7 @@ class EngineTests(unittest.TestCase):
 
     def test_the_base_name_answers_the_workers_verification_canary(self):
         head, _ = fake_head()
-        store = service.HeadStore(lambda ws, v: None, BACKBONE, loader=lambda found, backbone: head)
+        store = head_store(lambda ws, v: None, loader=lambda found, backbone: head)
         seen = []
 
         def forward(sequences, width):
@@ -247,7 +255,7 @@ class EngineTests(unittest.TestCase):
 
     def test_a_gpu_error_fails_health(self):
         head, _ = fake_head()
-        store = service.HeadStore(lambda ws, v: None, BACKBONE, loader=lambda found, backbone: head)
+        store = head_store(lambda ws, v: None, loader=lambda found, backbone: head)
 
         def broken(sequences, width):
             raise RuntimeError("CUDA error")
@@ -261,7 +269,7 @@ class EngineTests(unittest.TestCase):
 class HeadStoreTests(unittest.TestCase):
     def test_caches_evicts_and_loads_each_version_once(self):
         calls = []
-        store = service.HeadStore(lambda ws, v: calls.append(v) or v, BACKBONE, capacity_bytes=2,
+        store = head_store(lambda ws, v: calls.append(v) or v, capacity_bytes=2,
                                   loader=lambda found, backbone: (time.sleep(0.05), found)[1], size=lambda head: 1)
         threads = [threading.Thread(target=store.get, args=(WS, "v1")) for _ in range(4)]
         [t.start() for t in threads]
@@ -286,7 +294,7 @@ class HeadStoreTests(unittest.TestCase):
                 raise OSError("grant refused")
             return v
 
-        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found, clock=lambda: now[0])
+        store = head_store(fetch, loader=lambda found, backbone: found, clock=lambda: now[0])
         outcomes = []
 
         def get():
@@ -307,7 +315,7 @@ class HeadStoreTests(unittest.TestCase):
         with self.assertRaises(service.HeadUnavailable):
             store.get(WS, "v1")
         self.assertEqual(attempts, ["v1"])
-        now[0] += service.FAILED_LOAD_TTL_SECONDS + 1
+        now[0] += sys.modules["head_bundles"].FAILED_LOAD_TTL_SECONDS + 1
         self.assertEqual(store.get(WS, "v1"), "v1")
         self.assertEqual((store.loads, store.failures), (1, 1))
 
@@ -324,7 +332,7 @@ class HeadStoreTests(unittest.TestCase):
             return v
 
         # Room for one head: each version's load evicts the other's, so waiters often find it gone.
-        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found,
+        store = head_store(fetch, loader=lambda found, backbone: found,
                                   capacity_bytes=1, size=lambda head: 1)
         threads = [threading.Thread(target=store.get, args=(WS, f"v{i % 2}")) for i in range(16)]
         [t.start() for t in threads]
@@ -345,7 +353,7 @@ class HeadStoreTests(unittest.TestCase):
                 active[v] -= 1
             return v
 
-        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found,
+        store = head_store(fetch, loader=lambda found, backbone: found,
                                   capacity_bytes=1, size=lambda head: 1)
         threads = [threading.Thread(target=store.get, args=(WS, f"v{i % 3}")) for i in range(30)]
         [t.start() for t in threads]
@@ -360,7 +368,7 @@ class HeadStoreTests(unittest.TestCase):
             release.wait(5)
             return v
 
-        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found, gate_wait=0.1)
+        store = head_store(fetch, loader=lambda found, backbone: found, gate_wait=0.1)
         first = threading.Thread(target=store.get, args=(WS, "v1"))
         first.start()
         time.sleep(0.05)
@@ -414,14 +422,14 @@ class DiskCacheTests(unittest.TestCase):
             return (v, {})
 
         fetch.release = released.append
-        store = service.HeadStore(fetch, BACKBONE, loader=lambda found, backbone: found[0])
+        store = head_store(fetch, loader=lambda found, backbone: found[0])
         self.assertEqual(store.get(WS, "v1"), "v1")
         self.assertEqual(released, [("v1", {})])
 
         def broken(found, backbone):
             raise ValueError("bad bundle")
 
-        store = service.HeadStore(fetch, BACKBONE, loader=broken)
+        store = head_store(fetch, loader=broken)
         with self.assertRaises(service.HeadUnavailable):
             store.get(WS, "v2")
         self.assertEqual(released[-1], ("v2", {}))
@@ -444,6 +452,11 @@ class BundleCheckTests(unittest.TestCase):
             "candidates": {"candidates": ["only"]},
             "64 distinct": {"candidates": [f"m{i}" for i in range(65)]},
             "head must be": {"head": None},
+            "temperatures must be": {"temperatures": {"cheap": 0.0}},
+            "temperatures negative": {"temperature": -1.0},
+            "temperatures nan": {"temperatures": {"cheap": float("nan")}},
+            "temperatures foreign": {"temperatures": {"gpt-x": 1.0}},
+            "threshold": {"threshold": "high"},
             "linear head": {"head": {"type": "linear"}},
             "tanh": {"head": dict(CONFIG["head"], activation="gelu_tanh")},
             "too wide": {"head": dict(CONFIG["head"], hidden=4096)},
@@ -477,11 +490,11 @@ class BundleCheckTests(unittest.TestCase):
                 (directory / "router_config.json").write_text(text)
                 with self.subTest(text), self.assertRaises(ValueError):
                     service.load_head(directory, BACKBONE)
-            store = service.HeadStore(lambda ws, v: directory, BACKBONE)
+            store = head_store(lambda ws, v: directory)
             with self.assertRaises(service.HeadUnavailable) as caught:
                 store.get(WS, VERSION)
             self.assertTrue(caught.exception.invalid)
-            app = service.App(service.Engine(CharTokenizer(), nothing, service.HeadStore(lambda ws, v: directory, BACKBONE)))
+            app = service.App(service.Engine(CharTokenizer(), nothing, head_store(lambda ws, v: directory)))
             status, body = HttpTests.call(self, app, {"name": VERSION, "workspace_id": WS}, path="/internal/adapters/probe")
             self.assertEqual((status, body), (422, {"error": "invalid_adapter"}))
 
@@ -777,7 +790,7 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(app.active, 0)
 
     def test_an_unloadable_head_is_503_for_that_version(self):
-        store = service.HeadStore(lambda ws, v: (_ for _ in ()).throw(OSError("no grant")), BACKBONE)
+        store = head_store(lambda ws, v: (_ for _ in ()).throw(OSError("no grant")))
         app = service.App(service.Engine(CharTokenizer(), nothing, store))
         status, body = self.call(app, request())
         self.assertEqual((status, body["error"]["message"]), (503, "this router version could not be loaded"))
@@ -797,7 +810,7 @@ class HttpTests(unittest.TestCase):
             (bad_bundle, lambda ws, v: v, (422, {"error": "invalid_adapter"})),
             (lambda found, backbone: found, lambda ws, v: (_ for _ in ()).throw(OSError("no grant")), (503, {"error": "adapter_unavailable"})),
         ]:
-            store = service.HeadStore(fetch, BACKBONE, loader=loader)
+            store = head_store(fetch, loader=loader)
             app = service.App(service.Engine(CharTokenizer(), nothing, store))
             self.assertEqual(self.call(app, probe, path="/internal/adapters/probe"), want)
 

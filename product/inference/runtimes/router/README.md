@@ -87,7 +87,17 @@ runtime's exact backbone repository and revision, with:
 
 The bundle's candidates and fallback must also match the version's published adapter. Anything else is a `503` for that version only. A failed load is remembered for 30 seconds, so the version answers `503` at once instead of being fetched again; requests wait at most 5 seconds for another request's load of the same version.
 
-Bundles come through the adapter grant path. The runtime asks
+Bundles are fetched, verified, cached and kept in the byte-bounded LRU by the shared
+`lora/head_bundles.py`, the same code the linden-1 runtime uses for `decision_bundle`
+heads. The validation follows the same checklist as the decision bundle's:
+
+- the repository and pinned revision, which is also the serving revision since routers
+  run the bf16 checkpoint, plus `layer`;
+- the render identity: `template_revision` and the hash-pinned vendored renderer;
+- the exact tensor set and shapes, finite F32;
+- positive, finite temperatures.
+
+Qualification uses the same probe contract. Bundles come through the adapter grant path. The runtime asks
 `GRADIATED_API_BASE_URL` for a grant for the version and downloads from a
 `LORA_DOWNLOAD_HOSTS` host. It then verifies the archive's size and SHA-256 and
 every file against `manifest.json` (`lora/artifacts.py`), and caches the files

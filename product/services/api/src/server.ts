@@ -32,7 +32,6 @@ import {
   createGradIntegrations,
   createKmsKeyWrapper,
   createWorkspaceIntegrationService,
-  RouterBackbonesSchema,
   ServingBasesSchema,
   createAdapterHostingService,
   createAdapterQualifier,
@@ -301,7 +300,7 @@ const training = createTrainingService(
       : {}),
     ...(environment.GRAD_ROUTER_BACKBONES
       ? {
-          routerBackbones: RouterBackbonesSchema.parse(
+          routerBackbones: ServingBasesSchema.parse(
             JSON.parse(environment.GRAD_ROUTER_BACKBONES),
           ),
         }

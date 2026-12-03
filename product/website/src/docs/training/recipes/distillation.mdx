@@ -1,28 +1,52 @@
 # Model distillation
 
 <DocsLead>
-  Distill a larger teacher model — or a long system prompt — into a fast,
-  compact LoRA student using only your prompts.
+  Train a smaller student to answer your prompts like a teacher. Choose who
+  writes the training answers, then compare the trained adapter with its base.
 </DocsLead>
 
-Fine-tuning a small model on static teacher outputs often drifts as soon as the student generates slightly different wording. **`DistillRecipe`** avoids exposure bias by training on-policy by default: the student $\pi_S$ generates answers $y \sim \pi_S(\cdot \mid x)$ to your prompts, and the teacher $\pi_T$ scores those exact tokens with top-$k$ KL divergence so the student learns to recover from its own trajectories:
+## Choose who writes the answers
 
-$$
-\mathcal{L}_{\text{top-}k}(\theta) = \mathbb{E}_{y \sim \pi_S(\cdot \mid x)}\!\left[\sum_{t=1}^{|y|} D_{\text{KL}}^{(\text{top-}k)}\!\left(\pi_T(\cdot \mid x, y_{<t}) \;\|\; \pi_S(\cdot \mid x, y_{<t})\right)\right]
-$$
+<dl className="gr-distillation-paths">
+  <div>
+    <dt>On-policy (default)</dt>
+    <dd>
+      <strong>Student writes → Teacher scores</strong>
+      Match the teacher’s next-token predictions as the student works through
+      its own answer.
+    </dd>
+  </div>
+  <div>
+    <dt>Off-policy</dt>
+    <dd>
+      <strong>Teacher writes → Student learns</strong>
+      Train on the teacher’s completed answer using cross-entropy, as in
+      supervised fine-tuning.
+    </dd>
+  </div>
+</dl>
+
+Use on-policy with compatible same-tokenizer catalog models that fit together on the trainer. Off-policy supports a served adapter, a teacher with a different tokenizer, or multimodal prompts on supported vision models.
 
 ## Consolidate GRPO specialists into one model
 
-For two or more specialists trained from the same base, follow the [multi-teacher distillation guide](/docs/training/recipes/multi-teacher-distillation/). It covers routing each batch to the right teacher and checking how much of each skill the student retains.
+If you have one teacher per domain, follow the [multi-teacher distillation recipe](/docs/training/recipes/multi-teacher-distillation/). It trains experts on GSM8K and SQuAD and uses their feedback to update one shared student.
 
 ## What data you need
 
-- **Prompts only:** 1,000–5,000 real prompts as chat records (`{"messages": [...]}` ending in a `user` turn). No gold labels required; trailing assistant turns are ignored.
-- **A teacher model:**
-  - **On-policy (default):** A same-tokenizer catalog model (e.g. `qwen/qwen3-14b` teaching `qwen/qwen3-4b`, or the student's own base model when passing `context=`).
-  - **Off-policy (`rollout=OffPolicy()`):** Any larger catalog model (`qwen/qwen3-32b`), a trained workspace `Artifact`, or multimodal prompts on Qwen3.5/3.6/3.8 and Gemma 4 bases.
+Start with user prompts that resemble the questions the student will answer in production. For a first run, import 128 math questions from a pinned GSM8K revision. This command creates the workspace dataset used by all three examples below. [GSM8K on Hugging Face](https://huggingface.co/datasets/openai/gsm8k/tree/740312add88f781978c0658806c59bc2815b9866)
+
+```bash
+grad datasets import hf openai/gsm8k --config main --split train \
+  --revision 740312add88f781978c0658806c59bc2815b9866 \
+  --column prompt=question --limit 128 --name gsm8k-prompts
+```
+
+For your own data, supply chat records ending in a user turn. The on-policy recipe generates fresh answers for training. Existing assistant answers can help it estimate a generation length.
 
 ## Train with `DistillRecipe`
+
+This run uses a 4B student and a 14B teacher. To preview cost and resolved defaults, run `grad runs plan` with the YAML configuration or call `client.runs.plan()` with the same dataset and recipe.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -32,11 +56,11 @@ from grad import Grad
 from grad.recipes import DistillRecipe
 
 client = Grad()
-dataset = client.datasets.get("support-prompts")
+dataset = client.datasets.get("gsm8k-prompts")
 
 run = client.runs.create(
     dataset=dataset,
-    name="support-4b-distilled",
+    name="gsm8k-distilled",
     recipe=DistillRecipe(model="qwen/qwen3-4b", teacher="qwen/qwen3-14b"),
     max_cost_usd=25,
 ).wait()
@@ -51,12 +75,12 @@ print(run.artifact.id, run.eval_report)
 import { Grad, recipes } from "@gradiated/grad";
 
 const grad = new Grad();
-const dataset = await grad.datasets.get("support-prompts");
+const dataset = await grad.datasets.get("gsm8k-prompts");
 
 const run = await grad.runs
   .create({
     dataset,
-    name: "support-4b-distilled",
+    name: "gsm8k-distilled",
     recipe: recipes.distill({
       model: "qwen/qwen3-4b",
       teacher: "qwen/qwen3-14b",
@@ -73,8 +97,8 @@ console.log(run.artifact.id, run.evalReport);
 
 ```yaml
 # distill-4b.yaml
-dataset: support-prompts
-name: support-4b-distilled
+dataset: gsm8k-prompts
+name: gsm8k-distilled
 recipe: distill
 model: qwen/qwen3-4b
 teacher: qwen/qwen3-14b
@@ -90,7 +114,7 @@ grad runs create -f distill-4b.yaml --max-cost-usd 25 --wait
 
 ### Off-policy distillation (larger teachers, artifacts, or multimodal prompts)
 
-When your teacher is larger than `qwen/qwen3-14b`, uses a different tokenizer, is a workspace `Artifact`, or when distilling multimodal datasets (Qwen3.5/3.6/3.8 and Gemma 4, with optional `adapters.LoRA(train_multimodal_projector=True)`), switch to `OffPolicy()`. The server generates teacher answers through your configured inference endpoint first, then trains the student with cross-entropy:
+Use the same dataset with `OffPolicy()` to have your inference endpoint generate the answers first. This example uses a larger served teacher.
 
 ```python
 from grad.recipes import DistillRecipe, OffPolicy
@@ -104,71 +128,76 @@ recipe = DistillRecipe(
 
 ### Key parameters
 
-| Parameter | Default                                                               | Notes                                                                                                                                                                                                |
-| --------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `teacher` | required                                                              | Catalog model sharing the student's tokenizer for on-policy, or any served model/artifact for `OffPolicy()`.                                                                                         |
-| `rollout` | `OnPolicy(max_new_tokens="auto")`                                     | `"auto"` sizes generation from existing assistant lengths (256 tokens if none). `OffPolicy()` defaults to 1,024 tokens.                                                                              |
-| `loss`    | `TopKKLDistill(top_k=32)` (on-policy) / `CrossEntropy()` (off-policy) | Top-32 KL captures nearly full teacher distribution signal on-policy.                                                                                                                                |
-| `context` | `None`                                                                | On-policy only: a [`Context`](/docs/reference/primitives/) shown to the teacher but hidden from the student, baking instructions or docs into the student's weights (total sequence ≤ 8,192 tokens). |
+- **Generation length.** On-policy defaults to `OnPolicy(max_new_tokens="auto")`. With prompt-only data it allows 256 new tokens. Off-policy defaults to 1,024.
+- **Teacher context.** On-policy can prepend a private `context=` to the teacher’s prompt. The student sees the original prompt, so it can learn behavior that previously required a longer instruction. Supply this context when the teacher and student are the same base model.
+- **Cost.** The plan reports on-policy teacher scoring under `cost_breakdown.teacher_usd` and off-policy teacher generation under `cost_breakdown.eval_usd`. [Training parameters](/docs/reference/training-parameters/#distillrecipe)
 
-Run `grad runs plan` / `client.runs.plan()` before launching: on-policy teacher tokens appear under `cost_breakdown.teacher_usd`, and off-policy teacher generation appears under `cost_breakdown.eval_usd`. See the [training parameters reference](/docs/reference/training-parameters/#distillrecipe) for every option.
+## What the on-policy loss measures
+
+At one position in a student-generated answer, let $K$ be the teacher’s top $k$ candidate tokens (32 by default). Let $p_i$ and $q_i$ be the teacher’s and student’s next-token probabilities for token $i$. Each model conditions on the prompt it sees and the same answer prefix.
+
+<div className="gr-distillation-math">
+
+First, normalize the teacher over the selected tokens.
+
+$$
+\tilde p_i = \frac{p_i}{\sum_{j \in K} p_j}, \qquad i \in K.
+$$
+
+Then compute the loss using the student’s **full-vocabulary** probability $q_i$.
+
+$$
+\ell = \sum_{i \in K} \tilde p_i \log \frac{\tilde p_i}{q_i}.
+$$
+
+</div>
+
+This is forward KL from the truncated teacher to the student. The trainer averages over generated positions within each answer, then across answers in the batch.
+
+For example, suppose the teacher’s top two tokens have probabilities 0.6 and 0.3. Their normalized weights are two-thirds and one-third. If the student assigns them 0.5 and 0.25, the loss is $\log(4/3)$, about 0.288 nats. The student assigns the remaining quarter of its probability to other tokens. [Trainer loss implementation](https://github.com/Gradiated/grad/blob/7d93db37f5b0ea13022832054d5bb8bbca6f3ac0/server/trainer/grad_trainer/recipes/cartridge.py#L42-L46)
 
 ## Serve it
 
-Distilled runs export standard PEFT LoRA adapters (or merged weights with `merge_on_export=True` on ≤2B bases). `run.eval_report` reports `eval_kl` alongside `base_kl` (the untrained student):
+On held-out prompts, the on-policy trainer compares the student and its base on the same greedy **teacher-generated** answers. A lower `eval_kl` than `base_kl` means the trained student is closer to the teacher on those prefixes. Off-policy runs report held-out cross-entropy as `eval_loss`. Use a task metric such as final-number accuracy to check whether the student actually answers more questions correctly.
+
+Download the exported LoRA adapter and serve it alongside its base model.
 
 ```bash
-grad artifacts download support-4b-distilled@latest --output ./support-4b-distilled
-vllm serve Qwen/Qwen3-4B --enable-lora --max-lora-rank 32 --lora-modules support-4b-distilled=./support-4b-distilled
+grad artifacts download gsm8k-distilled@latest --output ./gsm8k-distilled
+vllm serve Qwen/Qwen3-4B --enable-lora --max-lora-rank 32 \
+  --lora-modules gsm8k-distilled=./gsm8k-distilled
 ```
 
-See [Deploying](/docs/training/deploying/) for SGLang and Gradiated Cloud publishing.
+The default export is a PEFT LoRA adapter. Bases up to 2B also support merged weights with `merge_on_export=True`. [Deployment guide](/docs/training/deploying/)
 
 ## Interactive On-Policy, Prompt, and Self-Distillation (`grad.distillation`)
 
-For custom multi-turn distillation loops, **`grad.distillation`** (re-exported from top-level `grad`) provides three turnkey Python drivers built on the [Trainer API](/docs/training/custom-loops/):
+Use the Python Trainer API when you control the rollout or choose a teacher per prompt.
 
-- **`OnPolicyDistiller(student, teacher, mode="reverse_kl" | "forward_kl" | "jsd")`:** Samples completions from the student `Trainer`, scores them with any `TeacherScorer` (`TrainerTeacher` via `weights="base"|"initial"|"snapshot:<seq>"` or a second `Trainer`, `SnapshotTeacher`, or `OpenAITeacher` against any same-tokenizer vLLM/SGLang endpoint), and applies per-token KL-shaped RL updates (optionally blended with external rewards via `reward_weight`).
-- **`PromptDistiller(student, system_prompt=..., teacher_weights="base")`:** Rolls out without a long system prompt while scoring with `system_prompt` prepended, baking long instructions into the LoRA adapter with zero extra GPU memory.
-- **`SelfDistiller(student, hint_fn=..., teacher_weights="initial")` (SDFT):** Student rolls out on bare prompts while the teacher conditions on per-prompt hints or reference solutions from `hint_fn(prompt)`.
+- **`OnPolicyDistiller`** samples from the student and scores those tokens with a trainer, snapshot, or compatible inference endpoint. Its default sampled reverse-KL update uses the log probability ratio on sampled tokens. The managed recipe above uses the teacher’s top-token distribution.
+- **`PromptDistiller`** shows a system prompt to the teacher only. Use it to train a student that follows an instruction without repeating it at inference.
+- **`SelfDistiller`** gives the teacher a prompt-specific hint or solution. The student practices answering the original question unaided.
 
 ```python
-from grad import Grad, PromptDistiller, SelfDistiller, optim
+from grad import Grad, PromptDistiller
 
-prompts = [
-    "Explain why TCP uses a three-way handshake in two crisp sentences.",
-    "Summarize the trade-off between B-trees and LSM-trees for write-heavy workloads.",
-]
-long_system_prompt = (
-    "You are a concise principal systems engineer. Always answer in two numbered bullets "
-    "with algorithmic complexity and no preamble."
-)
-hints = {
-    prompts[0]: "Mention SYN/SYN-ACK/ACK sequence synchronization and half-open connections.",
-    prompts[1]: "Mention random vs sequential I/O, compaction write amplification, and bloom filters.",
-}
-
-client = Grad()
-with client.trainers.create(model="qwen/qwen3-8b", name="prompt-distill", max_cost_usd=10) as trainer:
-    # 1. Bake a long system prompt into the LoRA
-    distiller = PromptDistiller(trainer, system_prompt=long_system_prompt, teacher_weights="base", mode="reverse_kl")
-    res = distiller.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="rl"))
-    print(f"step={res.optim_step.step} kl={res.metrics['distill_kl_reverse']:.4f} loss={res.metrics['loss']:.4f}")
-
-    # 2. Or Self-Distillation (SDFT) from per-prompt hints
-    sdft = SelfDistiller(trainer, hint_fn=lambda p: hints.get(str(p), ""), teacher_weights="initial", mode="jsd")
-    sdft.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="rl"))
+with Grad() as client, client.trainers.create(
+    model="qwen/qwen3-4b", name="prompt-distill", max_cost_usd=10
+) as student:
+    student.wait_ready()
+    driver = PromptDistiller(student, system_prompt="Answer in two sentences.")
+    driver.step(["Why does ice float?"], sample={"max_tokens": 128})
 ```
 
-Lower-level `grad.distillation_advantages(...)` and `distillation_advantages_async(...)` also support `clip_kl`, backward `discount`, `reward_weight`, and `teacher_tokens_fn` / `teacher_messages_fn` for multi-turn trajectories. See [`examples/on_policy_distillation.py`](https://github.com/Gradiated/grad/blob/main/examples/on_policy_distillation.py) for a complete runnable script.
+The Python example covers all three drivers, as well as teacher selection and metrics. [Interactive SDK example](https://github.com/Gradiated/grad/blob/main/examples/on_policy_distillation.py)
 
 <DocsNext>
-  <a href="/docs/training/recipes/cartridges/">
-    <small>Next guide</small>
-    <strong>Context Cartridges</strong>
+  <a href="/docs/training/recipes/multi-teacher-distillation/">
+    <small>Several teachers</small>
+    <strong>Multi-teacher distillation</strong>
   </a>
-  <a href="/docs/training/recipes/reward-models/">
-    <small>Verifiers</small>
-    <strong>Reward models</strong>
+  <a href="/docs/training/deploying/">
+    <small>Serve the student</small>
+    <strong>Deploy a training artifact</strong>
   </a>
 </DocsNext>

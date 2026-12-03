@@ -1725,6 +1725,45 @@
 
 /* -- schematics ------------------------------------------------------------- */
 
+.gr-root .gr-distillation-paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--u);
+}
+
+.gr-distillation-paths dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-ui);
+}
+
+.gr-root .gr-distillation-paths dd {
+  margin: 0;
+}
+
+.gr-distillation-paths dd strong {
+  display: block;
+  margin-block: 0.25em;
+}
+
+.gr-distillation-math {
+  padding: var(--u);
+  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+  border-radius: var(--radius);
+}
+
+.gr-distillation-math .katex-display {
+  margin-block: 0.5em;
+  padding-block: 0.2em;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.gr-distillation-math .katex-display > .katex {
+  width: max-content;
+  max-width: none;
+  text-align: left;
+}
+
 .gr-root .gr-distillation-flow {
   display: grid;
   justify-items: center;

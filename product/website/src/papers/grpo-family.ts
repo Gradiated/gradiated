@@ -2,37 +2,49 @@ export const grpoFamily = new Map([
   [
     "grpo",
     {
-      useWhen:
-        "You’re establishing a baseline and completions for the same prompt regularly earn different rewards.",
+      useWhen: {
+        before: "Start here when repeated answers to the ",
+        signal: "same prompt",
+        after: " often earn different rewards.",
+      },
       reason:
-        "A baseline computed from the group gives an advantage without a learned critic. With binary rewards, groups that all pass or all fail yield zero reward-based advantage.",
+        "It learns from within-prompt differences without a critic. Check the fraction of mixed-reward groups. Even 50% overall accuracy can hide zero reward signal if every prompt is always right or always wrong.",
     },
   ],
   [
     "dr-grpo",
     {
-      useWhen:
-        "Incorrect answers keep getting longer while held-out accuracy stalls.",
+      useWhen: {
+        before: "",
+        signal: "Wrong answers keep getting longer.",
+        after: " Track correct and incorrect lengths separately to spot this.",
+      },
       reason:
-        "A fixed denominator removes the per-response length divisor that weakens the per-token penalty in longer wrong answers. Dr. GRPO also drops within-group reward standard-deviation scaling.",
+        "Removing per-answer length normalization stops long mistakes from receiving a weaker penalty per token. Removing per-prompt reward scaling also prevents small reward spreads from amplifying updates.",
     },
   ],
   [
     "dapo",
     {
-      useWhen:
-        "Many groups are all correct or all wrong, leaving few prompts with a reward-based update.",
+      useWhen: {
+        before: "Many prompt groups are ",
+        signal: "all right or all wrong",
+        after: ", or token entropy falls early in long-reasoning training.",
+      },
       reason:
-        "Dynamic sampling draws more groups to fill each update batch with mixed outcomes. This increases the number of informative groups per update and can cost extra rollouts.",
+        "Dynamic sampling refills the batch with mixed groups. A higher upper clipping bound gives promising rare tokens more room to gain probability. Count the extra generations when comparing cost.",
     },
   ],
   [
     "cispo",
     {
-      useWhen:
-        "Many tokens in long responses lose their gradient because their probability ratios hit the clipping boundary.",
+      useWhen: {
+        before: "When reusing rollouts, ",
+        signal: "clipping repeatedly silences rare tokens",
+        after: " in successful answers, such as a self-correction.",
+      },
       reason:
-        "CISPO clips the importance weight and keeps the token’s gradient contribution at that capped weight.",
+        "It caps each token’s importance weight while preserving its gradient. A rewarded token can keep learning even after its probability ratio crosses the cap.",
     },
   ],
 ]);
@@ -42,19 +54,25 @@ export const grpoComparison = new Map([
   [
     "gspo",
     {
-      useWhen:
-        "Individual token probability ratios fluctuate sharply during training, especially on long responses from a mixture-of-experts model.",
+      useWhen: {
+        before: "Whole answers receive one score, but ",
+        signal: "token-level probability ratios are noisy",
+        after: ", especially with mixture-of-experts routing.",
+      },
       reason:
-        "GSPO clips one length-normalized importance ratio per response. All tokens in that response share the same clipping decision.",
+        "It computes one length-normalized ratio per answer and clips at that level. All tokens in the answer share the clipping decision.",
     },
   ],
   [
     "rloo",
     {
-      useWhen:
-        "Rollouts are expensive and you want to train with a small group of completions per prompt.",
+      useWhen: {
+        before: "You can afford ",
+        signal: "two completions per prompt",
+        after: " and the size of the reward gap is meaningful.",
+      },
       reason:
-        "Each completion uses the mean reward of the other completions as its baseline. With two completions, each one supplies the baseline for the other.",
+        "Each answer supplies the other’s baseline. With two samples, the update scales directly with their score difference, so a near tie produces a small update.",
     },
   ],
 ]);

@@ -1027,7 +1027,11 @@ export const PaperDetailPage = ({
                                 </Link>
                               )}
                             </th>
-                            <td>{useWhen}</td>
+                            <td>
+                              {useWhen.before}
+                              <strong>{useWhen.signal}</strong>
+                              {useWhen.after}
+                            </td>
                             <td>{reason}</td>
                           </tr>
                         ))}

@@ -71,21 +71,21 @@ see #182 for the tables. A B300 is at least as fast.
 | 4k tokens | 1 | 48 ms | 49 ms | — |
 | 4k tokens | saturated | — | — | about 28 req/s |
 
-## Open decisions for Josh
+## Decisions (Josh, 2026-12-03)
 
-1. **The controller restart.** Pinning any new runtime restarts the gpu-controller and
-   every virtual node loop; no model process restarts. Either:
-   - accept it in a window. It's what every pin has done, and it's the plan below; or
-   - first change the controller so it reloads its runtime catalogue without restarting
-     (a gpu-controller change, not in these PRs). The pin would then restart nothing,
-     but that change itself rolls the controller once.
-2. **Placement.** Either:
-   - shared EU B300 capacity (the plan below): no new host, plus 90–130 ms per call
-     from us-east-1; or
-   - one dedicated RunPod US host (US-GA-2 / US-NC-1 / US-PA-1, 1× H100 or B300) with
-     a `router` reservation: enrollment plus a `GpuHost` in the **same** render as the
-     pin, so the controller still restarts only once. The pool gains
-     `"reservation": "router"` and the host's `gpu`.
+1. **The controller restart is accepted.** Step 3's runtime pin restarts the
+   gpu-controller and every virtual node loop once, in a window; no model process
+   restarts. No controller change is needed.
+2. **Start on shared EU capacity.** The pool is one B300 replica on the shared fleet,
+   with 90–130 ms extra per call from us-east-1.
+
+**Later option: a US host.** One dedicated RunPod US GPU (US-GA-2, US-NC-1 or US-PA-1;
+1× H100 or B300) used only by the router:
+
+- Enroll it, then add a `GpuHost` with a `gradiated.com/reserved=router` taint.
+- Give the pool `"reservation": "router"` and that host's `gpu`.
+- The `GpuHost` restarts the controller once, like a pin. If it lands together with a
+  runtime pin, put both in one render.
 
 ## Steps
 

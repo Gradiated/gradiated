@@ -11,6 +11,6 @@ workload stops. Root management and local Desmond control credentials protect
 privileged host operations; inference traffic uses Tailscale network identity.
 GPUs cannot reach PostgreSQL, Valkey or the Kubernetes API.
 
-The current contracts are [adapter serving](TASK_FINE_TUNING_SERVING_CONTRACT.md),
-[training runs](TASK_FINE_TUNING_RUN_CONTRACT.md) and
-[GPU scheduling](TASK_FINE_TUNING_FLEET_CONTRACT.md).
+The current contracts are [adapter serving](TASK_FINE_TUNING_SERVING_CONTRACT.md)
+and [GPU scheduling](TASK_FINE_TUNING_FLEET_CONTRACT.md); training runs in grad
+([TRAINING_CLOUD_INTEGRATION.md](TRAINING_CLOUD_INTEGRATION.md)).

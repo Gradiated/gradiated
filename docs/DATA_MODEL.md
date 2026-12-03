@@ -1010,7 +1010,7 @@ archived-workspace cleanup, until a later migration drops them with
 pagination. Their source names the emitting service. Workflow lifecycle events
 and recovery checkpoints have typed payloads; trainer observations carry an
 extensible name, message, metrics and details. Observations cannot authorize
-workflow transitions. See [the run contract](TASK_FINE_TUNING_RUN_CONTRACT.md).
+workflow transitions.
 
 `task_versions` reference their workspace, task and optional training run. External
 adapters have no training run. Composite

@@ -3857,13 +3857,17 @@
           },
           {
             "$ref": "#/components/schemas/CartridgeAdapter"
+          },
+          {
+            "$ref": "#/components/schemas/RouterBundleAdapter"
           }
         ],
         "discriminator": {
           "propertyName": "format",
           "mapping": {
             "peft_lora": "#/components/schemas/PeftLoraAdapter",
-            "cartridge": "#/components/schemas/CartridgeAdapter"
+            "cartridge": "#/components/schemas/CartridgeAdapter",
+            "router_bundle": "#/components/schemas/RouterBundleAdapter"
           }
         }
       },
@@ -4029,6 +4033,71 @@
           "placement",
           "separator",
           "has_slot_token_ids"
+        ]
+      },
+      "RouterBundleAdapter": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "router_bundle"
+            ]
+          },
+          "artifact_uri": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/GradArtifactSource"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "base_model_revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Immutable training checkpoint declared in the adapter config, when known."
+          },
+          "declared_base_model_revision": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "validated_base_model_revision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$",
+            "description": "Supported base checkpoint used for deterministic tensor validation; this is not proof of training provenance."
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 2,
+            "maxItems": 64,
+            "description": "The models the router chooses between: the options a SystemOne choice question may offer."
+          },
+          "fallback_model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The candidate the router's policy keeps when no other is worth routing to."
+          }
+        },
+        "required": [
+          "format",
+          "artifact_uri",
+          "sha256",
+          "size_bytes",
+          "candidates",
+          "fallback_model"
         ]
       },
       "TaskList": {
@@ -4522,7 +4591,8 @@
                 "type": "string",
                 "enum": [
                   "peft_lora",
-                  "cartridge"
+                  "cartridge",
+                  "router_bundle"
                 ]
               },
               "rank": {
@@ -4531,7 +4601,7 @@
                   "null"
                 ],
                 "exclusiveMinimum": 0,
-                "description": "LoRA rank; null for cartridges."
+                "description": "LoRA rank; null for other formats."
               },
               "num_tokens": {
                 "type": [
@@ -4539,7 +4609,7 @@
                   "null"
                 ],
                 "exclusiveMinimum": 0,
-                "description": "Cartridge positions; null for LoRA adapters."
+                "description": "Cartridge positions; null for other formats."
               },
               "size_bytes": {
                 "type": "integer",
@@ -4804,7 +4874,7 @@
                 },
                 "minProperties": 1,
                 "maxProperties": 255,
-                "description": "Per-option probabilities, rounded independently by Kev; their sum need not be exactly one."
+                "description": "Per-option probabilities, rounded independently by some runtimes, so their sum need not be exactly one. For a published router (a router_bundle model), each is that candidate model's calibrated probability of succeeding on the state: independent estimates, not a distribution, so they need not sum to one at all."
               }
             },
             "required": [

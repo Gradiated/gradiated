@@ -298,6 +298,13 @@ const training = createTrainingService(
           ),
         }
       : {}),
+    ...(environment.GRAD_ROUTER_BACKBONES
+      ? {
+          routerBackbones: ServingBasesSchema.parse(
+            JSON.parse(environment.GRAD_ROUTER_BACKBONES),
+          ),
+        }
+      : {}),
   },
 );
 

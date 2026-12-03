@@ -7,6 +7,8 @@ import {
   type ServingBases,
 } from "../src/training/publish.js";
 import { createTrainingStore } from "../src/training/store.js";
+import { createCatalogService } from "../src/catalog/service.js";
+import { modelInput } from "./support/fixtures.js";
 import type { GradArtifact, GradArtifacts } from "../src/training/grad.js";
 import type { AdapterQualifier } from "../src/training/qualification.js";
 import { createTestDatabase, type TestDatabase } from "./support/postgres.js";
@@ -52,6 +54,37 @@ const cartridgeManifest = (
   ...overrides,
 });
 
+const ROUTER_REPO = "Qwen/Qwen3-Embedding-0.6B";
+const ROUTER_REVISION = "b".repeat(40);
+const ROUTER_MODEL = "gradiated/router-heads";
+const routerBackbones: ServingBases = {
+  [ROUTER_REPO]: {
+    model_id: ROUTER_MODEL,
+    repository: ROUTER_REPO,
+    revision: ROUTER_REVISION,
+  },
+};
+
+const routerManifest = (
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  schema: "grad.artifact/1",
+  kind: "final",
+  format: "router_bundle",
+  format_version: 2,
+  recipe_kind: "router",
+  base_model: "qwen/qwen3-embedding-0.6b",
+  base_model_repo: ROUTER_REPO,
+  base_model_revision: ROUTER_REVISION,
+  deployable: true,
+  adapter: { kind: "frozen_head" },
+  pooling: "last_token",
+  hidden_size: 1024,
+  candidates: ["openai/gpt-5-mini", "openai/gpt-5.5"],
+  fallback_model: "openai/gpt-5.5",
+  ...overrides,
+});
+
 describe("publishing grad artifacts", () => {
   let db: TestDatabase;
   beforeAll(async () => {
@@ -62,8 +95,17 @@ describe("publishing grad artifacts", () => {
   const setup = async ({
     qualify = vi.fn<AdapterQualifier>(async () => undefined),
     servingBases = {},
-  }: { qualify?: AdapterQualifier; servingBases?: ServingBases } = {}) => {
+    routerBackbones: backbones = {},
+  }: {
+    qualify?: AdapterQualifier;
+    servingBases?: ServingBases;
+    routerBackbones?: ServingBases;
+  } = {}) => {
     const member = await seedTrainingTask(db.database, "Qwen/Qwen3-0.6B");
+    if (Object.keys(backbones).length)
+      await createCatalogService(db.database).upsertModel(
+        modelInput({ id: ROUTER_MODEL }),
+      );
     const objects = new Map<
       string,
       {
@@ -103,6 +145,7 @@ describe("publishing grad artifacts", () => {
       bundles,
       qualifyAdapter: qualify,
       servingBases,
+      routerBackbones: backbones,
     });
     const add = (
       manifest: Record<string, unknown> = loraManifest(),
@@ -325,6 +368,82 @@ describe("publishing grad artifacts", () => {
     });
   });
 
+  it("publishes a frozen-head router onto the configured router backbone", async () => {
+    const { member, publisher, add } = await setup({ routerBackbones });
+    add(routerManifest(), { name: "support-router" });
+
+    const { task, version } = await publisher.publish(
+      member.userId,
+      member.workspaceId,
+      { artifact: "support-router@2026-11-26-1" },
+    );
+
+    expect(task.baseModelId).toBe(ROUTER_MODEL);
+    expect(version.adapter).toMatchObject({
+      format: "router_bundle",
+      candidates: ["openai/gpt-5-mini", "openai/gpt-5.5"],
+      fallback_model: "openai/gpt-5.5",
+      base_model_revision: ROUTER_REVISION,
+      validated_base_model_revision: ROUTER_REVISION,
+      source: { kind: "grad", artifact_id: "support-router@2026-11-26-1" },
+    });
+  });
+
+  it.each([
+    [
+      { adapter: { kind: "lora", rank: 8 } },
+      "format_not_servable",
+      "frozen_head",
+    ],
+    [{ adapter: undefined }, "format_not_servable", "missing"],
+    [
+      { base_model_repo: "Qwen/Qwen3-0.6B" },
+      "base_model_not_servable",
+      ROUTER_REPO,
+    ],
+    [
+      { base_model_revision: "c".repeat(40) },
+      "base_revision_mismatch",
+      "pins revision",
+    ],
+    [{ candidates: ["openai/gpt-5.5"] }, "invalid_artifact", "candidates"],
+    [{ candidates: ["a", "a", "b"] }, "invalid_artifact", "distinct"],
+    [{ fallback_model: "openai/gpt-9" }, "invalid_artifact", "fallback_model"],
+    [{ candidates: undefined }, "invalid_artifact", "candidates"],
+  ] as const)(
+    "refuses a router whose manifest has %o with %s",
+    async (overrides, code, message) => {
+      const { member, publisher, add } = await setup({ routerBackbones });
+      const artifact = add(routerManifest(overrides), {
+        name: "support-router",
+      });
+
+      await expect(
+        publisher.publish(member.userId, member.workspaceId, {
+          artifact: artifact.id,
+        }),
+      ).rejects.toMatchObject({
+        code,
+        message: expect.stringContaining(message),
+      });
+    },
+  );
+
+  it("keeps a router model for routers only", async () => {
+    const { member, publisher, add } = await setup({ routerBackbones });
+    add(routerManifest(), { name: "support-router" });
+    await publisher.publish(member.userId, member.workspaceId, {
+      artifact: "support-router@2026-11-26-1",
+    });
+    const lora = add(loraManifest(), { name: "support-router" });
+
+    await expect(
+      publisher.publish(member.userId, member.workspaceId, {
+        artifact: lora.id,
+      }),
+    ).rejects.toMatchObject({ code: "model_base_mismatch" });
+  });
+
   it("refuses missing or mismatched S3 HeadObject checksums with artifact_checksum_mismatch", async () => {
     const { member, publisher, add } = await setup();
     const missing = add(loraManifest(), {}, null);
@@ -362,6 +481,11 @@ describe("publishing grad artifacts", () => {
   it.each([
     [
       { format: "router_bundle" },
+      "format_not_servable_yet",
+      "peft_lora, cartridge",
+    ],
+    [
+      { format: "decision_bundle" },
       "format_not_servable_yet",
       "peft_lora, cartridge",
     ],

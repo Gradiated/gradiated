@@ -3,9 +3,11 @@ import { v7 as uuidv7 } from "uuid";
 import {
   DEPLOYABLE_ARTIFACT_FORMATS,
   GRAD_ARTIFACT_BUNDLE,
+  HEAD_ARTIFACT_FORMATS,
   MAX_UPLOADED_ADAPTER_RANK,
   ModelNameSegmentSchema,
   PLANNED_ARTIFACT_FORMATS,
+  RouterBundleAdapterSchema,
   VersionNameSchema,
   type GradArtifactSource,
   type TaskVersionAdapter,
@@ -67,6 +69,7 @@ const deployable = new Set<string>(DEPLOYABLE_ARTIFACT_FORMATS);
 // Version 2 only adds provenance to the manifest (ARTIFACT_FORMATS, "Opening a bundle").
 const SUPPORTED_FORMAT_VERSIONS = new Set([1, 2]);
 const planned = new Set<string>(PLANNED_ARTIFACT_FORMATS);
+const heads = new Set<string>(HEAD_ARTIFACT_FORMATS);
 
 export const GradManifestSchema = z
   .object({
@@ -93,7 +96,17 @@ export const GradManifestSchema = z
   .passthrough();
 export type GradManifest = z.infer<typeof GradManifestSchema>;
 
-export const checkArtifactFormat = (artifact: GradArtifact) => {
+export const checkArtifactFormat = (
+  artifact: GradArtifact,
+  routerBackbones: ServingBases = {},
+) => {
+  if (heads.has(artifact.format)) {
+    if (Object.keys(routerBackbones).length > 0) return;
+    throw new PublishError(
+      "format_not_servable_yet",
+      `Gradiated Cloud does not serve ${artifact.format} artifacts yet. Supported formats: ${DEPLOYABLE_ARTIFACT_FORMATS.join(", ")}.`,
+    );
+  }
   if (planned.has(artifact.format))
     throw new PublishError(
       "format_not_servable_yet",
@@ -163,6 +176,45 @@ export const servingBase = (
   return base;
 };
 
+/**
+ * The router runtime's backbone for a router bundle. Routers share one frozen
+ * backbone and add only a head, so the bundle must name exactly the configured
+ * repository and revision, and must not carry its own adapter.
+ */
+export const routerBackbone = (
+  manifest: GradManifest,
+  routerBackbones: ServingBases,
+): ServingBase => {
+  const kind = manifest.adapter?.["kind"];
+  const supported = Object.values(routerBackbones)
+    .map((base) => `${base.repository}@${base.revision}`)
+    .join(", ");
+  if (kind !== "frozen_head")
+    throw new PublishError(
+      "format_not_servable",
+      `Gradiated Cloud serves routers trained with a frozen backbone and a linear head (adapter kind frozen_head) on ${supported}. This router's adapter kind is ${typeof kind === "string" ? kind : "missing"}; retrain it with the router recipe's supported configuration.`,
+    );
+  const configured = Object.values(routerBackbones).find(
+    (base) => base.repository === manifest.base_model_repo,
+  );
+  if (!configured)
+    throw new PublishError(
+      "base_model_not_servable",
+      `Gradiated Cloud serves routers on ${supported}; this router was trained on ${manifest.base_model_repo ?? manifest.base_model ?? "an unknown backbone"}.`,
+    );
+  if (manifest.base_model_revision !== configured.revision)
+    throw new PublishError(
+      "base_revision_mismatch",
+      `The router was trained on ${configured.repository} revision ${manifest.base_model_revision ?? "(unknown)"}, but serving pins revision ${configured.revision}. Retrain on the pinned revision.`,
+    );
+
+  return {
+    modelId: configured.model_id,
+    repository: configured.repository,
+    revision: configured.revision,
+  };
+};
+
 const invalid = (message: string) =>
   new PublishError("invalid_artifact", message);
 
@@ -173,6 +225,7 @@ export const createArtifactPublisher = ({
   qualifyAdapter,
   lockQualification,
   servingBases = {},
+  routerBackbones = {},
 }: {
   database: ControlDatabase;
   grad?: GradArtifacts;
@@ -180,6 +233,7 @@ export const createArtifactPublisher = ({
   qualifyAdapter?: AdapterQualifier;
   lockQualification?: QualificationLock;
   servingBases?: ServingBases;
+  routerBackbones?: ServingBases;
 }) => {
   const store = createPublishStore(database);
   const records = createTrainingStore(database);
@@ -231,14 +285,17 @@ export const createArtifactPublisher = ({
         "The artifact's manifest does not match its format, is not deployable, or its format version is not supported.",
       );
 
-    const base = servingBase(
-      {
-        base_model: manifest.base_model ?? artifact.base_model,
-        base_model_repo: manifest.base_model_repo ?? null,
-        base_model_revision: manifest.base_model_revision ?? null,
-      },
-      servingBases,
-    );
+    const router = artifact.format === "router_bundle";
+    const base = router
+      ? routerBackbone(manifest, routerBackbones)
+      : servingBase(
+          {
+            base_model: manifest.base_model ?? artifact.base_model,
+            base_model_repo: manifest.base_model_repo ?? null,
+            base_model_revision: manifest.base_model_revision ?? null,
+          },
+          servingBases,
+        );
 
     let object: Awaited<ReturnType<typeof storage.head>>;
     try {
@@ -278,6 +335,24 @@ export const createArtifactPublisher = ({
       base_model_revision: base.revision,
       validated_base_model_revision: base.revision,
     };
+
+    if (router) {
+      const parsed = RouterBundleAdapterSchema.safeParse({
+        format: "router_bundle",
+        ...common,
+        candidates: manifest["candidates"],
+        fallback_model: manifest["fallback_model"],
+      });
+      if (
+        !parsed.success ||
+        !parsed.data.candidates.includes(parsed.data.fallback_model)
+      )
+        throw invalid(
+          "Invalid router metadata in artifact manifest: candidates must be 2 to 64 distinct model names of at most 200 characters, and fallback_model one of them.",
+        );
+
+      return { base, adapter: parsed.data };
+    }
 
     if (artifact.format === "cartridge") {
       const placement = manifest.placement ?? "system_prompt_start";
@@ -377,7 +452,7 @@ export const createArtifactPublisher = ({
     if (!artifact)
       throw new ControlServiceError("not_found", "The artifact was not found.");
 
-    checkArtifactFormat(artifact);
+    checkArtifactFormat(artifact, routerBackbones);
     const taskName = ModelNameSegmentSchema.safeParse(
       input.task ?? artifact.name,
     );

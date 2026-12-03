@@ -50,6 +50,8 @@ export const servesAdapter = (
   revision: string | undefined,
   format: TaskVersionRecord["adapter"]["format"] = "peft_lora",
 ) =>
+  // Router bundles need a SystemOne router runtime; none serves them yet.
+  format !== "router_bundle" &&
   release.lora_enabled === true &&
   (format !== "cartridge" || release.cartridge_enabled === true) &&
   !!revision &&

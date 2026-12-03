@@ -11,6 +11,10 @@ $$
 \mathcal{L}_{\text{top-}k}(\theta) = \mathbb{E}_{y \sim \pi_S(\cdot \mid x)}\!\left[\sum_{t=1}^{|y|} D_{\text{KL}}^{(\text{top-}k)}\!\left(\pi_T(\cdot \mid x, y_{<t}) \;\|\; \pi_S(\cdot \mid x, y_{<t})\right)\right]
 $$
 
+## Consolidate GRPO specialists into one model
+
+For two or more specialists trained from the same base, follow the [multi-teacher distillation guide](/docs/training/recipes/multi-teacher-distillation/). It covers routing each batch to the right teacher and checking how much of each skill the student retains.
+
 ## What data you need
 
 - **Prompts only:** 1,000–5,000 real prompts as chat records (`{"messages": [...]}` ending in a `user` turn). No gold labels required; trailing assistant turns are ignored.
@@ -157,27 +161,6 @@ with client.trainers.create(model="qwen/qwen3-8b", name="prompt-distill", max_co
 ```
 
 Lower-level `grad.distillation_advantages(...)` and `distillation_advantages_async(...)` also support `clip_kl`, backward `discount`, `reward_weight`, and `teacher_tokens_fn` / `teacher_messages_fn` for multi-turn trajectories. See [`examples/on_policy_distillation.py`](https://github.com/Gradiated/grad/blob/main/examples/on_policy_distillation.py) for a complete runnable script.
-
-## Consolidate GRPO specialists into one model
-
-If you trained separate GRPO specialists from the same base model, you can deploy a single student that learns from all of them. In multi-teacher on-policy distillation, the student answers each prompt. The specialist for that prompt’s domain scores the exact tokens the student generated. Each domain updates the same student adapter.
-
-The [Python SDK example](https://github.com/Gradiated/grad/blob/main/examples/multi_teacher_on_policy_distillation.py) uses a math specialist and an extraction specialist. From a checkout of the SDK containing the example, copy the configuration to your working directory.
-
-```bash
-cp examples/multi_teacher_on_policy_distillation.json experts.json
-```
-
-1. **Choose the teachers.** In `experts.json`, set each domain’s `teacher` to a saved PEFT LoRA artifact reference from your workspace. Use versioned references to reproduce a run. The example checks that all teachers share a base model and initializes the student from that base.
-2. **Prepare the prompts.** Put unlabeled training prompts in each domain’s `prompts` array. Put held-out prompt and answer pairs in `eval`, plus general tasks in `general_eval`. The example grades short answers by exact match. For code or structured outputs, adapt the grader to your task.
-3. **Run the example.** The offline dry run shows the domain batches. The live command uses your configured Grad credentials, opens one student training session and one scoring session per teacher, and alternates batches across domains. Two teachers require capacity for three concurrent sessions. The spend cap applies to each session.
-
-```bash
-python examples/multi_teacher_on_policy_distillation.py --config experts.json --dry-run
-python examples/multi_teacher_on_policy_distillation.py --config experts.json --output generalist --max-cost-per-session-usd 5
-```
-
-The example prints the student’s exported artifact reference and exact-match scores. Compare the student with each specialist on that specialist’s held-out domain, then compare it with the original base on the general tasks. Replace the small example evaluation sets before drawing conclusions about quality. The exported student uses the common base plus one adapter for inference.
 
 <DocsNext>
   <a href="/docs/training/recipes/cartridges/">

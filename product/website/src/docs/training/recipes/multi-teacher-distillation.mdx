@@ -1,0 +1,69 @@
+# Multi-teacher distillation
+
+<DocsLead>
+  Turn several GRPO specialists into one model you can serve. Start a student
+  from their shared base and let each specialist teach it one domain.
+</DocsLead>
+
+<figure
+  className="gr-distillation-flow"
+  aria-label="One on-policy training batch"
+>
+  <strong>Student generates a response</strong>
+  <div className="gr-distillation-branch" aria-hidden="true" />
+  <div className="gr-distillation-teachers">
+    <span>Math teacher</span>
+    <span>Extraction teacher</span>
+  </div>
+  <div
+    className="gr-distillation-branch gr-distillation-join"
+    aria-hidden="true"
+  />
+  <strong>Student updates its adapter</strong>
+  <figcaption className="gr-dx-caption">
+    Each batch goes to its domain’s teacher. That teacher scores the exact
+    tokens the student generated. Both domains update the same adapter.
+  </figcaption>
+</figure>
+
+## Choose the teachers
+
+You need a saved PEFT LoRA adapter per domain, all trained from the same base model. The Python example uses a math specialist and an invoice extraction specialist.
+
+Copy the sample configuration from the [Python SDK examples directory](https://github.com/Gradiated/grad/tree/main/examples). In your copy, set each domain’s `teacher` to a versioned artifact reference from your workspace.
+
+```bash
+cd examples
+cp multi_teacher_on_policy_distillation.json experts.json
+```
+
+For each domain, fill `prompts` with unlabeled training prompts and reserve separate `eval` prompt–answer pairs for grading. Add general tasks to `general_eval` to check whether the student retains skills from the base model.
+
+## Train one student
+
+Preview the batch order offline.
+
+```bash
+python multi_teacher_on_policy_distillation.py \
+  --config experts.json --dry-run
+```
+
+With Grad credentials configured, run the same batches against your saved teachers. Two teachers need three concurrent sessions. A cap of five dollars per session limits the three sessions to fifteen dollars in total.
+
+```bash
+python multi_teacher_on_policy_distillation.py \
+  --config experts.json \
+  --output generalist \
+  --max-cost-per-session-usd 5
+```
+
+## Evaluate the export
+
+The run prints an artifact reference and two sets of exact-match scores.
+
+- **Specialist skills.** For math and extraction separately, compare the student with the base and the teacher on that domain’s held-out answers.
+- **General skills.** Compare the student with the base on the same general tasks to spot regressions.
+
+Use enough held-out examples to measure each skill. The sample grader expects short answers. Use a task-specific grader when several answers can be correct.
+
+Serve the shared base with the single exported student adapter. [Deploy a training artifact](/docs/training/deploying/).

@@ -290,6 +290,11 @@ const pageMetadata: Record<string, PageMetadataContent> = {
     description:
       "Train a small, fast model to copy a larger one using your own prompts with DistillRecipe.",
   },
+  "/docs/training/recipes/multi-teacher-distillation/": {
+    title: "Multi-teacher distillation",
+    description:
+      "Train one student on its own responses with feedback from several GRPO specialists, then evaluate and export its shared adapter.",
+  },
   "/docs/training/recipes/cartridges/": {
     title: "Context Cartridges guide",
     description:

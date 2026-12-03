@@ -124,7 +124,7 @@ fmt.Println(run.Artifact.ID, run.EvalReport)
 
 Built-in deterministic validators for `GRPORecipe`: `math` (alias `math_equivalence`), `exact_match`, `contains`, `final_number`, `choice`, `json` (alias `json_valid`), `non_empty`, and `regex` (paired with `validator_pattern=` / `--validator-pattern`). See [GRPORecipe parameters](/docs/reference/training-parameters/#grporecipe) for every option.
 
-If you have a saved GRPO specialist for each domain and want to deploy one model, [consolidate the specialists with multi-teacher on-policy distillation](/docs/training/recipes/distillation/#consolidate-grpo-specialists-into-one-model).
+If you have a saved GRPO specialist for each domain and want to deploy one model, [consolidate the specialists with multi-teacher on-policy distillation](/docs/training/recipes/multi-teacher-distillation/).
 
 ## Custom single-turn RL on the Trainer API
 

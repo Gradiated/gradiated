@@ -1,25 +1,34 @@
 # Self-hosting
 
 <DocsLead>
-  Run the full `grad` training, evaluation, and dataset platform inside your own
-  network — locally with Docker Compose or in Kubernetes with Helm.
+  Run the full `grad` post-training stack inside your own
+  network in your Kubernetes stack with Helm
 </DocsLead>
 
-Self-hosted `grad` keeps all prompts, traces, checkpoints, and weights inside your infrastructure. It requires only **PostgreSQL 17** and **S3-compatible object storage** (AWS S3, SeaweedFS, MinIO, or Cloudflare R2), plus optional **Valkey / Redis** (`REDIS_URL`) for cross-replica live trainer SSE streaming. Every SDK and CLI command works identically — only `GRADIATED_BASE_URL` and your API key change.
+Self-hosted `grad` keeps all prompts, traces, checkpoints, and weights inside your own infrastructure. It's intentionally thin on dependencies, requiring only PostgreSQL, S3 (or an S3-compatible object store) and Redis. Most SDK and CLI commands work exactly the same, and you just need to set a different `GRADIATED_BASE_URL`.
+
+## Self-hosted vs. Gradiated Cloud
+
+Both the self-hosted and cloud version deploy the same open-source project, and for both of them you can download the weights of your own models. The cloud version pools GPU capacity across customers, which means training runs can be charged per token (so you don't pay for idle GPU capacity) and supports deploying models with one-click via `grad deploy`. Here is a comparison of the two:
+
+| Capability                     | Self-hosted (Docker / Helm)               | Gradiated Cloud                                                               |
+| ------------------------------ | ----------------------------------------- | ----------------------------------------------------------------------------- |
+| Datasets, imports & trace sync | Your Postgres + S3                        | Managed                                                                       |
+| Recipes, Trainers & evals      | Your GPUs                                 | Managed, only pay for training time used                                      |
+| Artifacts                      | Stored in your S3; serve on vLLM / SGLang | One click deploy with `grad deploy` or download via `grad artifacts download` |
+
+Generally cloud is a good fit if you won't be utilizing GPU capacity 24/7 or you don't have access to GPUs, and self-hosting is a good fit if you've already got a GPU cluster internally and need to run workloads within your VPC.
 
 ## Local development (Docker Compose)
 
-Start a complete local stack in one command (requires Docker with the Compose plugin):
+Gradiated runs locally with a docker compose stack, with one [mprocs](https://github.com/pvolok/mprocs) pane per service:
 
 ```bash
-grad local up                  # CPU stack: API, Web UI, Playground, Postgres, SeaweedFS S3, Valkey, workers
-grad local up --gpu            # Add CUDA trainer worker (requires NVIDIA Container Toolkit)
-grad local up --dev-models     # Add tiny CPU test models + CPU eval endpoint for instant try-it-out
-grad local up --observability  # Add Prometheus and Grafana with provisioned grad dashboards
-grad local up --build          # Build images from a local checkout
+grad local up      # Start the stack in mprocs
+grad local up -d   # Start it in the background instead (CI, scripts, agents)
 ```
 
-`grad local up` binds all services strictly to `127.0.0.1` (API & Web UI at `http://127.0.0.1:18787`), runs migrations automatically, enables API-key auth, and writes generated credentials to your `local` CLI profile:
+The core services (API, CPU trainer, eval worker, Postgres, S3 and Valkey) are on by default. The optional ones are can be started manually if you need them: `grad-dev-inference` for running evals on small test models, `grad-trainer-gpu` for CUDA training (requires the NVIDIA Container Toolkit) and `grafana` for Prometheus and Grafana. Quitting mprocs stops the stack.
 
 ```bash
 export GRADIATED_PROFILE=local
@@ -29,73 +38,234 @@ grad models list
 
 Useful local commands:
 
-- `grad local status` — container health and resolved URLs (API, Web UI, Playground, Grafana, Prometheus).
-- `grad local logs [SERVICE] --follow` — stream logs from `grad-server`, `grad-trainer`, `grad-eval-worker`, `postgres`, `seaweedfs`, or `valkey`.
-- `grad local down` — stop containers while preserving volumes (add `--volumes` to wipe data, or run `grad local reset` for a clean slate).
+- `grad local status`: container health and resolved URLs (API, Web UI, Playground, Grafana, Prometheus).
+- `grad local logs [SERVICE] --follow`: stream logs from `grad-server`, `grad-trainer`, `grad-eval-worker`, `postgres`, `seaweedfs`, or `valkey`.
+- `grad local down`: stop containers while preserving volumes (add `--volumes` to wipe data, or run `grad local reset` for a clean slate).
 
-Images are published on Docker Hub (`gradiated/grad-server`, `gradiated/grad-trainer`, CUDA tags `*-gpu`) and mirrored to GHCR (`ghcr.io/gradiated/*`). Use `--image-tag TAG` to pin a specific release, or `--dev-models` to exercise every recipe and `grad evals create` on CPU in seconds. To run evals against your own OpenAI-compatible server locally, export `GRAD_INFERENCE_BASE_URL` (and `GRAD_INFERENCE_API_KEY`) before `grad local up`.
+The local stack includes a tiny test model to test training runs with (`test/tiny-qwen3`)
 
 ## Web UI
 
-Every `grad-server` serves a built-in Web UI at `/` (`http://127.0.0.1:18787/` locally; disable with `UI_ENABLED=false`). Launch it pre-filled with your active CLI profile key:
+There is a web interface hosted at `http://127.0.0.1:18787/`. `grad ui` opens it with your CLI profile's key already filled in.
 
-```bash
-grad --profile local ui             # runs list
-grad --profile local ui run_01J9X   # jump to one run
-grad ui --no-open                   # print URL without opening browser
-```
+It covers what you'd otherwise check from the CLI:
 
-What you get out of the box:
+- **Runs:** live loss, learning rate, throughput and cost charts, checkpoints, and side-by-side comparison of runs.
+- **Playground (`/playground`):** chat with a checkpoint, a trained artifact or a base model, or compare two side by side.
+- **Trainers:** live interactive training sessions, with their metrics and recent samples.
+- **Datasets, evals and artifacts:** dataset versions, eval scorecards, and artifact downloads.
 
-- **Runs & Compare:** Workflow-ordered navigation with unified `/runs` filtering across managed runs and interactive `mode="train"` trainers (`Paused ($0/hr)` when idle), live loss/LR/throughput/cost charts, lifecycle events, checkpoint promotion/editing, and side-by-side run overlays (`/runs/compare`).
-- **Playground (`/playground`):** Chat with active checkpoints, LoRA artifacts, or catalog models via a warm `mode="sample"` session — with live SSE streaming, single-GPU A/B comparison, image/WAV attachments, collapsible `<think>` blocks, per-token logprob + top-5 inspection, and **Copy as Python**.
-- **Trainers & Settings:** Monitor live trainer sessions (`train` or `sample`) with a live phase bar, built-in and custom RL metric charts, a **Recent Samples** tab, snapshots, ops, token spend vs. cap, and direct close controls, plus a Settings page for workspace API keys, integrations, and usage.
-- **Datasets, Environments, Evals, Artifacts & Usage:** Inspect dataset versions and source sync status, registered `/v1/environments` bundles, eval scorecards with 95% CIs and multi-turn trajectory viewers, immutable artifact manifests and downloads, and the token usage ledger.
+## How jobs work
 
-The UI talks strictly to the public `/v1` API using your key in `sessionStorage` (never cookies or `localStorage`) and respects the key's API scopes.
+Everything you start in `grad` (a training run, an import, an eval) becomes a job in a queue in Postgres. Worker pods ask the API for work and claim the jobs they can run:
 
-## Production Kubernetes (Helm)
+| Pool           | Runs                                                         | Needs                                                 |
+| -------------- | ------------------------------------------------------------ | ----------------------------------------------------- |
+| `train` (GPU)  | Training runs and interactive Trainers                       | A GPU with enough memory for the model                |
+| `import` (CPU) | File imports, source syncs, and evals (in its own container) | Network access to your data sources and eval endpoint |
 
-The Helm chart in `server/helm/grad` deploys HA API replicas, a pre-upgrade migrations Job, a GPU `train` worker pool, and a CPU `import` + `eval` worker pool on your Postgres and S3 bucket.
+These rules decide what runs next:
+- **GPU fit:** a training job only goes to a worker with enough GPU memory for it.
+- **Concurrency limit:** the server runs up to 8 jobs of each kind at once and queues up to 500 more. With more than 8 GPUs, raise the training limit to match.
 
-```bash
-git clone https://github.com/Gradiated/grad
-helm upgrade --install grad ./grad/server/helm/grad \
-  --namespace grad --create-namespace \
-  -f values.yaml
-```
+If a worker restarts, it will pick up jobs from the queue, and training jobs checkpoint along the way to make sure they are recoverable.
 
-### Minimal `values.yaml`
+### Changing how jobs run
+
+| To                                               | Set in `values.yaml`                                                                |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| Train more runs at once                          | `workers.train.replicaCount`, or `keda` to scale with the queue                     |
+| Run evals                                        | `evals.inferenceBaseUrl` (and `secrets.inferenceApiKey` if it needs one)            |
+| Use a separate model for `Judge` rubrics         | `evals.judgeBaseUrl` and `secrets.judgeApiKey`                                      |
+| Make evals faster                                | `evals.concurrency` (model calls at once per worker, default `8`)                   |
+| Run more than 8 jobs of a kind at once           | `api.queue.maxRunningPerWorkspace` (e.g. `train: 16`)                               |
+| Sync from a tool on a private address (Langfuse) | `workers.import.env.GRAD_SOURCES_EGRESS_ALLOW` with its CIDR                        |
+| Keep base model weights across restarts          | `models.cache`                                                                      |
+| Run without internet access                      | `models.mirror` and `GRAD_OFFLINE: "1"` in each pool's `env` (see Air-gapped setup) |
+
+Workers sign in to the API with their Kubernetes service account tokens, so there are no worker keys to create or rotate.
+
+## Deploying to production (Helm)
+
+The Helm chart in `server/helm/grad` runs `grad` against a PostgreSQL database, S3 bucket and Redis instance you provide. By default it deploys:
+
+- **API:** `grad-server`, 2 replicas behind a ClusterIP Service, with a PodDisruptionBudget. It also serves the Web UI at `/`.
+- **Migrations Job:** runs the database migrations before each install and upgrade, so the API replicas start on the new schema.
+- **GPU training pool:** 1 `grad-trainer` pod with 1 GPU, running managed training runs and interactive Trainers.
+- **CPU import pool:** 1 pod for file imports, source syncs and evals.
+- **Secret:** a generated admin API key and the key that encrypts integration credentials, kept across upgrades and reinstalls.
+- **Worker authentication:** a ServiceAccount per pool, and a ClusterRole that lets the API verify their tokens (`TokenReview`), so there are no worker keys to manage.
+- **Training PriorityClass:** training pods run below default priority, so your other workloads (such as inference) win when the cluster is full. A preempted worker checkpoints and its run resumes elsewhere.
+
+Optional, each off by default: an Ingress, an HPA for the API, KEDA scale-to-zero for the worker pools, a NetworkPolicy, and Prometheus Operator resources (ServiceMonitor, PodMonitor, PrometheusRule and Grafana dashboards). Turn them on in `values.yaml` (see the example and table below).
+
+### Install
+
+You need:
+
+- A Kubernetes cluster, with the NVIDIA device plugin on its GPU nodes.
+- PostgreSQL 17, an S3 bucket the pods can reach (with EKS Pod Identity, IRSA or static keys) and Redis.
+- Optionally, an OpenAI-compatible endpoint (vLLM, SGLang) for hosting the models you train.
+
+1. Write a `values.yaml` for your database, bucket and GPU nodes, starting from the example below.
+
+2. Install the chart from the latest release:
+
+   ```bash
+   GRAD_VERSION=$(git -c versionsort.suffix=- ls-remote --tags --refs --sort=-v:refname \
+     https://github.com/Gradiated/grad 'v*' | head -1 | sed 's|.*refs/tags/||')
+   git clone --depth 1 --branch "$GRAD_VERSION" https://github.com/Gradiated/grad
+
+   helm upgrade --install grad ./grad/server/helm/grad \
+     --namespace grad --create-namespace \
+     -f values.yaml
+   ```
+
+   The migrations Job runs first, then the API and workers start. Watch them with `kubectl -n grad get pods`.
+
+3. Read the generated admin key and sign in:
+
+   ```bash
+   kubectl -n grad get secret grad-grad -o jsonpath='{.data.admin-api-key}' | base64 -d
+
+   kubectl -n grad port-forward svc/grad-grad-api 18787:8787
+   grad login --base-url http://127.0.0.1:18787 --api-key "$ADMIN_KEY"
+   grad doctor
+   ```
+
+   With an Ingress, use its hostname instead of the port-forward.
+
+### GPUs
+
+The `train` pool runs on GPU nodes in your cluster. Each worker pod requests one GPU (`nvidia.com/gpu: 1`) and trains one run at a time, so Kubernetes places it on any node with a free GPU. Run more runs in parallel by raising `workers.train.replicaCount`, or let KEDA scale it with the queue.
+
+How much GPU memory you need depends on the models you train. On AWS:
+
+| Instance type                        | GPU                    | Trains                                                         |
+| ------------------------------------ | ---------------------- | -------------------------------------------------------------- |
+| `p5.48xlarge`                        | 8× H100 80 GB          | Every trainable model, including 27B–35B models and linden-1   |
+| `p4de.24xlarge`                      | 8× A100 80 GB          | The same models as H100, more slowly                           |
+| `g6e.xlarge` to `g6e.48xlarge`       | 1–8× L40S 48 GB        | Models up to about 9B (Qwen3 8B, Qwen3.5 9B)                   |
+| `g6.xlarge`, `g5.xlarge` and larger  | 1–8× L4 / A10G 24 GB   | Models up to 4B                                                |
+
+Point the pool at your GPU instance type, with one worker per GPU. For a `p5.48xlarge` node group:
 
 ```yaml
-# values.yaml
-secrets:
-  databaseUrl: postgres://grad:...@postgres.internal.example:5432/grad
+workers:
+  train:
+    replicaCount: 8 # one per GPU
+    nodeSelector:
+      node.kubernetes.io/instance-type: p5.48xlarge
+    tolerations: # if your GPU nodes are tainted (common with Karpenter)
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
 
+models:
+  cache: # keep downloaded weights on the node across worker restarts
+    hostPath: { path: /var/cache/grad-models, type: Directory }
+```
+
+Workers report their GPU memory, and each run waits for a worker with enough. A run that no online GPU can fit stays queued.
+
+### Example `values.yaml`
+
+The required settings come first. Everything under "Optional" can be left out.
+
+```yaml
+# values.yaml for an EKS cluster. Set the required values for your
+# environment; everything under "Optional" shows the defaults or a typical
+# production choice.
+
+# ---- Required ----
+
+secrets:
+  databaseUrl: postgres://grad:CHANGE_ME@grad.cluster-abc.us-east-1.rds.amazonaws.com:5432/grad?sslmode=verify-full
+
+# Datasets, checkpoints and artifacts. On EKS, grant the bucket to the API's
+# service account (Pod Identity or IRSA) rather than using static keys.
 storage:
   s3Bucket: my-org-grad-artifacts
   s3Region: us-east-1
 
-evals:
-  inferenceBaseUrl: https://vllm.internal.example/v1
+# Redis or Valkey, so every API replica can stream live trainer output.
+redis:
+  url: redis://grad-valkey.grad.svc:6379
 
+# GPU training: one run per GPU, so one replica per GPU on your GPU nodes.
 workers:
   train:
-    gpuCount: 1
+    replicaCount: 8
     nodeSelector:
-      accelerator: nvidia-h100
+      node.kubernetes.io/instance-type: p5.48xlarge
     tolerations:
       - key: nvidia.com/gpu
         operator: Exists
         effect: NoSchedule
 
-# Optional (requires KEDA CRDs): scale GPU workers to zero between runs
-# keda:
-#   enabled: true
-#   trigger: metrics-api
-#   workers:
-#     train: { minReplicaCount: 0, maxReplicaCount: 4 }
+# ---- Optional ----
 
+# The chart generates the admin API key and the encryption key and keeps them
+# across upgrades. For GitOps, create the Secret yourself:
+#   secrets: { create: false, existingSecret: grad }
+
+# Evals and Judge rubrics call an OpenAI-compatible endpoint (vLLM, SGLang).
+evals:
+  inferenceBaseUrl: http://vllm.inference.svc:8000/v1
+  judgeBaseUrl: ""      # defaults to inferenceBaseUrl
+  concurrency: 8
+
+# TLS to Postgres: a ConfigMap holding the CA bundle (e.g. the RDS bundle).
+database:
+  caBundle:
+    configMap:
+      name: rds-ca
+      key: ca.pem
+
+serviceAccount:
+  annotations: {}       # IRSA: eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/grad
+
+api:
+  replicaCount: 2
+  autoscaling:
+    enabled: true
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  queue:
+    maxRunningPerWorkspace: { train: 8, import: 8, eval: 8 }
+    maxQueuedPerWorkspace: 500
+
+# Keep downloaded base weights on the node, so a new worker doesn't download
+# them again. The directory must exist and be writable by uid 10001.
+models:
+  cache:
+    hostPath: { path: /var/cache/grad-models, type: Directory }
+  mirror: ""            # s3://my-models for air-gapped installs
+
+# Training runs below your other workloads, so inference wins when the cluster is full.
+trainingPriorityClass:
+  enabled: true
+
+# Scale the GPU pool to zero between runs. Needs KEDA installed.
+keda:
+  enabled: false
+  trigger: metrics-api
+  workers:
+    train: { minReplicaCount: 0, maxReplicaCount: 8 }
+
+# Prometheus Operator resources, if you run kube-prometheus-stack.
+metrics:
+  serviceMonitor: { enabled: false, labels: { release: kube-prometheus-stack } }
+  podMonitor: { enabled: false, labels: { release: kube-prometheus-stack } }
+  prometheusRule: { enabled: false, labels: { release: kube-prometheus-stack } }
+  grafanaDashboards: { enabled: false }
+
+# Lock down API ingress and keep workers off private and metadata addresses.
+networkPolicy:
+  enabled: false
+  inferenceEgress: []   # add your in-cluster inference endpoint here
+
+# The API and Web UI on your internal hostname.
 ingress:
   enabled: true
   className: nginx
@@ -110,11 +280,7 @@ ingress:
         - grad.internal.example
 ```
 
-By default, the chart creates `<release>-grad` with generated keys (`admin-api-key`, `secrets-key`, and static worker keys if enabled) and preserves them across `helm upgrade`. Read the generated bootstrap admin key with:
-
-```bash
-kubectl -n grad get secret grad-grad -o jsonpath='{.data.admin-api-key}' | base64 -d
-```
+By default, the chart creates the Secret `<release>-grad` with generated keys (`admin-api-key`, `secrets-key`, and static worker keys if enabled) and keeps them across upgrades.
 
 For GitOps (Argo CD / `helm template`), set `secrets.create: false` and `secrets.existingSecret: <name>` using External Secrets or sealed-secrets so keys are never regenerated on sync.
 
@@ -126,10 +292,10 @@ For GitOps (Argo CD / `helm template`), set `secrets.create: false` and `secrets
 | `storage.s3Bucket`, `s3Region`, `s3Endpoint`, `s3PublicEndpoint` | required, `us-east-1`         | Object storage for datasets, checkpoints, artifacts, and uploads (use IRSA/Pod Identity or static keys).                                                |
 | `database.caBundle`                                              | none                          | PEM CA bundle (`configMap.name` or inline `pem`) enabling `verify-full` TLS for RDS/Aurora/managed Postgres.                                            |
 | `redis.url` / `redis.existingSecret`                             | none                          | Optional Valkey/Redis 6.2+ URL for cross-replica live trainer SSE streaming.                                                                            |
-| `api.replicaCount` / `api.autoscaling`                           | `2` / off                     | API replicas, PDB, graceful drain, optional HPA, and optional `api.internalPort` for lease orchestration.                                               |
+| `api.replicaCount` / `api.autoscaling`                           | `2` / off                     | API replicas, PDB, graceful drain and optional HPA.                                                                                                     |
 | `workers.train`                                                  | `1` GPU pod (`train,trainer`) | GPU pool for managed runs and interactive Trainers. Set `models.cache` (`hostPath` or RWX PVC) so new pods don't re-download weights on every scale-up. |
 | `workers.import`                                                 | `1` CPU pod (`import,eval`)   | Isolated CPU pool for file imports, source syncs (the only pods that see provider credentials), and evals.                                              |
-| `workers.auth`                                                   | `kubernetes`                  | `kubernetes` (projected SA tokens), `static`, or `{kubernetes,lease}` for external GPU hosts.                                                           |
+| `workers.auth`                                                   | `kubernetes`                  | `kubernetes` (projected service-account tokens) or `static` keys.                                                                                       |
 | `evals.inferenceBaseUrl`, `evals.judgeBaseUrl`                   | none                          | OpenAI-compatible endpoints for evals and `Judge` rubrics.                                                                                              |
 | `models.mirror` / `models.cache`                                 | none / `emptyDir`             | Air-gapped `s3://` weights mirror and persistent node/cluster model cache.                                                                              |
 | `keda.enabled`, `keda.trigger`                                   | `false`, `prometheus`         | Scale worker pools to zero via `metrics-api` (`/metrics/queue`) or Prometheus (`grad_jobs_open`).                                                       |
@@ -140,93 +306,60 @@ On spot/preemptible GPU nodes, set `workers.train.env.GRAD_RECLAIM_GRACE_SECONDS
 
 ### Air-gapped and private VPC setup
 
-To run with zero outbound internet access:
+`grad` can be run safely in air-gapped and private VPC setups with no outbound internet access - it requires a couple of modifications to get it setup right.
 
-1. Mirror `gradiated/grad-server` and `gradiated/grad-trainer` to your private container registry (`api.image.repository`, `workerDefaults.image.repository`).
-2. Mirror base model weights to S3 (`s3://my-models/<model-id>/`) and set `models.mirror` plus `GRAD_OFFLINE=1` on workers.
-3. Point `evals.inferenceBaseUrl` and `evals.judgeBaseUrl` at your internal OpenAI-compatible gateway.
+1. Mirror `gradiated/grad-server` and `gradiated/grad-trainer` from Docker Hub (including the trainer's `-gpu` tags for CUDA workers) to your private container registry (`api.image.repository`, `workerDefaults.image.repository`).
+2. Mirror base model weights to S3 and turn on offline mode on the workers (see below).
+3. Point `evals.inferenceBaseUrl` and `evals.judgeBaseUrl` at your own internal OpenAI-compatible gateway.
 4. To sync from a private observability tool (e.g. self-hosted Langfuse), add its CIDR to `workers.import.env.GRAD_SOURCES_EGRESS_ALLOW` and allow it in `networkPolicy.workerEgress`.
 
-## Worker pools & configuration
-
-### Trainer workers
-
-`grad-trainer` pulls jobs over HTTP, so workers can run inside Kubernetes or on standalone GPU VMs:
-
-| Variable                                                      | Default                 | Notes                                                                                                                                         |
-| ------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GRAD_SERVER_URL`                                             | `http://127.0.0.1:8787` | Control-plane API URL.                                                                                                                        |
-| `GRAD_WORKER_TOKEN` / `GRAD_WORKER_TOKEN_FILE`                | required                | Worker bearer token (`_FILE` reloads automatically on rotation).                                                                              |
-| `GRAD_WORKER_KINDS`                                           | `train,import,trainer`  | Run GPU hosts as `train,trainer`; run CPU import pods as `import`.                                                                            |
-| `GRAD_SAMPLER`, `GRAD_VLLM_MAX_MODEL_LEN`                     | `auto`, `32768`         | Colocated vLLM sampler for interactive Trainers (`auto` falls back to HF when needed). Give GPU containers ≥ 64 GiB RAM and `2Gi` `/dev/shm`. |
-| `GRAD_MODEL_PATHS`, `GRAD_MODELS_MIRROR`, `GRAD_MODELS_CACHE` | none                    | Local weight overrides (e.g. private checkpoints), S3 mirror, and persistent cache path.                                                      |
-| `GRAD_OFFLINE`                                                | off                     | Block Hugging Face Hub network calls.                                                                                                         |
-| `GRAD_SOURCES_EGRESS_ALLOW`                                   | none                    | Private CIDRs allowed for self-hosted observability source syncs and MLflow loggers.                                                          |
-
-### Eval workers
-
-Evals, `dataset.score()`, router labeling, and off-policy distillation run on stateless `grad-eval-worker` processes (`node dist/main.js worker --kinds eval`) so API deploys never interrupt evals:
-
-| Variable                                            | Default            | Notes                                                                                                                   |
-| --------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `GRAD_INFERENCE_BASE_URL`, `GRAD_INFERENCE_API_KEY` | none               | OpenAI-compatible inference endpoint serving base models and LoRA artifacts (each request includes `X-Grad-Workspace`). |
-| `GRAD_JUDGE_BASE_URL`, `GRAD_JUDGE_API_KEY`         | inference endpoint | Optional dedicated endpoint for `Judge` calls.                                                                          |
-| `EVAL_CONCURRENCY`                                  | `8`                | Concurrent model calls per eval worker.                                                                                 |
-| `GRAD_EVAL_CAPACITY_WAIT_SECONDS`                   | `720`              | Max wait for scale-to-zero endpoints (`503 capacity_unavailable`) or rate limits before failing.                        |
-| `GRAD_EVAL_TMP_MAX_GB`                              | `20` (Helm)        | Temp disk budget for streaming large dataset versions.                                                                  |
-
-### Worker authentication
-
-Workers authenticate on `/v1/trainer-jobs/*` independently of workspace API keys. Set `GRAD_WORKER_AUTH` to one or more comma-separated modes (tried in order):
-
-| Mode                        | How it works                                                                                                                                                                                        | Best for                         |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `kubernetes` (Helm default) | Verifies pod projected service-account tokens (audience `grad`) via Kubernetes `TokenReview` and maps service accounts to job kinds (`GRAD_WORKER_K8S_SERVICE_ACCOUNTS`). No static keys to rotate. | Production Kubernetes            |
-| `static` (Compose default)  | Matches bearer tokens against `TRAINER_KEYS_JSON` (scoped per job kind) or `TRAINER_API_KEY(_HASH)`.                                                                                                | Local Docker Compose, static VMs |
-| `lease`                     | Orchestrator mints short-lived `gradwt_` tokens scoped to host, job kinds, and GPU memory on `INTERNAL_PORT` (`POST /internal/v1/worker-tokens`, revoked via `DELETE`).                             | External/leased GPU fleets       |
-
-### Fair queue & workspace limits
-
-Jobs share a fair queue across workspaces: workers claim from the workspace with the fewest active jobs of that kind, respecting GPU memory requirements (`min_gpu_memory_gb`). Control per-workspace concurrency and queue caps with:
-
-- `GRAD_MAX_RUNNING_PER_WORKSPACE_TRAIN`, `_IMPORT`, `_EVAL`, `_TRAINER` (default `8` each; parked trainers don't count).
-- `GRAD_MAX_QUEUED_PER_WORKSPACE` (default `500`; exceeding returns `429 queue_limit`).
-
-### API keys & integration credentials
-
-Create least-privilege workspace API keys for CI and serving pipelines:
+To mirror base model weights, download each model on a machine with internet access and copy it into the bucket under its Hugging Face repo id (or its `grad` model id):
 
 ```bash
-export GRADIATED_BASE_URL=https://grad.internal.example
-export GRADIATED_API_KEY="$MY_ADMIN_KEY"
-
-grad keys create --name ci-nightly --scopes datasets:write,runs:write,artifacts:read
-grad keys create --name inference-cd --scopes artifacts:read
-grad keys list
-grad keys get key_3f9c0a1b2c3d4e5f60718293
-grad keys revoke key_3f9c0a1b2c3d4e5f60718293
+huggingface-cli download Qwen/Qwen3-8B --local-dir ./Qwen/Qwen3-8B
+aws s3 sync ./Qwen/Qwen3-8B s3://my-models/Qwen/Qwen3-8B/
 ```
 
-[Integration](/docs/training/integrations/) credentials (observability keys, Hugging Face tokens, W&B and MLflow keys) are encrypted with `GRAD_SECRETS_KEY` (32 random bytes, base64) or AWS KMS envelope encryption (`GRAD_SECRETS_KMS_KEY_ID`); without either, the integration endpoints answer `501 secrets_unavailable`. Rotate the key safely by listing the previous one in `GRAD_SECRETS_KEYS_OLD`.
+Then point the workers at the mirror and turn on offline mode. `models.mirror` applies to every worker pool; `GRAD_OFFLINE` goes in each pool's `env`:
 
-For the exhaustive server environment-variable reference, see [`docs/SELF_HOSTING.md`](https://github.com/Gradiated/grad/blob/main/docs/SELF_HOSTING.md) in the `grad` repository.
+```yaml
+# values.yaml
+models:
+  mirror: s3://my-models
+  cache:
+    hostPath: {path: /var/cache/grad-models, type: Directory}
 
-## Backup and restore
-
-Durable state lives in **PostgreSQL** and your **S3 bucket** (plus your encryption key `GRAD_SECRETS_KEY` or KMS key). Valkey/Redis holds only ephemeral SSE buffers and requires no backup.
-
-Always back up **Postgres first, then S3** (enable 7-day S3 bucket versioning so live backups are fully consistent):
-
-```bash
-pg_dump -Fc "$DATABASE_URL" > grad.dump
-aws s3 sync s3://my-grad-artifacts s3://my-grad-backup/latest
+workers:
+  train:
+    env:
+      GRAD_OFFLINE: "1"
+  import:
+    env:
+      GRAD_OFFLINE: "1"
 ```
 
-To restore, stop `grad`, restore the database into a fresh instance, sync the bucket back, and start `grad`. Any job that was mid-flight at backup time resumes cleanly from its latest checkpoint.
+Workers read the mirror with the AWS SDK's default credentials, so give their service accounts read access to the bucket (IRSA or EKS Pod Identity). `models.cache` keeps the copied weights on the node, so a new worker pod doesn't copy them from S3 again; create the directory in the node's bootstrap with `install -d -o 10001 -g 10001 /var/cache/grad-models`, or use a `ReadWriteMany` PVC instead (`persistentVolumeClaim: {claimName: grad-models}`). In offline mode, a model or Hugging Face dataset that isn't in the mirror or the cache fails straight away with an error saying what to set, instead of trying to download it.
+
+### Upgrade
+
+1. Read the [changelog](/docs/training/changelog/) for the versions you're skipping. Breaking changes and new database migrations are listed at the top of each release.
+2. Back up Postgres (see Backup and restore below). Migrations only move forward, so keep the backup for a while so you can rollback if necessary.
+3. Upgrade to the latest release with the same values:
+
+   ```bash
+   GRAD_VERSION=$(git -c versionsort.suffix=- ls-remote --tags --refs --sort=-v:refname \
+     https://github.com/Gradiated/grad 'v*' | head -1 | sed 's|.*refs/tags/||')
+   git -C grad fetch --depth 1 origin tag "$GRAD_VERSION"
+   git -C grad checkout "$GRAD_VERSION"
+
+   helm upgrade grad ./grad/server/helm/grad --namespace grad -f values.yaml
+   ```
+
+The migrations Job runs first. If it fails, the upgrade stops and the current version keeps running. The API then rolls one replica at a time, and GPU workers are replaced one at a time: a running training job that gets disrupted will resume from it's last checkpoint on a new worker.
 
 ## Connect SDKs and CLI
 
-Save a CLI profile via stdin (`printf '%s\n' "$GRADIATED_API_KEY" | grad login --base-url https://grad.internal.example --api-key-stdin`), or configure your SDKs via environment variables (`GRADIATED_BASE_URL`, `GRADIATED_API_KEY`) or constructor options:
+You can configure the CLI or SDKs to work with your self-hosted instance by setting environment variables (`GRADIATED_BASE_URL`, `GRADIATED_API_KEY`) or by passing options when initializing the SDK:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -267,23 +400,46 @@ client := grad.NewClient(
   <DocsCodeTab label="CLI">
 
 ```bash
-printf '%s\n' "$GRADIATED_API_KEY" | grad login --base-url https://grad.internal.example --api-key-stdin
-grad artifacts download fast-diff-merge@latest --output ./adapter
+grad login --base-url https://grad.internal.example --api-key "$GRADIATED_API_KEY"
+grad artifacts download test-model@latest --output ./adapter
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-## Self-hosted vs. Gradiated Cloud
+## API keys & integration credentials
 
-Both run the exact same open-source `grad-server` codebase and OpenAPI contract:
+Create least-privilege workspace API keys for CI and serving pipelines:
 
-| Capability                     | Self-hosted (Docker / Helm)               | Gradiated Cloud                                                      |
-| ------------------------------ | ----------------------------------------- | -------------------------------------------------------------------- |
-| Datasets, imports & trace sync | Your Postgres + S3                        | Managed                                                              |
-| Recipes, Trainers & evals      | Your GPUs (scales to zero via KEDA)       | Managed, per-token metered (standalone evals coming soon)            |
-| Artifacts                      | Stored in your S3; serve on vLLM / SGLang | Downloadable anytime (one-click hosted model publishing coming soon) |
-| Auth                           | Scoped API keys (local Postgres)          | OAuth 2.1 (`grad login` / `grad login --device`) + API keys          |
+```bash
+export GRADIATED_BASE_URL=https://grad.internal.example
+export GRADIATED_API_KEY="$MY_ADMIN_KEY"
+
+grad keys create --name ci-nightly --scopes datasets:write,runs:write,artifacts:read
+grad keys create --name inference-cd --scopes artifacts:read
+grad keys list
+grad keys get key_3f9c0a1b2c3d4e5f60718293
+grad keys revoke key_3f9c0a1b2c3d4e5f60718293
+```
+
+[Integration](/docs/training/integrations/) credentials (observability keys, Hugging Face tokens, W&B and MLflow keys) are encrypted with `GRAD_SECRETS_KEY` (32 random bytes, base64) or AWS KMS envelope encryption (`GRAD_SECRETS_KMS_KEY_ID`); without either, the integration endpoints answer `501 secrets_unavailable`. Rotate the key safely by listing the previous one in `GRAD_SECRETS_KEYS_OLD`.
+
+For the exhaustive server environment-variable reference, see [`docs/SELF_HOSTING.md`](https://github.com/Gradiated/grad/blob/main/docs/SELF_HOSTING.md) in the `grad` repository.
+
+## Backup and restore
+
+Durable state lives in PostgreSQL and your S3 bucket (plus your encryption key `GRAD_SECRETS_KEY` or KMS key). Redis holds only ephemeral state and doesn't need backing up.
+
+When performing backups, first back up Postgres and then S3, so that S3 has all the artifacts and state referenced in the Postgres backups. We recommend enabling bucket versioning on S3.
+
+```bash
+pg_dump -Fc "$DATABASE_URL" > grad.dump
+aws s3 sync s3://my-grad-artifacts s3://my-grad-backup/latest
+```
+
+To restore, stop `grad`, restore the database into a fresh instance, sync the bucket back, and start `grad` again.
+
+Any job that was mid-flight at backup time will resume from its latest checkpoint.
 
 <DocsNext>
   <a href="/docs/training/">

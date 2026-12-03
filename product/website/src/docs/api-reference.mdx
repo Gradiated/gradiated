@@ -68,7 +68,7 @@ Endpoints: [evals](/docs/reference/training-api/#evals).
 
 Eval status is `queued`, `running`, `awaiting_scores`, `completed`, `failed` or `cancelled`. While a model call waits for capacity, `waiting_reason` says why: `capacity_unavailable` (the model's serving pool is starting), `rate_limited` or `inference_unavailable` (the endpoint is down); the eval keeps its place and fails only after `GRAD_EVAL_CAPACITY_WAIT_SECONDS` (12 minutes by default) per call.
 
-<DocsCallout label="Coming soon on Gradiated Cloud">Evals on Gradiated Cloud aren't live yet: `evals.plan` and `evals.create` answer `501 inference_unavailable` ("Evals aren't available on Gradiated Cloud yet"). Training, datasets and artifact downloads don't depend on them. Run evals on a self-hosted server or `grad local up --dev-models`.</DocsCallout>
+<DocsCallout label="Coming soon on Gradiated Cloud">Evals on Gradiated Cloud aren't live yet: `evals.plan` and `evals.create` answer `501 inference_unavailable` ("Evals aren't available on Gradiated Cloud yet"). Training, datasets and artifact downloads don't depend on them. Run evals on a self-hosted server or `grad local up` (start its `grad-dev-inference` pane).</DocsCallout>
 
 Runs and evals need `runs:read` to read and `runs:write` to create or change.
 

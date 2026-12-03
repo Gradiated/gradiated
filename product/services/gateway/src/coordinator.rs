@@ -659,7 +659,9 @@ impl RequestCoordinator {
             // declare its format's heads, at the exact revision it was validated for (the
             // router backbone's, linden-1's FP8 commit). One rule for every head format.
             model.deployments.retain(|deployment| {
-                deployment.release.serves_heads(adapter.format)
+                adapter
+                    .head_format()
+                    .is_some_and(|format| deployment.release.serves_head_format(format))
                     && deployment.release.model_revision == adapter.base_model_revision
             });
             if model.deployments.is_empty() {

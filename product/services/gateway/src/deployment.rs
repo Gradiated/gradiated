@@ -94,14 +94,10 @@ pub struct ModelDeploymentRelease {
     pub lora_base_model_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cartridge_enabled: Option<bool>,
-    /// A SystemOne router runtime that serves router-bundle task versions on its frozen
-    /// backbone, and only those: it never answers under its own model's name.
+    /// Head-bundle task version formats this SystemOne runtime serves, such as
+    /// `decision_bundle` (heads on its own model, asked for as `<workspace>/<version>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub router_heads_enabled: Option<bool>,
-    /// A SystemOne runtime that also serves decision-bundle task versions: heads on
-    /// its own model (linden-1), asked for as `<workspace>/<version>`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decision_heads_enabled: Option<bool>,
+    pub head_formats: Option<Vec<String>>,
 }
 
 /// The wire protocol a deployment's runtime speaks. Absent means the OpenAI chat
@@ -125,21 +121,21 @@ impl ModelDeploymentRelease {
         self.protocol == Some(RuntimeProtocol::SystemOne)
     }
 
-    /// Whether this SystemOne runtime serves head bundles of `format` (router_bundle,
-    /// decision_bundle) on its backbone. One table for every head format.
-    pub fn serves_heads(&self, format: crate::AdapterFormat) -> bool {
+    /// Whether this SystemOne runtime lists `format` in its release's `head_formats`.
+    pub fn serves_head_format(&self, format: &str) -> bool {
         self.is_system_one()
-            && match format {
-                crate::AdapterFormat::RouterBundle => self.router_heads_enabled == Some(true),
-                crate::AdapterFormat::DecisionBundle => self.decision_heads_enabled == Some(true),
-                crate::AdapterFormat::PeftLora | crate::AdapterFormat::Cartridge => false,
-            }
+            && self
+                .head_formats
+                .as_ref()
+                .is_some_and(|formats| formats.iter().any(|served| served == format))
     }
 
-    /// A runtime that serves only heads (the router runtime): base-name requests never
-    /// reach it, except the platform's own replica verification.
+    /// A runtime that serves only heads (the router runtime, `head_formats` listing
+    /// `router_bundle`): base-name requests never reach it, except the platform's own
+    /// replica verification. A runtime that also serves its own model (linden-1, with
+    /// `decision_bundle`) keeps every base request.
     pub fn serves_only_heads(&self) -> bool {
-        self.router_heads_enabled == Some(true)
+        self.serves_head_format("router_bundle")
     }
 
     /// Whether the runtime receives token IDs rendered by this gateway instead of
@@ -334,7 +330,7 @@ mod tests {
             serde_json::from_str(include_str!("../test/fixtures/release-digests.json"))
                 .expect("the fixture parses");
         let cases = fixture["cases"].as_array().expect("cases is an array");
-        assert_eq!(cases.len(), 31, "all pinned release cases are covered");
+        assert_eq!(cases.len(), 30, "all pinned release cases are covered");
 
         for case in cases {
             let release: ModelDeploymentRelease =

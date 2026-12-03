@@ -54,15 +54,17 @@ export const servesAdapter = (
     ? servesRouter(release, revision)
     : servesLoraOrCartridge(release, revision, format);
 
-// A router head runs only on a SystemOne router runtime with its exact backbone revision.
+// A router head runs only on a SystemOne runtime whose release lists router_bundle in
+// head_formats, at the exact backbone revision it was validated for. Must match the
+// gateway's dispatch rule (serves_head_format), as the decision rule does.
 const servesRouter = (
   release: ModelDeploymentRelease,
   revision: string | undefined,
 ) =>
   release.protocol === "system_one" &&
-  release.router_heads_enabled === true &&
+  (release.head_formats ?? []).includes("router_bundle") &&
   !!revision &&
-  (release.lora_base_model_revision ?? release.model_revision) === revision;
+  release.model_revision === revision;
 
 const servesLoraOrCartridge = (
   release: ModelDeploymentRelease,

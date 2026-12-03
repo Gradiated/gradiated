@@ -55,7 +55,7 @@ const adapterAllocations = async (
     .where(
       and(
         headBundles
-          ? sql`(${modelDeployments.release}->>'lora_enabled' = 'true' or ${modelDeployments.release}->>'router_heads_enabled' = 'true')`
+          ? sql`(${modelDeployments.release}->>'lora_enabled' = 'true' or jsonb_array_length(coalesce(${modelDeployments.release}->'head_formats', '[]'::jsonb)) > 0)`
           : sql`${modelDeployments.release}->>'lora_enabled' = 'true'`,
         eq(modelDeployments.status, "available"),
         isNull(instances.retiredAt),

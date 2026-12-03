@@ -60,7 +60,7 @@ describe("adapter qualification on promotion", () => {
     const router = {
       ...deploymentRelease(),
       protocol: "system_one" as const,
-      router_heads_enabled: true,
+      head_formats: ["router_bundle"],
     };
     const pod = (
       modelId: string,

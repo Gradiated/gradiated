@@ -97,31 +97,42 @@ describe("router qualification", () => {
       overrides: Partial<ModelDeploymentRelease> = {},
       omit: (keyof ModelDeploymentRelease)[] = [],
     ): ModelDeploymentRelease => {
-      const { lora_enabled: _lora, ...base } = release({
+      // A router runtime's release names its backbone revision as model_revision and
+      // carries no LoRA fields; the gateway matches model_revision.
+      const {
+        lora_enabled: _lora,
+        lora_base_model_revision: _base,
+        ...base
+      } = release({
         protocol: "system_one",
-        router_heads_enabled: true,
+        model_revision: "backbone",
+        head_formats: ["router_bundle"],
         ...overrides,
       });
       return Object.fromEntries(
         Object.entries(base).filter(([key]) => !omit.includes(key as never)),
       ) as ModelDeploymentRelease;
     };
-    expect(servesAdapter(router(), "training", "router_bundle")).toBe(true);
-    expect(servesAdapter(router(), "serving", "router_bundle")).toBe(false);
+    expect(servesAdapter(router(), "backbone", "router_bundle")).toBe(true);
+    expect(servesAdapter(router(), "training", "router_bundle")).toBe(false);
     expect(servesAdapter(router(), undefined, "router_bundle")).toBe(false);
     expect(
+      servesAdapter(router({}, ["head_formats"]), "training", "router_bundle"),
+    ).toBe(false);
+    expect(
+      servesAdapter(router({}, ["protocol"]), "backbone", "router_bundle"),
+    ).toBe(false);
+    // A decision-heads runtime (linden-1) never takes a router.
+    expect(
       servesAdapter(
-        router({}, ["router_heads_enabled"]),
-        "training",
+        router({ head_formats: ["decision_bundle"] }),
+        "backbone",
         "router_bundle",
       ),
     ).toBe(false);
-    expect(
-      servesAdapter(router({}, ["protocol"]), "training", "router_bundle"),
-    ).toBe(false);
     // A LoRA deployment never takes a router, and a router runtime never takes a LoRA.
     expect(servesAdapter(release(), "training", "router_bundle")).toBe(false);
-    expect(servesAdapter(router(), "training")).toBe(false);
+    expect(servesAdapter(router(), "backbone")).toBe(false);
   });
 });
 

@@ -4148,7 +4148,7 @@
               "$ref": "#/components/schemas/DecisionQuestion"
             },
             "minProperties": 1,
-            "maxProperties": 1024,
+            "maxProperties": 64,
             "description": "The questions the version was trained on. A SystemOne request may ask any non-empty subset, each with its trained type and options."
           }
         },

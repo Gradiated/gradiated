@@ -96,6 +96,7 @@ const decisionManifest = (
   deployable: true,
   adapter: { kind: "frozen_head" },
   head: { kind: "residual_mlp", hidden: 256 },
+  calibrated: true,
   pooling: "answer_token",
   prompt_format: "linden@1",
   hidden_size: 5376,
@@ -617,7 +618,21 @@ describe("publishing grad artifacts", () => {
       LINDEN_SERVING_REVISION,
     ],
     [{ serving_revision: undefined }, "base_revision_mismatch", "(unknown)"],
+    [{ calibrated: false }, "invalid_artifact", "trained with held-out data"],
+    [{ calibrated: undefined }, "invalid_artifact", "uncalibrated"],
     [{ questions: undefined }, "invalid_artifact", "questions"],
+    [
+      {
+        questions: Object.fromEntries(
+          Array.from({ length: 65 }, (_, index) => [
+            `q${index}`,
+            { type: "noul", options: ["true", "false"] },
+          ]),
+        ),
+      },
+      "invalid_artifact",
+      "1 to 64 questions",
+    ],
     [{ questions: {} }, "invalid_artifact", "questions"],
     [
       { questions: { "a.b": { type: "noul", options: ["true", "false"] } } },
@@ -662,6 +677,31 @@ describe("publishing grad artifacts", () => {
       });
     },
   );
+
+  it("accepts a decision model with 64 questions", async () => {
+    const { member, publisher, add } = await setup({ decisionBackbones });
+    const artifact = add(
+      decisionManifest({
+        questions: Object.fromEntries(
+          Array.from({ length: 64 }, (_, index) => [
+            `q${index}`,
+            { type: "noul", options: ["true", "false"] },
+          ]),
+        ),
+      }),
+      { name: "many-questions" },
+    );
+
+    const { version } = await publisher.publish(
+      member.userId,
+      member.workspaceId,
+      { artifact: artifact.id },
+    );
+    expect(
+      version.adapter.format === "decision_bundle" &&
+        Object.keys(version.adapter.questions),
+    ).toHaveLength(64);
+  });
 
   it("keeps a decision model for decision heads only", async () => {
     const { member, publisher, add } = await setup({ decisionBackbones });

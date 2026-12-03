@@ -433,6 +433,12 @@ export const createArtifactPublisher = ({
     };
 
     if (decision) {
+      // Temperatures are fit on the held-out selection fold at the end of a run, so a
+      // checkpoint, or a final artifact from a run without held-out data, is uncalibrated.
+      if (manifest["calibrated"] !== true)
+        throw invalid(
+          "This decision model is uncalibrated (a training checkpoint, or a run without held-out data to fit temperatures). Deploy the run's final artifact, trained with held-out data.",
+        );
       const parsed = DecisionBundleAdapterSchema.safeParse({
         format: "decision_bundle",
         ...common,
@@ -440,7 +446,7 @@ export const createArtifactPublisher = ({
       });
       if (!parsed.success)
         throw invalid(
-          "Invalid decision metadata in artifact manifest: questions must name 1 to 1,024 questions (names of 1 to 200 characters without '.'), each with its type and trained options (choice: 1 to 255 distinct names; noul: true and false; score: levels 0..K-1).",
+          "Invalid decision metadata in artifact manifest: questions must name 1 to 64 questions (names of 1 to 200 characters without '.'), each with its type and trained options (choice: 1 to 255 distinct names; noul: true and false; score: levels 0..K-1).",
         );
 
       return { base, adapter: parsed.data };

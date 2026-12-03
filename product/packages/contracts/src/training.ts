@@ -37,7 +37,7 @@ export const MAX_ROUTER_CANDIDATES = 64;
 // serving revision and a render hash their runtime checks.
 export const HEAD_BUNDLE_FORMAT_VERSION = 3;
 export const DECISION_BUNDLE_FORMAT_VERSION = HEAD_BUNDLE_FORMAT_VERSION;
-export const MAX_DECISION_QUESTIONS = 1024;
+export const MAX_DECISION_QUESTIONS = 64;
 export const MAX_DECISION_OPTIONS = 255;
 export const ARTIFACT_SOURCES = ["run", "trainer", "upload", "import"] as const;
 export const GradArtifactIdSchema = z

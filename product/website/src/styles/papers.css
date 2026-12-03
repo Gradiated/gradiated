@@ -496,14 +496,6 @@
   max-width: 68ch;
 }
 
-.gr-paper-title-mark {
-  display: inline-block;
-  width: 1.06em;
-  height: 1.06em;
-  margin-inline-end: 0.3em;
-  vertical-align: -0.13em;
-}
-
 .gr-root .gr-paper-authors {
   font-size: var(--text-ui);
   color: var(--color-text-muted);
@@ -882,7 +874,10 @@
   font: inherit;
   font-weight: 600;
   text-transform: none;
-  white-space: normal;
+}
+
+.gr-papers-comparison tbody td {
+  text-wrap: pretty;
 }
 
 .gr-papers-comparison tbody th,

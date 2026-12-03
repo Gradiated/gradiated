@@ -804,18 +804,7 @@ export const PaperDetailPage = ({
               </a>
             </div>
 
-            <h1 className="gr-paper-title">
-              {paper.slug === "grpo" && (
-                <img
-                  alt=""
-                  className="gr-paper-title-mark"
-                  height={64}
-                  src="/grpo-mark.svg"
-                  width={64}
-                />
-              )}
-              {paper.shortTitle}
-            </h1>
+            <h1 className="gr-paper-title">{paper.shortTitle}</h1>
 
             {paper.title !== paper.shortTitle ? (
               <p className="gr-paper-full-title">{paper.title}</p>
@@ -1057,7 +1046,11 @@ export const PaperDetailPage = ({
                               <strong>{useWhen.signal}</strong>
                               {useWhen.after}
                             </td>
-                            <td>{reason}</td>
+                            <td>
+                              {reason.before}
+                              <strong>{reason.mechanism}</strong>
+                              {reason.after}
+                            </td>
                           </tr>
                         ))}
                       </tbody>

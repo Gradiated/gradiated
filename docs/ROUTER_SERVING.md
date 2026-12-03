@@ -394,7 +394,7 @@ versions.
 | Router pool down or no fresh deployment | gateway `503` | fallback, warning |
 | All replicas busy | `429` | fallback, warning |
 | Slow (cold head load, long prompt) | answers late | fallback after the timeout; the generation may still complete and bill |
-| Unknown candidate in request | runtime `422` naming it | fallback + warning; raises with `strict=True` |
+| Unknown candidate in request | gateway `400` for `questions` (runtime `422` behind it) | fallback + warning; metadata re-read; raises with `strict=True` |
 | Bundle backbone ≠ served backbone | publish `422`; runtime refuses at load | fallback |
 | LoRA router bundle | publish `422 format_not_servable` | n/a |
 | Corrupt or tampered bundle | runtime refuses at load (checksum) | fallback |

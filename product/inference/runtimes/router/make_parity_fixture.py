@@ -15,7 +15,7 @@
   runtime's head reproduces those logits from the same features; test_gpu_parity.py checks
   them end to end from the runtime's own backbone.
 
-    PYTHONPATH=<grad>/server/trainer python make_parity_fixture.py MODEL_DIR GRAD_COMMIT [--features]
+    PYTHONPATH=<grad>/server/trainer python make_parity_fixture.py MODEL_DIR GRAD_COMMIT [--features | --head-from-features]
 
 MODEL_DIR is the Qwen/Qwen3.5-2B snapshot at the revision in bundles/router-heads/backbone.json.
 """
@@ -92,22 +92,34 @@ def f32(tensor):
             "f32le": base64.b64encode(tensor.detach().cpu().float().contiguous().numpy().astype("<f4").tobytes()).decode()}
 
 
-def head_parity(found):
-    """The recipe's MLP head fitted on the trainer's features, exported, with its logits."""
+def head_parity(found, device="cuda"):
+    """The recipe's MLP head fitted on the trainer's features, exported, with its logits and the
+    recipe's contract fingerprint for its candidates and fallback."""
     torch.manual_seed(0)
     candidates = ["cheap", "mid", "strong"]
     head = MLPHead()
     head.hidden = 16
-    module = head.build(found.shape[1], len(candidates)).to("cuda")
-    x = found.to("cuda")
-    y = torch.rand(len(x), len(candidates), generator=torch.Generator().manual_seed(1)).to("cuda")
+    module = head.build(found.shape[1], len(candidates)).to(device)
+    x = found.to(device)
+    y = torch.rand(len(x), len(candidates), generator=torch.Generator().manual_seed(1)).to(device)
     head.fit(module, (x, y, torch.ones_like(y)), None, 0)
     module.eval()
     with torch.no_grad():
         logits = module(x)
     tensors = {k: v.contiguous() for k, v in module.state_dict().items()}  # what export_backbone saves
-    return {"head": {**head.config(), "hidden": head.hidden},
-            "candidates": candidates, "tensors": {k: f32(v) for k, v in tensors.items()}, "logits": f32(logits)}
+    fingerprint = RouterTask.fingerprint(SimpleNamespace(candidates=candidates, fallback=candidates[-1]))
+    return {"head": {**head.config(), "hidden": head.hidden}, "candidates": candidates,
+            "fallback_model": candidates[-1], "fingerprint": fingerprint,
+            "tensors": {k: f32(v) for k, v in tensors.items()}, "logits": f32(logits)}
+
+
+def fixture_features():
+    """fixtures/feature_parity.json's features (grad's encoder on an H100), as a tensor."""
+    import numpy
+
+    fixture = json.loads((ROOT / "fixtures/feature_parity.json").read_text())
+    raw = numpy.frombuffer(base64.b64decode(fixture["features_f32le"]), dtype="<f4").reshape(fixture["shape"])
+    return torch.from_numpy(raw.copy())
 
 
 def main():
@@ -134,6 +146,11 @@ def main():
             "device": torch.cuda.get_device_name(), "shape": list(found.shape),
             "features_f32le": base64.b64encode(found.numpy().astype("<f4").tobytes()).decode(),
         }, indent=1) + "\n")
+    elif "--head-from-features" in sys.argv:
+        # No GPU: refit the head on the CPU over the committed feature fixture (the encoder is
+        # unchanged), with this grad commit's MLPHead, exporter and fingerprint.
+        (fixtures / "head_parity.json").write_text(
+            json.dumps({"grad_commit": commit, **head_parity(fixture_features(), "cpu")}) + "\n")
     (fixtures / "render_parity.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
 
 

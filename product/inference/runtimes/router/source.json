@@ -1,12 +1,12 @@
 {
   "repository": "Gradiated/grad",
-  "commit": "57af1dd7390624c3c17e0290283bfc64081b5c0a",
+  "commit": "20c1a9cacd364716ab7431012f900f6fb7d9c01f",
   "files": {
     "server/trainer/grad_trainer/errors.py": "91b5b857772e722f4a3d56a746d0a94f3c9b0f2bb15a0513f560b52c2368a19e",
     "server/trainer/grad_trainer/multimodal.py": "ecb9512facb4ca4f861bffcf7ec823ce238d7dd1b48251bc80e1d4742b6919ee",
     "server/trainer/grad_trainer/templates.py": "f889704f94fdd554d9c59d22a2703150936b2098903961b33da253a5ab49892e",
     "sdks/python/grad/router.py": "aafb69aab1037fdb5cbdbf866e01e0be7f232c7e16ae861459089c623e7e47af",
     "spec/fixtures/router_policy.json": "6da1cef0bf74f310f457f819edf8e7e785a63effb9b1330da7b3bee72a05b98d",
-    "server/trainer/grad_trainer/recipes/router.py": "5d9a9b5e9bda3af4d7c366fa87b3ab55a559849a0ba2d0bc48b0ea1c7b846db0"
+    "server/trainer/grad_trainer/recipes/router.py": "a021ab294b6f8a5493c65b2adddbc7ffeae2b085dbbf6b42f4cc4fa7153732cb"
   }
 }

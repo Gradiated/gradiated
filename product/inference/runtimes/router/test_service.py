@@ -47,7 +47,11 @@ CONFIG = {
     "base_model_revision": BACKBONE.revision, "serving_revision": BACKBONE.revision,
 }
 CONFIG["render_sha256"] = service.render_sha256(CONFIG)
-CONFIG["fingerprint"] = service.router_fingerprint(CONFIG["candidates"], CONFIG["fallback_model"])
+# grad's own fingerprint for these candidates and fallback (RouterTask.fingerprint, recorded by
+# make_parity_fixture.py in fixtures/head_parity.json), not one this runtime computed.
+GRAD_HEAD_FIXTURE = json.loads((ROOT / "fixtures/head_parity.json").read_text())
+assert (GRAD_HEAD_FIXTURE["candidates"], GRAD_HEAD_FIXTURE["fallback_model"]) == (CONFIG["candidates"], CONFIG["fallback_model"])
+CONFIG["fingerprint"] = GRAD_HEAD_FIXTURE["fingerprint"]
 MESSAGES = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "I was charged twice."}]
 
 
@@ -97,6 +101,9 @@ def head_store(fetch, loader=None, capacity_bytes=None, **options):
     """The runtime's head store (the shared lora/head_bundles.HeadStore); ``loader(found, backbone)``."""
     if loader is None:
         return service.router_heads(fetch, BACKBONE, **options)
+    # These tests exercise per-version gates with many threads at once; the shared store's bound on
+    # concurrent cold loads (MAX_LOADS) has its own tests in lora/head_bundles' users.
+    options.setdefault("max_loads", 64)
     return service.HeadStore(fetch, lambda found: loader(found, BACKBONE),
                              capacity_bytes or service.HEAD_CACHE_BYTES, noun="router version", **options)
 
@@ -156,6 +163,10 @@ class RenderParityTests(unittest.TestCase):
         tokenizer = AutoTokenizer.from_pretrained(os.environ["ROUTER_TOKENIZER"])
         for case in self.fixture["cases"]:
             self.assertEqual(service.prompt_ids(tokenizer, case["config"], case["messages"]), case["ids"])
+
+    def test_the_fingerprint_is_grads(self):
+        self.assertEqual(service.router_fingerprint(GRAD_HEAD_FIXTURE["candidates"], GRAD_HEAD_FIXTURE["fallback_model"]),
+                         GRAD_HEAD_FIXTURE["fingerprint"])
 
     def test_the_render_hash_covers_grads_render_probe(self):
         probe = service.render_probe()
@@ -274,10 +285,52 @@ class EngineTests(unittest.TestCase):
         def broken(sequences, width):
             raise RuntimeError("CUDA error")
 
-        eng = service.Engine(CharTokenizer(), broken, store)
+        exits = []
+        eng = service.Engine(CharTokenizer(), broken, store, on_fatal=lambda: exits.append(1))
         with self.assertRaises(RuntimeError):
             eng.answer(request())
         self.assertFalse(eng.healthy)
+        self.assertEqual(exits, [1], "the process exits so the supervisor restarts it")
+
+    def test_the_default_on_a_failed_forward_is_to_exit_for_a_restart(self):
+        timers = []
+
+        class Timer:
+            def __init__(self, delay, function, args=()):
+                timers.append((delay, function, args))
+                self.daemon = False
+
+            def start(self):
+                pass
+
+        original = service.threading.Timer
+        service.threading.Timer = Timer
+        try:
+            self.assertIs(service.Batcher(lambda s, w: []).on_fatal, service.exit_soon)
+            service.exit_soon()
+        finally:
+            service.threading.Timer = original
+        self.assertEqual(timers, [(1.0, service.os._exit, (1,))])
+
+    def test_a_failed_head_is_dropped_from_the_store(self):
+        class Broken(FakeHead):
+            def apply(self, features, rows):
+                raise RuntimeError("bad head")
+
+        head = Broken(CONFIG, (0.0, 0.0, 0.0))
+        store = head_store(lambda ws, v: None, loader=lambda found, backbone: head)
+        eng = service.Engine(CharTokenizer(), lambda sequences, width: [[0.0]] * len(sequences), store)
+        with self.assertRaisesRegex(RuntimeError, "router head failed"):
+            eng.answer(request())
+        self.assertEqual(store.heads, {})
+        with self.assertRaisesRegex(service.HeadUnavailable, "could not be loaded"):
+            store.get(WS, VERSION)  # remembered as failed for failure_ttl
+        self.assertTrue(eng.healthy)
+
+    def test_a_malformed_canary_question_is_a_422(self):
+        for questions in [{"q": "choice"}, {"q": ["choice"]}, {"q": None}]:
+            with self.subTest(questions=questions), self.assertRaises(service.InvalidRequest):
+                service.validate_canary({"model": "gradiated/router-heads", "state": {}, "questions": questions})
 
 
 class HeadStoreTests(unittest.TestCase):
@@ -695,20 +748,25 @@ class BatcherTests(unittest.TestCase):
                 raise RuntimeError("bad head")
 
         broken = Broken(CONFIG, (0.0, 0.0, 0.0))
-        b = self.batcher(lambda sequences, width: [0.0] * len(sequences))
-        jobs = [b.submit("t", [1] * 10, head=h) for h in (one, two, one, broken, one)]
+        dropped = []
+        b = self.batcher(lambda sequences, width: [0.0] * len(sequences), on_head_failed=dropped.append)
+        jobs = [b.submit("t", [1] * 10, head=h, key=("t", f"v{i}")) for i, h in enumerate((one, two, one, broken, one))]
         self.assertTrue(b.run_batch(b.take()))
         self.assertEqual((one.calls, two.calls), ([[0, 2, 4]], [[1]]))
         self.assertEqual([jobs[i].result(0) for i in (0, 1, 2, 4)],
                          [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
         with self.assertRaisesRegex(RuntimeError, "router head failed"):
             jobs[3].result(0)
+        self.assertEqual(dropped, [("t", "v3")])
         self.assertTrue(b.healthy)
 
     def test_a_forward_error_fails_the_batch_and_the_queue(self):
-        b = self.batcher(lambda sequences, width: (_ for _ in ()).throw(RuntimeError("CUDA error")), max_batch=1)
+        exits = []
+        b = self.batcher(lambda sequences, width: (_ for _ in ()).throw(RuntimeError("CUDA error")), max_batch=1,
+                         on_fatal=lambda: exits.append(1))
         first, second = b.submit("a", [1]), b.submit("b", [2])
         self.assertFalse(b.run_batch(b.take()))
+        self.assertEqual(exits, [1])
         for future in (first, second):
             with self.assertRaisesRegex(RuntimeError, "requires restart"):
                 future.result(0)
@@ -755,7 +813,7 @@ def head_parity_bundle(directory):
     candidates = fixture["candidates"]
     config = dict(CONFIG, candidates=candidates, route_order=candidates[:-1], fallback_model=candidates[-1],
                   hidden_size=backbone.hidden_size, layer=backbone.layer, head=fixture["head"],
-                  fingerprint=service.router_fingerprint(candidates, candidates[-1]))
+                  fingerprint=fixture["fingerprint"])
     (directory / "router_config.json").write_text(json.dumps(config))
     save_file({k: fixture_tensor(v) for k, v in fixture["tensors"].items()}, str(directory / "router_head.safetensors"))
     return backbone, fixture_tensor(features), fixture_tensor(fixture["logits"])

@@ -368,6 +368,15 @@ def padded_width(length):
     return -(-length // multiple) * multiple
 
 
+def exit_soon(delay=1.0):
+    """Exit the process after ``delay`` seconds, long enough for the failed requests' errors to be
+    sent, so the host's supervisor restarts the runtime with backoff."""
+    log.error("runtime_exiting reason=backbone_failed")
+    timer = threading.Timer(delay, os._exit, args=(1,))
+    timer.daemon = True
+    timer.start()
+
+
 @dataclasses.dataclass(eq=False)
 class Job:
     tenant: str
@@ -375,6 +384,7 @@ class Job:
     future: concurrent.futures.Future
     enqueued: float
     head: object = None  # applied to this job's feature row after the shared pass
+    key: tuple = None  # (workspace, version) of the head, to drop it if it fails at serving time
 
 
 def power_of_two_chunks(jobs):
@@ -430,8 +440,13 @@ class Batcher:
 
     def __init__(self, forward, *, max_batch=MAX_BATCH, max_batch_tokens=MAX_BATCH_TOKENS,
                  max_queued=MAX_QUEUED, max_queued_per_tenant=MAX_QUEUED_PER_TENANT,
-                 queue_timeout=QUEUE_TIMEOUT_SECONDS, clock=time.monotonic):
+                 queue_timeout=QUEUE_TIMEOUT_SECONDS, clock=time.monotonic, on_fatal=None,
+                 on_head_failed=None):
         self.forward, self.clock = forward, clock
+        # A failed forward pass leaves the GPU in an unknown state: the process exits so the host's
+        # supervisor (desmond) restarts it with backoff. Tests pass their own.
+        self.on_fatal = on_fatal or exit_soon
+        self.on_head_failed = on_head_failed or (lambda key: None)
         self.max_batch, self.max_batch_tokens, self.queue_timeout = max_batch, max_batch_tokens, queue_timeout
         self.max_queued, self.max_queued_per_tenant = max_queued, max_queued_per_tenant
         self.cond = threading.Condition()
@@ -475,7 +490,7 @@ class Batcher:
         if self.pending[tenant] <= 0:
             del self.pending[tenant]
 
-    def submit(self, tenant, ids, admitted=False, head=None):
+    def submit(self, tenant, ids, admitted=False, head=None, key=None):
         """Queue a prompt; the future gives its head's logits, or its feature row without a head."""
         if not admitted:
             self.admit(tenant)
@@ -488,7 +503,7 @@ class Batcher:
             if queue is None:
                 queue = self.queues[tenant] = collections.deque()
                 self.served[tenant] = min(self.served.values(), default=0)
-            queue.append(Job(tenant, ids, future, self.clock(), head))
+            queue.append(Job(tenant, ids, future, self.clock(), head, key))
             self.queued += 1
             self.cond.notify()
         return future
@@ -563,6 +578,10 @@ class Batcher:
                         features[row] for row in rows_of_head]
                 except Exception as exc:  # one router's head must not fail the others
                     log.error("head_failed error=%s: %s", type(exc).__name__, exc)
+                    # Dropped and remembered as failed, so the version answers 503 at once for a while
+                    # and reloads after, instead of failing every batch it joins.
+                    if group[rows_of_head[0]].key is not None:
+                        self.on_head_failed(group[rows_of_head[0]].key)
                     for row in rows_of_head:
                         group[row].future.set_exception(RuntimeError("router head failed"))
                     continue
@@ -582,6 +601,7 @@ class Batcher:
         for job in batch:
             if not job.future.done():
                 job.future.set_exception(error)
+        self.on_fatal()
 
     def _run(self):
         while self.healthy:
@@ -598,6 +618,7 @@ class Batcher:
 class Prepared:
     model: str
     workspace_id: str
+    version_id: str
     question: str
     offered: list
     head: Head
@@ -641,7 +662,9 @@ def validate_canary(data):
     if not isinstance(questions, dict) or len(questions) != 1:
         raise InvalidRequest("a router answers exactly one choice question")
     (name, question), = questions.items()
-    criteria = question.get("criteria") if isinstance(question, dict) else None
+    if not isinstance(question, dict):
+        raise InvalidRequest("a router answers a choice question")
+    criteria = question.get("criteria")
     if question.get("type") != "choice" or not isinstance(criteria, dict) or not 1 <= len(criteria) <= MAX_OPTIONS:
         raise InvalidRequest("a router answers a choice question")
     state = json.dumps(data.get("state"), sort_keys=True, ensure_ascii=False, allow_nan=False)
@@ -692,6 +715,7 @@ class Engine:
 
     def __init__(self, tokenizer, forward, heads, **batching):
         self.tokenizer, self.heads = tokenizer, heads
+        batching.setdefault("on_head_failed", lambda key: heads.invalidate(*key))
         self.batcher = Batcher(forward, **batching).start()
 
     @property
@@ -716,18 +740,22 @@ class Engine:
         if isinstance(data, dict) and data.get("model") == SERVED_MODEL:
             name, offered, state = validate_canary(data)
             ids = prompt_ids(self.tokenizer, CANARY.config, state)
-            return Prepared(SERVED_MODEL, "", name, offered, CANARY, ids)
+            return Prepared(SERVED_MODEL, "", "", name, offered, CANARY, ids)
         workspace_id, version_id, name, offered, state = validate(data)
-        head = self.heads.get(workspace_id, version_id)
+        # A request never waits on another request's load of the same version (503 at once), as
+        # linden-1's decision heads do; the load itself is bounded by the store.
+        head = self.heads.get(workspace_id, version_id, wait=False)
         unknown = [m for m in offered if m not in head.candidates]
         if unknown:
             raise InvalidRequest(
                 f"unknown candidate {', '.join(unknown)}: this router chooses among {', '.join(head.candidates)}")
-        return Prepared(data["model"], workspace_id, name, offered, head, prompt_ids(self.tokenizer, head.config, state))
+        return Prepared(data["model"], workspace_id, version_id, name, offered, head,
+                        prompt_ids(self.tokenizer, head.config, state))
 
     def submit(self, prepared, admitted=False):
         """Queue the prompt for the shared backbone; the future gives its head's logits."""
-        return self.batcher.submit(prepared.workspace_id, prepared.ids, admitted, prepared.head)
+        key = (prepared.workspace_id, prepared.version_id) if prepared.head is not CANARY else None
+        return self.batcher.submit(prepared.workspace_id, prepared.ids, admitted, prepared.head, key)
 
     @staticmethod
     def finish(prepared, logits, started):

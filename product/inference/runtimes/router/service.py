@@ -14,6 +14,7 @@ import argparse
 import asyncio
 import collections
 import concurrent.futures
+import contextlib
 import dataclasses
 import hashlib
 import hmac
@@ -54,12 +55,14 @@ MAX_BATCH = 64
 MAX_BATCH_TOKENS = 16384
 QUEUE_TIMEOUT_SECONDS = 2.0
 PAD_MULTIPLE = 64  # padded widths are multiples of this, bounding the shapes the kernels see
-LONG_WIDTH = 4096  # ... and of this above it
+LONG_WIDTH = 4096  # ... and above it, of LONG_MULTIPLE
+LONG_MULTIPLE = 1024
 # A short pass is bound by kernel launches, not compute (an H100 takes about 22 ms for one
 # prompt of up to 1k tokens): up to this many padded tokens, a pass is filled up to a power
 # of two with copies of a row rather than cut into several passes.
 FILL_ROWS_TOKENS = 4096
 RENDER_THREADS = 8
+RENDERS_PER_TENANT = 2  # a tenant renders at most this many requests at once, so others get threads
 MAX_DEPTH = 32
 MAX_OPTIONS = 255
 MAX_CANDIDATES = 64  # MAX_ROUTER_CANDIDATES in the contracts: publish refuses more.
@@ -364,10 +367,10 @@ def prompt_ids(tokenizer, cfg, messages):
 
 
 def padded_width(length):
-    """Prompts pad to multiples of 64 tokens up to 4,096 and of 4,096 above: the kernels
+    """Prompts pad to multiples of 64 tokens up to 4,096 and of 1,024 above: the kernels
     compile again for some long widths (about 9 s each on an H100), so long passes only use
-    the eight widths the warmup has seen."""
-    multiple = PAD_MULTIPLE if length <= LONG_WIDTH else LONG_WIDTH
+    the 28 widths the warmup has seen."""
+    multiple = PAD_MULTIPLE if length <= LONG_WIDTH else LONG_MULTIPLE
     return -(-length // multiple) * multiple
 
 
@@ -438,6 +441,10 @@ class Batcher:
         self.max_queued, self.max_queued_per_tenant = max_queued, max_queued_per_tenant
         self.cond = threading.Condition()
         self.queues = {}  # tenant -> deque of Jobs, only while it has some
+        # Requests admitted per tenant and not yet taken into a batch: rendering or queued.
+        # The bounds apply here, before any rendering, so a flood is refused for the price of
+        # parsing its request line.
+        self.pending = collections.Counter()
         self.served = {}  # tenant -> tokens served while waiting (start-time fair queueing)
         self.queued = 0
         self.healthy = True
@@ -450,18 +457,38 @@ class Batcher:
             self.thread.start()
         return self
 
-    def submit(self, tenant, ids):
-        future = concurrent.futures.Future()
+    def admit(self, tenant):
+        """Reserve a place for a request before it renders; ``submit(..., admitted=True)`` or
+        ``withdraw`` ends the reservation."""
         with self.cond:
             if not self.healthy:
                 raise RuntimeError("runtime requires restart")
-            queue = self.queues.get(tenant)
-            if self.queued >= self.max_queued:
+            if sum(self.pending.values()) >= self.max_queued:
                 self.stats["rejected_full"] += 1
                 raise Busy("runtime busy")
-            if queue is not None and len(queue) >= self.max_queued_per_tenant:
+            if self.pending[tenant] >= self.max_queued_per_tenant:
                 self.stats["rejected_tenant"] += 1
                 raise Busy("too many requests queued for this workspace")
+            self.pending[tenant] += 1
+
+    def withdraw(self, tenant):
+        with self.cond:
+            self._settle(tenant)
+
+    def _settle(self, tenant):
+        self.pending[tenant] -= 1
+        if self.pending[tenant] <= 0:
+            del self.pending[tenant]
+
+    def submit(self, tenant, ids, admitted=False):
+        if not admitted:
+            self.admit(tenant)
+        future = concurrent.futures.Future()
+        with self.cond:
+            if not self.healthy:
+                self._settle(tenant)
+                raise RuntimeError("runtime requires restart")
+            queue = self.queues.get(tenant)
             if queue is None:
                 queue = self.queues[tenant] = collections.deque()
                 self.served[tenant] = min(self.served.values(), default=0)
@@ -474,6 +501,7 @@ class Batcher:
         queue = self.queues[tenant]
         job = queue.popleft()
         self.queued -= 1
+        self._settle(tenant)
         if not queue:
             del self.queues[tenant], self.served[tenant]
         return job
@@ -642,9 +670,9 @@ class Engine:
                 f"unknown candidate {', '.join(unknown)}: this router chooses among {', '.join(head.candidates)}")
         return Prepared(data["model"], workspace_id, name, offered, head, prompt_ids(self.tokenizer, head.config, state))
 
-    def submit(self, prepared):
+    def submit(self, prepared, admitted=False):
         """Queue the prompt for the shared backbone; the future gives its float64 feature vector."""
-        return self.batcher.submit(prepared.workspace_id, prepared.ids)
+        return self.batcher.submit(prepared.workspace_id, prepared.ids, admitted)
 
     @staticmethod
     def finish(prepared, features, started):
@@ -677,6 +705,7 @@ class App:
     def __init__(self, engine, token=None, max_active=MAX_ACTIVE, render_threads=RENDER_THREADS):
         self.engine = engine
         self.render_pool = concurrent.futures.ThreadPoolExecutor(render_threads, thread_name_prefix="router-render")
+        self.renders = {}  # tenant -> [asyncio.Semaphore, requests holding or waiting on it]
         self.token_digest = hashlib.sha256(token).digest() if token is not None else None
         self.slots = threading.BoundedSemaphore(max_active)
         self.max_active = max_active
@@ -844,11 +873,25 @@ class App:
 
     async def _infer(self, send, data):
         loop = asyncio.get_running_loop()
+        model = data.get("model") if isinstance(data, dict) else None
+        match = RUNTIME_NAME.match(model) if isinstance(model, str) else None
+        tenant = match.group(1) if match else ""
+        batcher = self.engine.batcher
         try:
-            prepared = await loop.run_in_executor(self.render_pool, self.engine.prepare, data)
+            batcher.admit(tenant)  # per-tenant bounds before any rendering
+        except Busy as exc:
+            return await respond_error(send, exc.status, str(exc))
+        except Exception:
+            return await respond_error(send, 500, "inference failed")
+        submitted = False
+        try:
+            async with self._render_slot(tenant):
+                prepared = await loop.run_in_executor(self.render_pool, self.engine.prepare, data)
             started = time.perf_counter()
+            submitted = True  # from here the batcher owns the reservation, even if submit fails
+            future = self.engine.submit(prepared, admitted=True)
             # Cancelling this await (the client went away) cancels the queued job too.
-            features = await asyncio.wrap_future(self.engine.submit(prepared))
+            features = await asyncio.wrap_future(future)
             result = self.engine.finish(prepared, features, started)
         except InvalidRequest as exc:
             return await respond_error(send, 422, str(exc))
@@ -859,7 +902,24 @@ class App:
         except Exception as exc:
             log.error("inference_failed error=%s", type(exc).__name__)
             return await respond_error(send, 500, "inference failed")
+        finally:
+            if not submitted:
+                batcher.withdraw(tenant)
         await respond_json(send, 200, result)
+
+    @contextlib.asynccontextmanager
+    async def _render_slot(self, tenant):
+        """At most RENDERS_PER_TENANT renders per tenant: one tenant's burst waits here, on the
+        event loop, instead of filling the render threads ahead of everyone else."""
+        slot = self.renders.setdefault(tenant, [asyncio.Semaphore(RENDERS_PER_TENANT), 0])
+        slot[1] += 1
+        try:
+            async with slot[0]:
+                yield
+        finally:
+            slot[1] -= 1
+            if not slot[1]:
+                del self.renders[tenant]
 
 
 # --------------------------------------------------------------------------- production loading
@@ -1056,7 +1116,7 @@ def warmup_shapes(max_batch=MAX_BATCH, max_batch_tokens=MAX_BATCH_TOKENS):
             shapes.append((rows, width))
             width *= 2
         rows *= 2
-    for width in range(2 * LONG_WIDTH, MAX_TOKENS + 1, LONG_WIDTH):
+    for width in range(LONG_WIDTH + LONG_MULTIPLE, MAX_TOKENS + 1, LONG_MULTIPLE):
         shapes.append((1, width))
         if 2 * width <= max_batch_tokens:
             shapes.append((2, width))

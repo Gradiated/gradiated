@@ -82,23 +82,34 @@ Heads are a few hundred KiB, so one GPU serves every published router version.
 
 - **Admission:** up to 256 requests are in flight per process. More are `429` with
   `Retry-After: 1`.
-- **Rendering:** requests render and tokenize on 8 threads, then wait for the GPU
-  without holding a thread.
+- **Rendering:** requests render and tokenize on 8 threads, at most 2 at a time per
+  tenant, then wait for the GPU without holding a thread.
 - **Micro-batching:** one GPU thread runs the backbone. Whenever it is free, it takes
   what is queued and runs it in one batch, so a lone request never waits for company.
   A batch holds at most 64 requests and 16,384 padded tokens; a longer prompt runs
   alone. (On an H100 the backbone saturates at about 80k tokens/s from about 2k tokens
   per pass, so bigger batches only add latency.) It is cut into forward passes of similar length (sorted, with each pass
-  at most twice the cost of running its prompts alone), and padded to multiples of 64
-  tokens. Then each request gets its own head on the CPU.
+  at most twice the cost of running its prompts alone). Then each request gets its
+  own head on the CPU.
+- **Bounded shapes:** flash-linear-attention autotunes some kernels per batch size
+  (about 0.7 s on an H100), and compiles again for some long widths (about 9 s). So a
+  pass only ever has a shape the warmup ran:
+  - power-of-two rows: a short pass is filled up to one with copies of a row, and a
+    long one is cut into power-of-two runs;
+  - widths in multiples of 64 tokens up to 4,096, and of 1,024 above.
+
+  The warmup runs every such class, 71 shapes, before `/health` turns ready. On a
+  fresh host it takes about 2 minutes; after that, Triton's disk cache makes it a few
+  seconds. On an H100, 300 random batches after warmup showed no compile stall.
 - **Fairness:** a batch is filled by start-time fair queueing over tenants
   (workspaces), weighted by tokens. The waiting tenant with the fewest tokens served
   goes next, and a tenant that was idle joins at the least-served waiting tenant's
   count, so it banks no credit. A tenant flooding the runtime gets its share of each
   batch, not all of it.
-- **Bounds:** at most 192 requests are queued, and at most 48 per tenant (`429`). A
-  request that waited 2 seconds for the GPU is `503`. A client that goes away is
-  dropped from the queue.
+- **Bounds:** at most 192 requests are admitted and not yet on the GPU (rendering or
+  queued), and at most 48 per tenant (`429`). The bounds are checked before rendering,
+  so a flood costs little more than parsing its request. A request that waited 2
+  seconds for the GPU is `503`. A client that goes away is dropped from the queue.
 - **GPU errors:** an error in a forward pass fails that batch and everything queued,
   and health fails until restart.
 

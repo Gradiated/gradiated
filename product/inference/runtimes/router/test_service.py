@@ -522,6 +522,19 @@ class BatcherTests(unittest.TestCase):
             b.submit("c", [1])
         self.assertEqual((b.stats["rejected_tenant"], b.stats["rejected_full"]), (1, 1))
 
+    def test_admission_counts_requests_still_rendering(self):
+        b = self.batcher(max_queued=10, max_queued_per_tenant=2)
+        b.admit("a")
+        b.admit("a")
+        with self.assertRaisesRegex(service.Busy, "queued for this workspace"):
+            b.admit("a")
+        b.withdraw("a")  # its render failed
+        b.submit("a", [1], admitted=True)
+        b.admit("a")
+        self.assertEqual(b.pending["a"], 2)
+        b.take()
+        self.assertEqual(b.pending["a"], 1, "a request taken into a batch frees its place")
+
     def test_a_batch_respects_the_padded_token_budget(self):
         b = self.batcher(max_batch=64, max_batch_tokens=512)
         for length in (100, 120, 300, 10):
@@ -682,6 +695,23 @@ class HttpTests(unittest.TestCase):
             store = service.HeadStore(fetch, BACKBONE, loader=loader)
             app = service.App(service.Engine(CharTokenizer(), nothing, store))
             self.assertEqual(self.call(app, probe, path="/internal/adapters/probe"), want)
+
+    def test_a_flooding_workspace_is_refused_before_rendering(self):
+        eng, _ = engine()
+        rendered = []
+        prepare = eng.prepare
+        eng.prepare = lambda data: rendered.append(data["model"]) or prepare(data)
+        eng.batcher.max_queued_per_tenant = 1
+        eng.batcher.admit(WS)  # one request from this workspace is already in flight
+        app = service.App(eng)
+        status, body = self.call(app, request())
+        self.assertEqual((status, body["error"]["message"]), (429, "too many requests queued for this workspace"))
+        self.assertEqual(rendered, [])
+        other = "0193a1b2-0000-7000-8000-000000000002"
+        self.assertEqual(self.call(app, request(model=f"{other}/{VERSION}"))[0], 200)
+        eng.batcher.withdraw(WS)
+        self.assertEqual(self.call(app, request())[0], 200)
+        self.assertEqual((dict(eng.batcher.pending), app.renders, app.active), ({}, {}, 0))
 
     def test_busy_slots_are_429_and_auth_is_required(self):
         eng, _ = engine()

@@ -96,6 +96,6 @@ CI runs integration tests against the **self-hosted (Postgres + S3 only)** mode 
 ## v0 Build Sequence
 
 1. **`grad-server` core (Postgres + S3):** Schema, OpenAPI spec, dataset ingestion + `BySession` split + `render`, static `runs.plan()`, checkpoint/artifact registry, local auth + Postgres job queue, and `grad local up` Docker Compose stack.
-2. **Upgraded `grad-trainer`:** Extend [autotrain](../product/packages/autotrain/README.md) with sequence packing, pinned chat-template & thinking-aware loss masking, LoRA SFT + DPO, Cartridge (`PrefixKV`), Router, Decision (`linden-1`), and Embedding (`bge-small-en-v1.5`) trainers, token metering, and `max_cost_usd` graceful checkpoints.
+2. **Upgraded `grad-trainer`:** Extend [autotrain](https://github.com/Gradiated/autotrain) with sequence packing, pinned chat-template & thinking-aware loss masking, LoRA SFT + DPO, Cartridge (`PrefixKV`), Router, Decision (`linden-1`), and Embedding (`bge-small-en-v1.5`) trainers, token metering, and `max_cost_usd` graceful checkpoints.
 3. **Cloud integration:** Follow the work breakdown in [TRAINING_CLOUD_INTEGRATION.md](TRAINING_CLOUD_INTEGRATION.md#11-work-breakdown): auth view and JWTs, billing ingest, artifacts and pins, Cloud evals, gpu-fleet leases to grad, and `grad-server` in the EKS `training` namespace.
 4. **SDKs, `grad` CLI & Helm Chart:** End-to-end developer loop in all four SDKs (`datasets.push` → `runs.plan` → `runs.create` → `deploy` / `artifacts download`) tested against both `grad local up` and Cloud.

@@ -6,9 +6,9 @@ gateway and provider relay to capture production traces, post-train open-weight
 models on real tasks, and deploy the resulting checkpoints onto dedicated GPU
 serving runtimes.
 
-This monorepo contains the product, GPU serving and training runtimes, and model
-optimization research. Our post-training library lives in
-[`Gradiated/autotrain`](https://github.com/Gradiated/autotrain), and production
+This monorepo contains the product, GPU serving runtimes, and model
+optimization research. Training runs in grad
+([`Gradiated/grad`](https://github.com/Gradiated/grad)), and production
 infrastructure lives in the private
 [`Gradiated/infrastructure`](https://github.com/Gradiated/infrastructure)
 repository (see [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md)).

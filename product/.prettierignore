@@ -8,7 +8,6 @@ services/api/generated/client-openapi.json
 inference/build/
 **/test-results/
 **/playwright-report/
-packages/autotrain/
 
 # Hash-pinned overlay manifests retain their recorded artifact bytes.
 inference/bundles/kimi-k31-pro/patches/*manifest.json

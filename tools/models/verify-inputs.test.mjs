@@ -104,12 +104,6 @@ test("every bundle has a verification target", () => {
     assert.match(build, new RegExp(`target "verify-${bundle}"`), bundle);
 });
 
-test("a pinned autotrain package change verifies the training bundle", () => {
-  assert.deepEqual(bundlesToVerify(["product/packages/autotrain"]), [
-    "training",
-  ]);
-});
-
 test("GPU launcher changes verify only the host bundle", () => {
   assert.deepEqual(
     bundlesToVerify(["product/inference/gpu/supervise.py"]).sort(),

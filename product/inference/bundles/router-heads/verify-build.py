@@ -15,6 +15,8 @@ import service  # noqa: E402
 import vendor  # noqa: E402
 
 vendor.verify()
+backbone = json.loads((Path(__file__).resolve().parent / "backbone.json").read_text())
+assert backbone["repository"] and len(backbone["revision"]) == 40, backbone
 assert service.MAX_TOKENS == 32768
 rendered = service.render({"template_revision": "qwen3@3", "thinking": "auto", "max_seq_len": 64},
                           [{"role": "user", "content": "hello"}])

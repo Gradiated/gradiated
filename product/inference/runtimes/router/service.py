@@ -617,8 +617,10 @@ def main():
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--token-file", type=Path)
-    parser.add_argument("--backbone", required=True, help="Hugging Face repository of the frozen backbone")
-    parser.add_argument("--backbone-revision", required=True)
+    parser.add_argument("--backbone", help="Hugging Face repository of the frozen backbone")
+    parser.add_argument("--backbone-revision")
+    parser.add_argument("--backbone-file", type=Path,
+                        help="JSON {repository, revision}: the bundle's pinned backbone (instead of the two flags)")
     parser.add_argument("--device", default="cuda", choices=("cuda", "cpu"))
     parser.add_argument("--dtype", default="bfloat16", choices=("bfloat16", "float32"))
     parser.add_argument("--no-cuda-graphs", action="store_true", help="Run every prompt eagerly")
@@ -626,8 +628,11 @@ def main():
     parser.add_argument("--local-bundles", type=Path,
                         help="Test only: read <dir>/<version UUID>/ instead of fetching grants")
     args = parser.parse_args()
-    if not re.fullmatch(r"[0-9a-f]{40}", args.backbone_revision):
-        parser.error("--backbone-revision must be a 40-hex commit")
+    if args.backbone_file:
+        pinned = json.loads(args.backbone_file.read_text())
+        args.backbone, args.backbone_revision = pinned["repository"], pinned["revision"]
+    if not args.backbone or not re.fullmatch(r"[0-9a-f]{40}", args.backbone_revision or ""):
+        parser.error("pass --backbone and a 40-hex --backbone-revision, or --backbone-file")
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     token = read_token(args.token_file) if args.token_file else None
     cache = os.environ.get("HF_HOME", str(Path.home() / ".cache/huggingface"))

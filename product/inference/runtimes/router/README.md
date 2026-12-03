@@ -80,8 +80,11 @@ version loads once per process.
 ## Running
 
 Start through `bundles/router-heads/entrypoint` with the fleet-assigned GPU,
-`GRADIATED_RUNTIME_ROOT`, `RUNTIME_PORT`, `ROUTER_BACKBONE` and
-`ROUTER_BACKBONE_REVISION`. Locally, without the grant path:
+`GRADIATED_RUNTIME_ROOT`, `RUNTIME_PORT`, `GRADIATED_API_BASE_URL` and
+`LORA_DOWNLOAD_HOSTS`. The backbone is pinned in the bundle's `backbone.json`,
+which must match the API's `GRAD_ROUTER_BACKBONES`. It holds the router recipe's
+current frozen-head default, Qwen3-0.6B, until the recipe is locked to its
+backbone. Locally, without the grant path:
 
 ```sh
 python service.py --port 8019 --backbone Qwen/Qwen3-0.6B \

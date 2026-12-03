@@ -14,7 +14,7 @@ FROM dependencies AS package
 COPY bundles/package.sh /package.sh
 COPY runtimes/router/service.py runtimes/router/vendor.py runtimes/router/source.json /bundle/
 COPY runtimes/router/vendor /bundle/vendor
-COPY bundles/router-heads/verify-build.py /bundle/verify-build.py
+COPY bundles/router-heads/verify-build.py bundles/router-heads/backbone.json /bundle/
 COPY runtimes/kev/adapter.py /bundle/kev_http.py
 COPY lora/artifacts.py lora/grants.py /bundle/lora/
 COPY --chmod=755 bundles/router-heads/entrypoint /bundle/entrypoint

@@ -164,6 +164,8 @@ def _download_part(url, destination, start, end, total, deadline):
 ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
 # Files allowed past the 1 MiB metadata limit. A decision_bundle v3 head is about 5.5 MB per question on linden-1.
 LARGE_FILES = {"adapter_model.safetensors", "cartridge.safetensors", "decision_head.safetensors"}
+# Metadata files with their own limit above 1 MiB: a decision model's config holds up to 64 questions' wording.
+FILE_LIMITS = {"decision_config.json": 4 * 1024 * 1024}
 GRAD_BUNDLE = "grad.artifact/1"
 GRAD_RESERVED = ("manifest.json", "eval_report.json")
 
@@ -284,7 +286,7 @@ def extract(
             total += member.size
             if member.size <= 0 or total > max_bytes:
                 raise ValueError("Unpacked adapter exceeds budget")
-            if name not in LARGE_FILES and member.size > 1024 * 1024:
+            if name not in LARGE_FILES and member.size > FILE_LIMITS.get(name, 1024 * 1024):
                 raise ValueError("Oversized adapter metadata")
             if reserve:
                 reserve(total)

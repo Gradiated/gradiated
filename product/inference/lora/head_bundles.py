@@ -13,9 +13,10 @@ of this code) use these pieces:
 - :func:`local_fetcher`: ``<root>/<version UUID>/`` read as is, for development without the grant path.
 - :func:`read_f32_safetensors`: a strict numpy reader for heads stored as F32 safetensors (no torch).
 
-Errors: a loader raises ``ValueError`` (or ``KeyError``/``TypeError``) for a bundle this runtime cannot
-serve, which :class:`HeadUnavailable` reports with ``invalid=True`` (qualification answers
-``422 invalid_adapter``); anything else (the API, the network, the disk) is ``invalid=False`` (``503``).
+Errors: a loader raises ``ValueError`` (or ``KeyError``/``TypeError``) for a bundle whose content this runtime
+cannot serve, which :class:`HeadUnavailable` reports with ``invalid=True`` (qualification answers
+``422 invalid_adapter``: retraining is needed). Anything else is ``invalid=False`` (``503``, retried): the API, a
+malformed or partial grant, the network, a truncated download (:class:`BundleUnavailable`), the disk.
 """
 from __future__ import annotations
 
@@ -35,15 +36,22 @@ log = logging.getLogger("head_bundles")
 FAILED_LOAD_TTL_SECONDS = 30  # A version that failed to load answers 503 at once for this long.
 GATE_WAIT_SECONDS = 5  # Concurrent requests wait this long for another request's load of the same version.
 MAX_DISK_BUNDLES = 2048
+MAX_LOADS = 2  # Cold loads (fetch and parse) at once; another version's cold load answers 503 meanwhile.
+LOAD_RETRY_AFTER_SECONDS = 2
 VERIFIED = ".verified.json"
 
 
 class HeadUnavailable(Exception):
     """The version's head could not be fetched or does not fit this runtime (503 for that version)."""
 
-    def __init__(self, message, invalid=False):
+    def __init__(self, message, invalid=False, retry_after=None):
         super().__init__(message)
         self.invalid = invalid  # The bundle itself is unservable here, not just unreachable.
+        self.retry_after = retry_after  # Seconds, when the runtime is only busy loading other versions.
+
+
+class BundleUnavailable(Exception):
+    """The bundle could not be obtained intact (grant, transport, integrity): retryable, never "invalid"."""
 
 
 class _Gate:
@@ -62,8 +70,10 @@ class HeadStore:
     loader so the directory may be pruned. ``size(head)`` is the head's bytes (default ``head.nbytes``)."""
 
     def __init__(self, fetch, loader, capacity_bytes, size=None, failure_ttl=FAILED_LOAD_TTL_SECONDS,
-                 gate_wait=GATE_WAIT_SECONDS, clock=time.monotonic, noun="version"):
+                 gate_wait=GATE_WAIT_SECONDS, clock=time.monotonic, noun="version", max_loads=MAX_LOADS):
         self.fetch, self.loader, self.capacity = fetch, loader, capacity_bytes
+        # Cold loads are bounded separately from requests, so loads never take the capacity warm traffic needs.
+        self.load_slots = threading.BoundedSemaphore(max_loads)
         self.failure_ttl, self.gate_wait, self.clock, self.noun = failure_ttl, gate_wait, clock, noun
         self.size = size or (lambda head: int(getattr(head, "nbytes", 0)))
         self.failed = {}  # key -> (retry after, invalid)
@@ -96,6 +106,9 @@ class HeadStore:
                     self.heads.move_to_end(key)
                     return self.heads[key]
                 self._raise_if_failed(key)
+            if not self.load_slots.acquire(blocking=False):
+                raise HeadUnavailable(f"this {self.noun} is waiting for other loads",
+                                      retry_after=LOAD_RETRY_AFTER_SECONDS)
             try:
                 found = self.fetch(workspace_id, version_id)
                 try:
@@ -107,12 +120,15 @@ class HeadStore:
             except Exception as exc:
                 # Remembered for failure_ttl: waiters and later requests answer 503 at once instead of fetching
                 # again one by one.
-                invalid = isinstance(exc, (ValueError, KeyError, TypeError))
+                invalid = (isinstance(exc, (ValueError, KeyError, TypeError))
+                           and not isinstance(exc, BundleUnavailable))
                 with self.lock:
                     self.failures += 1
                     self.failed[key] = (self.clock() + self.failure_ttl, invalid)
                 log.warning("head_load_failed version=%s error=%s: %s", version_id, type(exc).__name__, exc)
                 raise HeadUnavailable(f"this {self.noun} could not be loaded", invalid) from None
+            finally:
+                self.load_slots.release()
             with self.lock:
                 self.loads += 1
                 if key in self.heads:
@@ -127,6 +143,20 @@ class HeadStore:
         finally:
             gate.lock.release()
             self._leave(key, gate)
+
+    def loaded(self, workspace_id, version_id):
+        with self.lock:
+            return (workspace_id, version_id) in self.heads
+
+    def invalidate(self, workspace_id, version_id, invalid=True):
+        """Drop a loaded version that failed at serving time and remember the failure for failure_ttl."""
+        key = (workspace_id, version_id)
+        with self.lock:
+            head = self.heads.pop(key, None)
+            if head is not None:
+                self.bytes -= self.size(head)
+            self.failures += 1
+            self.failed[key] = (self.clock() + self.failure_ttl, invalid)
 
     def _leave(self, key, gate):
         with self.lock:
@@ -202,19 +232,25 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, *, adapter_format, payload
 
     def fetch(workspace_id, version_id):
         deadline = time.monotonic() + deadline_seconds
-        grant = resolve(version_id, workspace_id, deadline=deadline)
-        adapter = grant["version"]["adapter"]
-        if grant["version"]["id"] != version_id or adapter.get("format") != adapter_format:
-            raise ValueError(f"the grant is not a {adapter_format} version")
-        size = adapter.get("size_bytes")
+        try:
+            grant = resolve(version_id, workspace_id, deadline=deadline)
+            adapter = grant["version"]["adapter"]
+            identity, kind, size, digest = (grant["version"]["id"], adapter.get("format"), adapter.get("size_bytes"),
+                                            adapter["sha256"])
+            destination = root / artifacts.cache_key(grant["version"])
+        except Exception as exc:  # The API, a malformed or partial grant: retry later.
+            raise BundleUnavailable(f"no usable grant: {type(exc).__name__}: {exc}") from None
+        if identity != version_id or not isinstance(digest, str):
+            raise BundleUnavailable("the grant is for another version")
+        if kind != adapter_format:
+            raise ValueError(f"the version is a {kind}, not a {adapter_format}")
         if type(size) is not int or not 0 < size <= max_bytes:
             raise ValueError(f"the {adapter_format} archive exceeds {max_bytes} bytes")
-        destination = root / artifacts.cache_key(grant["version"])
         verified = destination / VERIFIED
         if cache.use_existing(destination):  # Taken into use first, so pruning cannot race the check.
             try:
                 record = artifacts.strict_json(verified.read_bytes())
-                if record.get("sha256") == adapter["sha256"] and all(
+                if record.get("sha256") == digest and all(
                     artifacts.file_hash(destination / name, deadline) == digest
                     for name, digest in record.get("files", {}).items()
                 ):
@@ -228,14 +264,20 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, *, adapter_format, payload
         staging.mkdir(mode=0o700)
         try:
             archive = staging / "archive.tar.gz"
-            artifacts.download(grant, archive, allowed_hosts, deadline)
-            if archive.stat().st_size != size or artifacts.file_hash(archive, deadline) != adapter["sha256"]:
-                raise ValueError("archive integrity mismatch")
+            try:
+                artifacts.download(grant, archive, allowed_hosts, deadline)
+                if archive.stat().st_size != size or artifacts.file_hash(archive, deadline) != digest:
+                    raise BundleUnavailable("archive integrity mismatch")
+            except BundleUnavailable:
+                raise
+            except Exception as exc:  # The network, a truncated or corrupted download, an untrusted host: retry.
+                raise BundleUnavailable(f"download failed: {type(exc).__name__}: {exc}") from None
+            # The archive is the published one: anything wrong inside it is the bundle's content.
             artifacts.extract(archive, staging, max_bytes, deadline=deadline, payload=payload, grad=True,
                               adapter_format=adapter_format)
             archive.unlink()
             files = {path.name: artifacts.file_hash(path, deadline) for path in staging.iterdir()}
-            (staging / VERIFIED).write_text(json.dumps({"sha256": adapter["sha256"], "files": files}))
+            (staging / VERIFIED).write_text(json.dumps({"sha256": digest, "files": files}))
             staging.rename(destination)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
@@ -269,14 +311,22 @@ SAFETENSORS_MAX_HEADER = 16 * 1024 * 1024
 
 def read_f32_safetensors(path, max_bytes):
     """``{name: float32 ndarray}`` from a safetensors file whose tensors are all F32, little-endian, packed
-    without gaps or overlaps (as the safetensors writer lays them out). Raises ValueError otherwise."""
+    without gaps or overlaps (as the safetensors writer lays them out). Raises ValueError otherwise.
+
+    The arrays are read-only views of a memory map of the file (no copy of the whole file); callers that keep them
+    copy what they need."""
+    import mmap
+
     import numpy as np
 
     path = Path(path)
     size = path.stat().st_size
     if size > max_bytes:
         raise ValueError(f"{path.name} exceeds {max_bytes} bytes")
-    data = path.read_bytes()
+    if size < 8:
+        raise ValueError(f"{path.name} is not a safetensors file")
+    with path.open("rb") as handle:
+        data = mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ)
     if len(data) < 8:
         raise ValueError(f"{path.name} is not a safetensors file")
     (length,) = struct.unpack("<Q", data[:8])
@@ -295,7 +345,7 @@ def read_f32_safetensors(path, max_bytes):
     if not isinstance(header, dict):
         raise ValueError(f"{path.name} has an invalid safetensors header")
     header.pop("__metadata__", None)
-    body = memoryview(data)[8 + length:]
+    body_bytes = len(data) - 8 - length
     spans = []
     tensors = {}
     for name, info in header.items():
@@ -307,16 +357,17 @@ def read_f32_safetensors(path, max_bytes):
                 or not all(type(o) is int for o in offsets)):
             raise ValueError(f"tensor {name!r} has an invalid shape or offsets")
         start, end = offsets
-        if not 0 <= start <= end <= len(body) or end - start != 4 * math.prod(shape):
+        if not 0 <= start <= end <= body_bytes or end - start != 4 * math.prod(shape):
             raise ValueError(f"tensor {name!r} does not fit its data")
         spans.append((start, end))
-        tensors[name] = np.frombuffer(body[start:end], dtype="<f4").reshape(shape)
+        tensors[name] = np.frombuffer(data, dtype="<f4", count=(end - start) // 4,
+                                      offset=8 + length + start).reshape(shape)
     position = 0
     for start, end in sorted(spans):
         if start != position:
             raise ValueError(f"{path.name} has gaps or overlapping tensors")
         position = end
-    if position != len(body):
+    if position != body_bytes:
         raise ValueError(f"{path.name} has trailing data")
     return tensors
 

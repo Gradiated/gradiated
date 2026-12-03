@@ -177,7 +177,79 @@ Inspect `run.eval_report` before shipping. `RouterRecipe` separates calibration 
 
 <DocsRouterFrontier />
 
-## Use the router
+## Route with your trained router
+
+<DocsCallout label="Rolling out on Gradiated Cloud">
+  Hosted routers need the router serving pool, which is rolling out. Until it is
+  live, publishing a `router_bundle` answers `format_not_servable_yet`; serve
+  the bundle yourself with `RouterPolicy` below.
+</DocsCallout>
+
+Publish the router's artifact as a model on Gradiated Cloud, then ask it which model to call before each LLM call. You keep calling the model yourself, with your own client, keys and billing; the router never sits in that path.
+
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
+
+```python
+from grad import Grad
+from openai import OpenAI
+
+router = Grad().router("your-org/support-router", fallback="openai/gpt-5.5")
+openai = OpenAI()
+
+pick = router.select(messages)  # never raises on a router failure
+resp = openai.chat.completions.create(model=pick.model, messages=messages)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import { Grad } from "@gradiated/grad";
+import OpenAI from "openai";
+
+const router = new Grad().router("your-org/support-router", {
+  fallback: "openai/gpt-5.5",
+});
+const openai = new OpenAI();
+
+const pick = await router.select(messages); // never throws on a router failure
+const resp = await openai.chat.completions.create({
+  model: pick.model,
+  messages,
+});
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Go">
+
+```go
+router := client.Router("your-org/support-router", grad.RouterOptions{Fallback: "openai/gpt-5.5"})
+pick, err := router.Select(ctx, messages, nil) // err only for invalid arguments
+// call pick.Model with your own LLM client
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Rust">
+
+```rust
+let router = client.router("your-org/support-router", grad::RouterOptions::new("openai/gpt-5.5"));
+let pick = router.select(&messages, grad::SelectOptions::default()).await?;
+// call pick.model with your own LLM client
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
+
+- **`messages`** are the chat messages exactly as you will send them to the LLM. The router renders them with the same template it was trained on.
+- **`select` returns** `model`, `confidence` (the chosen model's calibrated probability of success), `probabilities` (each candidate's, independent of each other, so they don't sum to one), `decision_id`, `router_version` and `fallback`.
+- **It fails open.** On a timeout (300 ms by default), an error or a busy router it returns your `fallback` with `fallback=True` and logs a warning. Pass `strict=True` to raise instead.
+- **`candidates`** restricts one call to some of the trained candidates, for example while a provider is down: `router.select(messages, candidates=["openai/gpt-5-mini", "openai/gpt-5.5"])`. A model the router wasn't trained on is an error.
+- **The policy runs on Gradiated Cloud**, as trained: publishing a new version or rolling back changes routing with no SDK upgrade.
+
+The next training set comes from your traces. Your LLM provider or observability tool records which model answered and how it scored; import those traces with a [source](/docs/training/trajectories/#send-feedback-from-production) and retrain. To join routing decisions to those traces, optionally put `pick.decision_id` and `pick.router_version` in your LLM call's metadata or your tracing tool's tags. Traces only score the model the router chose, so a retrained router sees few labels for the alternatives on prompts where it was confident.
+
+## Use the router yourself
 
 The run exports a `router_bundle` containing the backbone LoRA, scoring head, and `router_config.json` (candidates, per-candidate `temperatures`, `policy`, calibrated `lambda` / `threshold`, pricing, and fallback). Download it and apply routing decisions with the zero-dependency **`RouterPolicy`** built into both the Python and TypeScript SDKs (or load weights directly with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle)):
 

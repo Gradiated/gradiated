@@ -179,6 +179,21 @@ console.log(response.answers.urgency.score);
 | `noul`   | A probability of “yes” from 0 to 1. Apply your own decision threshold.                                                         |
 | `score`  | An expected score across zero-indexed criteria. The three-level example returns a number from 0 to 2, which can be fractional. |
 
+## Route with your trained router
+
+A router you trained with grad's router recipe and published is a SystemOne model too: send the chat `messages` as `state` and one `choice` question whose options are the candidate models. The answer's `probabilities` are each candidate's independent probability of success, so they don't sum to one. Instructions and option descriptions are ignored. The grad SDKs wrap this as `router.select()`, which also falls back to a model you choose when the router can't answer in time; see the [router guide](/docs/training/recipes/router/#route-with-your-trained-router).
+
+```bash
+curl https://api.gradiated.com/v1/systemone \
+  -H "Authorization: Bearer $GRADIATED_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "your-org/support-router",
+    "state": [{"role": "user", "content": "I was charged twice."}],
+    "questions": {"model": {"type": "choice", "criteria": ["openai/gpt-5-mini", "openai/gpt-5.5"]}}
+  }'
+```
+
 ## Supported requests
 
 Linden-1 accepts 1–1,024 named questions per request. A choice has 1–255 options, as an object of descriptions or a list of option names, and a score 1–255 ordered criteria; a single option or level is answered with certainty. Instructions are optional: a question without them is asked through its criteria alone. States are text, JSON or a text-only chat; images and other media are not supported. The hosted runtime limits bodies to 1 MiB and each question's prompt, including the state, to 32,768 tokens.

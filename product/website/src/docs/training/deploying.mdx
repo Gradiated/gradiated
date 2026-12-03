@@ -116,6 +116,19 @@ console.log(res.choices[0].message.content);
   </DocsCodeTab>
 </DocsCodeTabs>
 
+### Route with a published router
+
+A published router (`router_bundle`) is a SystemOne model that picks which LLM to call; you then call that LLM yourself. Use `router.select()` in any grad SDK:
+
+```python
+from grad import Grad
+
+pick = Grad().router("your-org/support-router", fallback="openai/gpt-5.5").select(messages)
+# call pick.model with your own OpenAI or Anthropic client
+```
+
+Routers are trained on a frozen backbone with a small per-router head, so every published router shares one serving pool. Publishing checks that the router was trained with the supported backbone and revision. See the [router guide](/docs/training/recipes/router/#route-with-your-trained-router) for the full API.
+
 ### Rollouts and rollback
 
 Because artifacts are immutable and never expire, promoting a new version or rolling back to a previous version is an instant pointer update in the console or Models API with zero application redeploy.

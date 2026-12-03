@@ -568,6 +568,12 @@ class Batcher:
             self.stats["padded_tokens"] += width * len(rows)
             try:
                 features = self.forward(rows, width)
+                # CUDA runs asynchronously: a backbone fault would otherwise surface at the first
+                # sync inside a head and be taken for that router's fault. Waiting here charges it
+                # to the backbone, which fails the batch and restarts the runtime.
+                sync = getattr(self.forward, "sync", None)
+                if sync is not None:
+                    sync()
             except BaseException as exc:
                 self._fail(batch, exc)
                 return False
@@ -1103,6 +1109,7 @@ def load_backbone(repository, revision, layer, device, dtype_name, cache, requir
         # Float32 on the device, as RouterTask.pooled hands features to the head.
         return states[torch.arange(len(sequences), device=device), last].float()
 
+    forward.sync = (lambda: torch.cuda.synchronize(device)) if str(device).startswith("cuda") else (lambda: None)
     return BackboneSpec(repository, revision, hidden, layer), tokenizer, forward
 
 

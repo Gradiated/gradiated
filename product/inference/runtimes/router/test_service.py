@@ -745,6 +745,26 @@ class BatcherTests(unittest.TestCase):
         self.assertGreater(max(sizes), 1, "concurrent requests share forward passes")
         self.assertEqual(b.stats["requests"], 48)
 
+    def test_an_async_backbone_fault_fails_the_batch_not_a_head(self):
+        """A CUDA fault in the forward pass surfaces at the next sync. The batcher syncs right after
+        the forward, so it is the backbone's failure (restart), never a router head's (invalidate)."""
+        def forward(sequences, width):
+            return [0.0] * len(sequences)
+
+        def sync():
+            raise RuntimeError("CUDA error: an illegal memory access was encountered")
+
+        forward.sync = sync
+        head = FakeHead(CONFIG, (1.0, 0.0, 0.0))
+        exits, dropped = [], []
+        b = self.batcher(forward, on_fatal=lambda: exits.append(1), on_head_failed=dropped.append)
+        job = b.submit("t", [1] * 10, head=head, key=("t", "v1"))
+        self.assertFalse(b.run_batch(b.take()))
+        with self.assertRaisesRegex(RuntimeError, "requires restart"):
+            job.result(0)
+        self.assertEqual((exits, dropped, head.calls), ([1], [], []))
+        self.assertFalse(b.healthy)
+
     def test_each_router_versions_head_runs_once_per_pass_over_its_rows(self):
         one, two = FakeHead(CONFIG, (1.0, 0.0, 0.0)), FakeHead(CONFIG, (0.0, 2.0, 0.0))
 

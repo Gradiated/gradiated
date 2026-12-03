@@ -61,7 +61,8 @@ A published version runs on this runtime's engine, next to linden-1 itself (`dec
   runtime unhealthy, so linden-1 and other versions keep serving.
 - **Bundles.** A version's bundle comes through the adapter grant path (`GRADIATED_API_BASE_URL`,
   `LORA_DOWNLOAD_HOSTS`), is verified against its manifest (`lora/artifacts.py`) and kept under
-  `${GRADIATED_RUNTIME_DIR}/lora/decision-heads` (64 versions, least recently used out). The shared loader is
+  `${GRADIATED_RUNTIME_DIR}/lora/decision-heads` (64 versions and 8 GiB including downloads in progress, least
+  recently used out; staging a crash left behind is removed). The shared loader is
   `lora/head_bundles.py`. A bundle loads only if it is a `frozen_head` `residual_mlp` trained on
   `gradiated/linden-1` at the BF16 revision grad extracts features with, for this runtime's serving revision,
   `prompt.py` (by SHA-256) and hidden size, with finite F32 tensors of the declared shapes and magnitude at most 10^4, trained definitions for every question, and at most

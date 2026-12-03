@@ -1,14 +1,5 @@
-"""Write fixtures/decision_parity.json from grad's own decision-head code (needs torch and a grad checkout).
-
-grad's ``grad_trainer.decision_heads`` holds the head the recipe trains (``ResidualHead``) and the serving reference
-(``answer``). This builds one small head per question type with seeded weights (a trained-looking alpha and a nonzero
-residual, both inits), runs given ``h``/``z`` through grad's torch module and its reference answer, and stores the
-tensors, inputs, logits and answers. ``test_linden_service.py`` checks the runtime's float32 numpy head against them
-to 1e-5. The fixture is small (hidden 64, head width 16): the math does not depend on the width, which the tests also
-check at linden-1's 5,376 against a float64 reference.
-
-    python make_decision_fixture.py --grad /path/to/grad
-"""
+"""Writes fixtures/decision_parity.json from grad's decision_heads (torch module and numpy reference answer):
+``python make_decision_fixture.py --grad /path/to/grad``."""
 from __future__ import annotations
 
 import argparse

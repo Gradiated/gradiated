@@ -50,17 +50,32 @@ export const servesAdapter = (
   revision: string | undefined,
   format: TaskVersionRecord["adapter"]["format"] = "peft_lora",
 ) =>
-  // Router bundles need a SystemOne router runtime; none serves them yet. Publishing a
-  // router_bundle is refused (format_not_servable_yet) until the router runtime's catalog model
-  // exists, and the change that adds that model also adds the router qualification path, so no
-  // router version can reach qualification without one.
-  format !== "router_bundle" &&
-  release.lora_enabled === true &&
-  (format !== "cartridge" || release.cartridge_enabled === true) &&
+  format === "decision_bundle"
+    ? servesDecisionHeads(release, revision)
+    : // Router bundles need a SystemOne router runtime; none serves them yet. Publishing a
+      // router_bundle is refused (format_not_servable_yet) until the router runtime's catalog model
+      // exists, and the change that adds that model also adds the router qualification path, so no
+      // router version can reach qualification without one.
+      format !== "router_bundle" &&
+      release.lora_enabled === true &&
+      (format !== "cartridge" || release.cartridge_enabled === true) &&
+      !!revision &&
+      (release.lora_base_model_revision ?? release.model_revision) ===
+        revision &&
+      release.protocol !== "system_one" &&
+      !release.runtime_revision.startsWith("native-");
+
+// A decision head runs only on a SystemOne runtime of its base model (linden-1) whose
+// release lists decision_bundle in head_formats, at the exact serving revision the
+// head was validated for. Must match the gateway's dispatch rule.
+const servesDecisionHeads = (
+  release: ModelDeploymentRelease,
+  revision: string | undefined,
+) =>
+  release.protocol === "system_one" &&
+  (release.head_formats ?? []).includes("decision_bundle") &&
   !!revision &&
-  (release.lora_base_model_revision ?? release.model_revision) === revision &&
-  release.protocol !== "system_one" &&
-  !release.runtime_revision.startsWith("native-");
+  release.model_revision === revision;
 
 const shuffled = <T>(items: readonly T[]) => {
   const copy = [...items];
@@ -115,13 +130,16 @@ export const createAdapterQualifier = ({
       ),
     ).slice(0, maxTargets);
     const cartridge = version.adapter.format === "cartridge";
+    const decision = version.adapter.format === "decision_bundle";
     if (!candidates.length) {
       finish("no_capacity", 0);
       throw new ControlServiceError(
         "unavailable",
         cartridge
           ? "No deployment of this base model serves cartridges right now. The version was not promoted."
-          : "No serving capacity for this base model can load adapters right now. Try again later.",
+          : decision
+            ? "No deployment of this base model serves decision heads right now. Try again later. The version was not promoted."
+            : "No serving capacity for this base model can load adapters right now. Try again later.",
       );
     }
 
@@ -153,7 +171,9 @@ export const createAdapterQualifier = ({
         "conflict",
         cartridge
           ? "The serving runtime could not load this cartridge, or it did not change the model's output. The version was not promoted."
-          : "The serving runtime could not load this adapter. Check that it targets modules this base model supports. The version was not promoted.",
+          : decision
+            ? "The serving runtime could not load this decision model: its heads, base revision or prompt format do not match what serving runs. Retrain it with the current decision recipe. The version was not promoted."
+            : "The serving runtime could not load this adapter. Check that it targets modules this base model supports. The version was not promoted.",
       );
     }
 

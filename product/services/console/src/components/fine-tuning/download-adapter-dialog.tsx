@@ -132,7 +132,9 @@ export const DownloadAdapterDialog = ({
               ? "A cartridge: learned input embeddings that go in front of the system prompt of the unchanged base model."
               : adapter.format === "router_bundle"
                 ? "A router: a small head on a frozen backbone that picks which candidate model to call."
-                : "A standard PEFT LoRA adapter you can serve anywhere its base model runs."}
+                : adapter.format === "decision_bundle"
+                  ? "A decision model: one small head per question on a frozen linden-1."
+                  : "A standard PEFT LoRA adapter you can serve anywhere its base model runs."}
           </DialogDescription>
         </DialogHeader>
 
@@ -162,7 +164,9 @@ export const DownloadAdapterDialog = ({
                 ? "Tokens"
                 : adapter.format === "router_bundle"
                   ? "Candidates"
-                  : "Rank"
+                  : adapter.format === "decision_bundle"
+                    ? "Questions"
+                    : "Rank"
             }
           >
             <span className="tabular-nums">
@@ -170,7 +174,9 @@ export const DownloadAdapterDialog = ({
                 ? adapter.num_tokens.toLocaleString()
                 : adapter.format === "router_bundle"
                   ? adapter.candidates.length
-                  : adapter.rank}
+                  : adapter.format === "decision_bundle"
+                    ? Object.keys(adapter.questions).length
+                    : adapter.rank}
             </span>
           </Detail>
           <Detail label="Size">
@@ -210,6 +216,13 @@ export const DownloadAdapterDialog = ({
             candidates and routing policy;{" "}
             <span className="font-mono">router_head.safetensors</span> holds the
             head.
+          </p>
+        ) : adapter.format === "decision_bundle" ? (
+          <p className="text-xs text-muted-foreground">
+            <span className="font-mono">decision_config.json</span> holds the
+            trained questions and linden-1 revisions;{" "}
+            <span className="font-mono">decision_head.safetensors</span> holds
+            one head per question.
           </p>
         ) : (
           <div className="space-y-2">

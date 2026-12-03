@@ -4,10 +4,6 @@ The gateway's /v1/systemone contract (product/packages/contracts/src/systemone.t
 the interface: kev_http's App validates requests, and every answer leaves with exactly the fields the gateway checks.
 Each request renders one prompt per question; the questions share a prefix, which is prefilled once, and then all of
 them go to SGLang in one batched /generate call that returns only the option-label log probabilities.
-
-Published decision models (grad's decision_bundle v3, decision.py) run on the same engine: a request whose model is a
-version's runtime name, <workspace UUID>/<version UUID>, is rendered the same way, SGLang also returns each prompt's
-last hidden state, and the version's heads turn hidden state and label log probabilities into the answers.
 """
 from __future__ import annotations
 
@@ -37,7 +33,8 @@ for _lora in (HERE / 'lora', HERE.parent.parent / 'lora'):
         sys.path.insert(0, str(_lora))
         break
 import decision  # noqa: E402
-from head_bundles import HeadStore, HeadUnavailable, bundle_fetcher, local_fetcher, read_f32_safetensors  # noqa: E402
+from head_bundles import (  # noqa: E402
+    LOAD_RETRY_AFTER_SECONDS, HeadStore, HeadUnavailable, bundle_fetcher, local_fetcher, read_f32_safetensors)
 
 log = logging.getLogger('linden.service')
 
@@ -59,10 +56,10 @@ ACTIVE_REQUESTS = 8
 # own and then score the questions against the cached prefix.
 ONE_PASS_MAX_TOKENS = 4096
 MEDIA_PARTS = {'image', 'image_url', 'video', 'video_url', 'audio', 'audio_url', 'input_audio', 'file'}
-# Published decision versions: heads stay in memory up to this many bytes (about 5.5 MB per question), least recently
-# used out; extracted bundles stay on disk up to DECISION_DISK_BUNDLES versions. A bundle download has this long.
+# Decision heads in memory (about 5.5 MB per question), and fetched bundles on disk, least recently used out.
 DECISION_HEAD_BYTES = 2 * 1024 * 1024 * 1024
 DECISION_DISK_BUNDLES = 64
+DECISION_DISK_BYTES = 8 * 1024 * 1024 * 1024
 DECISION_FETCH_SECONDS = 120
 ANSWER_FIELDS = {'noul': {'type', 'noul'}, 'choice': {'type', 'choice', 'confidence', 'probabilities'},
                  'score': {'type', 'score', 'legend', 'confidence', 'probabilities'}}
@@ -188,55 +185,56 @@ class Engine:
 
     def __init__(self, renderer, sglang, sglang_alive, heads=None):
         self.renderer, self.sglang, self.sglang_alive = renderer, sglang, sglang_alive
-        # A HeadStore of published decision versions, or None when this runtime serves linden-1 only.
-        self.heads = heads
+        self.heads = heads  # None: linden-1 only
         self.healthy = True
         self.decision_requests = 0
 
-    def needs_load(self, model):
-        """Whether a request for ``model`` would first have to load a decision version."""
-        match = decision.RUNTIME_NAME.match(model) if isinstance(model, str) and model != MODEL else None
-        return match is not None and self.heads is not None and not self.heads.loaded(*match.groups())
-
-    def bundle(self, model):
-        """The published decision version a runtime name names (HeadUnavailable: 503 for that version)."""
+    def _version(self, model):
         match = decision.RUNTIME_NAME.match(model) if isinstance(model, str) else None
         if match is None:
             raise InvalidRequest(f'model must be {MODEL} or a published decision version')
         if self.heads is None:
             raise HeadUnavailable('this runtime does not serve published decision versions')
-        # No request waits on another request's load of the same version (it would hold a worker thread, and a
-        # request slot, for up to the gate wait): it gets 503 with Retry-After instead.
-        return self.heads.get(match.group(1), match.group(2), wait=False)
+        return match.groups()
 
-    def probe(self, workspace_id, version_id):
-        """Qualification: load the version's heads and answer a canary with every trained question."""
+    def bundle(self, model):
+        """Loads the version if needed; a version another request is loading is a 503 with Retry-After."""
+        workspace_id, version_id = self._version(model)
+        return self.heads.get(workspace_id, version_id, wait=False)
+
+    def warm_bundle(self, model):
+        """The version if it is in memory (never loads), else None."""
+        workspace_id, version_id = self._version(model)
+        return self.heads.peek(workspace_id, version_id)
+
+    def probe(self, workspace_id, version_id, bundle=None):
         model = f'{workspace_id}/{version_id}'
-        bundle = self.bundle(model)
+        bundle = bundle or self.bundle(model)
         questions = bundle.probe_questions()
         out = self.answer({'model': model, 'state': 'Qualification request: the parcel arrived two days late.',
-                           'questions': questions})
+                           'questions': questions}, bundle)
         if set(out['answers']) != set(questions):
             raise RuntimeError('decision probe did not answer every question')
 
-    def answer(self, data):
+    def answer(self, data, bundle=None):
+        """``bundle`` is the version the caller loaded; without it, only a version already in memory is served."""
         if not self.healthy or not self.sglang_alive():
             self.healthy = False
             raise RuntimeError('runtime requires restart')
         state, questions = data['state'], data['questions']
         text_only(state)
         model = data.get('model', MODEL)
-        bundle = None
-        if model != MODEL:
-            bundle = self.bundle(model)
+        if model == MODEL:
+            bundle, bound = None, questions
+        else:
+            bundle = bundle or self.warm_bundle(model)
+            if bundle is None:
+                raise HeadUnavailable('this decision version is not loaded', retry_after=LOAD_RETRY_AFTER_SECONDS)
             try:
-                # Trained names, types and option sets; choice criteria in trained option order.
                 bound = bundle.bind(questions)
             except ValueError as exc:
                 raise InvalidRequest(str(exc)) from None
             self.decision_requests += 1
-        else:
-            bound = questions
         answers = {key: prompt.certain(q) for key, q in bound.items() if prompt.single_outcome(q)}
         asked = {key: q for key, q in bound.items() if key not in answers}
         certain = {key: q for key, q in bound.items() if key in answers}
@@ -283,9 +281,7 @@ class Engine:
                 'usage': {'input_tokens': input_tokens, 'cached_input_tokens': 0, 'output_tokens': 0}}
 
     def _apply_heads(self, model, bundle, asked, outputs, answers):
-        """The version's heads over the engine's outputs. Any failure here (non-finite logits, an answer the gateway
-        would refuse) belongs to the version: it answers 503 (qualification 422) and is negative-cached, and the
-        runtime stays healthy."""
+        """A head failure fails and negative-caches the version, never the runtime's health."""
         try:
             for (key, question), (row, hidden) in zip(asked.items(), outputs):
                 answer = bundle.heads[key].answer(question, hidden, row)
@@ -399,9 +395,7 @@ class RuntimeApp(App):
         return await super().__call__(scope, receive, send)
 
     async def _probe(self, scope, receive, send):
-        """The adapter loader's qualification contract, as the router runtime answers it:
-        {name: <version UUID>, workspace_id} -> {ready: true}; 422 invalid_adapter for a bundle this runtime cannot
-        serve, 503 adapter_unavailable when it cannot be fetched, 503 preparation_failed when the canary fails."""
+        """The router runtime's qualification contract: {name: <version UUID>, workspace_id} -> {ready: true}."""
         headers = scope.get('headers', [])
         if not self._authorized(headers):
             return await respond_error(send, 401, 'unauthorized')
@@ -417,14 +411,12 @@ class RuntimeApp(App):
         if not all(isinstance(v, str) and decision.UUID_RE.match(v) for v in ids):
             return await respond_json(send, 422, {'error': 'invalid_adapter'})
         try:
-            # The load runs outside the request slots (it is bounded by the head store's load slots); the canary
-            # then takes a request slot like any request.
-            await asyncio.to_thread(self.engine.bundle, f'{ids[0]}/{ids[1]}')
+            bundle = await asyncio.to_thread(self.engine.bundle, f'{ids[0]}/{ids[1]}')
             if not self.slot.acquire(blocking=False):
                 self.busy_rejections += 1
                 return await respond_error(send, 429, 'runtime busy')
             try:
-                await asyncio.to_thread(self.engine.probe, *ids)
+                await asyncio.to_thread(self.engine.probe, *ids, bundle)
             finally:
                 self.slot.release()
         except HeadUnavailable as exc:
@@ -501,20 +493,19 @@ class RuntimeApp(App):
     def work(self, data):
         held = True
         try:
-            if self.engine.needs_load(data.get('model')):
-                # A cold load (download and parse, up to DECISION_FETCH_SECONDS) does not hold one of the request
-                # slots warm traffic and linden-1 need: it gives its slot back, loads under the head store's own load
-                # slots (busy: 503 with Retry-After), then takes a slot again for the forward pass. Only the request
-                # that starts a load waits for it; one for a version another request is loading gets 503 with
-                # Retry-After at once instead of holding a worker thread.
+            model, bundle = data.get('model'), None
+            if model != MODEL:
+                bundle = self.engine.warm_bundle(model)
+            if model != MODEL and bundle is None:
+                # A cold load gives its request slot back, so loads never take the slots linden-1 and warm versions use.
                 self.slot.release()
                 held = False
-                self.engine.bundle(data['model'])
+                bundle = self.engine.bundle(model)
                 if not self.slot.acquire(blocking=False):
                     self.busy_rejections += 1
                     raise Busy()
                 held = True
-            return self.engine.answer(data)
+            return self.engine.answer(data, bundle)
         except (InvalidRequest, HeadUnavailable, Busy):
             raise
         except Exception as exc:
@@ -664,7 +655,7 @@ def decision_fetcher(args):
     root = args.bundle_dir or Path(os.environ.get('GRADIATED_RUNTIME_DIR', '.')) / 'lora' / 'decision-heads'
     return bundle_fetcher(api, root, hosts, adapter_format=decision.FORMAT, payload=decision.PAYLOAD,
                           max_bytes=decision.MAX_BUNDLE_BYTES, deadline_seconds=DECISION_FETCH_SECONDS,
-                          keep=DECISION_DISK_BUNDLES)
+                          keep=DECISION_DISK_BUNDLES, disk_bytes=DECISION_DISK_BYTES)
 
 
 def main():

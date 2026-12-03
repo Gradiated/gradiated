@@ -1,35 +1,21 @@
-"""Published head bundles on one frozen serving model: fetched through the adapter grant path, verified,
-kept on disk and in a byte-bounded LRU.
-
-Runtimes that hold one frozen model and serve many small published versions on it (linden-1's
-``decision_bundle`` heads; the router runtime's ``router_bundle`` heads, which still carry their own copy
-of this code) use these pieces:
-
-- :class:`HeadStore`: a version's head is loaded once per process, kept in an LRU bounded by bytes, and a
-  failed load is remembered for a while so a broken version answers at once instead of being fetched again.
-- :func:`bundle_fetcher`: the adapter grant path (``grants.py``, ``artifacts.py``): ask the API for a grant
-  for the version, download from an allowed host, verify the archive and every file against the grad
-  manifest, and keep only the extracted payload on disk (:class:`BundleCache`, least recently used out).
-- :func:`local_fetcher`: ``<root>/<version UUID>/`` read as is, for development without the grant path.
-- :func:`read_f32_safetensors`: a strict numpy reader for heads stored as F32 safetensors (no torch).
-
-Errors: a loader raises ``ValueError`` (or ``KeyError``/``TypeError``) for a bundle whose content this runtime
-cannot serve, which :class:`HeadUnavailable` reports with ``invalid=True`` (qualification answers
-``422 invalid_adapter``: retraining is needed). Anything else is ``invalid=False`` (``503``, retried): the API, a
-malformed or partial grant, the network, a truncated download (:class:`BundleUnavailable`), the disk.
-"""
+"""Published head bundles, fetched through the adapter grant path. A loader's ValueError/KeyError/TypeError means
+unservable content (422, retrain); every other failure is retryable (503)."""
 from __future__ import annotations
 
 import collections
+import gzip
 import json
 import logging
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
+import tarfile
 import threading
 import time
+import zlib
 
 log = logging.getLogger("head_bundles")
 
@@ -39,6 +25,8 @@ MAX_DISK_BUNDLES = 2048
 MAX_LOADS = 2  # Cold loads (fetch and parse) at once; another version's cold load answers 503 meanwhile.
 LOAD_RETRY_AFTER_SECONDS = 2
 VERIFIED = ".verified.json"
+SHA256 = re.compile(r"[0-9a-f]{64}")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 class HeadUnavailable(Exception):
@@ -63,16 +51,12 @@ class _Gate:
 
 
 class HeadStore:
-    """Heads by (workspace, version), loaded once and kept in an LRU bounded by bytes.
-
-    ``fetch(workspace_id, version_id)`` returns what ``loader`` takes (a directory, or ``(directory,
-    adapter)`` with the published adapter metadata); ``fetch.release(found)``, when present, runs after the
-    loader so the directory may be pruned. ``size(head)`` is the head's bytes (default ``head.nbytes``)."""
+    """Heads by (workspace, version) in a byte-bounded LRU. ``fetch.release(found)``, if present, runs once the
+    loader is done, so the fetched directory may be pruned."""
 
     def __init__(self, fetch, loader, capacity_bytes, size=None, failure_ttl=FAILED_LOAD_TTL_SECONDS,
                  gate_wait=GATE_WAIT_SECONDS, clock=time.monotonic, noun="version", max_loads=MAX_LOADS):
         self.fetch, self.loader, self.capacity = fetch, loader, capacity_bytes
-        # Cold loads are bounded separately from requests, so loads never take the capacity warm traffic needs.
         self.load_slots = threading.BoundedSemaphore(max_loads)
         self.failure_ttl, self.gate_wait, self.clock, self.noun = failure_ttl, gate_wait, clock, noun
         self.size = size or (lambda head: int(getattr(head, "nbytes", 0)))
@@ -84,9 +68,7 @@ class HeadStore:
         self.loads = self.failures = self.evictions = 0
 
     def get(self, workspace_id, version_id, wait=True):
-        """The version's head, loading it if needed. With ``wait=False`` a request never waits on another request's
-        load of the same version: it gets a retryable HeadUnavailable at once, and only the request that starts a
-        load waits for it."""
+        """With ``wait=False``, a version another request is loading raises a retryable HeadUnavailable at once."""
         key = (workspace_id, version_id)
         with self.lock:
             if key in self.heads:
@@ -95,8 +77,6 @@ class HeadStore:
             self._raise_if_failed(key)
             if not wait and key in self.loading:
                 raise HeadUnavailable(f"this {self.noun} is still loading", retry_after=LOAD_RETRY_AFTER_SECONDS)
-            # A gate lives while any request holds or waits on it, so two requests for one version always share
-            # it; the last one out removes it.
             gate = self.loading.setdefault(key, _Gate())
             gate.refs += 1
         try:
@@ -123,8 +103,6 @@ class HeadStore:
                     if release is not None:
                         release(found)
             except Exception as exc:
-                # Remembered for failure_ttl: waiters and later requests answer 503 at once instead of fetching
-                # again one by one.
                 invalid = (isinstance(exc, (ValueError, KeyError, TypeError))
                            and not isinstance(exc, BundleUnavailable))
                 with self.lock:
@@ -149,12 +127,16 @@ class HeadStore:
             gate.lock.release()
             self._leave(key, gate)
 
-    def loaded(self, workspace_id, version_id):
+    def peek(self, workspace_id, version_id):
+        """The head if it is in memory; never loads."""
         with self.lock:
-            return (workspace_id, version_id) in self.heads
+            head = self.heads.get((workspace_id, version_id))
+            if head is not None:
+                self.heads.move_to_end((workspace_id, version_id))
+            return head
 
     def invalidate(self, workspace_id, version_id, invalid=True):
-        """Drop a loaded version that failed at serving time and remember the failure for failure_ttl."""
+        """Drop a version that failed at serving time and remember the failure for failure_ttl."""
         key = (workspace_id, version_id)
         with self.lock:
             head = self.heads.pop(key, None)
@@ -178,14 +160,22 @@ class HeadStore:
 
 
 class BundleCache:
-    """Extracted bundles on disk, at most ``keep`` of them, least recently used out. A directory a load is
-    still parsing is never pruned: loads ``use`` it and ``release`` it after parsing, and pruning and taking a
-    directory into use share one lock."""
+    """Extracted bundles on disk, at most ``keep`` and ``max_bytes`` (staging included), least recently used out.
+    Directories in use or being staged by this process are never pruned; any other ``.partial`` is a crash's."""
 
-    def __init__(self, root, keep=MAX_DISK_BUNDLES):
-        self.root, self.keep = Path(root), keep
+    def __init__(self, root, keep=MAX_DISK_BUNDLES, max_bytes=None):
+        self.root, self.keep, self.max_bytes = Path(root), keep, max_bytes
         self.lock = threading.Lock()
         self.in_use = collections.Counter()
+        self.staging = set()
+
+    def stage(self, directory):
+        with self.lock:
+            self.staging.add(Path(directory).name)
+
+    def unstage(self, directory):
+        with self.lock:
+            self.staging.discard(Path(directory).name)
 
     def use(self, directory):
         with self.lock:
@@ -211,20 +201,39 @@ class BundleCache:
 
     def prune(self):
         with self.lock:
-            bundles = sorted((p for p in self.root.iterdir() if p.is_dir() and not p.name.endswith(".partial")),
-                             key=lambda p: p.stat().st_mtime)
-            for stale in bundles[: max(0, len(bundles) - self.keep)]:
+            entries = [p for p in self.root.iterdir() if p.is_dir()]
+            for abandoned in entries:
+                if abandoned.name.endswith(".partial") and abandoned.name not in self.staging:
+                    shutil.rmtree(abandoned, ignore_errors=True)
+            sizes = {p: _disk_bytes(p) for p in entries if p.exists()}
+            bundles = sorted((p for p in sizes if not p.name.endswith(".partial")), key=_mtime)
+            total, count = sum(sizes.values()), len(bundles)
+            for stale in bundles:
+                if count <= self.keep and (self.max_bytes is None or total <= self.max_bytes):
+                    break
                 if stale.name not in self.in_use:
                     shutil.rmtree(stale, ignore_errors=True)
+                    total -= sizes[stale]
+                    count -= 1
+
+
+def _disk_bytes(directory):
+    try:
+        return sum(p.stat().st_size for p in directory.rglob("*") if p.is_file())
+    except OSError:
+        return 0
+
+
+def _mtime(directory):
+    try:
+        return directory.stat().st_mtime
+    except OSError:
+        return 0
 
 
 def bundle_fetcher(api_base_url, root, allowed_hosts, *, adapter_format, payload, max_bytes, deadline_seconds,
-                   keep=MAX_DISK_BUNDLES, artifacts=None, grants=None):
-    """Fetch a version's bundle through the adapter grant path and verify it (inference/lora).
-
-    ``fetch(workspace_id, version_id) -> (directory, adapter)``. Only the extracted, verified ``payload``
-    files stay on disk (the archive is deleted), at most ``keep`` versions, least recently used first out.
-    ``artifacts`` and ``grants`` default to the lora modules of those names (tests pass fakes)."""
+                   keep=MAX_DISK_BUNDLES, disk_bytes=None, artifacts=None, grants=None):
+    """``fetch(workspace_id, version_id) -> (directory, adapter)``: the verified payload files only."""
     if artifacts is None:
         import artifacts
     if grants is None:
@@ -233,20 +242,28 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, *, adapter_format, payload
     resolve = grants.resolver(api_base_url)
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
-    cache = BundleCache(root, keep)
+    cache = BundleCache(root, keep, disk_bytes)
+    cache.prune()
 
     def fetch(workspace_id, version_id):
         deadline = time.monotonic() + deadline_seconds
+        if not isinstance(version_id, str) or not UUID.fullmatch(version_id):
+            raise BundleUnavailable("the version id is not a UUID")
         try:
             grant = resolve(version_id, workspace_id, deadline=deadline)
             adapter = grant["version"]["adapter"]
             identity, kind, size, digest = (grant["version"]["id"], adapter.get("format"), adapter.get("size_bytes"),
                                             adapter["sha256"])
-            destination = root / artifacts.cache_key(grant["version"])
         except Exception as exc:  # The API, a malformed or partial grant: retry later.
             raise BundleUnavailable(f"no usable grant: {type(exc).__name__}: {exc}") from None
-        if identity != version_id or not isinstance(digest, str):
+        # Both name the cache directory, so they are validated before any path is built.
+        if not isinstance(identity, str) or not UUID.fullmatch(identity) or identity != version_id:
             raise BundleUnavailable("the grant is for another version")
+        if not isinstance(digest, str) or not SHA256.fullmatch(digest):
+            raise BundleUnavailable("the grant's sha256 is not 64 lowercase hex characters")
+        destination = root / artifacts.cache_key(grant["version"])
+        if destination.resolve().parent != root.resolve() or destination.name != f"{identity}-{digest}":
+            raise BundleUnavailable("the grant names a cache path outside the bundle directory")
         if kind != adapter_format:
             raise ValueError(f"the version is a {kind}, not a {adapter_format}")
         if type(size) is not int or not 0 < size <= max_bytes:
@@ -264,6 +281,7 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, *, adapter_format, payload
                 pass
             cache.release(destination)
         staging = root / (destination.name + ".partial")
+        cache.stage(staging)
         shutil.rmtree(staging, ignore_errors=True)
         shutil.rmtree(destination, ignore_errors=True)
         staging.mkdir(mode=0o700)
@@ -278,14 +296,18 @@ def bundle_fetcher(api_base_url, root, allowed_hosts, *, adapter_format, payload
             except Exception as exc:  # The network, a truncated or corrupted download, an untrusted host: retry.
                 raise BundleUnavailable(f"download failed: {type(exc).__name__}: {exc}") from None
             # The archive is the published one: anything wrong inside it is the bundle's content.
-            artifacts.extract(archive, staging, max_bytes, deadline=deadline, payload=payload, grad=True,
-                              adapter_format=adapter_format)
+            try:
+                artifacts.extract(archive, staging, max_bytes, deadline=deadline, payload=payload, grad=True,
+                                  adapter_format=adapter_format)
+            except (tarfile.TarError, gzip.BadGzipFile, EOFError, zlib.error) as exc:
+                raise ValueError(f"the published archive is unreadable: {type(exc).__name__}: {exc}") from None
             archive.unlink()
             files = {path.name: artifacts.file_hash(path, deadline) for path in staging.iterdir()}
             (staging / VERIFIED).write_text(json.dumps({"sha256": digest, "files": files}))
             staging.rename(destination)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
+            cache.unstage(staging)
         cache.use(destination)
         cache.prune()
         return destination, adapter
@@ -300,6 +322,8 @@ def local_fetcher(root):
     root = Path(root)
 
     def fetch(workspace_id, version_id):
+        if not isinstance(version_id, str) or not UUID.fullmatch(version_id):
+            raise ValueError("the version id is not a UUID")
         directory = root / version_id
         if not directory.is_dir():
             raise FileNotFoundError(f"no local bundle {directory}")
@@ -315,11 +339,7 @@ SAFETENSORS_MAX_HEADER = 16 * 1024 * 1024
 
 
 def read_f32_safetensors(path, max_bytes):
-    """``{name: float32 ndarray}`` from a safetensors file whose tensors are all F32, little-endian, packed
-    without gaps or overlaps (as the safetensors writer lays them out). Raises ValueError otherwise.
-
-    The arrays are read-only views of a memory map of the file (no copy of the whole file); callers that keep them
-    copy what they need."""
+    """Packed little-endian F32 tensors as read-only views of a memory map (copy what you keep); else ValueError."""
     import mmap
 
     import numpy as np
@@ -378,7 +398,7 @@ def read_f32_safetensors(path, max_bytes):
 
 
 def write_f32_safetensors(path, tensors):
-    """The inverse of :func:`read_f32_safetensors` (tests and fixtures; grad writes real bundles)."""
+    """For tests and fixtures."""
     import numpy as np
 
     header, chunks, offset = {}, [], 0

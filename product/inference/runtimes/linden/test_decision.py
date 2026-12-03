@@ -7,6 +7,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -112,6 +113,12 @@ def reference(kind, tensors, temperature, eps, h, z):
     x = t['fc1.weight'] @ x + t['fc1.bias']
     x = 0.5 * x * (1 + np.array([math.erf(v / math.sqrt(2)) for v in x]))
     return t['alpha'][0] * base + t['fc2.weight'] @ x + t['fc2.bias']
+
+
+def answer(engine, data):
+    """As the HTTP path does: load the version first, then answer with it."""
+    model = data.get('model')
+    return engine.answer(data, engine.bundle(model) if model != service.MODEL else None)
 
 
 class FakeSGLang:
@@ -274,6 +281,13 @@ class BundleValidationTests(Case):
             with self.subTest(path=path):
                 self.assert_refused(setter(path, value))
 
+    def test_max_seq_len_may_not_exceed_what_linden_1_serves(self):
+        self.assert_refused(lambda config: config.update(max_seq_len=service.MAX_TOKENS + 1))
+        for length in (8192, service.MAX_TOKENS):
+            config = fixture_config()
+            config['max_seq_len'] = length
+            load(write_bundle(self.tmp / f'ok{length}', config))
+
     def test_question_names_and_heads_must_agree(self):
         def rename(config):
             config['questions']['a.b'] = config['questions'].pop('desk')
@@ -340,7 +354,7 @@ class SafetensorsTests(Case):
 
 class EngineTests(Case):
     def ask(self, engine, questions=None, state='The parcel is three days late.', model=MODEL):
-        return engine.answer({'model': model, 'state': state, 'questions': questions or request_questions()})
+        return answer(engine, {'model': model, 'state': state, 'questions': questions or request_questions()})
 
     def test_decision_versions_answer_with_their_heads(self):
         engine, sglang, _ = self.engine()
@@ -448,14 +462,14 @@ class HeadStoreTests(Case):
         engine.heads.clock = lambda: clock[0]
         for _ in range(3):
             with self.assertRaises(head_bundles.HeadUnavailable) as caught:
-                engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+                answer(engine, {'model': MODEL, 'state': 's', 'questions': request_questions()})
             self.assertFalse(caught.exception.invalid)
         self.assertEqual((fetch.calls, engine.heads.failures), (1, 1))
         clock[0] = head_bundles.FAILED_LOAD_TTL_SECONDS + 1
         fetch.error = None
         fetch.directory = write_bundle(self.tmp / VERSION)
-        engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
-        engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+        answer(engine, {'model': MODEL, 'state': 's', 'questions': request_questions()})
+        answer(engine, {'model': MODEL, 'state': 's', 'questions': request_questions()})
         self.assertEqual((fetch.calls, engine.heads.loads, fetch.released), (2, 1, 1))
         self.assertTrue(engine.healthy)
 
@@ -480,9 +494,9 @@ class HeadStoreTests(Case):
         tokenizer = Tokenizer()
         engine = service.Engine(prompt.Renderer(tokenizer), FakeSGLang(tokenizer, 8), lambda: True)
         with self.assertRaises(head_bundles.HeadUnavailable):
-            engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+            answer(engine, {'model': MODEL, 'state': 's', 'questions': request_questions()})
         with self.assertRaises(adapter.InvalidRequest):
-            engine.answer({'model': 'org/name', 'state': 's', 'questions': request_questions()})
+            answer(engine, {'model': 'org/name', 'state': 's', 'questions': request_questions()})
 
 
 class FetcherBase(Case):
@@ -673,7 +687,7 @@ class PoisonTests(Case):
         # Negative-cached: answered at once, without another fetch.
         status, _ = HttpTests.call(self, app, '/v1/systemone', {'model': MODEL, 'state': 's',
                                                                 'questions': request_questions()})
-        self.assertEqual((status, fetch.calls, engine.heads.loaded(WORKSPACE, VERSION)), (503, 1, False))
+        self.assertEqual((status, fetch.calls, engine.heads.peek(WORKSPACE, VERSION)), (503, 1, None))
         self.assertEqual(app.slot.used, 0)
 
     def test_a_poisoned_version_fails_qualification_as_invalid(self):
@@ -689,7 +703,7 @@ class PoisonTests(Case):
         decision.Head.answer = lambda self, question, h, z: {'type': 'noul', 'noul': 2.0}
         try:
             with self.assertRaises(head_bundles.HeadUnavailable) as caught:
-                engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+                answer(engine, {'model': MODEL, 'state': 's', 'questions': request_questions()})
         finally:
             decision.Head.answer = original
         self.assertTrue(caught.exception.invalid)
@@ -701,7 +715,7 @@ class FullSetRenderingTests(Case):
 
     def prompts(self, questions, state):
         engine, sglang, _ = self.engine()
-        engine.answer({'model': MODEL, 'state': state, 'questions': questions})
+        answer(engine, {'model': MODEL, 'state': state, 'questions': questions})
         return dict(zip(questions, sglang.texts))
 
     def test_subsets_and_reorders_get_the_full_set_prompts(self):
@@ -763,7 +777,7 @@ class LoadSlotTests(Case):
         # The cold load holds no request slot: linden-1 is admitted meanwhile.
         self.assertEqual(app.slot.used, 0)
         self.assertTrue(app.slot.acquire(blocking=False))
-        base = engine.answer({'model': service.MODEL, 'state': 's',
+        base = answer(engine, {'model': service.MODEL, 'state': 's',
                               'questions': {'q': {'type': 'noul', 'instructions': 'Late?'}}})
         self.assertEqual(base['model'], service.MODEL)
         app.slot.release()
@@ -850,6 +864,16 @@ class FetchFailureTests(FetcherBase):
             self.store(fetch).get(WORKSPACE, VERSION)
         self.assertFalse(caught.exception.invalid)
 
+    def test_a_verified_but_unreadable_archive_is_invalid(self):
+        import gzip
+
+        for archive in (b'not a gzip archive' * 10, gzip.compress(b'not a tar archive' * 10),
+                        gzip.compress(self.archive)[:-40]):
+            self.archive = archive  # the grant's digest and size match these bytes
+            with self.subTest(size=len(archive)), self.assertRaises(head_bundles.HeadUnavailable) as caught:
+                self.store(self.fetcher()).get(WORKSPACE, VERSION)
+            self.assertTrue(caught.exception.invalid)
+
     def test_malformed_grants_are_unavailable_and_foreign_formats_invalid(self):
         for grant, invalid in (({'version': {'id': VERSION, 'name': VERSION}}, False),
                                ({'version': {'id': VERSION, 'name': VERSION, 'adapter': {'format': 'decision_bundle',
@@ -860,6 +884,24 @@ class FetchFailureTests(FetcherBase):
             with self.subTest(grant=grant), self.assertRaises(head_bundles.HeadUnavailable) as caught:
                 self.store(fetch).get(WORKSPACE, VERSION)
             self.assertEqual(caught.exception.invalid, invalid)
+
+    def test_grant_values_never_name_a_path_outside_the_cache(self):
+        good = hashlib.sha256(self.archive).hexdigest()
+        victim = self.tmp / 'victim'
+        bad = [('sha256', '../../../../' + str(victim)), ('sha256', good.upper()), ('sha256', good[:63]),
+               ('sha256', good + '/..'), ('sha256', 7), ('id', '../' + VERSION), ('id', VERSION.upper())]
+        for field, value in bad:
+            adapter = {'format': 'decision_bundle', 'size_bytes': len(self.archive), 'sha256': good}
+            version = {'id': VERSION, 'name': VERSION, 'adapter': adapter}
+            (adapter if field == 'sha256' else version)[field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(head_bundles.HeadUnavailable) as caught:
+                self.store(self.fetcher(grant={'version': version})).get(WORKSPACE, VERSION)
+            self.assertFalse(caught.exception.invalid)  # a malformed grant is retryable, not a bad bundle
+        self.assertEqual(self.downloads, 0)
+        self.assertFalse(victim.exists())
+        self.assertEqual([p.name for p in (self.tmp / 'cache').iterdir()], [])
+        with self.assertRaises(ValueError):
+            head_bundles.local_fetcher(self.tmp)(WORKSPACE, '../' + VERSION)
 
     def test_long_configs_fit_their_own_limit(self):
         from fixtures import grad_bundle
@@ -876,6 +918,86 @@ class FetchFailureTests(FetcherBase):
         self.archive = grad_bundle(files, adapter_format='decision_bundle', manifest={'format_version': 3})
         with self.assertRaises(ValueError):
             self.fetcher()(WORKSPACE, VERSION)
+
+
+class PinnedBundleTests(Case):
+    def test_the_answer_path_never_fetches(self):
+        engine, sglang, fetch = self.engine()
+        with self.assertRaises(head_bundles.HeadUnavailable) as caught:
+            engine.answer({'model': MODEL, 'state': 's', 'questions': request_questions()})
+        self.assertEqual((caught.exception.retry_after, caught.exception.invalid, fetch.calls, sglang.calls),
+                         (2, False, 0, []))
+
+    def test_a_bundle_evicted_after_the_check_is_still_served_from_the_request(self):
+        engine, _, fetch = self.engine()
+        app = service.RuntimeApp(engine)
+        request = {'model': MODEL, 'state': 's', 'questions': request_questions()}
+        bundle = engine.bundle(MODEL)
+        original = engine.warm_bundle
+
+        def evicting(model):
+            pinned = original(model)
+            engine.heads.heads.clear()  # evicted right after the check
+            return pinned
+        engine.warm_bundle = evicting
+        app.slot.acquire(blocking=False)
+        self.assertEqual(app.work(dict(request))['model'], MODEL)
+        self.assertEqual((fetch.calls, engine.heads.peek(WORKSPACE, VERSION), app.slot.used), (1, None, 0))
+        self.assertIs(original(MODEL), None)
+        del bundle
+
+
+    def test_qualification_probes_the_bundle_it_loaded(self):
+        engine, _, fetch = self.engine()
+        app = service.RuntimeApp(engine)
+        original = engine.bundle
+
+        def evicting(model):
+            loaded = original(model)
+            engine.heads.heads.clear()  # evicted by other loads before the canary runs
+            return loaded
+        engine.bundle = evicting
+        status, body = HttpTests.call(self, app, '/internal/adapters/probe', {'name': VERSION, 'workspace_id': WORKSPACE})
+        self.assertEqual((status, body, fetch.calls, app.slot.used), (200, {'ready': True}, 1, 0))
+
+
+class DiskCacheTests(Case):
+    def test_abandoned_staging_is_removed_and_counts_toward_the_byte_limit(self):
+        root = self.tmp / 'cache'
+        root.mkdir()
+        crashed = root / f'{VERSION}-{"0" * 64}.partial'
+        crashed.mkdir()
+        (crashed / 'archive.tar.gz').write_bytes(b'x' * 1000)
+        for i, name in enumerate(('old', 'new')):
+            (root / name).mkdir()
+            (root / name / 'head').write_bytes(b'x' * 400)
+            os.utime(root / name, (i, i))
+        cache = head_bundles.BundleCache(root, keep=10, max_bytes=1000)
+        cache.prune()  # what the fetcher does at startup
+        self.assertEqual(sorted(p.name for p in root.iterdir()), ['new', 'old'])
+        # A staging directory this process owns survives pruning, and its bytes push older bundles out.
+        owned = root / 'live.partial'
+        cache.stage(owned)
+        owned.mkdir()
+        (owned / 'archive.tar.gz').write_bytes(b'x' * 500)
+        cache.prune()
+        self.assertEqual(sorted(p.name for p in root.iterdir()), ['live.partial', 'new'])
+        cache.unstage(owned)
+        cache.prune()
+        self.assertEqual(sorted(p.name for p in root.iterdir()), ['new'])
+
+    def test_the_fetcher_prunes_crashed_staging_at_startup(self):
+        root = self.tmp / 'cache'
+        (root / 'crashed.partial').mkdir(parents=True)
+
+        class Grants:
+            @staticmethod
+            def resolver(url):
+                return None
+        head_bundles.bundle_fetcher('http://127.0.0.1:3004', root, frozenset(), adapter_format='decision_bundle',
+                                    payload=decision.PAYLOAD, max_bytes=1, deadline_seconds=1, artifacts=object(),
+                                    grants=Grants())
+        self.assertEqual(list(root.iterdir()), [])
 
 
 if __name__ == '__main__':

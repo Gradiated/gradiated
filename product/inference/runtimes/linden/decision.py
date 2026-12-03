@@ -1,24 +1,5 @@
-"""Published decision models on linden-1: grad's ``decision_bundle`` format version 3 (frozen linden-1 heads).
-
-A decision version is one residual MLP head per trained question on frozen linden-1. For a question prompt
-rendered exactly as linden-1 renders it (``prompt.py``), ``h`` is linden-1's final post-norm hidden state at the
-prompt's last token and ``z`` its option-label log probabilities, and the answer is::
-
-    base   = z[:K] (choice, score) | z[0] - z[1] (noul)
-    logits = alpha * base + fc2(gelu_erf(fc1(layer_norm(h, eps))))
-    choice: p = softmax(logits / T); choice = argmax; confidence as linden-1
-    noul:   noul = sigmoid(logits[0] / T)
-    score:  p = softmax(logits / T); score = sum(i * p_i); confidence as linden-1
-
-Prompts are rendered with every trained question, in bundle order: a question the request sends uses the request's
-definition, the others their trained one, choice criteria in trained option order. Only the requested questions'
-prompts go to the engine. This is exactly how grad renders training records, so a request gets the training-time
-prompt for each question whatever subset or order it asks (contract update 1).
-
-The trainer reads ``z`` as logits; the runtime's log probabilities differ by one constant per prompt, which
-cancels in the softmax and in ``z_true - z_false``. The head runs in float32 (numpy); probabilities are
-computed in float64 from its logits. The contract is grad's ``docs/ARTIFACT_FORMATS.md`` (``decision_bundle``).
-"""
+"""Published decision models on linden-1 (grad ``decision_bundle`` v3, grad's ``docs/ARTIFACT_FORMATS.md``). Label log
+probabilities differ from the trainer's logits by one constant per prompt, which cancels."""
 from __future__ import annotations
 
 import dataclasses
@@ -215,7 +196,9 @@ def check_config(cfg, serving):
     _problem(cfg.get('hidden_size') == serving.hidden_size and type(cfg.get('hidden_size')) is int,
              f'hidden_size {cfg.get("hidden_size")!r} is not {serving.hidden_size}', problems)
     length = cfg.get('max_seq_len')
-    _problem(type(length) is int and length > 0, 'max_seq_len must be a positive integer', problems)
+    # Training skips longer records; serving keeps linden-1's own limit, so only a limit it cannot serve is refused.
+    _problem(type(length) is int and 0 < length <= serving.max_tokens,
+             f'max_seq_len must be 1..{serving.max_tokens}', problems)
     _problem(cfg.get('head_file') == HEAD_FILE, f'head_file is not {HEAD_FILE}', problems)
     _problem(type(cfg.get('calibrated')) is bool, 'calibrated must be a boolean', problems)
     questions, heads = cfg.get('questions'), cfg.get('heads')

@@ -2780,7 +2780,8 @@ export interface components {
     TaskVersionAdapter:
       | components["schemas"]["PeftLoraAdapter"]
       | components["schemas"]["CartridgeAdapter"]
-      | components["schemas"]["RouterBundleAdapter"];
+      | components["schemas"]["RouterBundleAdapter"]
+      | components["schemas"]["DecisionBundleAdapter"];
     PeftLoraAdapter: {
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -2854,6 +2855,43 @@ export interface components {
       /** @description The candidate the router's policy keeps when no other is worth routing to. */
       fallback_model: string;
     };
+    DecisionBundleAdapter: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      format: "decision_bundle";
+      artifact_uri: string;
+      source?: components["schemas"]["GradArtifactSource"];
+      sha256: string;
+      size_bytes: number;
+      /** @description Immutable training checkpoint declared in the adapter config, when known. */
+      base_model_revision?: string;
+      declared_base_model_revision?: string;
+      /** @description Supported base checkpoint used for deterministic tensor validation; this is not proof of training provenance. */
+      validated_base_model_revision?: string;
+      /** @description The questions the version was trained on. A SystemOne request may ask any non-empty subset, each with its trained type and options. */
+      questions: {
+        [key: string]: components["schemas"]["DecisionQuestion"];
+      };
+    };
+    /** @description A trained question: its type and options in trained order (choice: option names; noul: true and false; score: levels 0..K-1). */
+    DecisionQuestion:
+      | {
+          /** @enum {string} */
+          type: "choice";
+          options: string[];
+        }
+      | {
+          /** @enum {string} */
+          type: "noul";
+          options: ("true" | "false")[];
+        }
+      | {
+          /** @enum {string} */
+          type: "score";
+          options: string[];
+        };
     TaskList: {
       data: components["schemas"]["TaskListItem"][];
     };
@@ -3002,7 +3040,7 @@ export interface components {
       created_at: string;
       adapter: {
         /** @enum {string} */
-        format: "peft_lora" | "cartridge" | "router_bundle";
+        format: "peft_lora" | "cartridge" | "router_bundle" | "decision_bundle";
         /** @description LoRA rank; null for other formats. */
         rank: number | null;
         /** @description Cartridge positions; null for other formats. */

@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
    docs-training — the reading furniture of the docs (code blocks, callouts,
-   contents, pager, SDK picker) and the training widgets (.gr-dx-*).
+   contents and pager) and the training widgets (.gr-dx-*).
 
    Widgets borrow the code surface and the system's hairlines rather than
    inventing a card: a widget is an instrument laid on the page, the same
@@ -76,45 +76,6 @@
 .gr-doc-actions-row .gr-doc-actions {
   float: none;
   margin: 0;
-}
-
-/* -- SDK picker ------------------------------------------------------------ */
-
-.gr-doc-langpick {
-  display: inline-flex;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin-inline-end: auto;
-  padding: 2px;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius);
-}
-
-.gr-doc-langpick-option {
-  padding: 0.4em 0.7em;
-  border: 0;
-  border-radius: calc(var(--radius) - 2px);
-  background: none;
-  color: var(--color-text-muted);
-  font-family: var(--font-caps);
-  font-size: var(--text-caps);
-  font-weight: var(--weight-caps);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    background var(--dur-fast) var(--ease-response),
-    color var(--dur-fast) var(--ease-response);
-}
-
-.gr-doc-langpick-option:hover {
-  color: var(--color-text);
-}
-
-.gr-doc-langpick-option[aria-checked="true"] {
-  background: var(--color-text);
-  color: var(--color-inverse);
 }
 
 /* -- code samples ---------------------------------------------------------- */
@@ -247,19 +208,6 @@
 .gr-doc-tab {
   flex: none;
   white-space: nowrap;
-}
-
-@media (max-width: 40rem) {
-  .gr-doc-langpick-option {
-    padding: 0.4em 0.5em;
-    letter-spacing: 0.04em;
-  }
-}
-
-.gr-doc-tabs-missing {
-  align-self: center;
-  color: var(--color-text-muted);
-  font-size: 0.8125rem;
 }
 
 /* -- callouts -------------------------------------------------------------- */
@@ -680,7 +628,7 @@
   accent-color: var(--color-text);
 }
 
-/* A row of mutually exclusive options, drawn like the SDK picker. */
+/* Mutually exclusive options. */
 .gr-dx-seg {
   min-width: 0;
   margin: 0;
@@ -2184,34 +2132,15 @@
   font-size: 0.75rem;
 }
 
-.gr-api-sample-modes {
-  display: inline-flex;
-  padding: 2px;
+.gr-doc-sample-select {
+  max-width: 100%;
+  padding: 0.25em 0.45em;
+  color: var(--color-text);
+  background: var(--color-module);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius);
-}
-
-.gr-api-sample-modes button {
-  padding: 0.25em 0.6em;
-  border: 0;
-  border-radius: calc(var(--radius) - 2px);
-  background: none;
-  color: var(--color-text-muted);
-  font-family: var(--font-caps);
-  font-size: var(--text-caps);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.gr-api-sample-modes button[aria-pressed="true"] {
-  background: var(--color-text);
-  color: var(--color-inverse);
-}
-
-.gr-api-sample-modes button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  font: inherit;
+  font-size: var(--text-ui);
 }
 
 .gr-api-sample {

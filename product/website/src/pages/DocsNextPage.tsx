@@ -31,7 +31,6 @@ import { DocsSearch } from "../components/docs/DocsSearch";
 import { DocsStep, DocsSteps } from "../components/docs/DocsSteps";
 import { DocsSessionProvider } from "../components/docs/DocsSession";
 import {
-  DocsLanguagePicker,
   DocsLanguageProvider,
   indexForLanguage,
   languageOfLabel,
@@ -240,12 +239,8 @@ const useTabs = (children: ReactNode, syncLanguage = false) => {
   /* A tab the reader picked in this group wins until the page-wide
      language changes again. */
   const selected = localSelected ?? (synced >= 0 ? synced : 0);
-  const missing =
-    isLanguageGroup && language && synced < 0 && localSelected === null
-      ? language
-      : null;
-
-  useEffect(() => setLocalSelected(null), [language]);
+  const groupLanguage = isLanguageGroup ? language : null;
+  useEffect(() => setLocalSelected(null), [groupLanguage]);
 
   const setSelected = (index: number, anchor?: Element | null) => {
     const chosen = languageOfLabel(labels[index] ?? "");
@@ -257,7 +252,7 @@ const useTabs = (children: ReactNode, syncLanguage = false) => {
     setLocalSelected(index);
   };
 
-  return { id: useId(), items, missing, selected, setSelected };
+  return { id: useId(), items, selected, setSelected };
 };
 
 const onTabKeyDown = (
@@ -286,7 +281,7 @@ export const DocsCodeTabs = ({
   action?: ReactNode;
   children: ReactNode;
 }): ReactElement => {
-  const { id, items, missing, selected, setSelected } = useTabs(children, true);
+  const { id, items, selected, setSelected } = useTabs(children, true);
   const active = items[selected] ?? items[0];
 
   return (
@@ -316,9 +311,6 @@ export const DocsCodeTabs = ({
             </button>
           ))}
         </div>
-        {missing ? (
-          <span className="gr-doc-tabs-missing">No {missing} sample here</span>
-        ) : null}
         {action ? <div className="gr-doc-tabs-action">{action}</div> : null}
       </div>
       {active ? (
@@ -560,10 +552,6 @@ const neighbour = (path: string, step: 1 | -1) => {
     : undefined;
 };
 
-/* The SDK picker belongs where samples come in several SDKs. */
-const hasSdkSamples = (path: string): boolean =>
-  path.startsWith("/docs/training/") || path.startsWith("/docs/reference/");
-
 const DocsBody = (): ReactElement => {
   const location = useLocation();
   const path = location.pathname;
@@ -611,7 +599,6 @@ const DocsBody = (): ReactElement => {
             >
               <article className="gr-doc-main gr-prose" ref={article}>
                 <div className="gr-doc-actions-row">
-                  {hasSdkSamples(document.path) ? <DocsLanguagePicker /> : null}
                   <DocsSearch />
                   <PageActions path={document.path} title={document.title} />
                 </div>

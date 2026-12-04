@@ -21,11 +21,14 @@ const SCOPES = ["mcp", "offline_access"];
 // A workspace API key or an OAuth access token from the API's authorization server.
 const CREDENTIAL = /^grada?_\S+$/;
 
+// docs/AUTH_TOKENS.md §4 step 1: an Authorization header decides, even one
+// that is not a bearer; x-api-key is read only without one.
 const credential = (context: Context): string | undefined => {
-  const bearer = context.req
-    .header("authorization")
-    ?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  const key = bearer ?? context.req.header("x-api-key");
+  const authorization = context.req.header("authorization");
+  const key =
+    authorization === undefined
+      ? context.req.header("x-api-key")?.trim()
+      : authorization.match(/^Bearer\s+(\S+)$/i)?.[1];
 
   return key && CREDENTIAL.test(key) ? key : undefined;
 };

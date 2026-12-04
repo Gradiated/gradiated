@@ -10,6 +10,7 @@ import {
   isMissingExamplesRoute,
   noExamples,
   pyField,
+  pyFields,
   decisionPython,
   formatPercent,
   formatPoints,
@@ -293,5 +294,41 @@ describe("run report", () => {
     expect(
       decisionPydantic("t", { calm: q(["low", "high"], { text: null }) }),
     ).toContain('description="calm"');
+  });
+
+  it("keeps Python attributes unique and class names valid", () => {
+    expect([
+      ...pyFields(["needs-escalation", "needs_escalation", "class"]),
+    ]).toEqual([
+      [
+        "needs-escalation",
+        { attr: "needs_escalation", alias: "needs-escalation" },
+      ],
+      [
+        "needs_escalation",
+        { attr: "needs_escalation_2", alias: "needs_escalation" },
+      ],
+      ["class", { attr: "class_", alias: "class" }],
+    ]);
+    const q = {
+      type: "noul",
+      text: "Escalate?",
+      options: ["true", "false"],
+      examples: { train: 1, selection: 0, report: 0 },
+      labels: { train: {}, report: {} },
+      training: null,
+      calibration: null,
+    } as never;
+    const py = decisionPydantic("123-triage", {
+      "needs-escalation": q,
+      needs_escalation: q,
+    });
+    expect(py).toContain("class Model123Triage(BaseModel):");
+    expect(py).toContain(
+      'needs_escalation_2: bool = Field(alias="needs_escalation", description="Escalate?")',
+    );
+    expect(decisionTypeScript("123-triage", { escalate: q })).toContain(
+      "const Model123Triage = z.object({",
+    );
   });
 });

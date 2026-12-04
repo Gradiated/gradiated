@@ -395,6 +395,24 @@ const PY_KEYWORDS = new Set(
  * else a cleaned attribute with `alias=` carrying the trained name, so the
  * schema (and the deployed version's check) still sees `needs-escalation`.
  */
+/**
+ * Every question's Pydantic field, with attributes kept unique: names that
+ * clean to the same attribute (`needs-escalation`, `needs_escalation`) get
+ * `_2`, `_3` ... and the trained name as their alias.
+ */
+export const pyFields = (names: string[]) => {
+  const used = new Set<string>();
+  const out = new Map<string, { attr: string; alias: string | null }>();
+  for (const name of names) {
+    const field = pyField(name);
+    let attr = field.attr;
+    for (let i = 2; used.has(attr); i++) attr = `${field.attr}_${i}`;
+    used.add(attr);
+    out.set(name, { attr, alias: attr === name ? null : name });
+  }
+  return out;
+};
+
 export const pyField = (
   name: string,
 ): { attr: string; alias: string | null } => {
@@ -406,12 +424,16 @@ export const pyField = (
   return { attr: cleaned, alias: name };
 };
 
-const pascal = (name: string) =>
-  name
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
-    .join("") || "Decision";
+/** The schema's class name: a run name in PascalCase, prefixed when it starts with a digit. */
+const pascal = (name: string) => {
+  const joined =
+    name
+      .split(/[^A-Za-z0-9]+/)
+      .filter(Boolean)
+      .map((w) => w[0]!.toUpperCase() + w.slice(1))
+      .join("") || "Decision";
+  return /^[0-9]/.test(joined) ? `Model${joined}` : joined;
+};
 
 const tsKey = (name: string) =>
   /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : quoted(name);
@@ -504,8 +526,9 @@ export const decisionPydantic = (
 ) => {
   const body: string[] = [];
   let ordinal = false;
+  const fields = pyFields(Object.keys(questions));
   for (const [field, q] of Object.entries(questions)) {
-    const { attr, alias } = pyField(field);
+    const { attr, alias } = fields.get(field)!;
     const args = (...extra: string[]) =>
       [
         ...(alias ? [`alias=${quoted(alias)}`] : []),
@@ -599,8 +622,8 @@ export const decisionPython = (
     "r = decision.decide(state)   # a string, a dict or chat messages",
     ...(first
       ? [
-          `r.${pyField(first).attr}`,
-          pyField(first).alias
+          `r.${pyFields(Object.keys(questions)).get(first)!.attr}`,
+          pyFields(Object.keys(questions)).get(first)!.alias
             ? `r.answers[${quoted(first)}].confidence`
             : `r.answers.${first}.confidence`,
         ]

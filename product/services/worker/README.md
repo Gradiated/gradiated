@@ -76,14 +76,21 @@ dead-lettered generation is not billed until an operator replays it:
 gradctl usage dead-letters list
 gradctl usage dead-letters replay --id <dead-letter-entry-id>   # preview
 gradctl usage dead-letters replay --id <dead-letter-entry-id> --apply
+gradctl usage dead-letters replay --id <dead-letter-entry-id> \
+  --properties-file repaired.json --apply
 gradctl usage dead-letters replay --all --apply
 ```
 
-Replay re-adds the original fields to the generation stream with a new ID, so
-the generation settles in the current slot, and deletes the dead-letter entry
-only after the add succeeded. Replaying an entry twice does nothing. An entry
-that is still malformed is dead-lettered again. Delete an entry with `XDEL`
-only when its generation must not be billed.
+Replay re-adds the entry's fields to the generation stream with a new ID, so the
+generation settles in the current slot, and deletes the dead-letter entry only
+after the add succeeded. Replaying an entry twice does nothing. A new ID repairs
+only an `EINVALID_STREAM_ID` or `EINVALID_SETTLEMENT_SLOT` entry; any other
+entry needs `--properties-file`, a JSON object that replaces its `properties`
+field. Before adding anything, replay checks each entry with the running
+worker's own parser (in the pod) and refuses one the worker would reject, so a
+replay never dead-letters or stalls the entry again. `--all` skips those
+entries, reports them and exits non-zero. Delete an entry with `XDEL` only when
+its generation must not be billed.
 
 **Schema rejections stall the stream.** An entry with an additional stream
 field (`EUNEXPECTED_STREAM_FIELD`), or properties the event schema rejects

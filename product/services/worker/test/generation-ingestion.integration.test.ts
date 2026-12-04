@@ -5,6 +5,10 @@ import type { RedisClientType } from "@gradiated/valkey";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  deadLetterEntry,
+  deadLetterStreamKey,
+} from "../src/generation-dead-letter.js";
+import {
   runGenerationIngestionLoop,
   type GenerationIngestionConfig,
   type IngestionTelemetry,
@@ -33,14 +37,19 @@ afterAll(async () => {
   await client.close();
 });
 
-const streamConfig = (): GenerationIngestionConfig => ({
-  batchSize: 10,
-  claimIdleMs: 50,
-  consumer: "consumer-a",
-  group: `group-${randomUUID()}`,
-  readBlockMs: 100,
-  stream: `generation-settled-test:${randomUUID()}`,
-});
+const streamConfig = (): GenerationIngestionConfig => {
+  const stream = `generation-settled-test:{${randomUUID()}}`;
+
+  return {
+    batchSize: 10,
+    claimIdleMs: 50,
+    consumer: "consumer-a",
+    deadLetterStream: deadLetterStreamKey(stream),
+    group: `group-${randomUUID()}`,
+    readBlockMs: 100,
+    stream,
+  };
+};
 
 const generationId = (index: number): string =>
   `0198ad73-a200-7000-8000-${index.toString().padStart(12, "0")}`;
@@ -268,41 +277,151 @@ describe("generation ingestion loop against Valkey", () => {
       mispricedFields(generationSettled({ generation_id: generationId(9) })),
     ],
   ])(
-    "holds a poison entry with %s and everything behind it",
-    async (_case, code, poison) => {
+    "dead-letters an entry with %s and ingests the entries around it",
+    async (_case, reason, poison) => {
       const options = streamConfig();
       const clickHouse = recordingClickHouse();
+      const telemetry = ingestionTelemetry();
+      const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
       const poisonId = `${slotMilliseconds}-2`;
       await addGeneration(options.stream, `${slotMilliseconds}-1`, 1);
       await client.xAdd(options.stream, poisonId, poison);
       await addGeneration(options.stream, `${slotMilliseconds}-3`, 3);
 
-      await expect(
-        runOnePass(clickHouse.writer, options),
-      ).rejects.toMatchObject({ code });
+      await runOnePass(clickHouse.writer, options, telemetry);
 
-      expect(clickHouse.inserted).toEqual([{ id: generationId(1), slotId }]);
-      expect(await pendingCount(options)).toBe(2);
-
-      await runOnePass(clickHouse.writer, { ...options, claimIdleMs: 60_000 });
-
-      expect(await streamIds(options.stream)).toEqual([
-        poisonId,
-        `${slotMilliseconds}-3`,
+      expect(clickHouse.inserted).toEqual([
+        { id: generationId(1), slotId },
+        { id: generationId(3), slotId },
       ]);
-
-      await expect(
-        runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 }),
-      ).rejects.toMatchObject({ code });
-
-      expect(clickHouse.inserted).toHaveLength(1);
-      expect(await pendingCount(options)).toBe(2);
-      expect(await streamIds(options.stream)).toEqual([
-        poisonId,
-        `${slotMilliseconds}-3`,
+      expect(await pendingCount(options)).toBe(0);
+      expect(await client.xLen(options.stream)).toBe(0);
+      const dead = await client.xRange(options.deadLetterStream, "-", "+");
+      expect(dead.map((entry) => entry.message)).toEqual([
+        {
+          ...poison,
+          dead_letter_source_id: poisonId,
+          dead_letter_reason: reason,
+        },
       ]);
+      expect(
+        telemetry.recordDeadLetteredMessage,
+      ).toHaveBeenCalledExactlyOnceWith(reason);
+      const lines = log.mock.calls.map(([line]) => String(line));
+      expect(lines).toContainEqual(
+        expect.stringContaining('"event":"generation_entry_dead_lettered"'),
+      );
+      expect(lines.join("\n")).not.toContain("secret");
+      expect(lines.join("\n")).not.toContain(generationId(9));
+      log.mockRestore();
     },
   );
+
+  it("dead-letters a rejected entry that a dead consumer left pending", async () => {
+    const options = streamConfig();
+    const telemetry = ingestionTelemetry();
+    const poisonId = `${slotMilliseconds}-1`;
+    const poison = { generation_id: generationId(9), properties: "{not json" };
+    await client.xGroupCreate(options.stream, options.group, "0", {
+      MKSTREAM: true,
+    });
+    await client.xAdd(options.stream, poisonId, poison);
+    await client.xReadGroup(
+      options.group,
+      "dead-consumer",
+      { key: options.stream, id: ">" },
+      { COUNT: 1 },
+    );
+    await sleep(options.claimIdleMs + 20);
+
+    await runOnePass(recordingClickHouse().writer, options, telemetry);
+
+    expect(await pendingCount(options)).toBe(0);
+    expect(await client.xLen(options.stream)).toBe(0);
+    expect(await client.xLen(options.deadLetterStream)).toBe(1);
+    expect(telemetry.recordDeadLetteredMessage).toHaveBeenCalledExactlyOnceWith(
+      "EINVALID_GENERATION_JSON",
+    );
+  });
+
+  it("leaves an entry pending that another consumer still owns", async () => {
+    const options = streamConfig();
+    const poisonId = `${slotMilliseconds}-1`;
+    await client.xGroupCreate(options.stream, options.group, "0", {
+      MKSTREAM: true,
+    });
+    await client.xAdd(options.stream, poisonId, {
+      generation_id: generationId(9),
+      properties: "{not json",
+    });
+    await client.xReadGroup(
+      options.group,
+      "other-consumer",
+      { key: options.stream, id: ">" },
+      { COUNT: 1 },
+    );
+
+    expect(
+      await deadLetterEntry(
+        client,
+        options,
+        poisonId,
+        "EINVALID_GENERATION_JSON",
+      ),
+    ).toBe(false);
+
+    expect(await pendingCount(options)).toBe(1);
+    expect(await client.xLen(options.stream)).toBe(1);
+    expect(await client.xLen(options.deadLetterStream)).toBe(0);
+  });
+
+  it("does not dead-letter an entry whose insert failed", async () => {
+    const options = streamConfig();
+    const clickHouse = recordingClickHouse();
+    const telemetry = ingestionTelemetry();
+    clickHouse.failWith(new Error("ClickHouse unavailable"));
+    await addGeneration(options.stream, `${slotMilliseconds}-1`, 1);
+
+    await expect(
+      runOnePass(clickHouse.writer, options, telemetry),
+    ).rejects.toThrow("ClickHouse unavailable");
+    await expect(
+      runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 }, telemetry),
+    ).rejects.toThrow("ClickHouse unavailable");
+
+    expect(await pendingCount(options)).toBe(1);
+    expect(await client.xLen(options.stream)).toBe(1);
+    expect(await client.xLen(options.deadLetterStream)).toBe(0);
+    expect(telemetry.recordDeadLetteredMessage).not.toHaveBeenCalled();
+  });
+
+  it("leaves a rejected entry pending when Valkey refuses the dead-letter write", async () => {
+    const options = streamConfig();
+    const telemetry = ingestionTelemetry();
+    const poisonId = `${slotMilliseconds}-2`;
+    await addGeneration(options.stream, `${slotMilliseconds}-1`, 1);
+    await client.xAdd(options.stream, poisonId, {
+      generation_id: generationId(9),
+      properties: "{not json",
+    });
+    await client.set(options.deadLetterStream, "not a stream");
+
+    await expect(
+      runOnePass(recordingClickHouse().writer, options, telemetry),
+    ).rejects.toThrow("WRONGTYPE");
+
+    const pending = await client.xPendingRange(
+      options.stream,
+      options.group,
+      "-",
+      "+",
+      10,
+    );
+    expect(pending.map((entry) => entry.id)).toEqual([poisonId]);
+    expect(await streamIds(options.stream)).toContain(poisonId);
+    expect(telemetry.recordDeadLetteredMessage).not.toHaveBeenCalled();
+    await client.del(options.deadLetterStream);
+  });
 
   it("acknowledges the recovered batch but leaves new work unread on shutdown", async () => {
     const controller = new AbortController();

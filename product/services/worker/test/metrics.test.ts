@@ -166,6 +166,20 @@ describe("worker metrics", () => {
     expect(body).not.toContain('kind="unread"');
   });
 
+  it("exports dead-lettered entries by reason from zero", async () => {
+    const metrics = createMetrics();
+
+    expect(await metrics.render()).toContain(
+      'gradiated_worker_ingestion_dead_lettered_messages_total{reason="EINVALID_GENERATION_EVENT",service="worker"} 0',
+    );
+
+    metrics.recordDeadLetteredMessage("EINVALID_GENERATION_EVENT");
+
+    expect(await metrics.render()).toContain(
+      'gradiated_worker_ingestion_dead_lettered_messages_total{reason="EINVALID_GENERATION_EVENT",service="worker"} 1',
+    );
+  });
+
   it("reports no pending age when nothing is pending", async () => {
     const metrics = createMetrics();
 

@@ -5,6 +5,12 @@ import {
 } from "@gradiated/valkey";
 
 import { readConsumerGroupProgress, trimThreshold } from "./consumer-group.js";
+import { WorkerInvariantError } from "./errors.js";
+import {
+  deadLetterEntry,
+  deadLetterReasons,
+  type DeadLetterReason,
+} from "./generation-dead-letter.js";
 import {
   parseGenerationStreamEntry,
   type GenerationStreamEntry,
@@ -15,6 +21,7 @@ import { stopwatch, type WorkerMetrics } from "./metrics.js";
 
 export type GenerationIngestionConfig = {
   stream: string;
+  deadLetterStream: string;
   group: string;
   consumer: string;
   batchSize: number;
@@ -26,6 +33,7 @@ export type IngestionTelemetry = Pick<
   WorkerMetrics,
   | "recordIngestedMessages"
   | "recordDeletedMessages"
+  | "recordDeadLetteredMessage"
   | "recordIngestionBacklog"
   | "recordPass"
 >;
@@ -39,29 +47,64 @@ export type GenerationIngestion = {
   signal: AbortSignal;
 };
 
-const parseValidPrefix = (entries: readonly (StreamMessage | null)[]) => {
-  const valid: (GenerationStreamEntry & { id: string })[] = [];
+type ParsedEntries = {
+  valid: (GenerationStreamEntry & { id: string })[];
+  rejected: { id: string; reason: DeadLetterReason }[];
+};
+
+const rejectionReason = (error: unknown): DeadLetterReason | null =>
+  error instanceof WorkerInvariantError &&
+  (deadLetterReasons as readonly string[]).includes(error.code)
+    ? (error.code as DeadLetterReason)
+    : null;
+
+const parseEntries = (
+  entries: readonly (StreamMessage | null)[],
+): ParsedEntries => {
+  const parsed: ParsedEntries = { valid: [], rejected: [] };
 
   for (const entry of entries) {
     if (!entry) continue;
 
     try {
-      valid.push({ id: entry.id, ...parseGenerationStreamEntry(entry) });
+      parsed.valid.push({ id: entry.id, ...parseGenerationStreamEntry(entry) });
     } catch (error) {
-      return { valid, poison: error };
+      const reason = rejectionReason(error);
+      if (!reason) throw error;
+
+      parsed.rejected.push({ id: entry.id, reason });
     }
   }
 
-  return { valid, poison: null };
+  return parsed;
+};
+
+// Parsing is deterministic for one worker build, so a retry cannot succeed and
+// would hold the trim and the settlement boundary at the rejected entry.
+const deadLetter = async (
+  { client, config, telemetry }: GenerationIngestion,
+  rejected: ParsedEntries["rejected"],
+): Promise<void> => {
+  for (const { id, reason } of rejected) {
+    if (!(await deadLetterEntry(client, config, id, reason))) continue;
+
+    serviceLog("error", "generation_entry_dead_lettered", {
+      loop: "generation_ingestion",
+      reason,
+      stream_entry_id: id,
+    });
+    telemetry.recordDeadLetteredMessage(reason);
+  }
 };
 
 // Each insert waits for an async-insert flush, so the batch inserts
-// concurrently to share flushes. Entries behind a poison entry stay pending.
+// concurrently to share flushes.
 const consume = async (
-  { client, writer, config }: GenerationIngestion,
+  ingestion: GenerationIngestion,
   entries: readonly (StreamMessage | null)[],
 ): Promise<number> => {
-  const { valid, poison } = parseValidPrefix(entries);
+  const { client, writer, config } = ingestion;
+  const { valid, rejected } = parseEntries(entries);
 
   const inserts = await Promise.allSettled(
     valid.map(({ event, slotId }) => writer.insertGeneration(event, slotId)),
@@ -75,8 +118,9 @@ const consume = async (
     await client.xAck(config.stream, config.group, insertedIds);
   }
 
+  await deadLetter(ingestion, rejected);
+
   if (failedInsert) throw failedInsert.reason;
-  if (poison) throw poison;
 
   return insertedIds.length;
 };

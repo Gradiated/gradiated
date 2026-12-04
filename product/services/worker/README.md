@@ -50,16 +50,31 @@ captures only. Cleanup retries failures and revisits prefixes for late writes.
 
 ## Failures
 
-A rejected stream entry stays pending. Valid entries that the same read
-delivered after it also stay pending. The trim keeps the rejected entry and all
-later entries, and settlement stops at the rejected entry. An operator must
-remove or repair the entry before ingestion and settlement continue.
+The worker dead-letters an entry it cannot parse on the first attempt, because
+parsing gives the same result on every retry by the same build. One Lua script
+copies the entry's fields to `generation-settled-dead:{settlement-0}`, then
+acknowledges and deletes the original, so ingestion, the trim and settlement
+continue past it. The script does nothing when another consumer owns the entry.
+The copy adds two fields:
+
+- `dead_letter_source_id`: the original stream entry ID.
+- `dead_letter_reason`: `EINVALID_STREAM_ENTRY`, `EINVALID_GENERATION_JSON`,
+  `EINVALID_GENERATION_EVENT`, `EINVALID_STREAM_ID` or
+  `EINVALID_SETTLEMENT_SLOT`.
+
+The loop logs `generation_entry_dead_lettered` with the reason and
+`stream_entry_id`, and increments
+`gradiated_worker_ingestion_dead_lettered_messages_total{reason}`. The
+dead-letter stream keeps about the newest 100,000 entries. A dead-lettered
+generation is not billed until an operator replays it. To replay one after a
+worker that accepts it is deployed, `XADD` its `generation_id` and `properties`
+to the main stream with `*`; it settles in the current slot. ClickHouse and
+Valkey failures never dead-letter: the entry stays pending and is retried.
 
 If a pending entry leaves the stream before ingestion, Valkey removes it from
 the pending list when the loop reclaims it. That generation is not ingested or
 billed. The loop logs `generation_entry_deleted` and increments
-`gradiated_worker_ingestion_deleted_messages_total`. Repair a poison entry in
-place when you can. Delete it only when its generation must not be billed.
+`gradiated_worker_ingestion_deleted_messages_total`.
 
 A rejected slot stops settlement at that slot. Each failure logs
 `worker_loop_failed` with a bounded `error_code`. The loop then restarts with
@@ -84,7 +99,9 @@ The worker serves Prometheus metrics on `GET /metrics` at `METRICS_PORT`
 
 ## Stream contract
 
-The worker reads `generation-settled:{settlement-0}`. Each stream entry must
+The worker reads `GENERATION_STREAM_KEY`, by default
+`generation-settled:{settlement-0}`. It derives the dead-letter stream from that
+key and keeps its hash tag, so both share a Valkey Cluster slot. Each stream entry must
 have exactly these two fields:
 
 - `generation_id`: the generation UUID.
@@ -94,7 +111,7 @@ The worker derives `settlement.slot_id` from the stream entry ID. It rejects an
 entry that has missing fields, additional fields, or an invalid properties
 document. It also rejects an entry whose component amounts do not equal
 quantity multiplied by unit price, or whose charge does not equal the sum of
-the component amounts. It does not acknowledge a rejected entry.
+the component amounts. It dead-letters a rejected entry (see Failures).
 
 ## Tests
 

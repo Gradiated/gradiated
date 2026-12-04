@@ -26,10 +26,13 @@ import {
 } from "../../../../packages/control/test/support/fixtures.js";
 import { processSettlementPass } from "../../src/settlement-loop.js";
 
+import { deadLetterStreamKey } from "../../src/generation-dead-letter.js";
 import {
   runGenerationIngestionLoop,
   type GenerationIngestionConfig,
+  type IngestionTelemetry,
 } from "../../src/generation-ingestion-loop.js";
+import { WorkerMetrics } from "../../src/metrics.js";
 import { generationSettled, streamFields } from "../support/generation.js";
 import { connectTestValkey } from "../support/valkey.js";
 
@@ -60,15 +63,25 @@ beforeEach(async () => {
   await clickhouse.command({ query: "truncate table generations" });
 });
 
-const configuration = (): GenerationIngestionConfig => ({
-  stream: `integration:${randomUUID()}`,
-  group: `group-${randomUUID()}`,
-  consumer: "worker",
-  batchSize: 10,
-  claimIdleMs: 0,
-  readBlockMs: 10,
-});
-const onePass = async (config: GenerationIngestionConfig) => {
+const configuration = (): GenerationIngestionConfig => {
+  const stream = `integration:{${randomUUID()}}`;
+
+  return {
+    stream,
+    deadLetterStream: deadLetterStreamKey(stream),
+    group: `group-${randomUUID()}`,
+    consumer: "worker",
+    batchSize: 10,
+    claimIdleMs: 0,
+    readBlockMs: 10,
+  };
+};
+const onePass = async (
+  config: GenerationIngestionConfig,
+  metrics: IngestionTelemetry = new WorkerMetrics({
+    collectProcessMetrics: false,
+  }),
+) => {
   const controller = new AbortController();
   await runGenerationIngestionLoop({
     client: valkey,
@@ -77,13 +90,28 @@ const onePass = async (config: GenerationIngestionConfig) => {
     signal: controller.signal,
     onReady: async () => {},
     telemetry: {
-      recordIngestedMessages: () => {},
-      recordDeletedMessages: () => {},
-      recordIngestionBacklog: () => {},
+      recordIngestedMessages: (source, count) =>
+        metrics.recordIngestedMessages(source, count),
+      recordDeletedMessages: (count) => metrics.recordDeletedMessages(count),
+      recordDeadLetteredMessage: (reason) =>
+        metrics.recordDeadLetteredMessage(reason),
+      recordIngestionBacklog: (backlog) =>
+        metrics.recordIngestionBacklog(backlog),
       recordPass: () => controller.abort(),
     },
   });
 };
+const storedIds = async (organizationId: string) =>
+  (
+    await (
+      await clickhouse.query({
+        query:
+          "select id from generations where organization_id = {id:UUID} order by id",
+        query_params: { id: organizationId },
+        format: "JSONEachRow",
+      })
+    ).json<{ id: string }>()
+  ).map((row) => row.id);
 const settlements = () =>
   createGenerationSettlementReader(clickhouse).getOrganizationSettlements(
     slotId,
@@ -162,10 +190,12 @@ describe("generation storage against real Valkey and ClickHouse", () => {
     });
     try {
       await expect(onePass(config)).rejects.toThrow();
+      await expect(onePass(config)).rejects.toThrow();
       expect((await valkey.xPending(config.stream, config.group)).pending).toBe(
         1,
       );
       expect(await valkey.xLen(config.stream)).toBe(1);
+      expect(await valkey.exists(config.deadLetterStream)).toBe(0);
     } finally {
       await clickhouse.command({
         query: "rename table unavailable_generations to generations",
@@ -183,6 +213,45 @@ describe("generation storage against real Valkey and ClickHouse", () => {
       totalCharge: 20n,
       generationCount: 1n,
     });
+  });
+
+  it("dead-letters an unparseable entry and stores the entries around it", async () => {
+    const config = configuration();
+    const metrics = new WorkerMetrics({ collectProcessMetrics: false });
+    const organization = randomUUID();
+    const before = event(organization);
+    const after = event(organization);
+    const rejected = {
+      generation_id: randomUUID(),
+      properties: JSON.stringify({ event_schema_version: 2 }),
+    };
+    await valkey.xAdd(config.stream, `${timestamp}-0`, streamFields(before));
+    await valkey.xAdd(config.stream, `${timestamp}-1`, rejected);
+    await valkey.xAdd(config.stream, `${timestamp}-2`, streamFields(after));
+
+    await onePass(config, metrics);
+
+    expect(await storedIds(organization)).toEqual(
+      [before.generation_id, after.generation_id].sort(),
+    );
+    expect((await valkey.xPending(config.stream, config.group)).pending).toBe(
+      0,
+    );
+    expect(await valkey.xLen(config.stream)).toBe(0);
+    expect(
+      (await valkey.xRange(config.deadLetterStream, "-", "+")).map(
+        (entry) => entry.message,
+      ),
+    ).toEqual([
+      {
+        ...rejected,
+        dead_letter_source_id: `${timestamp}-1`,
+        dead_letter_reason: "EINVALID_GENERATION_EVENT",
+      },
+    ]);
+    expect(await metrics.render()).toContain(
+      'gradiated_worker_ingestion_dead_lettered_messages_total{reason="EINVALID_GENERATION_EVENT",service="worker"} 1',
+    );
   });
 
   it("does not double bill an insert committed before its stream acknowledgement was lost", async () => {

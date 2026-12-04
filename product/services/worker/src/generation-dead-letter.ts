@@ -1,0 +1,80 @@
+import type { RedisClientType } from "@gradiated/valkey";
+
+import type { WorkerErrorCode } from "./errors.js";
+
+export type DeadLetterReason = Extract<
+  WorkerErrorCode,
+  | "EINVALID_STREAM_ENTRY"
+  | "EINVALID_GENERATION_JSON"
+  | "EINVALID_GENERATION_EVENT"
+  | "EINVALID_STREAM_ID"
+  | "EINVALID_SETTLEMENT_SLOT"
+>;
+
+export const deadLetterReasons: readonly DeadLetterReason[] = [
+  "EINVALID_STREAM_ENTRY",
+  "EINVALID_GENERATION_JSON",
+  "EINVALID_GENERATION_EVENT",
+  "EINVALID_STREAM_ID",
+  "EINVALID_SETTLEMENT_SLOT",
+];
+
+export const deadLetterMaxLength = 100_000;
+
+// Valkey Cluster hashes only the first non-empty {tag}; without one it hashes
+// the whole key, so wrapping the key in braces keeps the same slot.
+export const deadLetterStreamKey = (stream: string): string => {
+  const open = stream.indexOf("{");
+  const close = open === -1 ? -1 : stream.indexOf("}", open + 1);
+
+  if (!/[{}]/.test(stream)) return `{${stream}}-dead`;
+
+  if (close <= open + 1) {
+    throw new Error("Generation stream key has an empty or unclosed hash tag");
+  }
+
+  const base = stream.slice(0, open).replace(/:$/, "");
+
+  return `${base}-dead${stream.slice(base.length)}`;
+};
+
+// Copies the entry only while this consumer still owns it, then acknowledges
+// and deletes it in the same script, so the entry is never lost or duplicated.
+const deadLetterScript = `
+local pending = redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[3], ARGV[3], 1)
+if #pending == 0 or pending[1][2] ~= ARGV[2] then return 0 end
+local entries = redis.call('XRANGE', KEYS[1], ARGV[3], ARGV[3])
+if #entries == 0 then return 0 end
+local fields = entries[1][2]
+table.insert(fields, 'dead_letter_source_id')
+table.insert(fields, ARGV[3])
+table.insert(fields, 'dead_letter_reason')
+table.insert(fields, ARGV[4])
+redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[5], '*', unpack(fields))
+redis.call('XACK', KEYS[1], ARGV[1], ARGV[3])
+redis.call('XDEL', KEYS[1], ARGV[3])
+return 1`;
+
+export const deadLetterEntry = async (
+  client: Pick<RedisClientType, "eval">,
+  config: {
+    stream: string;
+    deadLetterStream: string;
+    group: string;
+    consumer: string;
+  },
+  id: string,
+  reason: DeadLetterReason,
+): Promise<boolean> =>
+  Number(
+    await client.eval(deadLetterScript, {
+      keys: [config.stream, config.deadLetterStream],
+      arguments: [
+        config.group,
+        config.consumer,
+        id,
+        reason,
+        String(deadLetterMaxLength),
+      ],
+    }),
+  ) === 1;

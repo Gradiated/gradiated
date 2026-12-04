@@ -7,6 +7,10 @@ import {
   Registry,
 } from "prom-client";
 
+import {
+  deadLetterReasons,
+  type DeadLetterReason,
+} from "./generation-dead-letter.js";
 import { serviceLog } from "./logging.js";
 
 export type WorkerLoop =
@@ -62,6 +66,7 @@ export class WorkerMetrics {
   private readonly ingestionLag: Gauge<"kind">;
   private readonly ingestionMessages: Counter<"source">;
   private readonly ingestionDeletedMessages: Counter;
+  private readonly ingestionDeadLetteredMessages: Counter<"reason">;
   private readonly routedDeployments: Gauge;
   private readonly modelReplicas: Gauge<"model">;
   private readonly modelReadyReplicas: Gauge<"model">;
@@ -155,6 +160,15 @@ export class WorkerMetrics {
       help: "Pending generation messages that left the stream before ClickHouse ingested them.",
       registers: [this.registry],
     });
+    this.ingestionDeadLetteredMessages = new Counter({
+      name: "gradiated_worker_ingestion_dead_lettered_messages_total",
+      help: "Generation messages the worker could not parse, moved to the dead-letter stream.",
+      labelNames: ["reason"],
+      registers: [this.registry],
+    });
+    for (const reason of deadLetterReasons) {
+      this.ingestionDeadLetteredMessages.inc({ reason }, 0);
+    }
     this.ingestionDemand = new Gauge({
       name: "gradiated_worker_ingestion_outstanding_messages",
       help: "Shared unread plus pending messages from one consumer-group snapshot.",
@@ -279,6 +293,10 @@ export class WorkerMetrics {
 
   recordDeletedMessages(count: number): void {
     if (count > 0) this.ingestionDeletedMessages.inc(count);
+  }
+
+  recordDeadLetteredMessage(reason: DeadLetterReason): void {
+    this.ingestionDeadLetteredMessages.inc({ reason });
   }
 
   recordIngestionBacklog({

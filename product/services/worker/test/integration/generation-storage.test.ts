@@ -105,13 +105,14 @@ const storedIds = async (organizationId: string) =>
   (
     await (
       await clickhouse.query({
-        query:
-          "select id from generations where organization_id = {id:UUID} order by id",
+        query: "select id from generations where organization_id = {id:UUID}",
         query_params: { id: organizationId },
         format: "JSONEachRow",
       })
     ).json<{ id: string }>()
-  ).map((row) => row.id);
+  )
+    .map((row) => row.id)
+    .sort();
 const settlements = () =>
   createGenerationSettlementReader(clickhouse).getOrganizationSettlements(
     slotId,

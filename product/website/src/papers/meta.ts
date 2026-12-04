@@ -21,7 +21,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Group Relative Policy Optimization",
     year: 2024,
     oneLiner:
-      "Start here when answers to the same question earn different rewards. The model compares each answer with the group and reinforces the better ones, without needing a separate critic.",
+      "Start here when answers to the same question earn different rewards. GRPO reinforces above-average answers without needing a separate critic.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -32,7 +32,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Decoupled Clip and Dynamic Sampling Policy Optimization",
     year: 2025,
     oneLiner:
-      "Too many questions produce all wins or all losses, or the model keeps repeating the same answer. DAPO resamples to find groups with mixed outcomes and gives promising rare tokens more room to gain probability.",
+      "Too many questions produce all wins or all losses. DAPO samples for mixed outcomes and gives promising rare tokens more room to gain probability.",
     linesOfCode: 39,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -43,7 +43,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "GRPO Done Right",
     year: 2025,
     oneLiner:
-      "Wrong answers keep getting longer. GRPO spreads a long mistake’s penalty over more tokens. Dr. GRPO removes that length discount, so each token in a long wrong answer still gets its share of the penalty.",
+      "Wrong answers keep getting longer. Dr. GRPO removes the length discount that gives each token in a long mistake a weaker penalty.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -54,7 +54,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Group Sequence Policy Optimization",
     year: 2025,
     oneLiner:
-      "You reuse answers, but token probabilities jump around, especially with mixture-of-experts routing. GSPO measures how much the whole answer’s probability has shifted, accounts for its length, and makes one clipping decision for the answer.",
+      "Token probabilities jump around when you reuse answers, especially with mixture-of-experts routing. GSPO makes one length-adjusted clipping decision for the whole answer.",
     linesOfCode: 47,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -65,7 +65,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Clipped IS-weight Policy Optimization",
     year: 2025,
     oneLiner:
-      "Suppose the model says “wait,” checks its work, and gets the answer right. After one training update, “wait” becomes much more likely. If you reuse that answer, GRPO can stop reinforcing “wait” because its probability already jumped. CISPO keeps reinforcing it, with a cap on how much it counts.",
+      "The model says “wait,” checks its work, and gets the answer right. If you reuse that answer, CISPO can still reinforce “wait” after GRPO’s clipping would stop it, with a cap on how much it counts.",
     linesOfCode: 41,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -76,7 +76,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "REINFORCE Leave-One-Out",
     year: 2024,
     oneLiner:
-      "You care how much one answer beats another. Each answer is compared with the others’ mean reward. With two answers to the same prompt, a 9–2 pair carries more weight than a 9–8 near tie.",
+      "You care how much one answer beats another. RLOO compares each answer with the others’ average reward, so a 9–2 pair counts more than a 9–8 near tie.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -87,7 +87,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Value-based Augmented Proximal Policy Optimization",
     year: 2025,
     oneLiner:
-      "Some answers take three steps and others take thirty, but you only find out at the end whether they’re right. VAPO trains a critic to estimate how promising each partial answer looks. For longer answers, it lets the final result carry further back, so earlier steps can learn from the outcome.",
+      "Some answers take three steps, others thirty, and only the result gets scored. VAPO uses a critic to estimate progress and carries feedback further back on longer answers.",
     linesOfCode: 52,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -98,7 +98,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Generalized Knowledge Distillation",
     year: 2024,
     oneLiner:
-      "A small model can follow the teacher’s examples and still go off track when writing on its own. GKD lets the student generate an answer, then uses the teacher’s next-token predictions to train it on the path it actually took.",
+      "The student follows the teacher’s examples but goes off track on its own. GKD lets it write an answer, then learn what the teacher would predict after each step.",
     linesOfCode: 26,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -109,7 +109,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Knowledge Distillation with Reverse KL",
     year: 2024,
     oneLiner:
-      "A small model can confidently give an answer its teacher considers unlikely. MiniLLM trains on the student’s own answers and uses reverse KL to push down choices the student favors much more than the teacher does.",
+      "The student confidently gives answers its teacher considers unlikely. MiniLLM samples the student’s answers and uses reverse KL to penalize those overconfident choices.",
     linesOfCode: 25,
     computeTier: "1× GPU · Interactive Trainer",
   },

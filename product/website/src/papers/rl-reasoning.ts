@@ -11,7 +11,7 @@ export const rlReasoningPapers: PaperGuide[] = [
     arxivUrl: "https://arxiv.org/abs/2402.03300",
     category: "Reinforcement Learning",
     oneLiner:
-      "Start here when answers to the same question earn different rewards. The model compares each answer with the group and reinforces the better ones, without needing a separate critic.",
+      "Start here when answers to the same question earn different rewards. GRPO reinforces above-average answers without needing a separate critic.",
     story:
       "Classic PPO for LLMs forces you to train and hold a second full-size critic network in GPU memory just to estimate per-token baselines, doubling compute and destabilizing training whenever the critic lags behind the policy. DeepSeekMath showed that for verifiable tasks like math and code, you can throw the critic away and use the prompt's own rollout group as a free, zero-parameter baseline.",
     insight:
@@ -266,7 +266,7 @@ Estimate  ~28 min · ~$2.20 · max_steps=80 · warnings: 0`,
     arxivUrl: "https://arxiv.org/abs/2503.14476",
     category: "Reinforcement Learning",
     oneLiner:
-      "Too many questions produce all wins or all losses, or the model keeps repeating the same answer. DAPO resamples to find groups with mixed outcomes and gives promising rare tokens more room to gain probability.",
+      "Too many questions produce all wins or all losses. DAPO samples for mixed outcomes and gives promising rare tokens more room to gain probability.",
     story:
       "When open-source teams tried reproducing DeepSeek-R1 with vanilla GRPO, runs routinely collapsed into repetitive, low-entropy answers after a few dozen steps — and long reasoning chains got crushed by equal-per-sequence averaging. DAPO dissected the failure modes into four surgical fixes that halved training steps to 50 points on AIME.",
     insight:
@@ -500,7 +500,7 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
     arxivUrl: "https://arxiv.org/abs/2503.20783",
     category: "Reinforcement Learning",
     oneLiner:
-      "Wrong answers keep getting longer. GRPO spreads a long mistake’s penalty over more tokens. Dr. GRPO removes that length discount, so each token in a long wrong answer still gets its share of the penalty.",
+      "Wrong answers keep getting longer. Dr. GRPO removes the length discount that gives each token in a long mistake a weaker penalty.",
     story:
       "Why do GRPO-trained reasoning models suddenly start rambling for 4,000 tokens whenever they're stuck on a problem? Dr. GRPO caught two subtle math bugs baked into GRPO: dividing loss by sequence length $|y_i|$ rewards longer wrong responses (each bad token gets a smaller penalty), and dividing advantage by $\\operatorname{std}(r)$ overweights trivial or near-impossible questions.",
     insight:
@@ -735,7 +735,7 @@ Estimate  ~24 min · ~$1.90 · max_steps=80 · warnings: 0`,
     arxivUrl: "https://arxiv.org/abs/2507.18071",
     category: "Reinforcement Learning",
     oneLiner:
-      "You reuse answers, but token probabilities jump around, especially with mixture-of-experts routing. GSPO measures how much the whole answer’s probability has shifted, accounts for its length, and makes one clipping decision for the answer.",
+      "Token probabilities jump around when you reuse answers, especially with mixture-of-experts routing. GSPO makes one length-adjusted clipping decision for the whole answer.",
     story:
       "When training Mixture-of-Experts models with token-level GRPO, tiny router flips between sampling and training cause individual token importance ratios to explode, destabilizing entire runs. The Qwen team discovered that lifting importance sampling to the sequence level — matching the sequence-level reward — makes MoE RL rock solid.",
     insight:
@@ -959,7 +959,7 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
     arxivUrl: "https://arxiv.org/abs/2506.13585",
     category: "Reinforcement Learning",
     oneLiner:
-      "Suppose the model says “wait,” checks its work, and gets the answer right. After one training update, “wait” becomes much more likely. If you reuse that answer, GRPO can stop reinforcing “wait” because its probability already jumped. CISPO keeps reinforcing it, with a cap on how much it counts.",
+      "The model says “wait,” checks its work, and gets the answer right. If you reuse that answer, CISPO can still reinforce “wait” after GRPO’s clipping would stop it, with a cap on how much it counts.",
     story:
       "PPO and GRPO clip the objective via $\\min(r_t A_t,\\, \\operatorname{clip}(r_t) A_t)$, which sets the gradient to exactly zero on any token whose ratio crosses the clip boundary. MiniMax-M1 noticed that low-probability reasoning pivot tokens ('Wait', 'However', 'Let me double check') get clipped out early and stop learning — especially when rollouts arrive 1 step behind the latest weights.",
     insight:
@@ -1161,7 +1161,7 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
     arxivUrl: "https://arxiv.org/abs/2402.14740",
     category: "Reinforcement Learning",
     oneLiner:
-      "You care how much one answer beats another. Each answer is compared with the others’ mean reward. With two answers to the same prompt, a 9–2 pair carries more weight than a 9–8 near tie.",
+      "You care how much one answer beats another. RLOO compares each answer with the others’ average reward, so a 9–2 pair counts more than a 9–8 near tie.",
     story:
       "In GRPO, subtracting the group mean that includes sample $i$ shrinks the advantage by $(K-1)/K$, and dividing by a 4-sample standard deviation injects huge variance. Cohere showed that classic REINFORCE with a leave-one-out baseline beats PPO while needing only $K=4$ completions per prompt and zero critic network.",
     insight:
@@ -1376,7 +1376,7 @@ Estimate  ~18 min · ~$1.45 · max_steps=80 · warnings: 0`,
     arxivUrl: "https://arxiv.org/abs/2504.05118",
     category: "Reinforcement Learning",
     oneLiner:
-      "Some answers take three steps and others take thirty, but you only find out at the end whether they’re right. VAPO trains a critic to estimate how promising each partial answer looks. For longer answers, it lets the final result carry further back, so earlier steps can learn from the outcome.",
+      "Some answers take three steps, others thirty, and only the result gets scored. VAPO uses a critic to estimate progress and carries feedback further back on longer answers.",
     story:
       "ByteDance Seed studied why long-horizon reasoning RL collapses when traces stretch past thousands of tokens. VAPO combined four stabilizing mechanisms: value-guided credit assignment with decoupled length-adaptive discounting, asymmetric Clip-Higher (0.20 / 0.28), group-level filtering, and a small positive-example NLL imitation term on passing traces so correct reasoning patterns never wash out.",
     insight:

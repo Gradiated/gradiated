@@ -10,9 +10,12 @@ installs need neither GitHub nor a build step.
                                        point both package.json files at it
                                        (then run `pnpm install` in product/)
     gradiated-auth.py --check          rebuild the pinned commit's tarball and
-                                       require it byte-for-byte (CI)
+                                       require the same contents (CI)
 
-`pnpm pack` is reproducible for the same pnpm version; the repository pins pnpm.
+`pnpm pack` writes the same tar for the same pnpm version (the repository pins
+it), but gzips it with Node's zlib, whose output differs between Node versions.
+So --check compares the archives' contents, each file's path, mode and bytes,
+not the compressed bytes; the lockfile pins the vendored file's integrity.
 """
 
 from __future__ import annotations
@@ -83,6 +86,18 @@ def pack(commit: str) -> bytes:
         return packed.read_bytes()
 
 
+def contents(archive: bytes) -> list[tuple[str, int, str]]:
+    """Each file of a packed tarball: path, mode and content digest."""
+    entries = []
+    with tarfile.open(fileobj=io.BytesIO(archive), mode='r:gz') as tar:
+        for member in tar.getmembers():
+            if not member.isfile():
+                continue
+            data = tar.extractfile(member).read()
+            entries.append((member.name, member.mode, hashlib.sha256(data).hexdigest()))
+    return sorted(entries)
+
+
 def repin(commit: str) -> None:
     data = pack(commit)
     VENDOR.mkdir(exist_ok=True)
@@ -104,12 +119,13 @@ def check() -> None:
     others = [path.name for path in VENDOR.glob('gradiated-auth-*.tgz') if path != vendored]
     if others:
         sys.exit(f'Stale tarballs in product/vendor: {others}')
-    expected = hashlib.sha256(pack(commit)).hexdigest()
-    actual = hashlib.sha256(vendored.read_bytes()).hexdigest()
+    expected = contents(pack(commit))
+    actual = contents(vendored.read_bytes())
     if expected != actual:
-        sys.exit(f'{vendored.name} is {actual}, but packing grad@{commit} gives {expected}. '
-                 f'Re-run with --commit {commit} (same pnpm version as CI).')
-    print(f'{vendored.name} matches grad@{commit} ({actual}).')
+        differing = sorted({entry[0] for entry in set(expected) ^ set(actual)})
+        sys.exit(f'{vendored.name} differs from packing grad@{commit} in: {", ".join(differing)}. '
+                 f'Re-run with --commit {commit}.')
+    print(f'{vendored.name} has the contents of grad@{commit}: {len(actual)} files.')
 
 
 def main() -> None:

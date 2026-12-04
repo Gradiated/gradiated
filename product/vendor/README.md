@@ -14,4 +14,6 @@ gradctl deps gradiated-auth -- --commit <full grad commit>
 ```
 
 CI runs `python3 tools/vendor/gradiated-auth.py --check`, which packs the
-pinned commit again and requires the vendored tarball byte for byte.
+pinned commit again and requires the same files, modes and contents. (The gzip
+bytes depend on Node's zlib, so they are not compared; the lockfile pins the
+vendored file's integrity.)

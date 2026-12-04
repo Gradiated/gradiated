@@ -21,7 +21,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Group Relative Policy Optimization",
     year: 2024,
     oneLiner:
-      "Drop the giant PPO value critic completely — sample a group of G completions per prompt and normalize rewards against the group mean and standard deviation.",
+      "Start here when answers to the same question earn different rewards. The model compares each answer with the group and reinforces the better ones, without needing a separate critic.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -32,7 +32,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Decoupled Clip and Dynamic Sampling Policy Optimization",
     year: 2025,
     oneLiner:
-      "Fix GRPO's entropy collapse and noisy gradients with asymmetric Clip-Higher (0.28), dynamic zero-variance sampling, and soft overlong reward shaping.",
+      "Too many questions produce all wins or all losses, or the model keeps repeating the same answer. DAPO resamples to find groups with mixed outcomes and gives promising rare tokens more room to gain probability.",
     linesOfCode: 39,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -43,7 +43,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "GRPO Done Right",
     year: 2025,
     oneLiner:
-      "Remove two hidden biases in GRPO — response-length normalization and std-division — so models stop bloating wrong answers to dilute negative gradients.",
+      "Wrong answers keep getting longer. GRPO spreads a long mistake’s penalty over more tokens. Dr. GRPO removes that length discount, so each token in a long wrong answer still gets its share of the penalty.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -54,7 +54,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Group Sequence Policy Optimization",
     year: 2025,
     oneLiner:
-      "Replace noisy per-token importance ratios with a sequence-level geometric mean ratio so MoE models and long multi-turn RL runs stop diverging.",
+      "You reuse answers, but token probabilities jump around, especially with mixture-of-experts routing. GSPO measures how much the whole answer’s probability has shifted, accounts for its length, and makes one clipping decision for the answer.",
     linesOfCode: 47,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -65,7 +65,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Clipped IS-weight Policy Optimization",
     year: 2025,
     oneLiner:
-      "Clip the importance weight with stop-gradient instead of zeroing out the policy gradient — keeping rare 'Aha!' reflection tokens alive while overlapping rollouts with training.",
+      "Suppose the model says “wait,” checks its work, and gets the answer right. After one training update, “wait” becomes much more likely. If you reuse that answer, GRPO can stop reinforcing “wait” because its probability already jumped. CISPO keeps reinforcing it, with a cap on how much it counts.",
     linesOfCode: 41,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -76,7 +76,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "REINFORCE Leave-One-Out",
     year: 2024,
     oneLiner:
-      "When group size is small (K=2 or K=4), use the unbiased leave-one-out baseline instead of noisy group standard deviation.",
+      "You care how much one answer beats another. Each answer is compared with the others’ mean reward. With two answers to the same prompt, a 9–2 pair carries more weight than a 9–8 near tie.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },

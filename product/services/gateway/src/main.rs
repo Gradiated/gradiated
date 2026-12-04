@@ -184,6 +184,13 @@ async fn connect_serving_state(config: &GatewayConfig) -> Result<ValkeyServingSt
 fn access_tokens(
     settings: &gradiated_gateway::AccessTokenConfig,
 ) -> Option<std::sync::Arc<gradiated_gateway::AccessTokens>> {
+    if settings.worker_ready.as_deref() != Some(gradiated_gateway::WORKER_CONTRACT) {
+        error!(
+            error = %gradiated_gateway::SetupError::WorkerNotReady,
+            "access tokens refused"
+        );
+        return None;
+    }
     warn!(
         issuer = %settings.issuer,
         audience = %settings.audience,

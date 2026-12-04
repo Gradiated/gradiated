@@ -174,10 +174,14 @@ pub fn extract_credential(
         Some(_) => bearer,
         None => standard,
     };
-    if let Some(TokenKind::Access(token)) = token.and_then(classify) {
-        return checked_secret(token)
-            .map(Presented::AccessToken)
-            .map_err(|_| AuthenticationError::InvalidAccessToken);
+    // The 4096-byte cap applies to the whole value, prefix included.
+    if let Some(value) = token.filter(|value| matches!(classify(value), Some(TokenKind::Access(_))))
+    {
+        let value = checked_secret(value).map_err(|_| AuthenticationError::InvalidAccessToken)?;
+        return match classify(value) {
+            Some(TokenKind::Access(jws)) if !jws.is_empty() => Ok(Presented::AccessToken(jws)),
+            _ => Err(AuthenticationError::InvalidAccessToken),
+        };
     }
 
     extract_api_key(headers).map(Presented::ApiKey)

@@ -47,7 +47,8 @@ pub use readiness::DependencyReadiness;
 pub use runtime::{FallbackRouter, OpenRouterClient, RuntimeTlsConfig, SglangClient};
 pub use serving_state::ValkeyServingState;
 pub use token_auth::{
-    AccessTokenSwitch, AccessTokenVerifier, AccessTokens, Subject, TokenPrincipal, TokenRejection,
+    AccessTokenSwitch, AccessTokenVerifier, AccessTokens, SetupError, Subject, TokenPrincipal,
+    TokenRejection, WORKER_CONTRACT,
 };
 pub use tokenizer::ModelTokenizer;
 

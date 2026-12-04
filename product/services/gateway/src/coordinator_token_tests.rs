@@ -252,6 +252,13 @@ async fn refused_tokens_never_read_serving_state() {
             GatewayError::InvalidAccessToken,
         ),
         (
+            "non-ASCII client_id",
+            issuer.issue(with(|principal| {
+                principal.client_id = "cl\u{e9}".to_owned()
+            })),
+            GatewayError::InvalidAccessToken,
+        ),
+        (
             "client_id over 300 characters",
             issuer.issue(with(|principal| principal.client_id = "c".repeat(301))),
             GatewayError::InvalidAccessToken,
@@ -491,4 +498,21 @@ async fn a_member_lists_the_models_their_organization_may_see() {
 
     assert_eq!(models.len(), 1);
     assert_eq!(state.lookups("member"), 1);
+}
+
+#[tokio::test]
+async fn the_size_cap_counts_the_access_token_prefix() {
+    let issuer = TokenIssuer::new(true);
+    let longest = format!("grada_{}", "a".repeat(4096 - 6));
+    let oversized = format!("grada_{}", "a".repeat(4096 - 5));
+
+    for (token, verified) in [(longest, 1), (oversized, 0)] {
+        let state = Arc::new(TestServingState::ready());
+        let bearer = format!("Bearer {token}");
+        let before = issuer.verifications();
+        let result = qualify_with(state, &issuer, &headers(&[("authorization", &bearer)])).await;
+
+        assert_eq!(result.err(), Some(GatewayError::InvalidAccessToken));
+        assert_eq!(issuer.verifications() - before, verified, "{}", token.len());
+    }
 }

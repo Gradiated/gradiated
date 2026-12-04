@@ -149,18 +149,23 @@ select json_build_object(
 from workspaces
 where id = $1";
 
-/// A row for every existing user, so a removed member's denial is cached too.
+/// Always one row, so every denial is cached too. Only customer organizations, as in
+/// `auth_members_v1`.
 const MEMBER_QUERY: &str = "\
 select json_build_object(
     'organization_id', $1::uuid,
-    'user_id', users.id,
-    'active', coalesce(organization_members.status = 'active', false)
-      or (users.is_staff and users.email_verified)
+    'user_id', $2::uuid,
+    'active', coalesce(
+      organizations.kind = 'customer'
+        and (organization_members.status = 'active' or (users.is_staff and users.email_verified)),
+      false
+    )
   )::text
-from users
+from (select 1) as request
+left join organizations on organizations.id = $1
+left join users on users.id = $2
 left join organization_members on organization_members.organization_id = $1
-    and organization_members.user_id = users.id
-where users.id = $2";
+    and organization_members.user_id = $2";
 
 /// Routing tries deployments in this order.
 const MODEL_QUERY: &str = "\

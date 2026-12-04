@@ -53,6 +53,8 @@ pub struct TokenPrincipal {
     pub workspace_id: Option<Uuid>,
     pub scopes: Vec<String>,
     pub actor: Option<String>,
+    pub issuer: String,
+    pub audience: String,
 }
 
 impl TokenPrincipal {
@@ -102,6 +104,14 @@ impl AccessTokenSwitch {
         std::fs::read_to_string(path).is_ok_and(|content| content.trim() == "on")
     }
 
+    /// Reads `path` before the gateway serves, then re-reads it in the background.
+    pub fn start(path: PathBuf) -> Self {
+        let switch = Self::default();
+        switch.set(Self::read(&path));
+        tokio::spawn(switch.clone().watch(path));
+        switch
+    }
+
     pub async fn watch(self, path: PathBuf) {
         let mut interval = tokio::time::interval(SWITCH_POLL_INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -116,26 +126,57 @@ impl AccessTokenSwitch {
     }
 }
 
+/// The usage worker's generation contract that accepts keyless events (#207).
+pub const WORKER_CONTRACT: &str = "generation-credentials-v1";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum SetupError {
+    #[error(
+        "GATEWAY_ACCESS_TOKENS_WORKER_READY must be generation-credentials-v1 once the usage \
+         worker accepts keyless events; access tokens stay refused"
+    )]
+    WorkerNotReady,
+}
+
 pub struct AccessTokens {
     verifier: Arc<dyn AccessTokenVerifier>,
     switch: AccessTokenSwitch,
+    issuer: String,
+    audience: String,
 }
 
 impl AccessTokens {
-    pub fn new(verifier: Arc<dyn AccessTokenVerifier>, switch: AccessTokenSwitch) -> Self {
-        Self { verifier, switch }
+    /// A token event reaching a worker without the keyless contract would stall the
+    /// settlement stream for every customer, so tokens need the worker's acknowledgement.
+    pub fn new(
+        config: &crate::AccessTokenConfig,
+        verifier: Arc<dyn AccessTokenVerifier>,
+        switch: AccessTokenSwitch,
+    ) -> Result<Self, SetupError> {
+        if config.worker_ready.as_deref() != Some(WORKER_CONTRACT) {
+            return Err(SetupError::WorkerNotReady);
+        }
+
+        Ok(Self {
+            verifier,
+            switch,
+            issuer: config.issuer.clone(),
+            audience: config.audience.clone(),
+        })
     }
 
     pub fn accepting(&self) -> bool {
         self.switch.is_on()
     }
 
+    /// The verifier's checks, then the issuer and audience again against this gateway's own.
     pub async fn verify(
         &self,
         token: &str,
         received_at: DateTime<Utc>,
     ) -> Result<TokenPrincipal, GatewayError> {
-        self.verifier
+        let principal = self
+            .verifier
             .verify(token, received_at)
             .await
             .map_err(|rejection| match rejection {
@@ -143,7 +184,15 @@ impl AccessTokens {
                 TokenRejection::KeysUnavailable(reason) => {
                     denied(reason, GatewayError::ServingStateUnavailable)
                 }
-            })
+            })?;
+        if principal.issuer != self.issuer {
+            return Err(denied("token_issuer", GatewayError::InvalidAccessToken));
+        }
+        if principal.audience != self.audience {
+            return Err(denied("token_audience", GatewayError::InvalidAccessToken));
+        }
+
+        Ok(principal)
     }
 }
 
@@ -198,6 +247,70 @@ mod tests {
             std::fs::write(&path, content).unwrap();
             assert_eq!(AccessTokenSwitch::read(&path), on, "{content:?}");
         }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn tokens_need_the_workers_acknowledgement_of_the_keyless_contract() {
+        let verifier = Arc::new(crate::token_test_support::FakeVerifier::default());
+        let mut config = crate::token_test_support::config();
+
+        for ready in [
+            None,
+            Some(""),
+            Some("generation-credentials-v0"),
+            Some("yes"),
+        ] {
+            config.worker_ready = ready.map(str::to_owned);
+            assert_eq!(
+                AccessTokens::new(&config, verifier.clone(), AccessTokenSwitch::default()).err(),
+                Some(SetupError::WorkerNotReady),
+                "{ready:?}"
+            );
+        }
+        config.worker_ready = Some(WORKER_CONTRACT.to_owned());
+        assert!(AccessTokens::new(&config, verifier, AccessTokenSwitch::default()).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_token_for_another_audience_or_issuer_is_refused_whatever_the_verifier_says() {
+        let issuer = crate::token_test_support::TokenIssuer::new(true);
+        let mut training = crate::token_test_support::member();
+        training.audience = "https://api.gradiated.com".to_owned();
+        let mut internal = crate::token_test_support::member();
+        internal.audience = "https://api.gradiated.com/internal".to_owned();
+        let mut foreign = crate::token_test_support::member();
+        foreign.issuer = "https://evil.example".to_owned();
+
+        for principal in [training, internal, foreign] {
+            let token = issuer.issue(principal.clone());
+            let jws = token.strip_prefix(ACCESS_TOKEN_PREFIX).unwrap();
+
+            assert_eq!(
+                issuer.tokens.verify(jws, Utc::now()).await.err(),
+                Some(GatewayError::InvalidAccessToken),
+                "{principal:?}"
+            );
+        }
+        let jws = issuer.issue(crate::token_test_support::member());
+        assert!(issuer
+            .tokens
+            .verify(jws.strip_prefix(ACCESS_TOKEN_PREFIX).unwrap(), Utc::now())
+            .await
+            .is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_switch_is_read_before_the_gateway_serves() {
+        let directory = std::env::temp_dir().join(format!("switch-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("access-tokens");
+
+        std::fs::write(&path, "on").unwrap();
+        assert!(AccessTokenSwitch::start(path.clone()).is_on());
+        std::fs::write(&path, "off").unwrap();
+        assert!(!AccessTokenSwitch::start(path.clone()).is_on());
+        assert!(!AccessTokenSwitch::start(directory.join("missing")).is_on());
         std::fs::remove_dir_all(directory).unwrap();
     }
 

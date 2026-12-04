@@ -31,10 +31,11 @@ async fn every_query_runs_against_the_local_schema() {
     // query's parameter binding, including the digest compared as bytes.
     assert_eq!(reader.credential_json(&[0u8; 32]).await.unwrap(), None);
     assert_eq!(reader.workspace_json(Uuid::nil()).await.unwrap(), None);
-    assert_eq!(
-        reader.member_json(Uuid::nil(), Uuid::nil()).await.unwrap(),
-        None
-    );
+    assert!(reader
+        .member_json(Uuid::nil(), Uuid::nil())
+        .await
+        .unwrap()
+        .is_some_and(|record| record.contains(r#""active" : false"#)));
     assert_eq!(reader.model_json("absent/model").await.unwrap(), None);
     reader.model_ids().await.unwrap();
     assert_eq!(
@@ -446,21 +447,45 @@ async fn membership_reads_active_members_and_verified_staff_only() {
             .member_json(tenant.organization_id, *user)
             .await
             .unwrap()
-            .expect("every existing user has an answer");
+            .expect("every user has an answer");
         let member: crate::domain::GatewayMember =
             serde_json::from_str(&record).expect("the query should build the served shape");
         assert_eq!(member.organization_id, tenant.organization_id, "{index}");
         assert_eq!(member.user_id, *user, "{index}");
         assert_eq!(member.active, *active, "user {index}");
     }
-    assert_eq!(
-        reader
-            .member_json(tenant.organization_id, Uuid::now_v7())
+    let unknown = reader
+        .member_json(tenant.organization_id, Uuid::now_v7())
+        .await
+        .unwrap()
+        .expect("an unknown user still has an answer, so it is cached");
+    let unknown: crate::domain::GatewayMember = serde_json::from_str(&unknown).unwrap();
+    assert!(!unknown.active);
+
+    // Verified staff act only in customer organizations.
+    let staff = users
+        .iter()
+        .find(|user| user.staff && user.verified)
+        .unwrap();
+    reader
+        .client()
+        .await
+        .unwrap()
+        .execute(
+            "update organizations set kind = 'distribution_channel' where id = $1",
+            &[&tenant.organization_id],
+        )
+        .await
+        .unwrap();
+    for user in [staff.id, users[0].id] {
+        let record = reader
+            .member_json(tenant.organization_id, user)
             .await
-            .unwrap(),
-        None,
-        "an unknown user has no answer"
-    );
+            .unwrap()
+            .unwrap();
+        let member: crate::domain::GatewayMember = serde_json::from_str(&record).unwrap();
+        assert!(!member.active, "{user}");
+    }
 
     for User { id: user, .. } in &users {
         client

@@ -899,8 +899,11 @@ impl RequestCoordinator {
         if !claims.has_scope(INFERENCE_SCOPE) {
             return Err(denied("missing_scope", GatewayError::InsufficientScope));
         }
-        // The usage schema takes 1 to 300 characters; a token outside it is not ours.
-        if claims.client_id.is_empty() || claims.client_id.chars().count() > MAX_CLIENT_ID_CHARS {
+        // The usage schema takes 1 to 300 characters; ASCII keeps every count the same.
+        if claims.client_id.is_empty()
+            || claims.client_id.len() > MAX_CLIENT_ID_CHARS
+            || !claims.client_id.bytes().all(|byte| byte.is_ascii_graphic())
+        {
             return Err(denied("client_id", GatewayError::InvalidAccessToken));
         }
         let (Some(organization_id), Some(workspace_id)) =

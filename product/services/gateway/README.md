@@ -108,9 +108,19 @@ configured or not.
   `grad_` keys never wait on it.
   Until the library is adopted, a configured gateway logs a warning at start
   and keeps tokens refused.
+- **Worker gate.** A token event reaching a usage worker without the keyless
+  contract would stall the settlement stream for every customer, so the
+  gateway builds its token path only with
+  `GATEWAY_ACCESS_TOKENS_WORKER_READY=generation-credentials-v1`. Set it only
+  after the worker that accepts keyless events is deployed and has accepted a
+  synthetic token event.
+- **Startup.** The four `GATEWAY_ACCESS_TOKEN*` settings go together: setting
+  only some of them stops the gateway at startup with an error naming the
+  missing ones.
 - **Authorization.** A user token needs the `inference` scope, no `act`, and
   canonical `org` and `ws`. `ws` must be a workspace of `org`, the user an
-  active member of it (or verified staff, as for keys in `auth_principals_v1`),
+  active member of it (or verified staff, as for keys in `auth_principals_v1`)
+  of a customer organization,
   the workspace unarchived and the organization active. Membership is cached at
   most 15 s (`member:<org>:<user>`), so a removed member's unexpired token is
   refused within 15 s. Service tokens go only to the eval lane.
@@ -325,6 +335,7 @@ The local endpoints are:
 | `GATEWAY_ACCESS_TOKENS_SWITCH_FILE`             | no                   | access tokens off               |
 | `GATEWAY_ACCESS_TOKEN_ISSUER`                   | with the switch file | none                            |
 | `GATEWAY_ACCESS_TOKEN_AUDIENCE`                 | with the switch file | none                            |
+| `GATEWAY_ACCESS_TOKENS_WORKER_READY`            | with the switch file | tokens refused                  |
 | `GATEWAY_ACCESS_TOKEN_JWKS_URL`                 | with the switch file | none                            |
 
 Valkey is always accessed with the cluster protocol. The local one-node

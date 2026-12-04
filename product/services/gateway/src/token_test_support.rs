@@ -54,7 +54,10 @@ impl TokenIssuer {
         let verifier = Arc::new(FakeVerifier::default());
         let switch = AccessTokenSwitch::default();
         switch.set(on);
-        let tokens = Arc::new(AccessTokens::new(verifier.clone(), switch.clone()));
+        let tokens = Arc::new(
+            AccessTokens::new(&config(), verifier.clone(), switch.clone())
+                .expect("the worker is ready"),
+        );
 
         Self {
             verifier,
@@ -87,6 +90,19 @@ impl TokenIssuer {
     }
 }
 
+pub(crate) const ISSUER: &str = "https://api.gradiated.com";
+pub(crate) const INFERENCE: &str = "https://api.gradiated.com/inference";
+
+pub(crate) fn config() -> crate::AccessTokenConfig {
+    crate::AccessTokenConfig {
+        switch_file: "/nonexistent/access-tokens".into(),
+        issuer: ISSUER.to_owned(),
+        audience: INFERENCE.to_owned(),
+        jwks_url: "http://127.0.0.1:1/api/auth/jwks".to_owned(),
+        worker_ready: Some(crate::token_auth::WORKER_CONTRACT.to_owned()),
+    }
+}
+
 pub(crate) fn member() -> TokenPrincipal {
     TokenPrincipal {
         subject: Subject::User(USER_ID),
@@ -95,6 +111,8 @@ pub(crate) fn member() -> TokenPrincipal {
         workspace_id: Some(WORKSPACE_ID),
         scopes: vec!["inference".to_owned(), "offline_access".to_owned()],
         actor: None,
+        issuer: ISSUER.to_owned(),
+        audience: INFERENCE.to_owned(),
     }
 }
 
@@ -106,5 +124,7 @@ pub(crate) fn service(name: &str, scopes: &[&str]) -> TokenPrincipal {
         workspace_id: None,
         scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
         actor: None,
+        issuer: ISSUER.to_owned(),
+        audience: INFERENCE.to_owned(),
     }
 }

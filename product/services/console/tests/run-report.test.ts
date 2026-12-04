@@ -1,14 +1,16 @@
+import { Grad } from "@gradiated/grad";
 import { describe, expect, it } from "vitest";
 
 import {
   decisionPydantic,
+  decisionTypeScript,
+  scoreScale,
   decisionReportOf,
   decisionZod,
-  examplesQuery,
   isMissingExamplesRoute,
   noExamples,
   pyField,
-  readExamplesPage,
+  pyFields,
   decisionPython,
   formatPercent,
   formatPoints,
@@ -145,22 +147,33 @@ describe("run report", () => {
     );
   });
 
-  it("reads an examples page and builds its query", () => {
-    expect(
-      Object.fromEntries(
-        examplesQuery({ filter: "disagree", q: "sql", limit: 20 }).filter(
-          ([, v]) => v !== undefined,
-        ),
-      ),
-    ).toEqual({ limit: 20, filter: "disagree", q: "sql" });
-    const page = readExamplesPage(
-      examplesPage(
-        "run_1",
-        routerExamples(30),
-        new URL("https://x/v1/runs/run_1/examples?filter=disagree"),
-        ROUTER_FALLBACK,
-      ),
-    );
+  it("reads examples through the SDK's listRunExamples, keeping model and question names", async () => {
+    const seen: URL[] = [];
+    const grad = new Grad({
+      baseURL: "https://grad.test",
+      apiKey: "",
+      fetch: (async (input: RequestInfo | URL) => {
+        const url = new URL(
+          input instanceof Request ? input.url : String(input),
+        );
+        seen.push(url);
+        return new Response(
+          JSON.stringify(
+            examplesPage("run_1", routerExamples(30), url, ROUTER_FALLBACK),
+          ),
+          { headers: { "content-type": "application/json" } },
+        );
+      }) as typeof fetch,
+    });
+    const page = await grad.api.listRunExamples("run_1", {
+      limit: 20,
+      filter: "disagree",
+    });
+    expect(seen[0]!.pathname).toBe("/v1/runs/run_1/examples");
+    expect(Object.fromEntries(seen[0]!.searchParams)).toEqual({
+      limit: "20",
+      filter: "disagree",
+    });
     expect(page.available).toBe(true);
     expect(page.data.length).toBeGreaterThan(0);
     expect(page.data.every((e) => e.router!.pick !== e.router!.oracle)).toBe(
@@ -226,5 +239,128 @@ describe("run report", () => {
     expect(formatPoints(0.0198)).toBe("2 pts");
     expect(formatPercent(0.62)).toBe("62%");
     expect(formatPercent(null)).toBe("—");
+  });
+
+  it("gives score fields the trained scale and every field a description", () => {
+    const q = (options: string[], extra: Record<string, unknown> = {}) =>
+      ({
+        type: "score",
+        text: "How urgent?",
+        options,
+        examples: { train: 1, selection: 0, report: 0 },
+        labels: { train: {}, report: {} },
+        training: null,
+        calibration: null,
+        ...extra,
+      }) as never;
+    expect(scoreScale(q(["1", "2", "3"], { levels: [1, 2, 3] }))).toEqual({
+      kind: "range",
+      lo: 1,
+      hi: 3,
+    });
+    expect(scoreScale(q(["1", "2", "3"], { levels: [1, 3, 5] }))).toEqual({
+      kind: "ints",
+      values: [1, 3, 5],
+    });
+    expect(scoreScale(q(["low", "mid", "high"]))).toEqual({
+      kind: "ordinal",
+      names: ["low", "mid", "high"],
+    });
+    expect(
+      scoreScale(
+        q(["1", "2"], {
+          optionText: {
+            "1": "1 - calm, nothing is on fire",
+            "2": "2 - urgent, a customer is blocked right now",
+          },
+        }),
+      ),
+    ).toEqual({ kind: "range", lo: 1, hi: 2 });
+    const ordinal = {
+      level: q(["low", "mid", "high"], { levels: ["low", "mid", "high"] }),
+    };
+    expect(decisionPydantic("t", ordinal)).toContain(
+      'level: Annotated[Literal["low", "mid", "high"], grad.ordinal] = Field(description="How urgent?")',
+    );
+    expect(decisionPython("t", ordinal).match(/^import grad$/gm)).toHaveLength(
+      1,
+    );
+    expect(decisionTypeScript("t", ordinal)).toContain(
+      'import { Grad, grad } from "@gradiated/grad";',
+    );
+    expect(decisionTypeScript("t", ordinal)).toContain(
+      'const decision = client.decision("t", { schema: T });',
+    );
+    expect(
+      decisionPydantic("t", { calm: q(["low", "high"], { text: null }) }),
+    ).toContain('description="calm"');
+  });
+
+  it("keeps Python attributes unique and class names valid", () => {
+    expect([
+      ...pyFields(["needs-escalation", "needs_escalation", "class"]),
+    ]).toEqual([
+      [
+        "needs-escalation",
+        { attr: "needs_escalation", alias: "needs-escalation" },
+      ],
+      [
+        "needs_escalation",
+        { attr: "needs_escalation_2", alias: "needs_escalation" },
+      ],
+      ["class", { attr: "class_", alias: "class" }],
+    ]);
+    const q = {
+      type: "noul",
+      text: "Escalate?",
+      options: ["true", "false"],
+      examples: { train: 1, selection: 0, report: 0 },
+      labels: { train: {}, report: {} },
+      training: null,
+      calibration: null,
+    } as never;
+    const py = decisionPydantic("123-triage", {
+      "needs-escalation": q,
+      needs_escalation: q,
+    });
+    expect(py).toContain("class Model123Triage(BaseModel):");
+    expect(py).toContain(
+      'needs_escalation_2: bool = Field(alias="needs_escalation", description="Escalate?")',
+    );
+    expect(decisionTypeScript("123-triage", { escalate: q })).toContain(
+      "const Model123Triage = z.object({",
+    );
+    expect(decisionPydantic("none", { escalate: q })).toContain(
+      "class ModelNone(BaseModel):",
+    );
+    expect(pyField("_hidden")).toEqual({ attr: "hidden", alias: "_hidden" });
+    expect(pyField("_class")).toEqual({ attr: "class_", alias: "_class" });
+    expect(pyField("model_config")).toEqual({
+      attr: "q_model_config",
+      alias: "model_config",
+    });
+    expect(decisionTypeScript("grad", { escalate: q })).toContain(
+      "const ModelGrad = z.object({",
+    );
+    expect(pyField("2fa")).toEqual({ attr: "q_2fa", alias: "2fa" });
+    expect(
+      decisionZod(
+        "t",
+        JSON.parse(
+          '{"__proto__": {"type": "noul", "text": "x", "options": ["true", "false"]}}',
+        ),
+      ),
+    ).toContain('["__proto__"]: z.boolean()');
+    expect(
+      scoreScale({
+        type: "score",
+        text: "Rate",
+        options: ["1", "3", "5"],
+        examples: { train: 1, selection: 0, report: 0 },
+        labels: { train: {}, report: {} },
+        training: null,
+        calibration: null,
+      } as never),
+    ).toEqual({ kind: "ints", values: [1, 3, 5] });
   });
 });

@@ -77,6 +77,14 @@ const ApiOnlyEnvironmentSchema = z.object({
   // the previous token keeps working during a rotation.
   TRAINING_INTERNAL_TOKEN: z.string().min(32).optional(),
   TRAINING_INTERNAL_TOKEN_PREVIOUS: z.string().min(32).optional(),
+  // grad's channels on the training listener that still take the static token
+  // beside service tokens; remove one to require its service token.
+  TRAINING_INTERNAL_STATIC_CHANNELS: z
+    .string()
+    .regex(
+      /^(prices|billing-check|usage-events|integrations)(,(prices|billing-check|usage-events|integrations))*$|^$/,
+    )
+    .default("prices,billing-check,usage-events,integrations"),
   TRAINING_INTERNAL_HOST: z.string().min(1).default("0.0.0.0"),
   TRAINING_INTERNAL_PORT: PortSchema.default(3_005),
   GPU_CONTROL_HOST: z.string().min(1).default("0.0.0.0"),

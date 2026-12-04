@@ -90,7 +90,11 @@ import {
 } from "./email/waitlist-welcome.js";
 import { parseApiEnvironment } from "./environment.js";
 import { createProfilingIngestApp } from "./ingest/profiling.js";
-import { createTrainingInternalApp } from "./training-internal.js";
+import {
+  createTrainingInternalApp,
+  SERVICE_CHANNELS,
+  type ServiceChannel,
+} from "./training-internal.js";
 import { createInClusterTokenEndpoint } from "./auth/in-cluster.js";
 import { serviceLog } from "./logging.js";
 import { ApiMetrics, startApiMetricsServer } from "./metrics.js";
@@ -493,6 +497,16 @@ const trainingInternalServer =
             workspaces,
             verifyAccessToken: auth.verifyAccessToken,
             audience: auth.resources.internal,
+          },
+          serviceTokens: {
+            verifyAccessToken: auth.verifyAccessToken,
+            audience: auth.resources.internal,
+            staticChannels: new Set(
+              environment.TRAINING_INTERNAL_STATIC_CHANNELS.split(",").filter(
+                (channel): channel is ServiceChannel =>
+                  channel in SERVICE_CHANNELS,
+              ),
+            ),
           },
         }).fetch,
         hostname: environment.TRAINING_INTERNAL_HOST,

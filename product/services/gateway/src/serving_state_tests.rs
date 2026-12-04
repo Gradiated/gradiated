@@ -328,6 +328,62 @@ impl Fixture {
 mod records {
     use super::*;
 
+    #[test]
+    fn membership_is_cached_at_most_fifteen_seconds() {
+        for (record, member) in [(300, 15), (60, 15), (15, 15), (5, 5), (1, 1)] {
+            assert_eq!(
+                member_cache_ttl(Duration::from_secs(record)),
+                Duration::from_secs(member),
+                "record TTL {record}"
+            );
+        }
+        assert_eq!(
+            member_cache_key(Uuid::from_u128(1), Uuid::from_u128(2)),
+            "member:00000000-0000-0000-0000-000000000001:00000000-0000-0000-0000-000000000002"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the local one-node Valkey cluster"]
+    async fn a_member_record_is_stored_with_the_member_ttl_and_read_back() {
+        let state = ValkeyServingState::connect(
+            "redis://127.0.0.1:6379",
+            PostgresReader::connect("postgres://127.0.0.1:5432/gradiated?sslmode=disable", None)
+                .unwrap(),
+            Duration::from_secs(300),
+        )
+        .await
+        .expect("local Valkey cluster should connect");
+        let (organization_id, user_id) = (Uuid::now_v7(), Uuid::now_v7());
+        let key = member_cache_key(organization_id, user_id);
+        let record = serde_json::json!({
+            "organization_id": organization_id,
+            "user_id": user_id,
+            "active": true,
+        })
+        .to_string();
+
+        let loaded: Option<crate::domain::GatewayMember> = state
+            .read_through_for(
+                "GatewayMember",
+                key.clone(),
+                member_cache_ttl(state.record_cache_ttl),
+                || async { Ok(Some(record.clone())) },
+            )
+            .await
+            .unwrap();
+        assert!(loaded.is_some_and(|member| member.active));
+
+        let ttl: i64 = state.query(redis::cmd("PTTL").arg(&key)).await.unwrap();
+        assert!((1..=15_000).contains(&ttl), "member TTL {ttl} ms");
+
+        // Served from the cache now: the database is never asked.
+        let cached = state.member(organization_id, user_id).await.unwrap();
+        assert_eq!(cached.map(|member| member.user_id), Some(user_id));
+
+        let _: i64 = state.query(redis::cmd("DEL").arg(&key)).await.unwrap();
+    }
+
     fn status_json(id: Uuid, extra: &str) -> String {
         format!(
             r#"{{"schema_version":1,"deployment_id":"{id}","runtime_revision":"r",
@@ -575,10 +631,12 @@ mod records {
         assert_eq!(public.organization_id, None);
         assert_eq!(null_owner.organization_id, None);
         assert_eq!(owned.organization_id, Some(owner));
-        let identity = |organization_id, workspace_id| crate::auth::AuthenticatedIdentity {
-            api_key_id: Uuid::from_u128(1),
-            organization_id,
-            workspace_id,
+        let identity = |organization_id, workspace_id| {
+            crate::auth::AuthenticatedIdentity::api_key(
+                Uuid::from_u128(1),
+                organization_id,
+                workspace_id,
+            )
         };
         let member = identity(owner, Uuid::from_u128(9));
         let outsider = identity(Uuid::from_u128(8), Uuid::from_u128(10));
@@ -612,10 +670,12 @@ mod records {
             .await
             .unwrap()
             .unwrap();
-        let identity = |organization_id| crate::auth::AuthenticatedIdentity {
-            api_key_id: Uuid::now_v7(),
-            organization_id,
-            workspace_id: Uuid::now_v7(),
+        let identity = |organization_id| {
+            crate::auth::AuthenticatedIdentity::api_key(
+                Uuid::now_v7(),
+                organization_id,
+                Uuid::now_v7(),
+            )
         };
 
         assert_eq!(model.organization_id, Some(owner));

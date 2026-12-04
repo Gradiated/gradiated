@@ -180,6 +180,21 @@ async fn connect_serving_state(config: &GatewayConfig) -> Result<ValkeyServingSt
     serving_state.map_err(at(Stage::Valkey))
 }
 
+/// No verifier is linked yet (`gradiated-auth`), so tokens stay refused.
+fn access_tokens(
+    settings: &gradiated_gateway::AccessTokenConfig,
+) -> Option<std::sync::Arc<gradiated_gateway::AccessTokens>> {
+    warn!(
+        issuer = %settings.issuer,
+        audience = %settings.audience,
+        switch_file = %settings.switch_file.display(),
+        "access tokens are configured, but this build has no access-token verifier; \
+         they stay refused"
+    );
+
+    None
+}
+
 fn application(
     config: &GatewayConfig,
     serving_state: Arc<ValkeyServingState>,
@@ -192,6 +207,10 @@ fn application(
     let coordinator = RequestCoordinator::new(serving_state)
         .with_verification_workspace(config.verification_workspace_id)
         .with_head_preview_workspaces(config.head_preview_workspace_ids.clone());
+    let coordinator = match config.access_tokens.as_ref().and_then(access_tokens) {
+        Some(tokens) => coordinator.with_access_tokens(tokens),
+        None => coordinator,
+    };
     let coordinator = if config.use_openrouter_fallback() {
         coordinator.with_legacy_openrouter_fallback()
     } else {

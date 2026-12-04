@@ -74,6 +74,7 @@ pub(super) enum StateRead {
     Credential,
     Workspace,
     Account,
+    Member,
     Model,
     Models,
     DeploymentStatuses,
@@ -124,6 +125,15 @@ impl ServingState for FailingState {
     ) -> Result<Option<GatewayAccount>, ServingStateError> {
         self.read(StateRead::Account)?;
         self.inner.account(organization_id).await
+    }
+
+    async fn member(
+        &self,
+        organization_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<crate::domain::GatewayMember>, ServingStateError> {
+        self.read(StateRead::Member)?;
+        self.inner.member(organization_id, user_id).await
     }
 
     async fn model_for(

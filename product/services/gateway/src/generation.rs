@@ -6,8 +6,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::{
-    auth::AuthenticatedIdentity, GatewayError, InputPriceType, InputTokenPrice, OutputPriceType,
-    OutputTokenPrice, ServiceTier,
+    auth::{AuthenticatedIdentity, Credential},
+    GatewayError, InputPriceType, InputTokenPrice, OutputPriceType, OutputTokenPrice, ServiceTier,
 };
 
 const MAX_JSON_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
@@ -448,9 +448,33 @@ pub struct GenerationIdentity {
     external_id: (),
     organization_id: Uuid,
     workspace_id: Uuid,
-    api_key_id: Uuid,
+    api_key_id: Option<Uuid>,
+    /// Absent for a key caller, whose event is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    credential_kind: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_id: Option<String>,
     model_id: String,
     served_release_digest: String,
+}
+
+pub const USER_TOKEN_CREDENTIAL_KIND: &str = "user_token";
+pub const SERVICE_TOKEN_CREDENTIAL_KIND: &str = "service_token";
+
+impl Credential {
+    pub fn kind(&self) -> Option<&'static str> {
+        match self {
+            Self::ApiKey { .. } => None,
+            Self::AccessToken {
+                subject: crate::token_auth::Subject::User(_),
+                ..
+            } => Some(USER_TOKEN_CREDENTIAL_KIND),
+            Self::AccessToken {
+                subject: crate::token_auth::Subject::Service(_),
+                ..
+            } => Some(SERVICE_TOKEN_CREDENTIAL_KIND),
+        }
+    }
 }
 
 impl GenerationIdentity {
@@ -471,7 +495,12 @@ impl GenerationIdentity {
             external_id: (),
             organization_id: caller.organization_id,
             workspace_id: caller.workspace_id,
-            api_key_id: caller.api_key_id,
+            api_key_id: caller.api_key_id(),
+            credential_kind: caller.credential.kind(),
+            client_id: match &caller.credential {
+                Credential::ApiKey { .. } => None,
+                Credential::AccessToken { client_id, .. } => Some(client_id.clone()),
+            },
             model_id,
             served_release_digest,
         })
@@ -494,11 +523,7 @@ impl GenerationIdentity {
         model_id: String,
         served_release_digest: String,
     ) -> Result<Self, GenerationIdentityError> {
-        let caller = AuthenticatedIdentity {
-            api_key_id,
-            organization_id,
-            workspace_id,
-        };
+        let caller = AuthenticatedIdentity::api_key(api_key_id, organization_id, workspace_id);
 
         Self::authenticated(&caller, model_id, served_release_digest)
     }
@@ -932,11 +957,7 @@ mod tests {
     }
 
     fn caller() -> AuthenticatedIdentity {
-        AuthenticatedIdentity {
-            api_key_id: Uuid::from_u128(1),
-            organization_id: Uuid::from_u128(2),
-            workspace_id: Uuid::from_u128(3),
-        }
+        AuthenticatedIdentity::api_key(Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3))
     }
 
     fn identity() -> GenerationIdentity {
@@ -1231,6 +1252,51 @@ mod tests {
             serde_json::to_string(&properties).unwrap(),
             PINNED_KEY_EVENT
         );
+    }
+
+    #[test]
+    fn an_access_token_callers_event_names_its_client_and_no_key() {
+        let caller = AuthenticatedIdentity {
+            credential: Credential::AccessToken {
+                subject: crate::token_auth::Subject::User(Uuid::from_u128(9)),
+                client_id: "grad-cli".to_owned(),
+            },
+            organization_id: Uuid::from_u128(2),
+            workspace_id: Uuid::from_u128(3),
+        };
+        let identity = GenerationIdentity::authenticated(
+            &caller,
+            "model-a".to_owned(),
+            format!("sha256:{}", "a".repeat(64)),
+        )
+        .unwrap();
+        let priced =
+            PricedUsage::calculate(&prices(), NormalizedUsage::new(100, 40, 0, 20, 5).unwrap())
+                .unwrap();
+        let terminal =
+            TerminalOutcome::succeeded(FinishReason::parse("stop".to_owned()).unwrap(), true);
+        let token = serde_json::to_value(GenerationProperties::new(
+            identity,
+            ServiceTier::Default,
+            true,
+            priced,
+            terminal,
+            timing(),
+        ))
+        .unwrap();
+        let mut key: Value = serde_json::from_str(PINNED_KEY_EVENT).unwrap();
+
+        assert_eq!(token["api_key_id"], Value::Null);
+        assert_eq!(token["credential_kind"], "user_token");
+        assert_eq!(token["client_id"], "grad-cli");
+        assert_eq!(token["organization_id"], key["organization_id"]);
+        assert_eq!(token["workspace_id"], key["workspace_id"]);
+        // Otherwise the very event a key caller gets.
+        let key = key.as_object_mut().unwrap();
+        key.insert("api_key_id".to_owned(), Value::Null);
+        key.insert("credential_kind".to_owned(), "user_token".into());
+        key.insert("client_id".to_owned(), "grad-cli".into());
+        assert_eq!(&token, &Value::Object(key.clone()));
     }
 
     const PINNED_KEY_EVENT: &str = concat!(

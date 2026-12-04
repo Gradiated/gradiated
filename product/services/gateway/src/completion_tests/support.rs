@@ -389,6 +389,14 @@ impl ServingState for RecordingServingState {
         Ok(None)
     }
 
+    async fn member(
+        &self,
+        _organization_id: Uuid,
+        _user_id: Uuid,
+    ) -> Result<Option<crate::domain::GatewayMember>, ServingStateError> {
+        Ok(None)
+    }
+
     async fn model_for(
         &self,
         _access: crate::ModelAccess,
@@ -532,11 +540,7 @@ pub(super) fn qualified_request(deployment_count: u128) -> QualifiedRequest {
             generation_id: Uuid::now_v7(),
             received_at: Utc::now(),
         },
-        identity: AuthenticatedIdentity {
-            api_key_id: Uuid::now_v7(),
-            organization_id: Uuid::now_v7(),
-            workspace_id: Uuid::now_v7(),
-        },
+        identity: AuthenticatedIdentity::api_key(Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()),
         local: Some(LocalCapacity {
             release_digest: template.served_release_digest().unwrap(),
             deployment: template,

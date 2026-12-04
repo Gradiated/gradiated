@@ -31,18 +31,24 @@ mod session_telemetry;
 mod systemone;
 #[cfg(test)]
 mod test_support;
+mod token_auth;
+#[cfg(test)]
+mod token_test_support;
 mod tokenizer;
 mod valkey_auth;
 
 pub use adapter::{AdapterFormat, PrivateAdapter};
 pub use completion::CompletionService;
-pub use config::GatewayConfig;
+pub use config::{AccessTokenConfig, GatewayConfig};
 pub use coordinator::RequestCoordinator;
 pub use http::{browser_cors, router, GatewayState};
 pub use postgres_reader::PostgresReader;
 pub use readiness::DependencyReadiness;
 pub use runtime::{FallbackRouter, OpenRouterClient, RuntimeTlsConfig, SglangClient};
 pub use serving_state::ValkeyServingState;
+pub use token_auth::{
+    AccessTokenSwitch, AccessTokenVerifier, AccessTokens, Subject, TokenPrincipal, TokenRejection,
+};
 pub use tokenizer::ModelTokenizer;
 
 pub(crate) use admission::{AdmissionError, AdmissionLease};

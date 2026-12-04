@@ -31,6 +31,10 @@ async fn every_query_runs_against_the_local_schema() {
     // query's parameter binding, including the digest compared as bytes.
     assert_eq!(reader.credential_json(&[0u8; 32]).await.unwrap(), None);
     assert_eq!(reader.workspace_json(Uuid::nil()).await.unwrap(), None);
+    assert_eq!(
+        reader.member_json(Uuid::nil(), Uuid::nil()).await.unwrap(),
+        None
+    );
     assert_eq!(reader.model_json("absent/model").await.unwrap(), None);
     reader.model_ids().await.unwrap();
     assert_eq!(
@@ -367,6 +371,112 @@ async fn a_credential_and_its_workspace_deserialize_together() {
     assert_eq!(account.organization_status, "active");
 
     tenant.remove(&reader).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the local Compose PostgreSQL with migrations applied"]
+async fn membership_reads_active_members_and_verified_staff_only() {
+    let reader = local_reader();
+    let tenant = Tenant::insert(&reader).await;
+    let other = Tenant::insert(&reader).await;
+    let client = reader.client().await.unwrap();
+    struct User {
+        id: Uuid,
+        verified: bool,
+        staff: bool,
+        membership: Option<(Uuid, &'static str)>,
+        active: bool,
+    }
+    let user = |verified, staff, membership, active| User {
+        id: Uuid::now_v7(),
+        verified,
+        staff,
+        membership,
+        active,
+    };
+    let users = [
+        user(true, false, Some((tenant.organization_id, "active")), true),
+        user(
+            true,
+            false,
+            Some((tenant.organization_id, "suspended")),
+            false,
+        ),
+        user(true, false, Some((other.organization_id, "active")), false),
+        user(true, false, None, false),
+        user(true, true, None, true),
+        user(false, true, None, false),
+    ];
+    for User {
+        id: user,
+        verified,
+        staff,
+        membership,
+        ..
+    } in &users
+    {
+        client
+            .execute(
+                "insert into users (id, name, email, email_verified, is_staff)
+                 values ($1, 'reader-test', $2, $3, $4)",
+                &[user, &format!("{user}@reader.test"), verified, staff],
+            )
+            .await
+            .unwrap();
+        if let Some((organization, status)) = membership {
+            client
+                .execute(
+                    "insert into organization_members (organization_id, user_id, role, status)
+                     values ($1, $2, 'member', $3)",
+                    &[organization, user, status],
+                )
+                .await
+                .unwrap();
+        }
+    }
+
+    for (
+        index,
+        User {
+            id: user, active, ..
+        },
+    ) in users.iter().enumerate()
+    {
+        let record = reader
+            .member_json(tenant.organization_id, *user)
+            .await
+            .unwrap()
+            .expect("every existing user has an answer");
+        let member: crate::domain::GatewayMember =
+            serde_json::from_str(&record).expect("the query should build the served shape");
+        assert_eq!(member.organization_id, tenant.organization_id, "{index}");
+        assert_eq!(member.user_id, *user, "{index}");
+        assert_eq!(member.active, *active, "user {index}");
+    }
+    assert_eq!(
+        reader
+            .member_json(tenant.organization_id, Uuid::now_v7())
+            .await
+            .unwrap(),
+        None,
+        "an unknown user has no answer"
+    );
+
+    for User { id: user, .. } in &users {
+        client
+            .execute(
+                "delete from organization_members where user_id = $1",
+                &[user],
+            )
+            .await
+            .unwrap();
+        client
+            .execute("delete from users where id = $1", &[user])
+            .await
+            .unwrap();
+    }
+    tenant.remove(&reader).await;
+    other.remove(&reader).await;
 }
 
 /// The repository's connection strings use libpq's `verify-full`, which

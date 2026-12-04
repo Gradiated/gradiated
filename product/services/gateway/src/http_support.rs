@@ -68,6 +68,27 @@ pub(super) fn router_for_with_verification(
     ))
 }
 
+pub(super) fn router_with_tokens(
+    serving_state: Arc<TestServingState>,
+    tokens: Arc<crate::token_auth::AccessTokens>,
+) -> Router {
+    let test_config = GatewayConfig::for_tests();
+    let completions = CompletionService::new(
+        serving_state.clone(),
+        Arc::new(UnusedRuntime),
+        ModelTokenizer::new().unwrap(),
+        Arc::new(test_config.clone()),
+    );
+    let coordinator = RequestCoordinator::new(serving_state).with_access_tokens(tokens);
+
+    router(GatewayState::new(
+        Arc::new(FixedReadiness(true)),
+        completions,
+        coordinator,
+        test_config.compliance(),
+    ))
+}
+
 pub(super) fn json_request(
     path: &str,
     headers: &[(&str, &str)],

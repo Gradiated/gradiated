@@ -149,6 +149,19 @@ select json_build_object(
 from workspaces
 where id = $1";
 
+/// A row for every existing user, so a removed member's denial is cached too.
+const MEMBER_QUERY: &str = "\
+select json_build_object(
+    'organization_id', $1::uuid,
+    'user_id', users.id,
+    'active', coalesce(organization_members.status = 'active', false)
+      or (users.is_staff and users.email_verified)
+  )::text
+from users
+left join organization_members on organization_members.organization_id = $1
+    and organization_members.user_id = users.id
+where users.id = $2";
+
 /// Routing tries deployments in this order.
 const MODEL_QUERY: &str = "\
 select json_build_object(
@@ -284,6 +297,15 @@ impl PostgresReader {
         workspace_id: Uuid,
     ) -> Result<Option<String>, PostgresError> {
         self.record(WORKSPACE_QUERY, &[&workspace_id]).await
+    }
+
+    pub async fn member_json(
+        &self,
+        organization_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<String>, PostgresError> {
+        self.record(MEMBER_QUERY, &[&organization_id, &user_id])
+            .await
     }
 
     pub async fn model_json(&self, model_id: &str) -> Result<Option<String>, PostgresError> {

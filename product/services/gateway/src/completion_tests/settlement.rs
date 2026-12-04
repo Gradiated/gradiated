@@ -491,7 +491,10 @@ async fn admission_and_settlement_are_keyed_by_the_key_callers_organization() {
         *harness.state.finalized_organizations.lock().unwrap(),
         [identity.organization_id]
     );
-    assert_eq!(finalized["api_key_id"], identity.api_key_id.to_string());
+    assert_eq!(
+        finalized["api_key_id"],
+        identity.api_key_id().unwrap().to_string()
+    );
     assert_eq!(
         finalized["organization_id"],
         identity.organization_id.to_string()
@@ -518,4 +521,37 @@ async fn admission_and_settlement_are_keyed_by_the_key_callers_organization() {
             "workspace_id",
         ]
     );
+}
+
+#[tokio::test]
+async fn an_access_token_caller_is_admitted_and_billed_like_a_key() {
+    let completion = Script::Complete(RuntimeCompletion::from_normalized_parts(
+        json!({"choices": [{"message": {"content": "hi"}}]}),
+        "stop".to_owned(),
+        usage(10, 4, 2),
+    ));
+    let mut request = qualified_request(1);
+    request.identity.credential = crate::auth::Credential::AccessToken {
+        subject: crate::token_auth::Subject::User(Uuid::from_u128(9)),
+        client_id: "grad-cli".to_owned(),
+    };
+    let identity = request.identity.clone();
+    let harness = Harness::new(request, [completion]);
+
+    harness.complete().await.unwrap();
+
+    let finalized = harness.only_finalized();
+    assert_eq!(
+        *harness.state.admitted_organizations.lock().unwrap(),
+        [identity.organization_id]
+    );
+    assert_eq!(
+        *harness.state.finalized_organizations.lock().unwrap(),
+        [identity.organization_id]
+    );
+    assert_eq!(finalized["api_key_id"], serde_json::Value::Null);
+    assert_eq!(finalized["credential_kind"], "user_token");
+    assert_eq!(finalized["client_id"], "grad-cli");
+    assert_eq!(finalized["workspace_id"], identity.workspace_id.to_string());
+    assert_eq!(finalized["usage"]["charge"], 22);
 }

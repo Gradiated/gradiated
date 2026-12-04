@@ -203,6 +203,23 @@ describe("grad's service tokens on the training listener", () => {
     expect((await send(app, "billing-check", staticToken)).status).toBe(200);
   });
 
+  it("compares a static token that looks like an access token as a static token", async () => {
+    const prefixed = `grada_${"s".repeat(58)}`;
+    const app = createTrainingInternalApp({
+      tokens: [prefixed],
+      billing: {
+        priceList: vi.fn(async () => priceList),
+      } as unknown as TrainingBillingService,
+      serviceTokens: {
+        verifyAccessToken: verifier,
+        audience: internal,
+        staticChannels: new Set(channels),
+      },
+    });
+
+    expect((await send(app, "prices", prefixed)).status).toBe(200);
+  });
+
   it("answers 503 while the signing keys are unavailable", async () => {
     const { app } = testApp(undefined, async () => {
       throw new AccessTokenKeysUnavailable("down");

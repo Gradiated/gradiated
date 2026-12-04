@@ -247,6 +247,18 @@ export const createTrainingInternalApp = ({
     if (deployments && isDelegatedPath(context.req.path)) return next();
 
     const channel = channelOf(context.req.path);
+    const staticAllowed =
+      !serviceTokens || !channel || serviceTokens.staticChannels.has(channel);
+    // The static token is compared first, whatever it looks like.
+    if (staticAllowed && authorized(context.req.header("authorization"))) {
+      if (channel)
+        serviceLog("info", "training_internal_credential", {
+          route: channel,
+          reason: "static_token",
+        });
+      return next();
+    }
+
     const bearer = readBearer(context.req.raw.headers);
     if (serviceTokens && channel && bearer?.kind === "access_token") {
       let claims;
@@ -282,21 +294,13 @@ export const createTrainingInternalApp = ({
       return next();
     }
 
-    if (serviceTokens && channel && !serviceTokens.staticChannels.has(channel))
+    if (!staticAllowed)
       return problemResponse(context, {
         ...problems.unauthenticated,
         detail: "This route takes a service access token.",
       });
 
-    if (!authorized(context.req.header("authorization")))
-      return problemResponse(context, problems.unauthenticated);
-
-    if (channel)
-      serviceLog("info", "training_internal_credential", {
-        route: channel,
-        reason: "static_token",
-      });
-    await next();
+    return problemResponse(context, problems.unauthenticated);
   });
   app.use(
     "/api/internal/*",

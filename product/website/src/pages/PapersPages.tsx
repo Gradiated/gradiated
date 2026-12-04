@@ -171,6 +171,20 @@ const PaperTldr = ({ paper }: { paper: PaperGuide }): ReactElement => {
   );
 };
 
+const PaperGotcha = ({ text }: { text: string }): ReactElement => {
+  const lead = /^\*\*(.+?)\*\*/.exec(text);
+  if (!lead) return <RichMathText text={text} />;
+
+  return (
+    <>
+      <strong>
+        <RichMathText inline text={lead[1]} />
+      </strong>
+      <RichMathText text={text.slice(lead[0].length)} />
+    </>
+  );
+};
+
 const PaperGuidance = ({
   paper,
   view,
@@ -941,7 +955,7 @@ export const PaperDetailPage = ({
                   <ul className="gr-paper-gotchas">
                     {paper.gotchas.map((gotcha) => (
                       <li key={gotcha}>
-                        <RichMathText text={gotcha} />
+                        <PaperGotcha text={gotcha} />
                       </li>
                     ))}
                   </ul>

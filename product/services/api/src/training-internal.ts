@@ -22,6 +22,7 @@ import { requestId } from "hono/request-id";
 
 import { problemResponse, problems, toApiProblem } from "./http/problems.js";
 import { registerInternalIntegrationRoutes } from "./integrations-internal.js";
+import { IN_CLUSTER_TOKEN_PATH } from "./auth/in-cluster.js";
 import { serviceLog } from "./logging.js";
 import type { ApiEnvironment } from "./types.js";
 
@@ -31,6 +32,10 @@ export interface TrainingInternalDependencies {
   billing: TrainingBillingService;
   // Workspace integrations grad proxies and resolves on Cloud.
   integrations?: WorkspaceIntegrationService["internal"];
+  // The OAuth token endpoint for in-cluster services, which authenticate with
+  // their service-account token (docs/AUTH_TOKENS.md §5). It forwards to the
+  // public token endpoint, marked as in-cluster.
+  tokenEndpoint?: ((request: Request) => Promise<Response>) | undefined;
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -157,6 +162,7 @@ export const createTrainingInternalApp = ({
   tokens,
   billing,
   integrations,
+  tokenEndpoint,
 }: TrainingInternalDependencies) => {
   const authorized = createTokenCheck(tokens);
   const app = new OpenAPIHono<ApiEnvironment>({
@@ -177,6 +183,16 @@ export const createTrainingInternalApp = ({
 
   app.use("*", requestId());
   app.get("/health/live", (context) => context.text("ok\n"));
+  if (tokenEndpoint)
+    app.post(
+      IN_CLUSTER_TOKEN_PATH,
+      bodyLimit({
+        maxSize: 64 * 1024,
+        onError: (context) =>
+          problemResponse(context, problems.payloadTooLarge),
+      }),
+      (context) => tokenEndpoint(context.req.raw),
+    );
   app.use("/api/internal/*", async (context, next) => {
     if (!authorized(context.req.header("authorization")))
       return problemResponse(context, problems.unauthenticated);

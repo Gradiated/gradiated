@@ -4,10 +4,14 @@ import type { OAuthClientAuthenticationStrategy } from "@better-auth/oauth-provi
 import { APIError } from "better-auth/api";
 import { z } from "@hono/zod-openapi";
 
+import { isInCluster } from "./in-cluster.js";
+
 // docs/AUTH_TOKENS.md §5: a service authenticates to the token endpoint with its
 // Kubernetes projected service-account token, verified against the cluster's
 // OIDC issuer. The kubelet rotates the token; it is reused until then, so no
-// single-use jti is enforced. Audience, issuer and lifetime bound it instead.
+// single-use jti is enforced. Audience, issuer, lifetime and the pod binding
+// bound it instead, and it is accepted only on requests from the in-cluster
+// listener: a leaked token cannot mint service tokens from the internet.
 export const SERVICE_ACCOUNT_AUTH_METHOD = "kubernetes_service_account";
 export const SERVICE_ACCOUNT_ASSERTION_TYPE =
   "urn:gradiated:params:oauth:client-assertion-type:kubernetes-service-account";
@@ -122,7 +126,12 @@ export const createServiceAccountStrategy = (
 
   return {
     assertionTypes: [SERVICE_ACCOUNT_ASSERTION_TYPE],
-    authenticate: async ({ assertion, clientId, expectedAudience }) => {
+    authenticate: async ({ ctx, assertion, clientId, expectedAudience }) => {
+      if (!isInCluster(ctx?.request?.headers ?? ctx?.headers))
+        throw invalidClient(
+          "A service-account assertion is accepted only inside the cluster.",
+        );
+
       const parts = assertion.split(".");
       if (parts.length !== 3 || !parts.every((part) => SEGMENT.test(part)))
         throw invalidClient("The service-account token is malformed.");
@@ -179,6 +188,23 @@ export const createServiceAccountStrategy = (
         typeof sub === "string" ? configuration.clients[sub] : undefined;
       if (!mapped)
         throw invalidClient("This service account is not an OAuth client.");
+
+      // A projected token is bound to its pod; a legacy secret-based token
+      // (no exp, no pod) never gets here, and neither does one for another pod's account.
+      const bound = claims["kubernetes.io"] as
+        | {
+            namespace?: unknown;
+            pod?: { name?: unknown };
+            serviceaccount?: { name?: unknown };
+          }
+        | undefined;
+      if (
+        typeof bound?.pod?.name !== "string" ||
+        !bound.pod.name ||
+        sub !==
+          `system:serviceaccount:${String(bound.namespace)}:${String(bound.serviceaccount?.name)}`
+      )
+        throw invalidClient("The service-account token is not bound to a pod.");
 
       if (clientId && clientId !== mapped)
         throw invalidClient("client_id does not match the service account.");

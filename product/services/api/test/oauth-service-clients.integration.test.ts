@@ -8,6 +8,12 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { readBearer, servicePrincipal } from "../src/auth/credentials.js";
+import {
+  createInClusterTokenEndpoint,
+  IN_CLUSTER_HEADER,
+  IN_CLUSTER_TOKEN_PATH,
+} from "../src/auth/in-cluster.js";
+import { createTrainingInternalApp } from "../src/training-internal.js";
 import { SERVICE_ACCOUNT_ASSERTION_TYPE } from "../src/auth/service-accounts.js";
 import {
   baseUrl,
@@ -55,7 +61,11 @@ const serviceAccountToken = (
     nbf: iat,
     exp: iat + 3600,
     jti: randomUUID(),
-    "kubernetes.io": { namespace: "training" },
+    "kubernetes.io": {
+      namespace: "training",
+      pod: { name: "grad-server-7d9f8-abcde", uid: randomUUID() },
+      serviceaccount: { name: "grad-server", uid: randomUUID() },
+    },
     ...overrides,
   })}`;
 
@@ -84,19 +94,53 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
 
   afterAll(() => harness.dispose());
 
+  // The in-cluster listener, as server.ts builds it.
+  const inCluster = () =>
+    createTrainingInternalApp({
+      tokens: [],
+      billing: {} as never,
+      tokenEndpoint: createInClusterTokenEndpoint(harness.app.fetch, baseUrl),
+    });
+  const form = (fields: Record<string, string>) =>
+    new URLSearchParams({
+      grant_type: "client_credentials",
+      client_assertion_type: SERVICE_ACCOUNT_ASSERTION_TYPE,
+      client_assertion: serviceAccountToken(),
+      resource: internalResource,
+      scope: "billing:prices billing:check",
+      ...fields,
+    });
   const clientCredentials = (fields: Record<string, string>) =>
-    harness.request("/api/auth/oauth2/token", {
+    inCluster().request(IN_CLUSTER_TOKEN_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "client_credentials",
-        client_assertion_type: SERVICE_ACCOUNT_ASSERTION_TYPE,
-        client_assertion: serviceAccountToken(),
-        resource: internalResource,
-        scope: "billing:prices billing:check",
-        ...fields,
-      }),
+      body: form(fields),
     });
+
+  it.each([
+    ["the public listener", {}],
+    [
+      "the public listener with a forged in-cluster mark",
+      { [IN_CLUSTER_HEADER]: "a".repeat(43) },
+    ],
+  ])(
+    "refuses a valid service-account assertion on %s, without fetching keys",
+    async (_name, headers) => {
+      const before = jwksFetches;
+      const response = await harness.request("/api/auth/oauth2/token", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          ...headers,
+        },
+        body: form({}),
+      });
+
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({ error: "invalid_client" });
+      expect(jwksFetches).toBe(before);
+    },
+  );
 
   it("issues grad a service token for the internal routes", async () => {
     const response = await clientCredentials({});
@@ -193,6 +237,26 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
         }),
       },
     ],
+    [
+      "a token bound to no pod",
+      {
+        client_assertion: serviceAccountToken({
+          "kubernetes.io": { namespace: "training" },
+        }),
+      },
+    ],
+    [
+      "a pod binding for another service account",
+      {
+        client_assertion: serviceAccountToken({
+          "kubernetes.io": {
+            namespace: "training",
+            pod: { name: "other-pod", uid: randomUUID() },
+            serviceaccount: { name: "other", uid: randomUUID() },
+          },
+        }),
+      },
+    ],
     ["a mismatched client_id", { client_id: "grad-cli" }],
     ["no assertion", { client_assertion: "", client_assertion_type: "" }],
     ["a malformed assertion", { client_assertion: "not.a.jwt" }],
@@ -214,14 +278,34 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
       "inference:eval",
     ],
     ["grad's training audience", trainingResource, "billing:prices"],
+    // models:* and traces:pull act for a member: only by exchange.
+    ["a delegated scope", internalResource, "models:deploy"],
+    ["traces:pull", internalResource, "traces:pull"],
+    ["no scope", internalResource, ""],
   ])("refuses %s", async (_name, resource, scope) => {
     const response = await clientCredentials({ resource, scope });
 
     expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringMatching(/invalid_scope|invalid_target/),
+    });
+  });
+
+  it.each([
+    ["billing:prices", internalResource],
+    ["billing:check", internalResource],
+    ["billing:usage", internalResource],
+    ["integrations:resolve", internalResource],
+    ["inference:eval", inferenceResource],
+  ])("issues %s, one channel's scope", async (scope, resource) => {
+    const response = await clientCredentials({ resource, scope });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ scope });
   });
 
   it("requires the resource, since grad's client has several", async () => {
-    const response = await harness.request("/api/auth/oauth2/token", {
+    const response = await inCluster().request(IN_CLUSTER_TOKEN_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({

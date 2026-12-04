@@ -42,6 +42,14 @@ export const USER_SCOPES = [
   OAUTH_TRAINING_SCOPE,
   "offline_access",
 ];
+// The scopes a service asks for with its own identity (client credentials),
+// one per channel (docs/AUTH_TOKENS.md §5).
+export const CLIENT_CREDENTIALS_SCOPES = [
+  "billing:prices",
+  "billing:check",
+  "billing:usage",
+  "integrations:resolve",
+];
 // Service and delegated scopes (§4); never granted to a registered user client.
 export const SERVICE_SCOPES = [
   "models:read",
@@ -261,7 +269,8 @@ export const builtInOAuthClients = (resources: OAuthResources) => ({
       scopes: SERVICE_SCOPES,
       grantTypes: ["client_credentials"],
       tokenEndpointAuthMethod: SERVICE_ACCOUNT_AUTH_METHOD,
-      clientCredentialsScopes: SERVICE_SCOPES,
+      // Never models:*: those act for a member, by exchange.
+      clientCredentialsScopes: CLIENT_CREDENTIALS_SCOPES,
       resources: [resources.internal],
       metadata: null,
     },

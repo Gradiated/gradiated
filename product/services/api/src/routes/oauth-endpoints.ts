@@ -398,6 +398,16 @@ export const registerOAuthEndpointRoutes = (
     )
       return trainingRefused();
 
+    // A service names the channel it needs; it never gets every scope at once.
+    if (
+      grantType === "client_credentials" &&
+      splitScope(first(params, "scope")).length === 0
+    )
+      return oauthError(
+        "invalid_scope",
+        "Client credentials need a scope: the one the channel needs.",
+      );
+
     if (hasMixedScopes(splitScope(first(params, "scope"))))
       return oauthError(
         "invalid_scope",

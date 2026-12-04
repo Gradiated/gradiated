@@ -91,6 +91,7 @@ import {
 import { parseApiEnvironment } from "./environment.js";
 import { createProfilingIngestApp } from "./ingest/profiling.js";
 import { createTrainingInternalApp } from "./training-internal.js";
+import { createInClusterTokenEndpoint } from "./auth/in-cluster.js";
 import { serviceLog } from "./logging.js";
 import { ApiMetrics, startApiMetricsServer } from "./metrics.js";
 import { createReadinessCheck } from "./readiness.js";
@@ -182,6 +183,19 @@ const {
 
 const oauthDevice = createOAuthDeviceService(database);
 
+const serviceAccounts =
+  environment.SERVICE_ACCOUNT_ISSUER &&
+  environment.SERVICE_ACCOUNT_JWKS_URL &&
+  environment.OAUTH_SERVICE_CLIENTS
+    ? {
+        issuer: environment.SERVICE_ACCOUNT_ISSUER,
+        jwksUrl: environment.SERVICE_ACCOUNT_JWKS_URL,
+        clients: ServiceAccountClientsSchema.parse(
+          JSON.parse(environment.OAUTH_SERVICE_CLIENTS),
+        ),
+      }
+    : undefined;
+
 const auth = createAuthService(database, {
   ...authEmail,
   baseUrl: environment.BETTER_AUTH_URL,
@@ -191,18 +205,7 @@ const auth = createAuthService(database, {
     trainingResource: environment.BETTER_AUTH_URL,
   },
   oauthDevice,
-  serviceAccounts:
-    environment.SERVICE_ACCOUNT_ISSUER &&
-    environment.SERVICE_ACCOUNT_JWKS_URL &&
-    environment.OAUTH_SERVICE_CLIENTS
-      ? {
-          issuer: environment.SERVICE_ACCOUNT_ISSUER,
-          jwksUrl: environment.SERVICE_ACCOUNT_JWKS_URL,
-          clients: ServiceAccountClientsSchema.parse(
-            JSON.parse(environment.OAUTH_SERVICE_CLIENTS),
-          ),
-        }
-      : undefined,
+  serviceAccounts,
   describeMember: (userId, workspaceId) =>
     workspaces.describeTrainingMember(userId, workspaceId),
   github:
@@ -461,25 +464,35 @@ const profilingServer = environment.PROFILING_INGEST_TOKEN
     })
   : undefined;
 
-const trainingInternalServer = environment.TRAINING_INTERNAL_TOKEN
-  ? serve({
-      fetch: createTrainingInternalApp({
-        tokens: [
-          environment.TRAINING_INTERNAL_TOKEN,
-          ...(environment.TRAINING_INTERNAL_TOKEN_PREVIOUS
-            ? [environment.TRAINING_INTERNAL_TOKEN_PREVIOUS]
-            : []),
-        ],
-        billing: createTrainingBillingService(
-          database,
-          createUsageEventWriter(clickhouse),
-        ),
-        integrations: workspaceIntegrations.internal,
-      }).fetch,
-      hostname: environment.TRAINING_INTERNAL_HOST,
-      port: environment.TRAINING_INTERNAL_PORT,
-    })
-  : undefined;
+const trainingInternalServer =
+  environment.TRAINING_INTERNAL_TOKEN || serviceAccounts
+    ? serve({
+        fetch: createTrainingInternalApp({
+          tokens: [
+            ...(environment.TRAINING_INTERNAL_TOKEN
+              ? [environment.TRAINING_INTERNAL_TOKEN]
+              : []),
+            ...(environment.TRAINING_INTERNAL_TOKEN_PREVIOUS
+              ? [environment.TRAINING_INTERNAL_TOKEN_PREVIOUS]
+              : []),
+          ],
+          // Services in the cluster get their tokens here, never on the public listener.
+          tokenEndpoint: serviceAccounts
+            ? createInClusterTokenEndpoint(
+                app.fetch,
+                environment.BETTER_AUTH_URL,
+              )
+            : undefined,
+          billing: createTrainingBillingService(
+            database,
+            createUsageEventWriter(clickhouse),
+          ),
+          integrations: workspaceIntegrations.internal,
+        }).fetch,
+        hostname: environment.TRAINING_INTERNAL_HOST,
+        port: environment.TRAINING_INTERNAL_PORT,
+      })
+    : undefined;
 
 serviceLog("info", "api_started");
 if (profilingServer) serviceLog("info", "private_telemetry_started");

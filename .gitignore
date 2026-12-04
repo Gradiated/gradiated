@@ -150,10 +150,12 @@ product/inference/build/
 
 **/storybook-static/
 
-# Locally installed agent skills — personal tooling, not project code.
-.agents/skills/
-.claude/skills/
-skills-lock.json
+# Agent skills. Team skills are tracked in .agents/skills/<name> and linked
+# from .claude/skills/<name>. Shared third-party skills are named shared-<name>,
+# pinned in skills-lock.json and restored with `npx skills install`, so only
+# their installed files are ignored. Personal skills go global (`npx skills add -g`).
+.agents/skills/shared-*/
+.claude/skills/shared-*
 
 # Written by scripts/sync-ashby-jobs.ts
 product/website/public/ashby-jobs.sha256

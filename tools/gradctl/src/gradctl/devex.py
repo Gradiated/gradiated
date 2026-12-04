@@ -79,8 +79,15 @@ def validate_skill(path: Path) -> list[str]:
 
 
 def skills_report(root: Path) -> dict:
-    skills = sorted((root / '.agents' / 'skills').glob('*/SKILL.md'))
+    # shared-* skills are third-party (skills-lock.json): theirs to validate, not ours.
+    skills = sorted(path for path in (root / '.agents' / 'skills').glob('*/SKILL.md')
+                    if not path.parent.name.startswith('shared-'))
     errors = [error for path in skills for error in validate_skill(path)]
+    for path in skills:
+        link = root / '.claude' / 'skills' / path.parent.name
+        if not (link.is_symlink() and link.resolve() == path.parent.resolve()):
+            errors.append(f'{link}: missing; Claude Code only loads .claude/skills '
+                          f'(ln -s ../../.agents/skills/{path.parent.name} {link.relative_to(root)})')
     if not skills:
         errors = [f"no skills found under {root / '.agents' / 'skills'}"]
     return {'ok': not errors, 'validated': len(skills), 'errors': errors}

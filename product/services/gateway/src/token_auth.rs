@@ -22,6 +22,9 @@ pub const REFRESH_TOKEN_PREFIX: &str = "gradr_";
 pub const SWITCH_POLL_INTERVAL: Duration = Duration::from_secs(5);
 
 pub const INFERENCE_SCOPE: &str = "inference";
+pub const EVAL_SCOPE: &str = "inference:eval";
+/// `service:grad`: the one service client the eval lane admits.
+pub const EVAL_SERVICE: &str = "grad";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TokenKind<'a> {

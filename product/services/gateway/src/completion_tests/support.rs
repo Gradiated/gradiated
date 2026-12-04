@@ -333,6 +333,7 @@ pub(super) struct RecordingServingState {
     pub(super) placed: Mutex<Option<Uuid>>,
     pub(super) placement_error: Mutex<Option<ServingStateError>>,
     pub(super) routes: Mutex<Vec<RouteStep>>,
+    pub(super) eval_admission: Mutex<crate::serving_state::EvalAdmission>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -340,6 +341,8 @@ pub(super) enum RouteStep {
     Place(Vec<Uuid>),
     Claim(Uuid),
     Release(Uuid),
+    AdmitEval(Uuid),
+    ReleaseEval(Uuid),
 }
 
 impl RecordingServingState {
@@ -362,6 +365,7 @@ impl RecordingServingState {
             placed: Mutex::new(None),
             placement_error: Mutex::new(None),
             routes: Mutex::new(Vec::new()),
+            eval_admission: Mutex::new(crate::serving_state::EvalAdmission::Admitted),
         }
     }
 }
@@ -525,6 +529,29 @@ impl ServingState for RecordingServingState {
             .lock()
             .unwrap()
             .push(RouteStep::Release(lease.deployment_id));
+        Ok(())
+    }
+
+    async fn admit_eval(
+        &self,
+        lease: &crate::serving_state::EvalLease,
+        _config: &crate::GatewayConfig,
+    ) -> Result<crate::serving_state::EvalAdmission, ServingStateError> {
+        self.routes
+            .lock()
+            .unwrap()
+            .push(RouteStep::AdmitEval(lease.generation_id));
+        Ok(*self.eval_admission.lock().unwrap())
+    }
+
+    async fn release_eval(
+        &self,
+        lease: &crate::serving_state::EvalLease,
+    ) -> Result<(), ServingStateError> {
+        self.routes
+            .lock()
+            .unwrap()
+            .push(RouteStep::ReleaseEval(lease.generation_id));
         Ok(())
     }
 }

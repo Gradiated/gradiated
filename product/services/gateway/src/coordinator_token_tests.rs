@@ -232,8 +232,18 @@ async fn refused_tokens_never_read_serving_state() {
             GatewayError::InsufficientScope,
         ),
         (
-            "service token",
-            issuer.issue(service("grad", &["inference", "inference:eval"])),
+            "eval token without its workspace",
+            issuer.issue(service("grad", &["inference:eval"])),
+            GatewayError::invalid_request(Some("x-gradiated-workspace")),
+        ),
+        (
+            "another service",
+            issuer.issue(service("inference", &["inference:eval"])),
+            GatewayError::InsufficientScope,
+        ),
+        (
+            "service token without the eval scope",
+            issuer.issue(service("grad", &["inference"])),
             GatewayError::InsufficientScope,
         ),
         (

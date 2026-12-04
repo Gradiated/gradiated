@@ -27,6 +27,8 @@ pub struct GatewayConfig {
     pub lease_finalization_margin_seconds: u64,
     pub expired_lease_cleanup_grace_seconds: u64,
     pub organization_concurrency_cap: u64,
+    pub eval_concurrency_cap: u64,
+    pub eval_requests_per_minute: u64,
     pub balance_per_concurrency_slot_nano_usd: u64,
     pub settlement_backlog_limit: u64,
 
@@ -158,6 +160,8 @@ impl fmt::Debug for GatewayConfig {
                 "organization_concurrency_cap",
                 &self.organization_concurrency_cap,
             )
+            .field("eval_concurrency_cap", &self.eval_concurrency_cap)
+            .field("eval_requests_per_minute", &self.eval_requests_per_minute)
             .field(
                 "balance_per_concurrency_slot_nano_usd",
                 &self.balance_per_concurrency_slot_nano_usd,
@@ -220,6 +224,8 @@ impl TryFrom<Environment> for GatewayConfig {
             lease_finalization_margin_seconds: environment.lease_finalization_margin_seconds,
             expired_lease_cleanup_grace_seconds: environment.expired_lease_cleanup_grace_seconds,
             organization_concurrency_cap: environment.organization_concurrency_cap,
+            eval_concurrency_cap: environment.eval_concurrency_cap,
+            eval_requests_per_minute: environment.eval_requests_per_minute,
             balance_per_concurrency_slot_nano_usd: environment
                 .balance_per_concurrency_slot_nano_usd,
             settlement_backlog_limit: environment.settlement_backlog_limit,
@@ -275,6 +281,18 @@ struct Environment {
     )]
     #[validate(range(min = 1, max = MAX_SAFE_INTEGER))]
     organization_concurrency_cap: u64,
+    #[serde(
+        rename = "gateway_eval_concurrency_cap",
+        default = "default_eval_concurrency_cap"
+    )]
+    #[validate(range(min = 1, max = MAX_SAFE_INTEGER))]
+    eval_concurrency_cap: u64,
+    #[serde(
+        rename = "gateway_eval_requests_per_minute",
+        default = "default_eval_requests_per_minute"
+    )]
+    #[validate(range(min = 1, max = MAX_SAFE_INTEGER))]
+    eval_requests_per_minute: u64,
     #[serde(
         rename = "gateway_balance_per_concurrency_slot_nano_usd",
         default = "default_balance_per_concurrency_slot_nano_usd"
@@ -476,6 +494,14 @@ fn default_organization_concurrency_cap() -> u64 {
     500
 }
 
+fn default_eval_concurrency_cap() -> u64 {
+    20
+}
+
+fn default_eval_requests_per_minute() -> u64 {
+    600
+}
+
 fn default_balance_per_concurrency_slot_nano_usd() -> u64 {
     1_000_000_000
 }
@@ -591,6 +617,10 @@ mod tests {
             default_expired_lease_cleanup_grace_seconds()
         );
         assert_eq!(config.organization_concurrency_cap, 500);
+        assert_eq!(
+            (config.eval_concurrency_cap, config.eval_requests_per_minute),
+            (20, 600)
+        );
         assert_eq!(config.balance_per_concurrency_slot_nano_usd, 1_000_000_000);
         assert_eq!(config.settlement_backlog_limit, 100_000);
         assert_eq!(config.valkey_iam(), None);

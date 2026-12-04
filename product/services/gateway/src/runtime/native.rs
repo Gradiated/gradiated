@@ -144,7 +144,7 @@ impl NativeRequest {
             input_ids,
             max_tokens,
             stream,
-            priority: request.service_tier.runtime_priority(),
+            priority: request.runtime_priority(),
         })
         .map_err(|_| ProtocolViolation::Json)?;
 

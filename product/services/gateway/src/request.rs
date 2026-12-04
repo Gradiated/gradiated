@@ -77,7 +77,12 @@ pub struct InferenceRequest {
     /// catalog default. Set by the coordinator.
     #[serde(skip)]
     pub(crate) open_output_limit: bool,
+    #[serde(skip)]
+    pub(crate) eval_lane: bool,
 }
+
+/// Below `flex`: the runtime schedules eval requests after all customer traffic.
+pub(crate) const EVAL_RUNTIME_PRIORITY: i64 = 20;
 
 impl InferenceRequest {
     pub fn parse_kind(body: &[u8], kind: RequestKind) -> Result<Self, GatewayError> {
@@ -105,7 +110,16 @@ impl InferenceRequest {
             decision: Some(decision),
             continue_final_message: false,
             open_output_limit: false,
+            eval_lane: false,
         })
+    }
+
+    pub(crate) fn runtime_priority(&self) -> i64 {
+        if self.eval_lane {
+            EVAL_RUNTIME_PRIORITY
+        } else {
+            self.service_tier.runtime_priority()
+        }
     }
 
     pub fn parse(body: &[u8]) -> Result<Self, GatewayError> {
@@ -160,12 +174,13 @@ impl InferenceRequest {
         let limit_name = self
             .output_token_limit()
             .map_or("max_completion_tokens", OutputTokenLimit::parameter_name);
+        let priority = self.runtime_priority();
 
         let Self {
             model,
             messages,
             stream,
-            service_tier,
+            service_tier: _,
             session_id: _,
             max_completion_tokens: _,
             max_tokens: _,
@@ -176,6 +191,7 @@ impl InferenceRequest {
             decision: _,
             continue_final_message,
             open_output_limit,
+            eval_lane: _,
         } = self;
 
         let mut messages = messages;
@@ -201,10 +217,7 @@ impl InferenceRequest {
         );
         parameters.insert("messages".to_owned(), Value::Array(messages));
         parameters.insert("stream".to_owned(), Value::Bool(stream));
-        parameters.insert(
-            "priority".to_owned(),
-            Value::from(service_tier.runtime_priority()),
-        );
+        parameters.insert("priority".to_owned(), Value::from(priority));
 
         if stream {
             parameters.insert(
@@ -583,5 +596,19 @@ mod tests {
         let external = request.into_external_body(131_072, "author/model");
         assert!(!external.contains_key("max_completion_tokens"));
         assert!(!external.contains_key("max_tokens"));
+    }
+
+    #[test]
+    fn eval_requests_run_below_every_service_tier() {
+        let mut request = InferenceRequest::parse(
+            br#"{"model":"model-a","messages":[{"role":"user","content":"hello"}],"service_tier":"fast"}"#,
+        )
+        .unwrap();
+        request.eval_lane = true;
+
+        assert_eq!(request.runtime_priority(), EVAL_RUNTIME_PRIORITY);
+        let body = request.into_upstream_body_for_model(32, None);
+        assert_eq!(body["priority"], EVAL_RUNTIME_PRIORITY);
+        assert!(EVAL_RUNTIME_PRIORITY > crate::ServiceTier::Flex.runtime_priority());
     }
 }

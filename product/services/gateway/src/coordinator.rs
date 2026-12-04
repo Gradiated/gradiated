@@ -126,6 +126,7 @@ impl HostedRequest {
             .as_ref()
             .map_or_else(|| model.id.clone(), |adapter| adapter.model_id());
         request.runtime_model_name = adapter.as_ref().map(|adapter| adapter.runtime_name());
+        request.eval_lane = identity.is_eval();
         request.cartridge_tokens = adapter
             .as_ref()
             .map_or(0, crate::PrivateAdapter::cartridge_tokens);
@@ -823,7 +824,9 @@ impl RequestCoordinator {
             .is_some_and(|tokens| tokens.accepting());
         let key = match extract_credential(headers, accepting)? {
             Presented::ApiKey(key) => key,
-            Presented::AccessToken(token) => return self.authorize_token(token, received_at).await,
+            Presented::AccessToken(token) => {
+                return self.authorize_token(token, headers, received_at).await
+            }
         };
         let digest = key.digest();
         let credential = self
@@ -879,6 +882,7 @@ impl RequestCoordinator {
     async fn authorize_token(
         &self,
         token: &str,
+        headers: &HeaderMap,
         received_at: DateTime<Utc>,
     ) -> Result<Authorization, GatewayError> {
         use crate::token_auth::{denied, INFERENCE_SCOPE};
@@ -893,18 +897,21 @@ impl RequestCoordinator {
         if claims.actor.is_some() {
             return Err(denied("delegated_token", GatewayError::InsufficientScope));
         }
-        let Subject::User(user_id) = claims.subject else {
-            return Err(denied("service_token", GatewayError::InsufficientScope));
-        };
-        if !claims.has_scope(INFERENCE_SCOPE) {
-            return Err(denied("missing_scope", GatewayError::InsufficientScope));
-        }
         // The usage schema takes 1 to 300 characters; ASCII keeps every count the same.
         if claims.client_id.is_empty()
             || claims.client_id.len() > MAX_CLIENT_ID_CHARS
             || !claims.client_id.bytes().all(|byte| byte.is_ascii_graphic())
         {
             return Err(denied("client_id", GatewayError::InvalidAccessToken));
+        }
+        let user_id = match &claims.subject {
+            Subject::User(user_id) => *user_id,
+            Subject::Service(service) => {
+                return self.authorize_eval(service, &claims, headers).await
+            }
+        };
+        if !claims.has_scope(INFERENCE_SCOPE) {
+            return Err(denied("missing_scope", GatewayError::InsufficientScope));
         }
         let (Some(organization_id), Some(workspace_id)) =
             (claims.organization_id, claims.workspace_id)
@@ -964,6 +971,85 @@ impl RequestCoordinator {
             organization_id,
             workspace_id,
         };
+        let identity =
+            authorize_access(identity, &workspace, &account).map_err(|error| match error {
+                AccessError::InconsistentServingState => inconsistent_state("tenant_mismatch"),
+                error => error.into(),
+            })?;
+
+        Ok(Authorization {
+            identity,
+            funds_hosted: account.funds_hosted_requests(),
+            from_openrouter: false,
+        })
+    }
+}
+
+impl RequestCoordinator {
+    async fn authorize_eval(
+        &self,
+        service: &str,
+        claims: &crate::token_auth::TokenPrincipal,
+        headers: &HeaderMap,
+    ) -> Result<Authorization, GatewayError> {
+        use crate::token_auth::{denied, EVAL_SCOPE, EVAL_SERVICE};
+
+        if service != EVAL_SERVICE {
+            return Err(denied("eval_service", GatewayError::InsufficientScope));
+        }
+        if !claims.has_scope(EVAL_SCOPE) {
+            return Err(denied(
+                "missing_eval_scope",
+                GatewayError::InsufficientScope,
+            ));
+        }
+        let (workspace_id, eval_id) = crate::auth::eval_target(headers)?;
+        let client_id = claims.client_id.as_str();
+        let workspace = self
+            .serving_state
+            .workspace(workspace_id)
+            .await
+            .map_err(state_unavailable("workspace_read"))?
+            .ok_or_else(|| GatewayError::invalid_request(Some("x-gradiated-workspace")))?;
+        let account = self
+            .serving_state
+            .account(workspace.organization_id)
+            .await
+            .map_err(state_unavailable("account_read"))?
+            .ok_or_else(|| inconsistent_state("account_missing"))?;
+        if account.organization_kind != crate::domain::OrganizationKind::Customer {
+            return Err(GatewayError::invalid_request(Some("x-gradiated-workspace")));
+        }
+
+        let identity = AuthenticatedIdentity {
+            credential: Credential::AccessToken {
+                subject: Subject::Service(service.to_owned()),
+                client_id: client_id.to_owned(),
+            },
+            organization_id: workspace.organization_id,
+            workspace_id,
+        };
+        tracing::Span::current()
+            .record(
+                "organization_id",
+                tracing::field::display(identity.organization_id),
+            )
+            .record("workspace_id", tracing::field::display(workspace_id))
+            .record(
+                "credential_kind",
+                crate::generation::SERVICE_TOKEN_CREDENTIAL_KIND,
+            )
+            .record("client_id", client_id);
+        // The token can bill any customer workspace, so every use names the one it billed.
+        tracing::info!(
+            target: "gradiated_gateway::audit",
+            event = "eval_service_token",
+            client_id,
+            organization_id = %identity.organization_id,
+            workspace_id = %workspace_id,
+            eval_id = eval_id.as_deref().unwrap_or(""),
+            "eval service token used"
+        );
         let identity =
             authorize_access(identity, &workspace, &account).map_err(|error| match error {
                 AccessError::InconsistentServingState => inconsistent_state("tenant_mismatch"),
@@ -1119,3 +1205,7 @@ mod ownership_tests;
 #[cfg(test)]
 #[path = "coordinator_token_tests.rs"]
 mod token_tests;
+
+#[cfg(test)]
+#[path = "coordinator_eval_tests.rs"]
+mod eval_tests;

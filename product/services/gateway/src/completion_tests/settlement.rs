@@ -555,3 +555,95 @@ async fn an_access_token_caller_is_admitted_and_billed_like_a_key() {
     assert_eq!(finalized["workspace_id"], identity.workspace_id.to_string());
     assert_eq!(finalized["usage"]["charge"], 22);
 }
+
+fn eval_request() -> QualifiedRequest {
+    let mut request = qualified_request(1);
+    request.identity.credential = crate::auth::Credential::AccessToken {
+        subject: crate::token_auth::Subject::Service("grad".to_owned()),
+        client_id: "service:grad".to_owned(),
+    };
+    request.request.eval_lane = true;
+    request
+}
+
+#[tokio::test]
+async fn an_eval_generation_holds_an_eval_slot_and_bills_as_a_service_token() {
+    let completion = Script::Complete(RuntimeCompletion::from_normalized_parts(
+        json!({"choices": [{"message": {"content": "hi"}}]}),
+        "stop".to_owned(),
+        usage(10, 4, 2),
+    ));
+    let request = eval_request();
+    let generation_id = request.metadata.generation_id;
+    let identity = request.identity.clone();
+    let harness = Harness::new(request, [completion]);
+
+    harness.complete().await.unwrap();
+    harness.drained().await;
+
+    let finalized = harness.only_finalized();
+    assert_eq!(finalized["api_key_id"], serde_json::Value::Null);
+    assert_eq!(finalized["credential_kind"], "service_token");
+    assert_eq!(finalized["client_id"], "service:grad");
+    assert_eq!(finalized["workspace_id"], identity.workspace_id.to_string());
+    assert_eq!(
+        *harness.state.admitted_organizations.lock().unwrap(),
+        [identity.organization_id]
+    );
+    let routes = harness.state.routes.lock().unwrap().clone();
+    let step = |wanted: RouteStep| routes.iter().position(|step| *step == wanted);
+    let admitted = step(RouteStep::AdmitEval(generation_id)).expect("eval admission");
+    let released = step(RouteStep::ReleaseEval(generation_id)).expect("eval release");
+    assert!(admitted < released, "{routes:?}");
+}
+
+#[tokio::test]
+async fn a_full_eval_lane_is_refused_before_the_organizations_admission() {
+    for capped in [
+        crate::serving_state::EvalAdmission::ConcurrencyCapped,
+        crate::serving_state::EvalAdmission::RateCapped,
+    ] {
+        let harness = Harness::new(eval_request(), [successful_stream()]);
+        *harness.state.eval_admission.lock().unwrap() = capped;
+
+        let error = harness.complete().await.err();
+
+        assert_eq!(error, Some(GatewayError::EvalLaneLimited), "{capped:?}");
+        assert!(harness
+            .state
+            .admitted_organizations
+            .lock()
+            .unwrap()
+            .is_empty());
+        assert!(harness.finalized().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn standard_traffic_never_touches_the_eval_lane() {
+    let completion = Script::Complete(RuntimeCompletion::from_normalized_parts(
+        json!({"choices": [{"message": {"content": "hi"}}]}),
+        "stop".to_owned(),
+        usage(10, 4, 2),
+    ));
+    let harness = Harness::new(qualified_request(1), [completion]);
+
+    harness.complete().await.unwrap();
+
+    assert!(!harness
+        .state
+        .routes
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|step| matches!(step, RouteStep::AdmitEval(_) | RouteStep::ReleaseEval(_))));
+}
+
+#[test]
+fn eval_traffic_is_labelled_apart_from_the_pool_it_runs_on() {
+    let standard = qualified_request(1);
+    let eval = eval_request();
+
+    assert_eq!(super::super::metric_model(&standard), "model-a");
+    assert_eq!(super::super::metric_model(&eval), "eval:model-a");
+}

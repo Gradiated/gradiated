@@ -44,6 +44,16 @@ impl AuthenticatedIdentity {
         }
     }
 
+    pub fn is_eval(&self) -> bool {
+        matches!(
+            self.credential,
+            Credential::AccessToken {
+                subject: crate::token_auth::Subject::Service(_),
+                ..
+            }
+        )
+    }
+
     pub fn api_key_id(&self) -> Option<Uuid> {
         match self.credential {
             Credential::ApiKey { api_key_id } => Some(api_key_id),
@@ -185,6 +195,36 @@ pub fn extract_credential(
     }
 
     extract_api_key(headers).map(Presented::ApiKey)
+}
+
+const X_GRADIATED_WORKSPACE: HeaderName = HeaderName::from_static("x-gradiated-workspace");
+const X_GRADIATED_EVAL_ID: HeaderName = HeaderName::from_static("x-gradiated-eval-id");
+
+/// The workspace an eval request bills to, and its eval ID (`ev_…`) for the audit log.
+pub(crate) fn eval_target(
+    headers: &HeaderMap,
+) -> Result<(Uuid, Option<String>), crate::GatewayError> {
+    let invalid = |param| crate::GatewayError::invalid_request(Some(param));
+    let workspace = single_value(headers, &X_GRADIATED_WORKSPACE)
+        .ok()
+        .flatten()
+        .and_then(|value| Uuid::parse_str(value).ok())
+        .ok_or_else(|| invalid("x-gradiated-workspace"))?;
+    let eval_id = single_value(headers, &X_GRADIATED_EVAL_ID)
+        .map_err(|_| invalid("x-gradiated-eval-id"))?
+        .map(|value| {
+            let valid = value.split_once('_').is_some_and(|(prefix, rest)| {
+                prefix == "ev"
+                    && (1..=64).contains(&rest.len())
+                    && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            });
+            valid
+                .then(|| value.to_owned())
+                .ok_or_else(|| invalid("x-gradiated-eval-id"))
+        })
+        .transpose()?;
+
+    Ok((workspace, eval_id))
 }
 
 #[cfg(test)]

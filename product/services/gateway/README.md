@@ -131,6 +131,42 @@ configured or not.
 - **Errors** follow RFC 6750: `401 invalid_token` and `403 insufficient_scope`,
   with a `WWW-Authenticate: Bearer error="…"` challenge. Key errors keep none.
 
+### Eval lane
+
+grad's eval workers call with a `service:grad` client-credentials token carrying
+`inference:eval`, and name the customer workspace each request bills to. There is
+no static gateway token.
+
+| Header                  | Value                                             |
+| ----------------------- | ------------------------------------------------- |
+| `Authorization`         | `Bearer grada_…` (`sub = service:grad`)           |
+| `X-Gradiated-Workspace` | a customer workspace UUID; `400` otherwise        |
+| `X-Gradiated-Eval-Id`   | optional `ev_…`, logged; `400` for another format |
+
+- Another service, or a token without `inference:eval`, is `403
+insufficient_scope`. Users and keys stay on the standard lane whatever
+  headers they send.
+- The workspace's archive and organization checks apply as for its keys, and
+  every use logs an audit line (`gradiated_gateway::audit`,
+  `event=eval_service_token`) naming the workspace and eval.
+- Eval requests run at runtime priority 20, below every service tier (SystemOne
+  runtimes accept only the tiers' priorities, so there they run at `flex`).
+- Eval admission (Valkey script `admit_eval_v1`, in the settlement hash slot)
+  runs before the organization's admission and holds three limits:
+  `GATEWAY_EVAL_CONCURRENCY_CAP` in flight and
+  `GATEWAY_EVAL_REQUESTS_PER_MINUTE` per workspace;
+  `GATEWAY_EVAL_ORGANIZATION_SHARE_PERCENT` of the organization's own
+  concurrency limit (computed as `admit_generation_v1` does), so evals never
+  take more than that share from the customer's production traffic; and
+  `GATEWAY_EVAL_GLOBAL_CONCURRENCY_CAP` across the fleet. A full lane is
+  `429 eval_lane_limited` with `Retry-After: 5`.
+- Metrics label them `model="eval:<model>"`, so pool autoscaling never counts
+  them: evals never scale a pool up, and the global cap bounds what they can
+  take from capacity sized for customers. Settled events carry `credential_kind: "service_token"` and
+  `client_id: "service:grad"`.
+- Every `GATEWAY_EVAL_*` setting must be at least 1 (the share at most 100);
+  another value stops the gateway at startup.
+
 ## Private LoRA adapters
 
 Chat inference accepts the existing version slug or task production slug as `model`.
@@ -332,6 +368,10 @@ The local endpoints are:
 | `GATEWAY_FALLBACK_ROUTES`                       | no                   | embedded `fallback_routes.json` |
 | `OPENROUTER_API_KEY`                            | no                   | loopback test peer only         |
 | `OPENROUTER_BASE_URL`                           | no                   | loopback test peer only         |
+| `GATEWAY_EVAL_CONCURRENCY_CAP`                  | no                   | `20`                            |
+| `GATEWAY_EVAL_ORGANIZATION_SHARE_PERCENT`       | no                   | `25`                            |
+| `GATEWAY_EVAL_GLOBAL_CONCURRENCY_CAP`           | no                   | `64`                            |
+| `GATEWAY_EVAL_REQUESTS_PER_MINUTE`              | no                   | `600`                           |
 | `GATEWAY_ACCESS_TOKENS_SWITCH_FILE`             | no                   | access tokens off               |
 | `GATEWAY_ACCESS_TOKEN_ISSUER`                   | with the switch file | none                            |
 | `GATEWAY_ACCESS_TOKEN_AUDIENCE`                 | with the switch file | none                            |

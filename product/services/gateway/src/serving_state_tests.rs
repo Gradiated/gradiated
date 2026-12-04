@@ -1637,4 +1637,175 @@ mod routes {
 
         assert_eq!(result.unwrap_err().code(), Some("PLACE_ROUTE_V1"));
     }
+
+    #[tokio::test]
+    #[ignore = "requires the local one-node Valkey cluster"]
+    async fn the_eval_lane_caps_concurrency_and_requests_per_minute() {
+        let state = local_cluster().await;
+        let mut config = GatewayConfig::for_tests();
+        config.eval_concurrency_cap = 2;
+        config.eval_requests_per_minute = 3;
+        let organization_id = Uuid::now_v7();
+        let workspace_id = Uuid::now_v7();
+        let account = SettlementKeys::new(organization_id).account;
+        let _: () = state
+            .query(
+                redis::cmd("HSET")
+                    .arg(&account)
+                    .arg("organization_id")
+                    .arg(organization_id.to_string())
+                    .arg("billing_mode")
+                    .arg("invoiced")
+                    .arg("balance")
+                    .arg(0),
+            )
+            .await
+            .unwrap();
+        let now = Utc::now();
+        let lease = || EvalLease {
+            organization_id,
+            workspace_id,
+            generation_id: Uuid::now_v7(),
+            now,
+            expires_at: now + TimeDelta::seconds(60),
+        };
+
+        let first = lease();
+        assert_eq!(
+            state.admit_eval(&first, &config).await.unwrap(),
+            EvalAdmission::Admitted
+        );
+        assert_eq!(
+            state.admit_eval(&lease(), &config).await.unwrap(),
+            EvalAdmission::Admitted
+        );
+        assert_eq!(
+            state.admit_eval(&lease(), &config).await.unwrap(),
+            EvalAdmission::ConcurrencyCapped
+        );
+
+        state.release_eval(&first).await.unwrap();
+        assert_eq!(
+            state.admit_eval(&lease(), &config).await.unwrap(),
+            EvalAdmission::Admitted
+        );
+
+        let other = EvalLease {
+            workspace_id: Uuid::now_v7(),
+            ..lease()
+        };
+        assert_eq!(
+            state.admit_eval(&other, &config).await.unwrap(),
+            EvalAdmission::Admitted
+        );
+
+        config.eval_concurrency_cap = 10;
+        assert_eq!(
+            state.admit_eval(&lease(), &config).await.unwrap(),
+            EvalAdmission::RateCapped
+        );
+
+        let _: i64 = state.query(redis::cmd("DEL").arg(&account)).await.unwrap();
+    }
+
+    /// Both organizations' limits are the 8-slot cap here, so a 25 % share leaves eval 2.
+    #[tokio::test]
+    #[ignore = "requires the local one-node Valkey cluster"]
+    async fn eval_holds_at_most_its_share_of_the_organization_and_of_the_fleet() {
+        let state = local_cluster().await;
+        let mut config = GatewayConfig::for_tests();
+        config.organization_concurrency_cap = 8;
+        config.eval_global_concurrency_cap = 1_000;
+        let now = Utc::now();
+        let mut accounts = Vec::new();
+
+        for (billing_mode, balance, share) in [("invoiced", 0, 2), ("prepaid", 1, 2)] {
+            let organization_id = Uuid::now_v7();
+            let account = SettlementKeys::new(organization_id).account;
+            let _: () = state
+                .query(
+                    redis::cmd("HSET")
+                        .arg(&account)
+                        .arg("organization_id")
+                        .arg(organization_id.to_string())
+                        .arg("billing_mode")
+                        .arg(billing_mode)
+                        .arg("balance")
+                        .arg(balance),
+                )
+                .await
+                .unwrap();
+            accounts.push(account);
+            // Every request from its own workspace: only the organization share binds.
+            let lease = || EvalLease {
+                organization_id,
+                workspace_id: Uuid::now_v7(),
+                generation_id: Uuid::now_v7(),
+                now,
+                expires_at: now + TimeDelta::seconds(60),
+            };
+            for _ in 0..share {
+                assert_eq!(
+                    state.admit_eval(&lease(), &config).await.unwrap(),
+                    EvalAdmission::Admitted,
+                    "{billing_mode}"
+                );
+            }
+            assert_eq!(
+                state.admit_eval(&lease(), &config).await.unwrap(),
+                EvalAdmission::OrganizationShareReached,
+                "{billing_mode}"
+            );
+        }
+
+        // Other tests share the global set, so allow one more and fill to the cap.
+        let global: u64 = state
+            .query(redis::cmd("ZCARD").arg(EvalLease::global_key()))
+            .await
+            .unwrap();
+        config.eval_global_concurrency_cap = global + 1;
+        config.organization_concurrency_cap = 1_000;
+        let organization_id = Uuid::now_v7();
+        let account = SettlementKeys::new(organization_id).account;
+        let _: () = state
+            .query(
+                redis::cmd("HSET")
+                    .arg(&account)
+                    .arg("organization_id")
+                    .arg(organization_id.to_string())
+                    .arg("billing_mode")
+                    .arg("invoiced")
+                    .arg("balance")
+                    .arg(0),
+            )
+            .await
+            .unwrap();
+        accounts.push(account);
+        let mut outcomes = Vec::new();
+        for _ in 0..4 {
+            outcomes.push(
+                state
+                    .admit_eval(
+                        &EvalLease {
+                            organization_id,
+                            workspace_id: Uuid::now_v7(),
+                            generation_id: Uuid::now_v7(),
+                            now,
+                            expires_at: now + TimeDelta::seconds(60),
+                        },
+                        &config,
+                    )
+                    .await
+                    .unwrap(),
+            );
+        }
+        assert!(
+            outcomes.contains(&EvalAdmission::GlobalCapReached),
+            "{outcomes:?}"
+        );
+
+        for account in accounts {
+            let _: i64 = state.query(redis::cmd("DEL").arg(&account)).await.unwrap();
+        }
+    }
 }

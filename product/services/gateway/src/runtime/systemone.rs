@@ -27,7 +27,7 @@ impl SglangClient {
             "model": models.runtime,
             "state": decision.state,
             "questions": decision.questions(),
-            "priority": call.request.service_tier.runtime_priority(),
+            "priority": call.request.system_one_priority(),
         }))
         .map_err(|_| ProtocolViolation::Json)?;
 

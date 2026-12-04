@@ -364,8 +364,13 @@ export const registerOAuthEndpointRoutes = (
       const contentType = context.req.header("content-type") ?? null;
       const rawBody = await context.req.raw.text();
       const params = parseOAuthBody(contentType, rawBody);
-      if (!params?.token?.[0])
-        return forwardToBetterAuth(auth, context.req.raw, { body: rawBody });
+      // A duplicated key is refused, never forwarded: the provider would read
+      // the last value, past the prefix rule below.
+      if (!params) return oauthError("invalid_request", "Malformed request.");
+      if (!params.token?.[0])
+        return forwardToBetterAuth(auth, context.req.raw, {
+          body: encodeOAuthBody(contentType, params),
+        });
 
       // A bare JWT is not a Gradiated access token (§3): the provider still
       // authenticates the client, and reports the token inactive.
@@ -387,12 +392,14 @@ export const registerOAuthEndpointRoutes = (
     const bearer = context.req
       .header("authorization")
       ?.match(/^Bearer\s+(\S+)$/i)?.[1];
-    if (!bearer) return auth.handler(context.req.raw);
-    if (!bearer.startsWith(OAUTH_ACCESS_TOKEN_PREFIX))
+    // Only the Authorization header: the provider also reads a body
+    // access_token, which would skip the prefix rule.
+    if (!bearer?.startsWith(OAUTH_ACCESS_TOKEN_PREFIX))
       return context.json(
         {
           error: "invalid_token",
-          error_description: "userinfo takes a grada_ access token.",
+          error_description:
+            "userinfo takes a grada_ access token in the Authorization header.",
         },
         401,
         { "WWW-Authenticate": 'Bearer error="invalid_token"' },

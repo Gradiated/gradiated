@@ -234,6 +234,46 @@ describe("OAuth endpoints refuse invalid JWTs without a server error", () => {
     expect((await userinfo(valid)).status).not.toBe(500);
   });
 
+  // The round-2 probes: a duplicated key or a body token must not get a bare
+  // JWT past the prefix rule.
+  it("refuses a duplicated token parameter at introspection and revocation", async () => {
+    const authorization = await resourceServer();
+    const bare = valid.slice("grada_".length);
+
+    for (const path of [
+      "/api/auth/oauth2/introspect",
+      "/api/auth/oauth2/revoke",
+    ]) {
+      const response = await harness.request(path, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Authorization: authorization,
+        },
+        body: `token=junk&token=${bare}`,
+      });
+
+      expect(response.status, path).toBe(400);
+      expect(await response.json(), path).toMatchObject({
+        error: "invalid_request",
+      });
+    }
+  });
+
+  it.each([
+    ["a bare JWT", () => valid.slice("grada_".length)],
+    ["a grada_ token", () => valid],
+  ])("refuses %s in a userinfo body", async (_name, token) => {
+    const response = await harness.request("/api/auth/oauth2/userinfo", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ access_token: token() }),
+    });
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ error: "invalid_token" });
+  });
+
   it("answers revocation by a registered client without a server error", async () => {
     const clientId = await publicClient();
 

@@ -571,7 +571,9 @@ is published to a registry for them:
   git dependency with `&path:` installs the whole repository from a clean
   store: pnpm 10.34.5 drops the path from the lockfile.) Re-pin with
   `gradctl deps gradiated-auth -- --commit <grad commit>`, then `pnpm
-  install`; CI packs the pinned commit again and requires the same bytes.
+  install`; CI packs the pinned commit again and requires the same files,
+  modes and contents (the gzip bytes vary with Node's zlib; the lockfile pins
+  the vendored file's integrity).
   Pin commits on grad `main`.
 - `gradiated-auth` (verify-only, `publish = false`) is a Cargo git dependency
   with `rev = "<full commit>"` and `features = ["http"]`; `cargo build

@@ -308,12 +308,12 @@ describe("generation storage against real Valkey and ClickHouse", () => {
     (
       await client.query({
         query:
-          "select toString(api_key_id) as api_key_id, credential_kind, client_id from generations where id = {id:UUID}",
+          "select api_key_id, credential_kind, client_id from generations where id = {id:UUID}",
         query_params: { id },
         format: "JSONEachRow",
       })
     ).json<{
-      api_key_id: string;
+      api_key_id: string | null;
       credential_kind: string | null;
       client_id: string | null;
     }>();
@@ -365,7 +365,7 @@ describe("generation storage against real Valkey and ClickHouse", () => {
       await credentialColumns(clickhouse, userToken.generation_id),
     ).toEqual([
       {
-        api_key_id: "00000000-0000-0000-0000-000000000000",
+        api_key_id: null,
         credential_kind: "user_token",
         client_id: "grad-cli",
       },
@@ -374,7 +374,7 @@ describe("generation storage against real Valkey and ClickHouse", () => {
       await credentialColumns(clickhouse, serviceToken.generation_id),
     ).toEqual([
       {
-        api_key_id: "00000000-0000-0000-0000-000000000000",
+        api_key_id: null,
         credential_kind: "service_token",
         client_id: "service:grad",
       },
@@ -403,10 +403,18 @@ describe("generation storage against real Valkey and ClickHouse", () => {
 
     try {
       const generation = event();
-      await migration("0001_generations.sql");
+      // Every migration before 0004, as production has them.
+      for (const name of [
+        "0001_generations.sql",
+        "0002_profiling_events.sql",
+        "0003_usage_events.sql",
+      ])
+        await migration(name);
       await createGenerationWriter(legacy).insertGeneration(generation, slotId);
 
       await migration("0004_generation_credentials.sql");
+      // Old parts are converted when merged as well as when read.
+      await legacy.command({ query: "optimize table generations final" });
 
       expect(await credentialColumns(legacy, generation.generation_id)).toEqual(
         [

@@ -671,7 +671,7 @@ One row per terminal model invocation. Direct and OpenRouter traffic share this 
 | `event_schema_version` | UInt16                           | materialized | Terminal-event envelope version                                             |
 | `organization_id`      | UUID                             | materialized | PostgreSQL organization identity                                            |
 | `workspace_id`         | UUID                             | materialized | PostgreSQL workspace identity                                               |
-| `api_key_id`           | UUID                             | materialized | PostgreSQL API-key identity; nil UUID if none                               |
+| `api_key_id`           | Nullable(UUID)                   | materialized | PostgreSQL API-key identity; null for a token                               |
 | `credential_kind`      | LowCardinality(Nullable(String)) | materialized | `api_key`, `user_token` or `service_token`; `api_key` for events without it |
 | `client_id`            | Nullable(String)                 | materialized | OAuth client of a token; null for API keys                                  |
 | `model_id`             | LowCardinality(String)           | materialized | Exact requested hosted-model ID                                             |
@@ -682,7 +682,7 @@ One row per terminal model invocation. Direct and OpenRouter traffic share this 
 
 Use an append-only `MergeTree`, partitioned by `toYYYYMM(completed_at)` and initially ordered by `(organization_id, workspace_id, completed_at, id)`. UUIDv7 allows a point lookup to derive the likely time partition from the generation ID. Add a projection for another access pattern only after measurements justify it.
 
-An event names its credential: an API key sets `api_key_id` (and may set `credential_kind: "api_key"`); a user or service token sets no `api_key_id` and sets `credential_kind` and `client_id`. The typed `api_key_id` path cannot become nullable without rewriting every part, so a keyless generation stores the nil UUID there.
+An event names its credential: an API key sets `api_key_id` (and may set `credential_kind: "api_key"`); a user or service token sets `api_key_id` to null (or omits it) and sets `credential_kind` and a non-empty `client_id`. ClickHouse migration 0004 makes the typed `api_key_id` path and column `Nullable(UUID)`; existing parts are converted when read or merged, and their keys are kept.
 
 `estimated_joules` is an optional, nonnegative estimate of GPU energy for the
 runtime request. SGLang integrates sampled power across its assigned GPUs and

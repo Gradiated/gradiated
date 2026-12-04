@@ -70,6 +70,14 @@ describe("generation stream entries", () => {
     ],
     ["a user token that names an API key", { credential_kind: "user_token" }],
     ["an empty client ID", { client_id: "" }],
+    [
+      "a user token without a client ID",
+      { api_key_id: null, credential_kind: "user_token" },
+    ],
+    [
+      "a service token with a null client ID",
+      { api_key_id: null, credential_kind: "service_token", client_id: null },
+    ],
   ])("rejects %s", (_case, credential) => {
     const message = {
       ...entry.message,

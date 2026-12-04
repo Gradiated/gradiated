@@ -82,7 +82,7 @@ export const GenerationPropertiesSchema = z
       service_tier: ServiceTierSchema,
     }),
   ])
-  .superRefine(({ api_key_id, credential_kind }, context) => {
+  .superRefine(({ api_key_id, credential_kind, client_id }, context) => {
     const keyed = api_key_id !== null && api_key_id !== undefined;
     const kind = credential_kind ?? (keyed ? "api_key" : undefined);
 
@@ -92,6 +92,14 @@ export const GenerationPropertiesSchema = z
         message:
           "api_key_id is set exactly when credential_kind is api_key; a keyless event names its credential_kind",
         path: ["credential_kind"],
+      });
+
+    // docs/AUTH_TOKENS.md §6: every token names the client that obtained it.
+    if (kind !== undefined && kind !== "api_key" && !client_id)
+      context.addIssue({
+        code: "custom",
+        message: "An event made with an access token names its client_id",
+        path: ["client_id"],
       });
   })
   .openapi("GenerationProperties");

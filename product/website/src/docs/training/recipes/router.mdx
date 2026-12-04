@@ -47,31 +47,31 @@ The Getting Started guide, walks you through the recipe with the CLI and Gradiat
 from typing import Literal
 from grad import Grad, Judge
 from grad.recipes import RouterRecipe
-from openai import OpenAI
+from anthropic import Anthropic
 
 client = Grad()  # GRADIATED_API_KEY, or `grad login`
 
 # The models the router chooses between
-Models = Literal["claude-sonnet-5-5", "claude-opus-5-5"]
+Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
 
 # 1. Push your traces
-dataset = client.datasets.push("support-prod", "./support_traces.jsonl")
+dataset = client.datasets.push("sql-examples", "./text-to-sql-traces.jsonl")
 
 # 2. Train (scores already on your traces, or have a judge score each candidate)
-recipe = RouterRecipe(candidates=Models, rubric="resolved")
-# recipe = RouterRecipe(candidates=Models, rubric=Judge(model="claude-opus-5-5", prompt="Did the reply resolve the issue?"))
-run = client.runs.create(dataset=dataset, name="support-router", recipe=recipe, max_cost_usd=20).wait()
+recipe = RouterRecipe(candidates=Models, rubric="correct")
+# recipe = RouterRecipe(candidates=Models, rubric=Judge(model="claude-opus-5-5", prompt="Does the SQL answer the question?"))
+run = client.runs.create(dataset=dataset, name="sql-router", recipe=recipe, max_cost_usd=1).wait()
 
 # 3. Deploy
-client.deploy(run, model="support-router")  # or: grad deploy <run> --model support-router
+client.deploy(run, model="sql-router")  # or: grad deploy <run> --model sql-router
 
 # 4. Use it in production: ask which model, then call it with your usual client
-router = client.router("support-router", candidates=Models)
-llm = OpenAI()
+router = client.router("sql-router", candidates=Models)
+llm = Anthropic()
 
 pick = router.select(messages)  # never throws; falls back to the default model on errors
-resp = llm.chat.completions.create(model=pick.model, messages=messages)
-# pick.model: "claude-sonnet-5-5" | "claude-opus-5-5"
+resp = llm.messages.create(model=pick.model, max_tokens=1024, messages=messages)
+# pick.model: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5"
 # pick.confidence, pick.probabilities, pick.id (log it next to your trace)
 ```
 
@@ -79,39 +79,44 @@ resp = llm.chat.completions.create(model=pick.model, messages=messages)
   <DocsCodeTab label="TypeScript">
 
 ```ts
+import Anthropic from "@anthropic-ai/sdk";
 import { Grad, recipes } from "@gradiated/grad";
-import OpenAI from "openai";
 import { z } from "zod";
 
 const grad = new Grad();
 
 // The models the router chooses between
-const Models = z.enum(["claude-sonnet-5-5", "claude-opus-5-5"]);
+const Models = z.enum([
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5",
+  "claude-opus-5-5",
+]);
 
 // 1. Push your traces
 const dataset = await grad.datasets.push(
-  "support-prod",
-  "./support_traces.jsonl",
+  "sql-examples",
+  "./text-to-sql-traces.jsonl",
 );
 
 // 2. Train
 const run = await grad.runs
   .create({
     dataset,
-    name: "support-router",
-    recipe: recipes.router({ candidates: Models, rubric: "resolved" }),
-    maxCostUsd: 20,
+    name: "sql-router",
+    recipe: recipes.router({ candidates: Models, rubric: "correct" }),
+    maxCostUsd: 1,
   })
   .wait();
 
 // 3. Deploy
-await grad.deploy(run, { model: "support-router" });
+await grad.deploy(run, { model: "sql-router" });
 
 // 4. Use it in production
-const router = grad.router("support-router", { candidates: Models });
+const router = grad.router("sql-router", { candidates: Models });
 const pick = await router.select(messages); // pick.model is typed
-const resp = await new OpenAI().chat.completions.create({
+const resp = await new Anthropic().messages.create({
   model: pick.model,
+  max_tokens: 1024,
   messages,
 });
 ```
@@ -121,7 +126,7 @@ const resp = await new OpenAI().chat.completions.create({
 
 ## Getting started
 
-In this tutorial we train a router to decide between Haiku, Sonnet and Opus.
+In this tutorial we train a router to decide between Haiku, Sonnet and Opus on text-to-SQL tasks.
 
 <DocsSteps id="router-quickstart">
 <DocsStep title="Download the example traces">
@@ -134,34 +139,34 @@ curl -LO https://www.gradiated.com/examples/text-to-sql-traces.jsonl
 <DocsStep title="Import them to grad">
 
 ```bash
-grad datasets push sql-traces text-to-sql-traces.jsonl
+grad datasets push sql-examples text-to-sql-traces.jsonl
 ```
 
 </DocsStep>
 <DocsStep title="Estimate training costs">
 
 ```bash
-grad train --plan --dataset sql-traces --name sql-router --recipe router --rubric correct --eval-fraction 0.37
+grad train --plan --dataset sql-examples --name sql-router --recipe router --rubric correct
 ```
 
-The plan lists the candidates it found, how many prompts it will use, the cost and time, and any warnings about your data.
+The plan lists the models found in your dataset, how many prompts will be used, estimated cost and time, and warnings about your data.
 
 </DocsStep>
 <DocsStep title="Train your router">
 
 ```bash
-grad train --dataset sql-traces --name sql-router --recipe router --rubric correct --eval-fraction 0.37 --max-cost-usd 1 --wait
+grad train --dataset sql-examples --name sql-router --recipe router --rubric correct --max-cost-usd 1 --wait
 ```
 
-grad sets 15% of your prompts aside, trains on the rest, then uses the set-aside prompts to check the router and tune how much quality it trades for savings.
+grad sets aside 15% of your prompts to make a test set. It uses your test prompts to check the router and tune how much quality it trades for savings.
 
 </DocsStep>
 <DocsStep title="Read the result">
 
-- **Offload rate:** share of prompts sent to the cheaper model.
-- **Cost savings:** compared with always using your best model.
+- **Offload rate:** The share of prompts being sent to a cheaper model(s).
+- **Cost savings:** Compared with sending all requests to the best model in your dataset.
 
-Full report: console → **Runs** → your run.
+The full report can be found under the **Runs** tab in the grad UI.
 
 </DocsStep>
 <DocsStep title="Download or deploy">
@@ -188,33 +193,41 @@ grad artifacts download sql-router@latest --output ./sql-router
 
 ```python
 from typing import Literal
+from anthropic import Anthropic
 from grad import Grad
-from openai import OpenAI
 
-Models = Literal["qwen/qwen3-8b", "qwen/qwen3-32b"]
+Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
 
-router = Grad().router("support-router", candidates=Models)
-llm = OpenAI()  # your usual LLM client
+router = Grad().router("sql-router", candidates=Models)
+llm = Anthropic()  # your usual LLM client
 
 pick = router.select(messages)
-resp = llm.chat.completions.create(model=pick.model, messages=messages)
+resp = llm.messages.create(model=pick.model, max_tokens=1024, messages=messages)
 ```
 
   </DocsCodeTab>
   <DocsCodeTab label="TypeScript">
 
 ```ts
+import Anthropic from "@anthropic-ai/sdk";
 import { Grad } from "@gradiated/grad";
-import OpenAI from "openai";
 import { z } from "zod";
 
-const Models = z.enum(["qwen/qwen3-8b", "qwen/qwen3-32b"]);
+const Models = z.enum([
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5",
+  "claude-opus-5-5",
+]);
 
-const router = new Grad().router("support-router", { candidates: Models });
-const llm = new OpenAI(); // your usual LLM client
+const router = new Grad().router("sql-router", { candidates: Models });
+const llm = new Anthropic(); // your usual LLM client
 
 const pick = await router.select(messages);
-const resp = await llm.chat.completions.create({ model: pick.model, messages });
+const resp = await llm.messages.create({
+  model: pick.model,
+  max_tokens: 1024,
+  messages,
+});
 ```
 
   </DocsCodeTab>

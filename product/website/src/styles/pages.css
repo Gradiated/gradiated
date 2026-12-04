@@ -3068,6 +3068,12 @@ a.gr-read-author-name:focus-visible {
   margin-block-start: 1.1em;
 }
 
+/* Code reads as its own block: give it more room below the text that leads in. */
+.gr-root .gr-prose > p + .gr-doc-tabs,
+.gr-root .gr-prose > p + .gr-doc-code {
+  margin-block-start: 2em;
+}
+
 /* Without a lede, an opening paragraph takes the gap an opening h2 would. */
 .gr-root
   .gr-read-head:not(:has(.gr-read-lede))

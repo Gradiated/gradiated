@@ -29,6 +29,7 @@ const claims = (
   scopes: Object.values(SERVICE_CHANNELS),
   actor: undefined,
   tokenId: "jti",
+  issuedAt: Math.floor(Date.now() / 1000),
   expiresAt: Math.floor(Date.now() / 1000) + 600,
   ...overrides,
 });

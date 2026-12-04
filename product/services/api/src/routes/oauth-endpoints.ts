@@ -14,7 +14,7 @@ import {
   type OAuthResources,
 } from "../auth/access-tokens.js";
 import { readBearer } from "../auth/credentials.js";
-import { hasMixedScopes } from "../auth/oauth.js";
+import { hasMixedScopes, TOKEN_EXCHANGE_GRANT_TYPE } from "../auth/oauth.js";
 
 // docs/AUTH_TOKENS.md §5: grad's CLI is the only OAuth client that holds
 // training tokens (the console's are signed from its session). This also
@@ -374,6 +374,35 @@ export const registerOAuthEndpointRoutes = (
       expires_in: created.expiresIn,
       interval: created.interval,
     });
+  });
+
+  // Token exchange is for the API's own service clients (docs/AUTH_TOKENS.md
+  // §5); a dynamically registered client may not declare it.
+  app.post("/api/auth/oauth2/register", async (context) => {
+    const rawBody = await context.req.raw.text();
+    let metadata: unknown;
+    try {
+      metadata = JSON.parse(rawBody || "{}");
+    } catch {
+      return oauthError(
+        "invalid_client_metadata",
+        "Malformed client metadata.",
+      );
+    }
+    const grantTypes =
+      metadata && typeof metadata === "object"
+        ? Reflect.get(metadata, "grant_types")
+        : undefined;
+    if (
+      Array.isArray(grantTypes) &&
+      grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)
+    )
+      return oauthError(
+        "invalid_client_metadata",
+        "Token exchange is not available to registered clients.",
+      );
+
+    return forwardToBetterAuth(auth, context.req.raw, { body: rawBody });
   });
 
   app.post("/api/auth/oauth2/token", async (context) => {

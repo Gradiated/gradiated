@@ -13,8 +13,8 @@ import {
 } from "../src/auth/credentials.js";
 import type { DeploymentsInternalDependencies } from "../src/deployments-internal.js";
 import { createTrainingInternalApp } from "../src/training-internal.js";
-import keySets from "./fixtures/auth/jwks.json" with { type: "json" };
-import vectors from "./fixtures/auth/tokens.json" with { type: "json" };
+import keySets from "@gradiated/auth/vectors/auth/jwks.json" with { type: "json" };
+import vectors from "@gradiated/auth/vectors/auth/tokens.json" with { type: "json" };
 
 const staticToken = "training-internal-test-token-with-32-characters";
 const vectorCase = (name: string) =>

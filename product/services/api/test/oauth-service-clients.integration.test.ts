@@ -587,6 +587,27 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
       expect(await response.json()).toMatchObject({ error: "invalid_grant" });
     });
 
+    it("refuses to register a client for token exchange", async () => {
+      const response = await harness.request("/api/auth/oauth2/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: "exchanger",
+          redirect_uris: [redirectUri],
+          token_endpoint_auth_method: "none",
+          grant_types: [
+            "authorization_code",
+            "urn:ietf:params:oauth:grant-type:token-exchange",
+          ],
+        }),
+      });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: "invalid_client_metadata",
+      });
+    });
+
     it("refuses a client that may not exchange tokens", async () => {
       const user = await harness.signInNewUser("public@example.test");
       const response = await harness.request("/api/auth/oauth2/token", {

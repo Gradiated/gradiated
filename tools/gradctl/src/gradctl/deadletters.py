@@ -236,7 +236,8 @@ class WorkerPodValkey:
 def call(valkey: Valkey, commands: list[list[str]]) -> list[Any]:
     replies, error = valkey.call(commands)
     if error:
-        raise CliError(f'Valkey refused {commands[len(replies)][0]}: {error}', data={'replies': replies})
+        # Earlier replies can hold raw stream entries (private generation properties): report only how far it got.
+        raise CliError(f'Valkey refused {commands[len(replies)][0]}: {error}', data={'completed_commands': len(replies)})
     return replies
 
 

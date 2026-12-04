@@ -812,3 +812,18 @@ class NodeProgramTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CallErrorRedactionTest(unittest.TestCase):
+    def test_a_refused_command_never_reports_earlier_raw_replies(self) -> None:
+        secret = {'properties': '{"prompt": "private"}'}
+
+        class Fake:
+            def call(self, commands):
+                return [[['1-0', ['properties', secret['properties']]]]], 'ERR Invalid stream ID'
+
+        with self.assertRaises(deadletters.CliError) as raised:
+            deadletters.call(Fake(), [['XRANGE', 's', '1-0', '1-0'], ['XRANGE', 's', 'bad', 'bad']])
+        self.assertEqual(raised.exception.data, {'completed_commands': 1})
+        self.assertNotIn('private', json.dumps(raised.exception.data))
+        self.assertNotIn('private', str(raised.exception))

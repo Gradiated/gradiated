@@ -14,10 +14,8 @@ const EnvironmentSchema = z.object({
   GRADIATED_INFERENCE_URL: z.url().default("http://127.0.0.1:3003"),
   MCP_PUBLIC_URL: z.url().default("https://mcp.gradiated.com"),
   CONSOLE_URL: z.url().default("https://console.gradiated.com"),
-  // The OAuth issuer; RFC 8414 metadata is served on its origin.
-  AUTHORIZATION_SERVER_URL: z
-    .url()
-    .default("https://api.gradiated.com/api/auth"),
+  // The OAuth issuer, equal to the access tokens' iss; RFC 8414 metadata is served on its origin.
+  AUTHORIZATION_SERVER_URL: z.url().default("https://api.gradiated.com"),
   // Without it, every request checks its credential with the API.
   VALKEY_URL: OptionalSchema,
   VALKEY_IAM_CACHE_NAME: OptionalSchema,

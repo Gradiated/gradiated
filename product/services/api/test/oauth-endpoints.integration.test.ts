@@ -56,12 +56,15 @@ describe("OAuth endpoints refuse invalid JWTs without a server error", () => {
   beforeAll(async () => {
     harness = await createOAuthHarness();
     const user = await harness.signInNewUser("endpoints@example.test");
-    const { token } = await harness.auth.signTrainingToken({
+    const { token: prefixed } = await harness.auth.signAccessToken({
       userId: user.userId,
       organizationId: user.organizationId,
       workspaceId: user.workspaceId,
-      role: "admin",
+      audience: harness.auth.resources.training,
+      scopes: ["training"],
+      clientId: "gradiated-console",
     });
+    const token = prefixed.slice("grada_".length);
     const [header, payload, signature] = parts(token);
     const claims = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8"),

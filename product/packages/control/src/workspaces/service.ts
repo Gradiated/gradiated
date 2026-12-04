@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import { createWorkspaceStore, type CredentialOwnerRecord } from "./store.js";
 import {
   DEFAULT_EVALUATION_JUDGE,
@@ -33,13 +31,6 @@ export type ApiKeyRecord = Omit<typeof apiKeys.$inferSelect, "digest">;
 
 const PLAYGROUND_CREDENTIAL_NAME = "Playground";
 const mcpCredentialName = (clientId: string) => `MCP ${clientId}`;
-
-// Better Auth's OAuth provider adds this prefix to the access tokens it issues.
-export const OAUTH_ACCESS_TOKEN_PREFIX = "grado_";
-
-// The provider's default token hash: unpadded base64url SHA-256 of the unprefixed token.
-const oauthTokenHash = (token: string) =>
-  createHash("sha256").update(token).digest("base64url");
 
 const PLAYGROUND_CREDENTIAL_LIFETIME_MS = 60 * 60 * 1000;
 
@@ -192,11 +183,6 @@ export const createWorkspaceApiKeyService = (
   const authenticateCredential = async (secret: string) => {
     if (secret.startsWith("grad_"))
       return records.findActiveApiKeyOwner(apiKeyDigest(secret), new Date());
-    if (secret.startsWith(OAUTH_ACCESS_TOKEN_PREFIX))
-      return records.findActiveOAuthTokenOwner(
-        oauthTokenHash(secret.slice(OAUTH_ACCESS_TOKEN_PREFIX.length)),
-        new Date(),
-      );
 
     return undefined;
   };

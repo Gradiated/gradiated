@@ -35,7 +35,15 @@ const subject = {
   userId: "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
   organizationId: "0198ae5a-1c62-7b2b-9df2-29d8a5d7d3a4",
   workspaceId: "0198ae5a-2529-7c1a-801b-dc9d5f876a94",
-  role: "admin" as const,
+  audience: baseUrl,
+  scopes: ["training"],
+  clientId: "gradiated-console",
+};
+
+const jwtOf = (token: string) => {
+  expect(token.startsWith("grada_")).toBe(true);
+
+  return token.slice("grada_".length);
 };
 
 const createAuth = () =>
@@ -66,17 +74,17 @@ const jwks = async (auth: ReturnType<typeof createAuth>) => {
     .keys;
 };
 
-it("signs an ES256 training token that the published keys verify", async () => {
+it("signs a grada_ ES256 access token that the published keys verify", async () => {
   const auth = createAuth();
 
-  const { token, expiresAt } = await auth.signTrainingToken(subject);
+  const { token, expiresAt } = await auth.signAccessToken(subject);
 
-  const [header = "", payload = "", signature = ""] = token.split(".");
+  const [header = "", payload = "", signature = ""] = jwtOf(token).split(".");
   const claims = decode(payload);
   const keys = await jwks(auth);
   const key = keys.find((candidate) => candidate.kid === decode(header).kid);
 
-  expect(decode(header)).toMatchObject({ alg: "ES256" });
+  expect(decode(header)).toMatchObject({ alg: "ES256", typ: "at+jwt" });
   expect(key).toMatchObject({ kty: "EC", crv: "P-256", alg: "ES256" });
   expect(key).not.toHaveProperty("d");
   expect(
@@ -92,11 +100,13 @@ it("signs an ES256 training token that the published keys verify", async () => {
   ).toBe(true);
   expect(claims).toEqual({
     iss: baseUrl,
-    aud: "training",
-    sub: `user:${subject.userId}`,
+    aud: baseUrl,
+    sub: subject.userId,
+    client_id: "gradiated-console",
+    azp: "gradiated-console",
+    scope: "training",
     org: subject.organizationId,
     ws: subject.workspaceId,
-    role: "admin",
     jti: expect.any(String),
     iat: expect.any(Number),
     exp: (claims.iat as number) + 600,
@@ -107,13 +117,13 @@ it("signs an ES256 training token that the published keys verify", async () => {
 it("signs every token with one key until it rotates", async () => {
   const auth = createAuth();
 
-  const first = await auth.signTrainingToken(subject);
-  const second = await auth.signTrainingToken(subject);
+  const first = jwtOf((await auth.signAccessToken(subject)).token);
+  const second = jwtOf((await auth.signAccessToken(subject)).token);
 
   const kid = (token: string) => decode(token.split(".")[0] ?? "").kid;
-  expect(kid(second.token)).toBe(kid(first.token));
-  expect(decode(first.token.split(".")[1] ?? "").jti).not.toBe(
-    decode(second.token.split(".")[1] ?? "").jti,
+  expect(kid(second)).toBe(kid(first));
+  expect(decode(first.split(".")[1] ?? "").jti).not.toBe(
+    decode(second.split(".")[1] ?? "").jti,
   );
   expect(await jwks(auth)).toHaveLength(1);
 });
@@ -133,7 +143,7 @@ it.each([
   "signs a short-lived $service token for grad's internal listener",
   async ({ service, scopes }) => {
     const auth = createAuth();
-    const consoleToken = await auth.signTrainingToken(subject);
+    const consoleToken = jwtOf((await auth.signAccessToken(subject)).token);
 
     const { token, expiresAt } = await auth.signServiceToken({
       service,
@@ -145,7 +155,7 @@ it.each([
     const claims = decode(payload);
     expect(decode(header)).toMatchObject({
       alg: "ES256",
-      kid: decode(consoleToken.token.split(".")[0] ?? "").kid,
+      kid: decode(consoleToken.split(".")[0] ?? "").kid,
     });
     expect(claims).toEqual({
       iss: baseUrl,

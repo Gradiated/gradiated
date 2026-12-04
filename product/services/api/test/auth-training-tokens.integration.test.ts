@@ -12,7 +12,9 @@ const subject = {
   userId: "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
   organizationId: "0198ae5a-1c62-7b2b-9df2-29d8a5d7d3a4",
   workspaceId: "0198ae5a-2529-7c1a-801b-dc9d5f876a94",
-  role: "member" as const,
+  audience: "https://api.gradiated.test",
+  scopes: ["training"],
+  clientId: "gradiated-console",
 };
 
 const decode = (part: string) =>
@@ -85,7 +87,7 @@ describe("training tokens on PostgreSQL", () => {
     );
 
   it("stores one encrypted ES256 key and publishes only its public half", async () => {
-    const { token } = await auth.signTrainingToken(subject);
+    const { token } = await auth.signAccessToken(subject);
     await auth.signServiceToken({
       service: "inference",
       workspaceId: subject.workspaceId,
@@ -100,7 +102,9 @@ describe("training tokens on PostgreSQL", () => {
     }>("select id, private_key, alg, expires_at from jwks");
     expect(rows).toHaveLength(1);
     const [key] = rows;
-    expect(decode(token.split(".")[0] ?? "")).toMatchObject({
+    expect(
+      decode(token.slice("grada_".length).split(".")[0] ?? ""),
+    ).toMatchObject({
       alg: "ES256",
       kid: key!.id,
     });
@@ -127,7 +131,7 @@ describe("training tokens on PostgreSQL", () => {
     await testDatabase.pool.query("alter table jwks rename to jwks_gone");
 
     try {
-      await expect(auth.signTrainingToken(subject)).rejects.toThrow();
+      await expect(auth.signAccessToken(subject)).rejects.toThrow();
 
       const session = await getSession(cookie);
       expect(session.status).toBe(200);

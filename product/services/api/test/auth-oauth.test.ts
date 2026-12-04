@@ -17,6 +17,7 @@ const records = vi.hoisted(() => ({
   oauthAccessToken: [] as Record<string, unknown>[],
   oauthConsent: [] as Record<string, unknown>[],
   oauthClientAssertion: [] as Record<string, unknown>[],
+  jwks: [] as Record<string, unknown>[],
 }));
 
 vi.mock("better-auth/adapters/drizzle", async () => {
@@ -34,12 +35,29 @@ const consoleUrl = "http://localhost:5173";
 const mcpResource = "http://localhost:3007/mcp";
 const redirectUri = "http://127.0.0.1:33418/callback";
 const workspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a94";
+const organizationId = "0198ae5a-1c62-7b2b-9df2-29d8a5d7d3a4";
+
+const claimsOf = (jwt: string) => {
+  const [header = "", payload = ""] = jwt.split(".");
+  const decode = (part: string) =>
+    JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<
+      string,
+      unknown
+    >;
+
+  return { header: decode(header), payload: decode(payload) };
+};
 
 const createHarness = () => {
   let code = "";
   const auth = createAuthService({} as ControlDatabase, {
     baseUrl,
     oauth: { consoleUrl, mcpResource },
+    describeMember: async (_userId, memberWorkspaceId) => ({
+      organizationId,
+      workspaceId: memberWorkspaceId,
+      role: "admin",
+    }),
     secret: "local-only-not-secret-change-in-production-0001",
     trustedOrigins: [baseUrl, consoleUrl],
     onUserCreated: async () => undefined,
@@ -109,7 +127,7 @@ const redirectLocation = async (response: Response) => {
   return new URL(location);
 };
 
-it("issues a workspace-bound opaque token to a dynamically registered MCP client", async () => {
+it("issues a workspace-bound JWT access token to a dynamically registered MCP client", async () => {
   const { auth, request, signIn } = createHarness();
 
   const registered = await request("/oauth2/register", {
@@ -168,33 +186,35 @@ it("issues a workspace-bound opaque token to a dynamically registered MCP client
     },
   });
   expect(token.status).toBe(200);
-  const { access_token: accessToken } = (await token.json()) as {
-    access_token: string;
-  };
+  const { access_token: accessToken, refresh_token: refreshToken } =
+    (await token.json()) as { access_token: string; refresh_token: string };
 
-  expect(accessToken).toMatch(/^grado_[A-Za-z]{32}$/);
-  expect(records.oauthAccessToken).toEqual([
-    expect.objectContaining({
-      token: createHash("sha256")
-        .update(accessToken.slice("grado_".length))
-        .digest("base64url"),
-      referenceId: workspaceId,
-      scopes: ["mcp", "offline_access"],
-    }),
-  ]);
+  // The provider signs the JWT; the API's token route adds the grada_ prefix.
+  const { header, payload } = claimsOf(accessToken);
+  expect(header).toMatchObject({ alg: "ES256", typ: "at+jwt" });
+  expect(payload).toMatchObject({
+    aud: mcpResource,
+    client_id: clientId,
+    scope: "mcp offline_access",
+    ws: workspaceId,
+    org: organizationId,
+  });
+  expect((payload.exp as number) - (payload.iat as number)).toBe(600);
+  expect(refreshToken).toMatch(/^gradr_/);
+  expect(records.oauthAccessToken).toEqual([]);
 
   const metadata = await auth.authorizationServerMetadata(
     new Request(`${baseUrl}/.well-known/oauth-authorization-server/api/auth`),
   );
   expect(await metadata.json()).toMatchObject({
-    issuer: `${baseUrl}/api/auth`,
+    issuer: baseUrl,
     authorization_endpoint: `${baseUrl}/api/auth/oauth2/authorize`,
     token_endpoint: `${baseUrl}/api/auth/oauth2/token`,
     registration_endpoint: `${baseUrl}/api/auth/oauth2/register`,
     revocation_endpoint: `${baseUrl}/api/auth/oauth2/revoke`,
     device_authorization_endpoint: `${baseUrl}/api/auth/oauth2/device/code`,
     code_challenge_methods_supported: ["S256"],
-    scopes_supported: ["mcp", "training", "offline_access"],
+    scopes_supported: ["mcp", "training", "inference", "offline_access"],
     grant_types_supported: expect.arrayContaining([
       "authorization_code",
       "refresh_token",
@@ -203,7 +223,7 @@ it("issues a workspace-bound opaque token to a dynamically registered MCP client
   });
 });
 
-it("dynamically registers a loopback training CLI client with PKCE and links the training resource", async () => {
+it("dynamically registers a loopback grad client with PKCE and links grad's resources", async () => {
   const { request, signIn } = createHarness();
 
   const registered = await request("/oauth2/register", {
@@ -223,6 +243,10 @@ it("dynamically registers a loopback training CLI client with PKCE and links the
   expect(records.oauthClientResource).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ clientId, resourceId: baseUrl }),
+      expect.objectContaining({
+        clientId,
+        resourceId: `${baseUrl}/inference`,
+      }),
     ]),
   );
 
@@ -273,13 +297,12 @@ it("dynamically registers a loopback training CLI client with PKCE and links the
     scope: string;
   };
   expect(body.scope).toBe("training offline_access");
-  expect(body.refresh_token).toBeTruthy();
-  expect(records.oauthAccessToken).toEqual([
-    expect.objectContaining({
-      referenceId: workspaceId,
-      scopes: ["training", "offline_access"],
-    }),
-  ]);
+  expect(body.refresh_token).toMatch(/^gradr_/);
+  expect(claimsOf(body.access_token).payload).toMatchObject({
+    aud: baseUrl,
+    ws: workspaceId,
+    org: organizationId,
+  });
 });
 
 it("accepts explicit training resources during dynamic registration and rejects mixed mcp+training scopes", async () => {

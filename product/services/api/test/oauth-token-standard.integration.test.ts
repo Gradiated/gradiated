@@ -1,0 +1,752 @@
+import { createPublicKey, verify, type JsonWebKey } from "node:crypto";
+
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import {
+  consoleUrl,
+  createOAuthHarness,
+  inferenceResource,
+  mcpResource,
+  pkcePair,
+  redirectLocation,
+  redirectUri,
+  trainingResource,
+  type OAuthHarness,
+  type SignedInUser,
+} from "./support/oauth-harness.js";
+
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+interface TokenBody {
+  access_token: string;
+  refresh_token?: string;
+  token_type: string;
+  expires_in: number;
+  scope: string;
+}
+
+const decodePart = (part: string) =>
+  JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<
+    string,
+    unknown
+  >;
+
+describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", () => {
+  let harness: OAuthHarness;
+
+  beforeAll(async () => {
+    harness = await createOAuthHarness();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  afterAll(() => harness.dispose());
+
+  const form = (fields: [string, string][]) => {
+    const body = new URLSearchParams();
+    for (const [key, value] of fields) body.append(key, value);
+
+    return body;
+  };
+
+  const token = (fields: [string, string][]) =>
+    harness.request("/api/auth/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form(fields),
+    });
+
+  // Verifies the grada_ token against the published keys and returns its parts.
+  const verifiedAccessToken = async (accessToken: string) => {
+    expect(accessToken.startsWith("grada_")).toBe(true);
+    const [header, payload, signature] = accessToken
+      .slice("grada_".length)
+      .split(".") as [string, string, string];
+    const { keys } = await harness.fetchJwks();
+    const jwk = keys.find((key) => key.kid === decodePart(header).kid);
+    expect(jwk).toBeDefined();
+    expect(
+      verify(
+        "sha256",
+        Buffer.from(`${header}.${payload}`),
+        {
+          key: createPublicKey({ key: jwk as JsonWebKey, format: "jwk" }),
+          dsaEncoding: "ieee-p1363",
+        },
+        Buffer.from(signature, "base64url"),
+      ),
+    ).toBe(true);
+
+    return { header: decodePart(header), claims: decodePart(payload) };
+  };
+
+  const expectAccessToken = async (
+    body: TokenBody,
+    expected: { audience: string; user: SignedInUser; workspaceId: string },
+  ) => {
+    const { header, claims } = await verifiedAccessToken(body.access_token);
+
+    expect(header).toMatchObject({ alg: "ES256", typ: "at+jwt" });
+    expect(claims).toMatchObject({
+      iss: harness.auth.resources.training,
+      aud: expected.audience,
+      sub: expected.user.userId,
+      ws: expected.workspaceId,
+      org: expected.user.organizationId,
+    });
+    expect((claims.exp as number) - (claims.iat as number)).toBe(600);
+    expect(body.expires_in).toBe(600);
+    expect(body.token_type).toBe("Bearer");
+
+    return claims;
+  };
+
+  const registerGradClient = async () => {
+    const response = await harness.request("/api/auth/oauth2/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_name: "grad CLI",
+        redirect_uris: [redirectUri],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+        scope: "training inference offline_access",
+      }),
+    });
+    expect(response.status).toBe(201);
+
+    return ((await response.json()) as { client_id: string }).client_id;
+  };
+
+  const registerMcpClient = async () => {
+    const response = await harness.request("/api/auth/oauth2/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Desktop MCP",
+        redirect_uris: [redirectUri],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+      }),
+    });
+    expect(response.status).toBe(201);
+
+    return ((await response.json()) as { client_id: string }).client_id;
+  };
+
+  // Authorization code + PKCE through the console's consent with a chosen workspace.
+  const authorize = async (input: {
+    user: SignedInUser;
+    clientId: string;
+    scope: string;
+    resources: string[];
+    workspaceId: string;
+  }) => {
+    const { verifier, challenge } = pkcePair();
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id: input.clientId,
+      redirect_uri: redirectUri,
+      scope: input.scope,
+      state: "state",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    for (const resource of input.resources) query.append("resource", resource);
+
+    const consentPage = await redirectLocation(
+      await harness.request(`/api/auth/oauth2/authorize?${query}`, {
+        headers: { Cookie: input.user.cookie },
+      }),
+    );
+    expect(`${consentPage.origin}${consentPage.pathname}`).toBe(
+      `${consoleUrl}/oauth/consent`,
+    );
+
+    const selected = await harness.request("/api/v1/me/oauth-workspace", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: input.user.cookie,
+        Origin: consoleUrl,
+      },
+      body: JSON.stringify({ workspace_id: input.workspaceId }),
+    });
+    expect(selected.status).toBe(204);
+
+    const callback = await redirectLocation(
+      await harness.request("/api/auth/oauth2/consent", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: input.user.cookie,
+          Origin: consoleUrl,
+        },
+        body: JSON.stringify({
+          accept: true,
+          oauth_query: consentPage.search.slice(1),
+        }),
+      }),
+    );
+    expect(`${callback.origin}${callback.pathname}`).toBe(redirectUri);
+
+    return { code: callback.searchParams.get("code")!, verifier };
+  };
+
+  const startDevice = async (fields: [string, string][]) =>
+    harness.request("/api/auth/oauth2/device/code", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form(fields),
+    });
+
+  const approveDevice = async (
+    user: SignedInUser,
+    userCode: string,
+    workspaceId: string,
+    accept = true,
+  ) =>
+    harness.request("/api/v1/me/oauth-device", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: user.cookie,
+        Origin: consoleUrl,
+      },
+      body: JSON.stringify({
+        user_code: userCode,
+        accept,
+        ...(accept ? { workspace_id: workspaceId } : {}),
+      }),
+    });
+
+  const deviceLogin = async (user: SignedInUser, workspaceId: string) => {
+    const started = await startDevice([
+      ["client_id", "grad-cli"],
+      ["scope", "training inference offline_access"],
+      ["resource", trainingResource],
+      ["resource", inferenceResource],
+    ]);
+    expect(started.status).toBe(200);
+    const { device_code, user_code } = (await started.json()) as {
+      device_code: string;
+      user_code: string;
+    };
+    expect((await approveDevice(user, user_code, workspaceId)).status).toBe(
+      200,
+    );
+
+    return device_code;
+  };
+
+  it("advertises the device endpoint, the device grant and every scope", async () => {
+    const response = await harness.request(
+      "/.well-known/oauth-authorization-server",
+    );
+    const metadata = (await response.json()) as Record<string, unknown>;
+
+    // RFC 8414: the issuer equals the access tokens' iss.
+    expect(metadata).toMatchObject({
+      issuer: trainingResource,
+      device_authorization_endpoint: expect.stringMatching(
+        /\/api\/auth\/oauth2\/device\/code$/,
+      ),
+      scopes_supported: ["mcp", "training", "inference", "offline_access"],
+    });
+    expect(metadata.grant_types_supported).toEqual(
+      expect.arrayContaining([
+        "authorization_code",
+        "refresh_token",
+        DEVICE_GRANT,
+      ]),
+    );
+  });
+
+  describe("authorization code + PKCE for a grad client", () => {
+    it("issues a grada_ token per audience and rotates gradr_ refresh tokens", async () => {
+      const user = await harness.signInNewUser("pkce@example.test");
+      const lab = await harness.workspaces.createWorkspace(
+        user.userId,
+        user.organizationId,
+        { name: "Lab" },
+      );
+      const clientId = await registerGradClient();
+      const { code, verifier } = await authorize({
+        user,
+        clientId,
+        scope: "training inference offline_access",
+        resources: [trainingResource, inferenceResource],
+        workspaceId: lab.id,
+      });
+
+      const issued = await token([
+        ["grant_type", "authorization_code"],
+        ["code", code],
+        ["redirect_uri", redirectUri],
+        ["client_id", clientId],
+        ["code_verifier", verifier],
+        ["resource", trainingResource],
+      ]);
+      expect(issued.status).toBe(200);
+      expect(issued.headers.get("cache-control")).toBe("no-store");
+      const first = (await issued.json()) as TokenBody;
+      const claims = await expectAccessToken(first, {
+        audience: trainingResource,
+        user,
+        workspaceId: lab.id,
+      });
+      expect(claims).toMatchObject({ client_id: clientId });
+      expect(String(claims.scope).split(" ")).toContain("training");
+      expect(first.refresh_token).toMatch(/^gradr_/);
+
+      const forInference = await token([
+        ["grant_type", "refresh_token"],
+        ["refresh_token", first.refresh_token!],
+        ["client_id", clientId],
+        ["resource", inferenceResource],
+      ]);
+      expect(forInference.status).toBe(200);
+      const second = (await forInference.json()) as TokenBody;
+      const inferenceClaims = await expectAccessToken(second, {
+        audience: inferenceResource,
+        user,
+        workspaceId: lab.id,
+      });
+      expect(String(inferenceClaims.scope).split(" ")).toContain("inference");
+      expect(second.refresh_token).toMatch(/^gradr_/);
+      expect(second.refresh_token).not.toBe(first.refresh_token);
+
+      const backToTraining = await token([
+        ["grant_type", "refresh_token"],
+        ["refresh_token", second.refresh_token!],
+        ["client_id", clientId],
+        ["resource", trainingResource],
+      ]);
+      expect(backToTraining.status).toBe(200);
+    });
+
+    it("requires one approved resource on every token request", async () => {
+      const user = await harness.signInNewUser("resource@example.test");
+      const clientId = await registerGradClient();
+      const { code, verifier } = await authorize({
+        user,
+        clientId,
+        scope: "training inference offline_access",
+        resources: [trainingResource, inferenceResource],
+        workspaceId: user.workspaceId,
+      });
+
+      const missing = await token([
+        ["grant_type", "authorization_code"],
+        ["code", code],
+        ["redirect_uri", redirectUri],
+        ["client_id", clientId],
+        ["code_verifier", verifier],
+      ]);
+      expect(missing.status).toBe(400);
+      expect(await missing.json()).toMatchObject({ error: "invalid_target" });
+
+      const two = await token([
+        ["grant_type", "authorization_code"],
+        ["code", code],
+        ["redirect_uri", redirectUri],
+        ["client_id", clientId],
+        ["code_verifier", verifier],
+        ["resource", trainingResource],
+        ["resource", inferenceResource],
+      ]);
+      expect(two.status).toBe(400);
+      expect(await two.json()).toMatchObject({ error: "invalid_target" });
+
+      const issued = (await (
+        await token([
+          ["grant_type", "authorization_code"],
+          ["code", code],
+          ["redirect_uri", redirectUri],
+          ["client_id", clientId],
+          ["code_verifier", verifier],
+          ["resource", trainingResource],
+        ])
+      ).json()) as TokenBody;
+
+      for (const resource of [mcpResource, "https://elsewhere.example/api"]) {
+        const refreshed = await token([
+          ["grant_type", "refresh_token"],
+          ["refresh_token", issued.refresh_token!],
+          ["client_id", clientId],
+          ["resource", resource],
+        ]);
+        expect(refreshed.status, resource).toBe(400);
+        expect(await refreshed.json(), resource).toMatchObject({
+          error: "invalid_target",
+        });
+      }
+    });
+
+    it("answers a replay within 30 s with the same tokens and revokes the grant after", async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date() });
+      const user = await harness.signInNewUser("replay@example.test");
+      const clientId = await registerGradClient();
+      const { code, verifier } = await authorize({
+        user,
+        clientId,
+        scope: "training inference offline_access",
+        resources: [trainingResource, inferenceResource],
+        workspaceId: user.workspaceId,
+      });
+      const issued = (await (
+        await token([
+          ["grant_type", "authorization_code"],
+          ["code", code],
+          ["redirect_uri", redirectUri],
+          ["client_id", clientId],
+          ["code_verifier", verifier],
+          ["resource", trainingResource],
+        ])
+      ).json()) as TokenBody;
+      const refresh = (refreshToken: string) =>
+        token([
+          ["grant_type", "refresh_token"],
+          ["refresh_token", refreshToken],
+          ["client_id", clientId],
+          ["resource", trainingResource],
+        ]);
+
+      const rotated = (await (
+        await refresh(issued.refresh_token!)
+      ).json()) as TokenBody;
+      vi.setSystemTime(Date.now() + 10_000);
+      const replayed = await refresh(issued.refresh_token!);
+      expect(replayed.status).toBe(200);
+      const replayBody = (await replayed.json()) as TokenBody;
+      expect(replayBody.refresh_token).toBe(rotated.refresh_token);
+
+      vi.setSystemTime(Date.now() + 60_000);
+      const late = await refresh(issued.refresh_token!);
+      expect(late.status).toBe(400);
+      expect(await late.json()).toMatchObject({ error: "invalid_grant" });
+
+      const afterReuse = await refresh(rotated.refresh_token!);
+      expect(afterReuse.status).toBe(400);
+    });
+
+    it("stops issuing once the workspace is archived", async () => {
+      const user = await harness.signInNewUser("archived@example.test");
+      const lab = await harness.workspaces.createWorkspace(
+        user.userId,
+        user.organizationId,
+        { name: "Doomed" },
+      );
+      const clientId = await registerGradClient();
+      const { code, verifier } = await authorize({
+        user,
+        clientId,
+        scope: "training offline_access",
+        resources: [trainingResource],
+        workspaceId: lab.id,
+      });
+      const issued = (await (
+        await token([
+          ["grant_type", "authorization_code"],
+          ["code", code],
+          ["redirect_uri", redirectUri],
+          ["client_id", clientId],
+          ["code_verifier", verifier],
+          ["resource", trainingResource],
+        ])
+      ).json()) as TokenBody;
+
+      await harness.workspaces.archiveWorkspace(user.userId, lab.id);
+      const refreshed = await token([
+        ["grant_type", "refresh_token"],
+        ["refresh_token", issued.refresh_token!],
+        ["client_id", clientId],
+        ["resource", trainingResource],
+      ]);
+
+      expect(refreshed.status).toBe(400);
+      expect(await refreshed.json()).toMatchObject({ error: "invalid_grant" });
+    });
+  });
+
+  describe("authorization code for an MCP client", () => {
+    it("issues a grada_ token for the MCP resource without the client naming it", async () => {
+      const user = await harness.signInNewUser("mcp@example.test");
+      const clientId = await registerMcpClient();
+      const { code, verifier } = await authorize({
+        user,
+        clientId,
+        scope: "mcp offline_access",
+        resources: [],
+        workspaceId: user.workspaceId,
+      });
+
+      const issued = await token([
+        ["grant_type", "authorization_code"],
+        ["code", code],
+        ["redirect_uri", redirectUri],
+        ["client_id", clientId],
+        ["code_verifier", verifier],
+      ]);
+      expect(issued.status).toBe(200);
+      const body = (await issued.json()) as TokenBody;
+      const claims = await expectAccessToken(body, {
+        audience: mcpResource,
+        user,
+        workspaceId: user.workspaceId,
+      });
+      expect(claims.scope).toBe("mcp offline_access");
+      expect(body.refresh_token).toMatch(/^gradr_/);
+    });
+
+    it("refuses the mcp scope next to training or inference", async () => {
+      const user = await harness.signInNewUser("mixed@example.test");
+      const clientId = await registerMcpClient();
+      const query = new URLSearchParams({
+        response_type: "code",
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        scope: "mcp inference",
+        code_challenge: pkcePair().challenge,
+        code_challenge_method: "S256",
+      });
+
+      const response = await harness.request(
+        `/api/auth/oauth2/authorize?${query}`,
+        { headers: { Cookie: user.cookie } },
+      );
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_scope" });
+    });
+  });
+
+  describe("device flow with grad's built-in client", () => {
+    it("binds the approved workspace and every approved resource to the grant", async () => {
+      const user = await harness.signInNewUser("device@example.test");
+      const lab = await harness.workspaces.createWorkspace(
+        user.userId,
+        user.organizationId,
+        { name: "Device lab" },
+      );
+      const deviceCode = await deviceLogin(user, lab.id);
+
+      const issued = await token([
+        ["grant_type", DEVICE_GRANT],
+        ["device_code", deviceCode],
+        ["client_id", "grad-cli"],
+        ["resource", trainingResource],
+      ]);
+      expect(issued.status).toBe(200);
+      const body = (await issued.json()) as TokenBody;
+      const claims = await expectAccessToken(body, {
+        audience: trainingResource,
+        user,
+        workspaceId: lab.id,
+      });
+      expect(claims.client_id).toBe("grad-cli");
+      expect(body.refresh_token).toMatch(/^gradr_/);
+
+      // better-auth 1.7.7 kept only the polled resource on device refresh tokens.
+      const forInference = await token([
+        ["grant_type", "refresh_token"],
+        ["refresh_token", body.refresh_token!],
+        ["client_id", "grad-cli"],
+        ["resource", inferenceResource],
+      ]);
+      expect(forInference.status).toBe(200);
+      await expectAccessToken((await forInference.json()) as TokenBody, {
+        audience: inferenceResource,
+        user,
+        workspaceId: lab.id,
+      });
+    });
+
+    it("answers polls with the RFC 8628 errors and consumes a code once", async () => {
+      const user = await harness.signInNewUser("poll@example.test");
+      const started = await startDevice([
+        ["client_id", "grad-cli"],
+        ["resource", trainingResource],
+      ]);
+      expect(started.status).toBe(200);
+      const { device_code, user_code } = (await started.json()) as {
+        device_code: string;
+        user_code: string;
+      };
+      const poll = () =>
+        token([
+          ["grant_type", DEVICE_GRANT],
+          ["device_code", device_code],
+          ["client_id", "grad-cli"],
+        ]);
+
+      const pending = await poll();
+      expect(pending.status).toBe(400);
+      expect(await pending.json()).toMatchObject({
+        error: "authorization_pending",
+      });
+      const tooSoon = await poll();
+      expect(await tooSoon.json()).toMatchObject({ error: "slow_down" });
+
+      const lookup = await harness.request(
+        `/api/v1/me/oauth-device?user_code=${encodeURIComponent(user_code)}`,
+        { headers: { Cookie: user.cookie } },
+      );
+      expect(await lookup.json()).toMatchObject({
+        client_name: "grad CLI",
+        resources: [trainingResource],
+      });
+
+      expect(
+        (await approveDevice(user, user_code, user.workspaceId)).status,
+      ).toBe(200);
+      const [first, second] = await Promise.all([poll(), poll()]);
+      expect([first.status, second.status].sort()).toEqual([200, 400]);
+    });
+
+    it("needs the resource named when the code covers several", async () => {
+      const user = await harness.signInNewUser("several@example.test");
+      const deviceCode = await deviceLogin(user, user.workspaceId);
+
+      const response = await token([
+        ["grant_type", DEVICE_GRANT],
+        ["device_code", deviceCode],
+        ["client_id", "grad-cli"],
+      ]);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_target" });
+    });
+
+    it("reports a denied code", async () => {
+      const user = await harness.signInNewUser("denied@example.test");
+      const started = (await (
+        await startDevice([["client_id", "grad-cli"]])
+      ).json()) as { device_code: string; user_code: string };
+      expect(
+        (await approveDevice(user, started.user_code, user.workspaceId, false))
+          .status,
+      ).toBe(200);
+
+      const response = await token([
+        ["grant_type", DEVICE_GRANT],
+        ["device_code", started.device_code],
+        ["client_id", "grad-cli"],
+        ["resource", trainingResource],
+      ]);
+
+      expect(await response.json()).toMatchObject({ error: "access_denied" });
+    });
+
+    it.each([
+      [
+        "the MCP resource",
+        [
+          ["client_id", "grad-cli"],
+          ["resource", mcpResource],
+        ],
+        "invalid_target",
+      ],
+      [
+        "an unknown resource",
+        [
+          ["client_id", "grad-cli"],
+          ["resource", "https://elsewhere.example/api"],
+        ],
+        "invalid_target",
+      ],
+      [
+        "the mcp scope",
+        [
+          ["client_id", "grad-cli"],
+          ["scope", "mcp"],
+        ],
+        "invalid_scope",
+      ],
+      ["an unknown client", [["client_id", "nobody"]], "invalid_client"],
+    ] as [string, [string, string][], string][])(
+      "refuses a device code for %s",
+      async (_name, fields, error) => {
+        const response = await startDevice(fields);
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ error });
+      },
+    );
+  });
+
+  describe("prefixed tokens at the provider's own endpoints", () => {
+    it("revokes a gradr_ refresh token", async () => {
+      const user = await harness.signInNewUser("revoke@example.test");
+      const deviceCode = await deviceLogin(user, user.workspaceId);
+      const issued = (await (
+        await token([
+          ["grant_type", DEVICE_GRANT],
+          ["device_code", deviceCode],
+          ["client_id", "grad-cli"],
+          ["resource", trainingResource],
+        ])
+      ).json()) as TokenBody;
+
+      const revoked = await harness.request("/api/auth/oauth2/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form([
+          ["token", issued.refresh_token!],
+          ["token_type_hint", "refresh_token"],
+          ["client_id", "grad-cli"],
+        ]),
+      });
+      expect(revoked.status).toBe(200);
+
+      const refreshed = await token([
+        ["grant_type", "refresh_token"],
+        ["refresh_token", issued.refresh_token!],
+        ["client_id", "grad-cli"],
+        ["resource", trainingResource],
+      ]);
+      expect(refreshed.status).toBe(400);
+    });
+  });
+
+  describe("console access tokens", () => {
+    it("signs the same claims as an OAuth token for the training audience", async () => {
+      const user = await harness.signInNewUser("console@example.test");
+
+      const response = await harness.request(
+        `/api/v1/workspaces/${user.workspaceId}/training-tokens`,
+        {
+          method: "POST",
+          headers: { Cookie: user.cookie, Origin: consoleUrl },
+        },
+      );
+      expect(response.status).toBe(201);
+      const { token: accessToken } = (await response.json()) as {
+        token: string;
+      };
+
+      const { header, claims } = await verifiedAccessToken(accessToken);
+      expect(header).toMatchObject({ alg: "ES256", typ: "at+jwt" });
+      expect(claims).toMatchObject({
+        iss: trainingResource,
+        aud: trainingResource,
+        sub: user.userId,
+        ws: user.workspaceId,
+        org: user.organizationId,
+        client_id: "gradiated-console",
+        scope: "training",
+      });
+      expect((claims.exp as number) - (claims.iat as number)).toBe(600);
+    });
+  });
+});

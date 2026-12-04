@@ -1,4 +1,4 @@
-import { and, arrayContains, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import {
   WorkspaceSchema,
@@ -11,7 +11,6 @@ import type { ControlDatabase } from "../db/client.js";
 import { ControlServiceError } from "../errors.js";
 import {
   apiKeys,
-  oauthAccessTokens,
   organizations,
   sessions,
   users,
@@ -94,39 +93,6 @@ export const createWorkspaceStore = (database: ControlDatabase) => ({
 
     return record
       ? CredentialOwnerRecordSchema.parse({ ...record, credential: "api_key" })
-      : undefined;
-  },
-  // The OAuth provider stores a hash of the token and the consented workspace as its reference ID.
-  async findActiveOAuthTokenOwner(tokenHash: string, now: Date) {
-    const [record] = await database
-      .select({
-        credentialId: oauthAccessTokens.id,
-        oauthClientId: oauthAccessTokens.clientId,
-        organizationId: workspaces.organizationId,
-        workspaceId: workspaces.id,
-        user: ownerColumns,
-      })
-      .from(oauthAccessTokens)
-      .innerJoin(users, eq(users.id, oauthAccessTokens.userId))
-      .innerJoin(
-        workspaces,
-        eq(sql`${workspaces.id}::text`, oauthAccessTokens.referenceId),
-      )
-      .where(
-        and(
-          eq(oauthAccessTokens.token, tokenHash),
-          isNull(oauthAccessTokens.revoked),
-          gt(oauthAccessTokens.expiresAt, now),
-          arrayContains(oauthAccessTokens.scopes, [OAUTH_WORKSPACE_SCOPE]),
-        ),
-      )
-      .limit(1);
-
-    return record
-      ? CredentialOwnerRecordSchema.parse({
-          ...record,
-          credential: "oauth_token",
-        })
       : undefined;
   },
   async findWorkspaceNames(workspaceId: string) {

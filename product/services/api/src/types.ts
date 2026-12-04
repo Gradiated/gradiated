@@ -17,8 +17,12 @@ import type {
 import type {
   ServiceTokenSubject,
   TrainingToken,
-  TrainingTokenSubject,
 } from "./auth/training-tokens.js";
+import type {
+  AccessTokenSubject,
+  OAuthResources,
+  SignedAccessToken,
+} from "./auth/access-tokens.js";
 import type { BillingPaymentsService } from "./billing/payments.js";
 import type { ApiAnalytics } from "./analytics.js";
 
@@ -50,7 +54,10 @@ export interface ApiEnvironment {
 export interface AuthService {
   githubAccessToken?(headers: Headers): Promise<string | null>;
   handler(request: Request): Promise<Response>;
-  signTrainingToken(subject: TrainingTokenSubject): Promise<TrainingToken>;
+  // The OAuth resources (token audiences) this API issues for.
+  resources: OAuthResources;
+  // A §4 access token for a signed-in member (the console's calls to grad).
+  signAccessToken(subject: AccessTokenSubject): Promise<SignedAccessToken>;
   // For the product's calls to grad's internal listener.
   signServiceToken(subject: ServiceTokenSubject): Promise<TrainingToken>;
   authorizationServerMetadata(request: Request): Promise<Response>;

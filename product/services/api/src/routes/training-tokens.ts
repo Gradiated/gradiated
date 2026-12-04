@@ -3,9 +3,13 @@ import {
   WorkspacePathSchema,
   problemContent,
 } from "@gradiated/contracts";
-import type { WorkspaceApiKeyService } from "@gradiated/control";
+import {
+  OAUTH_TRAINING_SCOPE,
+  type WorkspaceApiKeyService,
+} from "@gradiated/control";
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 
+import { CONSOLE_CLIENT_ID } from "../auth/access-tokens.js";
 import { consoleOnly } from "../http/audience.js";
 import { requireUser } from "../http/problems.js";
 import type { ApiEnvironment, AuthService } from "../types.js";
@@ -16,7 +20,7 @@ const createTrainingTokenRoute = createRoute({
   operationId: "createTrainingToken",
   summary: "Create a training token",
   description:
-    "Signs a ten-minute JWT with which the console calls the training API for this workspace as the signed-in member. Workspace credentials cannot call it.",
+    "Signs a ten-minute access token (grada_ + an ES256 JWT for the training audience) with which the console calls the training API for this workspace as the signed-in member. Workspace credentials cannot call it.",
   tags: ["Workspaces"],
   ...consoleOnly,
   request: { params: WorkspacePathSchema },
@@ -54,7 +58,7 @@ const createTrainingTokenRoute = createRoute({
 export const registerTrainingTokenRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   workspaces: Pick<WorkspaceApiKeyService, "describeTrainingMember">,
-  auth: Pick<AuthService, "signTrainingToken">,
+  auth: Pick<AuthService, "signAccessToken" | "resources">,
 ) => {
   app.openapi(createTrainingTokenRoute, async (context) => {
     const user = await requireUser(context);
@@ -64,9 +68,13 @@ export const registerTrainingTokenRoutes = (
       user.id,
       params.workspace_id,
     );
-    const { token, expiresAt } = await auth.signTrainingToken({
+    const { token, expiresAt } = await auth.signAccessToken({
       userId: user.id,
-      ...member,
+      organizationId: member.organizationId,
+      workspaceId: member.workspaceId,
+      audience: auth.resources.training,
+      scopes: [OAUTH_TRAINING_SCOPE],
+      clientId: CONSOLE_CLIENT_ID,
     });
 
     context.set("logResourceIds", { workspace_id: member.workspaceId });

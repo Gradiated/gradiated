@@ -12,6 +12,7 @@ import {
   createTestDatabase,
   type TestDatabase,
 } from "../../../../packages/control/test/support/postgres.js";
+import { builtInOAuthClients } from "../../src/auth/oauth.js";
 import { createAuthService } from "../../src/auth/service.js";
 import type { AuthService } from "../../src/types.js";
 import { createTestApp } from "../support.js";
@@ -19,6 +20,8 @@ import { createTestApp } from "../support.js";
 export const baseUrl = "https://api.gradiated.test";
 export const consoleUrl = "https://console.gradiated.test";
 export const mcpResource = "https://mcp.gradiated.test/mcp";
+export const trainingResource = baseUrl;
+export const inferenceResource = `${baseUrl}/inference`;
 export const redirectUri = "http://127.0.0.1:43123/callback";
 
 const sessionCookie = (response: Response) =>
@@ -67,6 +70,9 @@ export const createOAuthHarness = async () => {
   const auth: AuthService = createAuthService(db, {
     baseUrl,
     oauth: { consoleUrl, mcpResource, trainingResource: baseUrl },
+    oauthDevice,
+    describeMember: (userId, workspaceId) =>
+      workspaces.describeTrainingMember(userId, workspaceId),
     secret: authSecret,
     trustedOrigins: [baseUrl, consoleUrl],
     onUserCreated: async (created) => {
@@ -80,9 +86,11 @@ export const createOAuthHarness = async () => {
   const app = createTestApp({
     auth,
     consoleUrl,
-    oauthResources: { mcpResource, trainingResource: baseUrl },
+    oauthResources: auth.resources,
     services: { organizations, workspaces, oauthDevice },
   });
+
+  await oauthDevice.ensureBuiltInClients(builtInOAuthClients(auth.resources));
 
   const request = (path: string, init?: RequestInit) =>
     app.request(`${baseUrl}${path}`, init);

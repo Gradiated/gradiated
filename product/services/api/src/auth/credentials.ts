@@ -107,9 +107,12 @@ export const createAccessTokenVerifier = (options: {
   jwks: () => Promise<{ keys?: unknown }>;
   now?: () => number;
 }): VerifyAccessToken => {
+  // Read the clock on every call (the library would keep the Date.now it saw
+  // first, which fake test clocks replace).
+  const now = options.now ?? (() => Date.now());
   const keys = createJwksCache({
     source: async () => (await options.jwks()) as Jwks,
-    ...(options.now ? { now: options.now } : {}),
+    now,
   });
   const verifiers = new Map<string, Verifier>();
 
@@ -120,7 +123,7 @@ export const createAccessTokenVerifier = (options: {
         issuer: options.issuer,
         audience,
         jwks: keys,
-        ...(options.now ? { now: options.now } : {}),
+        now,
       });
       verifiers.set(audience, verifier);
     }

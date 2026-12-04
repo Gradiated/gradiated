@@ -111,6 +111,40 @@ const bearer = (secret: string) => ({
   headers: { Authorization: `Bearer ${secret}` },
 });
 
+describe("credential precedence", () => {
+  it("verifies a login token in Authorization before an x-api-key", async () => {
+    const { app, verifyTrainingToken } = appWithCredentials();
+
+    const response = await app.request(
+      `/api/v1/workspaces/${otherWorkspaceId}/tasks`,
+      {
+        headers: {
+          Authorization: `Bearer ${lostAccessToken}`,
+          "x-api-key": apiKeySecret,
+        },
+      },
+    );
+
+    // The login token decides: it has lost the other workspace, so the key is never used.
+    expect(verifyTrainingToken).toHaveBeenCalledWith(lostAccessToken);
+    expect(response.status).toBe(401);
+  });
+
+  it("falls back to x-api-key without a recognised Authorization credential", async () => {
+    const { app, listTasks } = appWithCredentials();
+
+    const response = await app.request(
+      `/api/v1/workspaces/${workspaceId}/tasks`,
+      {
+        headers: { "x-api-key": apiKeySecret },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(listTasks).toHaveBeenCalledWith(user.id, workspaceId);
+  });
+});
+
 describe.each([
   ["API key", apiKeySecret],
   ["OAuth access token", oauthToken],

@@ -39,15 +39,19 @@ export const authenticateBearer = async (
   { workspaces, auth }: CredentialAuthenticationDependencies,
   headers: Headers,
 ): Promise<CredentialOwnerRecord | undefined> => {
-  const secret = bearerCredential(headers);
-  if (secret) return workspaces.authenticateCredential(secret);
+  // Authorization wins over x-api-key, a login token included.
+  const authorization = headers.get("authorization");
+  const keyed = authorization?.match(CREDENTIAL)?.[1];
+  if (keyed) return workspaces.authenticateCredential(keyed);
 
-  const token = headers.get("authorization")?.match(BEARER)?.[1];
-  if (!token || !looksLikeJwt(token)) return undefined;
+  const token = authorization?.match(BEARER)?.[1];
+  if (token && looksLikeJwt(token)) {
+    const owner = await auth.verifyTrainingToken(token);
+    return owner ? workspaces.authenticateTrainingToken(owner) : undefined;
+  }
 
-  const owner = await auth.verifyTrainingToken(token);
-
-  return owner ? workspaces.authenticateTrainingToken(owner) : undefined;
+  const apiKey = headers.get("x-api-key");
+  return apiKey ? workspaces.authenticateCredential(apiKey) : undefined;
 };
 
 export const isCredentialAllowed = (

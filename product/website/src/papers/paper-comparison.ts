@@ -2,163 +2,297 @@ export const paperComparison = new Map([
   [
     "grpo",
     {
-      useWhen: {
-        before: "Start here when repeated answers to the ",
-        signal: "same prompt",
-        after: " often earn different rewards.",
-      },
-      reason: {
-        before: "It learns from ",
-        mechanism: "within-prompt differences",
-        after:
-          " without a critic. Check the fraction of mixed-reward groups. With a binary correctness reward, even 50% overall accuracy gives zero reward advantage if every sampled group is all correct or all wrong.",
-      },
+      useWhen: [
+        {
+          before: "You can generate and score ",
+          emphasis: "several answers per question",
+          after: ".",
+        },
+        {
+          before: "Scores vary ",
+          emphasis: "within",
+          after:
+            " a question. For example, the model sometimes gets it right and sometimes gets it wrong.",
+        },
+      ],
+      reason: [
+        {
+          before: "The group provides the ",
+          emphasis: "baseline",
+          after: ", so there’s no separate critic to train.",
+        },
+        {
+          before: "Even on a hard question, a ",
+          emphasis: "partial solution",
+          after: " can teach the model if it outscores the other attempts.",
+        },
+      ],
     },
   ],
   [
     "dr-grpo",
     {
-      useWhen: {
-        before: "",
-        signal: "Wrong answers keep getting longer.",
-        after: " Track correct and incorrect lengths separately to spot this.",
-      },
-      reason: {
-        before: "",
-        mechanism: "Removing per-answer length normalization",
-        after:
-          " stops long mistakes from receiving a weaker penalty per token. Removing per-prompt reward scaling also prevents small reward spreads from amplifying updates.",
-      },
+      useWhen: [
+        {
+          before: "",
+          emphasis: "Wrong answers keep getting longer",
+          after: " while accuracy stalls.",
+        },
+        {
+          before: "Your reward scale is meaningful, and you want ",
+          emphasis: "a near tie to count less",
+          after: " than a clear win.",
+        },
+      ],
+      reason: [
+        {
+          before: "For the same reward gap, an 800-token mistake gets the ",
+          emphasis: "same per-token weight",
+          after: " as an 80-token mistake.",
+        },
+        {
+          before:
+            "It also drops GRPO’s scaling by the group’s reward standard deviation, so ",
+          emphasis: "small reward gaps stay small",
+          after: ".",
+        },
+      ],
     },
   ],
   [
     "dapo",
     {
-      useWhen: {
-        before: "Many prompt groups are ",
-        signal: "all right or all wrong",
-        after:
-          ", or policy entropy drops rapidly and samples for the same prompt become nearly identical.",
-      },
-      reason: {
-        before: "Dynamic sampling ",
-        mechanism: "refills the batch with mixed groups",
-        after:
-          ". A higher upper clipping bound gives promising rare tokens more room to gain probability. Count the extra generations when comparing cost.",
-      },
+      useWhen: [
+        {
+          before: "Too many questions produce ",
+          emphasis: "all correct or all wrong answers",
+          after: ".",
+        },
+        {
+          before: "The model keeps ",
+          emphasis: "trying the same approach",
+          after: " and rarely explores alternatives.",
+        },
+      ],
+      reason: [
+        {
+          before: "",
+          emphasis: "Skipping tied groups",
+          after: " keeps each comparison informative.",
+        },
+        {
+          before: "A ",
+          emphasis: "higher clipping limit",
+          after: " lets useful rare tokens gain more probability.",
+        },
+      ],
     },
   ],
   [
     "cispo",
     {
-      useWhen: {
-        before: "When reusing rollouts, ",
-        signal: "clipping repeatedly silences rare tokens",
-        after: " in successful answers, such as a self-correction.",
-      },
-      reason: {
-        before: "CISPO ",
-        mechanism: "caps the weight on each token’s gradient",
-        after:
-          ". In a response with above-average reward, a token still contributes to the update when its probability ratio exceeds the cap.",
-      },
+      useWhen: [
+        {
+          before: "You ",
+          emphasis: "reuse the same answers",
+          after: " across training updates.",
+        },
+        {
+          before:
+            "A token like “wait” helped the model catch a mistake, but its probability ",
+          emphasis: "jumped enough to trigger clipping",
+          after: ".",
+        },
+      ],
+      reason: [
+        {
+          before: "The token ",
+          emphasis: "still gets credit",
+          after: " in an above-average answer.",
+        },
+        {
+          before: "Its ",
+          emphasis: "weight is capped",
+          after: ", so a big probability jump gives it only a limited boost.",
+        },
+      ],
     },
   ],
   [
     "gspo",
     {
-      useWhen: {
-        before: "Whole answers receive one score, but ",
-        signal: "token-level probability ratios are noisy",
-        after: ", especially with mixture-of-experts routing.",
-      },
-      reason: {
-        before: "It computes ",
-        mechanism: "one length-normalized ratio per answer",
-        after:
-          " and clips at that level. All tokens in the answer share the clipping decision.",
-      },
+      useWhen: [
+        {
+          before: "You reuse answers, and a few ",
+          emphasis: "token probabilities swing sharply",
+          after: " between updates.",
+        },
+        {
+          before:
+            "You train a mixture-of-experts model where the same token can be ",
+          emphasis: "routed to different experts",
+          after: ".",
+        },
+      ],
+      reason: [
+        {
+          before: "If one word becomes twice as likely, ",
+          emphasis: "the answer can still teach",
+          after: " the model.",
+        },
+        {
+          before:
+            "If a good answer is already much more likely across many steps, ",
+          emphasis: "clipping limits the extra push",
+          after: ".",
+        },
+      ],
     },
   ],
   [
     "rloo",
     {
-      useWhen: {
-        before: "You can afford ",
-        signal: "two completions per prompt",
-        after: " and the size of the reward gap is meaningful.",
-      },
-      reason: {
-        before: "Each answer’s baseline is the ",
-        mechanism: "mean reward of the other answers",
-        after:
-          " to that prompt. With two completions, their reward gap weights the pair’s gradient, so near ties carry little weight.",
-      },
+      useWhen: [
+        {
+          before: "You can sample ",
+          emphasis: "at least two answers per question",
+          after: ".",
+        },
+        {
+          before: "Your rewards measure degrees of quality, and ",
+          emphasis: "bigger gaps should count more",
+          after: ".",
+        },
+      ],
+      reason: [
+        {
+          before: "Better answers get reinforced. ",
+          emphasis: "Weaker ones teach the model",
+          after: " what to do less often.",
+        },
+        {
+          before: "",
+          emphasis: "Learning from both answers",
+          after: " can be as useful as training on the best of four.",
+        },
+      ],
     },
   ],
   [
     "vapo",
     {
-      useWhen: {
-        before: "",
-        signal: "Reasoning traces vary widely in length",
-        after: " and you only get a reward at the end.",
-      },
-      reason: {
-        before:
-          "A critic estimates how promising each partial answer is. VAPO ",
-        mechanism: "carries feedback further back on longer answers",
-        after: " so early reasoning steps can learn from the outcome.",
-      },
+      useWhen: [
+        {
+          before: "Some problems take ",
+          emphasis: "three steps, others thirty",
+          after: ".",
+        },
+        {
+          before: "You can check the final answer but have ",
+          emphasis: "no scores for the steps",
+          after: " along the way.",
+        },
+      ],
+      reason: [
+        {
+          before: "Feedback ",
+          emphasis: "reaches further back",
+          after: " in long answers, so early moves can still get credit.",
+        },
+        {
+          before: "Rare correct solutions get ",
+          emphasis: "extra training weight",
+          after: ", making them easier to repeat.",
+        },
+      ],
     },
   ],
   [
     "gkd",
     {
-      useWhen: {
-        before: "The student follows the teacher’s examples but ",
-        signal: "goes off track when writing on its own",
-        after: ".",
-      },
-      reason: {
-        before: "The teacher gives ",
-        mechanism: "next-token predictions on the student’s own answers",
-        after:
-          ". Even after a mistake, the student can learn what the teacher would do next.",
-      },
+      useWhen: [
+        {
+          before: "The student follows worked examples but ",
+          emphasis: "goes off track",
+          after: " when answering on its own.",
+        },
+        {
+          before: "The teacher can give ",
+          emphasis: "next-token probabilities",
+          after: " along the student’s answer.",
+        },
+      ],
+      reason: [
+        {
+          before: "After a wrong turn, the student can still learn ",
+          emphasis: "what to try next",
+          after: ".",
+        },
+        {
+          before: "",
+          emphasis: "Several good continuations",
+          after:
+            " can get credit, giving the student room to use its own wording.",
+        },
+      ],
     },
   ],
   [
     "minillm",
     {
-      useWhen: {
-        before: "The student ",
-        signal: "confidently produces answers its teacher considers unlikely",
-        after: ".",
-      },
-      reason: {
-        before: "",
-        mechanism:
-          "Reverse KL weights choices by how often the student makes them",
-        after:
-          ". A frequent answer that the teacher would rarely give receives a larger penalty.",
-      },
+      useWhen: [
+        {
+          before: "A small student struggles to imitate ",
+          emphasis: "the full range",
+          after: " of a larger teacher’s answers.",
+        },
+        {
+          before: "It ",
+          emphasis: "confidently repeats answers",
+          after: " the teacher would rarely give.",
+        },
+      ],
+      reason: [
+        {
+          before: "The student trains on its own answers, so ",
+          emphasis: "recurring mistakes get more attention",
+          after: ".",
+        },
+        {
+          before: "It can focus on ",
+          emphasis: "a few good responses",
+          after: " when several are valid.",
+        },
+      ],
     },
   ],
   [
     "sdft",
     {
-      useWhen: {
-        before: "You have ",
-        signal: "demonstrations of a new skill",
-        after: " and want to preserve skills the model already has.",
-      },
-      reason: {
-        before: "",
-        mechanism: "Only the teacher sees the worked example.",
-        after:
-          " Its next-token predictions guide the student as it practices answering unaided.",
-      },
+      useWhen: [
+        {
+          before: "The model does noticeably better when you ",
+          emphasis: "show it a demonstration",
+          after: ".",
+        },
+        {
+          before: "You want to teach a new skill while ",
+          emphasis: "preserving earlier ones",
+          after: ".",
+        },
+      ],
+      reason: [
+        {
+          before: "The teacher can guide the next step even when ",
+          emphasis: "the student takes a different route",
+          after: ".",
+        },
+        {
+          before: "The student practices ",
+          emphasis: "with the question alone",
+          after: ", just as it will be used.",
+        },
+      ],
     },
   ],
 ]);

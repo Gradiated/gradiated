@@ -475,9 +475,6 @@ describe("papers pages SSR", () => {
       "vapo",
     ]) {
       expect(html).toContain(`href="/papers/${slug}/"`);
-      const guidance = paperComparison.get(slug)!;
-      expect(html).toContain(`<strong>${guidance.useWhen.signal}</strong>`);
-      expect(html).toContain(`<strong>${guidance.reason.mechanism}</strong>`);
     }
     expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(7);
     expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(7);
@@ -506,9 +503,6 @@ describe("papers pages SSR", () => {
     expect(html).toContain(">Why it helps<");
     for (const slug of ["gkd", "minillm", "sdft"]) {
       expect(html).toContain(`href="/papers/${slug}/"`);
-      const guidance = paperComparison.get(slug)!;
-      expect(html).toContain(`<strong>${guidance.useWhen.signal}</strong>`);
-      expect(html).toContain(`<strong>${guidance.reason.mechanism}</strong>`);
     }
     expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(3);
   });
@@ -522,14 +516,49 @@ describe("papers pages SSR", () => {
     expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
     expect(html).toContain(grpoPaper.authors);
     expect(html).toContain(trainerPaper.authors);
-    expect(html).toContain(
-      "<strong>Start here when answers to the same question earn different rewards.</strong>",
-    );
     expect(html).not.toContain("GRPO Family");
     expect(html).not.toContain("Other RL methods");
     expect(html).not.toContain("Launch 1× GPU");
     expect(html).not.toContain("Effortless");
     expect(html).not.toContain("LoC");
+  });
+
+  it("renders each full TL;DR in bold and two guidance bullets per heading in both layouts", () => {
+    for (const paper of papers) {
+      const guidance = paperComparison.get(paper.slug)!;
+      const expectedLists = [guidance.useWhen, guidance.reason].map(
+        (bullets) => {
+          expect(bullets).toHaveLength(2);
+          return bullets
+            .map(({ before, emphasis, after }) =>
+              renderToString(
+                createElement(
+                  "li",
+                  null,
+                  before,
+                  createElement("strong", null, emphasis),
+                  after,
+                ),
+              ),
+            )
+            .join("");
+        },
+      );
+
+      for (const layout of ["list", "grid"] as const) {
+        const html = renderCatalog([paper], layout);
+        const lists = Array.from(
+          html.matchAll(
+            /<ul class="gr-papers-guidance-list">([\s\S]*?)<\/ul>/g,
+          ),
+          (match) => match[1],
+        );
+        expect(lists).toEqual(expectedLists);
+        expect(html).toContain(
+          renderToString(createElement("strong", null, paper.oneLiner)),
+        );
+      }
+    }
   });
 
   it("omits the library comparison from the GRPO guide", () => {
@@ -541,9 +570,6 @@ describe("papers pages SSR", () => {
       ),
     );
 
-    expect(html).toContain(
-      "<strong>Start here when answers to the same question earn different rewards.</strong>",
-    );
     expect(html).not.toContain('id="paper-grpo-comparison"');
     expect(html).not.toContain("GRPO variants and alternatives");
     expect(html).not.toContain('class="gr-paper-related-list"');
@@ -609,6 +635,9 @@ describe("papers pages SSR", () => {
       );
 
       expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
+      expect(html).toContain(
+        renderToString(createElement("strong", null, paper.oneLiner)),
+      );
       expect(html, `katex-error in ${paper.slug}`).not.toContain("katex-error");
       expect(html).not.toContain("/training/runs/new?");
       expect(html).not.toContain("no managed one-click recipe");

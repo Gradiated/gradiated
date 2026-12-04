@@ -155,26 +155,11 @@ const PaperModelCell = ({
   );
 };
 
-const summarySentences =
-  typeof Intl.Segmenter === "function"
-    ? new Intl.Segmenter("en", { granularity: "sentence" })
-    : undefined;
-
-const PaperTldr = ({ text }: { text: string }): ReactElement => {
-  const lead =
-    summarySentences?.segment(text).containing(0)?.segment.trimEnd() ??
-    text.match(/^.*?[.!?](?=\s|$)/s)?.[0] ??
-    text;
-
-  return (
-    <>
-      <strong>
-        <RichMathText inline text={lead} />
-      </strong>
-      <RichMathText inline text={text.slice(lead.length)} />
-    </>
-  );
-};
+const PaperTldr = ({ text }: { text: string }): ReactElement => (
+  <strong>
+    <RichMathText inline text={text} />
+  </strong>
+);
 
 const PaperGuidance = ({
   paper,
@@ -187,29 +172,30 @@ const PaperGuidance = ({
   const fields = [
     {
       label: "When to use it",
-      text: guidance ? (
-        <>
-          {guidance.useWhen.before}
-          <strong>{guidance.useWhen.signal}</strong>
-          {guidance.useWhen.after}
-        </>
-      ) : (
-        <RichMathText inline text={paper.whenToUse} />
-      ),
+      points: guidance?.useWhen,
+      fallback: paper.whenToUse,
     },
     {
       label: "Why it helps",
-      text: guidance ? (
-        <>
-          {guidance.reason.before}
-          <strong>{guidance.reason.mechanism}</strong>
-          {guidance.reason.after}
-        </>
-      ) : (
-        <RichMathText inline text={paper.insight} />
-      ),
+      points: guidance?.reason,
+      fallback: paper.insight,
     },
-  ];
+  ].map(({ label, points, fallback }) => ({
+    label,
+    text: points ? (
+      <ul className="gr-papers-guidance-list">
+        {points.map(({ before, emphasis, after }) => (
+          <li key={emphasis}>
+            {before}
+            <strong>{emphasis}</strong>
+            {after}
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <RichMathText inline text={fallback} />
+    ),
+  }));
 
   if (view === "grid") {
     return (

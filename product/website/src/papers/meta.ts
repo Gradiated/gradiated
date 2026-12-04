@@ -21,7 +21,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Group Relative Policy Optimization",
     year: 2024,
     oneLiner:
-      "Start here when answers to the same question earn different rewards. GRPO reinforces above-average answers without needing a separate critic.",
+      "Generate several answers to the same question and reinforce the ones that score above the group average.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -32,7 +32,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Decoupled Clip and Dynamic Sampling Policy Optimization",
     year: 2025,
     oneLiner:
-      "Too many questions produce all wins or all losses. DAPO samples for mixed outcomes and gives promising rare tokens more room to gain probability.",
+      "DAPO trains on questions with mixed outcomes and gives promising rare tokens more room to gain probability.",
     linesOfCode: 39,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -43,7 +43,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "GRPO Done Right",
     year: 2025,
     oneLiner:
-      "Wrong answers keep getting longer. Dr. GRPO removes the length discount that gives each token in a long mistake a weaker penalty.",
+      "Dr. GRPO keeps long mistakes from getting a lighter penalty per token.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -54,7 +54,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Group Sequence Policy Optimization",
     year: 2025,
     oneLiner:
-      "Token probabilities jump around when you reuse answers, especially with mixture-of-experts routing. GSPO makes one length-adjusted clipping decision for the whole answer.",
+      "GSPO makes one clipping decision for the whole answer when individual token probabilities are noisy.",
     linesOfCode: 47,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -65,7 +65,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Clipped IS-weight Policy Optimization",
     year: 2025,
     oneLiner:
-      "The model says “wait,” checks its work, and gets the answer right. If you reuse that answer, CISPO can still reinforce “wait” after GRPO’s clipping would stop it, with a cap on how much it counts.",
+      "CISPO lets useful tokens keep contributing when GRPO would stop reinforcing them.",
     linesOfCode: 41,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -76,7 +76,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "REINFORCE Leave-One-Out",
     year: 2024,
     oneLiner:
-      "You care how much one answer beats another. RLOO compares each answer with the others’ average reward, so a 9–2 pair counts more than a 9–8 near tie.",
+      "RLOO measures how much each answer beats or trails the average of the other answers to the same question.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -87,7 +87,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Value-based Augmented Proximal Policy Optimization",
     year: 2025,
     oneLiner:
-      "Some answers take three steps, others thirty, and only the result gets scored. VAPO uses a critic to estimate progress and carries feedback further back on longer answers.",
+      "VAPO uses a critic to estimate how likely a partial solution is to end in a correct answer.",
     linesOfCode: 52,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -98,7 +98,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Generalized Knowledge Distillation",
     year: 2024,
     oneLiner:
-      "The student writes its own answer. At each step, it learns from the teacher’s next-token predictions.",
+      "The student writes its own answer and learns what the teacher would predict next at each step.",
     linesOfCode: 26,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -109,7 +109,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Knowledge Distillation with Reverse KL",
     year: 2024,
     oneLiner:
-      "The student samples its own answers. Reverse KL penalizes those it favors more than the teacher does.",
+      "MiniLLM uses reverse KL to discourage answers the student favors much more than its teacher does.",
     linesOfCode: 25,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -120,7 +120,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Self-Distillation Fine-Tuning",
     year: 2026,
     oneLiner:
-      "The model does better with a worked example. SDFT uses that advantage to teach it to answer on its own.",
+      "SDFT helps a model learn to answer on its own by using a version of itself that sees a worked example as its teacher.",
     linesOfCode: 26,
     computeTier: "1× GPU · Interactive Trainer",
   },

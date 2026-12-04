@@ -267,6 +267,15 @@
   font-weight: 600;
 }
 
+.gr-papers-guidance-list {
+  margin: 0;
+  padding-inline-start: 1.1em;
+}
+
+.gr-papers-guidance-list li + li {
+  margin-block-start: 0.3em;
+}
+
 .gr-papers-mobile-label,
 .gr-papers-card-guidance dt {
   font-family: var(--font-caps);

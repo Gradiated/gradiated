@@ -11,6 +11,8 @@ aws-config = { version = "=1.10.1", default-features = false, features = ["defau
 aws-credential-types = "=1.3.0"
 aws-sdk-secretsmanager = { version = "=1.118.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
 aws-sigv4 = "=1.6.0"
+# ES256 access-token verification; already in the tree through rustls.
+aws-lc-rs = { version = "=1.18.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
 axum = "0.8.4"
 base64 = "=0.22.1"
 chrono = { version = "0.4.41", features = ["serde"] }

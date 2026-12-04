@@ -256,29 +256,6 @@ const trainingTrainerRoute = createRoute({
   ),
 });
 
-const trainingArtifactsRoute = createRoute({
-  getParentRoute: () => trainingRoute,
-  path: "/training/artifacts",
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...(typeof search.checkpoint === "string" && search.checkpoint
-      ? { checkpoint: search.checkpoint }
-      : {}),
-  }),
-  component: lazyRouteComponent(
-    () => import("@/pages/training/artifacts-page"),
-    "ArtifactsPage",
-  ),
-});
-
-const trainingArtifactRoute = createRoute({
-  getParentRoute: () => trainingRoute,
-  path: "/training/artifacts/$artifactId",
-  component: lazyRouteComponent(
-    () => import("@/pages/training/artifact-page"),
-    "ArtifactPage",
-  ),
-});
-
 const trainingSettingsRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/settings",
@@ -463,8 +440,6 @@ const routeTree = rootRoute.addChildren([
     trainingRunRoute,
     trainingTrainersRedirectRoute,
     trainingTrainerRoute,
-    trainingArtifactsRoute,
-    trainingArtifactRoute,
     trainingUsageRoute,
     trainingSettingsRoute,
   ]),

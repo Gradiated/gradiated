@@ -1,10 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   getTask,
   listTasks,
   listTaskVersions,
   promoteVersion,
 } from "@/api/tasks";
+import type { components } from "@/api/schema";
 import { canManageOrganization } from "@/lib/roles";
 import { useProductContext } from "./use-product-context";
 
@@ -47,6 +53,44 @@ export const useTaskVersions = (task: string) => {
     staleTime: 300_000,
     refetchInterval: 300_000,
     refetchOnWindowFocus: "always",
+  });
+};
+
+// The API has no lookup by artifact, so this reads every model's versions.
+export type ArtifactDeployment = {
+  task: string;
+  version: components["schemas"]["TaskVersion"];
+};
+
+export const useArtifactDeployments = (
+  artifactRef: string | null,
+  baseModelId: string,
+): ArtifactDeployment[] => {
+  const { workspaceId } = useProductContext();
+  const tasks = useTasks({ enabled: Boolean(artifactRef) });
+  // Publishing adds a bundle only to a model on its own base, so only those can serve it.
+  const names = (tasks.data?.data ?? [])
+    .filter((t) => t.base_model_id === baseModelId)
+    .map((t) => t.name);
+
+  return useQueries({
+    queries: names.map((task) => ({
+      queryKey: [...tasksKey(workspaceId), "versions", task],
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        (await listTaskVersions(workspaceId, task, signal)).data,
+      enabled: Boolean(workspaceId && artifactRef),
+      staleTime: 300_000,
+    })),
+    combine: (results) =>
+      results.flatMap((r, i) =>
+        (r.data ?? [])
+          .filter(
+            (v) =>
+              "source" in v.adapter &&
+              v.adapter.source?.artifact_id === artifactRef,
+          )
+          .map((version) => ({ task: names[i]!, version })),
+      ),
   });
 };
 

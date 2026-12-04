@@ -94,7 +94,9 @@ export const routerEvalReport = (
   const frontier = Array.from({ length: 18 }, (_, i) => {
     const offload = round(i / 17, 3);
     const savings = round(offload * 0.8, 3);
-    const quality = round(0.884 - 0.012 * offload - 0.11 * offload ** 4, 4);
+    // Ends on each model alone: claude-opus-5-5 (0.884) at 0% offload,
+    // claude-sonnet-5-5 (its mean_quality, 0.861) at 100%.
+    const quality = round(0.884 - 0.023 * offload ** 2.5, 4);
     return {
       policy: "utility",
       lambda: round(4 - i * 0.22, 3),
@@ -129,11 +131,11 @@ export const routerEvalReport = (
       policy: "utility",
       lambda: 1.36,
       target_max_drop: 0.02,
-      routed_quality: 0.8705,
-      quality_drop: 0.0135,
-      quality_drop_ci95: [0.0042, 0.0198],
+      routed_quality: 0.877,
+      quality_drop: 0.007,
+      quality_drop_ci95: [0.0021, 0.0118],
       offload_rate: 0.62,
-      cost_savings_pct: 0.41,
+      cost_savings_pct: 0.496,
       ece: 0.031,
       threshold: null,
       temperature: 1.08,
@@ -164,11 +166,11 @@ export const routerEvalReport = (
     baselines: {
       fallback: { quality: 0.884, mean_cost_usd: 0.06 },
       router: {
-        quality: 0.8705,
-        mean_cost_usd: 0.0354,
-        quality_drop: 0.0135,
+        quality: 0.877,
+        mean_cost_usd: 0.0302,
+        quality_drop: 0.007,
         offload_rate: 0.62,
-        cost_savings_pct: 0.41,
+        cost_savings_pct: 0.496,
       },
       oracle: {
         quality: 0.912,
@@ -237,6 +239,91 @@ export const routerEvalReport = (
 };
 
 /** `count` held-out router examples with labels and predictions. */
+export interface RouterModelFixture {
+  id: string;
+  /** Mean cost per task, USD. */
+  cost: number;
+  /** Mean score on the held-out prompts (any scale). */
+  score: number;
+}
+
+/**
+ * A router report over any number of models: the frontier runs from the
+ * fallback through each cheaper model in turn, bowing above the straight line
+ * between neighbours (what a useful router does), and ends on the cheapest
+ * model alone. `chosen` is the frontier index of the operating point.
+ */
+export const routerReportFor = (
+  models: RouterModelFixture[],
+  fallback: string,
+  chosen = 0.45,
+): Wire => {
+  const byCost = [...models].sort((a, b) => b.cost - a.cost);
+  const fb = byCost.find((m) => m.id === fallback)!;
+  const steps = 8;
+  const frontier = byCost.slice(0, -1).flatMap((from, i) => {
+    const to = byCost[i + 1]!;
+    return Array.from({ length: steps }, (_, k) => {
+      const t = k / steps;
+      return { from, to, t };
+    }).concat(i === byCost.length - 2 ? [{ from, to, t: 1 }] : []);
+  });
+  const points = frontier.map(({ from, to, t }, j) => {
+    const cost = from.cost + (to.cost - from.cost) * t;
+    const score = from.score - (from.score - to.score) * t ** 2.5;
+    const offload = j / (frontier.length - 1);
+    return {
+      policy: "utility",
+      lambda: round(j * 0.25, 3),
+      threshold: null,
+      routed_quality: round(score, 6),
+      quality_drop: round(fb.score - score, 6),
+      offload_rate: round(offload, 3),
+      cost_savings_pct: round(1 - cost / fb.cost, 4),
+      routed_shares: Object.fromEntries(
+        byCost.map((m) => [
+          m.id,
+          m.id === from.id ? round(1 - t, 3) : m.id === to.id ? round(t, 3) : 0,
+        ]),
+      ),
+    };
+  });
+  const pick = points[Math.round(chosen * (points.length - 1))]!;
+  return {
+    ...routerEvalReport(),
+    candidates: models.map((m) => m.id),
+    fallback_model: fallback,
+    fallback_quality: fb.score,
+    pareto_summary: {
+      ...(routerEvalReport().pareto_summary as Wire),
+      routed_quality: pick.routed_quality,
+      quality_drop: pick.quality_drop,
+      quality_drop_ci95: [pick.quality_drop * 0.4, pick.quality_drop * 1.6],
+      offload_rate: pick.offload_rate,
+      cost_savings_pct: pick.cost_savings_pct,
+    },
+    pareto_curve: points,
+    candidate_breakdown: Object.fromEntries(
+      models.map((m) => [
+        m.id,
+        {
+          routed_share: pick.routed_shares[m.id] ?? 0,
+          routed_count: Math.round(412 * (pick.routed_shares[m.id] ?? 0)),
+          mean_quality: m.score,
+          routed_quality: m.score,
+          mean_cost_usd: m.cost,
+          mean_predicted_prob: 0.8,
+          temperature: 1.05,
+          ece: 0.03,
+        },
+      ]),
+    ),
+    baselines: {
+      fallback: { quality: fb.score, mean_cost_usd: fb.cost },
+    },
+  };
+};
+
 export const routerExamples = (count: number, seed = 5): Wire[] => {
   const random = rng(seed);
   return Array.from({ length: count }, (_, i) => {

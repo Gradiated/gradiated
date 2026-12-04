@@ -275,7 +275,7 @@ for (const flags of ["absent", "unavailable"]) {
       page.getByRole("button", { name: "Add model", exact: true }),
     ).toBeEnabled();
     await expect(deployed).toHaveAttribute("data-active", "true");
-    for (const name of ["Datasets", "Runs", "Artifacts"])
+    for (const name of ["Datasets", "Runs"])
       await expect(
         navigation.getByRole("link", { name, exact: true }),
       ).toBeVisible();

@@ -185,6 +185,8 @@ export interface RouterParetoPoint {
   qualityDrop: number | null;
   offloadRate: number | null;
   costSavingsPct: number | null;
+  /** Each candidate's share of traffic at this point (grad `routed_shares`). */
+  routedShares?: Record<string, number>;
 }
 
 export interface RouterTruncationStats {
@@ -207,6 +209,7 @@ export interface RouterDiagnostics {
   candidateBreakdown: RouterCandidateBreakdownRow[];
   baselines: RouterBaselines | null;
   paretoCurve: RouterParetoPoint[];
+  paretoSummary: RouterParetoPoint | null;
   truncationStats: RouterTruncationStats | null;
 }
 
@@ -221,6 +224,31 @@ const parseBaselineEntry = (raw: unknown): RouterBaselineEntry | null => {
     offloadRate: numOrNull(readKey(obj, "offloadRate", "offload_rate")),
     costSavingsPct: numOrNull(
       readKey(obj, "costSavingsPct", "cost_savings_pct"),
+    ),
+  };
+};
+
+const parseParetoPoint = (raw: unknown): RouterParetoPoint | null => {
+  const pt = asObj(raw);
+  if (!pt) return null;
+
+  return {
+    policy: strOrNull(pt.policy),
+    lambda: numOrNull(pt.lambda),
+    threshold: numOrNull(pt.threshold),
+    routedQuality: numOrNull(readKey(pt, "routedQuality", "routed_quality")),
+    qualityDrop: numOrNull(readKey(pt, "qualityDrop", "quality_drop")),
+    offloadRate: numOrNull(readKey(pt, "offloadRate", "offload_rate")),
+    costSavingsPct: numOrNull(
+      readKey(pt, "costSavingsPct", "cost_savings_pct"),
+    ),
+    routedShares: Object.fromEntries(
+      Object.entries(
+        asObj(readKey(pt, "routedShares", "routed_shares")) ?? {},
+      ).flatMap(([m, v]) => {
+        const share = numOrNull(v);
+        return share === null ? [] : [[m, share]];
+      }),
     ),
   };
 };
@@ -299,26 +327,9 @@ export const extractRouterDiagnostics = (
 
   const rawCurve = readKey(rec, "paretoCurve", "pareto_curve");
   const paretoCurve: RouterParetoPoint[] = Array.isArray(rawCurve)
-    ? rawCurve.flatMap((item) => {
-        const pt = asObj(item);
-        if (!pt) return [];
-        return [
-          {
-            policy: strOrNull(pt.policy),
-            lambda: numOrNull(pt.lambda),
-            threshold: numOrNull(pt.threshold),
-            routedQuality: numOrNull(
-              readKey(pt, "routedQuality", "routed_quality"),
-            ),
-            qualityDrop: numOrNull(readKey(pt, "qualityDrop", "quality_drop")),
-            offloadRate: numOrNull(readKey(pt, "offloadRate", "offload_rate")),
-            costSavingsPct: numOrNull(
-              readKey(pt, "costSavingsPct", "cost_savings_pct"),
-            ),
-          },
-        ];
-      })
+    ? rawCurve.flatMap((item) => parseParetoPoint(item) ?? [])
     : [];
+  const paretoSummary = parseParetoPoint(pareto);
 
   const rawTrunc = asObj(readKey(rec, "truncationStats", "truncation_stats"));
   const truncationStats: RouterTruncationStats | null =
@@ -372,6 +383,7 @@ export const extractRouterDiagnostics = (
     candidateBreakdown,
     baselines,
     paretoCurve,
+    paretoSummary,
     truncationStats,
   };
 };

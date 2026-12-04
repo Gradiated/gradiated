@@ -19,11 +19,14 @@ const CREDENTIAL = new RegExp(
 
 const BEARER = /^Bearer\s+(\S+)$/i;
 
-// A workspace API key or an OAuth access token issued for one workspace.
-export const bearerCredential = (headers: Headers): string | undefined =>
-  headers.get("authorization")?.match(CREDENTIAL)?.[1] ??
-  headers.get("x-api-key") ??
-  undefined;
+// A workspace API key or an OAuth access token issued for one workspace. A
+// bearer in Authorization (a login token included) wins over x-api-key.
+export const bearerCredential = (headers: Headers): string | undefined => {
+  const authorization = headers.get("authorization");
+  if (authorization && BEARER.test(authorization))
+    return authorization.match(CREDENTIAL)?.[1];
+  return headers.get("x-api-key") ?? undefined;
+};
 
 export type CredentialAuthenticationDependencies = {
   workspaces: Pick<
@@ -39,19 +42,15 @@ export const authenticateBearer = async (
   { workspaces, auth }: CredentialAuthenticationDependencies,
   headers: Headers,
 ): Promise<CredentialOwnerRecord | undefined> => {
-  // Authorization wins over x-api-key, a login token included.
-  const authorization = headers.get("authorization");
-  const keyed = authorization?.match(CREDENTIAL)?.[1];
-  if (keyed) return workspaces.authenticateCredential(keyed);
+  const secret = bearerCredential(headers);
+  if (secret) return workspaces.authenticateCredential(secret);
 
-  const token = authorization?.match(BEARER)?.[1];
-  if (token && looksLikeJwt(token)) {
-    const owner = await auth.verifyTrainingToken(token);
-    return owner ? workspaces.authenticateTrainingToken(owner) : undefined;
-  }
+  const token = headers.get("authorization")?.match(BEARER)?.[1];
+  if (!token || !looksLikeJwt(token)) return undefined;
 
-  const apiKey = headers.get("x-api-key");
-  return apiKey ? workspaces.authenticateCredential(apiKey) : undefined;
+  const owner = await auth.verifyTrainingToken(token);
+
+  return owner ? workspaces.authenticateTrainingToken(owner) : undefined;
 };
 
 export const isCredentialAllowed = (

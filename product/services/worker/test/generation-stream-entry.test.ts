@@ -74,6 +74,11 @@ describe("generation stream entries", () => {
       "a user token without a client ID",
       { api_key_id: null, credential_kind: "user_token" },
     ],
+    ["an API key event that names a client", { client_id: "grad-cli" }],
+    [
+      "an explicit API key event that names a client",
+      { credential_kind: "api_key", client_id: "grad-cli" },
+    ],
     [
       "a service token with a null client ID",
       { api_key_id: null, credential_kind: "service_token", client_id: null },

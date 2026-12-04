@@ -94,11 +94,18 @@ export const GenerationPropertiesSchema = z
         path: ["credential_kind"],
       });
 
-    // docs/AUTH_TOKENS.md §6: every token names the client that obtained it.
+    // docs/AUTH_TOKENS.md §6: every token names the client that obtained it,
+    // and an API key has no OAuth client.
     if (kind !== undefined && kind !== "api_key" && !client_id)
       context.addIssue({
         code: "custom",
         message: "An event made with an access token names its client_id",
+        path: ["client_id"],
+      });
+    if (kind === "api_key" && client_id !== null && client_id !== undefined)
+      context.addIssue({
+        code: "custom",
+        message: "An event made with an API key has no client_id",
         path: ["client_id"],
       });
   })

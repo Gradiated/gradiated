@@ -127,21 +127,21 @@ In this tutorial we train a router to decide between Haiku, Sonnet and Opus.
 <DocsStep title="Download the example traces">
 
 ```bash
-curl -LO https://raw.githubusercontent.com/Gradiated/grad/main/examples/support_traces.jsonl
+curl -LO https://www.gradiated.com/examples/text-to-sql-traces.jsonl
 ```
 
 </DocsStep>
 <DocsStep title="Import them to grad">
 
 ```bash
-grad import support_traces.jsonl --dataset support-traces
+grad datasets push sql-traces text-to-sql-traces.jsonl
 ```
 
 </DocsStep>
 <DocsStep title="Estimate training costs">
 
 ```bash
-grad train --plan --dataset support-traces --name support-router --recipe router --rubric resolved
+grad train --plan --dataset sql-traces --name sql-router --recipe router --rubric correct --eval-fraction 0.37
 ```
 
 The plan lists the candidates it found, how many prompts it will use, the cost and time, and any warnings about your data.
@@ -150,7 +150,7 @@ The plan lists the candidates it found, how many prompts it will use, the cost a
 <DocsStep title="Train your router">
 
 ```bash
-grad train --dataset support-traces --name support-router --recipe router --rubric resolved --max-cost-usd 0.05 --wait
+grad train --dataset sql-traces --name sql-router --recipe router --rubric correct --eval-fraction 0.37 --max-cost-usd 1 --wait
 ```
 
 grad sets 15% of your prompts aside, trains on the rest, then uses the set-aside prompts to check the router and tune how much quality it trades for savings.
@@ -169,13 +169,13 @@ Full report: console → **Runs** → your run.
 Deploy to Gradiated Cloud (`<run>` is the run ID `grad train` prints):
 
 ```bash
-grad deploy <run> --model support-router
+grad deploy <run> --model sql-router
 ```
 
 Or download it:
 
 ```bash
-grad artifacts download support-router@latest --output ./support-router
+grad artifacts download sql-router@latest --output ./sql-router
 ```
 
 </DocsStep>

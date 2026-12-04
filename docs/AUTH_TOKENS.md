@@ -18,7 +18,7 @@ gateway with OAuth 2.0 access and refresh tokens issued by the product API.
 | Service client authentication | The service's Kubernetes projected service-account token; no stored secret. |
 | OAuth compatibility | None. Today's training JWTs, `grado_` and refresh tokens stop at cut-over; users run `grad login` again. |
 | Serving | Never broken: `grad_` keys and every channel serving uses keep working; each moves only new-beside-old, one service at a time. |
-| Retired | Our swap route and our refresh-token store, `grado_`, `CLOUD_SERVICE_TOKEN` / `TRAINING_INTERNAL_TOKEN`, the OAuth inference-key exchange (`POST /api/v1/credentials/current/inference-keys`). The playground's hidden `grad_` key stays: it is a `grad_` key. |
+| Retired | Our swap route and our refresh-token store, `grado_`, `CLOUD_SERVICE_TOKEN` / `TRAINING_INTERNAL_TOKEN`, and later the OAuth inference-key exchange (`POST /api/v1/credentials/current/inference-keys`; open question 9). The playground's hidden `grad_` key stays: it is a `grad_` key. |
 
 ## 1. Credentials today
 
@@ -259,8 +259,11 @@ JWTs wherever they appear, not only behind `Bearer`: product API
 (`logging.ts`), proxy and gateway (`tracing` field filters and request
 diagnostics), grad-server (`telemetry/log.ts`, whose `grad_` pattern must also
 match the Cloud key shape), MCP service, and the SDKs' and CLI's debug output.
-One shared pattern: `\bgrad[ar]?_[A-Za-z0-9._-]{20,}` plus the existing JWT
-pattern.
+Patterns (in the shared libraries, §6.1): `grada_`, `gradr_` and `grado_`
+followed by `[A-Za-z0-9._-]{20,}`; `grad_` only as 48 hex characters or 43
+base64url characters containing an uppercase letter or a digit, so metric and
+table names such as `grad_job_oldest_queued_age_seconds` stay readable; plus
+the existing JWT pattern.
 
 **GitHub secret scanning.** Register `grad_` and `gradr_` with the secret
 scanning partner program, and `grada_` once issued in volume:
@@ -334,11 +337,21 @@ admin loses admin rights at the next request, not 10 minutes later.
 device flow (`POST /api/auth/oauth2/device/code`, then the token endpoint with
 the device-code grant), with `offline_access` and one `resource` parameter
 for **every** audience the client will need (RFC 8707 allows repeating it;
-`grad login` asks for training and inference). The response carries a
-`grada_` access token for the first resource, or the one named at the token
-request, and a `gradr_` refresh token bound to all approved resources. For
-another audience, the client refreshes with that `resource`; a resource not
-approved at login answers `invalid_target`.
+`grad login` asks for training and inference). Every token request (code,
+refresh) names exactly one `resource` when the client is registered for
+several, so `aud` is always one value; a client registered for one resource
+(an MCP client) may omit it and the API fills it in, also on `/authorize`. A
+device-code poll may omit it when the code covers one resource. The response
+carries a `grada_` access token for that resource and a `gradr_` refresh token
+bound to all approved resources. For another audience, the client refreshes
+with that `resource`; a resource not approved at login answers
+`invalid_target`. The discovery metadata's `issuer` is
+`https://api.gradiated.com`, equal to the tokens' `iss`; the MCP service
+advertises that issuer as its authorization server.
+
+**The console** calls grad with access tokens the API signs from the session
+(`POST /api/v1/workspaces/{ws}/training-tokens`): the same claims as an OAuth
+token for the training audience, with `client_id: gradiated-console`.
 Processes that share the CLI's refresh token refresh under the config-file
 lock and re-read the file after taking it, as the Python, TypeScript and Go
 SDKs already do (`sdks/python/grad/_transport.py:226`,
@@ -377,7 +390,7 @@ it may receive. Tokens are cached until a minute before `exp`.
   `expirationSeconds: 3600`; the kubelet rotates it;
 - an extension `clientAuthentication` strategy verifies it against the EKS
   cluster's OIDC issuer JWKS and maps `sub`
-  (`system:serviceaccount:training:grad-server-api`) to the client;
+  (`system:serviceaccount:training:grad-server`) to the client;
 - no secret is stored and nothing is rotated by hand; disabling the client
   row revokes it.
 
@@ -443,8 +456,12 @@ This replaces `CLOUD_SERVICE_TOKEN`. A caller outside the cluster uses
   `GatewayWorkspace` and `org` to the account, run today's `authorize_access`,
   and add a cached membership read (`organization_members`, same 15 s TTL).
 - Identity: `AuthenticatedIdentity` gains a credential enum (API key, or user
-  plus `client_id`); usage events carry `credential_kind` and `client_id`, and
-  `api_key_id` becomes nullable.
+  plus `client_id`). Usage events from token callers carry
+  `credential_kind` (`user_token` when `sub` is a user, delegated or not;
+  `service_token` when `sub` is `service:<name>`), the token's `client_id`
+  (required on token events) and `api_key_id: null`. Events from API-key
+  callers are unchanged; a missing `credential_kind` with an `api_key_id`
+  reads as `api_key`.
 - Lanes: user tokens take the normal lane and the organization's admission,
   as a key does. A service token with `inference:eval` and
   `X-Gradiated-Workspace` takes the eval lane.
@@ -460,6 +477,22 @@ This replaces `CLOUD_SERVICE_TOKEN`. A caller outside the cluster uses
 - Route by credential: a `grad_` key goes direct, as today; a login goes to
   grad-server for deploy and identity and to the gateway with an inference
   token for `select()`/`decide()`.
+
+### 6.1 Libraries
+
+Auth logic lives in one library per language; services and clients import it
+and do not parse or verify tokens themselves.
+
+| Library | Home | Provides | Imported by |
+| --- | --- | --- | --- |
+| `@gradiated/auth` (TypeScript) | Gradiated/grad | `parseBearer` (the precedence and prefix rules of §4), a JWKS verifier returning a typed `Principal`, token acquisition (refresh, exchange, client credentials), log redaction patterns | Product API (central middleware, internal routes, credential routes), MCP service, grad-server, the TypeScript SDK |
+| `gradiated-auth` (Rust) | Gradiated/grad | The same parser and verifier, an async JWKS cache the host drives, redaction | Gateway, proxy, CLI, Rust SDK |
+| Python and Go | Gradiated/grad, in their SDKs | Token storage, refresh and acquisition (clients never verify tokens) | Python and Go SDKs |
+| Shared vectors | `spec/fixtures/auth/` in Gradiated/grad | Signed tokens and the expected verdict of every §4 case per route kind (user, service, delegated), with their JWKS and a fixed `now` | Every library's tests, and the product API's issuance tests: every token it issues must pass the vectors' checks |
+
+Issuance stays in the product API (better-auth's provider, the `grada_`
+filter, the device-code and exchange grants, client credentials and the
+service-account strategy); it is the only code that signs access tokens.
 
 ## 7. Rollout
 
@@ -627,6 +660,13 @@ then traces (once it exists).
    Recommendation: not in this plan. First add NetworkPolicies (no credential,
    lowest risk), then, if wanted, a host-scoped token beside the network
    check, one host first. Both need Josh.
-9. **Product API service tokens to grad (`signServiceToken`).**
+9. **MCP inference for OAuth callers.** The MCP service turns an OAuth
+   caller's token into a hidden `grad_` inference key
+   (`POST /api/v1/credentials/current/inference-keys`), because the gateway
+   takes only keys. Recommendation: keep that exchange, accepting `grada_` API
+   tokens, through step 3; then give the MCP service a service identity
+   (`service:mcp`) that exchanges the caller's token for an inference token
+   (RFC 8693, `act: service:mcp`), and retire the key exchange.
+10. **Product API service tokens to grad (`signServiceToken`).**
    Recommendation: convert them to client-credentials tokens in step 4, after
    grad accepts both.

@@ -542,7 +542,7 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
     });
 
     it.each([
-      ["another resource", { resource: inferenceResource }, "invalid_target"],
+      ["another resource", { resource: trainingResource }, "invalid_target"],
       ["a service scope", { scope: "billing:usage" }, "invalid_scope"],
       ["a user scope", { scope: "training" }, "invalid_scope"],
       ["no subject token type", { subject_token_type: "" }, "invalid_request"],

@@ -2776,6 +2776,7 @@ export interface components {
        * @example 2026-08-16T12:00:00.000Z
        */
       created_at: string;
+      contract?: components["schemas"]["ModelContract"];
     };
     TaskVersionAdapter:
       | components["schemas"]["PeftLoraAdapter"]
@@ -2875,23 +2876,118 @@ export interface components {
         [key: string]: components["schemas"]["DecisionQuestion"];
       };
     };
-    /** @description A trained question: its type and options in trained order (choice: option names; noul: true and false; score: levels 0..K-1). */
+    /** @description A trained question: its type, options in trained order (choice: option names; noul: true and false; score: levels 0..K-1) and trained wording, which is a valid SystemOne question naming those options. */
     DecisionQuestion:
       | {
           /** @enum {string} */
           type: "choice";
+          /** @description The trained question instructions. */
+          instructions?:
+            | string
+            | number
+            | boolean
+            | {
+                [key: string]: unknown;
+              }
+            | unknown[]
+            | null;
+          /** @description The trained criteria: choice options to descriptions, noul true/false descriptions, or score level descriptions. */
+          criteria?:
+            | string
+            | number
+            | boolean
+            | {
+                [key: string]: unknown;
+              }
+            | unknown[]
+            | null;
           options: string[];
         }
       | {
           /** @enum {string} */
           type: "noul";
+          /** @description The trained question instructions. */
+          instructions?:
+            | string
+            | number
+            | boolean
+            | {
+                [key: string]: unknown;
+              }
+            | unknown[]
+            | null;
+          /** @description The trained criteria: choice options to descriptions, noul true/false descriptions, or score level descriptions. */
+          criteria?:
+            | string
+            | number
+            | boolean
+            | {
+                [key: string]: unknown;
+              }
+            | unknown[]
+            | null;
           options: ("true" | "false")[];
         }
       | {
           /** @enum {string} */
           type: "score";
+          /** @description The trained question instructions. */
+          instructions?:
+            | string
+            | number
+            | boolean
+            | {
+                [key: string]: unknown;
+              }
+            | unknown[]
+            | null;
+          /** @description The trained criteria: choice options to descriptions, noul true/false descriptions, or score level descriptions. */
+          criteria?:
+            | string
+            | number
+            | boolean
+            | {
+                [key: string]: unknown;
+              }
+            | unknown[]
+            | null;
+          /** @description A score trained from a schema (DecisionModelRecipe(schema=...)): each level's native value in level order, which labels were mapped to by value. The SDKs map answers back with it. Not part of the fingerprint. */
+          levels?: (string | number)[];
           options: string[];
         };
+    /** @description What the version takes and answers, for typed SDK handles (grad docs/MODEL_CONTRACTS.md). Derived from the version's adapter. */
+    ModelContract: {
+      /**
+       * @description The model's shape: decision (decision_bundle), router (router_bundle) or chat (an LLM fine-tune).
+       * @enum {string}
+       */
+      kind: "decision" | "router" | "chat";
+      version: string;
+      /**
+       * Format: uuid
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
+      version_id: string;
+      /** @description SHA-256 of the canonical JSON of the shape's structure (grad docs/MODEL_CONTRACTS.md): decision {name: {type, options}}, router {candidates: sorted, fallback}, chat {base_model}. The SDKs compare it with your local typing. */
+      fingerprint: string;
+      /**
+       * @description What a call sends: a SystemOne state, or chat messages.
+       * @enum {string}
+       */
+      input: "state" | "messages";
+      decision?: {
+        questions: {
+          [key: string]: components["schemas"]["DecisionQuestion"];
+        };
+      };
+      router?: {
+        candidates: string[];
+        fallback: string | null;
+      };
+      chat?: {
+        base_model: string | null;
+      };
+    };
     TaskList: {
       data: components["schemas"]["TaskListItem"][];
     };
@@ -2958,6 +3054,7 @@ export interface components {
          * @example 2026-08-16T12:00:00.000Z
          */
         created_at: string;
+        contract?: components["schemas"]["ModelContract"];
       } | null;
     };
     Task: {

@@ -468,3 +468,57 @@ async fn lost_lease_returns_zero_cost_and_retry_absence_returns_the_settled_cost
         assert_eq!(response["usage"]["cost"], json!(expected));
     }
 }
+
+/// Admission (the organization's concurrency and balance) and settlement are keyed
+/// by the caller's organization, and the event names the caller's API key. Pinned
+/// for `grad_` keys before any other credential reaches this path.
+#[tokio::test]
+async fn admission_and_settlement_are_keyed_by_the_key_callers_organization() {
+    let completion = Script::Complete(RuntimeCompletion::from_normalized_parts(
+        json!({"choices": [{"message": {"content": "hi"}}]}),
+        "stop".to_owned(),
+        usage(10, 4, 2),
+    ));
+    let request = qualified_request(1);
+    let identity = request.identity.clone();
+    let harness = Harness::new(request, [completion]);
+
+    harness.complete().await.unwrap();
+
+    let finalized = harness.only_finalized();
+    assert_eq!(
+        *harness.state.admitted_organizations.lock().unwrap(),
+        [identity.organization_id]
+    );
+    assert_eq!(
+        *harness.state.finalized_organizations.lock().unwrap(),
+        [identity.organization_id]
+    );
+    assert_eq!(finalized["api_key_id"], identity.api_key_id.to_string());
+    assert_eq!(
+        finalized["organization_id"],
+        identity.organization_id.to_string()
+    );
+    assert_eq!(finalized["workspace_id"], identity.workspace_id.to_string());
+    let mut keys: Vec<_> = finalized.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "api_key_id",
+            "event_schema_version",
+            "external_id",
+            "model_id",
+            "organization_id",
+            "outcome",
+            "pricing",
+            "served_release_digest",
+            "service_tier",
+            "status",
+            "streamed",
+            "timing",
+            "usage",
+            "workspace_id",
+        ]
+    );
+}

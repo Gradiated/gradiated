@@ -327,6 +327,9 @@ pub(super) struct RecordingServingState {
     pub(super) admission_error: Mutex<Option<AdmissionError>>,
     pub(super) finalizations: Mutex<VecDeque<FinalizationResult>>,
     pub(super) finalized: Mutex<Vec<Value>>,
+    /// The organization each admission and finalization was keyed by.
+    pub(super) admitted_organizations: Mutex<Vec<Uuid>>,
+    pub(super) finalized_organizations: Mutex<Vec<Uuid>>,
     /// The candidate placement picks; the first candidate when unset.
     pub(super) placed: Mutex<Option<Uuid>>,
     pub(super) placement_error: Mutex<Option<ServingStateError>>,
@@ -355,6 +358,8 @@ impl RecordingServingState {
             admission_error: Mutex::new(None),
             finalizations: Mutex::new(VecDeque::new()),
             finalized: Mutex::new(Vec::new()),
+            admitted_organizations: Mutex::new(Vec::new()),
+            finalized_organizations: Mutex::new(Vec::new()),
             placed: Mutex::new(None),
             placement_error: Mutex::new(None),
             routes: Mutex::new(Vec::new()),
@@ -434,12 +439,16 @@ impl ServingState for RecordingServingState {
     async fn admit(
         &self,
         generation_id: Uuid,
-        _organization_id: Uuid,
+        organization_id: Uuid,
         received_at: DateTime<Utc>,
         admitted_at: DateTime<Utc>,
         config: &GatewayConfig,
     ) -> Result<AdmissionLease, AdmissionError> {
         self.journal.push(Step::Admit);
+        self.admitted_organizations
+            .lock()
+            .unwrap()
+            .push(organization_id);
 
         match self.admission_error.lock().unwrap().take() {
             Some(error) => Err(error),
@@ -450,10 +459,14 @@ impl ServingState for RecordingServingState {
     async fn finalize(
         &self,
         _generation_id: Uuid,
-        _organization_id: Uuid,
+        organization_id: Uuid,
         properties: &GenerationProperties,
     ) -> Result<FinalizationOutcome, FinalizationError> {
         self.journal.push(Step::Finalize);
+        self.finalized_organizations
+            .lock()
+            .unwrap()
+            .push(organization_id);
 
         let outcome = self.finalizations.lock().unwrap().pop_front().map_or(
             Ok(FinalizationOutcome::Settled),

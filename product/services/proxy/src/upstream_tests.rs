@@ -268,6 +268,20 @@ fn only_gradiated_credentials_reach_the_gateway() {
         ("authorization", "BEARER  grad_customer", true),
         ("authorization", "bearer sk-ant-customer", false),
         ("x-api-key", "unknown-namespace", false),
+        // Pinned before access tokens: token shapes never reach the gateway.
+        (
+            "authorization",
+            "Bearer grada_eyJhbGciOiJFUzI1NiJ9.e30.c2ln",
+            false,
+        ),
+        ("x-api-key", "grada_eyJhbGciOiJFUzI1NiJ9.e30.c2ln", false),
+        ("authorization", "Bearer gradr_0123456789abcdefghij", false),
+        ("x-api-key", "gradr_0123456789abcdefghij", false),
+        (
+            "authorization",
+            "Bearer eyJhbGciOiJFUzI1NiJ9.e30.c2ln",
+            false,
+        ),
     ] {
         let outbound = gateway_headers(&headers(&[(header, value)]));
 

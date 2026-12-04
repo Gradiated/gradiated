@@ -348,6 +348,32 @@ mod tests {
         }
     }
 
+    /// Pinned before access tokens: with relay on, a token shape in any header is
+    /// an unknown credential, so the request is refused before it reaches anyone.
+    #[test]
+    fn token_shapes_are_refused_credentials() {
+        let access = "grada_eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1In0.c2ln";
+        let refresh = "gradr_0123456789abcdefghijklmnopqrstuvwxyz";
+        let bare = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1In0.c2ln";
+
+        for token in [access, refresh, bare, "grado_abc.def"] {
+            let bearer = format!("Bearer {token}");
+            for pairs in [
+                vec![("authorization", bearer.as_str())],
+                vec![("x-api-key", token)],
+                vec![("x-gradiated-api-key", token)],
+                vec![("authorization", bearer.as_str()), ("x-api-key", "grad_a")],
+                vec![("authorization", "Bearer grad_a"), ("x-api-key", token)],
+                vec![
+                    ("authorization", bearer.as_str()),
+                    ("x-api-key", "sk-ant-api03-customer"),
+                ],
+            ] {
+                assert!(extract(&headers(&pairs)).is_err(), "{pairs:?}");
+            }
+        }
+    }
+
     #[test]
     fn no_credentials_is_not_an_extraction_error() {
         let headers = HeaderMap::new();

@@ -1355,3 +1355,7 @@ mod diagnostics_tests;
 #[cfg(test)]
 #[path = "http_listing_tests.rs"]
 mod listing_tests;
+
+#[cfg(test)]
+#[path = "grad_key_regression_tests.rs"]
+mod grad_key_regression_tests;

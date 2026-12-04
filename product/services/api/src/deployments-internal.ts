@@ -66,6 +66,16 @@ const errors = {
       "The member is not in the workspace, or the model, version or artifact does not exist.",
     content: problemContent,
   },
+  409: {
+    description:
+      "Publish: the version name is taken or the base model differs. Promote: serving rejected the version, or it is already being tested.",
+    content: problemContent,
+  },
+  422: {
+    description:
+      "The artifact cannot be published (for example format_not_servable_yet), or the request is invalid.",
+    content: problemContent,
+  },
   503: {
     description: "The signing keys are unavailable.",
     content: problemContent,

@@ -43,6 +43,7 @@ export const authenticated: AuthService = {
   signAccessToken: async () => {
     throw new Error("No test signs access tokens through this service.");
   },
+  verifyAccessToken: async () => undefined,
   signServiceToken: async () => {
     throw new Error("No test signs service tokens through this service.");
   },
@@ -54,6 +55,7 @@ export const anonymous: AuthService = {
   resolveSession: async () => null,
   resources: authenticated.resources,
   signAccessToken: authenticated.signAccessToken,
+  verifyAccessToken: authenticated.verifyAccessToken,
   signServiceToken: authenticated.signServiceToken,
 };
 
@@ -67,6 +69,7 @@ export const sessionStoreDown: AuthService = {
   },
   resources: authenticated.resources,
   signAccessToken: authenticated.signAccessToken,
+  verifyAccessToken: authenticated.verifyAccessToken,
   signServiceToken: authenticated.signServiceToken,
 };
 

@@ -168,6 +168,12 @@ export const createApp = ({
     }),
   );
 
+  const credentials = {
+    workspaces: services.workspaces,
+    verifyAccessToken: auth.verifyAccessToken,
+    audience: oauthResources.mcp,
+  };
+
   app.use("*", async (context, next) => {
     let session: Promise<SessionUser | null> | undefined;
     context.set("resolveUser", () => {
@@ -176,7 +182,7 @@ export const createApp = ({
         .then(
           (user) =>
             user ??
-            resolveCredentialUser(services.workspaces, {
+            resolveCredentialUser(credentials, {
               headers: context.req.raw.headers,
               path: context.req.path,
             }),
@@ -267,7 +273,7 @@ export const createApp = ({
     billingAccounts: services.catalogBilling,
     apiKeys: services.workspaces,
   });
-  registerWorkspaceRoutes(app, services.workspaces);
+  registerWorkspaceRoutes(app, services.workspaces, credentials);
   registerWorkspaceIntegrationRoutes(app, services.workspaceIntegrations);
   registerPlaygroundMcpRoutes(app, services.workspaces, mcpProxy);
   registerGenerationRoutes(app, services.usage, services.traces);

@@ -874,6 +874,144 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
     });
   });
 
+  describe("the API verifying its own access tokens", () => {
+    const mcpToken = async (user: SignedInUser) => {
+      const clientId = await registerMcpClient();
+      const { code, verifier } = await authorize({
+        user,
+        clientId,
+        scope: "mcp offline_access",
+        resources: [mcpResource],
+        workspaceId: user.workspaceId,
+      });
+
+      return (await (
+        await token([
+          ["grant_type", "authorization_code"],
+          ["code", code],
+          ["redirect_uri", redirectUri],
+          ["client_id", clientId],
+          ["code_verifier", verifier],
+        ])
+      ).json()) as TokenBody;
+    };
+
+    const asBearer = (value: string) => ({
+      headers: { Authorization: `Bearer ${value}` },
+    });
+
+    it("acts as the member in the token's workspace only", async () => {
+      const user = await harness.signInNewUser("verify@example.test");
+      const other = await harness.signInNewUser("other@example.test");
+      const issued = await mcpToken(user);
+
+      const current = await harness.request(
+        "/api/v1/credentials/current",
+        asBearer(issued.access_token),
+      );
+      expect(current.status).toBe(200);
+      expect(await current.json()).toMatchObject({
+        type: "oauth_token",
+        id: null,
+        workspace_id: user.workspaceId,
+        organization_id: user.organizationId,
+        user: { id: user.userId },
+      });
+
+      const elsewhere = await harness.request(
+        `/api/v1/workspaces/${other.workspaceId}/api-keys`,
+        asBearer(issued.access_token),
+      );
+      expect(elsewhere.status).toBe(401);
+    });
+
+    it.each([
+      ["the refresh token", (body: TokenBody) => body.refresh_token!],
+      ["the bare JWT", (body: TokenBody) => body.access_token.slice(6)],
+      [
+        "a tampered token",
+        (body: TokenBody) => `${body.access_token.slice(0, -4)}AAAA`,
+      ],
+    ])("refuses %s", async (_name, pick) => {
+      const user = await harness.signInNewUser(
+        `refuse-${Math.random().toString(36).slice(2)}@example.test`,
+      );
+      const issued = await mcpToken(user);
+
+      const response = await harness.request(
+        "/api/v1/credentials/current",
+        asBearer(pick(issued)),
+      );
+
+      expect(response.status).toBe(401);
+    });
+
+    it("refuses a grad token, whose audience is not the API's", async () => {
+      const user = await harness.signInNewUser("aud@example.test");
+      const deviceCode = await deviceLogin(user, user.workspaceId);
+      const issued = (await (
+        await token([
+          ["grant_type", DEVICE_GRANT],
+          ["device_code", deviceCode],
+          ["client_id", "grad-cli"],
+          ["resource", trainingResource],
+        ])
+      ).json()) as TokenBody;
+
+      const response = await harness.request(
+        "/api/v1/credentials/current",
+        asBearer(issued.access_token),
+      );
+
+      expect(response.status).toBe(401);
+    });
+
+    it("stops accepting an unexpired token once its workspace is archived", async () => {
+      const user = await harness.signInNewUser("revoked@example.test");
+      const lab = await harness.workspaces.createWorkspace(
+        user.userId,
+        user.organizationId,
+        { name: "Short-lived" },
+      );
+      const clientId = await registerMcpClient();
+      const { code, verifier } = await authorize({
+        user,
+        clientId,
+        scope: "mcp offline_access",
+        resources: [mcpResource],
+        workspaceId: lab.id,
+      });
+      const issued = (await (
+        await token([
+          ["grant_type", "authorization_code"],
+          ["code", code],
+          ["redirect_uri", redirectUri],
+          ["client_id", clientId],
+          ["code_verifier", verifier],
+        ])
+      ).json()) as TokenBody;
+      expect(
+        (
+          await harness.request(
+            "/api/v1/credentials/current",
+            asBearer(issued.access_token),
+          )
+        ).status,
+      ).toBe(200);
+
+      await harness.workspaces.archiveWorkspace(user.userId, lab.id);
+
+      expect(
+        (
+          await harness.request(
+            "/api/v1/credentials/current",
+            asBearer(issued.access_token),
+          )
+        ).status,
+      ).toBe(401);
+    });
+  });
+
   describe("console access tokens", () => {
     it("signs the same claims as an OAuth token for the training audience", async () => {
       const user = await harness.signInNewUser("console@example.test");

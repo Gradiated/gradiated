@@ -1,19 +1,92 @@
-import type { WorkspaceApiKeyService } from "@gradiated/control";
+import {
+  OAUTH_WORKSPACE_SCOPE,
+  type AccessTokenOwner,
+  type WorkspaceApiKeyService,
+} from "@gradiated/control";
 
 import type { SessionUser } from "../types.js";
+import {
+  readBearer,
+  userPrincipal,
+  type VerifyAccessToken,
+} from "./credentials.js";
+import { RefreshTokenAsBearer } from "./errors.js";
 
 // Credentials cannot mint or revoke credentials, cannot manage integration
 // credentials, and cannot change or delete their workspace.
 const DENIED_WORKSPACE_PATHS =
   /^\/(api-keys|integrations|playground-credentials|training-tokens)(\/|$)/;
 
-const CREDENTIAL = /^Bearer\s+(grad_\S+)$/i;
+export interface WorkspaceCredentials {
+  workspaces: Pick<
+    WorkspaceApiKeyService,
+    | "authenticateCredential"
+    | "authenticateAccessToken"
+    | "describeCredential"
+    | "describeAccessToken"
+  >;
+  verifyAccessToken: VerifyAccessToken;
+  // The product API's own audience (its MCP resource).
+  audience: string;
+}
 
-// A workspace API key.
-export const bearerCredential = (headers: Headers): string | undefined =>
-  headers.get("authorization")?.match(CREDENTIAL)?.[1] ??
-  headers.get("x-api-key") ??
-  undefined;
+type ReadCredential =
+  | { kind: "api_key"; secret: string }
+  | { kind: "access_token"; owner: AccessTokenOwner };
+
+// A workspace API key, or a member's access token for this API with the mcp scope.
+const readCredential = async (
+  credentials: WorkspaceCredentials,
+  headers: Headers,
+): Promise<ReadCredential | undefined> => {
+  const bearer = readBearer(headers);
+  if (!bearer) return undefined;
+  if (bearer.kind === "refresh_token") throw new RefreshTokenAsBearer();
+  if (bearer.kind === "api_key")
+    return { kind: "api_key", secret: bearer.value };
+  if (bearer.kind !== "access_token") return undefined;
+
+  const claims = await credentials.verifyAccessToken(
+    bearer.value,
+    credentials.audience,
+  );
+  const member = claims && userPrincipal(claims, OAUTH_WORKSPACE_SCOPE);
+
+  return member
+    ? {
+        kind: "access_token",
+        owner: {
+          userId: member.userId,
+          workspaceId: member.workspaceId,
+          clientId: member.clientId,
+        },
+      }
+    : undefined;
+};
+
+export const authenticateCredential = async (
+  credentials: WorkspaceCredentials,
+  headers: Headers,
+) => {
+  const credential = await readCredential(credentials, headers);
+  if (!credential) return undefined;
+
+  return credential.kind === "api_key"
+    ? credentials.workspaces.authenticateCredential(credential.secret)
+    : credentials.workspaces.authenticateAccessToken(credential.owner);
+};
+
+export const describeCredential = async (
+  credentials: WorkspaceCredentials,
+  headers: Headers,
+) => {
+  const credential = await readCredential(credentials, headers);
+  if (!credential) return undefined;
+
+  return credential.kind === "api_key"
+    ? credentials.workspaces.describeCredential(credential.secret)
+    : credentials.workspaces.describeAccessToken(credential.owner);
+};
 
 export const isCredentialAllowed = (
   workspaceId: string,
@@ -28,13 +101,10 @@ export const isCredentialAllowed = (
 
 // The credential acts as its member, the key's creator or the token's user, only inside its workspace.
 export const resolveCredentialUser = async (
-  credentials: Pick<WorkspaceApiKeyService, "authenticateCredential">,
+  credentials: WorkspaceCredentials,
   request: { headers: Headers; path: string },
 ): Promise<SessionUser | null> => {
-  const secret = bearerCredential(request.headers);
-  if (!secret) return null;
-
-  const owner = await credentials.authenticateCredential(secret);
+  const owner = await authenticateCredential(credentials, request.headers);
   if (!owner || !isCredentialAllowed(owner.workspaceId, request.path))
     return null;
 

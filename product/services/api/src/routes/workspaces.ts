@@ -24,7 +24,12 @@ import type {
 } from "@gradiated/control";
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 
-import { bearerCredential } from "../auth/workspace-credential.js";
+import { RefreshTokenAsBearer } from "../auth/errors.js";
+import {
+  authenticateCredential,
+  describeCredential,
+  type WorkspaceCredentials,
+} from "../auth/workspace-credential.js";
 import { consoleOnly } from "../http/audience.js";
 import { ApiProblem, problems, requireUser } from "../http/problems.js";
 import type { ApiEnvironment } from "../types.js";
@@ -397,9 +402,21 @@ const workspaceResponse = (record: WorkspaceRecord): Workspace => ({
   updated_at: record.updatedAt.toISOString(),
 });
 
+const credentialOf = async <T>(read: () => Promise<T>) => {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof RefreshTokenAsBearer)
+      throw new ApiProblem(problems.refreshTokenAsBearer);
+
+    throw error;
+  }
+};
+
 export const registerWorkspaceRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   workspaces: WorkspaceApiKeyService,
+  credentials: WorkspaceCredentials,
 ): void => {
   app.openapi(updateWorkspaceRoute, async (c) => {
     const user = await requireUser(c);
@@ -464,8 +481,9 @@ export const registerWorkspaceRoutes = (
   });
 
   app.openapi(getCurrentCredentialRoute, async (context) => {
-    const secret = bearerCredential(context.req.raw.headers);
-    const owner = secret && (await workspaces.describeCredential(secret));
+    const owner = await credentialOf(() =>
+      describeCredential(credentials, context.req.raw.headers),
+    );
     if (!owner) throw new ApiProblem(problems.unauthenticated);
 
     return context.json(
@@ -488,15 +506,20 @@ export const registerWorkspaceRoutes = (
   });
 
   app.openapi(createCredentialInferenceKeyRoute, async (context) => {
-    const secret = bearerCredential(context.req.raw.headers);
-    const owner = secret && (await workspaces.authenticateCredential(secret));
-    if (!secret || !owner) throw new ApiProblem(problems.unauthenticated);
+    const owner = await credentialOf(() =>
+      authenticateCredential(credentials, context.req.raw.headers),
+    );
+    if (!owner) throw new ApiProblem(problems.unauthenticated);
     if (owner.credential !== "oauth_token")
       throw new ApiProblem(
         problems.forbidden("API keys call inference with themselves."),
       );
 
-    const credential = await workspaces.createOAuthInferenceCredential(secret);
+    const credential = await workspaces.createOAuthInferenceCredential({
+      userId: owner.user.id,
+      workspaceId: owner.workspaceId,
+      clientId: owner.oauthClientId,
+    });
     if (!credential) throw new ApiProblem(problems.unauthenticated);
 
     context.set("logResourceIds", { api_key_id: credential.apiKeyId });

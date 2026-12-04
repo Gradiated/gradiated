@@ -13,7 +13,7 @@ import { buildTools } from "../src/tools/definitions.js";
 
 const workspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a94";
 const apiKey = `grad_${"a".repeat(43)}`;
-const oauthToken = `grado_${"t".repeat(32)}`;
+const oauthToken = `grada_${"t".repeat(32)}`;
 const tools = buildTools(loadApiDocument());
 
 const identity = (type: "api_key" | "oauth_token") => ({
@@ -98,7 +98,7 @@ const testApp = ({
       if (url.pathname === "/api/v1/credentials/current")
         return Response.json(
           identity(
-            authorization.includes("grado_") ? "oauth_token" : "api_key",
+            authorization.includes("grada_") ? "oauth_token" : "api_key",
           ),
         );
       if (url.pathname === "/api/v1/credentials/current/inference-keys")
@@ -206,6 +206,24 @@ describe("authentication", () => {
     expect(response.headers.get("www-authenticate")).toBe(
       'Bearer resource_metadata="https://mcp.gradiated.com/.well-known/oauth-protected-resource/mcp", scope="mcp offline_access"',
     );
+    expect(fetchApi).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a refresh token", `gradr_${"r".repeat(43)}`],
+    ["a retired grado_ token", `grado_${"o".repeat(32)}`],
+    ["a bare JWT", "eyJhbGciOiJFUzI1NiJ9.e30.sig"],
+  ])("refuses %s without asking the API", async (_name, secret) => {
+    const { app, fetchApi } = testApp();
+
+    const response = await rpc(
+      app,
+      "tools/list",
+      {},
+      { Authorization: `Bearer ${secret}` },
+    );
+
+    expect(response.status).toBe(401);
     expect(fetchApi).not.toHaveBeenCalled();
   });
 

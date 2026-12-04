@@ -39,6 +39,12 @@ export interface CreatedApiKey {
   secret: string;
 }
 
+export interface AccessTokenOwner {
+  userId: string;
+  workspaceId: string;
+  clientId: string | undefined;
+}
+
 export interface TrainingMemberRecord {
   organizationId: string;
   workspaceId: string;
@@ -79,7 +85,7 @@ export interface WorkspaceApiKeyService {
     workspaceId: string,
   ): Promise<PlaygroundCredentialRecord>;
   createOAuthInferenceCredential(
-    secret: string,
+    owner: AccessTokenOwner,
   ): Promise<PlaygroundCredentialRecord | undefined>;
   revokeApiKey(
     userId: string,
@@ -89,6 +95,18 @@ export interface WorkspaceApiKeyService {
   authenticateCredential(
     secret: string,
   ): Promise<CredentialOwnerRecord | undefined>;
+  // The member a verified access token names, while they may use its workspace.
+  authenticateAccessToken(
+    owner: AccessTokenOwner,
+  ): Promise<CredentialOwnerRecord | undefined>;
+  describeAccessToken(owner: AccessTokenOwner): Promise<
+    | (CredentialOwnerRecord & {
+        workspaceName: string;
+        organizationName: string;
+        organizationSlug: string;
+      })
+    | undefined
+  >;
   describeCredential(secret: string): Promise<
     | (CredentialOwnerRecord & {
         workspaceName: string;
@@ -177,6 +195,37 @@ export const createWorkspaceApiKeyService = (
     );
 
     return { apiKeyId: apiKey.id, secret, expiresAt };
+  };
+
+  const authenticateAccessToken = async (owner: AccessTokenOwner) => {
+    let access;
+    try {
+      access = await requireWritableWorkspace(database, {
+        userId: owner.userId,
+        workspaceId: owner.workspaceId,
+      });
+    } catch (error) {
+      if (
+        error instanceof ControlServiceError &&
+        (error.code === "forbidden" || error.code === "not_found")
+      )
+        return undefined;
+
+      throw error;
+    }
+
+    const user = await records.findUser(owner.userId);
+
+    return (
+      user && {
+        credential: "oauth_token" as const,
+        credentialId: null,
+        organizationId: access.workspace.organizationId,
+        workspaceId: access.workspace.id,
+        ...(owner.clientId ? { oauthClientId: owner.clientId } : {}),
+        user,
+      }
+    );
   };
 
   // Membership and workspace state are checked by each operation, as for a session.
@@ -318,10 +367,9 @@ export const createWorkspaceApiKeyService = (
       createHiddenCredential(userId, workspaceId, PLAYGROUND_CREDENTIAL_NAME),
 
     // The gateway takes only API keys, so an OAuth client gets a hidden key of its member's for itself.
-    async createOAuthInferenceCredential(secret) {
-      const owner = await authenticateCredential(secret);
-      if (owner?.credential !== "oauth_token" || !owner.oauthClientId)
-        return undefined;
+    async createOAuthInferenceCredential(input) {
+      const owner = await authenticateAccessToken(input);
+      if (!owner?.oauthClientId) return undefined;
 
       return createHiddenCredential(
         owner.user.id,
@@ -392,6 +440,15 @@ export const createWorkspaceApiKeyService = (
     },
 
     authenticateCredential,
+    authenticateAccessToken,
+
+    async describeAccessToken(input) {
+      const owner = await authenticateAccessToken(input);
+      const names =
+        owner && (await records.findWorkspaceNames(owner.workspaceId));
+
+      return owner && names && { ...owner, ...names };
+    },
 
     async describeCredential(secret) {
       const owner = await authenticateCredential(secret);

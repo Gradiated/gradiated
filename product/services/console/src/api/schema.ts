@@ -2404,9 +2404,10 @@ export interface components {
       type: "api_key" | "oauth_token";
       /**
        * Format: uuid
+       * @description The API key's ID; null for an access token.
        * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
        */
-      id: string;
+      id: string | null;
       /**
        * Format: uuid
        * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774

@@ -18,6 +18,7 @@ import type {
   ServiceTokenSubject,
   TrainingToken,
 } from "./auth/training-tokens.js";
+import type { VerifyAccessToken } from "./auth/credentials.js";
 import type {
   AccessTokenSubject,
   OAuthResources,
@@ -56,6 +57,8 @@ export interface AuthService {
   handler(request: Request): Promise<Response>;
   // The OAuth resources (token audiences) this API issues for.
   resources: OAuthResources;
+  // Verifies a grada_ access token for one audience (docs/AUTH_TOKENS.md §4).
+  verifyAccessToken: VerifyAccessToken;
   // A §4 access token for a signed-in member (the console's calls to grad).
   signAccessToken(subject: AccessTokenSubject): Promise<SignedAccessToken>;
   // For the product's calls to grad's internal listener.

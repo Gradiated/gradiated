@@ -25,6 +25,7 @@ import {
 } from "./training-tokens.js";
 
 import { resolveOAuthResources, signAccessToken } from "./access-tokens.js";
+import { createAccessTokenVerifier } from "./credentials.js";
 import {
   ALL_SCOPES,
   gradiatedOAuthGrants,
@@ -258,7 +259,23 @@ export const createAuthService = (
     });
   };
 
+  const verifyAccessToken = createAccessTokenVerifier({
+    issuer: configuration.baseUrl,
+    jwks: async () => {
+      const response = await auth.handler(
+        new Request(
+          `${configuration.baseUrl.replace(/\/+$/, "")}/api/auth/jwks`,
+        ),
+      );
+      if (!response.ok)
+        throw new Error(`The JWKS answered ${response.status}.`);
+
+      return (await response.json()) as { keys?: unknown };
+    },
+  });
+
   return {
+    verifyAccessToken,
     githubAccessToken: async (headers) =>
       configuration.github ? readGithubAccessToken(auth.api, headers) : null,
     handler: (request) => auth.handler(request),

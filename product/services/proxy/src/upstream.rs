@@ -390,7 +390,8 @@ fn response_headers(upstream: &HeaderMap) -> HeaderMap {
     copy_headers(upstream, |_| true)
 }
 
-pub fn gateway_headers(inbound: &HeaderMap) -> HeaderMap {
+/// With `access_tokens`, a `grada_` access token reaches the gateway too, which verifies it.
+pub fn gateway_headers(inbound: &HeaderMap, access_tokens: bool) -> HeaderMap {
     let mut outbound = copy_headers(inbound, |_| true);
 
     let gradiated = |name: &HeaderName, value: &HeaderValue| {
@@ -401,7 +402,7 @@ pub fn gateway_headers(inbound: &HeaderMap) -> HeaderMap {
             value
         };
 
-        key.starts_with("grad_")
+        key.starts_with("grad_") || (access_tokens && key.starts_with("grada_"))
     };
     for name in [AUTHORIZATION, X_API_KEY] {
         if !outbound

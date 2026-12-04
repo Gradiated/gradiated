@@ -77,6 +77,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
         metrics,
         capture,
         relay_enabled: config.relay_enabled,
+        forward_access_tokens: config.forward_access_tokens,
         draining: Arc::new(AtomicBool::new(false)),
     };
 
@@ -86,6 +87,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
         bind_address = %config.bind_address,
         admin_address = %config.admin_address,
         relay_enabled = config.relay_enabled,
+        forward_access_tokens = config.forward_access_tokens,
         capture_enabled = capture_sender.is_some(),
         "proxy listening"
     );

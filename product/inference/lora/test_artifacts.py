@@ -1195,6 +1195,24 @@ class GradBundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing adapter files"):
             extract(legacy, output, 1024 * 1024, grad=True)
 
+    def test_a_router_bundles_mlp_head_may_exceed_the_small_file_cap(self):
+        head = b"h" * (2 * 1024 * 1024 + 300_000)  # an MLP head on a 2,048-wide backbone is about 2.1 MB
+        files = {"router_config.json": b"{}", "router_head.safetensors": head}
+        payload = ("router_config.json", "router_head.safetensors")
+        output = self.root / "router"
+        output.mkdir()
+        bundle = self.root / "router.tar.gz"
+        bundle.write_bytes(grad_bundle(files, adapter_format="router_bundle"))
+        extract(bundle, output, 16 * 1024 * 1024, payload=payload, grad=True, adapter_format="router_bundle")
+        self.assertEqual((output / "router_head.safetensors").stat().st_size, len(head))
+        oversized = self.root / "config.tar.gz"
+        oversized.write_bytes(grad_bundle({**files, "router_config.json": b" " * (1024 * 1024 + 1)},
+                                          adapter_format="router_bundle"))
+        again = self.root / "again"
+        again.mkdir()
+        with self.assertRaisesRegex(ValueError, "Oversized adapter metadata"):
+            extract(oversized, again, 16 * 1024 * 1024, payload=payload, grad=True, adapter_format="router_bundle")
+
     def test_grad_bundles_reject_boolean_format_version_unsafe_paths_and_oversized_trainer_state(self):
         files = adapter_files()
         with self.assertRaisesRegex(ValueError, "Invalid artifact bundle manifest"):

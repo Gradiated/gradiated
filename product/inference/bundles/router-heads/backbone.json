@@ -1,5 +1,6 @@
 {
-  "comment": "The frozen backbone the router recipe is locked to (grad feat/router-fixed-backbone). Publishing requires the same repository and revision (GRAD_ROUTER_BACKBONES).",
-  "repository": "Qwen/Qwen3-0.6B",
-  "revision": "c1899de289a04d12100db370d81485cdf75e47ca"
+  "comment": "The frozen backbone the router recipe is locked to (grad feat/router-fixed-backbone): Qwen3.5-2B cut after decoder layer `layer`, read at the last token's residual stream. Publishing requires the same repository, revision and layer (GRAD_ROUTER_BACKBONES); the runtime refuses bundles trained at another layer.",
+  "repository": "Qwen/Qwen3.5-2B",
+  "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "layer": 12
 }

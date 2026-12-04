@@ -26,7 +26,7 @@ All Qwen3 models support hybrid thinking (`thinking="auto"` by default; see [Cha
 
 ### Qwen3.5, Qwen3.6, Qwen3.8 and Gemma 4
 
-`SFTRecipe`, `DPORecipe`, `GRPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, and the [Trainer API](/docs/training/custom-loops/) support these Apache-2.0, ungated bases with LoRA (rank 32 by default). `RouterRecipe`, `DecisionModelRecipe`, and `CartridgeRecipe` stay on Qwen3.
+`SFTRecipe`, `DPORecipe`, `GRPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, and the [Trainer API](/docs/training/custom-loops/) support these Apache-2.0, ungated bases with LoRA (rank 32 by default). `RouterRecipe` and `CartridgeRecipe` stay on Qwen3, and `DecisionModelRecipe` trains on `gradiated/linden-1` only.
 
 | Model ID                    | Hugging Face repo           | Modalities         | GPU memory         | Context | Notes                                                 |
 | --------------------------- | --------------------------- | ------------------ | ------------------ | ------- | ----------------------------------------------------- |
@@ -66,9 +66,9 @@ Multi-GPU training and DeepSeek MoE training are on the roadmap.
 
 ### Decision model backbone
 
-| Model ID             | Used by               | Notes                                                                                                                                             |
-| -------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gradiated/linden-1` | `DecisionModelRecipe` | Default backbone for `Choice`, `Noul`, and `Score` questions. Self-hosted servers without its weights use `qwen/qwen3-0.6b` or `qwen/qwen3-1.7b`. |
+| Model ID             | Used by               | Notes                                                                                                                                                                                                                                                                       |
+| -------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gradiated/linden-1` | `DecisionModelRecipe` | The only backbone for `Choice`, `Noul`, and `Score` questions: per-question heads on frozen linden-1. Its weights are public on Hugging Face and download automatically (62.5 GB in BF16, no token needed); self-hosted training needs a GPU with at least 80 GB of memory. |
 
 ### Querying the live catalog
 

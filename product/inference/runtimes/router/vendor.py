@@ -21,6 +21,8 @@ FILES = {
     "server/trainer/grad_trainer/templates.py": "vendor/grad_trainer/templates.py",
     "sdks/python/grad/router.py": "vendor/grad_router.py",
     "spec/fixtures/router_policy.json": "vendor/router_policy.json",
+    # Data only (it imports torch): service.render_probe() reads RENDER_PROBE from it with ast.
+    "server/trainer/grad_trainer/recipes/router.py": "vendor/router_recipe.py.txt",
 }
 
 

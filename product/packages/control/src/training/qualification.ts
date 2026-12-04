@@ -44,38 +44,47 @@ export const adapterBaseRevision = (version: TaskVersionRecord) =>
   version.adapter.validated_base_model_revision ??
   version.adapter.base_model_revision;
 
+// Head-bundle formats: small heads on a frozen backbone, served by runtimes that list
+// the format in their release's head_formats (router_bundle; decision_bundle with #178).
+const HEAD_FORMATS: ReadonlySet<string> = new Set([
+  "router_bundle",
+  "decision_bundle",
+]);
+
 // Must match the gateway's rule for deployments that may serve an adapter.
 export const servesAdapter = (
   release: ModelDeploymentRelease,
   revision: string | undefined,
   format: TaskVersionRecord["adapter"]["format"] = "peft_lora",
 ) =>
-  format === "decision_bundle"
-    ? servesDecisionHeads(release, revision)
-    : // Router bundles need a SystemOne router runtime; none serves them yet. Publishing a
-      // router_bundle is refused (format_not_servable_yet) until the router runtime's catalog model
-      // exists, and the change that adds that model also adds the router qualification path, so no
-      // router version can reach qualification without one.
-      format !== "router_bundle" &&
-      release.lora_enabled === true &&
-      (format !== "cartridge" || release.cartridge_enabled === true) &&
-      !!revision &&
-      (release.lora_base_model_revision ?? release.model_revision) ===
-        revision &&
-      release.protocol !== "system_one" &&
-      !release.runtime_revision.startsWith("native-");
+  HEAD_FORMATS.has(format)
+    ? servesHeads(release, revision, format)
+    : servesLoraOrCartridge(release, revision, format);
 
-// A decision head runs only on a SystemOne runtime of its base model (linden-1) whose
-// release lists decision_bundle in head_formats, at the exact serving revision the
-// head was validated for. Must match the gateway's dispatch rule.
-const servesDecisionHeads = (
+// One rule for every head-bundle format, as the gateway's serves_head_format: a
+// SystemOne runtime whose release lists the version's format in head_formats, at the
+// exact revision the version was validated for (its model_revision).
+const servesHeads = (
   release: ModelDeploymentRelease,
   revision: string | undefined,
+  format: string,
 ) =>
   release.protocol === "system_one" &&
-  (release.head_formats ?? []).includes("decision_bundle") &&
+  (release.head_formats ?? []).includes(format) &&
   !!revision &&
   release.model_revision === revision;
+
+const servesLoraOrCartridge = (
+  release: ModelDeploymentRelease,
+  revision: string | undefined,
+  format: TaskVersionRecord["adapter"]["format"],
+) =>
+  release.lora_enabled === true &&
+  (format !== "cartridge" || release.cartridge_enabled === true) &&
+  !!revision &&
+  (release.lora_base_model_revision ?? release.model_revision) === revision &&
+  release.protocol !== "system_one" &&
+  !release.runtime_revision.startsWith("native-");
 
 const shuffled = <T>(items: readonly T[]) => {
   const copy = [...items];

@@ -108,6 +108,7 @@ describe("private adapter routes", () => {
         status: "available",
         is_production: true,
         created_at: at.toISOString(),
+        contract: expect.objectContaining({ kind: "chat", input: "messages" }),
       },
       download: row.download,
     });

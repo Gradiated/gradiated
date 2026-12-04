@@ -133,7 +133,7 @@ def main():
             # A router record is the conversation plus a scored answer; the recipe trains on its prompt.
             prompt = prompt_messages({"messages": conversation + [ANSWER]})
             text = task.render(prompt, "case", add_generation_prompt=True, train_on="last").text
-            ids = RouterTask._encode(task, {"prompt": prompt, "key": "case", "scores": {"a": 1.0}})["ids"]
+            ids = RouterTask._encode(task, {"prompt": prompt, "key": "case", "scores": {"a": 1.0}}, held_out=False)["ids"]
             # The SDKs send the conversation the developer will send the LLM, which ends before the answer.
             cases.append({"config": cfg, "messages": conversation, "text": text, "ids": [int(i) for i in ids]})
     out = {"grad_commit": commit, "tokenizer": f"{BACKBONE['repository']}@{BACKBONE['revision']}", "cases": cases}

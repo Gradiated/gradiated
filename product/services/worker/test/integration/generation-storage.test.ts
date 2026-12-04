@@ -95,6 +95,9 @@ const onePass = async (
       recordDeletedMessages: (count) => metrics.recordDeletedMessages(count),
       recordDeadLetteredMessage: (reason) =>
         metrics.recordDeadLetteredMessage(reason),
+      recordStalledMessage: (reason) => metrics.recordStalledMessage(reason),
+      recordDeadLetterStreamLength: (length) =>
+        metrics.recordDeadLetterStreamLength(length),
       recordIngestionBacklog: (backlog) =>
         metrics.recordIngestionBacklog(backlog),
       recordPass: () => controller.abort(),
@@ -222,10 +225,7 @@ describe("generation storage against real Valkey and ClickHouse", () => {
     const organization = randomUUID();
     const before = event(organization);
     const after = event(organization);
-    const rejected = {
-      generation_id: randomUUID(),
-      properties: JSON.stringify({ event_schema_version: 2 }),
-    };
+    const rejected = { generation_id: randomUUID(), properties: "{not json" };
     await valkey.xAdd(config.stream, `${timestamp}-0`, streamFields(before));
     await valkey.xAdd(config.stream, `${timestamp}-1`, rejected);
     await valkey.xAdd(config.stream, `${timestamp}-2`, streamFields(after));
@@ -247,11 +247,44 @@ describe("generation storage against real Valkey and ClickHouse", () => {
       {
         ...rejected,
         dead_letter_source_id: `${timestamp}-1`,
-        dead_letter_reason: "EINVALID_GENERATION_EVENT",
+        dead_letter_reason: "EINVALID_GENERATION_JSON",
       },
     ]);
+    const body = await metrics.render();
+    expect(body).toContain(
+      'gradiated_worker_ingestion_dead_lettered_messages_total{reason="EINVALID_GENERATION_JSON",service="worker"} 1',
+    );
+    expect(body).toContain(
+      'gradiated_worker_ingestion_dead_letter_stream_length{service="worker"} 1',
+    );
+  });
+
+  it("stalls on an event of a newer schema version and keeps it pending", async () => {
+    const config = configuration();
+    const metrics = new WorkerMetrics({ collectProcessMetrics: false });
+    const organization = randomUUID();
+    const before = event(organization);
+    const newer = event(organization);
+    await valkey.xAdd(config.stream, `${timestamp}-0`, streamFields(before));
+    await valkey.xAdd(config.stream, `${timestamp}-1`, {
+      generation_id: newer.generation_id,
+      properties: JSON.stringify({
+        ...newer.properties,
+        event_schema_version: 2,
+      }),
+    });
+
+    await expect(onePass(config, metrics)).rejects.toMatchObject({
+      code: "EINVALID_GENERATION_EVENT",
+    });
+
+    expect(await storedIds(organization)).toEqual([before.generation_id]);
+    expect(
+      await valkey.xPendingRange(config.stream, config.group, "-", "+", 10),
+    ).toMatchObject([{ id: `${timestamp}-1` }]);
+    expect(await valkey.exists(config.deadLetterStream)).toBe(0);
     expect(await metrics.render()).toContain(
-      'gradiated_worker_ingestion_dead_lettered_messages_total{reason="EINVALID_GENERATION_EVENT",service="worker"} 1',
+      'gradiated_worker_ingestion_stalled_messages_total{reason="EINVALID_GENERATION_EVENT",service="worker"} 1',
     );
   });
 

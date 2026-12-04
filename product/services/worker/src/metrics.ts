@@ -9,7 +9,9 @@ import {
 
 import {
   deadLetterReasons,
+  stallReasons,
   type DeadLetterReason,
+  type StallReason,
 } from "./generation-dead-letter.js";
 import { serviceLog } from "./logging.js";
 
@@ -67,6 +69,8 @@ export class WorkerMetrics {
   private readonly ingestionMessages: Counter<"source">;
   private readonly ingestionDeletedMessages: Counter;
   private readonly ingestionDeadLetteredMessages: Counter<"reason">;
+  private readonly ingestionDeadLetterStreamLength: Gauge;
+  private readonly ingestionStalledMessages: Counter<"reason">;
   private readonly routedDeployments: Gauge;
   private readonly modelReplicas: Gauge<"model">;
   private readonly modelReadyReplicas: Gauge<"model">;
@@ -168,6 +172,20 @@ export class WorkerMetrics {
     });
     for (const reason of deadLetterReasons) {
       this.ingestionDeadLetteredMessages.inc({ reason }, 0);
+    }
+    this.ingestionDeadLetterStreamLength = new Gauge({
+      name: "gradiated_worker_ingestion_dead_letter_stream_length",
+      help: "Entries in the generation dead-letter stream; each is an unbilled generation until replayed.",
+      registers: [this.registry],
+    });
+    this.ingestionStalledMessages = new Counter({
+      name: "gradiated_worker_ingestion_stalled_messages_total",
+      help: "Times the worker left a generation message pending because its schema rejects the event; counts every retry.",
+      labelNames: ["reason"],
+      registers: [this.registry],
+    });
+    for (const reason of stallReasons) {
+      this.ingestionStalledMessages.inc({ reason }, 0);
     }
     this.ingestionDemand = new Gauge({
       name: "gradiated_worker_ingestion_outstanding_messages",
@@ -297,6 +315,14 @@ export class WorkerMetrics {
 
   recordDeadLetteredMessage(reason: DeadLetterReason): void {
     this.ingestionDeadLetteredMessages.inc({ reason });
+  }
+
+  recordDeadLetterStreamLength(length: number): void {
+    this.ingestionDeadLetterStreamLength.set(length);
+  }
+
+  recordStalledMessage(reason: StallReason): void {
+    this.ingestionStalledMessages.inc({ reason });
   }
 
   recordIngestionBacklog({

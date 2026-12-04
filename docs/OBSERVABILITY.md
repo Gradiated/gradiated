@@ -345,7 +345,8 @@ of seconds). Range windows and `for` durations are not interchangeable.
 | Worker progress stalled                        | No successful pass for 3m, then 2m confirmation                                                          | Normal ingestion/settlement cycles are 5/10 seconds. Settlement checks only the leader.                                                                                                                                                                |
 | No settlement leader                           | All instrumented workers report no leader for 2m                                                         | A live standby is not proof that billing is running. Gate on all workers reporting leadership to avoid false alerts during the initial mixed-version rollout.                                                                                          |
 | Ingestion pending                              | Oldest pending event >5m for 1m                                                                          | Far beyond the 30s reclaim interval; roughly 6m to detect a continuously aging pending event.                                                                                                                                                          |
-| Dead-lettered generation entry                 | Any increase of `gradiated_worker_ingestion_dead_lettered_messages_total` over 5m; no hold               | Each entry is a generation that is not billed until replayed. The counter starts at zero for every reason, so `increase()` sees the first entry.                                                                                                       |
+| Dead-lettered generation entry                 | `gradiated_worker_ingestion_dead_letter_stream_length` >0 for 1m                                         | Each entry is a malformed generation that is not billed until replayed with `gradctl usage dead-letters replay`. The stream is never trimmed, so the alert holds until it is empty.                                                                    |
+| Stalled generation stream                      | Any increase of `gradiated_worker_ingestion_stalled_messages_total` over 5m, for 10m                     | A worker rejects an event its schema does not accept and retries at least once a minute; trimming and settlement wait at that entry. Usually a worker older than the gateway.                                                                          |
 | Eligible settlement backlog                    | >5m overdue for 2m                                                                                       | Lag excludes the five-minute slot duration and intentional ten-minute settlement delay. Only fully ingested, eligible slots count. Idle/caught-up passes report zero, even when the pass hit its batch limit.                                          |
 | Finalization failure / settlement backpressure | Last event within 5m or observed counter increase; no hold                                               | Billing uncertainty and deliberate admission refusal are actionable immediately. Zero-initialized timestamp gauges detect the first event even without a prior counter scrape.                                                                         |
 | API latency / first token                      | p95 >1s / >10s for 10m                                                                                   | Sustained performance warnings, with traffic gates. These are not contractual SLOs.                                                                                                                                                                    |
@@ -355,13 +356,11 @@ of seconds). Range windows and `for` durations are not interchangeable.
 | Loki / collectors                              | <2 ready Loki replicas for 5m (critical); unavailable collector for 5m (warning)                         | Sustained logging availability loss.                                                                                                                                                                                                                   |
 | Dropped logs / retries / propagation           | Any drops (warning); retries for 5m (warning); p95 propagation >30s for 5m (warning)                     | Ordinary log loss must be investigated, but a single dropped entry is not a customer-serving page.                                                                                                                                                     |
 
-The dead-lettered entry row is not yet in the `gradiated-services` PrometheusRule,
-which lives in `Gradiated/infrastructure`. Add it there as the critical alert
-`GenerationEntryDeadLettered` with
-`sum(increase(gradiated_worker_ingestion_dead_lettered_messages_total[5m])) > 0`
-and no `for` hold. The worker log event `generation_entry_dead_lettered` names
-the reason and stream entry ID; the entry itself is in
-`generation-settled-dead:{settlement-0}`.
+The `GenerationEntryDeadLettered` and `GenerationStreamStalled` alerts live in
+the `gradiated-services` PrometheusRule in `Gradiated/infrastructure`. The
+worker log events `generation_entry_dead_lettered` and
+`generation_entry_stalled` name the reason and stream entry ID. Dead-lettered
+entries are in `generation-settled-dead:{settlement-0}`.
 
 ## Reliability coverage review
 

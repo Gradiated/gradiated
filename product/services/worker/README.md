@@ -50,26 +50,58 @@ captures only. Cleanup retries failures and revisits prefixes for late writes.
 
 ## Failures
 
-The worker dead-letters an entry it cannot parse on the first attempt, because
-parsing gives the same result on every retry by the same build. One Lua script
-copies the entry's fields to `generation-settled-dead:{settlement-0}`, then
-acknowledges and deletes the original, so ingestion, the trim and settlement
-continue past it. The script does nothing when another consumer owns the entry.
-The copy adds two fields:
+The worker sorts an entry it cannot ingest into one of two kinds.
+
+**Malformed entries are dead-lettered.** No worker build can ever read an entry
+with a missing or empty field, properties that are not JSON, or an ID outside
+every settlement slot, so a retry cannot succeed. One Lua script copies the
+entry's fields to `generation-settled-dead:{settlement-0}`, then acknowledges
+and deletes the original, so ingestion, the trim and settlement continue past
+it. The script does nothing when another consumer owns the entry. The copy adds
+two fields:
 
 - `dead_letter_source_id`: the original stream entry ID.
 - `dead_letter_reason`: `EINVALID_STREAM_ENTRY`, `EINVALID_GENERATION_JSON`,
-  `EINVALID_GENERATION_EVENT`, `EINVALID_STREAM_ID` or
-  `EINVALID_SETTLEMENT_SLOT`.
+  `EINVALID_STREAM_ID` or `EINVALID_SETTLEMENT_SLOT`.
 
 The loop logs `generation_entry_dead_lettered` with the reason and
 `stream_entry_id`, and increments
 `gradiated_worker_ingestion_dead_lettered_messages_total{reason}`. The
-dead-letter stream keeps about the newest 100,000 entries. A dead-lettered
-generation is not billed until an operator replays it. To replay one after a
-worker that accepts it is deployed, `XADD` its `generation_id` and `properties`
-to the main stream with `*`; it settles in the current slot. ClickHouse and
-Valkey failures never dead-letter: the entry stays pending and is retried.
+dead-letter stream is never trimmed. Each pass reports its length as
+`gradiated_worker_ingestion_dead_letter_stream_length`, and the
+`GenerationEntryDeadLettered` alert fires while it is above zero. A
+dead-lettered generation is not billed until an operator replays it:
+
+```sh
+gradctl usage dead-letters list
+gradctl usage dead-letters replay --id <dead-letter-entry-id>   # preview
+gradctl usage dead-letters replay --id <dead-letter-entry-id> --apply
+gradctl usage dead-letters replay --all --apply
+```
+
+Replay re-adds the original fields to the generation stream with a new ID, so
+the generation settles in the current slot, and deletes the dead-letter entry
+only after the add succeeded. Replaying an entry twice does nothing. An entry
+that is still malformed is dead-lettered again. Delete an entry with `XDEL`
+only when its generation must not be billed.
+
+**Schema rejections stall the stream.** An entry with an additional stream
+field (`EUNEXPECTED_STREAM_FIELD`), or properties the event schema rejects
+(`EINVALID_GENERATION_EVENT`: an unknown property, a newer schema version or
+inconsistent amounts), may only mean this replica is older than the gateway
+that wrote it. The worker leaves it pending and does not dead-letter it. It
+ingests the other entries of the batch, then fails the pass and retries after
+the backoff. The trim and settlement stop at the stalled entry until a worker
+that accepts it ingests it, so nothing is lost. Each attempt logs
+`generation_entry_stalled` with the reason and `stream_entry_id` and increments
+`gradiated_worker_ingestion_stalled_messages_total{reason}`; the
+`GenerationStreamStalled` alert fires when this continues. Every worker replica
+must accept a new field before any gateway emits it, and the worker must not be
+rolled back past that point. To clear a stall, roll forward a worker that
+accepts the entry, or repair the entry in place.
+
+ClickHouse and Valkey failures never dead-letter: the entry stays pending and
+is retried.
 
 If a pending entry leaves the stream before ingestion, Valkey removes it from
 the pending list when the loop reclaims it. That generation is not ingested or
@@ -111,7 +143,8 @@ The worker derives `settlement.slot_id` from the stream entry ID. It rejects an
 entry that has missing fields, additional fields, or an invalid properties
 document. It also rejects an entry whose component amounts do not equal
 quantity multiplied by unit price, or whose charge does not equal the sum of
-the component amounts. It dead-letters a rejected entry (see Failures).
+the component amounts. It dead-letters a malformed entry and stalls on a schema
+rejection (see Failures).
 
 ## Tests
 

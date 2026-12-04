@@ -2,11 +2,13 @@ import type { RedisClientType } from "@gradiated/valkey";
 
 import type { WorkerErrorCode } from "./errors.js";
 
+// Entries that no worker build can ever read: garbled or missing fields,
+// properties that are not JSON, or an ID that maps to no settlement slot. They
+// are moved aside so the trim and the settlement boundary can pass them.
 export type DeadLetterReason = Extract<
   WorkerErrorCode,
   | "EINVALID_STREAM_ENTRY"
   | "EINVALID_GENERATION_JSON"
-  | "EINVALID_GENERATION_EVENT"
   | "EINVALID_STREAM_ID"
   | "EINVALID_SETTLEMENT_SLOT"
 >;
@@ -14,12 +16,23 @@ export type DeadLetterReason = Extract<
 export const deadLetterReasons: readonly DeadLetterReason[] = [
   "EINVALID_STREAM_ENTRY",
   "EINVALID_GENERATION_JSON",
-  "EINVALID_GENERATION_EVENT",
   "EINVALID_STREAM_ID",
   "EINVALID_SETTLEMENT_SLOT",
 ];
 
-export const deadLetterMaxLength = 100_000;
+// Well-formed entries this build's schema rejects. A newer gateway can emit
+// them before every worker replica accepts them, or after a worker rollback,
+// so they stay pending and stall the stream until a worker that accepts them
+// runs. Dead-lettering them would stop billing them without anyone noticing.
+export type StallReason = Extract<
+  WorkerErrorCode,
+  "EINVALID_GENERATION_EVENT" | "EUNEXPECTED_STREAM_FIELD"
+>;
+
+export const stallReasons: readonly StallReason[] = [
+  "EINVALID_GENERATION_EVENT",
+  "EUNEXPECTED_STREAM_FIELD",
+];
 
 // Valkey Cluster hashes only the first non-empty {tag}; without one it hashes
 // the whole key, so wrapping the key in braces keeps the same slot.
@@ -40,7 +53,9 @@ export const deadLetterStreamKey = (stream: string): string => {
 
 // Copies the entry only while this consumer still owns it, then acknowledges
 // and deletes it in the same script, so the entry is never lost or duplicated.
-const deadLetterScript = `
+// The dead-letter stream is never trimmed: each entry is an unbilled
+// generation until an operator replays it (gradctl usage dead-letters).
+export const deadLetterScript = `
 local pending = redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[3], ARGV[3], 1)
 if #pending == 0 or pending[1][2] ~= ARGV[2] then return 0 end
 local entries = redis.call('XRANGE', KEYS[1], ARGV[3], ARGV[3])
@@ -50,7 +65,7 @@ table.insert(fields, 'dead_letter_source_id')
 table.insert(fields, ARGV[3])
 table.insert(fields, 'dead_letter_reason')
 table.insert(fields, ARGV[4])
-redis.call('XADD', KEYS[2], 'MAXLEN', '~', ARGV[5], '*', unpack(fields))
+redis.call('XADD', KEYS[2], '*', unpack(fields))
 redis.call('XACK', KEYS[1], ARGV[1], ARGV[3])
 redis.call('XDEL', KEYS[1], ARGV[3])
 return 1`;
@@ -69,12 +84,6 @@ export const deadLetterEntry = async (
   Number(
     await client.eval(deadLetterScript, {
       keys: [config.stream, config.deadLetterStream],
-      arguments: [
-        config.group,
-        config.consumer,
-        id,
-        reason,
-        String(deadLetterMaxLength),
-      ],
+      arguments: [config.group, config.consumer, id, reason],
     }),
   ) === 1;

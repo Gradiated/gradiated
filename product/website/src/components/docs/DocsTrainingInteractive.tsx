@@ -150,3 +150,8 @@ export const DocsDatumAnatomy = deferred<object>(
     })),
   260,
 );
+
+export const DocsDecisionExamples = deferred<object>(
+  () => import("./training/DecisionExamples"),
+  220,
+);

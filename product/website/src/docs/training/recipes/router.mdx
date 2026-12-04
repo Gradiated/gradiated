@@ -1,224 +1,246 @@
 # Model router
 
-<DocsLead>
-  Route each prompt to the cheapest candidate model that meets your quality bar.
-</DocsLead>
+<DocsLead>Use the best models for your hardest work.</DocsLead>
 
-A model router predicts each candidate model's calibrated probability of success $\hat{p}_m(x)$ for an incoming prompt $x$ (using per-candidate temperature calibration) and chooses the model maximizing cost-aware utility within your quality budget (falling back to threshold routing when candidate pricing is omitted):
+A good router ensures your work goes to cheapest model with the best chance of succeeding. This is a recipe for how to train one specifically for your work.
 
-$$
-m^*(x) = \arg\max_{m} \bigl(\hat{p}_m(x) - \lambda c_m\bigr)
-$$
+## Before getting started
 
-## What data you need
+Please gather the following.
 
-Start with ~500 prompts per candidate model (2,000+ for diverse workloads) in a [`Dataset`](/docs/training/trajectories/):
+- A list of models you'd like your router to use.
+- A prompt set that reflects the diversity in your production work, we'd recommend using traces from production to construct this.
 
-- **Model coverage:**
-  - **Already logging multiple models?** If traces include `metadata.model` and outcome scores for each candidate, `RouterRecipe` trains directly on them.
-  - **Only logging one model?** Pass `models=[...]` and a `Judge` (or `Rubric` of built-in checks). `grad` replays your prompts against the candidates and grades them in a labeling eval before training.
-- **Quality signal:** Pass a [`Judge`](/docs/training/rubrics/), a server-side `Rubric`, or the name of an existing score on your records (`rubric="resolved"`).
-- **Cost weighting (optional):** Pass `pricing={"qwen/qwen3-8b": 0.0004, ...}` (USD per request) or log `metrics.cost_usd` per record. Labeling evals record catalog costs automatically. Without pricing, the router maximizes offload volume.
+In order to train your router, `grad` needs trace data from the models on your list running your work.
+We've prepared some agent skills to help with this. Each prompt in your dataset should be sent to every model, and the traces of those requests stored. Afterwards, the result of how well each model responded to the prompt needs to be scored.
 
-## Train the router
-
-By default, `RouterRecipe` trains a `qwen/qwen3-0.6b` router, holds out 15% of prompts for calibration and evaluation, and calibrates a cost-aware utility parameter $\lambda$ (or threshold $\tau$ without pricing) within a 2% quality drop (`max_quality_drop=0.02`) of your fallback model. Plan first with `grad runs plan` / `client.runs.plan()` — `plan.router_summary` reports candidate coverage, class balance, overlap, and cost readiness before spending anything, and any labeling eval cost appears separately under `cost_breakdown.eval_usd`.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-from grad import Grad, Judge
-from grad.recipes import RouterRecipe
-
-client = Grad()
-dataset = client.datasets.get("support-traces")
-
-recipe = RouterRecipe(
-    models=["qwen/qwen3-8b", "qwen/qwen3-32b"],
-    rubric=Judge(
-        name="resolved",
-        model="{{SONNET_MODEL}}",
-        prompt="Did the assistant solve the user's issue accurately?",
-    ),
-)
-
-run = client.runs.create(
-    dataset=dataset,
-    name="support-router",
-    recipe=recipe,
-    max_cost_usd=20,
-).wait()
-
-print(run.artifact.id)
-print(run.eval_report.pareto_summary)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad, Judge, recipes } from "@gradiated/grad";
-
-const grad = new Grad();
-const dataset = await grad.datasets.get("support-traces");
-
-const recipe = recipes.router({
-  models: ["qwen/qwen3-8b", "qwen/qwen3-32b"],
-  rubric: new Judge({
-    name: "resolved",
-    model: "{{SONNET_MODEL}}",
-    prompt: "Did the assistant solve the user's issue accurately?",
-  }),
-});
-
-const run = await grad.runs
-  .create({ dataset, name: "support-router", recipe, maxCostUsd: 20 })
-  .wait();
-
-console.log(run.artifact.id, run.evalReport?.paretoSummary);
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-client := grad.NewClient()
-ctx := context.Background()
-dataset, _ := client.Datasets.Get(ctx, "support-traces")
-
-run, _ := client.Runs.Create(ctx, grad.RunParams{
-	Dataset:    dataset,
-	Name:       "support-router",
-	MaxCostUSD: 20,
-	Recipe: grad.RouterRecipe{
-		Models: []string{"qwen/qwen3-8b", "qwen/qwen3-32b"},
-		Rubric: grad.Judge{
-			Name:   "resolved",
-			Model:  "{{SONNET_MODEL}}",
-			Prompt: "Did the assistant solve the user's issue accurately?",
-		},
-	},
-}).Wait(ctx)
-fmt.Println(run.Artifact.ID, run.EvalReport.ParetoSummary)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI (YAML)">
-
-```yaml
-# support-router.yaml
-dataset: support-traces
-name: support-router
-recipe: router
-models: [qwen/qwen3-8b, qwen/qwen3-32b]
-rubric:
-  - name: resolved
-    kind: judge
-    model: "{{SONNET_MODEL}}"
-    prompt: "Did the assistant solve the user's issue accurately?"
-```
-
-```bash
-grad runs plan -f support-router.yaml        # $0 preview, including labeling eval
-grad runs create -f support-router.yaml --max-cost-usd 20 --wait
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-## Key parameters
-
-| Parameter          | Default                            | When to change it                                                                                                  |
-| ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `models`           | inferred from logs                 | Set explicitly when replaying prompts via a `Judge` labeling eval (catalog models or workspace artifacts).         |
-| `rubric`           | required when >1 score             | Pass a score name (`"resolved"`), a `Judge`, or a `Rubric` of judges/validators.                                   |
-| `max_quality_drop` | `0.02`                             | Maximum acceptable quality drop vs. the fallback model (e.g. `0.01` for stricter SLA, `0.05` for maximum savings). |
-| `pricing`          | from `metrics.cost_usd` or catalog | Override USD-per-request cost per candidate model.                                                                 |
-| `model`            | `"qwen/qwen3-0.6b"`                | Upgrade to `"qwen/qwen3-1.7b"` for subtle routing boundaries.                                                      |
-
-See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for all options. Combine a router with [SFT](/docs/training/recipes/sft/) or [distillation](/docs/training/recipes/distillation/) by routing between your fine-tuned small model and a frontier fallback (logged and scored via `rubric="<score>"`).
-
-## Read the evaluation report
-
-Inspect `run.eval_report` before shipping. `RouterRecipe` separates calibration selection (`selection_eval_loss`) from unbiased held-out evaluation (`heldout_eval_loss`) and reports full per-candidate, baseline, Pareto, and truncation diagnostics:
+### Trace structure
 
 ```json
 {
-  "eval_records": 480,
-  "fallback_model": "qwen/qwen3-32b",
-  "fallback_quality": 0.912,
-  "selection_eval_loss": 0.412,
-  "heldout_eval_loss": 0.425,
-  "pareto_summary": {
-    "policy": "utility",
-    "lambda": 18.4,
-    "target_max_drop": 0.02,
-    "routed_quality": 0.904,
-    "quality_drop": 0.008,
-    "quality_drop_ci95": [-0.004, 0.019],
-    "offload_rate": 0.64,
-    "cost_savings_pct": 0.57,
-    "ece": 0.018
-  },
-  "candidate_breakdown": {},
-  "baselines": {},
-  "pareto_curve": [],
-  "truncation_stats": {}
+  "messages": [
+    { "role": "user", "content": "How do I reset my password?" },
+    {
+      "role": "assistant",
+      "content": "Open Settings, choose Security, then Reset password."
+    }
+  ],
+  "metadata": { "model": "qwen/qwen3-8b" },
+  "scores": { "resolved": 1.0 },
+  "metrics": { "cost_usd": 0.0004 }
 }
 ```
 
-- **`cost_savings_pct` & `lambda`:** Expected spend reduction under the calibrated utility weight $\lambda$ compared to sending all traffic to `fallback_model`.
-- **`quality_drop_ci95`:** 95% confidence interval on quality drop. If the upper bound exceeds your tolerance, collect more training traces.
-- **`selection_eval_loss` vs `heldout_eval_loss`:** Verifies that per-candidate temperature and $\lambda$ calibration did not overfit the selection split.
-- **`candidate_breakdown`, `baselines`, `pareto_curve`, & `truncation_stats`:** Per-candidate accuracy/ECE/temperatures, always-cheapest / always-fallback / oracle baselines, the full cost-quality Pareto frontier, and prompt truncation rates.
-- **`ece`:** Expected calibration error on held-out prompts (target `< 0.05`).
-- **`routes_any_traffic`:** If `false`, no operating point satisfied `max_quality_drop`; add data or loosen `max_quality_drop`.
+We are able to train your router to include any model, including frontier models, the router just decides which model to pick based on the task.
 
-<DocsRouterFrontier />
+The router itself starts as a modified version of Qwen 3.5 (2B).
 
-## Use the router
+## Recipe
 
-The run exports a `router_bundle` containing the backbone LoRA, scoring head, and `router_config.json` (candidates, per-candidate `temperatures`, `policy`, calibrated `lambda` / `threshold`, pricing, and fallback). Download it and apply routing decisions with the zero-dependency **`RouterPolicy`** built into both the Python and TypeScript SDKs (or load weights directly with the reference loader in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#router_bundle)):
-
-```bash
-grad artifacts download support-router@latest --output ./support-router
-```
+You can use our SDK, or CLI to train and deploy your router.
+The Getting Started guide, walks you through the recipe with the CLI and Gradiated Cloud, but you can find the SDK script here.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
 
 ```python
-from grad import RouterPolicy
+from typing import Literal
+from grad import Grad, Judge
+from grad.recipes import RouterRecipe
+from anthropic import Anthropic
 
-policy = RouterPolicy.from_config("./support-router")  # reads router_config.json
-probs = policy.probabilities(raw_head_logits)          # per-candidate calibrated probabilities
-chosen = policy.route(probs)                           # argmax_m (p_m - lambda * c_m)
+client = Grad()  # GRADIATED_API_KEY, or `grad login`
 
-# Re-sweep the Pareto frontier or pick a stricter lambda on fresh eval rows without retraining:
-# frontier = policy.sweep(eval_rows, max_quality_drop=0.01)
-# new_lam = policy.choose_lambda(eval_rows, max_quality_drop=0.01)
+# The models the router chooses between
+Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+
+# 1. Push your traces
+dataset = client.datasets.push("sql-examples", "./text-to-sql-traces.jsonl")
+
+# 2. Train (scores already on your traces, or have a judge score each candidate)
+recipe = RouterRecipe(candidates=Models, rubric="correct")
+# recipe = RouterRecipe(candidates=Models, rubric=Judge(model="claude-opus-5-5", prompt="Does the SQL answer the question?"))
+run = client.runs.create(dataset=dataset, name="sql-router", recipe=recipe, max_cost_usd=1).wait()
+
+# 3. Deploy
+client.deploy(run, model="sql-router")  # or: grad deploy <run> --model sql-router
+
+# 4. Use it in production: ask which model, then call it with your usual client
+router = client.router("sql-router", candidates=Models)
+llm = Anthropic()
+
+pick = router.select(messages)  # never throws; falls back to the default model on errors
+resp = llm.messages.create(model=pick.model, max_tokens=1024, messages=messages)
+# pick.model: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5"
+# pick.confidence, pick.probabilities, pick.id (log it next to your trace)
 ```
 
   </DocsCodeTab>
   <DocsCodeTab label="TypeScript">
 
 ```ts
-import { readFileSync } from "node:fs";
-import { RouterPolicy } from "@gradiated/grad";
+import Anthropic from "@anthropic-ai/sdk";
+import { Grad, recipes } from "@gradiated/grad";
+import { z } from "zod";
 
-const config = JSON.parse(
-  readFileSync("./support-router/router_config.json", "utf8"),
+const grad = new Grad();
+
+// The models the router chooses between
+const Models = z.enum([
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5",
+  "claude-opus-5-5",
+]);
+
+// 1. Push your traces
+const dataset = await grad.datasets.push(
+  "sql-examples",
+  "./text-to-sql-traces.jsonl",
 );
-const policy = RouterPolicy.fromConfig(config);
-const probs = policy.probabilities(rawHeadLogits);
-const chosen = policy.route(probs);
 
-// Or sweep / retune lambda locally at zero cost:
-// const newLam = policy.chooseLambda(evalRows, { maxQualityDrop: 0.01 });
+// 2. Train
+const run = await grad.runs
+  .create({
+    dataset,
+    name: "sql-router",
+    recipe: recipes.router({ candidates: Models, rubric: "correct" }),
+    maxCostUsd: 1,
+  })
+  .wait();
+
+// 3. Deploy
+await grad.deploy(run, { model: "sql-router" });
+
+// 4. Use it in production
+const router = grad.router("sql-router", { candidates: Models });
+const pick = await router.select(messages); // pick.model is typed
+const resp = await new Anthropic().messages.create({
+  model: pick.model,
+  max_tokens: 1024,
+  messages,
+});
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-Log routed outcomes back to your observability provider and connect a [source](/docs/training/trajectories/#send-feedback-from-production) to keep the router calibrated as traffic evolves. See [Deploying](/docs/training/deploying/) for hosting options.
+## Getting started
+
+In this tutorial we train a router to decide between Haiku, Sonnet and Opus on text-to-SQL tasks.
+
+<DocsSteps id="router-quickstart">
+<DocsStep title="Download the example traces">
+
+```bash
+curl -LO https://www.gradiated.com/examples/text-to-sql-traces.jsonl
+```
+
+</DocsStep>
+<DocsStep title="Import them to grad">
+
+```bash
+grad datasets push sql-examples text-to-sql-traces.jsonl
+```
+
+</DocsStep>
+<DocsStep title="Estimate training costs">
+
+```bash
+grad train --plan --dataset sql-examples --name sql-router --recipe router --rubric correct
+```
+
+The plan lists the models found in your dataset, how many prompts will be used, estimated cost and time, and warnings about your data.
+
+</DocsStep>
+<DocsStep title="Train your router">
+
+```bash
+grad train --dataset sql-examples --name sql-router --recipe router --rubric correct --max-cost-usd 1 --wait
+```
+
+grad sets aside 15% of your prompts to make a test set. It uses your test prompts to check the router and tune how much quality it trades for savings.
+
+</DocsStep>
+<DocsStep title="Read the result">
+
+- **Offload rate:** The share of prompts being sent to a cheaper model(s).
+- **Cost savings:** Compared with sending all requests to the best model in your dataset.
+
+The full report can be found under the **Runs** tab in the grad UI.
+
+</DocsStep>
+<DocsStep title="Download or deploy">
+
+Deploy to Gradiated Cloud (`<run>` is the run ID `grad train` prints):
+
+```bash
+grad deploy <run> --model sql-router
+```
+
+Or download it:
+
+```bash
+grad artifacts download sql-router@latest --output ./sql-router
+```
+
+</DocsStep>
+</DocsSteps>
+
+## Use the router
+
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
+
+```python
+from typing import Literal
+from anthropic import Anthropic
+from grad import Grad
+
+Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+
+router = Grad().router("sql-router", candidates=Models)
+llm = Anthropic()  # your usual LLM client
+
+pick = router.select(messages)
+resp = llm.messages.create(model=pick.model, max_tokens=1024, messages=messages)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { Grad } from "@gradiated/grad";
+import { z } from "zod";
+
+const Models = z.enum([
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5",
+  "claude-opus-5-5",
+]);
+
+const router = new Grad().router("sql-router", { candidates: Models });
+const llm = new Anthropic(); // your usual LLM client
+
+const pick = await router.select(messages);
+const resp = await llm.messages.create({
+  model: pick.model,
+  max_tokens: 1024,
+  messages,
+});
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
+
+Note: the `select` method never throws; on errors it returns your default model.
+
+## Settings
+
+| Flag                 | Default                                                    | When to change it                                                                                             |
+| -------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `--rubric`           | If your traces only have one scoring field we will find it | If your traces contain more than one kind of score, specify which should be used.                             |
+| `--models`           | Every model in your dataset                                | If you'd like to route between only some of the models in your provided data, specify which.                  |
+| `--max-quality-drop` | `0.02` (2%)                                                | If you'd like stricter quality, drop this value (`0.01`). If you'd like bigger savings, increase it (`0.05`). |
+
+See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for every option.

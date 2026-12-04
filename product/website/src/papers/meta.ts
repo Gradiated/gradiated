@@ -98,7 +98,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Generalized Knowledge Distillation",
     year: 2024,
     oneLiner:
-      "The student follows the teacher’s examples but goes off track on its own. GKD lets it write an answer, then learn what the teacher would predict after each step.",
+      "The student writes its own answer. At each step, it learns from the teacher’s next-token predictions.",
     linesOfCode: 26,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -109,7 +109,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Knowledge Distillation with Reverse KL",
     year: 2024,
     oneLiner:
-      "The student confidently gives answers its teacher considers unlikely. MiniLLM samples the student’s answers and uses reverse KL to penalize those overconfident choices.",
+      "The student samples its own answers. Reverse KL penalizes those it favors more than the teacher does.",
     linesOfCode: 25,
     computeTier: "1× GPU · Interactive Trainer",
   },

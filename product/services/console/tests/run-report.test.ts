@@ -334,6 +334,14 @@ describe("run report", () => {
       "class ModelNone(BaseModel):",
     );
     expect(pyField("_hidden")).toEqual({ attr: "hidden", alias: "_hidden" });
+    expect(pyField("_class")).toEqual({ attr: "class_", alias: "_class" });
+    expect(pyField("model_config")).toEqual({
+      attr: "q_model_config",
+      alias: "model_config",
+    });
+    expect(decisionTypeScript("grad", { escalate: q })).toContain(
+      "const ModelGrad = z.object({",
+    );
     expect(pyField("2fa")).toEqual({ attr: "q_2fa", alias: "2fa" });
     expect(
       decisionZod(

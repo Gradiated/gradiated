@@ -14,8 +14,6 @@ import type { McpMetrics } from "./metrics.js";
 const IDENTITY_TTL_SECONDS = 300;
 // An access token's member is re-checked at least this often (docs/AUTH_TOKENS.md
 // §4 step 6), which also bounds reuse of the cached inference key below.
-// Keyed on the token's text: MCP does not verify tokens itself, so a jti read
-// from an unverified token must not select a cached identity.
 const ACCESS_TOKEN_IDENTITY_TTL_SECONDS = 15;
 
 // Bounds how long a cached key outlives a revoked OAuth token, and keeps it well before its own expiry.
@@ -37,7 +35,7 @@ export const createCredentials = (
   // Null when the credential is unknown; throws when the API cannot say.
   const authenticate = async (caller: Caller): Promise<Principal | null> => {
     const cached = CredentialIdentitySchema.safeParse(
-      await cache.read("identity", caller.credential),
+      await cache.read("identity", caller.cacheKey ?? caller.credential),
     );
     if (
       cached.success &&
@@ -69,7 +67,12 @@ export const createCredentials = (
         )
       : IDENTITY_TTL_SECONDS;
     if (ttl > 0)
-      await cache.write("identity", caller.credential, identity, ttl);
+      await cache.write(
+        "identity",
+        caller.cacheKey ?? caller.credential,
+        identity,
+        ttl,
+      );
 
     return { caller, identity };
   };

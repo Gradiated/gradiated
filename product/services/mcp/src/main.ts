@@ -1,3 +1,4 @@
+import { createJwksCache, createVerifier } from "@gradiated/auth";
 import { serve } from "@hono/node-server";
 import { createValkeyClient } from "@gradiated/valkey";
 
@@ -50,7 +51,19 @@ const cache = createCredentialCache(
   valkey ? valkeyStore(valkey) : undefined,
   metrics.cache,
 );
+// The API's signing keys, from its in-cluster URL; verified per request for
+// the MCP resource (docs/AUTH_TOKENS.md §4).
+const jwks = createJwksCache({
+  url: new URL("/api/auth/jwks", environment.GRADIATED_API_URL).href,
+});
+void jwks.prefetch();
+
 const app = createApp({
+  accessTokens: createVerifier({
+    issuer: environment.AUTHORIZATION_SERVER_URL,
+    audience: new URL("/mcp", environment.MCP_PUBLIC_URL).href,
+    jwks,
+  }),
   api,
   tools: buildTools(loadApiDocument()),
   credentials: createCredentials(api, cache, metrics),

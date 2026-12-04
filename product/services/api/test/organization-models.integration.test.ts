@@ -106,6 +106,12 @@ describe("organization-owned models in listings", () => {
       publicUrl: "https://mcp.gradiated.com",
       consoleUrl: "https://console.gradiated.com",
       authorizationServer: "https://api.gradiated.com",
+      // This test authenticates with an API key.
+      accessTokens: {
+        verify: async () => {
+          throw new Error("No access tokens in this test.");
+        },
+      },
     });
 
     const response = await mcp.request("/mcp", {

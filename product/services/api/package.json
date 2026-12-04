@@ -14,6 +14,7 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
+    "@gradiated/auth": "github:Gradiated/grad#478f038427e520ce6f4afc5e13bc781a6eff2b2f&path:auth/typescript",
     "@better-auth/oauth-provider": "1.7.26",
     "@gradiated/analytics": "workspace:*",
     "@gradiated/config": "workspace:*",

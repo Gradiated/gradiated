@@ -181,6 +181,9 @@ importers:
       '@gradiated/analytics':
         specifier: workspace:*
         version: link:../../packages/analytics
+      '@gradiated/auth':
+        specifier: github:Gradiated/grad#478f038427e520ce6f4afc5e13bc781a6eff2b2f&path:auth/typescript
+        version: https://codeload.github.com/Gradiated/grad/tar.gz/478f038427e520ce6f4afc5e13bc781a6eff2b2f#path:auth/typescript
       '@gradiated/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -474,6 +477,9 @@ importers:
       '@gradiated/api':
         specifier: workspace:*
         version: link:../api
+      '@gradiated/auth':
+        specifier: github:Gradiated/grad#478f038427e520ce6f4afc5e13bc781a6eff2b2f&path:auth/typescript
+        version: https://codeload.github.com/Gradiated/grad/tar.gz/478f038427e520ce6f4afc5e13bc781a6eff2b2f#path:auth/typescript
       '@gradiated/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1491,6 +1497,11 @@ packages:
 
   '@fontsource-variable/inter@5.3.0':
     resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
+
+  '@gradiated/auth@https://codeload.github.com/Gradiated/grad/tar.gz/478f038427e520ce6f4afc5e13bc781a6eff2b2f#path:auth/typescript':
+    resolution: {gitHosted: true, integrity: sha512-Jmr/XUg3k68mXmeulg+XadoKwaX2EkWxZBRIjbWKJgLPJR/e+x2xLCIHQ+Q5bFy4YWn4MKSW3atDy/56K3QPjg==, tarball: https://codeload.github.com/Gradiated/grad/tar.gz/478f038427e520ce6f4afc5e13bc781a6eff2b2f}
+    version: 0.0.0
+    engines: {node: '>=20'}
 
   '@gradiated/grad@0.2.0-alpha.20':
     resolution: {integrity: sha512-LgDCJQPK2AAR+MilHfiJ+S0Iw1bNIrqIRBy0w67iKG+fX1exo+GmpoioYOGjqVc8PEeBlQM6UAeGwHIWMtiD0w==}
@@ -7425,6 +7436,8 @@ snapshots:
   '@floating-ui/utils@0.2.12': {}
 
   '@fontsource-variable/inter@5.3.0': {}
+
+  '@gradiated/auth@https://codeload.github.com/Gradiated/grad/tar.gz/478f038427e520ce6f4afc5e13bc781a6eff2b2f#path:auth/typescript': {}
 
   '@gradiated/grad@0.2.0-alpha.20': {}
 

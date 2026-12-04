@@ -12,6 +12,7 @@ import {
   stripAccessTokenPrefix,
   type OAuthResources,
 } from "../auth/access-tokens.js";
+import { readBearer } from "../auth/credentials.js";
 import { hasMixedScopes, OAUTH_INFERENCE_SCOPE } from "../auth/oauth.js";
 import type { ApiEnvironment, AuthService } from "../types.js";
 
@@ -389,12 +390,12 @@ export const registerOAuthEndpointRoutes = (
     });
 
   app.on(["GET", "POST"], "/api/auth/oauth2/userinfo", async (context) => {
-    const bearer = context.req
-      .header("authorization")
-      ?.match(/^Bearer\s+(\S+)$/i)?.[1];
-    // Only the Authorization header: the provider also reads a body
-    // access_token, which would skip the prefix rule.
-    if (!bearer?.startsWith(OAUTH_ACCESS_TOKEN_PREFIX))
+    // Only a grada_ bearer in the Authorization header: the provider also reads
+    // a body access_token, which would skip the prefix rule.
+    const bearer = context.req.header("authorization")
+      ? readBearer(context.req.raw.headers)
+      : undefined;
+    if (bearer?.kind !== "access_token")
       return context.json(
         {
           error: "invalid_token",
@@ -406,7 +407,10 @@ export const registerOAuthEndpointRoutes = (
       );
 
     const headers = new Headers(context.req.raw.headers);
-    headers.set("authorization", `Bearer ${stripAccessTokenPrefix(bearer)}`);
+    headers.set(
+      "authorization",
+      `Bearer ${stripAccessTokenPrefix(bearer.value)}`,
+    );
 
     return forwardToBetterAuth(auth, context.req.raw, {
       headers,

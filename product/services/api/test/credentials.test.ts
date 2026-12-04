@@ -9,10 +9,12 @@ import {
   userPrincipal,
   type AccessTokenClaims,
 } from "../src/auth/credentials.js";
-import keySets from "./fixtures/auth/jwks.json" with { type: "json" };
-import vectors from "./fixtures/auth/tokens.json" with { type: "json" };
+import bearerVectors from "@gradiated/auth/vectors/auth/bearer.json" with { type: "json" };
+import keySets from "@gradiated/auth/vectors/auth/jwks.json" with { type: "json" };
+import vectors from "@gradiated/auth/vectors/auth/tokens.json" with { type: "json" };
 
-// The shared vectors from Gradiated/grad spec/fixtures/auth/, byte-for-byte.
+// The shared vectors from Gradiated/grad spec/fixtures/auth/, as the pinned
+// @gradiated/auth ships them, through this API's adapter.
 type Audience = keyof typeof vectors.audiences;
 type Vector = (typeof vectors.cases)[number];
 
@@ -135,10 +137,10 @@ describe("service principals", () => {
   });
 });
 
-describe("the JWKS cache", () => {
-  const token = vector("user_training").token;
-
-  it("fails as unavailable only when no key set was ever fetched", async () => {
+// The key cache is the library's, with its own tests; the adapter maps an
+// outage to its own error, which the routes answer 503.
+describe("the key cache through the adapter", () => {
+  it("fails as unavailable when no key set was ever fetched", async () => {
     const verify = createAccessTokenVerifier({
       issuer: vectors.issuer,
       jwks: async () => {
@@ -148,98 +150,50 @@ describe("the JWKS cache", () => {
     });
 
     await expect(
-      verify(token, vectors.audiences.training),
+      verify(vector("user_training").token, vectors.audiences.training),
     ).rejects.toBeInstanceOf(AccessTokenKeysUnavailable);
-  });
-
-  it("drops a key removed from the JWKS within ten minutes", async () => {
-    let clock = NOW * 1000;
-    let published: { keys?: unknown } = keySets.trusted;
-    const verify = createAccessTokenVerifier({
-      issuer: vectors.issuer,
-      jwks: async () => published,
-      now: () => clock,
-    });
-
-    expect(await verify(token, vectors.audiences.training)).toBeDefined();
-
-    published = { keys: [] };
-    clock += 9 * 60_000;
-    expect(await verify(token, vectors.audiences.training)).toBeDefined();
-    clock += 60_000;
-    expect(await verify(token, vectors.audiences.training)).toBeUndefined();
-  });
-
-  it("retries a failing JWKS at most every 30 s, whatever the requests carry", async () => {
-    let clock = NOW * 1000;
-    let fetches = 0;
-    let fail = false;
-    const verify = createAccessTokenVerifier({
-      issuer: vectors.issuer,
-      jwks: async () => {
-        fetches += 1;
-        if (fail) throw new Error("down");
-
-        return keySets.trusted;
-      },
-      now: () => clock,
-    });
-    const unknownKid = vector("unknown_kid").token;
-    await verify(token, vectors.audiences.training);
-
-    fail = true;
-    clock += 11 * 60_000;
-    await verify(token, vectors.audiences.training);
-    expect(fetches).toBe(2);
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      await verify(unknownKid, vectors.audiences.training);
-      await verify(token, vectors.audiences.training);
-    }
-    expect(fetches).toBe(2);
-
-    clock += 30_000;
-    await verify(token, vectors.audiences.training);
-    expect(fetches).toBe(3);
-  });
-
-  it("keeps the last good set and refetches an unknown kid at most every 30 s", async () => {
-    let clock = NOW * 1000;
-    let fetches = 0;
-    let fail = false;
-    const verify = createAccessTokenVerifier({
-      issuer: vectors.issuer,
-      jwks: async () => {
-        fetches += 1;
-        if (fail) throw new Error("down");
-
-        return keySets.trusted;
-      },
-      now: () => clock,
-    });
-    const unknownKid = vector("unknown_kid").token;
-
-    expect(await verify(token, vectors.audiences.training)).toBeDefined();
-    expect(fetches).toBe(1);
-
-    fail = true;
-    expect(
-      await verify(unknownKid, vectors.audiences.training),
-    ).toBeUndefined();
-    expect(
-      await verify(unknownKid, vectors.audiences.training),
-    ).toBeUndefined();
-    expect(fetches).toBe(1);
-
-    clock += 30_000;
-    expect(
-      await verify(unknownKid, vectors.audiences.training),
-    ).toBeUndefined();
-    expect(fetches).toBe(2);
-    expect(await verify(token, vectors.audiences.training)).toBeDefined();
   });
 });
 
+type BearerVector = (typeof bearerVectors.cases)[number];
+
+// The library's result for a request, as the API sees it.
+const adapted = (expected: BearerVector["expect"]) => {
+  switch (expected.kind) {
+    case "none":
+      return undefined;
+    case "access":
+      return { kind: "access_token", value: `grada_${expected.secret}` };
+    case "api_key":
+      return { kind: "api_key", value: expected.secret };
+    case "refresh":
+      return { kind: "refresh_token" };
+    default:
+      return { kind: "unknown" };
+  }
+};
+
 describe("readBearer", () => {
+  it.each(bearerVectors.cases)(
+    "reads the shared vector $name",
+    (vector: BearerVector) => {
+      const headers = new Headers();
+      try {
+        for (const [name, value] of Object.entries(vector.headers))
+          for (const entry of Array.isArray(value) ? value : [value])
+            headers.append(name, entry);
+      } catch (error) {
+        // A value Headers cannot hold (a BOM) never reaches the API; the
+        // vector refuses it too.
+        expect(error).toBeInstanceOf(TypeError);
+        expect(vector.expect.kind).toBe("invalid");
+        return;
+      }
+
+      expect(readBearer(headers)).toEqual(adapted(vector.expect));
+    },
+  );
+
   it.each([
     [
       { authorization: "Bearer grad_abc" },

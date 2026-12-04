@@ -105,4 +105,4 @@ stopwords = [
 [[allowlists]]
 description = "Throwaway-key auth token test vectors"
 targetRules = ["jwt", "generic-api-key"]
-paths = ['''^product/services/api/test/fixtures/auth-tokens\.json$''']
+paths = ['''^product/services/api/test/fixtures/auth/(tokens|jwks)\.json$''']

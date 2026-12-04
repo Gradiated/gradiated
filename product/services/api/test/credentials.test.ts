@@ -7,94 +7,136 @@ import {
   readBearer,
   servicePrincipal,
   userPrincipal,
+  type AccessTokenClaims,
 } from "../src/auth/credentials.js";
-import vectors from "./fixtures/auth-tokens.json" with { type: "json" };
+import keySets from "./fixtures/auth/jwks.json" with { type: "json" };
+import vectors from "./fixtures/auth/tokens.json" with { type: "json" };
 
-// Shared §4 vectors from Gradiated/grad (tests/fixtures/auth-tokens/tokens.json).
+// The shared vectors from Gradiated/grad spec/fixtures/auth/, byte-for-byte.
 type Audience = keyof typeof vectors.audiences;
+type Vector = (typeof vectors.cases)[number];
 
-const SCOPE_OF: Record<Audience, string> = {
-  training: "training",
-  inference: "inference",
-  api: "mcp",
-  internal: "models:deploy",
-};
+const vector = (name: string) =>
+  vectors.cases.find((candidate) => candidate.name === name)!;
+const NOW = vector("user_training").now;
+const member = vector("user_training").expect.principal!;
 
-const verifier = () =>
+const verifier = (now = NOW) =>
   createAccessTokenVerifier({
     issuer: vectors.issuer,
-    jwks: async () => vectors.jwks,
-    now: () => vectors.now * 1000,
+    jwks: async () => keySets.trusted,
+    now: () => now * 1000,
   });
+
+// The vectors' principal, from the adapter's claims.
+const principalOf = (claims: AccessTokenClaims) => ({
+  kind: claims.workspaceId === undefined ? "service" : "user",
+  sub: claims.subject,
+  ws: claims.workspaceId ?? null,
+  org: claims.organizationId ?? null,
+  scopes: claims.scopes,
+  client_id: claims.clientId,
+  act: claims.actor ?? null,
+  jti: claims.tokenId ?? null,
+  iat: claims.issuedAt,
+  exp: claims.expiresAt,
+});
 
 const headers = (entries: Record<string, string>) => new Headers(entries);
 
 describe("the shared access-token vectors", () => {
-  const verify = verifier();
-
-  it.each(vectors.cases)("$name: $why", async (vector) => {
-    const audience = vector.audience as Audience;
-    const claims = await verify(vector.token, vectors.audiences[audience]);
-    const verdict = (accepted: unknown) => (accepted ? "accept" : "reject");
-
-    expect(verdict(claims), "verifier").toBe(vector.verifier);
-    expect(
-      verdict(claims && userPrincipal(claims, SCOPE_OF[audience])),
-      "user route",
-    ).toBe(vector.user_route);
-    expect(verdict(claims && servicePrincipal(claims)), "service route").toBe(
-      vector.service_route,
+  it.each(vectors.cases)("$name: $description", async (vector: Vector) => {
+    const verify = verifier(vector.now);
+    const claims = await verify(
+      vector.token,
+      vectors.audiences[vector.audience as Audience],
     );
 
-    // Delegated routes are the product's internal routes.
-    const internal = await verify(vector.token, vectors.audiences.internal);
-    expect(
-      verdict(internal && delegatedPrincipal(internal, "service:grad")),
-      "delegated route",
-    ).toBe(vector.delegated_route);
+    if (vector.expect.valid)
+      expect(claims && principalOf(claims)).toEqual(vector.expect.principal);
+    else expect(claims, vector.expect.reason).toBeUndefined();
   });
 
+  it.each(["client_id_missing", "client_id_empty", "client_id_null"])(
+    "refuses %s: every token names its client",
+    async (name) => {
+      const { token, now, audience } = vector(name);
+
+      expect(
+        await verifier(now)(token, vectors.audiences[audience as Audience]),
+      ).toBeUndefined();
+    },
+  );
+
   it("returns the member of a user token", async () => {
-    const vector = vectors.cases.find(({ name }) => name === "user_training")!;
-    const claims = await verifier()(vector.token, vectors.audiences.training);
+    const claims = await verifier()(
+      vector("user_training").token,
+      vectors.audiences.training,
+    );
 
     expect(userPrincipal(claims!, "training")).toEqual({
-      userId: vectors.member.user_id,
-      workspaceId: vectors.member.workspace_id,
-      organizationId: vectors.member.organization_id,
+      userId: member.sub,
+      workspaceId: member.ws,
+      organizationId: member.org,
       clientId: "grad-cli",
       scopes: ["training", "offline_access"],
     });
+  });
+
+  it("gives each route only its own kind of principal", async () => {
+    const verify = verifier();
+    const user = await verify(
+      vector("user_training").token,
+      vectors.audiences.training,
+    );
+    const service = await verify(
+      vector("service_internal").token,
+      vectors.audiences.internal,
+    );
+    const delegated = await verify(
+      vector("delegated_internal").token,
+      vectors.audiences.internal,
+    );
+
+    expect(userPrincipal(user!, "training")).toBeDefined();
+    expect(servicePrincipal(user!)).toBeUndefined();
+    expect(delegatedPrincipal(user!, "service:grad")).toBeUndefined();
+
+    expect(servicePrincipal(service!)).toBeDefined();
+    expect(userPrincipal(service!, "billing:prices")).toBeUndefined();
+    expect(delegatedPrincipal(service!, "service:grad")).toBeUndefined();
+
+    expect(
+      delegatedPrincipal(delegated!, "service:grad", "models:deploy"),
+    ).toMatchObject({ userId: member.sub, actor: "service:grad" });
+    expect(delegatedPrincipal(delegated!, "service:other")).toBeUndefined();
+    expect(
+      delegatedPrincipal(delegated!, "service:grad", "models:read"),
+    ).toBeUndefined();
+    expect(userPrincipal(delegated!, "models:deploy")).toBeUndefined();
+    expect(servicePrincipal(delegated!)).toBeUndefined();
   });
 });
 
 describe("service principals", () => {
   it("refuses a service token that names a workspace or organization", async () => {
-    const vector = vectors.cases.find(
-      ({ name }) => name === "service_internal",
-    )!;
-    const claims = await verifier()(vector.token, vectors.audiences.internal);
+    const claims = await verifier()(
+      vector("service_internal").token,
+      vectors.audiences.internal,
+    );
 
     expect(servicePrincipal(claims!)).toBeDefined();
     expect(
-      servicePrincipal({
-        ...claims!,
-        workspaceId: vectors.member.workspace_id,
-      }),
+      servicePrincipal({ ...claims!, workspaceId: member.ws! }),
     ).toBeUndefined();
     expect(
-      servicePrincipal({
-        ...claims!,
-        organizationId: vectors.member.organization_id,
-      }),
+      servicePrincipal({ ...claims!, organizationId: member.org! }),
     ).toBeUndefined();
   });
 });
 
 describe("the JWKS cache", () => {
-  const token = vectors.cases.find(
-    ({ name }) => name === "user_training",
-  )!.token;
+  const token = vector("user_training").token;
 
   it("fails as unavailable only when no key set was ever fetched", async () => {
     const verify = createAccessTokenVerifier({
@@ -102,7 +144,7 @@ describe("the JWKS cache", () => {
       jwks: async () => {
         throw new Error("down");
       },
-      now: () => vectors.now * 1000,
+      now: () => NOW * 1000,
     });
 
     await expect(
@@ -111,8 +153,8 @@ describe("the JWKS cache", () => {
   });
 
   it("drops a key removed from the JWKS within ten minutes", async () => {
-    let clock = vectors.now * 1000;
-    let published = vectors.jwks;
+    let clock = NOW * 1000;
+    let published: { keys?: unknown } = keySets.trusted;
     const verify = createAccessTokenVerifier({
       issuer: vectors.issuer,
       jwks: async () => published,
@@ -129,7 +171,7 @@ describe("the JWKS cache", () => {
   });
 
   it("retries a failing JWKS at most every 30 s, whatever the requests carry", async () => {
-    let clock = vectors.now * 1000;
+    let clock = NOW * 1000;
     let fetches = 0;
     let fail = false;
     const verify = createAccessTokenVerifier({
@@ -138,13 +180,11 @@ describe("the JWKS cache", () => {
         fetches += 1;
         if (fail) throw new Error("down");
 
-        return vectors.jwks;
+        return keySets.trusted;
       },
       now: () => clock,
     });
-    const unknownKid = vectors.cases.find(
-      ({ name }) => name === "unknown_kid",
-    )!.token;
+    const unknownKid = vector("unknown_kid").token;
     await verify(token, vectors.audiences.training);
 
     fail = true;
@@ -163,7 +203,7 @@ describe("the JWKS cache", () => {
   });
 
   it("keeps the last good set and refetches an unknown kid at most every 30 s", async () => {
-    let clock = vectors.now * 1000;
+    let clock = NOW * 1000;
     let fetches = 0;
     let fail = false;
     const verify = createAccessTokenVerifier({
@@ -172,13 +212,11 @@ describe("the JWKS cache", () => {
         fetches += 1;
         if (fail) throw new Error("down");
 
-        return vectors.jwks;
+        return keySets.trusted;
       },
       now: () => clock,
     });
-    const unknownKid = vectors.cases.find(
-      ({ name }) => name === "unknown_kid",
-    )!.token;
+    const unknownKid = vector("unknown_kid").token;
 
     expect(await verify(token, vectors.audiences.training)).toBeDefined();
     expect(fetches).toBe(1);

@@ -17,6 +17,9 @@ import { RUNTIME_KINDS } from "./mock-runtimes/server.js";
 const { makeCase } = useCases();
 
 const PAST = new Date("2000-01-01T00:00:00Z");
+// {"alg":"ES256","typ":"at+jwt","kid":"k"}.{"sub":"u"}.sig, never verifiable.
+const SYNTHETIC_JWT =
+  "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImsifQ.eyJzdWIiOiJ1In0.c2ln";
 
 interface RejectedRequest {
   request: string;
@@ -46,6 +49,29 @@ describe.each(RUNTIME_KINDS)("%s access control", (kind) => {
     {
       variant: "malformed",
       headers: async () => ({ Authorization: "Basic synthetic" }),
+    },
+    {
+      variant: "access token",
+      headers: async () => ({
+        Authorization: `Bearer grada_${SYNTHETIC_JWT}`,
+      }),
+    },
+    {
+      variant: "refresh token",
+      headers: async () => ({
+        Authorization: "Bearer gradr_0123456789abcdefghijklmnopqrstuvwxyz",
+      }),
+    },
+    {
+      variant: "bare JWT",
+      headers: async () => ({ Authorization: `Bearer ${SYNTHETIC_JWT}` }),
+    },
+    {
+      variant: "access token beside the key",
+      headers: async (instance) => ({
+        ...instance.headers,
+        "x-api-key": `grada_${SYNTHETIC_JWT}`,
+      }),
     },
     {
       variant: "conflicting duplicate",

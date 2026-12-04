@@ -591,12 +591,13 @@ class Batcher:
                 sync = getattr(self.forward, "sync", None)
                 if sync is not None:
                     sync()
+                # A prompt whose features came out NaN or infinite fails alone (500), before any
+                # head sees them: no head could answer it, and its fault must not be charged to the
+                # heads. The check runs on the GPU too, so a fault in it is a backbone fault.
+                finite = finite_rows(features, len(group))
             except BaseException as exc:
                 self._fail(batch, exc)
                 return False
-            # A prompt whose features came out NaN or infinite fails alone (500), before any head
-            # sees them: no head could answer it, and its fault must not be charged to the heads.
-            finite = finite_rows(features, len(group))
             if not all(finite):
                 log.error("backbone_nonfinite rows=%d of %d", finite.count(False), len(group))
             # Each router version's head runs once over its rows of the pass.

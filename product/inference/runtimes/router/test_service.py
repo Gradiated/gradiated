@@ -799,6 +799,26 @@ class BatcherTests(unittest.TestCase):
         self.assertEqual((exits, dropped, head.calls), ([1], [], []))
         self.assertFalse(b.healthy)
 
+    def test_a_fault_checking_the_features_is_a_backbone_fault(self):
+        """The finiteness check runs on the GPU as well; if it raises, the batch fails and the
+        runtime restarts instead of the batcher thread dying with its requests unanswered."""
+        class Features(list):
+            def isfinite(self):
+                raise RuntimeError("CUDA error: out of memory")
+
+        def forward(sequences, width):
+            return Features([0.0] * len(sequences))
+
+        head = FakeHead(CONFIG, (1.0, 0.0, 0.0))
+        exits, dropped = [], []
+        b = self.batcher(forward, on_fatal=lambda: exits.append(1), on_head_failed=lambda key, invalid: dropped.append((key, invalid)))
+        job = b.submit("t", [1] * 10, head=head, key=("t", "v1"))
+        self.assertFalse(b.run_batch(b.take()))
+        with self.assertRaisesRegex(RuntimeError, "requires restart"):
+            job.result(0)
+        self.assertEqual((exits, dropped, head.calls), ([1], [], []))
+        self.assertFalse(b.healthy)
+
     def test_each_router_versions_head_runs_once_per_pass_over_its_rows(self):
         one, two = FakeHead(CONFIG, (1.0, 0.0, 0.0)), FakeHead(CONFIG, (0.0, 2.0, 0.0))
 

@@ -434,8 +434,6 @@
     --rail-w: 184px;
   }
 
-  /* The docs rail gives back its extra width too, so the page keeps room
-     for its own column of tools beside the text. */
   .gr-rail-root[data-doc] {
     --rail-w: 264px;
   }
@@ -910,7 +908,6 @@
     display: block;
   }
 
-  /* The pixel list, and the pixel cross while the menu is open. */
   .gr-rail-burger {
     position: relative;
     display: grid;
@@ -1251,8 +1248,7 @@
     animation: gr-rail-in 0.4s 0.2s cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
   }
 
-  /* On a page with a bottom bar (the docs), the tab takes the bar's line
-     and height, at the screen's edge, and the bar starts after it. */
+  /* With the docs' bottom bar, the tab takes the bar's line and height. */
   .gr-rail-root[data-strip="hidden"]:has(.gr-doc-bar) .gr-rail-strip-reveal {
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     height: 52px;

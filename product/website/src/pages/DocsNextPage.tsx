@@ -169,9 +169,7 @@ const DocsLead = ({ children }: { children: ReactNode }): ReactElement => (
   <div className="gr-doc-lead">{children}</div>
 );
 
-/* A page's own "where to go from here" links. The pager under it owns
-   previous and next, so a link here that repeats either is dropped rather
-   than said twice — and the block goes if nothing is left. */
+/* Drops links the pager below already shows. */
 const DocsNext = ({
   children,
 }: {
@@ -516,8 +514,6 @@ const DocsBody = (): ReactElement => {
   /* The site rail carries the docs' contents — doc mode is a state of
      the ONE nav, so the page draws no sidebar of its own. */
   useRailDocNav({ title: "Docs", current: path, groups: docsNavigation });
-  /* Below the article page's breakpoint the tools and contents move into a bar at
-     the foot of the screen. */
   const compact = useCompactDocs();
 
   const redirect = legacyPaths[path];
@@ -543,8 +539,7 @@ const DocsBody = (): ReactElement => {
       <Band>
         <Module className="gr-module--top" index={0}>
           <div className="gr-doc">
-            {/* The phone's form of the rail's contents, this page's contents,
-                search and copy. Router links — an <a href> reloads the app. */}
+            {/* Router links: an <a href> reloads the app. */}
             {compact ? (
               <DocsBottomBar
                 article={article}
@@ -559,10 +554,6 @@ const DocsBody = (): ReactElement => {
               className="gr-doc-layout"
               data-wide={document.wide ? "true" : undefined}
             >
-              {/* Everything ABOUT the page, left of it, as on an article:
-                  search, copy, and its contents. On a narrow screen the
-                  tools sit over the page and the contents fold under the
-                  lede (see DocsToc). */}
               <aside className="gr-doc-aside">
                 {compact ? null : (
                   <div className="gr-doc-actions-row">

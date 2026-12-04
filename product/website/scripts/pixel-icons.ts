@@ -1,14 +1,5 @@
 // Writes src/components/design/pixel-icons.generated.ts; run `pnpm icons:pixel`
 // after changing ICONS or DRAWN.
-//
-// The icons are pixelarticons (MIT, pixelarticons.com): drawn square by
-// square on a 24-unit grid, every line two units thick. Earlier versions of
-// this script shrank Phosphor's smooth icons onto a grid, and no rule for
-// which squares to fill could keep a line one weight — they came out broken
-// and blotchy. Now nothing is converted, only read: each unit of the
-// drawing is one square.
-//
-// The few the free set lacks are drawn below, in the same grid and weight.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -16,7 +7,6 @@ import sharp from "sharp";
 
 const GRID = 24;
 
-/** Our name → the pixelarticons file it is drawn from. */
 const ICONS: Record<string, string> = {
   "arrow-left": "arrow-left",
   "arrow-right": "arrow-right",
@@ -57,7 +47,6 @@ const ICONS: Record<string, string> = {
 
 /** Drawn here, 24 rows of 24: `#` fills a square. */
 const DRAWN: Record<string, string> = {
-  /* The theme toggle in the light theme: pixelarticons' circle, half filled. */
   contrast: `
 ........................
 ........................
@@ -83,7 +72,6 @@ const DRAWN: Record<string, string> = {
 ......############......
 ........................
 ........................`,
-  /* The theme toggle in the dark theme: the same circle, solid. */
   "contrast-solid": `
 ........................
 ........................
@@ -184,7 +172,6 @@ const DRAWN: Record<string, string> = {
 ........................
 ........................
 ........................`,
-  /* The side column filled: shown while it is open. */
   sidebar: `
 ........................
 ........................
@@ -210,7 +197,6 @@ const DRAWN: Record<string, string> = {
 ....################....
 ........................
 ........................`,
-  /* The side column as a rule: shown while it is put away. */
   "sidebar-simple": `
 ........................
 ........................
@@ -270,7 +256,6 @@ const OUTPUT = new URL(
 
 const require = createRequire(import.meta.url);
 
-/** Filled squares → one run per row stretch, as an SVG path. */
 const toPath = (filled: (x: number, y: number) => boolean): string => {
   let path = "";
   for (let y = 0; y < GRID; y++) {
@@ -287,8 +272,7 @@ const toPath = (filled: (x: number, y: number) => boolean): string => {
   return path;
 };
 
-/* The drawing is already on the grid: rendering it at four pixels a unit
-   and reading each unit's middle only turns its paths into squares. */
+/* pixelarticons are drawn on the grid: sample each unit's centre, never resample. */
 const SAMPLE = 4;
 const read = async (svg: Buffer): Promise<string> => {
   const size = GRID * SAMPLE;

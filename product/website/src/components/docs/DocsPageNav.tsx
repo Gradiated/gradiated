@@ -38,10 +38,7 @@ export const useHeadings = (
     if (!root) return;
 
     setHeadings(readHeadings(root));
-    /* A heading is reached where a jump to it lands: the page's scroll
-       padding plus the heading's own scroll margin, read rather than
-       assumed. A fixed line above that landing left a clicked heading short
-       of it, so the mark stayed on the one before until the next click. */
+    /* Where a jump lands a heading: scroll padding plus its scroll margin. */
     const padding =
       parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) ||
       0;
@@ -60,8 +57,7 @@ export const useHeadings = (
         } else break;
       }
 
-      /* At the foot of the page the last headings can't scroll up to the
-         landing line. There a jumped-to heading that is on screen wins. */
+      /* At the foot of the page the last headings can't reach that line. */
       const atEnd =
         window.innerHeight + window.scrollY >=
         document.documentElement.scrollHeight - 2;
@@ -164,10 +160,6 @@ export const DocsToc = ({
   );
 };
 
-/** Previous and next, in the order of the docs navigation: always previous
-    on the left and next on the right, with the site's arrow. It is the one
-    place a page names its neighbours — a page's own "what next" block drops
-    any link that repeats one (DocsNext). */
 export const DocsPager = ({
   previous,
   next,

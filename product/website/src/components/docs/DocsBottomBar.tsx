@@ -8,24 +8,7 @@ import { TocList, useHeadings } from "./DocsPageNav";
 import { DocsSearchResults, SearchIcon, useDocsSearch } from "./DocsSearch";
 import { useCopyPage } from "./useCopyPage";
 
-/**
- * The docs on a phone: one bar across the foot of the screen, and a bottom
- * sheet that rises from behind it — the way a native app does it.
- *
- * The bar: the docs' pages behind a menu button, this page's contents, copy,
- * and search at the far right. Anything with choices in it opens the sheet;
- * the control whose sheet is open is the filled one. Search turns the whole
- * bar into a search field, and its results fill the sheet.
- *
- * Portalled into .gr-substrate-content for the reason SectionFab gives: the
- * module around the page animates `filter`, which would pin a fixed child to
- * the module instead of the screen.
- */
-
-/** The article page's breakpoint, the same query as the side column in
-    docs-training.css, so the bar takes over exactly where the column ends.
-    Measured before paint, so a phone never shows the wide layout's tools
-    first. */
+/* Must match the side column's @media query in docs-training.css. */
 const WIDE_QUERY = "(min-width: 60.0625rem)";
 
 export const useCompactDocs = (): boolean => {
@@ -42,8 +25,6 @@ export const useCompactDocs = (): boolean => {
   return compact;
 };
 
-/* How far the footer has come up the screen, so the bar rides above it
-   rather than covering its links. Measured on a frame, as SectionFab does. */
 const useFooterLift = (): number => {
   const [lift, setLift] = useState(0);
   const frame = useRef(0);
@@ -75,15 +56,8 @@ const useFooterLift = (): number => {
   return lift;
 };
 
-/* The on-screen keyboard: how much of the screen's foot it covers, and how
-   much screen is left above it. A fixed bar stays behind an iPhone's
-   keyboard unless it is lifted by hand.
-
-   Measured ONLY while the search field is in use. The same numbers move as
-   Safari's toolbar collapses and returns during an ordinary scroll — the
-   window's height and the visible height change a frame apart — and
-   following them then made the bar jump on every scroll. And only stored
-   when they change, so a scroll does not re-render the bar. */
+/* Measured only while searching: Safari's toolbar moves the same numbers
+   during a scroll, which made the bar jump. */
 const NO_KEYBOARD = { inset: 0, height: null } as const;
 
 const useKeyboard = (
@@ -169,20 +143,16 @@ export const DocsBottomBar = ({
   const toggle = (next: Sheet) =>
     setSheet((open) => (open === next ? null : next));
 
-  /* Focused inside the tap itself: an iPhone only raises its keyboard for a
-     focus the reader's own gesture made, so the field is always in the bar,
-     hidden until it is wanted. */
+  /* iOS raises the keyboard only for a focus made inside the tap itself. */
   const startSearch = () => {
     input.current?.focus();
     search.load();
     setSheet("search");
   };
 
-  /* A frame late: closing removes the list, and a browser does not follow a
-     link that has left the page — the contents' anchors would go nowhere. */
+  /* A frame late: a browser does not follow a link that has left the page. */
   const closeAfterChoice = () => requestAnimationFrame(close);
 
-  /* A new page closes whatever was open on the last one. */
   useEffect(() => setSheet(null), [path]);
 
   useEffect(() => {
@@ -195,8 +165,6 @@ export const DocsBottomBar = ({
     // `close` only sets state and blurs a ref.
   }, [sheet]);
 
-  /* Opens on the reader's place: the page they are on, the section they
-     are in. */
   useEffect(() => {
     list.current
       ?.querySelector<HTMLElement>("[aria-current]")
@@ -215,6 +183,8 @@ export const DocsBottomBar = ({
 
   const hasContents = headings.length >= 3;
 
+  /* Portalled: the module animates `filter`, which would pin a fixed child
+     to the module instead of the screen. */
   return createPortal(
     <div
       className="gr-doc-bar"
@@ -291,7 +261,7 @@ export const DocsBottomBar = ({
       ) : null}
 
       <div className="gr-doc-bar-row">
-        <div className="gr-doc-bar-tabs">
+        <div className="gr-doc-bar-tabs" inert={searching}>
           <button
             aria-expanded={sheet === "docs"}
             aria-label="Docs pages"
@@ -334,7 +304,6 @@ export const DocsBottomBar = ({
           </button>
         </div>
 
-        {/* Always here, so a tap can focus it; shown only while searching. */}
         <div aria-hidden={!searching} className="gr-doc-bar-field">
           <SearchIcon />
           <input

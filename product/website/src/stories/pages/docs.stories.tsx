@@ -28,10 +28,6 @@ export const OverviewDark: WebsitePageStory = {
   globals: DARK_THEME,
 };
 
-/* On a phone the docs' pages (behind a menu button), this page's contents,
-   copy and search are one bar at the foot of the screen. Anything with
-   choices opens a bottom sheet; the control whose sheet is open is filled.
-   Search turns the bar into its field and fills the sheet with results. */
 // The bar, not the page: the phone menu has a "Docs" button of its own.
 const findBar = (canvasElement: HTMLElement): Promise<HTMLElement> =>
   waitFor(() => {
@@ -52,7 +48,6 @@ export const MobileBarDocsOpen: WebsitePageStory = {
     await expect(
       bar.getByRole("navigation", { name: "Docs" }),
     ).toBeInTheDocument();
-    // The page being read is marked in the list.
     await expect(
       bar.getByRole("link", { name: "Overview", current: "page" }),
     ).toBeInTheDocument();
@@ -68,7 +63,6 @@ export const MobileBarContentsOpen: WebsitePageStory = {
 
     await userEvent.click(menu);
     await userEvent.click(contents);
-    // One sheet at a time: opening the contents puts the pages away.
     await expect(contents).toHaveAttribute("aria-expanded", "true");
     await expect(menu).toHaveAttribute("aria-expanded", "false");
     await expect(
@@ -142,8 +136,6 @@ export const TrainingApiReference: WebsitePageStory = {
 };
 
 export const SearchWithResults: WebsitePageStory = {
-  // The wide layout's controls, in the left column. Below the wide tier they
-  // are the bar's pills (see the MobileBar stories).
   globals: DESKTOP_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -162,8 +154,6 @@ export const SearchWithResults: WebsitePageStory = {
 };
 
 export const SearchNoResults: WebsitePageStory = {
-  // The wide layout's controls, in the left column. Below the wide tier they
-  // are the bar's pills (see the MobileBar stories).
   globals: DESKTOP_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -182,8 +172,6 @@ export const SearchNoResults: WebsitePageStory = {
 };
 
 export const CopyPageMenuOpen: WebsitePageStory = {
-  // The wide layout's controls, in the left column. Below the wide tier they
-  // are the bar's pills (see the MobileBar stories).
   globals: DESKTOP_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

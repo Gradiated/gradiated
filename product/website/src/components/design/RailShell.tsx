@@ -386,8 +386,6 @@ const RailThemeToggle = ({
   onChoose: (next: ThemeId) => void;
 }): ReactElement => {
   const dark = theme === "dark";
-  /* A half-filled circle in the light theme, the same circle solid in the
-     dark; its label says which way it goes. */
   return (
     <button
       aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}

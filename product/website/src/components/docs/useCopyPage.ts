@@ -3,9 +3,6 @@ import { markdownPathFor } from "../../pages/DocsPage";
 
 export type CopyMode = "page" | "prompt";
 
-/** Copy a docs page as Markdown, or as a prompt for a coding agent built
-    around it. `copied` names what was just copied, for a moment, so the
-    control can say so. Shared by the desktop menu and the phone's bar. */
 export const useCopyPage = (path: string, title: string) => {
   const [copied, setCopied] = useState<CopyMode | null>(null);
 

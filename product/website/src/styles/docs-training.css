@@ -7,8 +7,7 @@
    object as a code sample, with its controls set in the chrome voice.
    --------------------------------------------------------------------------- */
 
-/* -- page frame: the page's tools and contents on the left, as on an
-   article, and the text beside them when there is room ------------------- */
+/* -- page frame ----------------------------------------------------------- */
 
 .gr-doc {
   container-type: inline-size;
@@ -22,7 +21,6 @@
   width: 100%;
 }
 
-/* Narrow: the tools in a row over the page, at the text's width. */
 .gr-doc-aside {
   width: 100%;
   max-width: 46em;
@@ -37,16 +35,10 @@
   margin-block-end: calc(1.4 * var(--u));
 }
 
-/* The article page's breakpoint (.gr-read-grid), on the window rather than
-   the column: with the rail open the column is narrower than the window, and
-   a container rule held the docs stacked long after an article had its side
-   column. DocsBottomBar's useCompactDocs reads the same query. */
+/* Must match useCompactDocs in DocsBottomBar.tsx. */
 @media (min-width: 60.0625rem) {
   .gr-doc-layout {
-    /* The article page's proportions (.gr-read-grid): a fifth for the tools,
-       the rest for the text, a 6u gutter between — so the docs fill the page
-       as an article does. The tools never go under 9.5rem, or the search
-       and copy labels are cut off on a tight desktop. */
+    /* The 9.5rem floor keeps the search and copy labels whole. */
     grid-template-columns:
       max(9.5rem, calc((100% - 6 * var(--u)) * 0.2))
       minmax(0, 1fr);
@@ -54,18 +46,13 @@
     column-gap: calc(6 * var(--u));
   }
 
-  /* One sticky column: search, copy, then the contents under them. The
-     column itself never scrolls — that would clip the copy menu — so a
-     long contents list scrolls on its own (below). */
+  /* The column never scrolls, or it would clip the copy menu. */
   .gr-doc-aside {
     position: sticky;
-    /* The article column's offset: above the column's natural start, so it
-       begins level with the title and only sticks once the page scrolls. */
     top: calc(1.5 * var(--u));
   }
 
-  /* What's left of the screen under the tools (about 7.5rem with their
-     gaps). */
+  /* 7.5rem: the tools above, with their gaps. */
   .gr-doc-aside .gr-doc-toc {
     max-height: calc(100vh - 3 * var(--u) - 7.5rem);
     overflow-y: auto;
@@ -80,7 +67,6 @@
     margin-block-end: calc(1.5 * var(--u));
   }
 
-  /* Full-width controls, their labels at the left like the list below. */
   .gr-doc-aside .gr-doc-search-open {
     width: 100%;
   }
@@ -94,9 +80,6 @@
     width: 100%;
   }
 
-  /* The two buttons are one pair: the column's width, the same padding,
-     and the trailing mark — the search's key, the copy's chevron — at the
-     far end and the same 18px. */
   .gr-doc-aside .gr-doc-copypage {
     flex: 1;
     min-width: 0;
@@ -110,7 +93,6 @@
     margin-inline-start: auto;
   }
 
-  /* In a tight column the label gives way, never the marks at either end. */
   .gr-doc-aside .gr-doc-search-open > span,
   .gr-doc-aside .gr-doc-copypage > span {
     min-width: 0;
@@ -138,8 +120,6 @@
     padding: 0;
   }
 
-  /* The menu opens under the button at the column's width, over the
-     contents list. */
   .gr-doc-aside .gr-doc-copy-menu {
     right: 0;
     left: 0;
@@ -147,14 +127,9 @@
   }
 }
 
-/* -- the phone's bottom bar and its sheet ------------------------------------
-   A bar across the foot of the page area (the sheet's --bleed-w leaves out
-   the rail's strip), and a bottom sheet that rises from behind it over a
-   dimmed page. The control whose sheet is open is the filled one; search
-   turns the bar into its field. See DocsBottomBar.tsx. */
+/* -- phone bar and sheet (DocsBottomBar.tsx) ------------------------------ */
 
 .gr-doc-bar {
-  /* Fixed, so the rail's "show" tab can line up with it (railshell.css). */
   --bar-gutter: 12px;
 
   position: fixed;
@@ -163,7 +138,6 @@
   inset-block-end: calc(
     var(--bar-gutter) + env(safe-area-inset-bottom, 0px) + var(--lift, 0px)
   );
-  /* Under the nav's own layers, as the chapters button was. */
   z-index: calc(var(--z-nav) - 1);
   display: flex;
   flex-direction: column;
@@ -176,14 +150,11 @@
   pointer-events: auto;
 }
 
-/* With the rail's strip put away, its "show" tab sits at the screen's left
-   edge on the bar's line: the bar starts after it, so the two read as one
-   row instead of one on top of the other. */
+/* Starts after the rail's "show" tab, which sits on the bar's line. */
 .gr-rail-root[data-strip="hidden"] .gr-doc-bar {
   inset-inline-start: calc(32px + 8px);
 }
 
-/* The page behind an open sheet: dimmed, and a tap on it closes the sheet. */
 .gr-doc-bar-scrim {
   position: fixed;
   inset: 0;
@@ -210,7 +181,6 @@
   box-shadow: var(--shadow-lift);
 }
 
-/* The tabs and the search field share one cell; one shows at a time. */
 .gr-doc-bar-tabs,
 .gr-doc-bar-field {
   grid-area: 1 / 1;
@@ -239,7 +209,6 @@
   pointer-events: auto;
 }
 
-/* Search sits at the far right. */
 .gr-doc-bar-search {
   margin-inline-start: auto;
 }
@@ -279,7 +248,6 @@
   color: var(--color-text);
 }
 
-/* The open one. */
 .gr-doc-bar-pill[aria-expanded="true"],
 .gr-doc-bar-icon[aria-expanded="true"] {
   background: var(--color-text);
@@ -305,7 +273,6 @@
   display: none;
 }
 
-/* The bar is the field, so the bar shows the focus, not a box inside it. */
 .gr-root .gr-doc-bar-input:focus,
 .gr-root .gr-doc-bar-input:focus-visible {
   outline: none;
@@ -316,7 +283,6 @@
   border-color: var(--color-interactive);
 }
 
-/* The sheet: as wide as the bar, rising from behind it. */
 .gr-doc-sheet {
   position: relative;
   z-index: 1;
@@ -372,8 +338,6 @@
   padding: 0;
 }
 
-/* The status line only when it has something to say: loading, no match,
-   or how much there is to search. */
 .gr-doc-sheet .gr-doc-search-status:empty {
   display: none;
 }
@@ -686,7 +650,6 @@
 }
 
 @media (min-width: 60.0625rem) {
-  /* Rides in the sticky left column with the page's tools. */
   .gr-doc-toc {
     display: block;
   }
@@ -837,8 +800,6 @@
   text-underline-offset: 0.18em;
 }
 
-/* The site's arrow, as on every other text link: it points the way it goes,
-   and its shaft grows in on hover. */
 .gr-doc-pager .gr-arrow {
   color: var(--color-text-muted);
 }
@@ -2143,10 +2104,7 @@
 }
 
 /* Long identifiers in running text break instead of pushing the column.
-   The fill is a tint of the text colour, not the code surface: that is the
-   module colour, white in the light theme, and even the panel's zinc-100
-   barely showed on the zinc-50 page. A tint follows the theme's text: about
-   #ebebec in light, about zinc-800 in dark. */
+   Not --color-code-surface: that is white in the light theme. */
 .gr-doc-main :not(pre) > code {
   overflow-wrap: anywhere;
   background: color-mix(
@@ -2156,7 +2114,6 @@
   );
 }
 
-/* Light text on a dark page needs more of itself to show as much. */
 [data-theme="dark"] .gr-doc-main,
 [data-theme="grove"] .gr-doc-main {
   --doc-code-tint: 11%;

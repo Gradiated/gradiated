@@ -283,9 +283,6 @@ const isTyping = (target: EventTarget | null): boolean =>
   (target.isContentEditable ||
     ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-/** The docs search, without a surface: the index, the query, the ranked
-    results, keyboard movement and opening a result. The desktop dialog and
-    the phone's bottom bar each draw it their own way. */
 export const useDocsSearch = (onGo?: () => void) => {
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -294,7 +291,6 @@ export const useDocsSearch = (onGo?: () => void) => {
   const navigate = useNavigate();
   const listId = useId();
 
-  /* The index is fetched the first time anyone searches, not with the page. */
   const load = () => {
     loadIndex()
       .then((loaded) => {
@@ -342,7 +338,6 @@ export const useDocsSearch = (onGo?: () => void) => {
     }
   };
 
-  /* The input's half of the combobox. */
   const inputProps = {
     "aria-activedescendant": results[active]
       ? `${listId}-${active}`
@@ -377,12 +372,10 @@ export const useDocsSearch = (onGo?: () => void) => {
 
 export type DocsSearchState = ReturnType<typeof useDocsSearch>;
 
-/** The ranked results and a status line under them. */
 export const DocsSearchResults = ({
   hint = "↑↓ to move, Enter to open, Esc to close",
   search,
 }: {
-  /** Shown under results; a phone has no arrow keys to mention. */
   hint?: string;
   search: DocsSearchState;
 }): ReactElement => {
@@ -494,7 +487,6 @@ export const DocsSearch = (): ReactElement => {
   );
 };
 
-/* The pixel magnifier: the site's icons are pixel icons. */
 export const SearchIcon = (): ReactElement => (
   <PixelIcon name="magnifying-glass" />
 );

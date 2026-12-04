@@ -230,6 +230,26 @@ describe("grad's service tokens on the training listener", () => {
     expect((await send(app, "prices", staticToken)).status).toBe(200);
   });
 
+  // The listener starts when either credential is configured, so removing
+  // TRAINING_INTERNAL_TOKEN leaves the service tokens working (§7 step 4).
+  it("serves service tokens with no static token configured", async () => {
+    const app = createTrainingInternalApp({
+      tokens: [],
+      billing: {
+        priceList: vi.fn(async () => priceList),
+      } as unknown as TrainingBillingService,
+      serviceTokens: {
+        verifyAccessToken: verifier,
+        audience: internal,
+        staticChannels: new Set(),
+      },
+    });
+
+    expect((await send(app, "prices", "grada_service")).status).toBe(200);
+    expect((await send(app, "prices", staticToken)).status).toBe(401);
+    expect((await send(app, "prices", "")).status).toBe(401);
+  });
+
   it("keeps the static token everywhere without service-token support", async () => {
     const app = createTrainingInternalApp({
       tokens: [staticToken],

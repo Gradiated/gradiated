@@ -14,7 +14,6 @@ import argparse
 import asyncio
 import collections
 import concurrent.futures
-import contextlib
 import dataclasses
 import functools
 import hashlib
@@ -239,6 +238,19 @@ def head_bytes(hidden, units, candidates):
     return 4 * (2 * hidden + units * hidden + units + candidates * units + candidates)
 
 
+class HeadOutputInvalid(ValueError):
+    """A head's own output is unusable for finite features: the version is invalid, not unlucky."""
+
+
+def finite_rows(features, count):
+    """Whether each of the first ``count`` rows of a pass's features is all finite (a tensor, or
+    plain lists in tests)."""
+    if hasattr(features, "isfinite"):
+        return features[:count].isfinite().reshape(count, -1).all(dim=1).tolist()
+    return [all(not isinstance(v, float) or math.isfinite(v) for v in (row if isinstance(row, (list, tuple)) else [row]))
+            for row in features[:count]]
+
+
 @dataclasses.dataclass(frozen=True)
 class Head:
     """A router version's MLP head, on the backbone's device in F32 and in eval mode (dropout
@@ -264,7 +276,7 @@ class Head:
             # A head that overflows for some input is this version's fault: raised here, inside the
             # batcher's per-head handler, it invalidates the version instead of failing late.
             if not bool(torch.isfinite(logits).all()):
-                raise ValueError("router head produced non-finite logits")
+                raise HeadOutputInvalid("router head produced non-finite logits")
             return logits.cpu().tolist()
 
 
@@ -455,7 +467,7 @@ class Batcher:
         # A failed forward pass leaves the GPU in an unknown state: the process exits so the host's
         # supervisor (desmond) restarts it with backoff. Tests pass their own.
         self.on_fatal = on_fatal or exit_soon
-        self.on_head_failed = on_head_failed or (lambda key: None)
+        self.on_head_failed = on_head_failed or (lambda key, invalid: None)
         self.max_batch, self.max_batch_tokens, self.queue_timeout = max_batch, max_batch_tokens, queue_timeout
         self.max_queued, self.max_queued_per_tenant = max_queued, max_queued_per_tenant
         self.cond = threading.Condition()
@@ -582,10 +594,18 @@ class Batcher:
             except BaseException as exc:
                 self._fail(batch, exc)
                 return False
+            # A prompt whose features came out NaN or infinite fails alone (500), before any head
+            # sees them: no head could answer it, and its fault must not be charged to the heads.
+            finite = finite_rows(features, len(group))
+            if not all(finite):
+                log.error("backbone_nonfinite rows=%d of %d", finite.count(False), len(group))
             # Each router version's head runs once over its rows of the pass.
             by_head = collections.defaultdict(list)
             for row, job in enumerate(group):
-                by_head[id(job.head)].append(row)
+                if finite[row]:
+                    by_head[id(job.head)].append(row)
+                else:
+                    job.future.set_exception(RuntimeError("invalid backbone output: non-finite features"))
             for rows_of_head in by_head.values():
                 head = group[rows_of_head[0]].head
                 try:
@@ -593,14 +613,16 @@ class Batcher:
                         features[row] for row in rows_of_head]
                 except Exception as exc:  # one router's head must not fail the others
                     log.error("head_failed error=%s: %s", type(exc).__name__, exc)
+                    # Only non-finite logits from finite features prove the version bad (invalid_adapter
+                    # for qualification); anything else, such as a CUDA allocation failure, may pass
+                    # and stays retryable.
+                    invalid = isinstance(exc, HeadOutputInvalid)
                     # Dropped and remembered as failed, so the version answers 503 at once for a while
                     # and reloads after, instead of failing every batch it joins.
                     if group[rows_of_head[0]].key is not None:
-                        self.on_head_failed(group[rows_of_head[0]].key)
+                        self.on_head_failed(group[rows_of_head[0]].key, invalid)
                     for row in rows_of_head:
-                        # This version's fault, not the runtime's: 503 for its requests, and
-                        # invalid_adapter for qualification.
-                        group[row].future.set_exception(HeadUnavailable("router head failed", invalid=True))
+                        group[row].future.set_exception(HeadUnavailable("router head failed", invalid=invalid))
                     continue
                 for row, result in zip(rows_of_head, results):
                     group[row].future.set_result(result)
@@ -732,7 +754,7 @@ class Engine:
 
     def __init__(self, tokenizer, forward, heads, **batching):
         self.tokenizer, self.heads = tokenizer, heads
-        batching.setdefault("on_head_failed", lambda key: heads.invalidate(*key))
+        batching.setdefault("on_head_failed", lambda key, invalid: heads.invalidate(*key, invalid=invalid))
         self.batcher = Batcher(forward, **batching).start()
 
     @property
@@ -994,8 +1016,16 @@ class App:
 
         async def render_and_run():
             nonlocal submitted
-            async with self._render_slot(tenant):
-                prepared = await loop.run_in_executor(self.render_pool, self.engine.prepare, data)
+            release = await self._render_slot(tenant)
+            try:
+                work = self.render_pool.submit(self.engine.prepare, data)
+            except BaseException:
+                release()
+                raise
+            # The slot is held until the render thread is done, even when the client leaves first:
+            # cancelling this await only cancels a render that has not started.
+            work.add_done_callback(lambda _: loop.call_soon_threadsafe(release))
+            prepared = await asyncio.wrap_future(work, loop=loop)
             started = time.perf_counter()
             submitted = True  # from here the batcher owns the reservation, even if submit fails
             future = self.engine.submit(prepared, admitted=True)
@@ -1048,19 +1078,29 @@ class App:
         work.cancel()
         raise ClientGone()
 
-    @contextlib.asynccontextmanager
     async def _render_slot(self, tenant):
         """At most RENDERS_PER_TENANT renders per tenant: one tenant's burst waits here, on the
-        event loop, instead of filling the render threads ahead of everyone else."""
+        event loop, instead of filling the render threads ahead of everyone else. Returns the
+        release, to call on the event loop exactly once."""
         slot = self.renders.setdefault(tenant, [asyncio.Semaphore(RENDERS_PER_TENANT), 0])
         slot[1] += 1
-        try:
-            async with slot[0]:
-                yield
-        finally:
+
+        def leave():
             slot[1] -= 1
             if not slot[1]:
                 del self.renders[tenant]
+
+        try:
+            await slot[0].acquire()
+        except BaseException:
+            leave()
+            raise
+
+        def release():
+            slot[0].release()
+            leave()
+
+        return release
 
 
 # --------------------------------------------------------------------------- production loading

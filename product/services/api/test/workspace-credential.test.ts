@@ -204,28 +204,39 @@ describe("workspace credentials", () => {
 
 describe("GET /api/v1/credentials/current", () => {
   it.each([
-    [apiKeySecret, "api_key", apiKeyId],
-    [accessToken, "oauth_token", null],
-  ])("identifies the workspace of %s", async (secret, type, id) => {
-    const { app } = appWithCredentials();
+    [apiKeySecret, "api_key", apiKeyId, null, null],
+    [
+      accessToken,
+      "oauth_token",
+      null,
+      "mcp-client",
+      new Date(1_764_849_600 * 1000).toISOString(),
+    ],
+  ])(
+    "identifies the workspace of %s",
+    async (secret, type, id, clientId, expiresAt) => {
+      const { app } = appWithCredentials();
 
-    const response = await app.request(
-      "/api/v1/credentials/current",
-      bearer(secret),
-    );
+      const response = await app.request(
+        "/api/v1/credentials/current",
+        bearer(secret),
+      );
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      type,
-      id,
-      organization_id: organizationId,
-      workspace_id: workspaceId,
-      workspace_name: "Default",
-      organization_name: "Acme",
-      organization_slug: "acme",
-      user: { id: user.id, name: user.name, email: user.email },
-    });
-  });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        type,
+        id,
+        client_id: clientId,
+        expires_at: expiresAt,
+        organization_id: organizationId,
+        workspace_id: workspaceId,
+        workspace_name: "Default",
+        organization_name: "Acme",
+        organization_slug: "acme",
+        user: { id: user.id, name: user.name, email: user.email },
+      });
+    },
+  );
 
   it("rejects a missing or unknown credential", async () => {
     const { app } = appWithCredentials();

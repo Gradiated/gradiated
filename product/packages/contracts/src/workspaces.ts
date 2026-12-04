@@ -78,6 +78,15 @@ export const CredentialIdentitySchema = z
     id: UuidSchema.nullable().describe(
       "The API key's ID; null for an access token.",
     ),
+    client_id: z
+      .string()
+      .nullable()
+      .describe(
+        "The OAuth client an access token was issued to; null for an API key.",
+      ),
+    expires_at: TimestampSchema.nullable().describe(
+      "When an access token expires; null for an API key.",
+    ),
     organization_id: UuidSchema,
     workspace_id: UuidSchema.describe(
       "The only workspace the credential can act in.",

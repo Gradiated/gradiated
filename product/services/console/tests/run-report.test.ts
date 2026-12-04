@@ -418,6 +418,23 @@ describe("Go and Rust decision snippets", () => {
     expect(fields).toEqual(["foo", "foo2", "foo3"]);
   });
 
+  it("never names a Rust enum after the schema struct", () => {
+    const choice = {
+      type: "choice",
+      text: "Which?",
+      options: ["a", "b"],
+      examples: { train: 1, selection: 0, report: 0 },
+      labels: { train: {}, report: {} },
+      training: null,
+      calibration: null,
+    } as never;
+
+    const code = decisionRust("category", { category: choice });
+
+    expect(code).toContain("struct Category {");
+    expect(code).toContain("enum Category2 {");
+  });
+
   it("renames Rust keywords and keeps the trained name", () => {
     const code = decisionRust("m", { type: yesNo("Kind?") });
 

@@ -724,8 +724,12 @@ const typeName = (name: string, fallback: string) => {
     : `${fallback}${joined}`;
 };
 
-const uniqueNames = (names: string[], make: (n: string) => string) => {
-  const used = new Set<string>();
+const uniqueNames = (
+  names: string[],
+  make: (n: string) => string,
+  reserved: string[] = [],
+) => {
+  const used = new Set(reserved);
   return names.map((n) => {
     const base = make(n);
     let name = base;
@@ -843,7 +847,7 @@ export const decisionRust = (
   const names = Object.keys(questions);
   const fieldNames = uniqueNames(names, snake);
   const enums: string[] = [];
-  const enumNames = uniqueNames(names, (n) => typeName(n, "Q"));
+  const enumNames = uniqueNames(names, (n) => typeName(n, "Q"), [struct]);
   const stringEnum = (name: string, values: string[]) => {
     const variants = uniqueNames(values, (v) => typeName(v, "V"));
     enums.push(

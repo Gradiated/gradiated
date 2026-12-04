@@ -129,7 +129,7 @@ const ModelTableHead = (): ReactElement => (
         </th>
       ))}
       <th className="border-b border-line px-3 py-3" scope="col">
-        <span className="sr-only">Copy model ID</span>
+        <span className="sr-only">Action</span>
       </th>
     </tr>
   </thead>

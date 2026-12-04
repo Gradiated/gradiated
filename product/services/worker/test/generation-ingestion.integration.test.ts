@@ -8,8 +8,13 @@ import {
   deadLetterEntry,
   deadLetterScript,
   deadLetterStreamKey,
+  operatorClaimScript,
+  operatorMoveReason,
 } from "../src/generation-dead-letter.js";
-import type { StreamMessage } from "../src/generation-stream-entry.js";
+import {
+  parseGenerationStreamEntry,
+  type StreamMessage,
+} from "../src/generation-stream-entry.js";
 import {
   runGenerationIngestionLoop,
   type GenerationIngestionConfig,
@@ -484,6 +489,74 @@ describe("generation ingestion loop against Valkey", () => {
     expect(await pendingCount(options)).toBe(0);
     expect(await client.xLen(options.stream)).toBe(0);
     expect(await client.xLen(options.deadLetterStream)).toBe(0);
+  });
+
+  it("resumes a stalled stream once an operator moves the entry aside", async () => {
+    const options = streamConfig();
+    const clickHouse = recordingClickHouse();
+    const stalledId = `${slotMilliseconds}-2`;
+    const stalledFields = futureFieldFields(generationId(9));
+    await addGeneration(options.stream, `${slotMilliseconds}-1`, 1);
+    await client.xAdd(options.stream, stalledId, stalledFields);
+    await addGeneration(options.stream, `${slotMilliseconds}-3`, 3);
+    await expect(runOnePass(clickHouse.writer, options)).rejects.toMatchObject({
+      code: "EINVALID_GENERATION_EVENT",
+    });
+
+    // What `gradctl usage dead-letters move --apply` sends for each entry.
+    const operator = { ...options, consumer: "gradctl" };
+    const claim = async () =>
+      client.eval(operatorClaimScript, {
+        keys: [options.stream],
+        arguments: [options.group, operator.consumer, stalledId],
+      });
+    const move = async () =>
+      deadLetterEntry(
+        client,
+        operator,
+        stalledId,
+        operatorMoveReason,
+        "gateway bug: no worker accepts future_field",
+      );
+
+    // gradctl first checks the entry with the worker's parser in the pod and
+    // moves it only if the parser rejects it with a stall reason: a valid
+    // entry is pending only while storage fails, and moving it would bill and
+    // dead-letter the generation.
+    expect(() =>
+      parseGenerationStreamEntry({ id: stalledId, message: stalledFields }),
+    ).toThrow(expect.objectContaining({ code: "EINVALID_GENERATION_EVENT" }));
+
+    // Delivered once, it could be in a worker's ClickHouse insert right now.
+    expect(await claim()).toEqual([0, 1]);
+    expect(await move()).toBe(false);
+
+    // The worker rejects it again on the next pass, so it is stalled.
+    await expect(
+      runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 }),
+    ).rejects.toMatchObject({ code: "EINVALID_GENERATION_EVENT" });
+    expect(await claim()).toEqual([1, 2]);
+    expect(await move()).toBe(true);
+    expect(await claim()).toEqual([0, 0]);
+    expect(await move()).toBe(false);
+
+    await runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 });
+
+    expect(clickHouse.inserted.map(({ id }) => id)).toEqual([
+      generationId(1),
+      generationId(3),
+    ]);
+    expect(await pendingCount(options)).toBe(0);
+    expect(await client.xLen(options.stream)).toBe(0);
+    const dead = await client.xRange(options.deadLetterStream, "-", "+");
+    expect(dead.map((entry) => entry.message)).toEqual([
+      {
+        ...stalledFields,
+        dead_letter_source_id: stalledId,
+        dead_letter_reason: "EMOVED_BY_OPERATOR",
+        dead_letter_note: "gateway bug: no worker accepts future_field",
+      },
+    ]);
   });
 
   it("never trims the dead-letter stream", async () => {

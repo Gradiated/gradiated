@@ -199,7 +199,7 @@ Run `gradctl commands` for the current list.
 | `security` | `argocd-auth`, `audit-controls`, `unauthorized-calls`, `ci-boundaries` |
 | `observability` | `check`, `platform`, `controller-requests` |
 | `models` | `monitoring-billing`, `probe-readiness` |
-| `usage dead-letters` | `list`, `replay` (previews unless `--apply`; `--properties-file` repairs one entry, checked by the worker's parser first): generation entries the usage worker dead-lettered, through `kubectl exec` into a worker pod |
+| `usage dead-letters` | `list`, `move` and `replay` (both preview unless `--apply`; `move` dead-letters a stalled entry with the worker's script, only if it was delivered more than once and the worker's parser, checked right before the claim, rejects it with a stall reason; `--properties-file` repairs one entry, checked by the worker's parser first): generation entries the usage worker dead-lettered, through `kubectl exec` into a worker pod |
 | `browser` | `sync`, `install`, `website-screenshots`, `storybook-screenshots` |
 | `product` | `sglang-local`, `opencode`, `desmond-build-image`, `desmond-test` |
 | `github-apps`, `lab`, `research` | `create`; `check`; `efficiency` |

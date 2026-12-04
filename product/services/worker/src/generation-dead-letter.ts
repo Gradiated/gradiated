@@ -51,10 +51,31 @@ export const deadLetterStreamKey = (stream: string): string => {
   return `${base}-dead${stream.slice(base.length)}`;
 };
 
+// An operator moves a stalled entry aside with this reason and a note when no
+// worker build will ever accept it (gradctl usage dead-letters move). It claims
+// the entry for its own consumer with operatorClaimScript, then runs
+// deadLetterScript, as the worker does.
+export const operatorMoveReason = "EMOVED_BY_OPERATOR";
+
+// Claims a pending entry for the operator's consumer only if it was delivered
+// more than once. A stalled entry is retried on every pass; an entry delivered
+// once may be in a worker's ClickHouse insert right now, and moving it would
+// both bill and dead-letter that generation. KEYS[1] generation stream,
+// ARGV[1] group, ARGV[2] consumer, ARGV[3] entry ID. Returns {claimed (0 or 1),
+// delivery count (0 if not pending)}. gradctl keeps a verbatim copy.
+export const operatorClaimScript = `
+local pending = redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[3], ARGV[3], 1)
+if #pending == 0 then return {0, 0} end
+local deliveries = pending[1][4]
+if deliveries <= 1 then return {0, deliveries} end
+redis.call('XCLAIM', KEYS[1], ARGV[1], ARGV[2], 0, ARGV[3], 'JUSTID')
+return {1, deliveries}`;
+
 // Copies the entry only while this consumer still owns it, then acknowledges
 // and deletes it in the same script, so the entry is never lost or duplicated.
 // The dead-letter stream is never trimmed: each entry is an unbilled
 // generation until an operator replays it (gradctl usage dead-letters).
+// gradctl keeps a verbatim copy of this script; its tests compare the two.
 export const deadLetterScript = `
 local pending = redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[3], ARGV[3], 1)
 if #pending == 0 or pending[1][2] ~= ARGV[2] then return 0 end
@@ -65,6 +86,10 @@ table.insert(fields, 'dead_letter_source_id')
 table.insert(fields, ARGV[3])
 table.insert(fields, 'dead_letter_reason')
 table.insert(fields, ARGV[4])
+if ARGV[5] then
+  table.insert(fields, 'dead_letter_note')
+  table.insert(fields, ARGV[5])
+end
 redis.call('XADD', KEYS[2], '*', unpack(fields))
 redis.call('XACK', KEYS[1], ARGV[1], ARGV[3])
 redis.call('XDEL', KEYS[1], ARGV[3])
@@ -79,11 +104,18 @@ export const deadLetterEntry = async (
     consumer: string;
   },
   id: string,
-  reason: DeadLetterReason,
+  reason: DeadLetterReason | typeof operatorMoveReason,
+  note?: string,
 ): Promise<boolean> =>
   Number(
     await client.eval(deadLetterScript, {
       keys: [config.stream, config.deadLetterStream],
-      arguments: [config.group, config.consumer, id, reason],
+      arguments: [
+        config.group,
+        config.consumer,
+        id,
+        reason,
+        ...(note === undefined ? [] : [note]),
+      ],
     }),
   ) === 1;

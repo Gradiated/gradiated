@@ -21,6 +21,11 @@ import { bodyLimit } from "hono/body-limit";
 import { requestId } from "hono/request-id";
 
 import { problemResponse, problems, toApiProblem } from "./http/problems.js";
+import {
+  isDelegatedPath,
+  registerInternalDeploymentRoutes,
+  type DeploymentsInternalDependencies,
+} from "./deployments-internal.js";
 import { registerInternalIntegrationRoutes } from "./integrations-internal.js";
 import { IN_CLUSTER_TOKEN_PATH } from "./auth/in-cluster.js";
 import { serviceLog } from "./logging.js";
@@ -36,6 +41,8 @@ export interface TrainingInternalDependencies {
   // their service-account token (docs/AUTH_TOKENS.md §5). It forwards to the
   // public token endpoint, marked as in-cluster.
   tokenEndpoint?: ((request: Request) => Promise<Response>) | undefined;
+  // grad deploy and the handles: routes for delegated tokens (docs/AUTH_TOKENS.md §7 step 2).
+  deployments?: DeploymentsInternalDependencies;
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -163,6 +170,7 @@ export const createTrainingInternalApp = ({
   billing,
   integrations,
   tokenEndpoint,
+  deployments,
 }: TrainingInternalDependencies) => {
   const authorized = createTokenCheck(tokens);
   const app = new OpenAPIHono<ApiEnvironment>({
@@ -194,6 +202,8 @@ export const createTrainingInternalApp = ({
       (context) => tokenEndpoint(context.req.raw),
     );
   app.use("/api/internal/*", async (context, next) => {
+    // Delegated routes authenticate the member's exchanged token themselves.
+    if (deployments && isDelegatedPath(context.req.path)) return next();
     if (!authorized(context.req.header("authorization")))
       return problemResponse(context, problems.unauthenticated);
 
@@ -246,6 +256,7 @@ export const createTrainingInternalApp = ({
   });
 
   if (integrations) registerInternalIntegrationRoutes(app, integrations);
+  if (deployments) registerInternalDeploymentRoutes(app, deployments);
 
   app.onError((error, context) => {
     const problem = toApiProblem(error);

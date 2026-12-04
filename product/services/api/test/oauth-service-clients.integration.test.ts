@@ -5,7 +5,16 @@ import {
   type KeyObject,
 } from "node:crypto";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { TrainingBillingService } from "@gradiated/control";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { readBearer, servicePrincipal } from "../src/auth/credentials.js";
 import {
@@ -15,12 +24,15 @@ import {
 } from "../src/auth/in-cluster.js";
 import { createTrainingInternalApp } from "../src/training-internal.js";
 import { SERVICE_ACCOUNT_ASSERTION_TYPE } from "../src/auth/service-accounts.js";
+import type { DeploymentsInternalDependencies } from "../src/deployments-internal.js";
+import { createTrainingInternalApp } from "../src/training-internal.js";
 import {
   baseUrl,
   createOAuthHarness,
   redirectUri,
   trainingResource,
   type OAuthHarness,
+  type SignedInUser,
 } from "./support/oauth-harness.js";
 
 const clusterIssuer = "https://oidc.eks.example/id/TESTCLUSTER";
@@ -352,5 +364,218 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
     });
     expect(grant.status).toBeGreaterThanOrEqual(400);
     expect(grant.status).toBeLessThan(500);
+  });
+
+  describe("token exchange (RFC 8693)", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const userToken = async (
+      user: SignedInUser,
+      workspaceId = user.workspaceId,
+    ) =>
+      (
+        await harness.auth.signAccessToken({
+          userId: user.userId,
+          organizationId: user.organizationId,
+          workspaceId,
+          audience: trainingResource,
+          scopes: ["training"],
+          clientId: "grad-cli",
+        })
+      ).token;
+
+    const exchange = (fields: Record<string, string>) =>
+      harness.request("/api/auth/oauth2/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+          subject_token_type: "urn:ietf:params:oauth:token-type:access_token",
+          client_assertion_type: SERVICE_ACCOUNT_ASSERTION_TYPE,
+          client_assertion: serviceAccountToken(),
+          resource: internalResource,
+          scope: "models:read models:deploy",
+          ...fields,
+        }),
+      });
+
+    const internalApp = () =>
+      createTrainingInternalApp({
+        tokens: ["training-internal-test-token-with-32-characters"],
+        billing: {} as TrainingBillingService,
+        deployments: {
+          training: {},
+          workspaces: harness.workspaces,
+          verifyAccessToken: harness.auth.verifyAccessToken,
+          audience: internalResource,
+        } as unknown as DeploymentsInternalDependencies,
+      });
+
+    it("gives grad a delegated token that the internal routes accept as the member", async () => {
+      const user = await harness.signInNewUser("exchange@example.test");
+      const subject = await userToken(user);
+
+      const response = await exchange({ subject_token: subject });
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        access_token: string;
+        issued_token_type: string;
+        expires_in: number;
+        refresh_token?: string;
+      };
+      expect(body.issued_token_type).toBe(
+        "urn:ietf:params:oauth:token-type:access_token",
+      );
+      expect(body.refresh_token).toBeUndefined();
+      expect(body.expires_in).toBeLessThanOrEqual(300);
+
+      const claims = await harness.auth.verifyAccessToken(
+        body.access_token,
+        internalResource,
+      );
+      expect(claims).toMatchObject({
+        subject: user.userId,
+        workspaceId: user.workspaceId,
+        organizationId: user.organizationId,
+        clientId: "service:grad",
+        actor: { sub: "service:grad" },
+        scopes: ["models:read", "models:deploy"],
+      });
+
+      const member = await internalApp().request(
+        `/api/internal/v1/training/workspaces/${user.workspaceId}/member`,
+        { headers: { Authorization: `Bearer ${body.access_token}` } },
+      );
+      expect(member.status).toBe(200);
+      expect(await member.json()).toMatchObject({
+        user_id: user.userId,
+        workspace_id: user.workspaceId,
+        organization_id: user.organizationId,
+      });
+    });
+
+    it("accepts the subject token with or without its grada_ prefix", async () => {
+      const user = await harness.signInNewUser("bare@example.test");
+      const subject = await userToken(user);
+
+      expect(
+        (await exchange({ subject_token: subject.slice("grada_".length) }))
+          .status,
+      ).toBe(200);
+    });
+
+    it("never lets the delegated token outlive the user's", async () => {
+      const start = Date.now();
+      vi.useFakeTimers({ toFake: ["Date"], now: start });
+      const user = await harness.signInNewUser("expiry@example.test");
+      const subject = await userToken(user);
+      const subjectExp = (await harness.auth.verifyAccessToken(
+        subject,
+        trainingResource,
+      ))!.expiresAt;
+
+      vi.setSystemTime(start + 540_000);
+      const late = (await (
+        await exchange({ subject_token: subject })
+      ).json()) as { access_token: string; expires_in: number };
+      const delegatedExp = (await harness.auth.verifyAccessToken(
+        late.access_token,
+        internalResource,
+      ))!.expiresAt;
+      expect(delegatedExp).toBe(subjectExp);
+      expect(late.expires_in).toBeLessThanOrEqual(60);
+
+      vi.setSystemTime(start + 700_000);
+      const expired = await exchange({ subject_token: subject });
+      expect(expired.status).toBe(400);
+      expect(await expired.json()).toMatchObject({ error: "invalid_grant" });
+    });
+
+    it("refuses a subject whose workspace is no longer the member's", async () => {
+      const user = await harness.signInNewUser("gone@example.test");
+      const lab = await harness.workspaces.createWorkspace(
+        user.userId,
+        user.organizationId,
+        { name: "Gone" },
+      );
+      const subject = await userToken(user, lab.id);
+      await harness.workspaces.archiveWorkspace(user.userId, lab.id);
+
+      const response = await exchange({ subject_token: subject });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_grant" });
+    });
+
+    it.each([
+      ["an MCP token", "mcp"],
+      ["a tampered token", "tampered"],
+      ["a delegated token", "delegated"],
+    ])("refuses %s as the subject", async (_name, kind) => {
+      const user = await harness.signInNewUser(`subject-${kind}@example.test`);
+      let subject = await userToken(user);
+      if (kind === "mcp")
+        subject = (
+          await harness.auth.signAccessToken({
+            userId: user.userId,
+            organizationId: user.organizationId,
+            workspaceId: user.workspaceId,
+            audience: harness.auth.resources.mcp,
+            scopes: ["mcp"],
+            clientId: "mcp-client",
+          })
+        ).token;
+      if (kind === "tampered") subject = `${subject.slice(0, -4)}AAAA`;
+      if (kind === "delegated")
+        subject = (
+          (await (await exchange({ subject_token: subject })).json()) as {
+            access_token: string;
+          }
+        ).access_token;
+
+      const response = await exchange({ subject_token: subject });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_grant" });
+    });
+
+    it.each([
+      ["another resource", { resource: inferenceResource }, "invalid_target"],
+      ["a service scope", { scope: "billing:usage" }, "invalid_scope"],
+      ["a user scope", { scope: "training" }, "invalid_scope"],
+      ["no subject token type", { subject_token_type: "" }, "invalid_request"],
+    ])("refuses %s", async (_name, fields, error) => {
+      const user = await harness.signInNewUser(
+        `fields-${error}-${Math.random().toString(36).slice(2)}@example.test`,
+      );
+      const response = await exchange({
+        subject_token: await userToken(user),
+        ...fields,
+      });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error });
+    });
+
+    it("refuses a client that may not exchange tokens", async () => {
+      const user = await harness.signInNewUser("public@example.test");
+      const response = await harness.request("/api/auth/oauth2/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+          subject_token_type: "urn:ietf:params:oauth:token-type:access_token",
+          subject_token: await userToken(user),
+          client_id: "grad-cli",
+          resource: internalResource,
+          scope: "models:read",
+        }),
+      });
+
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(response.status).toBeLessThan(500);
+    });
   });
 });

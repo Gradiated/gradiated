@@ -158,6 +158,7 @@ export const unservedDependencies = (): AppDependencies => ({
       selectOAuthWorkspace: unserved("workspaces.selectOAuthWorkspace"),
       requirePlaygroundAccess: unserved("workspaces.requirePlaygroundAccess"),
       describeTrainingMember: unserved("workspaces.describeTrainingMember"),
+      describeMemberWorkspace: unserved("workspaces.describeMemberWorkspace"),
     },
     workspaceIntegrations: {
       list: unserved("workspaceIntegrations.list"),

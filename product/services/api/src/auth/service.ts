@@ -227,6 +227,15 @@ export const createAuthService = (
                 : {}),
             })
           : undefined,
+        exchange: configuration.describeMember
+          ? {
+              resources,
+              verifyAccessToken: (token, audience) =>
+                verifyAccessToken(token, audience),
+              describeMember: configuration.describeMember,
+              jwtOptions,
+            }
+          : undefined,
       }),
       trainingJwt(configuration.baseUrl),
     ],

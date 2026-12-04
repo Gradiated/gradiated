@@ -130,6 +130,16 @@ export interface WorkspaceApiKeyService {
     userId: string,
     workspaceId: string,
   ): Promise<TrainingMemberRecord>;
+  describeMemberWorkspace(
+    userId: string,
+    workspaceId: string,
+  ): Promise<
+    TrainingMemberRecord & {
+      workspaceName: string;
+      organizationName: string;
+      organizationSlug: string;
+    }
+  >;
 }
 
 const { digest: _digest, ...apiKeyColumns } = getTableColumns(apiKeys);
@@ -448,6 +458,26 @@ export const createWorkspaceApiKeyService = (
         organizationId: workspace.organizationId,
         workspaceId: workspace.id,
         role: membership.role,
+      };
+    },
+
+    async describeMemberWorkspace(userId, workspaceId) {
+      const { membership, workspace } = await requireWritableWorkspace(
+        database,
+        { userId, workspaceId },
+      );
+      const names = await records.findWorkspaceNames(workspace.id);
+      if (!names)
+        throw new ControlServiceError(
+          "not_found",
+          "The workspace was not found.",
+        );
+
+      return {
+        organizationId: workspace.organizationId,
+        workspaceId: workspace.id,
+        role: membership.role,
+        ...names,
       };
     },
 

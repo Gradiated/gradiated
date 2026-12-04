@@ -488,6 +488,12 @@ const trainingInternalServer =
             createUsageEventWriter(clickhouse),
           ),
           integrations: workspaceIntegrations.internal,
+          deployments: {
+            training,
+            workspaces,
+            verifyAccessToken: auth.verifyAccessToken,
+            audience: auth.resources.internal,
+          },
         }).fetch,
         hostname: environment.TRAINING_INTERNAL_HOST,
         port: environment.TRAINING_INTERNAL_PORT,

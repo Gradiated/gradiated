@@ -84,9 +84,19 @@ export const describeCredential = async (
   const credential = await readCredential(credentials, headers);
   if (!credential) return undefined;
 
-  return credential.kind === "api_key"
-    ? credentials.workspaces.describeCredential(credential.secret)
-    : credentials.workspaces.describeAccessToken(credential.owner);
+  if (credential.kind === "api_key") {
+    const owner = await credentials.workspaces.describeCredential(
+      credential.secret,
+    );
+
+    return owner && { ...owner, expiresAt: null };
+  }
+
+  const owner = await credentials.workspaces.describeAccessToken(
+    credential.owner,
+  );
+
+  return owner && { ...owner, expiresAt: credential.expiresAt };
 };
 
 export const isCredentialAllowed = (

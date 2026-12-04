@@ -496,6 +496,8 @@ export const registerWorkspaceRoutes = (
       {
         type: owner.credential,
         id: owner.credentialId,
+        client_id: owner.oauthClientId ?? null,
+        expires_at: owner.expiresAt?.toISOString() ?? null,
         organization_id: owner.organizationId,
         workspace_id: owner.workspaceId,
         workspace_name: owner.workspaceName,

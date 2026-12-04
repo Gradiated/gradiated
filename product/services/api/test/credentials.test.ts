@@ -128,6 +128,40 @@ describe("the JWKS cache", () => {
     expect(await verify(token, vectors.audiences.training)).toBeUndefined();
   });
 
+  it("retries a failing JWKS at most every 30 s, whatever the requests carry", async () => {
+    let clock = vectors.now * 1000;
+    let fetches = 0;
+    let fail = false;
+    const verify = createAccessTokenVerifier({
+      issuer: vectors.issuer,
+      jwks: async () => {
+        fetches += 1;
+        if (fail) throw new Error("down");
+
+        return vectors.jwks;
+      },
+      now: () => clock,
+    });
+    const unknownKid = vectors.cases.find(
+      ({ name }) => name === "unknown_kid",
+    )!.token;
+    await verify(token, vectors.audiences.training);
+
+    fail = true;
+    clock += 11 * 60_000;
+    await verify(token, vectors.audiences.training);
+    expect(fetches).toBe(2);
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await verify(unknownKid, vectors.audiences.training);
+      await verify(token, vectors.audiences.training);
+    }
+    expect(fetches).toBe(2);
+
+    clock += 30_000;
+    await verify(token, vectors.audiences.training);
+    expect(fetches).toBe(3);
+  });
+
   it("keeps the last good set and refetches an unknown kid at most every 30 s", async () => {
     let clock = vectors.now * 1000;
     let fetches = 0;

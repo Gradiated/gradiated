@@ -139,9 +139,11 @@ export const createAccessTokenVerifier = (options: {
   const now = options.now ?? (() => Date.now());
   let keys: Map<string, KeyObject> | undefined;
   let fetchedAt = -Infinity;
+  let attemptedAt = -Infinity;
   let inFlight: Promise<void> | undefined;
 
   const refresh = () => {
+    attemptedAt = now();
     inFlight ??= options
       .jwks()
       .then((jwks) => {
@@ -156,12 +158,9 @@ export const createAccessTokenVerifier = (options: {
   };
 
   const keyFor = async (kid: string) => {
-    const age = now() - fetchedAt;
-    if (
-      !keys ||
-      age >= JWKS_REFRESH_MS ||
-      (!keys.has(kid) && age >= KID_REFETCH_MS)
-    ) {
+    // After a failed fetch, retry at most every 30 s whatever callers send.
+    const due = now() - fetchedAt >= JWKS_REFRESH_MS || !keys?.has(kid);
+    if (!keys || (due && now() - attemptedAt >= KID_REFETCH_MS)) {
       try {
         await refresh();
       } catch (error) {

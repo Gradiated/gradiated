@@ -34,7 +34,11 @@ export const createCredentials = (
     const cached = CredentialIdentitySchema.safeParse(
       await cache.read("identity", caller.credential),
     );
-    if (cached.success) {
+    if (
+      cached.success &&
+      (!cached.data.expires_at ||
+        Date.parse(cached.data.expires_at) > Date.now())
+    ) {
       metrics?.authentication("accepted");
       return { caller, identity: cached.data };
     }
@@ -52,12 +56,15 @@ export const createCredentials = (
     }
 
     metrics?.authentication("accepted");
-    await cache.write(
-      "identity",
-      caller.credential,
-      identity,
-      IDENTITY_TTL_SECONDS,
-    );
+    // An access token's identity is cached no longer than the token lives.
+    const ttl = identity.expires_at
+      ? Math.min(
+          IDENTITY_TTL_SECONDS,
+          Math.floor((Date.parse(identity.expires_at) - Date.now()) / 1000),
+        )
+      : IDENTITY_TTL_SECONDS;
+    if (ttl > 0)
+      await cache.write("identity", caller.credential, identity, ttl);
 
     return { caller, identity };
   };
@@ -68,9 +75,9 @@ export const createCredentials = (
     async (renew) => {
       if (identity.type === "api_key") return caller.credential;
 
-      // One key per member and workspace: a member's overlapping access tokens
-      // (refresh rollover) share it instead of rotating it away from each other.
-      const keyOwner = `${identity.user.id}:${identity.workspace_id}`;
+      // One key per member, workspace and OAuth client: a client's overlapping
+      // access tokens (refresh rollover) share it instead of rotating it away.
+      const keyOwner = `${identity.user.id}:${identity.workspace_id}:${identity.client_id ?? ""}`;
 
       if (!renew) {
         const cached = InferenceKeySchema.safeParse(

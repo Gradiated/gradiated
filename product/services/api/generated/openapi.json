@@ -1972,8 +1972,11 @@
               "type": "string"
             }
           },
-          "resource": {
-            "type": "string"
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "expires_at": {
             "type": "string",
@@ -1984,7 +1987,7 @@
         "required": [
           "client_name",
           "scopes",
-          "resource",
+          "resources",
           "expires_at"
         ]
       },

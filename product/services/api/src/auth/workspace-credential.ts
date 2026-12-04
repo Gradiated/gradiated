@@ -1,7 +1,4 @@
-import {
-  OAUTH_ACCESS_TOKEN_PREFIX,
-  type WorkspaceApiKeyService,
-} from "@gradiated/control";
+import type { WorkspaceApiKeyService } from "@gradiated/control";
 
 import type { SessionUser } from "../types.js";
 
@@ -10,12 +7,9 @@ import type { SessionUser } from "../types.js";
 const DENIED_WORKSPACE_PATHS =
   /^\/(api-keys|integrations|playground-credentials|training-tokens)(\/|$)/;
 
-const CREDENTIAL = new RegExp(
-  `^Bearer\\s+((?:grad_|${OAUTH_ACCESS_TOKEN_PREFIX})\\S+)$`,
-  "i",
-);
+const CREDENTIAL = /^Bearer\s+(grad_\S+)$/i;
 
-// A workspace API key or an OAuth access token issued for one workspace.
+// A workspace API key.
 export const bearerCredential = (headers: Headers): string | undefined =>
   headers.get("authorization")?.match(CREDENTIAL)?.[1] ??
   headers.get("x-api-key") ??

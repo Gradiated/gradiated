@@ -1972,8 +1972,11 @@
               "type": "string"
             }
           },
-          "resource": {
-            "type": "string"
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "expires_at": {
             "type": "string",
@@ -1984,7 +1987,7 @@
         "required": [
           "client_name",
           "scopes",
-          "resource",
+          "resources",
           "expires_at"
         ]
       },
@@ -7681,7 +7684,7 @@
         "x-gradiated-audience": "console",
         "operationId": "getOAuthDevice",
         "summary": "Look up a pending OAuth device authorization",
-        "description": "Returns the client display name, requested scopes, target resource, and expiry for a pending device authorization code.",
+        "description": "Returns the client display name, requested scopes, target resources, and expiry for a pending device authorization code.",
         "tags": [
           "Session"
         ],
@@ -14593,7 +14596,7 @@
       "post": {
         "operationId": "createTrainingToken",
         "summary": "Create a training token",
-        "description": "Signs a ten-minute JWT with which the console calls the training API for this workspace as the signed-in member. Workspace credentials cannot call it.",
+        "description": "Signs a ten-minute access token (grada_ + an ES256 JWT for the training audience) with which the console calls the training API for this workspace as the signed-in member. Workspace credentials cannot call it.",
         "tags": [
           "Workspaces"
         ],

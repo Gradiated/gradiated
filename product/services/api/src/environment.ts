@@ -62,6 +62,8 @@ const ApiOnlyEnvironmentSchema = z.object({
   CONTENTS_BUCKET: z.string().min(1).optional(),
   METRICS_PORT: PortSchema.default(9_464),
   MCP_RESOURCE_URL: z.url().default("https://mcp.gradiated.com/mcp"),
+  // The inference gateway's OAuth resource; default BETTER_AUTH_URL + /inference.
+  INFERENCE_RESOURCE_URL: z.url().optional(),
   PROFILING_INGEST_TOKEN: z.string().min(32).optional(),
   PROFILING_HOST: z.string().min(1).default("0.0.0.0"),
   PROFILING_PORT: PortSchema.default(3_003),

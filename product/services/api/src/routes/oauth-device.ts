@@ -22,7 +22,7 @@ const getOAuthDeviceRoute = createRoute({
   operationId: "getOAuthDevice",
   summary: "Look up a pending OAuth device authorization",
   description:
-    "Returns the client display name, requested scopes, target resource, and expiry for a pending device authorization code.",
+    "Returns the client display name, requested scopes, target resources, and expiry for a pending device authorization code.",
   tags: ["Session"],
   request: {
     query: OAuthDeviceQuerySchema,
@@ -129,7 +129,7 @@ export const registerOAuthDeviceRoutes = (
       {
         client_name: device.clientName,
         scopes: device.scopes,
-        resource: device.resource,
+        resources: device.resources,
         expires_at: device.expiresAt.toISOString(),
       },
       200,

@@ -177,7 +177,7 @@ export interface paths {
     };
     /**
      * Look up a pending OAuth device authorization
-     * @description Returns the client display name, requested scopes, target resource, and expiry for a pending device authorization code.
+     * @description Returns the client display name, requested scopes, target resources, and expiry for a pending device authorization code.
      */
     get: operations["getOAuthDevice"];
     put?: never;
@@ -1313,7 +1313,7 @@ export interface paths {
     put?: never;
     /**
      * Create a training token
-     * @description Signs a ten-minute JWT with which the console calls the training API for this workspace as the signed-in member. Workspace credentials cannot call it.
+     * @description Signs a ten-minute access token (grada_ + an ES256 JWT for the training audience) with which the console calls the training API for this workspace as the signed-in member. Workspace credentials cannot call it.
      */
     post: operations["createTrainingToken"];
     delete?: never;
@@ -2048,7 +2048,7 @@ export interface components {
     OAuthDeviceInfo: {
       client_name: string;
       scopes: string[];
-      resource: string;
+      resources: string[];
       /**
        * Format: date-time
        * @example 2026-08-16T12:00:00.000Z

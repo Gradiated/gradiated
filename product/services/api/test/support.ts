@@ -35,8 +35,13 @@ export const authenticated: AuthService = {
   handler: async () => new Response(null, { status: 404 }),
   authorizationServerMetadata: async () => Response.json({}),
   resolveSession: async () => user,
-  signTrainingToken: async () => {
-    throw new Error("No test signs training tokens through this service.");
+  resources: {
+    training: "https://api.gradiated.com",
+    inference: "https://api.gradiated.com/inference",
+    mcp: "https://mcp.gradiated.com/mcp",
+  },
+  signAccessToken: async () => {
+    throw new Error("No test signs access tokens through this service.");
   },
   signServiceToken: async () => {
     throw new Error("No test signs service tokens through this service.");
@@ -47,7 +52,8 @@ export const anonymous: AuthService = {
   handler: authenticated.handler,
   authorizationServerMetadata: authenticated.authorizationServerMetadata,
   resolveSession: async () => null,
-  signTrainingToken: authenticated.signTrainingToken,
+  resources: authenticated.resources,
+  signAccessToken: authenticated.signAccessToken,
   signServiceToken: authenticated.signServiceToken,
 };
 
@@ -59,7 +65,8 @@ export const sessionStoreDown: AuthService = {
   resolveSession: async () => {
     throw new SessionStoreError("session store unreachable");
   },
-  signTrainingToken: authenticated.signTrainingToken,
+  resources: authenticated.resources,
+  signAccessToken: authenticated.signAccessToken,
   signServiceToken: authenticated.signServiceToken,
 };
 

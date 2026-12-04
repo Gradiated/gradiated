@@ -30,7 +30,7 @@ describe("GET /api/v1/me/oauth-device", () => {
     const lookupPendingDeviceCode = vi.fn(async () => ({
       clientName: "grad CLI",
       scopes: ["training", "offline_access"],
-      resource: "https://api.gradiated.com",
+      resources: ["https://api.gradiated.com"],
       expiresAt,
     }));
     const app = createTestApp({
@@ -48,7 +48,7 @@ describe("GET /api/v1/me/oauth-device", () => {
     await expect(response.json()).resolves.toEqual({
       client_name: "grad CLI",
       scopes: ["training", "offline_access"],
-      resource: "https://api.gradiated.com",
+      resources: ["https://api.gradiated.com"],
       expires_at: expiresAt.toISOString(),
     });
   });

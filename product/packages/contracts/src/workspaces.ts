@@ -116,7 +116,7 @@ export const OAuthDeviceInfoSchema = z
   .object({
     client_name: z.string(),
     scopes: z.array(z.string()),
-    resource: z.string(),
+    resources: z.array(z.string()),
     expires_at: TimestampSchema,
   })
   .openapi("OAuthDeviceInfo");

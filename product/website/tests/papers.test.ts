@@ -420,6 +420,28 @@ describe("papers helpers", () => {
 });
 
 describe("papers pages SSR", () => {
+  const expectSummary = (
+    html: string,
+    paper: PaperGuide,
+    className: string,
+  ) => {
+    const phrase = paperComparison.get(paper.slug)!.summaryEmphasis;
+    const parts = paper.oneLiner.split(phrase);
+    expect(parts).toHaveLength(2);
+    expect(phrase).not.toBe(paper.oneLiner);
+    expect(html).toContain(
+      renderToString(
+        createElement(
+          "p",
+          { className },
+          parts[0],
+          createElement("strong", null, phrase),
+          parts[1],
+        ),
+      ),
+    );
+  };
+
   const renderCatalog = (
     items: readonly PaperGuide[] = papers,
     initialView: "list" | "grid" = "list",
@@ -450,7 +472,7 @@ describe("papers pages SSR", () => {
     );
     for (const heading of [
       "Year",
-      "Method &amp; TL;DR",
+      "Method",
       "When to use it",
       "Why it helps",
     ]) {
@@ -523,7 +545,7 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain("LoC");
   });
 
-  it("renders each full TL;DR in bold and two guidance bullets per heading in both layouts", () => {
+  it("emphasizes one phrase in each summary and renders two guidance bullets per heading in both layouts", () => {
     for (const paper of papers) {
       const guidance = paperComparison.get(paper.slug)!;
       const expectedLists = [guidance.useWhen, guidance.reason].map(
@@ -554,9 +576,7 @@ describe("papers pages SSR", () => {
           (match) => match[1],
         );
         expect(lists).toEqual(expectedLists);
-        expect(html).toContain(
-          renderToString(createElement("strong", null, paper.oneLiner)),
-        );
+        expectSummary(html, paper, "gr-papers-oneliner");
       }
     }
   });
@@ -635,9 +655,7 @@ describe("papers pages SSR", () => {
       );
 
       expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
-      expect(html).toContain(
-        renderToString(createElement("strong", null, paper.oneLiner)),
-      );
+      expectSummary(html, paper, "gr-lede gr-paper-lede");
       expect(html, `katex-error in ${paper.slug}`).not.toContain("katex-error");
       expect(html).not.toContain("/training/runs/new?");
       expect(html).not.toContain("no managed one-click recipe");

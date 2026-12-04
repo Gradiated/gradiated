@@ -2,6 +2,7 @@ export const paperComparison = new Map([
   [
     "grpo",
     {
+      summaryEmphasis: "above the group average",
       useWhen: [
         {
           before: "You can generate and score ",
@@ -32,6 +33,7 @@ export const paperComparison = new Map([
   [
     "dr-grpo",
     {
+      summaryEmphasis: "long mistakes",
       useWhen: [
         {
           before: "",
@@ -62,6 +64,7 @@ export const paperComparison = new Map([
   [
     "dapo",
     {
+      summaryEmphasis: "mixed outcomes",
       useWhen: [
         {
           before: "Too many questions produce ",
@@ -91,6 +94,7 @@ export const paperComparison = new Map([
   [
     "cispo",
     {
+      summaryEmphasis: "keep contributing",
       useWhen: [
         {
           before: "You ",
@@ -121,6 +125,7 @@ export const paperComparison = new Map([
   [
     "gspo",
     {
+      summaryEmphasis: "whole answer",
       useWhen: [
         {
           before: "You reuse answers, and a few ",
@@ -152,6 +157,7 @@ export const paperComparison = new Map([
   [
     "rloo",
     {
+      summaryEmphasis: "average of the other answers",
       useWhen: [
         {
           before: "You can sample ",
@@ -181,6 +187,7 @@ export const paperComparison = new Map([
   [
     "vapo",
     {
+      summaryEmphasis: "uses a critic",
       useWhen: [
         {
           before: "Some problems take ",
@@ -210,6 +217,7 @@ export const paperComparison = new Map([
   [
     "gkd",
     {
+      summaryEmphasis: "student writes its own answer",
       useWhen: [
         {
           before: "The student follows worked examples but ",
@@ -240,6 +248,7 @@ export const paperComparison = new Map([
   [
     "minillm",
     {
+      summaryEmphasis: "reverse KL",
       useWhen: [
         {
           before: "A small student struggles to imitate ",
@@ -269,6 +278,7 @@ export const paperComparison = new Map([
   [
     "sdft",
     {
+      summaryEmphasis: "sees a worked example",
       useWhen: [
         {
           before: "The model does noticeably better when you ",

@@ -155,11 +155,21 @@ const PaperModelCell = ({
   );
 };
 
-const PaperTldr = ({ text }: { text: string }): ReactElement => (
-  <strong>
-    <RichMathText inline text={text} />
-  </strong>
-);
+const PaperTldr = ({ paper }: { paper: PaperGuide }): ReactElement => {
+  const { oneLiner } = paper;
+  const emphasis = paperComparison.get(paper.slug)?.summaryEmphasis ?? "";
+  const start = oneLiner.indexOf(emphasis);
+
+  if (!emphasis || start < 0) return <RichMathText inline text={oneLiner} />;
+
+  return (
+    <>
+      <RichMathText inline text={oneLiner.slice(0, start)} />
+      <strong>{emphasis}</strong>
+      <RichMathText inline text={oneLiner.slice(start + emphasis.length)} />
+    </>
+  );
+};
 
 const PaperGuidance = ({
   paper,
@@ -240,7 +250,7 @@ const PaperCatalogListing = ({
           Year
         </span>
         <span className="gr-label" role="columnheader">
-          Method &amp; TL;DR
+          Method
         </span>
         <span className="gr-label" role="columnheader">
           When to use it
@@ -272,7 +282,7 @@ const PaperCatalogListing = ({
               </Link>
               <div className="gr-papers-summary">
                 <p className="gr-papers-oneliner">
-                  <PaperTldr text={paper.oneLiner} />
+                  <PaperTldr paper={paper} />
                 </p>
                 <div className="gr-papers-row-meta">
                   <span>{paper.authors}</span>
@@ -330,7 +340,7 @@ const PaperCatalogListing = ({
                   {paper.shortTitle}
                 </Link>
                 <p className="gr-papers-oneliner">
-                  <PaperTldr text={paper.oneLiner} />
+                  <PaperTldr paper={paper} />
                 </p>
               </div>
             </div>
@@ -746,7 +756,7 @@ export const PaperDetailPage = ({
             </p>
 
             <p className="gr-lede gr-paper-lede">
-              <PaperTldr text={paper.oneLiner} />
+              <PaperTldr paper={paper} />
             </p>
           </header>
 

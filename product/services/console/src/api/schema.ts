@@ -2408,11 +2408,15 @@ export interface components {
        * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
        */
       id: string | null;
-      /** @description The OAuth client an access token was issued to; null for an API key. */
+      /**
+       * @description The OAuth client an access token was issued to; null for an API key.
+       * @default null
+       */
       client_id: string | null;
       /**
        * Format: date-time
        * @description When an access token expires; null for an API key.
+       * @default null
        * @example 2026-08-16T12:00:00.000Z
        */
       expires_at: string | null;

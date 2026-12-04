@@ -119,6 +119,8 @@ export interface PendingDeviceAuthorization {
 export type DevicePollResult =
   | {
       outcome: "approved";
+      // The consumed code: releaseDeviceCode puts it back if issuance fails.
+      codeId: string;
       clientId: string;
       userId: string;
       workspaceId: string;
@@ -165,6 +167,9 @@ export interface OAuthDeviceService {
     clientId: string;
     resources?: readonly string[];
   }): Promise<DevicePollResult>;
+  // A consumed code whose token issuance failed is approved again, so the
+  // client's next poll can still redeem it.
+  releaseDeviceCode(input: { codeId: string }): Promise<void>;
   ensureBuiltInClients(input: {
     resources: readonly OAuthResourceSeed[];
     clients: readonly BuiltInOAuthClient[];
@@ -416,6 +421,7 @@ export const createOAuthDeviceService = (
 
       return {
         outcome: "approved",
+        codeId: row.id,
         clientId: consumed.clientId,
         userId: consumed.userId,
         workspaceId: consumed.workspaceId,
@@ -423,6 +429,10 @@ export const createOAuthDeviceService = (
         resources: consumed.resources,
         resource,
       };
+    },
+
+    async releaseDeviceCode(input) {
+      await store.releaseConsumedDeviceCode({ id: input.codeId, now: clock() });
     },
 
     async ensureBuiltInClients(input) {

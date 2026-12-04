@@ -2943,6 +2943,7 @@
               "string",
               "null"
             ],
+            "default": null,
             "description": "The OAuth client an access token was issued to; null for an API key."
           },
           "expires_at": {
@@ -2951,6 +2952,7 @@
               "null"
             ],
             "format": "date-time",
+            "default": null,
             "example": "2026-08-16T12:00:00.000Z",
             "description": "When an access token expires; null for an API key."
           },
@@ -3001,8 +3003,6 @@
         "required": [
           "type",
           "id",
-          "client_id",
-          "expires_at",
           "organization_id",
           "workspace_id",
           "workspace_name",

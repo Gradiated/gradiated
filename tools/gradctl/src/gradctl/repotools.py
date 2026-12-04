@@ -90,7 +90,8 @@ TOOLS = (
     # Observability checks over the rendered monitoring configuration.
     Tool('deps', 'gradiated-auth', (python('tools/vendor/gradiated-auth.py'),),
          'Vendor @gradiated/auth from a Gradiated/grad commit (--commit SHA re-pins; --check rebuilds and compares)',
-         network=False, requires=('pnpm',)),
+         # It downloads the grad commit from GitHub; CI runs the script by path.
+         network=True, requires=('pnpm',)),
     Tool('observability', 'check', (python('tools/observability/check.py'),),
          'Check alert and dashboard links, PromQL, and probe and stall behaviour (--promtool PATH)',
          effects='read', network=False,

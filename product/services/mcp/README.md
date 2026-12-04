@@ -45,18 +45,22 @@ to the workspace itself. The server forwards the client's address so the API's
 per-IP limits apply per client.
 
 The API is the OAuth authorization server, Better Auth's OAuth provider at
-issuer `https://api.gradiated.com/api/auth`, with its RFC 8414 metadata at
-`https://api.gradiated.com/.well-known/oauth-authorization-server/api/auth`.
+issuer `https://api.gradiated.com`, with its RFC 8414 metadata at
+`https://api.gradiated.com/.well-known/oauth-authorization-server`.
 A request without a credential gets a 401 whose `WWW-Authenticate` names this
 server's RFC 9728 metadata, `/.well-known/oauth-protected-resource/mcp`, which
 points at that issuer. Clients register themselves (dynamic client
 registration, public clients with PKCE), and the user signs in and consents in
 the console at `/oauth/consent`, choosing one workspace. The consent's
-reference ID is that workspace; access tokens are opaque, prefixed `grado_`,
-last an hour, and carry the `mcp` scope and the workspace. Refresh tokens last
-30 days.
+reference ID is that workspace. Access tokens are `grada_` followed by an
+ES256 JWT (`typ: at+jwt`) for the MCP resource (`https://mcp.gradiated.com/mcp`),
+last ten minutes, and carry the `mcp` scope, the workspace (`ws`) and the
+organization (`org`); this server verifies them with `@gradiated/auth` against
+the API's keys before asking the API who they name. Refresh tokens are
+`gradr_`, rotate on every use and last 30 days (docs/AUTH_TOKENS.md).
 
-The server caches each credential's identity in Valkey for five minutes, so
+The server caches an API key's identity in Valkey for five minutes, and an
+access token's for 15 seconds (under its verified claims), so
 most requests skip `GET /api/v1/credentials/current`; revocation still applies
 to every tool call, which the API authorizes. Entries are named and encrypted
 (AES-256-GCM) with keys derived from the credential, so the cache alone reveals

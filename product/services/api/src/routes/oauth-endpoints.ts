@@ -274,6 +274,24 @@ export const registerOAuthEndpointRoutes = (
         "Cannot combine the mcp scope with training in one request.",
       );
 
+    // As on GET: a client registered for one resource may omit it.
+    if (params && !params.resource?.length) {
+      const clientId = first(params, "client_id");
+      const registered = clientId
+        ? await oauthDevice.clientResources(clientId)
+        : undefined;
+      if (registered?.length === 1) {
+        params.resource = [registered[0]!];
+
+        return forwardToBetterAuth(auth, context.req.raw, {
+          body: encodeOAuthBody(
+            context.req.header("content-type") ?? null,
+            params,
+          ),
+        });
+      }
+    }
+
     return forwardToBetterAuth(auth, context.req.raw, { body: rawBody });
   });
 

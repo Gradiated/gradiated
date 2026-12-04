@@ -173,6 +173,7 @@ export const unservedDependencies = (): AppDependencies => ({
       lookupPendingDeviceCode: unserved("oauthDevice.lookupPendingDeviceCode"),
       decideDeviceCode: unserved("oauthDevice.decideDeviceCode"),
       pollDeviceCode: unserved("oauthDevice.pollDeviceCode"),
+      releaseDeviceCode: unserved("oauthDevice.releaseDeviceCode"),
       clientResources: unserved("oauthDevice.clientResources"),
       ensureBuiltInClients: unserved("oauthDevice.ensureBuiltInClients"),
     },

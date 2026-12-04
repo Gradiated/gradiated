@@ -171,7 +171,7 @@ const resourcesOf = (value: unknown): string[] =>
 // RFC 8628 on our device codes: the console approval chooses the workspace,
 // which the provider's built-in device flow cannot carry, and the provider
 // issues the tokens. Each token names one approved resource.
-const deviceCodeGrant =
+export const deviceCodeGrant =
   (oauthDevice: OAuthDeviceService): OAuthExtensionGrantHandler =>
   async ({ ctx, provider }) => {
     const body = (ctx.body ?? {}) as Record<string, unknown>;
@@ -190,17 +190,30 @@ const deviceCodeGrant =
     if (poll.outcome !== "approved")
       throw oauthError(poll.outcome, poll.description);
 
-    const user = await ctx.context.internalAdapter.findUserById(poll.userId);
+    let user;
+    try {
+      user = await ctx.context.internalAdapter.findUserById(poll.userId);
+    } catch (error) {
+      await oauthDevice.releaseDeviceCode({ codeId: poll.codeId });
+      throw error;
+    }
     if (!user) throw invalidGrant("The approving user no longer exists.");
 
-    return provider.issueTokens({
-      client,
-      user,
-      scopes: poll.scopes,
-      resources: [poll.resource],
-      originalResources: poll.resources,
-      referenceId: poll.workspaceId,
-    });
+    // A transient failure (database, signing keys) must not burn the code:
+    // the next poll redeems it.
+    try {
+      return await provider.issueTokens({
+        client,
+        user,
+        scopes: poll.scopes,
+        resources: [poll.resource],
+        originalResources: poll.resources,
+        referenceId: poll.workspaceId,
+      });
+    } catch (error) {
+      await oauthDevice.releaseDeviceCode({ codeId: poll.codeId });
+      throw error;
+    }
   };
 
 // grad's device-flow client: public, and linked to grad's training resource.

@@ -171,6 +171,7 @@ export interface OAuthDeviceStore {
     id: string;
     now: Date;
   }): Promise<ConsumedDeviceCodeRecord | undefined>;
+  releaseConsumedDeviceCode(input: { id: string; now: Date }): Promise<void>;
   ensureResources(resources: readonly OAuthResourceSeed[]): Promise<void>;
   upsertBuiltInClient(client: BuiltInOAuthClient, now: Date): Promise<void>;
 }
@@ -386,6 +387,22 @@ const buildOAuthDeviceStore = (
     return consumed
       ? ConsumedDeviceCodeRecordSchema.parse(consumed)
       : undefined;
+  },
+
+  async releaseConsumedDeviceCode(input) {
+    const parsedId = UuidSchema.parse(input.id);
+    const parsedNow = z.date().parse(input.now);
+
+    await database
+      .update(oauthDeviceCodes)
+      .set({ status: "approved" })
+      .where(
+        and(
+          eq(oauthDeviceCodes.id, parsedId),
+          eq(oauthDeviceCodes.status, "consumed"),
+          gt(oauthDeviceCodes.expiresAt, parsedNow),
+        ),
+      );
   },
 
   // The provider seeds resource settings itself; rows must exist first for client links.

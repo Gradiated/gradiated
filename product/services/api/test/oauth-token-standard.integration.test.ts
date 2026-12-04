@@ -500,6 +500,35 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       expect(body.refresh_token).toMatch(/^gradr_/);
     });
 
+    it("fills in the client's one resource on a POST authorization request", async () => {
+      const user = await harness.signInNewUser("post-authorize@example.test");
+      const clientId = await registerMcpClient();
+
+      const response = await harness.request("/api/auth/oauth2/authorize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Cookie: user.cookie,
+          Origin: consoleUrl,
+        },
+        body: new URLSearchParams({
+          response_type: "code",
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          scope: "mcp offline_access",
+          state: "state",
+          code_challenge: pkcePair().challenge,
+          code_challenge_method: "S256",
+        }),
+      });
+
+      expect(response.status).toBeLessThan(400);
+      const location = await redirectLocation(response);
+      expect(`${location.origin}${location.pathname}`).toBe(
+        `${consoleUrl}/oauth/consent`,
+      );
+    });
+
     it("refuses the mcp scope next to training", async () => {
       const user = await harness.signInNewUser("mixed@example.test");
       const clientId = await registerMcpClient();
@@ -715,6 +744,37 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       );
       expect(inference.status).toBe(400);
       expect(await inference.json()).toMatchObject({ error: "invalid_target" });
+    });
+
+    it("redeems a released code: a failed issuance does not burn it", async () => {
+      const user = await harness.signInNewUser("released@example.test");
+      const deviceCode = await deviceLogin(user, user.workspaceId);
+      const consumed = await harness.oauthDevice.pollDeviceCode({
+        deviceCode,
+        clientId: "grad-cli",
+        resources: [trainingResource],
+      });
+      expect(consumed.outcome).toBe("approved");
+
+      await harness.oauthDevice.releaseDeviceCode({
+        codeId: (consumed as { codeId: string }).codeId,
+      });
+      const issued = await token([
+        ["grant_type", DEVICE_GRANT],
+        ["device_code", deviceCode],
+        ["client_id", "grad-cli"],
+        ["resource", trainingResource],
+      ]);
+      expect(issued.status).toBe(200);
+
+      // Once issued, it stays consumed.
+      const again = await token([
+        ["grant_type", DEVICE_GRANT],
+        ["device_code", deviceCode],
+        ["client_id", "grad-cli"],
+      ]);
+      expect(again.status).toBe(400);
+      expect(await again.json()).toMatchObject({ error: "invalid_grant" });
     });
 
     it("answers polls with the RFC 8628 errors and consumes a code once", async () => {

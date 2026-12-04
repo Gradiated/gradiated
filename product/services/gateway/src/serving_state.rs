@@ -63,6 +63,17 @@ const STATUS_CACHE_TTL: Duration = Duration::from_secs(1);
 /// Far above the number of live releases; it bounds entries left by retired ones.
 const STATUS_CACHE_CAPACITY: usize = 10_000;
 
+/// docs/AUTH_TOKENS.md §4: a removed member's token is refused within 15 s.
+pub(crate) const MEMBER_CACHE_TTL: Duration = Duration::from_secs(15);
+
+pub(crate) fn member_cache_ttl(record_cache_ttl: Duration) -> Duration {
+    record_cache_ttl.min(MEMBER_CACHE_TTL)
+}
+
+pub(crate) fn member_cache_key(organization_id: Uuid, user_id: Uuid) -> String {
+    format!("member:{organization_id}:{user_id}")
+}
+
 /// The read-through key of a `GatewayModel`. Records under the earlier
 /// `model:<id>` key predate `organization_id` and would read as public, so this
 /// gateway never reads them; gateways still on that key keep their own entries.
@@ -86,6 +97,12 @@ pub trait ServingState: Send + Sync {
         &self,
         organization_id: Uuid,
     ) -> Result<Option<GatewayAccount>, ServingStateError>;
+
+    async fn member(
+        &self,
+        organization_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<crate::domain::GatewayMember>, ServingStateError>;
 
     /// The model a request names, if this caller may see it. Another
     /// organization's own model is `None`, exactly like an unknown ID.
@@ -265,6 +282,22 @@ impl ValkeyServingState {
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<Option<String>, PostgresError>>,
     {
+        self.read_through_for(kind, key, self.record_cache_ttl, load)
+            .await
+    }
+
+    async fn read_through_for<T, F, Fut>(
+        &self,
+        kind: &'static str,
+        key: String,
+        ttl: Duration,
+        load: F,
+    ) -> Result<Option<T>, ServingStateError>
+    where
+        T: DeserializeOwned,
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<Option<String>, PostgresError>>,
+    {
         if let Some(cached) = self.cached_record(kind, &key).await? {
             return Ok(Some(cached));
         }
@@ -275,7 +308,7 @@ impl ValkeyServingState {
                     return Ok(Some(cached));
                 }
 
-                self.load_record(kind, &key, load).await
+                self.load_record(kind, &key, ttl, load).await
             })
             .await
     }
@@ -294,6 +327,7 @@ impl ValkeyServingState {
         &self,
         kind: &'static str,
         key: &str,
+        ttl: Duration,
         load: F,
     ) -> Result<Option<T>, ServingStateError>
     where
@@ -308,7 +342,7 @@ impl ValkeyServingState {
         // Caching after parsing keeps a record this gateway cannot read out of the
         // cache, where it would fail every later request for the same key.
         let parsed = parse_record(kind, &record)?;
-        let ttl_seconds = self.record_cache_ttl.as_secs().max(1);
+        let ttl_seconds = ttl.as_secs().max(1);
         let _: () = self
             .query(
                 redis::cmd("SET")
@@ -583,6 +617,20 @@ impl ServingState for ValkeyServingState {
             "GatewayWorkspace",
             format!("workspace:{workspace_id}"),
             || self.database.workspace_json(workspace_id),
+        )
+        .await
+    }
+
+    async fn member(
+        &self,
+        organization_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<crate::domain::GatewayMember>, ServingStateError> {
+        self.read_through_for(
+            "GatewayMember",
+            member_cache_key(organization_id, user_id),
+            member_cache_ttl(self.record_cache_ttl),
+            || self.database.member_json(organization_id, user_id),
         )
         .await
     }

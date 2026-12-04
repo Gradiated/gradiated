@@ -46,6 +46,19 @@ pub struct GatewayConfig {
     pub head_preview_workspace_ids: Vec<uuid::Uuid>,
     pub openrouter: OpenRouterConfig,
     pub fallback_routes: crate::runtime::FallbackRoutes,
+    pub access_tokens: Option<AccessTokenConfig>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AccessTokenConfig {
+    /// Content `on` accepts access tokens; read every five seconds.
+    pub switch_file: std::path::PathBuf,
+    pub issuer: String,
+    pub audience: String,
+    pub jwks_url: String,
+    /// GATEWAY_ACCESS_TOKENS_WORKER_READY: set only once the usage worker accepts keyless
+    /// events; a token event would otherwise stall the settlement stream.
+    pub worker_ready: Option<String>,
 }
 
 /// Outbound OpenRouter configuration for the migration and loopback tests.
@@ -162,6 +175,7 @@ impl fmt::Debug for GatewayConfig {
             )
             .field("openrouter", &self.openrouter)
             .field("fallback_routes", &self.fallback_routes)
+            .field("access_tokens", &self.access_tokens)
             .finish()
     }
 }
@@ -172,6 +186,7 @@ impl TryFrom<Environment> for GatewayConfig {
     fn try_from(environment: Environment) -> Result<Self, ConfigError> {
         let valkey_iam = environment.valkey_iam()?;
         let openrouter = environment.openrouter()?;
+        let access_tokens = environment.access_tokens()?;
         let fallback_routes = match environment.gateway_fallback_routes.as_deref() {
             Some(raw) => crate::runtime::FallbackRoutes::parse(Some(raw))
                 .ok_or(ConfigError::FallbackRoutes)?,
@@ -222,6 +237,7 @@ impl TryFrom<Environment> for GatewayConfig {
             head_preview_workspace_ids,
             openrouter,
             fallback_routes,
+            access_tokens,
         })
     }
 }
@@ -298,11 +314,81 @@ struct Environment {
     sglang_api_key: Option<String>,
 
     gateway_fallback_routes: Option<String>,
+    gateway_access_tokens_switch_file: Option<String>,
+    gateway_access_token_issuer: Option<String>,
+    gateway_access_token_audience: Option<String>,
+    gateway_access_token_jwks_url: Option<String>,
+    gateway_access_tokens_worker_ready: Option<String>,
     openrouter_api_key: Option<String>,
     openrouter_base_url: Option<String>,
 }
 
 impl Environment {
+    fn access_tokens(&self) -> Result<Option<AccessTokenConfig>, ConfigError> {
+        let set = |value: &Option<String>| value.clone().filter(|value| !value.is_empty());
+        let settings = [
+            (
+                "GATEWAY_ACCESS_TOKENS_SWITCH_FILE",
+                set(&self.gateway_access_tokens_switch_file),
+            ),
+            (
+                "GATEWAY_ACCESS_TOKEN_ISSUER",
+                set(&self.gateway_access_token_issuer),
+            ),
+            (
+                "GATEWAY_ACCESS_TOKEN_AUDIENCE",
+                set(&self.gateway_access_token_audience),
+            ),
+            (
+                "GATEWAY_ACCESS_TOKEN_JWKS_URL",
+                set(&self.gateway_access_token_jwks_url),
+            ),
+        ];
+        let missing: Vec<&str> = settings
+            .iter()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| *name)
+            .collect();
+        if missing.len() == settings.len() {
+            return Ok(None);
+        }
+        if !missing.is_empty() {
+            return Err(ConfigError::AccessTokens(format!(
+                "set all four access-token settings or none; missing {}",
+                missing.join(", ")
+            )));
+        }
+        let [(_, Some(switch_file)), (_, Some(issuer)), (_, Some(audience)), (_, Some(jwks_url))] =
+            settings
+        else {
+            unreachable!("every setting is present");
+        };
+        let web = |value: &str| {
+            value.parse::<Uri>().ok().is_some_and(|uri| {
+                matches!(uri.scheme_str(), Some("https" | "http")) && uri.host().is_some()
+            })
+        };
+        for (name, value) in [
+            ("GATEWAY_ACCESS_TOKEN_ISSUER", &issuer),
+            ("GATEWAY_ACCESS_TOKEN_AUDIENCE", &audience),
+            ("GATEWAY_ACCESS_TOKEN_JWKS_URL", &jwks_url),
+        ] {
+            if !web(value) {
+                return Err(ConfigError::AccessTokens(format!(
+                    "{name} must be an http(s) URL"
+                )));
+            }
+        }
+
+        Ok(Some(AccessTokenConfig {
+            switch_file: switch_file.into(),
+            issuer,
+            audience,
+            jwks_url,
+            worker_ready: set(&self.gateway_access_tokens_worker_ready),
+        }))
+    }
+
     fn openrouter(&self) -> Result<OpenRouterConfig, ConfigError> {
         let base_url = self
             .openrouter_base_url
@@ -418,6 +504,8 @@ pub enum ConfigError {
     OpenRouterBaseUrl,
     #[error("GATEWAY_FALLBACK_ROUTES must contain valid Baseten or Modal routes")]
     FallbackRoutes,
+    #[error("access tokens: {0}")]
+    AccessTokens(String),
     #[error("GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS must be comma-separated workspace UUIDs")]
     HeadPreviewWorkspaces,
 }
@@ -506,6 +594,10 @@ mod tests {
         assert_eq!(config.balance_per_concurrency_slot_nano_usd, 1_000_000_000);
         assert_eq!(config.settlement_backlog_limit, 100_000);
         assert_eq!(config.valkey_iam(), None);
+        assert_eq!(
+            config.access_tokens, None,
+            "access tokens are off by default"
+        );
         assert_eq!(config.sglang_api_key, None);
         assert_eq!(config.database_ca_bundle_path, None);
         assert!(config.compliance().zdr);
@@ -747,6 +839,76 @@ mod tests {
             let error = minimal_with(overrides).expect_err("the override is invalid");
 
             assert!(expected(&error), "{overrides:?} gave {error:?}");
+        }
+    }
+
+    #[test]
+    fn access_tokens_take_all_four_settings_or_none() {
+        let full = [
+            (
+                "GATEWAY_ACCESS_TOKENS_SWITCH_FILE",
+                "/etc/gateway/access-tokens",
+            ),
+            ("GATEWAY_ACCESS_TOKEN_ISSUER", "https://api.gradiated.com"),
+            (
+                "GATEWAY_ACCESS_TOKEN_AUDIENCE",
+                "https://api.gradiated.com/inference",
+            ),
+            (
+                "GATEWAY_ACCESS_TOKEN_JWKS_URL",
+                "http://api.gradiated.svc.cluster.local:3000/api/auth/jwks",
+            ),
+        ];
+        assert_eq!(
+            minimal_with(&full).unwrap().access_tokens,
+            Some(AccessTokenConfig {
+                switch_file: "/etc/gateway/access-tokens".into(),
+                issuer: "https://api.gradiated.com".to_owned(),
+                audience: "https://api.gradiated.com/inference".to_owned(),
+                jwks_url: "http://api.gradiated.svc.cluster.local:3000/api/auth/jwks".to_owned(),
+                worker_ready: None,
+            })
+        );
+
+        for missing in 0..full.len() {
+            let partial: Vec<_> = full
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != missing)
+                .map(|(_, pair)| *pair)
+                .collect();
+            let error = minimal_with(&partial).unwrap_err().to_string();
+            assert!(error.contains(full[missing].0), "{error}");
+        }
+
+        let ready = [
+            full.as_slice(),
+            &[(
+                "GATEWAY_ACCESS_TOKENS_WORKER_READY",
+                "generation-credentials-v1",
+            )],
+        ]
+        .concat();
+        assert_eq!(
+            minimal_with(&ready)
+                .unwrap()
+                .access_tokens
+                .unwrap()
+                .worker_ready
+                .as_deref(),
+            Some("generation-credentials-v1")
+        );
+
+        for (name, value) in [
+            ("GATEWAY_ACCESS_TOKEN_ISSUER", "api.gradiated.com"),
+            ("GATEWAY_ACCESS_TOKEN_AUDIENCE", "inference"),
+            ("GATEWAY_ACCESS_TOKEN_JWKS_URL", "file:///jwks.json"),
+        ] {
+            let mut invalid = full.to_vec();
+            invalid.retain(|(other, _)| *other != name);
+            invalid.push((name, value));
+            let error = minimal_with(&invalid).unwrap_err().to_string();
+            assert!(error.contains(name) && error.contains("URL"), "{error}");
         }
     }
 }

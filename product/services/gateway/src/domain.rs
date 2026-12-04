@@ -33,6 +33,14 @@ pub struct GatewayWorkspace {
     pub archived_at: Option<DateTime<Utc>>,
 }
 
+/// `active`: an active membership, or verified staff as in `auth_principals_v1`.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+pub struct GatewayMember {
+    pub organization_id: Uuid,
+    pub user_id: Uuid,
+    pub active: bool,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum OrganizationKind {

@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use crate::{
     auth::{
-        authenticate_credential, authorize_access, extract_api_key, AccessError,
-        AuthenticatedIdentity,
+        authenticate_credential, authorize_access, extract_credential, AccessError,
+        AuthenticatedIdentity, Credential, Presented,
     },
     generation::{CapturedPricing, CapturedPricingError},
     healthy_deployment_count,
@@ -18,9 +18,12 @@ use crate::{
     request::parse_target,
     runtime::{openrouter_supports_parameter, FallbackRoutes},
     serving_state::{ServingState, ServingStateError},
+    token_auth::Subject,
     CatalogModel, ExternalModel, GatewayError, GatewayModel, GatewayModelDeployment,
     InferenceRequest, ModelAccess, RequestKind,
 };
+
+const MAX_CLIENT_ID_CHARS: usize = 300;
 
 /// A runtime scheduling hint that only internal callers may set.
 const RUNTIME_PRIORITY_HEADER: &str = "x-vllm-priority";
@@ -282,6 +285,7 @@ pub struct RequestCoordinator {
     /// Empty by default (GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS).
     head_preview_workspace_ids: Vec<Uuid>,
     fallback_routes: Option<FallbackRoutes>,
+    access_tokens: Option<Arc<crate::token_auth::AccessTokens>>,
 }
 
 impl RequestCoordinator {
@@ -291,7 +295,13 @@ impl RequestCoordinator {
             verification_workspace_id: None,
             head_preview_workspace_ids: Vec::new(),
             fallback_routes: (!cfg!(test)).then(FallbackRoutes::default),
+            access_tokens: None,
         }
+    }
+
+    pub fn with_access_tokens(mut self, tokens: Arc<crate::token_auth::AccessTokens>) -> Self {
+        self.access_tokens = Some(tokens);
+        self
     }
 
     pub fn with_verification_workspace(mut self, workspace_id: Option<Uuid>) -> Self {
@@ -807,7 +817,15 @@ impl RequestCoordinator {
         headers: &HeaderMap,
         received_at: DateTime<Utc>,
     ) -> Result<Authorization, GatewayError> {
-        let digest = extract_api_key(headers)?.digest();
+        let accepting = self
+            .access_tokens
+            .as_ref()
+            .is_some_and(|tokens| tokens.accepting());
+        let key = match extract_credential(headers, accepting)? {
+            Presented::ApiKey(key) => key,
+            Presented::AccessToken(token) => return self.authorize_token(token, received_at).await,
+        };
+        let digest = key.digest();
         let credential = self
             .serving_state
             .credential(&digest)
@@ -817,6 +835,7 @@ impl RequestCoordinator {
         // A record cached before the field existed may be OpenRouter's, so it is
         // treated as OpenRouter's until the cache refreshes it.
         let from_openrouter = credential.openrouter_channel != Some(false);
+        let api_key_id = credential.api_key_id;
         let identity = authenticate_credential(credential, received_at)?;
 
         tracing::Span::current()
@@ -828,7 +847,7 @@ impl RequestCoordinator {
                 "workspace_id",
                 tracing::field::display(identity.workspace_id),
             )
-            .record("api_key_id", tracing::field::display(identity.api_key_id));
+            .record("api_key_id", tracing::field::display(api_key_id));
 
         let workspace = self
             .serving_state
@@ -852,6 +871,109 @@ impl RequestCoordinator {
             identity,
             funds_hosted: account.funds_hosted_requests(),
             from_openrouter,
+        })
+    }
+}
+
+impl RequestCoordinator {
+    async fn authorize_token(
+        &self,
+        token: &str,
+        received_at: DateTime<Utc>,
+    ) -> Result<Authorization, GatewayError> {
+        use crate::token_auth::{denied, INFERENCE_SCOPE};
+
+        let tokens = self
+            .access_tokens
+            .as_ref()
+            .ok_or(GatewayError::InvalidAccessToken)?;
+        let claims = tokens.verify(token, received_at).await?;
+
+        // Inference takes no delegated token: only grad's deploy routes do (§7 step 2).
+        if claims.actor.is_some() {
+            return Err(denied("delegated_token", GatewayError::InsufficientScope));
+        }
+        let Subject::User(user_id) = claims.subject else {
+            return Err(denied("service_token", GatewayError::InsufficientScope));
+        };
+        if !claims.has_scope(INFERENCE_SCOPE) {
+            return Err(denied("missing_scope", GatewayError::InsufficientScope));
+        }
+        // The usage schema takes 1 to 300 characters; ASCII keeps every count the same.
+        if claims.client_id.is_empty()
+            || claims.client_id.len() > MAX_CLIENT_ID_CHARS
+            || !claims.client_id.bytes().all(|byte| byte.is_ascii_graphic())
+        {
+            return Err(denied("client_id", GatewayError::InvalidAccessToken));
+        }
+        let (Some(organization_id), Some(workspace_id)) =
+            (claims.organization_id, claims.workspace_id)
+        else {
+            return Err(denied(
+                "missing_workspace",
+                GatewayError::InvalidAccessToken,
+            ));
+        };
+
+        tracing::Span::current()
+            .record("organization_id", tracing::field::display(organization_id))
+            .record("workspace_id", tracing::field::display(workspace_id))
+            .record(
+                "credential_kind",
+                crate::generation::USER_TOKEN_CREDENTIAL_KIND,
+            )
+            .record("client_id", claims.client_id.as_str());
+
+        let workspace = self
+            .serving_state
+            .workspace(workspace_id)
+            .await
+            .map_err(state_unavailable("workspace_read"))?
+            .ok_or_else(|| denied("workspace_missing", GatewayError::InvalidAccessToken))?;
+        if workspace.organization_id != organization_id {
+            return Err(denied(
+                "organization_mismatch",
+                GatewayError::InvalidAccessToken,
+            ));
+        }
+        let account = self
+            .serving_state
+            .account(organization_id)
+            .await
+            .map_err(state_unavailable("account_read"))?
+            .ok_or_else(|| inconsistent_state("account_missing"))?;
+        let active = self
+            .serving_state
+            .member(organization_id, user_id)
+            .await
+            .map_err(state_unavailable("member_read"))?
+            .is_some_and(|member| {
+                member.active
+                    && member.organization_id == organization_id
+                    && member.user_id == user_id
+            });
+        if !active {
+            return Err(denied("not_a_member", GatewayError::InvalidAccessToken));
+        }
+
+        let identity = AuthenticatedIdentity {
+            credential: Credential::AccessToken {
+                subject: Subject::User(user_id),
+                client_id: claims.client_id,
+            },
+            organization_id,
+            workspace_id,
+        };
+        let identity =
+            authorize_access(identity, &workspace, &account).map_err(|error| match error {
+                AccessError::InconsistentServingState => inconsistent_state("tenant_mismatch"),
+                error => error.into(),
+            })?;
+
+        Ok(Authorization {
+            identity,
+            funds_hosted: account.funds_hosted_requests(),
+            from_openrouter: false,
         })
     }
 }
@@ -993,3 +1115,7 @@ mod capacity_tests;
 #[cfg(test)]
 #[path = "coordinator_ownership_tests.rs"]
 mod ownership_tests;
+
+#[cfg(test)]
+#[path = "coordinator_token_tests.rs"]
+mod token_tests;

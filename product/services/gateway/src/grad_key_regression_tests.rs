@@ -75,10 +75,11 @@ struct Answer {
 }
 
 async fn send(state: Arc<TestServingState>, route: Route, headers: &[(&str, &str)]) -> Answer {
-    let response = support::router_for(true, state)
-        .oneshot(route.request(headers))
-        .await
-        .unwrap();
+    send_through(support::router_for(true, state), route, headers).await
+}
+
+async fn send_through(router: axum::Router, route: Route, headers: &[(&str, &str)]) -> Answer {
+    let response = router.oneshot(route.request(headers)).await.unwrap();
     let status = response.status();
     let headers = response.headers().clone();
     let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
@@ -199,6 +200,16 @@ type StateCase = (
 
 #[tokio::test]
 async fn grad_key_state_failures_keep_their_public_answers() {
+    state_failures_keep_their_public_answers(false).await;
+}
+
+#[tokio::test]
+async fn grad_key_state_failures_keep_their_public_answers_with_tokens_on() {
+    state_failures_keep_their_public_answers(true).await;
+}
+
+async fn state_failures_keep_their_public_answers(tokens_on: bool) {
+    let issuer = crate::token_test_support::TokenIssuer::new(tokens_on);
     let cases: [StateCase; 8] = [
         (
             "unknown key",
@@ -286,7 +297,12 @@ async fn grad_key_state_failures_keep_their_public_answers() {
                 let mut state = TestServingState::ready();
                 change(&mut state);
                 let state = Arc::new(state);
-                let answer = send(state.clone(), route, &[header]).await;
+                let router = if tokens_on {
+                    support::router_with_tokens(state.clone(), issuer.tokens.clone())
+                } else {
+                    support::router_for(true, state.clone())
+                };
+                let answer = send_through(router, route, &[header]).await;
 
                 assert_eq!(answer.status, *status, "{route:?} {header:?} {name}");
                 assert_eq!(
@@ -327,4 +343,73 @@ async fn a_valid_grad_key_is_served_as_today() {
         *state.calls.lock().unwrap(),
         ["credential", "workspace", "account", "models"]
     );
+}
+
+#[tokio::test]
+async fn key_only_shapes_keep_their_answers_with_tokens_on() {
+    let issuer = crate::token_test_support::TokenIssuer::new(true);
+    let oversized = format!("Bearer grad_{}", "a".repeat(4096));
+    let bearer_jwt = format!("Bearer {BARE_JWT}");
+    let shapes: Vec<(&str, Vec<(&str, &str)>)> = vec![
+        ("no credential", vec![]),
+        (
+            "basic scheme",
+            vec![("authorization", "Basic grad_example")],
+        ),
+        ("empty bearer", vec![("authorization", "Bearer ")]),
+        ("provider key", vec![("authorization", "Bearer sk-proj-a")]),
+        ("bare JWT bearer", vec![("authorization", &bearer_jwt)]),
+        (
+            "grado_ token",
+            vec![("authorization", "Bearer grado_abc.def")],
+        ),
+        ("oversized key", vec![("authorization", &oversized)]),
+        (
+            "conflicting keys",
+            vec![
+                ("authorization", "Bearer grad_example"),
+                ("x-api-key", "grad_other"),
+            ],
+        ),
+        (
+            "conflicting duplicate header",
+            vec![("x-api-key", "grad_example"), ("x-api-key", "grad_other")],
+        ),
+    ];
+
+    for route in ROUTES {
+        for (name, headers) in &shapes {
+            let state = Arc::new(TestServingState::ready());
+            let router = support::router_with_tokens(state.clone(), issuer.tokens.clone());
+            let answer = send_through(router, route, headers).await;
+
+            assert_eq!(answer.status, StatusCode::UNAUTHORIZED, "{route:?} {name}");
+            assert_eq!(answer.body, invalid_api_key(route), "{route:?} {name}");
+            assert!(
+                !answer.headers.contains_key("www-authenticate"),
+                "{route:?} {name}"
+            );
+            assert!(state.calls.lock().unwrap().is_empty(), "{route:?} {name}");
+        }
+    }
+
+    let state = Arc::new(TestServingState::ready());
+    let router = support::router_with_tokens(state.clone(), issuer.tokens.clone());
+    let request = Request::builder()
+        .method("GET")
+        .uri("/v1/models")
+        .header(
+            "x-api-key",
+            axum::http::HeaderValue::from_bytes(b"grad_\xff").unwrap(),
+        )
+        .body(Body::empty())
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    assert_eq!(
+        response.status(),
+        StatusCode::UNAUTHORIZED,
+        "non-ASCII header"
+    );
+    assert!(state.calls.lock().unwrap().is_empty());
+    assert_eq!(issuer.verifications(), 0);
 }

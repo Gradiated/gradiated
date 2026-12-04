@@ -420,6 +420,8 @@ pub(crate) fn request_span(generation_id: uuid::Uuid, headers: &HeaderMap) -> tr
         organization_id = tracing::field::Empty,
         workspace_id = tracing::field::Empty,
         api_key_id = tracing::field::Empty,
+        credential_kind = tracing::field::Empty,
+        client_id = tracing::field::Empty,
         client = telemetry.client,
         sdk_version = telemetry.sdk_version.as_deref().unwrap_or(""),
         credential_suffix = telemetry.credential_suffix.as_deref().unwrap_or(""),

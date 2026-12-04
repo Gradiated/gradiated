@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::{
     domain::{
-        BillingMode, GatewayAccount, GatewayCredential, GatewayModel, GatewayWorkspace,
-        OrganizationKind, OrganizationStatus,
+        BillingMode, GatewayAccount, GatewayCredential, GatewayMember, GatewayModel,
+        GatewayWorkspace, OrganizationKind, OrganizationStatus,
     },
     serving_state::{ServingState, ServingStateError},
     AdmissionError, AdmissionLease, DeploymentRuntimeStatus, FinalizationError,
@@ -17,6 +17,7 @@ use crate::{
 pub(crate) const API_KEY_ID: Uuid = Uuid::from_u128(0x0198c36f9b6a70008000000000000001);
 pub(crate) const ORGANIZATION_ID: Uuid = Uuid::from_u128(0x0198c36f9b6a70008000000000000002);
 pub(crate) const WORKSPACE_ID: Uuid = Uuid::from_u128(0x0198c36f9b6a70008000000000000003);
+pub(crate) const USER_ID: Uuid = Uuid::from_u128(0x0198ae5a25297c1a801bdc9d5f876a95);
 pub(crate) const GENERATION_ID: Uuid = Uuid::from_u128(0x0198c36f9b6a70008000000000000004);
 
 pub(crate) struct TestServingState {
@@ -24,6 +25,7 @@ pub(crate) struct TestServingState {
     pub(crate) credential: Option<GatewayCredential>,
     pub(crate) workspace: Option<GatewayWorkspace>,
     pub(crate) account: Option<GatewayAccount>,
+    pub(crate) member: Option<GatewayMember>,
     pub(crate) model: Option<GatewayModel>,
     pub(crate) statuses: Option<Vec<DeploymentRuntimeStatus>>,
     pub(crate) adapter: Option<crate::PrivateAdapter>,
@@ -55,6 +57,11 @@ impl TestServingState {
                 organization_status: OrganizationStatus::Active,
                 billing_mode: BillingMode::Prepaid,
                 balance: 1,
+            }),
+            member: Some(GatewayMember {
+                organization_id: ORGANIZATION_ID,
+                user_id: USER_ID,
+                active: true,
             }),
             model: Some(model(true)),
             statuses: None,
@@ -121,6 +128,17 @@ impl ServingState for TestServingState {
     ) -> Result<Option<GatewayAccount>, ServingStateError> {
         self.record("account");
         Ok(self.account.clone())
+    }
+
+    async fn member(
+        &self,
+        organization_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<GatewayMember>, ServingStateError> {
+        self.record("member");
+        Ok(self.member.clone().filter(|member| {
+            member.organization_id == organization_id && member.user_id == user_id
+        }))
     }
 
     async fn model_for(

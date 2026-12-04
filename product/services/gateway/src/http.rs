@@ -1359,3 +1359,7 @@ mod listing_tests;
 #[cfg(test)]
 #[path = "grad_key_regression_tests.rs"]
 mod grad_key_regression_tests;
+
+#[cfg(test)]
+#[path = "http_token_tests.rs"]
+mod token_tests;

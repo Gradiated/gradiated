@@ -149,6 +149,24 @@ select json_build_object(
 from workspaces
 where id = $1";
 
+/// Always one row, so every denial is cached too. Only customer organizations, as in
+/// `auth_members_v1`.
+const MEMBER_QUERY: &str = "\
+select json_build_object(
+    'organization_id', $1::uuid,
+    'user_id', $2::uuid,
+    'active', coalesce(
+      organizations.kind = 'customer'
+        and (organization_members.status = 'active' or (users.is_staff and users.email_verified)),
+      false
+    )
+  )::text
+from (select 1) as request
+left join organizations on organizations.id = $1
+left join users on users.id = $2
+left join organization_members on organization_members.organization_id = $1
+    and organization_members.user_id = $2";
+
 /// Routing tries deployments in this order.
 const MODEL_QUERY: &str = "\
 select json_build_object(
@@ -284,6 +302,15 @@ impl PostgresReader {
         workspace_id: Uuid,
     ) -> Result<Option<String>, PostgresError> {
         self.record(WORKSPACE_QUERY, &[&workspace_id]).await
+    }
+
+    pub async fn member_json(
+        &self,
+        organization_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<String>, PostgresError> {
+        self.record(MEMBER_QUERY, &[&organization_id, &user_id])
+            .await
     }
 
     pub async fn model_json(&self, model_id: &str) -> Result<Option<String>, PostgresError> {

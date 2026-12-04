@@ -83,6 +83,54 @@ usage fields and drops cost. Read `message_delta.usage.cost` from the helper's
 These behaviors are exercised against pinned SDKs in
 [test/integration/sdk-pricing.test.ts](test/integration/sdk-pricing.test.ts).
 
+## Access tokens
+
+The gateway accepts `grad_` API keys and, when switched on, `grada_` access
+tokens ([AUTH_TOKENS.md](../../../docs/AUTH_TOKENS.md) §4, §6). Every customer
+calls with `grad_` keys; their path does not change, whether access tokens are
+configured or not.
+
+- **Off by default.** Without `GATEWAY_ACCESS_TOKENS_SWITCH_FILE` the gateway
+  has no access-token path at all. With it, the file is read every five
+  seconds: `on` accepts access tokens, and anything else (another value, a
+  missing or unreadable file) refuses them as before. Mount the file from a
+  ConfigMap and the switch flips without a redeploy or restart.
+- **Off means unchanged.** `grada_`, `gradr_` and bare JWTs are then unknown
+  credentials: `401 invalid_api_key`, before any lookup.
+- **Precedence (on).** A `gradr_` refresh token in any credential header is
+  `401 invalid_token`. An `Authorization: Bearer grada_…` is the credential
+  whatever the other headers hold; `x-api-key: grada_…` counts only without an
+  `Authorization` header. Everything else takes the `grad_` key path.
+- **Verification** belongs to the shared `gradiated-auth` library behind
+  `src/token_auth.rs`: ES256 `at+jwt` from the product API's JWKS, the
+  configured issuer and inference audience, `exp - iat` at most 600 s. Until a
+  key set was fetched, tokens fail closed (`503 serving_state_unavailable`);
+  `grad_` keys never wait on it.
+  Until the library is adopted, a configured gateway logs a warning at start
+  and keeps tokens refused.
+- **Worker gate.** A token event reaching a usage worker without the keyless
+  contract would stall the settlement stream for every customer, so the
+  gateway builds its token path only with
+  `GATEWAY_ACCESS_TOKENS_WORKER_READY=generation-credentials-v1`. Set it only
+  after the worker that accepts keyless events is deployed and has accepted a
+  synthetic token event.
+- **Startup.** The four `GATEWAY_ACCESS_TOKEN*` settings go together: setting
+  only some of them stops the gateway at startup with an error naming the
+  missing ones.
+- **Authorization.** A user token needs the `inference` scope, no `act`, and
+  canonical `org` and `ws`. `ws` must be a workspace of `org`, the user an
+  active member of it (or verified staff, as for keys in `auth_principals_v1`)
+  of a customer organization,
+  the workspace unarchived and the organization active. Membership is cached at
+  most 15 s (`member:<org>:<user>`), so a removed member's unexpired token is
+  refused within 15 s. Service tokens go only to the eval lane.
+- **Admission and billing.** A token caller is admitted under its
+  organization exactly as a key is. Its settled event has `api_key_id: null`,
+  `credential_kind: "user_token"` (or `"service_token"`) and the token's
+  `client_id`; a key caller's event has no new field.
+- **Errors** follow RFC 6750: `401 invalid_token` and `403 insufficient_scope`,
+  with a `WWW-Authenticate: Bearer error="…"` challenge. Key errors keep none.
+
 ## Private LoRA adapters
 
 Chat inference accepts the existing version slug or task production slug as `model`.
@@ -270,20 +318,25 @@ The local endpoints are:
 
 ## Configuration
 
-| Variable                                        | Required | Default                         |
-| ----------------------------------------------- | -------- | ------------------------------- |
-| `VALKEY_URL`                                    | yes      | none                            |
-| `GATEWAY_SETTLEMENT_BACKLOG_LIMIT`              | yes      | none                            |
-| `GATEWAY_BIND_ADDRESS`                          | no       | `127.0.0.1:3002`                |
-| `GATEWAY_GENERATION_TIMEOUT_SECONDS`            | no       | `630`                           |
-| `GATEWAY_LEASE_FINALIZATION_MARGIN_SECONDS`     | no       | `60`                            |
-| `GATEWAY_EXPIRED_LEASE_CLEANUP_GRACE_SECONDS`   | no       | `300`                           |
-| `GATEWAY_ORGANIZATION_CONCURRENCY_CAP`          | no       | `500`                           |
-| `GATEWAY_BALANCE_PER_CONCURRENCY_SLOT_NANO_USD` | no       | `1000000000`                    |
-| `SGLANG_API_KEY`                                | no       | no upstream authentication      |
-| `GATEWAY_FALLBACK_ROUTES`                       | no       | embedded `fallback_routes.json` |
-| `OPENROUTER_API_KEY`                            | no       | loopback test peer only         |
-| `OPENROUTER_BASE_URL`                           | no       | loopback test peer only         |
+| Variable                                        | Required             | Default                         |
+| ----------------------------------------------- | -------------------- | ------------------------------- |
+| `VALKEY_URL`                                    | yes                  | none                            |
+| `GATEWAY_SETTLEMENT_BACKLOG_LIMIT`              | yes                  | none                            |
+| `GATEWAY_BIND_ADDRESS`                          | no                   | `127.0.0.1:3002`                |
+| `GATEWAY_GENERATION_TIMEOUT_SECONDS`            | no                   | `630`                           |
+| `GATEWAY_LEASE_FINALIZATION_MARGIN_SECONDS`     | no                   | `60`                            |
+| `GATEWAY_EXPIRED_LEASE_CLEANUP_GRACE_SECONDS`   | no                   | `300`                           |
+| `GATEWAY_ORGANIZATION_CONCURRENCY_CAP`          | no                   | `500`                           |
+| `GATEWAY_BALANCE_PER_CONCURRENCY_SLOT_NANO_USD` | no                   | `1000000000`                    |
+| `SGLANG_API_KEY`                                | no                   | no upstream authentication      |
+| `GATEWAY_FALLBACK_ROUTES`                       | no                   | embedded `fallback_routes.json` |
+| `OPENROUTER_API_KEY`                            | no                   | loopback test peer only         |
+| `OPENROUTER_BASE_URL`                           | no                   | loopback test peer only         |
+| `GATEWAY_ACCESS_TOKENS_SWITCH_FILE`             | no                   | access tokens off               |
+| `GATEWAY_ACCESS_TOKEN_ISSUER`                   | with the switch file | none                            |
+| `GATEWAY_ACCESS_TOKEN_AUDIENCE`                 | with the switch file | none                            |
+| `GATEWAY_ACCESS_TOKENS_WORKER_READY`            | with the switch file | tokens refused                  |
+| `GATEWAY_ACCESS_TOKEN_JWKS_URL`                 | with the switch file | none                            |
 
 Valkey is always accessed with the cluster protocol. The local one-node
 cluster owns all 16,384 slots and therefore exercises the same hash-tag and

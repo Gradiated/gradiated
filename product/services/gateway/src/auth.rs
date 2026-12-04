@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     diagnostics::limited_warn,
     domain::{GatewayAccount, GatewayCredential, GatewayWorkspace, OrganizationStatus},
+    token_auth::{classify, TokenKind},
 };
 
 pub(crate) const X_API_KEY: HeaderName = HeaderName::from_static("x-api-key");
@@ -17,10 +18,38 @@ const X_GRADIATED_API_KEY: HeaderName = HeaderName::from_static("x-gradiated-api
 const MAX_SECRET_BYTES: usize = 4096;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Credential {
+    ApiKey {
+        api_key_id: Uuid,
+    },
+    AccessToken {
+        subject: crate::token_auth::Subject,
+        client_id: String,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuthenticatedIdentity {
-    pub api_key_id: Uuid,
+    pub credential: Credential,
     pub organization_id: Uuid,
     pub workspace_id: Uuid,
+}
+
+impl AuthenticatedIdentity {
+    pub fn api_key(api_key_id: Uuid, organization_id: Uuid, workspace_id: Uuid) -> Self {
+        Self {
+            credential: Credential::ApiKey { api_key_id },
+            organization_id,
+            workspace_id,
+        }
+    }
+
+    pub fn api_key_id(&self) -> Option<Uuid> {
+        match self.credential {
+            Credential::ApiKey { api_key_id } => Some(api_key_id),
+            Credential::AccessToken { .. } => None,
+        }
+    }
 }
 
 fn is_api_key(key: &str) -> bool {
@@ -60,12 +89,15 @@ fn single_value<'a>(
         .map_err(|_| rejected("unreadable_header"))
 }
 
-fn bearer_token(value: &str) -> Result<&str, AuthenticationError> {
+fn parse_bearer(value: &str) -> Option<&str> {
     value
         .split_once(' ')
         .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
         .map(|(_, token)| token.trim_matches(' '))
-        .ok_or_else(|| rejected("malformed_bearer"))
+}
+
+fn bearer_token(value: &str) -> Result<&str, AuthenticationError> {
+    parse_bearer(value).ok_or_else(|| rejected("malformed_bearer"))
 }
 
 fn checked_secret(value: &str) -> Result<&str, AuthenticationError> {
@@ -110,6 +142,51 @@ pub fn extract_api_key(headers: &HeaderMap) -> Result<ApiKey<'_>, Authentication
         .ok_or_else(|| rejected("missing_api_key"))
 }
 
+pub enum Presented<'a> {
+    ApiKey(ApiKey<'a>),
+    AccessToken(&'a str),
+}
+
+/// Off: exactly [`extract_api_key`]. On: `gradr_` anywhere is refused, and `grada_` is
+/// read from `Authorization`, or from `x-api-key` when there is no `Authorization`.
+pub fn extract_credential(
+    headers: &HeaderMap,
+    access_tokens: bool,
+) -> Result<Presented<'_>, AuthenticationError> {
+    if !access_tokens {
+        return extract_api_key(headers).map(Presented::ApiKey);
+    }
+
+    let authorization = single_value(headers, &AUTHORIZATION)?;
+    let bearer = authorization.and_then(parse_bearer);
+    let standard = single_value(headers, &X_API_KEY)?;
+    let workspace = single_value(headers, &X_GRADIATED_API_KEY)?;
+
+    if [bearer, standard, workspace]
+        .into_iter()
+        .flatten()
+        .any(|value| classify(value) == Some(TokenKind::Refresh))
+    {
+        return Err(AuthenticationError::RefreshToken);
+    }
+
+    let token = match authorization {
+        Some(_) => bearer,
+        None => standard,
+    };
+    // The 4096-byte cap applies to the whole value, prefix included.
+    if let Some(value) = token.filter(|value| matches!(classify(value), Some(TokenKind::Access(_))))
+    {
+        let value = checked_secret(value).map_err(|_| AuthenticationError::InvalidAccessToken)?;
+        return match classify(value) {
+            Some(TokenKind::Access(jws)) if !jws.is_empty() => Ok(Presented::AccessToken(jws)),
+            _ => Err(AuthenticationError::InvalidAccessToken),
+        };
+    }
+
+    extract_api_key(headers).map(Presented::ApiKey)
+}
+
 #[cfg(test)]
 pub(crate) fn credential_digest(headers: &HeaderMap) -> Result<String, AuthenticationError> {
     Ok(extract_api_key(headers)?.digest())
@@ -130,11 +207,11 @@ pub fn authenticate_credential(
         return Err(rejected("expired"));
     }
 
-    Ok(AuthenticatedIdentity {
-        api_key_id: credential.api_key_id,
-        organization_id: credential.organization_id,
-        workspace_id: credential.workspace_id,
-    })
+    Ok(AuthenticatedIdentity::api_key(
+        credential.api_key_id,
+        credential.organization_id,
+        credential.workspace_id,
+    ))
 }
 
 pub fn authorize_access(
@@ -164,6 +241,10 @@ pub fn authorize_access(
 pub enum AuthenticationError {
     #[error("invalid API key")]
     InvalidApiKey,
+    #[error("invalid access token")]
+    InvalidAccessToken,
+    #[error("refresh tokens are not bearer credentials")]
+    RefreshToken,
 }
 
 /// The public error never says why a credential failed, so the bounded reason is logged here.
@@ -177,6 +258,8 @@ impl From<AuthenticationError> for crate::GatewayError {
     fn from(error: AuthenticationError) -> Self {
         match error {
             AuthenticationError::InvalidApiKey => Self::InvalidApiKey,
+            AuthenticationError::InvalidAccessToken => Self::InvalidAccessToken,
+            AuthenticationError::RefreshToken => Self::RefreshTokenNotBearer,
         }
     }
 }

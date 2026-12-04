@@ -59,11 +59,11 @@ pub(super) fn qualified(max_tokens: Option<u64>) -> QualifiedRequest {
         is_verification: false,
         adapter: None,
         metadata: test_support::metadata(),
-        identity: AuthenticatedIdentity {
-            api_key_id: test_support::API_KEY_ID,
-            organization_id: test_support::ORGANIZATION_ID,
-            workspace_id: test_support::WORKSPACE_ID,
-        },
+        identity: AuthenticatedIdentity::api_key(
+            test_support::API_KEY_ID,
+            test_support::ORGANIZATION_ID,
+            test_support::WORKSPACE_ID,
+        ),
         local: Some(LocalCapacity {
             deployment: routing::fixtures::deployment(0),
             deployments: Vec::new(),

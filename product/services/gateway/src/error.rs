@@ -1,5 +1,8 @@
 use axum::{
-    http::{header::RETRY_AFTER, HeaderValue, StatusCode},
+    http::{
+        header::{RETRY_AFTER, WWW_AUTHENTICATE},
+        HeaderValue, StatusCode,
+    },
     response::{IntoResponse, Response},
     Json,
 };
@@ -18,6 +21,9 @@ pub enum GatewayError {
     },
     PayloadTooLarge,
     InvalidApiKey,
+    InvalidAccessToken,
+    RefreshTokenNotBearer,
+    InsufficientScope,
     ProviderKeyRequired,
     WorkspaceArchived,
     OrganizationSuspended,
@@ -79,8 +85,13 @@ impl GatewayError {
             | Self::UnsupportedParameter { .. }
             | Self::ContextLengthExceeded { .. } => StatusCode::BAD_REQUEST,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::InvalidApiKey | Self::ProviderKeyRequired => StatusCode::UNAUTHORIZED,
-            Self::WorkspaceArchived | Self::OrganizationSuspended => StatusCode::FORBIDDEN,
+            Self::InvalidApiKey
+            | Self::InvalidAccessToken
+            | Self::RefreshTokenNotBearer
+            | Self::ProviderKeyRequired => StatusCode::UNAUTHORIZED,
+            Self::WorkspaceArchived | Self::OrganizationSuspended | Self::InsufficientScope => {
+                StatusCode::FORBIDDEN
+            }
             Self::ProviderUnavailable => StatusCode::BAD_GATEWAY,
             Self::ProviderTimeout => StatusCode::GATEWAY_TIMEOUT,
             Self::ProxyOverloaded => StatusCode::SERVICE_UNAVAILABLE,
@@ -102,6 +113,8 @@ impl GatewayError {
             Self::ContextLengthExceeded { .. } => "context_length_exceeded",
             Self::PayloadTooLarge => "payload_too_large",
             Self::InvalidApiKey => "invalid_api_key",
+            Self::InvalidAccessToken | Self::RefreshTokenNotBearer => "invalid_token",
+            Self::InsufficientScope => "insufficient_scope",
             Self::ProviderKeyRequired => "provider_key_required",
             Self::WorkspaceArchived => "workspace_archived",
             Self::OrganizationSuspended => "organization_suspended",
@@ -122,8 +135,13 @@ impl GatewayError {
 
     pub(crate) fn error_type(&self) -> &'static str {
         match self {
-            Self::InvalidApiKey | Self::ProviderKeyRequired => "authentication_error",
-            Self::WorkspaceArchived | Self::OrganizationSuspended => "permission_error",
+            Self::InvalidApiKey
+            | Self::InvalidAccessToken
+            | Self::RefreshTokenNotBearer
+            | Self::ProviderKeyRequired => "authentication_error",
+            Self::WorkspaceArchived | Self::OrganizationSuspended | Self::InsufficientScope => {
+                "permission_error"
+            }
             Self::ConcurrencyExceeded | Self::SettlementBacklog | Self::CapacityExceeded { .. } => {
                 "rate_limit_error"
             }
@@ -154,6 +172,9 @@ impl GatewayError {
             }
             Self::PayloadTooLarge => "The request body is too large.",
             Self::InvalidApiKey => "The API key is invalid.",
+            Self::InvalidAccessToken => "The access token is invalid.",
+            Self::RefreshTokenNotBearer => "Refresh tokens are not bearer credentials.",
+            Self::InsufficientScope => "The access token does not grant this request.",
             Self::ProviderKeyRequired => {
                 "Supply the provider API key and a Gradiated workspace key."
             }
@@ -184,6 +205,9 @@ impl GatewayError {
             Self::ModelNotFound | Self::ModelUnavailable => Some("model"),
             Self::PayloadTooLarge
             | Self::InvalidApiKey
+            | Self::InvalidAccessToken
+            | Self::RefreshTokenNotBearer
+            | Self::InsufficientScope
             | Self::ProviderKeyRequired
             | Self::WorkspaceArchived
             | Self::OrganizationSuspended
@@ -211,12 +235,27 @@ impl GatewayError {
         }
     }
 
+    pub(crate) fn bearer_challenge(&self) -> Option<&'static str> {
+        match self {
+            Self::InvalidAccessToken | Self::RefreshTokenNotBearer => {
+                Some(r#"Bearer error="invalid_token""#)
+            }
+            Self::InsufficientScope => Some(r#"Bearer error="insufficient_scope""#),
+            _ => None,
+        }
+    }
+
     pub(crate) fn response_with(&self, body: impl Serialize) -> Response {
         let mut response = (self.status(), Json(body)).into_response();
         if let Some(seconds) = self.retry_after_seconds() {
             response
                 .headers_mut()
                 .insert(RETRY_AFTER, HeaderValue::from(u16::from(seconds)));
+        }
+        if let Some(challenge) = self.bearer_challenge() {
+            response
+                .headers_mut()
+                .insert(WWW_AUTHENTICATE, HeaderValue::from_static(challenge));
         }
 
         response
@@ -508,6 +547,66 @@ mod tests {
                     "{code}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn token_errors_are_rfc_6750_and_key_errors_keep_no_challenge() {
+        for (error, status, code, error_type, message, challenge) in [
+            (
+                GatewayError::InvalidAccessToken,
+                StatusCode::UNAUTHORIZED,
+                "invalid_token",
+                "authentication_error",
+                "The access token is invalid.",
+                r#"Bearer error="invalid_token""#,
+            ),
+            (
+                GatewayError::RefreshTokenNotBearer,
+                StatusCode::UNAUTHORIZED,
+                "invalid_token",
+                "authentication_error",
+                "Refresh tokens are not bearer credentials.",
+                r#"Bearer error="invalid_token""#,
+            ),
+            (
+                GatewayError::InsufficientScope,
+                StatusCode::FORBIDDEN,
+                "insufficient_scope",
+                "permission_error",
+                "The access token does not grant this request.",
+                r#"Bearer error="insufficient_scope""#,
+            ),
+        ] {
+            assert_eq!(
+                (
+                    error.status(),
+                    error.code(),
+                    error.error_type(),
+                    error.message()
+                ),
+                (status, code, error_type, message)
+            );
+            assert_eq!(error.param(), None);
+            for response in [
+                error.clone().into_response(),
+                error.response_with(error.anthropic_envelope()),
+            ] {
+                assert_eq!(response.headers()[WWW_AUTHENTICATE], challenge);
+                assert!(!response.headers().contains_key(RETRY_AFTER));
+            }
+        }
+
+        for error in [
+            GatewayError::InvalidApiKey,
+            GatewayError::WorkspaceArchived,
+            GatewayError::OrganizationSuspended,
+            GatewayError::ServingStateUnavailable,
+        ] {
+            assert!(!error
+                .into_response()
+                .headers()
+                .contains_key(WWW_AUTHENTICATE));
         }
     }
 

@@ -614,18 +614,39 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       expect([first.status, second.status].sort()).toEqual([200, 400]);
     });
 
-    it("needs the resource named when the code covers several", async () => {
+    it("needs one approved resource named, and keeps the code for a corrected retry", async () => {
       const user = await harness.signInNewUser("several@example.test");
       const deviceCode = await deviceLogin(user, user.workspaceId);
+      const poll = (resources: string[]) =>
+        token([
+          ["grant_type", DEVICE_GRANT],
+          ["device_code", deviceCode],
+          ["client_id", "grad-cli"],
+          ...resources.map((resource): [string, string] => [
+            "resource",
+            resource,
+          ]),
+        ]);
 
-      const response = await token([
-        ["grant_type", DEVICE_GRANT],
-        ["device_code", deviceCode],
-        ["client_id", "grad-cli"],
-      ]);
+      for (const resources of [
+        [],
+        [trainingResource, inferenceResource],
+        [mcpResource],
+      ]) {
+        const refused = await poll(resources);
+        expect(refused.status, resources.join(",")).toBe(400);
+        expect(await refused.json(), resources.join(",")).toMatchObject({
+          error: "invalid_target",
+        });
+      }
 
-      expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({ error: "invalid_target" });
+      const issued = await poll([inferenceResource]);
+      expect(issued.status).toBe(200);
+      await expectAccessToken((await issued.json()) as TokenBody, {
+        audience: inferenceResource,
+        user,
+        workspaceId: user.workspaceId,
+      });
     });
 
     it("reports a denied code", async () => {

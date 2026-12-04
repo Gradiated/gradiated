@@ -124,6 +124,8 @@ export type DevicePollResult =
       workspaceId: string;
       scopes: string[];
       resources: string[];
+      // The one approved resource this token is for.
+      resource: string;
     }
   | {
       outcome:
@@ -131,7 +133,8 @@ export type DevicePollResult =
         | "slow_down"
         | "access_denied"
         | "expired_token"
-        | "invalid_grant";
+        | "invalid_grant"
+        | "invalid_target";
       description: string;
     };
 
@@ -156,9 +159,11 @@ export interface OAuthDeviceService {
     userId: string;
     workspaceId?: string;
   }): Promise<{ status: "approved" | "denied" }>;
+  // `resources` are the token request's; an unusable target leaves the code unconsumed.
   pollDeviceCode(input: {
     deviceCode: string;
     clientId: string;
+    resources?: readonly string[];
   }): Promise<DevicePollResult>;
   ensureBuiltInClients(input: {
     resources: readonly OAuthResourceSeed[];
@@ -378,6 +383,25 @@ export const createOAuthDeviceService = (
         };
       }
 
+      const requested = input.resources ?? [];
+      const resource =
+        requested.length === 0 && row.resources.length === 1
+          ? row.resources[0]
+          : requested.length === 1 && row.resources.includes(requested[0]!)
+            ? requested[0]
+            : undefined;
+      if (!resource) {
+        return {
+          outcome: "invalid_target",
+          description:
+            requested.length > 1
+              ? "Name one resource per token request."
+              : requested.length === 1
+                ? "Requested resource was not authorized by the user."
+                : "This device code covers several resources; name one.",
+        };
+      }
+
       const consumed = await store.consumeApprovedDeviceCode({
         id: row.id,
         now,
@@ -397,6 +421,7 @@ export const createOAuthDeviceService = (
         workspaceId: consumed.workspaceId,
         scopes: consumed.scopes,
         resources: consumed.resources,
+        resource,
       };
     },
 

@@ -201,31 +201,10 @@ const deviceCodeGrant =
     const poll = await oauthDevice.pollDeviceCode({
       deviceCode,
       clientId: client.clientId,
+      resources: resourcesOf(body.resource),
     });
     if (poll.outcome !== "approved")
       throw oauthError(poll.outcome, poll.description);
-
-    const requested = resourcesOf(body.resource);
-    if (requested.length > 1)
-      throw oauthError(
-        "invalid_target",
-        "Name one resource per token request.",
-      );
-
-    const resource =
-      requested[0] ??
-      (poll.resources.length === 1 ? poll.resources[0] : undefined);
-    if (!resource)
-      throw oauthError(
-        "invalid_target",
-        "This device code covers several resources; name one.",
-      );
-
-    if (!poll.resources.includes(resource))
-      throw oauthError(
-        "invalid_target",
-        "Requested resource was not authorized by the user.",
-      );
 
     const user = await ctx.context.internalAdapter.findUserById(poll.userId);
     if (!user) throw invalidGrant("The approving user no longer exists.");
@@ -234,7 +213,7 @@ const deviceCodeGrant =
       client,
       user,
       scopes: poll.scopes,
-      resources: [resource],
+      resources: [poll.resource],
       originalResources: poll.resources,
       referenceId: poll.workspaceId,
     });

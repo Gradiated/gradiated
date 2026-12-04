@@ -57,7 +57,7 @@ procs:
       METRICS_PORT: "9467"
       MCP_PUBLIC_URL: http://127.0.0.1:3007
       CONSOLE_URL: http://127.0.0.1:5173
-      AUTHORIZATION_SERVER_URL: http://localhost:3000/api/auth
+      AUTHORIZATION_SERVER_URL: http://localhost:3000
   gateway:
     shell: "mise exec -- cargo run --manifest-path services/gateway/Cargo.toml --locked"
     env:

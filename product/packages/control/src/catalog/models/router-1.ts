@@ -17,7 +17,7 @@ export const createRouter1ModelConfiguration = () =>
     openrouterModelId: null,
     properties: {
       description:
-        "Serves routers trained with grad's router recipe: given chat messages, it picks which candidate model to call. Call your published router (your-org/router-name), not this model.",
+        "Serves routers trained with grad's router recipe: given chat messages, it picks which candidate model to call. A router reads the last max_seq_len tokens of the conversation (8,192 by default). Call your published router (your-org/router-name), not this model.",
       released_at: "2026-12-03T00:00:00.000Z",
       hugging_face_id: null,
       quantization: "bf16",
@@ -26,8 +26,12 @@ export const createRouter1ModelConfiguration = () =>
         {
           type: "text",
           supported_inputs: {
-            max_context_length: { value: 32_768, unit: "token" },
-            max_prompt_length: { value: 32_768, unit: "token" },
+            // Qwen3.5-2B's max_position_embeddings at the pinned revision. The runtime
+            // accepts any length and left-truncates to the router's max_seq_len (at most
+            // 32,768, MAX_TOKENS in runtimes/router/service.py), and the gateway counts
+            // no tokens for it: only its 8 MiB body limit bounds a prompt.
+            max_context_length: { value: 262_144, unit: "token" },
+            max_prompt_length: { value: 262_144, unit: "token" },
           },
           // $0.01 per 1M input tokens, cached or not (Josh, 2026-12-04).
           pricing: [

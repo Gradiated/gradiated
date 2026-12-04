@@ -343,6 +343,20 @@ it("offers the router runtime's base gradiated/router-1 and retires gradiated/ro
   ).toBe("retired");
 });
 
+it("gives gradiated/router-1 its backbone's 262,144-token context", () => {
+  // Qwen3.5-2B's max_position_embeddings at the pinned revision; the runtime
+  // left-truncates each prompt to the router's max_seq_len.
+  const model = catalogModels.find((item) => item.id === "gradiated/router-1");
+
+  expect(model?.properties.input_modalities[0]?.supported_inputs).toEqual({
+    max_context_length: { value: 262_144, unit: "token" },
+    max_prompt_length: { value: 262_144, unit: "token" },
+  });
+  expect(model?.properties.description).toContain(
+    "the last max_seq_len tokens of the conversation (8,192 by default)",
+  );
+});
+
 it("identifies Dealign weights separately from the stock training base", () => {
   const model = catalogModels.find((item) => item.id === "glm-5.3-flash-cyber");
   const retired = legacyModels.find(

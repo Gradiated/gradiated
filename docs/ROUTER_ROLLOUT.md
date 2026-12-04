@@ -277,7 +277,7 @@ bundle, pool and `runtime_revision` (`router-1-<digest12>`) follow it.
   `<workspace>/<router>`, never the base, and a base-name call is `model_unavailable`.
   Its contracts catalog entry's only use is `routing`, not `serving`.
   - `GET /api/v1/models` lists it with its prices, so the website's docs and pricing
-    table shows it, with "Call your router" in place of a copy-ID button.
+    table shows it, with a Train button (the router recipe guide) in place of Copy ID.
   - The console's playground and Models page offer only `serving` models, so they
     never offer it. Its routers appear there as workspace models.
   - The gateway's provider listing (`/v1/models`, OpenRouter's and TypeSafe's feed)

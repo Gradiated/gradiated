@@ -408,8 +408,8 @@ own login and the console.
 or one the resource refuses is `invalid_scope`, so no token carries more than
 one channel and nothing is dropped silently. The client
 registration lists the scopes and resources it may receive; `service:grad`
-may receive only these, never `models:*` or `traces:pull`, which act for a
-member and come only by exchange:
+may receive only these, never `models:*`, which act for a member and come
+only by exchange:
 
 | grad channel | `resource` | `scope` |
 | --- | --- | --- |
@@ -417,6 +417,7 @@ member and come only by exchange:
 | Billing check | internal | `billing:check` |
 | Usage events | internal | `billing:usage` |
 | Integrations (list, changes, resolve) | internal | `integrations:resolve` |
+| Traces (one workspace's gateway rows, no member acting) | internal | `traces:pull` |
 | Evals at the gateway | inference | `inference:eval` |
 
 Tokens are cached until a minute before `exp`, per resource and scope.
@@ -559,11 +560,14 @@ is published to a registry for them:
 
 - `@gradiated/auth` is a pnpm git dependency,
   `"@gradiated/auth": "github:Gradiated/grad#<full commit>&path:auth/typescript"`.
-  The package's `prepare` script builds it at install time; Gradiated/grad is
-  public, so CI and the Docker build fetch it without a token, with
-  `--frozen-lockfile`, and `onlyBuiltDependencies` allows its build. The exact
+  The package commits its built `dist/` (grad's CI checks it against a fresh
+  build), so installing runs no build step and needs no
+  `onlyBuiltDependencies` entry; Gradiated/grad is public, so CI and the
+  Docker build fetch it without a token, with `--frozen-lockfile`. The exact
   line is in `auth/typescript/README.md`.
-- `gradiated-auth` is a Cargo git dependency with `rev = "<full commit>"`.
+- `gradiated-auth` (verify-only, `publish = false`) is a Cargo git dependency
+  with `rev = "<full commit>"` and `features = ["http"]`; `cargo build
+  --locked` fetches it without a token.
 - A bump is a one-line change of the commit, reviewed like any dependency.
 
 Client code (token storage, refresh, the config lock) ships inside the

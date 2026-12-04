@@ -4,6 +4,7 @@ import { z } from "@hono/zod-openapi";
 import { ModelIdSchema, TimestampSchema, UuidSchema } from "./common.js";
 
 import { isEvaluationModelId } from "./model-catalog.js";
+import { SystemOneQuestionSchema } from "./systemone.js";
 
 export * from "./training-stages.js";
 
@@ -21,14 +22,24 @@ const CountSchema = z.number().int().nonnegative();
 export const GRAD_ARTIFACT_BUNDLE = "grad.artifact/1";
 export const DEPLOYABLE_ARTIFACT_FORMATS = ["peft_lora", "cartridge"] as const;
 // Head bundles (a frozen shared backbone plus a small per-version head) are
-// deployable only where a router backbone is configured; see docs/ROUTER_SERVING.md.
-export const HEAD_ARTIFACT_FORMATS = ["router_bundle"] as const;
+// deployable only where their backbone is configured: GRAD_ROUTER_BACKBONES for
+// routers (docs/ROUTER_SERVING.md), GRAD_DECISION_BACKBONES for decision models.
+export const HEAD_ARTIFACT_FORMATS = [
+  "router_bundle",
+  "decision_bundle",
+] as const;
 export const PLANNED_ARTIFACT_FORMATS = [
   "encoder_safetensors",
-  "decision_bundle",
   "reward_bundle",
 ] as const;
 export const MAX_ROUTER_CANDIDATES = 64;
+// Head bundles serve only as format_version 3: residual heads on a frozen linden-1
+// (decision_bundle), MLP heads on a cut Qwen3.5 (router_bundle). Both carry the
+// serving revision and a render hash their runtime checks.
+export const HEAD_BUNDLE_FORMAT_VERSION = 3;
+export const DECISION_BUNDLE_FORMAT_VERSION = HEAD_BUNDLE_FORMAT_VERSION;
+export const MAX_DECISION_QUESTIONS = 64;
+export const MAX_DECISION_OPTIONS = 255;
 export const ARTIFACT_SOURCES = ["run", "trainer", "upload", "import"] as const;
 export const GradArtifactIdSchema = z
   .string()
@@ -123,17 +134,207 @@ export const RouterBundleAdapterSchema = z
     ),
   })
   .openapi("RouterBundleAdapter");
+// SystemOne question names: 1..200 characters. Decision heads are stored under
+// `<name>.<tensor>`, so a trained question's name has no '.'.
+export const DecisionQuestionNameSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[^.]+$/, "Question names cannot contain '.'.");
+// The wording the version was trained on, as SystemOne takes it: the SDKs send it so
+// production prompts match training. Absent on versions published before it was kept.
+// Any JSON value; not z.json(), whose recursive type is too deep for route typing.
+const TrainedJsonSchema = z
+  .union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(z.unknown()),
+    z.record(z.string(), z.unknown()),
+  ])
+  .openapi({
+    type: ["string", "number", "boolean", "object", "array", "null"],
+    additionalProperties: {},
+    items: {},
+  });
+const TrainedWordingFields = {
+  instructions: TrainedJsonSchema.optional().describe(
+    "The trained question instructions.",
+  ),
+  criteria: TrainedJsonSchema.optional().describe(
+    "The trained criteria: choice options to descriptions, noul true/false descriptions, or score level descriptions.",
+  ),
+};
+export const DecisionQuestionSchema = z
+  .discriminatedUnion("type", [
+    z.strictObject({
+      type: z.literal("choice"),
+      ...TrainedWordingFields,
+      options: z
+        .array(z.string().min(1).max(200))
+        .min(1)
+        .max(MAX_DECISION_OPTIONS)
+        .refine(
+          (options) => new Set(options).size === options.length,
+          "Options must be distinct.",
+        ),
+    }),
+    z.strictObject({
+      type: z.literal("noul"),
+      ...TrainedWordingFields,
+      options: z
+        .array(z.enum(["true", "false"]))
+        .length(2)
+        .refine(
+          ([first, second]) => first === "true" && second === "false",
+          'A yes/no question\'s options are ["true", "false"].',
+        ),
+    }),
+    z
+      .strictObject({
+        type: z.literal("score"),
+        ...TrainedWordingFields,
+        levels: z
+          .array(z.union([z.string(), z.number()]))
+          .max(MAX_DECISION_OPTIONS)
+          .optional()
+          .describe(
+            "A score trained from a schema (DecisionModelRecipe(schema=...)): each level's native value in level order, which labels were mapped to by value. The SDKs map answers back with it. Not part of the fingerprint.",
+          ),
+        options: z
+          .array(z.string().regex(/^(0|[1-9]\d*)$/))
+          .min(1)
+          .max(MAX_DECISION_OPTIONS)
+          .refine(
+            (levels) => levels.every((level, index) => level === String(index)),
+            "Score levels are 0..K-1 in order.",
+          ),
+      })
+      .refine(
+        (q) => q.levels === undefined || q.levels.length === q.options.length,
+        {
+          message: "A score question's levels give one value per option.",
+          path: ["levels"],
+        },
+      ),
+  ])
+  .superRefine((q, ctx) => {
+    // The SDKs send the trained wording back as a SystemOne question, so it must be one
+    // SystemOne accepts (its type-specific criteria) and must name the trained options.
+    if (q.criteria === undefined) return;
+    const asked = SystemOneQuestionSchema.safeParse({
+      type: q.type,
+      criteria: q.criteria,
+      ...(q.instructions === undefined ? {} : { instructions: q.instructions }),
+    });
+    if (!asked.success) {
+      for (const issue of asked.error.issues) {
+        ctx.addIssue({
+          code: "custom",
+          path: issue.path,
+          message: `The trained ${q.type} wording isn't a valid SystemOne question: ${issue.message}`,
+        });
+      }
+      return;
+    }
+    const criteria = asked.data.criteria;
+    if (q.type === "choice") {
+      const names = Array.isArray(criteria)
+        ? criteria
+        : Object.keys(criteria ?? {});
+      const trained = new Set(q.options);
+      if (
+        names.length !== q.options.length ||
+        !names.every((name) => trained.has(String(name)))
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["criteria"],
+          message: `A choice question's criteria name its trained options ${JSON.stringify(q.options)}; got ${JSON.stringify(names)}.`,
+        });
+      }
+    } else if (
+      q.type === "score" &&
+      Array.isArray(criteria) &&
+      criteria.length !== q.options.length
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["criteria"],
+        message: `A score question's criteria describe its ${q.options.length} levels; got ${criteria.length}.`,
+      });
+    }
+  })
+  .describe(
+    "A trained question: its type, options in trained order (choice: option names; noul: true and false; score: levels 0..K-1) and trained wording, which is a valid SystemOne question naming those options.",
+  )
+  .openapi("DecisionQuestion");
+export type DecisionQuestion = z.infer<typeof DecisionQuestionSchema>;
+export const DecisionBundleAdapterSchema = z
+  .object({
+    format: z.literal("decision_bundle"),
+    ...AdapterArtifactFields,
+    questions: z
+      .record(DecisionQuestionNameSchema, DecisionQuestionSchema)
+      .refine((questions) => {
+        const count = Object.keys(questions).length;
+        return count >= 1 && count <= MAX_DECISION_QUESTIONS;
+      }, `Expected 1..${MAX_DECISION_QUESTIONS} questions`)
+      .openapi({ minProperties: 1, maxProperties: MAX_DECISION_QUESTIONS })
+      .describe(
+        "The questions the version was trained on. A SystemOne request may ask any non-empty subset, each with its trained type and options.",
+      ),
+  })
+  .openapi("DecisionBundleAdapter");
 export const TaskVersionAdapterSchema = z
   .discriminatedUnion("format", [
     PeftLoraAdapterSchema,
     CartridgeAdapterSchema,
     RouterBundleAdapterSchema,
+    DecisionBundleAdapterSchema,
   ])
   .openapi("TaskVersionAdapter");
 export type TaskVersionAdapter = z.infer<typeof TaskVersionAdapterSchema>;
 export type PeftLoraAdapter = z.infer<typeof PeftLoraAdapterSchema>;
 export type CartridgeAdapter = z.infer<typeof CartridgeAdapterSchema>;
 export type RouterBundleAdapter = z.infer<typeof RouterBundleAdapterSchema>;
+export type DecisionBundleAdapter = z.infer<typeof DecisionBundleAdapterSchema>;
+
+export const MODEL_KINDS = ["decision", "router", "chat"] as const;
+export const ModelContractSchema = z
+  .object({
+    kind: z
+      .enum(MODEL_KINDS)
+      .describe(
+        "The model's shape: decision (decision_bundle), router (router_bundle) or chat (an LLM fine-tune).",
+      ),
+    version: z.string(),
+    version_id: UuidSchema,
+    fingerprint: Sha256Schema.describe(
+      "SHA-256 of the canonical JSON of the shape's structure (grad docs/MODEL_CONTRACTS.md): decision {name: {type, options}}, router {candidates: sorted, fallback}, chat {base_model}. The SDKs compare it with your local typing.",
+    ),
+    input: z
+      .enum(["state", "messages"])
+      .describe("What a call sends: a SystemOne state, or chat messages."),
+    decision: z
+      .object({
+        questions: z.record(DecisionQuestionNameSchema, DecisionQuestionSchema),
+      })
+      .optional(),
+    router: z
+      .object({
+        candidates: z.array(RouterModelNameSchema),
+        fallback: RouterModelNameSchema.nullable(),
+      })
+      .optional(),
+    chat: z.object({ base_model: ModelIdSchema.nullable() }).optional(),
+  })
+  .describe(
+    "What the version takes and answers, for typed SDK handles (grad docs/MODEL_CONTRACTS.md). Derived from the version's adapter.",
+  )
+  .openapi("ModelContract");
+export type ModelContract = z.infer<typeof ModelContractSchema>;
 
 export const TaskVersionSchema = z
   .object({
@@ -150,6 +351,9 @@ export const TaskVersionSchema = z
       ),
     is_production: z.boolean(),
     created_at: TimestampSchema,
+    // Sent on every version the API returns; optional so fixtures and other
+    // producers of TaskVersion (MCP tools) needn't derive it.
+    contract: ModelContractSchema.optional(),
   })
   .openapi("TaskVersion");
 export type TaskVersion = z.infer<typeof TaskVersionSchema>;
@@ -422,7 +626,12 @@ export const SharedReportSchema = z
     base_model_id: ModelIdSchema,
     created_at: TimestampSchema.describe("When the version was delivered."),
     adapter: z.object({
-      format: z.enum(["peft_lora", "cartridge", "router_bundle"]),
+      format: z.enum([
+        "peft_lora",
+        "cartridge",
+        "router_bundle",
+        "decision_bundle",
+      ]),
       rank: z
         .number()
         .int()

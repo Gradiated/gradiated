@@ -156,9 +156,12 @@ export const FORMAT_LABEL: Record<string, string> = {
   reference: "Reference",
 };
 
+// Gradiated Cloud serves decision bundles as heads on linden-1 (format version 3);
+// publishing answers format_not_servable_yet where that is not configured.
 export const DEPLOYABLE_FORMATS: ReadonlySet<string> = new Set([
   "peft_lora",
   "cartridge",
+  "decision_bundle",
 ]);
 
 const TERMINAL_RUN: ReadonlySet<RunStatus> = new Set([

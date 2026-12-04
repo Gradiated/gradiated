@@ -55,6 +55,13 @@ import type {
   UpdateCheckpointRequest,
   IntegrationCredentials,
 } from "@/lib/grad/types";
+import {
+  examplesQuery,
+  isMissingExamplesRoute,
+  noExamples,
+  readExamplesPage,
+  type ExamplesQuery,
+} from "@/lib/grad/run-report";
 import { sha256Hex, uploadHeaders, uploadTarget } from "@/lib/grad/upload";
 import type { UsageGroupBy } from "@/lib/grad/usage";
 
@@ -162,6 +169,48 @@ export const useCheckpoints = (runId: string) => {
         )
       ).data,
     enabled: Boolean(session && runId),
+  });
+};
+
+/**
+ * A finished router or decision run's held-out examples, 50 a page. The
+ * published SDK predates `GET /v1/runs/{id}/examples`, so this calls it
+ * through the SDK's own transport (auth, retries, typed errors with their
+ * status) and reads the page through `normalize`. A grad without the route
+ * shows no examples instead of an error.
+ */
+export const useRunExamples = (
+  runId: string,
+  query: Omit<ExamplesQuery, "cursor">,
+  enabled: boolean,
+) => {
+  const { workspaceId, session } = useGrad();
+
+  return useInfiniteQuery({
+    queryKey: gradKeys.runExamples(workspaceId, runId, query),
+    queryFn: async ({ pageParam, signal }) => {
+      try {
+        const body = await requireSession(session).transport.json(
+          {
+            method: "GET",
+            path: `/v1/runs/${encodeURIComponent(runId)}/examples`,
+            query: examplesQuery({
+              ...query,
+              ...(pageParam ? { cursor: pageParam } : {}),
+            }),
+          },
+          { signal },
+        );
+        return readExamplesPage(body);
+      } catch (error) {
+        if (isMissingExamplesRoute(error)) return noExamples(runId);
+        throw error;
+      }
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: Boolean(session && runId && enabled),
+    placeholderData: keepPreviousData,
   });
 };
 

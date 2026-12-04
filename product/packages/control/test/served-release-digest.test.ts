@@ -68,4 +68,28 @@ describe("served release digest", () => {
     );
     expect(servedReleaseDigest(chat)).not.toBe(servedReleaseDigest(decision));
   });
+
+  it("includes head_formats when a linden release declares it", () => {
+    const linden = {
+      schema_version: 1 as const,
+      runtime_revision: "linden-66d1e0c0bbf4",
+      protocol: "system_one" as const,
+      model_path: "gradiated/linden-1",
+      model_revision: "ca21f84254e58d108e49747deefe08ceb3dfe939",
+      tokenizer_path: "gradiated/linden-1",
+      tokenizer_revision: "ca21f84254e58d108e49747deefe08ceb3dfe939",
+    };
+
+    expect(
+      servedReleaseDigest({ ...linden, head_formats: ["decision_bundle"] }),
+    ).toBe(
+      "sha256:2bdaf9c40da444e2ee56e27ef66a8f82d4f483c409739f09cb29c572d9cae881",
+    );
+    expect(servedReleaseDigest({ ...linden, head_formats: [] })).toBe(
+      "sha256:e147a504ba7c402efad6e5d2acb32a5caf5a83766e5143eff09c487a185d68cf",
+    );
+    expect(servedReleaseDigest(linden)).not.toBe(
+      servedReleaseDigest({ ...linden, head_formats: [] }),
+    );
+  });
 });

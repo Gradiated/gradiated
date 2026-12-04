@@ -44,9 +44,16 @@ const ApiOnlyEnvironmentSchema = z.object({
   // adapters: {"qwen/qwen3-8b": {"model_id", "repository", "revision"}}. Bases
   // not listed fall back to the catalog's training profiles.
   GRAD_SERVING_BASES: z.string().min(2).optional(),
-  // Router backbones by Hugging Face repository, in GRAD_SERVING_BASES's shape. Publishing
-  // router_bundle artifacts stays off until one is set (docs/ROUTER_SERVING.md).
+  // Head-bundle backbones by grad base model ID, one variable per format, in one shape
+  // (HeadBackboneSchema): {model_id, repository, revision, serving_revision?, layer?}.
+  // Publishing that format stays off until its variable is set.
+  // Routers: {"qwen/qwen3.5-2b": {"model_id": "gradiated/router-heads", "repository":
+  // "Qwen/Qwen3.5-2B", "revision": "<commit>", "layer": 12}}.
   GRAD_ROUTER_BACKBONES: z.string().min(2).optional(),
+  // Decision models: {"gradiated/linden-1": {"model_id": "gradiated/linden-1", "repository":
+  // "gradiated/linden-1", "revision": "<BF16 training commit>", "serving_revision":
+  // "<linden runtime's commit>"}}.
+  GRAD_DECISION_BACKBONES: z.string().min(2).optional(),
   // Workspace integration credentials are sealed with data keys from this KMS
   // key (ARN or alias). Locally, INTEGRATIONS_ENCRYPTION_KEY (32 random bytes
   // in base64) seals them instead. With neither, integrations answer 503.

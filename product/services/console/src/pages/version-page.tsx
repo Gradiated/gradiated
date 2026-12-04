@@ -38,6 +38,7 @@ import {
   RailSection,
   ReportContents,
   VersionFacts,
+  DecisionQuestions,
 } from "@/components/report/version-rail";
 import {
   TrainingReport,
@@ -439,10 +440,16 @@ const VersionReport = ({
                 ? `Cartridge, ${version.adapter.num_tokens.toLocaleString()} tokens`
                 : version.adapter.format === "router_bundle"
                   ? `Router over ${version.adapter.candidates.join(", ")}; falls back to ${version.adapter.fallback_model}`
-                  : `LoRA, rank ${version.adapter.rank}`
+                  : version.adapter.format === "decision_bundle"
+                    ? `Decision heads, ${Object.keys(version.adapter.questions).length.toLocaleString()} questions`
+                    : `LoRA, rank ${version.adapter.rank}`
             }
             sizeBytes={version.adapter.size_bytes}
           />
+
+          {version.adapter.format === "decision_bundle" ? (
+            <DecisionQuestions questions={version.adapter.questions} />
+          ) : null}
 
           {files.data?.data.length || canManageFiles ? (
             <RailSection

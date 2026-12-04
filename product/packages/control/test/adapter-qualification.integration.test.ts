@@ -31,6 +31,10 @@ describe("adapter qualification on promotion", () => {
   let baseModelId: string;
   let otherModelId: string;
   let loraDeploymentIds: string[];
+  let routerModelId: string;
+  let routerDeploymentId: string;
+  let decisionModelId: string;
+  let decisionDeploymentId: string;
   let hostId: string;
 
   beforeAll(async () => {
@@ -38,6 +42,12 @@ describe("adapter qualification on promotion", () => {
     const catalog = createCatalogService(db.database);
     baseModelId = (await catalog.upsertModel(modelInput())).id;
     otherModelId = (await catalog.upsertModel(modelInput())).id;
+    routerModelId = (
+      await catalog.upsertModel(modelInput({ type: "decision" }))
+    ).id;
+    decisionModelId = (
+      await catalog.upsertModel(modelInput({ type: "decision" }))
+    ).id;
     const host = await createInstanceService(db.database).register({
       provider: "runpod",
       providerAccountId: "test",
@@ -52,9 +62,23 @@ describe("adapter qualification on promotion", () => {
       lora_enabled: true,
       lora_base_model_revision: REVISION,
     };
+    const router = {
+      ...deploymentRelease(),
+      protocol: "system_one" as const,
+      head_formats: ["router_bundle"],
+    };
+    const decision = {
+      ...deploymentRelease(),
+      protocol: "system_one" as const,
+      head_formats: ["decision_bundle"],
+    };
     const pod = (
       modelId: string,
-      release: typeof lora | ReturnType<typeof deploymentRelease>,
+      release:
+        | typeof lora
+        | typeof router
+        | typeof decision
+        | ReturnType<typeof deploymentRelease>,
       extra: { draining?: boolean } = {},
     ) => ({
       id: randomUUID(),
@@ -71,8 +95,18 @@ describe("adapter qualification on promotion", () => {
       pod(baseModelId, deploymentRelease()),
       pod(baseModelId, lora, { draining: true }),
       pod(otherModelId, lora),
+      pod(routerModelId, router),
+      pod(decisionModelId, decision),
+      pod(decisionModelId, { ...deploymentRelease(), protocol: "system_one" }),
+      pod(decisionModelId, {
+        ...deploymentRelease(),
+        protocol: "system_one",
+        head_formats: [],
+      }),
     ];
     loraDeploymentIds = [pods[0]!.id, pods[1]!.id];
+    routerDeploymentId = pods[5]!.id;
+    decisionDeploymentId = pods[6]!.id;
     await createKubernetesDeploymentStore(db.database).reconcile({
       running: async () => pods,
       isGone: async () => false,
@@ -164,6 +198,28 @@ describe("adapter qualification on promotion", () => {
       );
       expect(target.release.lora_base_model_revision).toBe(REVISION);
     }
+  });
+
+  it("probes router runtimes for router versions but scrapes adapter metrics only from LoRA runtimes", async () => {
+    const store = createDeploymentStore(db.database);
+
+    expect(
+      (await store.adapterProbeTargets(routerModelId)).map(({ id }) => id),
+    ).toEqual([routerDeploymentId]);
+    expect(
+      (await store.adapterMetricsTargets()).map(({ id }) => id),
+    ).not.toContain(routerDeploymentId);
+  });
+
+  it("probes decision-head runtimes for decision versions but scrapes adapter metrics only from LoRA runtimes", async () => {
+    const store = createDeploymentStore(db.database);
+
+    expect(
+      (await store.adapterProbeTargets(decisionModelId)).map(({ id }) => id),
+    ).toEqual([decisionDeploymentId]);
+    expect(
+      (await store.adapterMetricsTargets()).map(({ id }) => id),
+    ).not.toContain(decisionDeploymentId);
   });
 
   it("qualifies an uploaded version, then makes it the available production version", async () => {

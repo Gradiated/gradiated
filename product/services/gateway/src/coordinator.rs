@@ -128,6 +128,14 @@ impl HostedRequest {
             .map_or(0, crate::PrivateAdapter::cartridge_tokens);
         if let Some(decision) = &mut request.decision {
             decision.model.clone_from(&model.id);
+            if let Some(head) = adapter.as_ref().filter(|adapter| adapter.is_head_bundle()) {
+                // Each head-bundle format checks its own questions before dispatch (400).
+                if !head.head_accepts(decision.answer_shapes()) {
+                    return Err(GatewayError::invalid_request(Some("questions")));
+                }
+                // A router's per-candidate probabilities are independent success estimates.
+                decision.independent_choices = head.is_router();
+            }
         }
 
         request.session_id = cache_key.as_ref().map(|key| key.value.clone());
@@ -269,6 +277,10 @@ impl Authorization {
 pub struct RequestCoordinator {
     serving_state: Arc<dyn ServingState>,
     verification_workspace_id: Option<Uuid>,
+    /// Workspaces whose head-bundle versions (routers, decision models) are served while
+    /// their base model's catalog row is still unavailable: pre-launch end-to-end checks.
+    /// Empty by default (GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS).
+    head_preview_workspace_ids: Vec<Uuid>,
     fallback_routes: Option<FallbackRoutes>,
 }
 
@@ -277,12 +289,18 @@ impl RequestCoordinator {
         Self {
             serving_state,
             verification_workspace_id: None,
+            head_preview_workspace_ids: Vec::new(),
             fallback_routes: (!cfg!(test)).then(FallbackRoutes::default),
         }
     }
 
     pub fn with_verification_workspace(mut self, workspace_id: Option<Uuid>) -> Self {
         self.verification_workspace_id = workspace_id;
+        self
+    }
+
+    pub fn with_head_preview_workspaces(mut self, workspace_ids: Vec<Uuid>) -> Self {
+        self.head_preview_workspace_ids = workspace_ids;
         self
     }
 
@@ -646,7 +664,20 @@ impl RequestCoordinator {
             });
             base
         });
-        if let Some(adapter) = &adapter {
+        if let Some(adapter) = adapter.as_ref().filter(|adapter| adapter.is_head_bundle()) {
+            // A head bundle (router, decision model) runs only on the SystemOne runtimes that
+            // declare its format's heads, at the exact revision it was validated for (the
+            // router backbone's, linden-1's FP8 commit). One rule for every head format.
+            model.deployments.retain(|deployment| {
+                adapter
+                    .head_format()
+                    .is_some_and(|format| deployment.release.serves_head_format(format))
+                    && deployment.release.model_revision == adapter.base_model_revision
+            });
+            if model.deployments.is_empty() {
+                return Err(GatewayError::ModelUnavailable);
+            }
+        } else if let Some(adapter) = &adapter {
             model.deployments.retain(|deployment| {
                 deployment.release.lora_enabled == Some(true)
                     && (!adapter.is_cartridge()
@@ -665,7 +696,42 @@ impl RequestCoordinator {
             }
         }
 
-        if model.status != ModelStatus::Available {
+        // The platform's replica verification targets one new heads-only runtime process (the
+        // router runtime) under its base name, before the model is listed as available: the
+        // runtime answers it with a liveness canary through its shared backbone (CanaryHead).
+        let heads_only_verification = verification
+            && adapter.is_none()
+            && deployment_target.is_some_and(|id| {
+                model
+                    .deployments
+                    .iter()
+                    .any(|deployment| deployment.id == id && deployment.release.serves_only_heads())
+            });
+        if adapter.is_none() && !heads_only_verification {
+            // A heads-only runtime answers only for its versions, never under its base name.
+            // A runtime that also serves its own model (linden-1) keeps every base request.
+            let before = model.deployments.len();
+            model
+                .deployments
+                .retain(|deployment| !deployment.release.serves_only_heads());
+            // Only heads-only runtimes serve this model (gradiated/router-heads): its base
+            // name is not callable, which is the caller's error, not an inconsistent state.
+            if before > 0 && model.deployments.is_empty() {
+                return Err(GatewayError::ModelUnavailable);
+            }
+        }
+
+        // A head-bundle version from an allowlisted workspace runs before its base model is
+        // listed as available, so the rollout can check it end to end (no customer can reach it).
+        // Only before launch: a retired model stays retired for every workspace.
+        let head_preview = model.status == ModelStatus::Unavailable
+            && adapter.as_ref().is_some_and(|adapter| {
+                adapter.is_head_bundle()
+                    && self
+                        .head_preview_workspace_ids
+                        .contains(&adapter.workspace_id)
+            });
+        if model.status != ModelStatus::Available && !heads_only_verification && !head_preview {
             return Err(GatewayError::ModelUnavailable);
         }
 
@@ -839,11 +905,16 @@ fn available_releases(model: &GatewayModel) -> Vec<(usize, String)> {
         .collect()
 }
 
+/// Replicas serve the same model release when they differ only in runtime revision or
+/// head formats. A rollout that adds head formats (linden-1 gaining `decision_bundle`)
+/// therefore keeps base-name traffic on old and new replicas alike; head-bundle
+/// versions are filtered to the replicas that list their format before this runs.
 fn same_model_release(left: &GatewayModelDeployment, right: &GatewayModelDeployment) -> bool {
     let mut release = left.release.clone();
     release
         .runtime_revision
         .clone_from(&right.release.runtime_revision);
+    release.head_formats.clone_from(&right.release.head_formats);
     release == right.release
 }
 

@@ -141,10 +141,14 @@ describe("papers catalog invariants", () => {
       true,
     );
 
-    expect(paperMeta).toEqual(
+    // expandedName lives only in the index; everything else mirrors a guide.
+    expect(
+      paperMeta.map(({ expandedName: _expandedName, ...meta }) => meta),
+    ).toEqual(
       papers.map((p) => ({
         slug: p.slug,
         shortTitle: p.shortTitle,
+        category: p.category,
         year: p.year,
         oneLiner: p.oneLiner,
         linesOfCode: p.linesOfCode,

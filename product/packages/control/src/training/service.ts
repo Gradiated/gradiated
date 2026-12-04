@@ -19,7 +19,11 @@ import { requireLoadableAdapter } from "./hosting.js";
 import type { AdapterQualifier, QualificationLock } from "./qualification.js";
 import { createTrainingStore } from "./store.js";
 import type { GradArtifacts } from "./grad.js";
-import { createArtifactPublisher, type ServingBases } from "./publish.js";
+import {
+  createArtifactPublisher,
+  type HeadBackbonesByFormat,
+  type ServingBases,
+} from "./publish.js";
 
 export type { TaskRecord, TaskVersionRecord } from "./records.js";
 
@@ -42,7 +46,7 @@ export const createTrainingService = (
     bundles?: Pick<ObjectStorage, "head" | "uri">;
     uploadsClosed?: boolean;
     servingBases?: ServingBases;
-    routerBackbones?: ServingBases;
+    headBackbones?: HeadBackbonesByFormat;
   } = {},
 ) => {
   const records = createTrainingStore(database);
@@ -51,8 +55,8 @@ export const createTrainingService = (
     ...(artifacts.grad ? { grad: artifacts.grad } : {}),
     ...(artifacts.bundles ? { bundles: artifacts.bundles } : {}),
     ...(artifacts.servingBases ? { servingBases: artifacts.servingBases } : {}),
-    ...(artifacts.routerBackbones
-      ? { routerBackbones: artifacts.routerBackbones }
+    ...(artifacts.headBackbones
+      ? { headBackbones: artifacts.headBackbones }
       : {}),
     ...(qualifyAdapter ? { qualifyAdapter } : {}),
     ...(lockQualification ? { lockQualification } : {}),

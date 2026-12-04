@@ -17,6 +17,9 @@ pub struct SystemOneRequest {
     pub service_tier: ServiceTier,
     questions: Map<String, Value>,
     shapes: Vec<(String, AnswerShape)>,
+    /// A router's choice probabilities are independent success estimates, not a
+    /// distribution, so their sum is not checked. Set only for router-bundle versions.
+    pub(crate) independent_choices: bool,
 }
 
 #[derive(Deserialize)]
@@ -127,6 +130,7 @@ impl SystemOneRequest {
             service_tier: wire.service_tier,
             questions,
             shapes,
+            independent_choices: false,
         })
     }
 

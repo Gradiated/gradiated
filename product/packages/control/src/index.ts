@@ -222,6 +222,11 @@ export { ModelUploadsClosedError } from "./training/uploads.js";
 export {
   ServingBasesSchema,
   type ServingBases,
+  HeadBackbonesSchema,
+  RouterBackbonesSchema,
+  DecisionBackbonesSchema,
+  type HeadBackbones,
+  type HeadBackbonesByFormat,
   PublishError,
   type ArtifactPublisher,
   type PublishErrorCode,

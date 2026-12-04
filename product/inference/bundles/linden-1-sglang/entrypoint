@@ -24,4 +24,5 @@ mkdir -p "$FLASHINFER_WORKSPACE_BASE" "$SGLANG_CACHE_DIR" "$SGLANG_JIT_CACHE_DIR
 "$root/python/bin/python3" "$root/artifact-cache.py" "$root" "$FLASHINFER_CUBIN_DIR"
 # Serving precision is a property of this bundle, so each pinned digest serves exactly one: none (BF16) or fp8.
 export LINDEN_QUANTIZATION=none
-exec "$root/python/bin/python3" "$root/service.py" --port "${RUNTIME_PORT:?}"
+# Extra arguments are for development (--checkpoint, --local-bundles); the host agent passes none.
+exec "$root/python/bin/python3" "$root/service.py" --port "${RUNTIME_PORT:?}" "$@"

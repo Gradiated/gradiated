@@ -41,6 +41,9 @@ pub struct GatewayConfig {
 
     pub sglang_api_key: Option<String>,
     pub verification_workspace_id: Option<uuid::Uuid>,
+    /// GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS: comma-separated workspace IDs whose head-bundle
+    /// versions are served while the base model is unavailable. Empty by default.
+    pub head_preview_workspace_ids: Vec<uuid::Uuid>,
     pub openrouter: OpenRouterConfig,
     pub fallback_routes: crate::runtime::FallbackRoutes,
 }
@@ -174,6 +177,17 @@ impl TryFrom<Environment> for GatewayConfig {
                 .ok_or(ConfigError::FallbackRoutes)?,
             None => crate::runtime::FallbackRoutes::production(),
         };
+        let head_preview_workspace_ids = environment
+            .gateway_head_preview_workspace_ids
+            .as_deref()
+            .into_iter()
+            .flat_map(|value| value.split(','))
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| {
+                uuid::Uuid::parse_str(value).map_err(|_| ConfigError::HeadPreviewWorkspaces)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let browser_origins = environment
             .browser_origins
             .as_deref()
@@ -205,6 +219,7 @@ impl TryFrom<Environment> for GatewayConfig {
             valkey_iam,
             sglang_api_key: environment.sglang_api_key.filter(|value| !value.is_empty()),
             verification_workspace_id: environment.gateway_verification_workspace_id,
+            head_preview_workspace_ids,
             openrouter,
             fallback_routes,
         })
@@ -214,6 +229,7 @@ impl TryFrom<Environment> for GatewayConfig {
 #[derive(Deserialize, Validate)]
 struct Environment {
     gateway_verification_workspace_id: Option<uuid::Uuid>,
+    gateway_head_preview_workspace_ids: Option<String>,
     #[serde(rename = "gateway_browser_origins")]
     browser_origins: Option<String>,
     #[serde(rename = "gateway_bind_address", default = "default_bind_address")]
@@ -402,6 +418,8 @@ pub enum ConfigError {
     OpenRouterBaseUrl,
     #[error("GATEWAY_FALLBACK_ROUTES must contain valid Baseten or Modal routes")]
     FallbackRoutes,
+    #[error("GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS must be comma-separated workspace UUIDs")]
+    HeadPreviewWorkspaces,
 }
 
 #[cfg(test)]
@@ -421,6 +439,32 @@ mod tests {
         values.extend(variables(overrides));
 
         GatewayConfig::from_variables(values)
+    }
+
+    #[test]
+    fn head_preview_workspaces_are_empty_unless_listed() {
+        assert!(minimal_with(&[])
+            .unwrap()
+            .head_preview_workspace_ids
+            .is_empty());
+        let first = "00000000-0000-4000-8000-000000000001";
+        let second = "00000000-0000-4000-8000-000000000002";
+        assert_eq!(
+            minimal_with(&[(
+                "GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS",
+                &format!("{first}, {second}")
+            )])
+            .unwrap()
+            .head_preview_workspace_ids,
+            vec![
+                uuid::Uuid::parse_str(first).unwrap(),
+                uuid::Uuid::parse_str(second).unwrap()
+            ]
+        );
+        assert!(matches!(
+            minimal_with(&[("GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS", "not-a-uuid")]),
+            Err(ConfigError::HeadPreviewWorkspaces)
+        ));
     }
 
     #[test]

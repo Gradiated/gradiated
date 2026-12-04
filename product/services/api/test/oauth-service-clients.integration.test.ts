@@ -22,7 +22,6 @@ import {
   IN_CLUSTER_HEADER,
   IN_CLUSTER_TOKEN_PATH,
 } from "../src/auth/in-cluster.js";
-import { createTrainingInternalApp } from "../src/training-internal.js";
 import { SERVICE_ACCOUNT_ASSERTION_TYPE } from "../src/auth/service-accounts.js";
 import type { DeploymentsInternalDependencies } from "../src/deployments-internal.js";
 import { createTrainingInternalApp } from "../src/training-internal.js";
@@ -374,6 +373,7 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
     const userToken = async (
       user: SignedInUser,
       workspaceId = user.workspaceId,
+      clientId = "grad-cli",
     ) =>
       (
         await harness.auth.signAccessToken({
@@ -382,12 +382,12 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
           workspaceId,
           audience: trainingResource,
           scopes: ["training"],
-          clientId: "grad-cli",
+          clientId,
         })
       ).token;
 
     const exchange = (fields: Record<string, string>) =>
-      harness.request("/api/auth/oauth2/token", {
+      inCluster().request(IN_CLUSTER_TOKEN_PATH, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
@@ -557,6 +557,34 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
 
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ error });
+    });
+
+    it("exchanges a token from the console", async () => {
+      const user = await harness.signInNewUser("console-exchange@example.test");
+      const response = await exchange({
+        subject_token: await userToken(
+          user,
+          user.workspaceId,
+          "gradiated-console",
+        ),
+      });
+
+      expect(response.status).toBe(200);
+    });
+
+    // §5: deploy power only through grad's login and the console.
+    it("refuses a third-party app's training token", async () => {
+      const user = await harness.signInNewUser("third-party@example.test");
+      const response = await exchange({
+        subject_token: await userToken(
+          user,
+          user.workspaceId,
+          "dynamically-registered-app",
+        ),
+      });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_grant" });
     });
 
     it("refuses a client that may not exchange tokens", async () => {

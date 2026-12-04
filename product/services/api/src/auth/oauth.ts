@@ -24,6 +24,7 @@ import {
 
 import {
   ACCESS_TOKEN_LIFETIME_SECONDS,
+  CONSOLE_CLIENT_ID,
   type OAuthResources,
 } from "./access-tokens.js";
 import {
@@ -70,6 +71,11 @@ export const SERVICE_SCOPES = [
 ];
 export const ALL_SCOPES = [...USER_SCOPES, ...SERVICE_SCOPES];
 export const GRAD_SERVICE_CLIENT_ID = "service:grad";
+// The first-party clients whose users' tokens grad-server may exchange.
+export const EXCHANGEABLE_SUBJECT_CLIENTS: ReadonlySet<string> = new Set([
+  OAUTH_DEFAULT_CLI_CLIENT_ID,
+  CONSOLE_CLIENT_ID,
+]);
 
 // No consent has this reference, so a session without a chosen workspace always reaches the consent page.
 const NO_WORKSPACE = "none";
@@ -366,6 +372,12 @@ const tokenExchangeGrant =
     if (!claims || !user)
       throw invalidGrant(
         "The subject token is not a member's valid training access token.",
+      );
+    // Deploy power reaches grad-server only through grad's own login and the
+    // console, never through a third-party app's training token (§5).
+    if (!EXCHANGEABLE_SUBJECT_CLIENTS.has(user.clientId))
+      throw invalidGrant(
+        "Only a token from grad's login or the console can be exchanged.",
       );
 
     const member = await memberClaims(exchange.describeMember)({

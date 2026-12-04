@@ -121,16 +121,7 @@ export const CheckpointsTable = ({
             return;
           }
 
-          toast.success(`Saved as ${artifact.id}`, {
-            action: {
-              label: "View",
-              onClick: () =>
-                void navigate({
-                  to: "/training/artifacts/$artifactId",
-                  params: { artifactId: artifact.id },
-                }),
-            },
-          });
+          toast.success(`Saved as ${artifact.id}`);
         },
       },
     );

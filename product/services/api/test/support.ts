@@ -41,6 +41,7 @@ export const authenticated: AuthService = {
   signServiceToken: async () => {
     throw new Error("No test signs service tokens through this service.");
   },
+  verifyTrainingToken: async () => null,
 };
 
 export const anonymous: AuthService = {
@@ -49,6 +50,7 @@ export const anonymous: AuthService = {
   resolveSession: async () => null,
   signTrainingToken: authenticated.signTrainingToken,
   signServiceToken: authenticated.signServiceToken,
+  verifyTrainingToken: authenticated.verifyTrainingToken,
 };
 
 export class SessionStoreError extends Error {}
@@ -61,6 +63,7 @@ export const sessionStoreDown: AuthService = {
   },
   signTrainingToken: authenticated.signTrainingToken,
   signServiceToken: authenticated.signServiceToken,
+  verifyTrainingToken: authenticated.verifyTrainingToken,
 };
 
 export const workspaceRecord: WorkspaceRecord = {

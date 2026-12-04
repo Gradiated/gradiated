@@ -45,6 +45,14 @@ export const problems = {
     detail: "A valid human session is required for this operation.",
     code: "unauthenticated",
   },
+  invalidCredential: {
+    type: problemType("unauthenticated"),
+    title: "Authentication required",
+    status: 401,
+    detail:
+      "The credential is missing, unknown, expired or revoked, or no longer has access to its workspace.",
+    code: "unauthenticated",
+  },
   staffSessionRecovery: {
     type: problemType("staff-session-recovery-required"),
     title: "Staff session recovery required",

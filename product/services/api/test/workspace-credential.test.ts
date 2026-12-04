@@ -2,6 +2,7 @@ import { ControlServiceError } from "@gradiated/control";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  anonymous,
   apiKeyId,
   apiKeySecret,
   authenticated,
@@ -14,6 +15,11 @@ import {
 const otherWorkspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a95";
 const grantId = "0198ae6f-68b0-7644-812d-c4bf16a926e4";
 const oauthToken = `grado_${"t".repeat(32)}`;
+const tokenId = "0198ae6f-68b0-7644-812d-c4bf16a926e7";
+// A grad login access token. Its signature is the auth service's to verify.
+const loginToken = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c2VyOmEifQ.c2lnbmF0dXJl";
+const lostAccessToken =
+  "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c2VyOmIifQ.c2lnbmF0dXJl";
 
 const appWithCredentials = () => {
   const authenticateCredential = vi.fn(async (secret: string) => {
@@ -36,18 +42,37 @@ const appWithCredentials = () => {
 
     return undefined;
   });
-  const describeCredential = vi.fn(async (secret: string) => {
-    const owner = await authenticateCredential(secret);
-
-    return (
-      owner && {
-        ...owner,
-        workspaceName: "Default",
-        organizationName: "Acme",
-        organizationSlug: "acme",
-      }
-    );
-  });
+  const verifyTrainingToken = vi.fn(async (token: string) =>
+    token === loginToken || token === lostAccessToken
+      ? {
+          tokenId,
+          userId: user.id,
+          organizationId,
+          workspaceId: token === loginToken ? workspaceId : otherWorkspaceId,
+        }
+      : null,
+  );
+  // The member has lost access to the other workspace.
+  const authenticateTrainingToken = vi.fn(
+    async (claims: { tokenId: string; workspaceId: string }) =>
+      claims.workspaceId === workspaceId
+        ? {
+            credential: "oauth_token" as const,
+            credentialId: claims.tokenId,
+            organizationId,
+            workspaceId,
+            user,
+          }
+        : undefined,
+  );
+  const describeCredential = vi.fn(
+    async (owner: Awaited<ReturnType<typeof authenticateCredential>> & {}) => ({
+      ...owner,
+      workspaceName: "Default",
+      organizationName: "Acme",
+      organizationSlug: "acme",
+    }),
+  );
   const createOAuthInferenceCredential = vi.fn(async (secret: string) =>
     secret === oauthToken
       ? {
@@ -60,9 +85,11 @@ const appWithCredentials = () => {
   const listTasks = vi.fn(async () => []);
   const listApiKeys = vi.fn(async () => []);
   const app = createTestApp({
+    auth: { ...anonymous, verifyTrainingToken },
     services: {
       workspaces: {
         authenticateCredential,
+        authenticateTrainingToken,
         describeCredential,
         createOAuthInferenceCredential,
         listApiKeys,
@@ -71,7 +98,13 @@ const appWithCredentials = () => {
     },
   });
 
-  return { app, listTasks, listApiKeys };
+  return {
+    app,
+    listTasks,
+    listApiKeys,
+    verifyTrainingToken,
+    createOAuthInferenceCredential,
+  };
 };
 
 const bearer = (secret: string) => ({
@@ -81,6 +114,7 @@ const bearer = (secret: string) => ({
 describe.each([
   ["API key", apiKeySecret],
   ["OAuth access token", oauthToken],
+  ["grad login access token", loginToken],
 ])("a workspace %s on management routes", (_name, secret) => {
   it("acts as its member inside its workspace", async () => {
     const { app, listTasks } = appWithCredentials();
@@ -125,25 +159,28 @@ describe("workspace credentials", () => {
     expect(response.status).toBe(200);
   });
 
-  it.each([`grad_${"b".repeat(43)}`, `grado_${"b".repeat(32)}`])(
-    "reject unknown credential %s",
-    async (secret) => {
-      const { app } = appWithCredentials();
+  it.each([
+    `grad_${"b".repeat(43)}`,
+    `grado_${"b".repeat(32)}`,
+    "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c2VyOmMifQ.c2lnbmF0dXJl",
+    lostAccessToken,
+  ])("reject unknown credential %s", async (secret) => {
+    const { app } = appWithCredentials();
 
-      const response = await app.request(
-        `/api/v1/workspaces/${workspaceId}/tasks`,
-        bearer(secret),
-      );
+    const response = await app.request(
+      `/api/v1/workspaces/${workspaceId}/tasks`,
+      bearer(secret),
+    );
 
-      expect(response.status).toBe(401);
-    },
-  );
+    expect(response.status).toBe(401);
+  });
 });
 
 describe("GET /api/v1/credentials/current", () => {
   it.each([
     [apiKeySecret, "api_key", apiKeyId],
     [oauthToken, "oauth_token", grantId],
+    [loginToken, "oauth_token", tokenId],
   ])("identifies the workspace of %s", async (secret, type, id) => {
     const { app } = appWithCredentials();
 
@@ -165,18 +202,31 @@ describe("GET /api/v1/credentials/current", () => {
     });
   });
 
-  it("rejects a missing or unknown credential", async () => {
+  it.each([
+    ["missing", {}],
+    ["unknown", bearer(`grad_${"b".repeat(43)}`)],
+    ["unverified", bearer("eyJhbGciOiJub25lIn0.eyJzdWIiOiJ1c2VyOmEifQ.c2ln")],
+    ["no longer valid in its workspace", bearer(lostAccessToken)],
+  ])("rejects a %s credential as one", async (_name, init) => {
     const { app } = appWithCredentials();
 
-    expect((await app.request("/api/v1/credentials/current")).status).toBe(401);
-    expect(
-      (
-        await app.request(
-          "/api/v1/credentials/current",
-          bearer(`grad_${"b".repeat(43)}`),
-        )
-      ).status,
-    ).toBe(401);
+    const response = await app.request("/api/v1/credentials/current", init);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({
+      code: "unauthenticated",
+      detail:
+        "The credential is missing, unknown, expired or revoked, or no longer has access to its workspace.",
+    });
+  });
+
+  it("verifies only a JWT-shaped bearer token", async () => {
+    const { app, verifyTrainingToken } = appWithCredentials();
+
+    await app.request("/api/v1/credentials/current", bearer("opaque-token"));
+    await app.request("/api/v1/credentials/current", bearer(apiKeySecret));
+
+    expect(verifyTrainingToken).not.toHaveBeenCalled();
   });
 });
 
@@ -201,7 +251,18 @@ describe("POST /api/v1/credentials/current/inference-keys", () => {
   it("refuses API keys and unknown credentials", async () => {
     expect((await post(apiKeySecret)).status).toBe(403);
     expect((await post(`grado_${"u".repeat(32)}`)).status).toBe(401);
+    expect((await post(lostAccessToken)).status).toBe(401);
     expect((await post()).status).toBe(401);
+  });
+
+  it("refuses a grad login token, which has no OAuth client to keep a key for", async () => {
+    const response = await post(loginToken);
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      detail:
+        "A grad login token cannot be exchanged for an inference key. Use a workspace API key for inference.",
+    });
   });
 });
 

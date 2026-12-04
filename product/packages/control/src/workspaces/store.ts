@@ -34,7 +34,7 @@ const WorkspaceRecordSchema = z.object({
 export const OAUTH_WORKSPACE_SCOPE = "mcp";
 export const OAUTH_TRAINING_SCOPE = "training";
 
-const CredentialOwnerRecordSchema = z.object({
+export const CredentialOwnerRecordSchema = z.object({
   credential: z.enum(["api_key", "oauth_token"]),
   credentialId: UuidSchema,
   organizationId: UuidSchema,
@@ -128,6 +128,15 @@ export const createWorkspaceStore = (database: ControlDatabase) => ({
           credential: "oauth_token",
         })
       : undefined;
+  },
+  async findUser(userId: string) {
+    const [record] = await database
+      .select(ownerColumns)
+      .from(users)
+      .where(eq(users.id, UuidSchema.parse(userId)))
+      .limit(1);
+
+    return record;
   },
   async findWorkspaceNames(workspaceId: string) {
     const [record] = await database

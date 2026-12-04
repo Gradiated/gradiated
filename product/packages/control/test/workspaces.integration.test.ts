@@ -626,16 +626,69 @@ describe("workspaces and API keys", () => {
     it("describes a credential with its workspace and organization names", async () => {
       const { userId, workspaceId } = await membership("member");
       const { secret } = await oauthToken(userId, workspaceId);
+      const owner = await service.authenticateCredential(secret);
 
-      await expect(service.describeCredential(secret)).resolves.toMatchObject({
+      await expect(service.describeCredential(owner!)).resolves.toMatchObject({
         credential: "oauth_token",
         workspaceId,
         workspaceName: expect.any(String),
         organizationName: expect.any(String),
+        organizationSlug: expect.any(String),
       });
-      await expect(
-        service.describeCredential(`grad_${"x".repeat(43)}`),
-      ).resolves.toBeUndefined();
+    });
+
+    describe("authenticateTrainingToken", () => {
+      const token = (
+        member: { userId: string; organizationId: string; workspaceId: string },
+        overrides: Partial<{
+          organizationId: string;
+          workspaceId: string;
+        }> = {},
+      ) => ({ tokenId: randomUUID(), ...member, ...overrides });
+
+      it("finds the member and workspace of a grad login token", async () => {
+        const member = await membership("member");
+        const claims = token(member);
+
+        await expect(
+          service.authenticateTrainingToken(claims),
+        ).resolves.toEqual({
+          credential: "oauth_token",
+          credentialId: claims.tokenId,
+          organizationId: member.organizationId,
+          workspaceId: member.workspaceId,
+          user: expect.objectContaining({ id: member.userId }),
+        });
+      });
+
+      it("rejects a token once its member or workspace has lost access", async () => {
+        const member = await membership("member");
+        const other = await membership("admin");
+        const archived = await membership("member");
+        await archive(archived.workspaceId);
+        const suspendedOrganization = await membership("member", "suspended");
+        const suspendedMember = await seedMember(testDatabase.database, {
+          role: "member",
+          memberStatus: "suspended",
+        });
+
+        for (const claims of [
+          // Another organization's workspace.
+          token(member, {
+            organizationId: other.organizationId,
+            workspaceId: other.workspaceId,
+          }),
+          // A workspace of another organization than the token names.
+          token(member, { organizationId: other.organizationId }),
+          token(member, { workspaceId: randomUUID() }),
+          token(archived),
+          token(suspendedOrganization),
+          token(suspendedMember),
+        ])
+          await expect(
+            service.authenticateTrainingToken(claims),
+          ).resolves.toBeUndefined();
+      });
     });
 
     it("gives each OAuth client its own hidden inference key beside the playground key", async () => {

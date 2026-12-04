@@ -8489,7 +8489,7 @@
       "get": {
         "operationId": "getCurrentCredential",
         "summary": "Get current credential",
-        "description": "Identifies the workspace API key or OAuth access token in the Authorization or x-api-key header.",
+        "description": "Identifies the workspace API key, OAuth access token or `grad login` access token in the Authorization or x-api-key header.",
         "tags": [
           "API keys"
         ],
@@ -8568,7 +8568,7 @@
             }
           },
           "403": {
-            "description": "The credential is an API key, or the workspace cannot be used.",
+            "description": "The credential is an API key or a `grad login` access token, or the workspace cannot be used.",
             "content": {
               "application/problem+json": {
                 "schema": {

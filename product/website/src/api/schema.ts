@@ -702,7 +702,7 @@ export interface paths {
     };
     /**
      * Get current credential
-     * @description Identifies the workspace API key or OAuth access token in the Authorization or x-api-key header.
+     * @description Identifies the workspace API key, OAuth access token or `grad login` access token in the Authorization or x-api-key header.
      */
     get: operations["getCurrentCredential"];
     put?: never;
@@ -6603,7 +6603,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description The credential is an API key, or the workspace cannot be used. */
+      /** @description The credential is an API key or a `grad login` access token, or the workspace cannot be used. */
       403: {
         headers: {
           [name: string]: unknown;

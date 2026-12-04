@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { Model } from "../src/api/queries";
-import { catalogUse } from "../src/components/docs/DocsModelCatalog";
+import { readFileSync } from "node:fs";
+
+import {
+  ROUTING_TRAIN_HREF,
+  catalogUse,
+} from "../src/components/docs/DocsModelCatalog";
 
 const model = (
   id: string,
@@ -28,5 +33,16 @@ describe("docs model catalog", () => {
   it("falls back to the status for an API without supported_uses", () => {
     expect(catalogUse(model("a/b"))).toBe("serving");
     expect(catalogUse(model("a/c", undefined, "unavailable"))).toBeNull();
+  });
+
+  it("sends a routing model's Train button to a live docs page", () => {
+    // DocsPage registers each docs route by its path.
+    const pages = readFileSync(
+      new URL("../src/pages/DocsPage.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(ROUTING_TRAIN_HREF).toBe("/docs/training/recipes/router/");
+    expect(pages).toContain(`path: "${ROUTING_TRAIN_HREF}"`);
   });
 });

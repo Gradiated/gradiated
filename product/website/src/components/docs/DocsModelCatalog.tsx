@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
+import { Link } from "react-router-dom";
 
 import { listModels, type Model } from "../../api/queries";
 
@@ -16,7 +17,8 @@ const MODEL_COLUMNS = [
 // The hosted catalog also lists training bases that cannot serve requests.
 // APIs deployed before supported_uses mark those bases unavailable instead.
 // A routing base (the router runtime's) is priced here, but called only as a
-// published router, never by its own ID, so it gets no copy button.
+// published router, never by its own ID: it offers training one instead of
+// its ID.
 export const catalogUse = (model: Model): "serving" | "routing" | null => {
   if (!(
     "supported_uses" in model.properties && model.properties.supported_uses
@@ -27,10 +29,21 @@ export const catalogUse = (model: Model): "serving" | "routing" | null => {
   return uses.includes("routing") ? "routing" : null;
 };
 
-const RouterNote = (): ReactElement => (
-  <span className="shrink-0 font-site-mono text-[10px] font-medium uppercase tracking-[0.06em] text-muted">
-    Call your router
-  </span>
+// Where a routing model's row sends you: the router recipe's training guide.
+export const ROUTING_TRAIN_HREF = "/docs/training/recipes/router/";
+
+const ROW_ACTION_CLASS =
+  "shrink-0 cursor-pointer rounded-md border border-line bg-transparent px-3 py-2 font-site-mono text-[10px] font-medium uppercase tracking-[0.06em] text-muted hover:border-ink hover:text-ink";
+
+const TrainRouter = ({ name }: { name: string }): ReactElement => (
+  <Link
+    aria-label={`Train a router on ${name}`}
+    className={`${ROW_ACTION_CLASS} inline-block no-underline`}
+    data-row-action
+    to={ROUTING_TRAIN_HREF}
+  >
+    Train
+  </Link>
 );
 
 const pricePerMillion = (model: Model, type: PriceType): string => {
@@ -94,7 +107,8 @@ const CopyModelId = ({
 }): ReactElement => (
   <button
     aria-label={`Copy model ID ${id}`}
-    className="shrink-0 cursor-pointer rounded-md border border-line bg-transparent px-3 py-2 font-site-mono text-[10px] font-medium uppercase tracking-[0.06em] text-muted hover:border-ink hover:text-ink"
+    className={ROW_ACTION_CLASS}
+    data-row-action
     onClick={() => onCopy(id)}
     type="button"
   >
@@ -115,7 +129,7 @@ const ModelTableHead = (): ReactElement => (
         </th>
       ))}
       <th className="border-b border-line px-3 py-3" scope="col">
-        <span className="sr-only">Copy model ID</span>
+        <span className="sr-only">Action</span>
       </th>
     </tr>
   </thead>
@@ -284,7 +298,7 @@ export const DocsModelCatalog = ({
                   </td>
                   <td className="px-3 py-4 pr-4 text-right align-middle">
                     {catalogUse(model) === "routing" ? (
-                      <RouterNote />
+                      <TrainRouter name={model.name} />
                     ) : (
                       <CopyModelId
                         copied={copiedId === model.id}
@@ -317,7 +331,7 @@ export const DocsModelCatalog = ({
                   </strong>
                 </div>
                 {catalogUse(model) === "routing" ? (
-                  <RouterNote />
+                  <TrainRouter name={model.name} />
                 ) : (
                   <CopyModelId
                     copied={copiedId === model.id}

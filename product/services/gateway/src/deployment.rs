@@ -130,6 +130,14 @@ impl ModelDeploymentRelease {
                 .is_some_and(|formats| formats.iter().any(|served| served == format))
     }
 
+    /// A runtime that serves only heads (the router runtime, `head_formats` listing
+    /// `router_bundle`): base-name requests never reach it, except the platform's own
+    /// replica verification. A runtime that also serves its own model (linden-1, with
+    /// `decision_bundle`) keeps every base request.
+    pub fn serves_only_heads(&self) -> bool {
+        self.serves_head_format("router_bundle")
+    }
+
     /// Whether the runtime receives token IDs rendered by this gateway instead of
     /// chat messages it renders itself.
     pub fn sends_token_ids(&self) -> bool {
@@ -322,7 +330,7 @@ mod tests {
             serde_json::from_str(include_str!("../test/fixtures/release-digests.json"))
                 .expect("the fixture parses");
         let cases = fixture["cases"].as_array().expect("cases is an array");
-        assert_eq!(cases.len(), 29, "all pinned release cases are covered");
+        assert_eq!(cases.len(), 30, "all pinned release cases are covered");
 
         for case in cases {
             let release: ModelDeploymentRelease =

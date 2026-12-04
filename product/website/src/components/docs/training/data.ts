@@ -43,7 +43,6 @@ const QWEN3_SMALL: RecipeKind[] = [
   "dpo",
   "grpo",
   "router",
-  "decision",
   "distill",
   "reward",
 ];

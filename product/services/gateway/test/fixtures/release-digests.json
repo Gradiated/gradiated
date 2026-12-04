@@ -415,6 +415,20 @@
         "head_formats": []
       },
       "digest": "sha256:e147a504ba7c402efad6e5d2acb32a5caf5a83766e5143eff09c487a185d68cf"
+    },
+    {
+      "name": "router-heads-runtime",
+      "release": {
+        "schema_version": 1,
+        "runtime_revision": "router-heads-runtime",
+        "protocol": "system_one",
+        "model_path": "Qwen/Qwen3.5-2B",
+        "model_revision": "backbone-revision",
+        "tokenizer_path": "Qwen/Qwen3.5-2B",
+        "tokenizer_revision": "backbone-revision",
+        "head_formats": ["router_bundle"]
+      },
+      "digest": "sha256:e73e4e48c0b27583fbd9ea21e06e86b9bb529f05b4241cce3be7c0096e2336e1"
     }
   ]
 }

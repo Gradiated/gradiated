@@ -12,6 +12,8 @@ pub enum AdapterFormat {
     #[default]
     PeftLora,
     Cartridge,
+    /// A router head on the router runtime's frozen backbone, served over SystemOne.
+    RouterBundle,
     /// Residual heads on linden-1, served by the linden runtime over SystemOne.
     DecisionBundle,
 }
@@ -45,6 +47,9 @@ pub struct PrivateAdapter {
     /// `grad` for a version published from a grad artifact.
     #[serde(default)]
     pub source_kind: Option<String>,
+    /// A router's trained candidate models: the only options its choice question may offer.
+    #[serde(default)]
+    pub candidates: Vec<String>,
     /// A decision version's trained questions, copied from its adapter at publish.
     #[serde(default)]
     pub questions: BTreeMap<String, TrainedQuestion>,
@@ -65,7 +70,7 @@ impl PrivateAdapter {
                 .bytes()
                 .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
             && match self.format {
-                AdapterFormat::PeftLora => self.num_tokens.is_none(),
+                AdapterFormat::PeftLora | AdapterFormat::RouterBundle => self.num_tokens.is_none(),
                 AdapterFormat::Cartridge => self.num_tokens.is_some_and(|tokens| tokens > 0),
                 AdapterFormat::DecisionBundle => {
                     self.num_tokens.is_none() && !self.questions.is_empty()
@@ -75,6 +80,23 @@ impl PrivateAdapter {
 
     pub fn is_cartridge(&self) -> bool {
         self.format == AdapterFormat::Cartridge
+    }
+
+    /// A router version: served only by a SystemOne router runtime, never by the base
+    /// model's chat deployments.
+    pub fn is_router(&self) -> bool {
+        self.format == AdapterFormat::RouterBundle
+    }
+
+    /// Whether a router may answer this question: one `choice` whose options are all
+    /// candidates it was trained on. The runtime checks it too; this keeps the error a
+    /// clear `400` for the `questions` parameter instead of a runtime failure.
+    pub(crate) fn router_accepts(
+        &self,
+        shapes: &[(String, crate::systemone::AnswerShape)],
+    ) -> bool {
+        matches!(shapes, [(_, crate::systemone::AnswerShape::Choice { options })]
+            if options.iter().all(|option| self.candidates.contains(option)))
     }
 
     /// A decision version: served only by its base model's SystemOne runtimes that
@@ -108,10 +130,37 @@ impl PrivateAdapter {
             })
     }
 
+    /// A head bundle (router_bundle, decision_bundle): small heads on a frozen backbone,
+    /// served over SystemOne by that backbone's runtime as `<workspace>/<version>`, never by
+    /// a LoRA deployment and never by the base model or external capacity in its stead.
+    pub fn is_head_bundle(&self) -> bool {
+        self.is_router() || self.is_decision()
+    }
+
+    /// The `head_formats` entry a runtime lists to serve this head bundle.
+    pub fn head_format(&self) -> Option<&'static str> {
+        match self.format {
+            AdapterFormat::RouterBundle => Some("router_bundle"),
+            AdapterFormat::DecisionBundle => Some("decision_bundle"),
+            AdapterFormat::PeftLora | AdapterFormat::Cartridge => None,
+        }
+    }
+
+    /// Whether a head bundle can answer these questions, by its format's rule (a router's
+    /// one choice over its candidates, a decision model's trained questions). Other
+    /// adapters take any question.
+    pub(crate) fn head_accepts(&self, shapes: &[(String, AnswerShape)]) -> bool {
+        match self.format {
+            AdapterFormat::RouterBundle => self.router_accepts(shapes),
+            AdapterFormat::DecisionBundle => self.decision_accepts(shapes),
+            AdapterFormat::PeftLora | AdapterFormat::Cartridge => true,
+        }
+    }
+
     /// Answers without the adapter would not be the version's, so neither the base
     /// model nor external capacity may stand in for it.
     pub fn fails_closed(&self) -> bool {
-        self.is_cartridge() || self.is_decision() || self.source_kind.as_deref() == Some("grad")
+        self.is_cartridge() || self.is_head_bundle() || self.source_kind.as_deref() == Some("grad")
     }
 
     /// Prompt positions the runtime adds for this adapter, which are not billed.
@@ -139,6 +188,8 @@ impl PrivateAdapter {
         // LoRA keeps its earlier identity, so its served digests do not change.
         if self.is_cartridge() {
             identity["format"] = "cartridge".into();
+        } else if self.is_router() {
+            identity["format"] = "router_bundle".into();
         } else if self.is_decision() {
             identity["format"] = "decision_bundle".into();
         }
@@ -168,6 +219,7 @@ mod tests {
             format,
             num_tokens,
             source_kind: None,
+            candidates: Vec::new(),
             questions: Default::default(),
         }
     }
@@ -201,6 +253,18 @@ mod tests {
             adapter(AdapterFormat::Cartridge, Some(4)).served_digest("sha256:base"),
             lora.served_digest("sha256:base")
         );
+        assert_ne!(
+            adapter(AdapterFormat::RouterBundle, None).served_digest("sha256:base"),
+            lora.served_digest("sha256:base")
+        );
+    }
+
+    #[test]
+    fn a_router_has_no_length_and_fails_closed() {
+        let router = adapter(AdapterFormat::RouterBundle, None);
+        assert!(router.is_valid() && router.is_router() && router.fails_closed());
+        assert!(!adapter(AdapterFormat::RouterBundle, Some(4)).is_valid());
+        assert_eq!(router.cartridge_tokens(), 0);
     }
 
     fn decision() -> PrivateAdapter {
@@ -298,6 +362,11 @@ mod tests {
         assert_eq!(
             (cartridge.format, cartridge.num_tokens),
             (AdapterFormat::Cartridge, Some(512))
+        );
+        let router = record("router_bundle", serde_json::Value::Null);
+        assert_eq!(
+            (router.format, router.num_tokens),
+            (AdapterFormat::RouterBundle, None)
         );
         let decision = serde_json::from_value::<PrivateAdapter>(serde_json::json!({
             "workspace_id": Uuid::nil(), "organization_slug": "acme", "task_name": "t",

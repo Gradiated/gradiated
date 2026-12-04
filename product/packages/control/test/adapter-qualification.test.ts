@@ -91,6 +91,51 @@ describe("servesAdapter", () => {
   });
 });
 
+describe("router qualification", () => {
+  it("serves routers only from SystemOne router runtimes with the exact backbone", () => {
+    const router = (
+      overrides: Partial<ModelDeploymentRelease> = {},
+      omit: (keyof ModelDeploymentRelease)[] = [],
+    ): ModelDeploymentRelease => {
+      // A router runtime's release names its backbone revision as model_revision and
+      // carries no LoRA fields; the gateway matches model_revision.
+      const {
+        lora_enabled: _lora,
+        lora_base_model_revision: _base,
+        ...base
+      } = release({
+        protocol: "system_one",
+        model_revision: "backbone",
+        head_formats: ["router_bundle"],
+        ...overrides,
+      });
+      return Object.fromEntries(
+        Object.entries(base).filter(([key]) => !omit.includes(key as never)),
+      ) as ModelDeploymentRelease;
+    };
+    expect(servesAdapter(router(), "backbone", "router_bundle")).toBe(true);
+    expect(servesAdapter(router(), "training", "router_bundle")).toBe(false);
+    expect(servesAdapter(router(), undefined, "router_bundle")).toBe(false);
+    expect(
+      servesAdapter(router({}, ["head_formats"]), "training", "router_bundle"),
+    ).toBe(false);
+    expect(
+      servesAdapter(router({}, ["protocol"]), "backbone", "router_bundle"),
+    ).toBe(false);
+    // A decision-heads runtime (linden-1) never takes a router.
+    expect(
+      servesAdapter(
+        router({ head_formats: ["decision_bundle"] }),
+        "backbone",
+        "router_bundle",
+      ),
+    ).toBe(false);
+    // A LoRA deployment never takes a router, and a router runtime never takes a LoRA.
+    expect(servesAdapter(release(), "training", "router_bundle")).toBe(false);
+    expect(servesAdapter(router(), "backbone")).toBe(false);
+  });
+});
+
 describe("decision head qualification", () => {
   const linden = (
     overrides: Partial<ModelDeploymentRelease> = {},

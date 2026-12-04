@@ -223,127 +223,27 @@ it("issues a workspace-bound JWT access token to a dynamically registered MCP cl
   });
 });
 
-it("dynamically registers a loopback grad client with PKCE and links grad's resources", async () => {
-  const { request, signIn } = createHarness();
+// docs/AUTH_TOKENS.md §5: dynamic registration is for MCP clients; grad's CLI
+// and the console are the only clients with training tokens.
+it.each([
+  ["the training scope", { scope: "training offline_access" }],
+  ["the training resource", { scope: "offline_access", resources: [baseUrl] }],
+  ["mcp and training together", { scope: "mcp training" }],
+])("refuses to register a client for %s", async (_name, fields) => {
+  const { request } = createHarness();
 
   const registered = await request("/oauth2/register", {
     body: {
-      client_name: "grad CLI",
+      client_name: "Third-party app",
       redirect_uris: [redirectUri],
       token_endpoint_auth_method: "none",
       grant_types: ["authorization_code", "refresh_token"],
-      scope: "training offline_access",
+      ...fields,
     },
   });
-  expect(registered.status).toBe(201);
-  const { client_id: clientId } = (await registered.json()) as {
-    client_id: string;
-  };
 
-  expect(records.oauthClientResource).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ clientId, resourceId: baseUrl }),
-    ]),
-  );
-
-  const cookie = await signIn();
-  const verifier = randomBytes(32).toString("base64url");
-  const authorize = new URLSearchParams({
-    response_type: "code",
-    client_id: clientId,
-    redirect_uri: redirectUri,
-    scope: "training offline_access",
-    state: "state-train",
-    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-    code_challenge_method: "S256",
-    resource: baseUrl,
-  });
-
-  const consentPage = await redirectLocation(
-    await request(`/oauth2/authorize?${authorize}`, { cookie }),
-  );
-  expect(`${consentPage.origin}${consentPage.pathname}`).toBe(
-    `${consoleUrl}/oauth/consent`,
-  );
-
-  records.session[0]!.oauthWorkspaceId = workspaceId;
-  const callback = await redirectLocation(
-    await request("/oauth2/consent", {
-      cookie,
-      body: { accept: true, oauth_query: consentPage.search.slice(1) },
-    }),
-  );
-  expect(`${callback.origin}${callback.pathname}`).toBe(redirectUri);
-
-  const token = await request("/oauth2/token", {
-    form: true,
-    body: {
-      grant_type: "authorization_code",
-      code: callback.searchParams.get("code")!,
-      redirect_uri: redirectUri,
-      client_id: clientId,
-      code_verifier: verifier,
-      resource: baseUrl,
-    },
-  });
-  expect(token.status).toBe(200);
-  const body = (await token.json()) as {
-    access_token: string;
-    refresh_token: string;
-    scope: string;
-  };
-  expect(body.scope).toBe("training offline_access");
-  expect(body.refresh_token).toMatch(/^gradr_/);
-  expect(claimsOf(body.access_token).payload).toMatchObject({
-    aud: baseUrl,
-    ws: workspaceId,
-    org: organizationId,
-  });
-});
-
-it("accepts explicit training resources during dynamic registration and rejects mixed mcp+training scopes", async () => {
-  const { request, signIn } = createHarness();
-
-  const explicit = await request("/oauth2/register", {
-    body: {
-      client_name: "grad CLI explicit",
-      redirect_uris: [redirectUri],
-      token_endpoint_auth_method: "none",
-      grant_types: ["authorization_code", "refresh_token"],
-      scope: "training offline_access",
-      resources: [baseUrl],
-    },
-  });
-  expect(explicit.status).toBe(201);
-
-  const mixedReg = await request("/oauth2/register", {
-    body: {
-      client_name: "Mixed Client",
-      redirect_uris: [redirectUri],
-      token_endpoint_auth_method: "none",
-      scope: "mcp training",
-    },
-  });
-  expect(mixedReg.status).toBe(400);
-  expect(await mixedReg.json()).toMatchObject({ error: "invalid_scope" });
-
-  const cookie = await signIn();
-  const { client_id: clientId } = (await explicit.json()) as {
-    client_id: string;
-  };
-  const mixedAuthorize = await request(
-    `/oauth2/authorize?${new URLSearchParams({
-      response_type: "code",
-      client_id: clientId,
-      redirect_uri: redirectUri,
-      scope: "mcp training",
-      code_challenge: "a".repeat(43),
-      code_challenge_method: "S256",
-    })}`,
-    { cookie },
-  );
-  expect(mixedAuthorize.status).toBe(400);
-  expect(await mixedAuthorize.json()).toMatchObject({ error: "invalid_scope" });
+  expect(registered.status).toBe(400);
+  expect(await registered.json()).toMatchObject({ error: "invalid_scope" });
 });
 
 it("sends a session without a chosen workspace to the consent page", async () => {

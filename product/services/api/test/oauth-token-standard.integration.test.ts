@@ -111,23 +111,6 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
     return claims;
   };
 
-  const registerGradClient = async () => {
-    const response = await harness.request("/api/auth/oauth2/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_name: "grad CLI",
-        redirect_uris: [redirectUri],
-        token_endpoint_auth_method: "none",
-        grant_types: ["authorization_code", "refresh_token"],
-        scope: "training offline_access",
-      }),
-    });
-    expect(response.status).toBe(201);
-
-    return ((await response.json()) as { client_id: string }).client_id;
-  };
-
   const registerMcpClient = async () => {
     const response = await harness.request("/api/auth/oauth2/register", {
       method: "POST",
@@ -271,7 +254,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
     );
   });
 
-  describe("authorization code + PKCE for a grad client", () => {
+  describe("authorization code + PKCE for a registered (MCP) client", () => {
     it("issues a grada_ token per audience and rotates gradr_ refresh tokens", async () => {
       const user = await harness.signInNewUser("pkce@example.test");
       const lab = await harness.workspaces.createWorkspace(
@@ -279,12 +262,12 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         user.organizationId,
         { name: "Lab" },
       );
-      const clientId = await registerGradClient();
+      const clientId = await registerMcpClient();
       const { code, verifier } = await authorize({
         user,
         clientId,
-        scope: "training offline_access",
-        resources: [trainingResource],
+        scope: "mcp offline_access",
+        resources: [mcpResource],
         workspaceId: lab.id,
       });
 
@@ -294,30 +277,30 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         ["redirect_uri", redirectUri],
         ["client_id", clientId],
         ["code_verifier", verifier],
-        ["resource", trainingResource],
+        ["resource", mcpResource],
       ]);
       expect(issued.status).toBe(200);
       expect(issued.headers.get("cache-control")).toBe("no-store");
       const first = (await issued.json()) as TokenBody;
       const claims = await expectAccessToken(first, {
-        audience: trainingResource,
+        audience: mcpResource,
         user,
         workspaceId: lab.id,
       });
       expect(claims).toMatchObject({ client_id: clientId });
-      expect(String(claims.scope).split(" ")).toContain("training");
+      expect(String(claims.scope).split(" ")).toContain("mcp");
       expect(first.refresh_token).toMatch(/^gradr_/);
 
       const refreshed = await token([
         ["grant_type", "refresh_token"],
         ["refresh_token", first.refresh_token!],
         ["client_id", clientId],
-        ["resource", trainingResource],
+        ["resource", mcpResource],
       ]);
       expect(refreshed.status).toBe(200);
       const second = (await refreshed.json()) as TokenBody;
       await expectAccessToken(second, {
-        audience: trainingResource,
+        audience: mcpResource,
         user,
         workspaceId: lab.id,
       });
@@ -328,31 +311,21 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         ["grant_type", "refresh_token"],
         ["refresh_token", second.refresh_token!],
         ["client_id", clientId],
-        ["resource", trainingResource],
+        ["resource", mcpResource],
       ]);
       expect(backToTraining.status).toBe(200);
     });
 
-    it("requires one approved resource on every token request", async () => {
+    it("refuses several resources, another resource and the training audience", async () => {
       const user = await harness.signInNewUser("resource@example.test");
-      const clientId = await registerGradClient();
+      const clientId = await registerMcpClient();
       const { code, verifier } = await authorize({
         user,
         clientId,
-        scope: "training offline_access",
-        resources: [trainingResource],
+        scope: "mcp offline_access",
+        resources: [mcpResource],
         workspaceId: user.workspaceId,
       });
-
-      const missing = await token([
-        ["grant_type", "authorization_code"],
-        ["code", code],
-        ["redirect_uri", redirectUri],
-        ["client_id", clientId],
-        ["code_verifier", verifier],
-      ]);
-      expect(missing.status).toBe(400);
-      expect(await missing.json()).toMatchObject({ error: "invalid_target" });
 
       const two = await token([
         ["grant_type", "authorization_code"],
@@ -360,8 +333,8 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         ["redirect_uri", redirectUri],
         ["client_id", clientId],
         ["code_verifier", verifier],
-        ["resource", trainingResource],
         ["resource", mcpResource],
+        ["resource", "https://elsewhere.example/api"],
       ]);
       expect(two.status).toBe(400);
       expect(await two.json()).toMatchObject({ error: "invalid_target" });
@@ -373,11 +346,14 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
           ["redirect_uri", redirectUri],
           ["client_id", clientId],
           ["code_verifier", verifier],
-          ["resource", trainingResource],
+          ["resource", mcpResource],
         ])
       ).json()) as TokenBody;
 
-      for (const resource of [mcpResource, "https://elsewhere.example/api"]) {
+      for (const resource of [
+        trainingResource,
+        "https://elsewhere.example/api",
+      ]) {
         const refreshed = await token([
           ["grant_type", "refresh_token"],
           ["refresh_token", issued.refresh_token!],
@@ -394,12 +370,12 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
     it("answers a replay within 30 s with the same tokens and revokes the grant after", async () => {
       vi.useFakeTimers({ toFake: ["Date"], now: new Date() });
       const user = await harness.signInNewUser("replay@example.test");
-      const clientId = await registerGradClient();
+      const clientId = await registerMcpClient();
       const { code, verifier } = await authorize({
         user,
         clientId,
-        scope: "training offline_access",
-        resources: [trainingResource],
+        scope: "mcp offline_access",
+        resources: [mcpResource],
         workspaceId: user.workspaceId,
       });
       const issued = (await (
@@ -409,7 +385,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
           ["redirect_uri", redirectUri],
           ["client_id", clientId],
           ["code_verifier", verifier],
-          ["resource", trainingResource],
+          ["resource", mcpResource],
         ])
       ).json()) as TokenBody;
       const refresh = (refreshToken: string) =>
@@ -417,7 +393,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
           ["grant_type", "refresh_token"],
           ["refresh_token", refreshToken],
           ["client_id", clientId],
-          ["resource", trainingResource],
+          ["resource", mcpResource],
         ]);
 
       const rotated = (await (
@@ -445,12 +421,12 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         user.organizationId,
         { name: "Doomed" },
       );
-      const clientId = await registerGradClient();
+      const clientId = await registerMcpClient();
       const { code, verifier } = await authorize({
         user,
         clientId,
-        scope: "training offline_access",
-        resources: [trainingResource],
+        scope: "mcp offline_access",
+        resources: [mcpResource],
         workspaceId: lab.id,
       });
       const issued = (await (
@@ -460,7 +436,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
           ["redirect_uri", redirectUri],
           ["client_id", clientId],
           ["code_verifier", verifier],
-          ["resource", trainingResource],
+          ["resource", mcpResource],
         ])
       ).json()) as TokenBody;
 
@@ -469,7 +445,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         ["grant_type", "refresh_token"],
         ["refresh_token", issued.refresh_token!],
         ["client_id", clientId],
-        ["resource", trainingResource],
+        ["resource", mcpResource],
       ]);
 
       expect(refreshed.status).toBe(400);
@@ -542,7 +518,105 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       );
 
       expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_target" });
+    });
+  });
+
+  // §5: grad's CLI and the console are the only clients with training tokens.
+  // A third-party app a workspace admin consents to never gets grad rights.
+  describe("training tokens for grad's CLI and the console only", () => {
+    const register = (fields: Record<string, unknown>) =>
+      harness.request("/api/auth/oauth2/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Third-party app",
+          redirect_uris: [redirectUri],
+          token_endpoint_auth_method: "none",
+          grant_types: ["authorization_code", "refresh_token"],
+          ...fields,
+        }),
+      });
+
+    it.each([
+      ["the training scope", { scope: "training offline_access" }],
+      ["the training resource", { resources: [trainingResource] }],
+    ])("refuses to register a client for %s", async (_name, fields) => {
+      const response = await register(fields);
+
+      expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ error: "invalid_scope" });
+    });
+
+    // A client registered before registration was limited to MCP.
+    const legacyClient = async () => {
+      const clientId = await registerMcpClient();
+      await harness.pool.query(
+        "update oauth_clients set scopes = $2 where client_id = $1",
+        [clientId, ["mcp", "training", "offline_access"]],
+      );
+      await harness.pool.query(
+        "insert into oauth_client_resources (id, client_id, resource_id) values (gen_random_uuid(), $1, $2)",
+        [clientId, trainingResource],
+      );
+
+      return clientId;
+    };
+
+    it("refuses an earlier registered client a training token at every step", async () => {
+      const user = await harness.signInNewUser("third-party@example.test");
+      const clientId = await legacyClient();
+
+      const query = new URLSearchParams({
+        response_type: "code",
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        scope: "training offline_access",
+        resource: trainingResource,
+        code_challenge: pkcePair().challenge,
+        code_challenge_method: "S256",
+      });
+      const authorized = await harness.request(
+        `/api/auth/oauth2/authorize?${query}`,
+        { headers: { Cookie: user.cookie } },
+      );
+      expect(authorized.status).toBe(400);
+      expect(await authorized.json()).toMatchObject({
+        error: "invalid_target",
+      });
+
+      const device = await startDevice([
+        ["client_id", clientId],
+        ["resource", trainingResource],
+      ]);
+      expect(device.status).toBeGreaterThanOrEqual(400);
+
+      // Its MCP grant cannot be refreshed into a training token.
+      const { code, verifier } = await authorize({
+        user,
+        clientId,
+        scope: "mcp offline_access",
+        resources: [mcpResource],
+        workspaceId: user.workspaceId,
+      });
+      const issued = (await (
+        await token([
+          ["grant_type", "authorization_code"],
+          ["code", code],
+          ["redirect_uri", redirectUri],
+          ["client_id", clientId],
+          ["code_verifier", verifier],
+          ["resource", mcpResource],
+        ])
+      ).json()) as TokenBody;
+      const refreshed = await token([
+        ["grant_type", "refresh_token"],
+        ["refresh_token", issued.refresh_token!],
+        ["client_id", clientId],
+        ["resource", trainingResource],
+      ]);
+      expect(refreshed.status).toBe(400);
+      expect(await refreshed.json()).toMatchObject({ error: "invalid_target" });
     });
   });
 

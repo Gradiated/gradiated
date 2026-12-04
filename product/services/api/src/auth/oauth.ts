@@ -138,7 +138,9 @@ export const gradiatedOAuthProvider = ({
     allowUnauthenticatedClientRegistration: true,
     clientRegistrationRequirePKCE: true,
     clientRegistrationDefaultScopes: MCP_SCOPES,
-    clientRegistrationAllowedScopes: ALL_SCOPES,
+    // Dynamic registration is for MCP clients only: grad's CLI and the console
+    // are the only clients that hold training tokens (docs/AUTH_TOKENS.md §5).
+    clientRegistrationAllowedScopes: MCP_SCOPES,
     resourceSeedMode: "overwrite",
     resources: [
       {
@@ -155,7 +157,7 @@ export const gradiatedOAuthProvider = ({
       },
     ],
     clientRegistrationDefaultResources: [resources.mcp],
-    clientRegistrationAllowedResources: [resources.mcp, resources.training],
+    clientRegistrationAllowedResources: [resources.mcp],
   }) as unknown as BetterAuthPlugin;
 
 const oauthError = (error: string, description: string): APIError =>
@@ -261,11 +263,16 @@ export const nativeLoopbackRegistration = (
           if (typeof body !== "object" || body === null) return;
 
           const scopes = splitScopes(Reflect.get(body, "scope"));
-          if (hasMixedScopes(scopes)) {
+          if (
+            scopes.includes(OAUTH_TRAINING_SCOPE) ||
+            resourcesOf(Reflect.get(body, "resources")).includes(
+              resources.training,
+            )
+          ) {
             throw new APIError("BAD_REQUEST", {
               error: "invalid_scope",
               error_description:
-                "Cannot combine the mcp scope with training in a single client registration.",
+                "Registered clients are for MCP; only grad's CLI and the console hold training tokens.",
             });
           }
 
@@ -279,20 +286,6 @@ export const nativeLoopbackRegistration = (
             uris.every(isLoopback)
           ) {
             updated = { ...body, application_type: "native" };
-          }
-
-          if (scopes.includes(OAUTH_TRAINING_SCOPE)) {
-            const resourceList = resourcesOf(Reflect.get(body, "resources"));
-            const missing = [resources.training].filter(
-              (resource) => !resourceList.includes(resource),
-            );
-
-            if (missing.length > 0) {
-              updated = {
-                ...(updated ?? body),
-                resources: [...resourceList, ...missing],
-              };
-            }
           }
 
           if (!updated) return;

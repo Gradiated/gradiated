@@ -1,5 +1,6 @@
 import {
   OAUTH_ACCESS_TOKEN_PREFIX,
+  OAUTH_DEFAULT_CLI_CLIENT_ID,
   OAUTH_REFRESH_TOKEN_PREFIX,
   OAUTH_TRAINING_SCOPE,
   OAUTH_WORKSPACE_SCOPE,
@@ -14,6 +15,17 @@ import {
 } from "../auth/access-tokens.js";
 import { readBearer } from "../auth/credentials.js";
 import { hasMixedScopes } from "../auth/oauth.js";
+
+// docs/AUTH_TOKENS.md §5: grad's CLI is the only OAuth client that holds
+// training tokens (the console's are signed from its session). This also
+// refuses clients registered before registration was limited to MCP.
+const mayHoldTraining = (clientId: string | undefined) =>
+  clientId === OAUTH_DEFAULT_CLI_CLIENT_ID;
+const trainingRefused = () =>
+  oauthError(
+    "invalid_target",
+    "Training tokens are only for grad's CLI and the console.",
+  );
 import type { ApiEnvironment, AuthService } from "../types.js";
 
 export interface OAuthEndpointDependencies {
@@ -215,6 +227,13 @@ export const registerOAuthEndpointRoutes = (
   app.on(["GET", "POST"], "/api/auth/oauth2/authorize", async (context) => {
     if (context.req.method === "GET") {
       const url = new URL(context.req.url);
+      if (
+        splitScope(url.searchParams.get("scope")).includes(
+          OAUTH_TRAINING_SCOPE,
+        ) ||
+        url.searchParams.getAll("resource").includes(resources.training)
+      )
+        return trainingRefused();
       if (hasMixedScopes(splitScope(url.searchParams.get("scope"))))
         return oauthError(
           "invalid_scope",
@@ -243,6 +262,12 @@ export const registerOAuthEndpointRoutes = (
       context.req.header("content-type") ?? null,
       rawBody,
     );
+    if (
+      params &&
+      (splitScope(first(params, "scope")).includes(OAUTH_TRAINING_SCOPE) ||
+        (params.resource ?? []).includes(resources.training))
+    )
+      return trainingRefused();
     if (params && hasMixedScopes(splitScope(first(params, "scope"))))
       return oauthError(
         "invalid_scope",
@@ -273,6 +298,8 @@ export const registerOAuthEndpointRoutes = (
 
     const requested = (params.resource ?? []).map((entry) => entry.trim());
     const targets = requested.length > 0 ? requested : client.resources;
+    if (targets.includes(resources.training) && !mayHoldTraining(clientId))
+      return trainingRefused();
     if (targets.length === 0 || targets.some((target) => !target))
       return oauthError("invalid_target", "Name at least one resource.");
 
@@ -334,16 +361,20 @@ export const registerOAuthEndpointRoutes = (
       return oauthError("invalid_request", "Malformed token request.");
 
     const grantType = first(params, "grant_type") ?? "";
+    const clientId =
+      first(params, "client_id") ??
+      basicClientId(context.req.header("authorization"));
     if (SINGLE_RESOURCE_GRANTS.has(grantType)) {
-      const { resource, error } = await resolveResource(
-        params,
-        first(params, "client_id") ??
-          basicClientId(context.req.header("authorization")),
-      );
+      const { resource, error } = await resolveResource(params, clientId);
       if (error) return error;
 
       params.resource = [resource];
     }
+    if (
+      (params.resource ?? []).includes(resources.training) &&
+      !mayHoldTraining(clientId)
+    )
+      return trainingRefused();
 
     if (hasMixedScopes(splitScope(first(params, "scope"))))
       return oauthError(

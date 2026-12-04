@@ -32,6 +32,7 @@ const claims = (
   scopes: ["mcp", "offline_access"],
   actor: undefined,
   tokenId: "jti",
+  issuedAt: 1_764_849_000,
   expiresAt: 1_764_849_600,
   ...overrides,
 });

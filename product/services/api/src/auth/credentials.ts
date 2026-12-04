@@ -9,12 +9,14 @@ export const API_KEY_PREFIX = "grad_";
 
 const MAX_LIFETIME_SECONDS = 600;
 const SKEW_SECONDS = 60;
+const MAX_TOKEN_BYTES = 8192;
+const MAX_NESTING = 32;
 const KID_REFETCH_MS = 30_000;
 // A key removed from the JWKS stops verifying within this long.
 const JWKS_REFRESH_MS = 10 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SERVICE_SUBJECT = /^service:[a-z][a-z0-9-]{0,62}$/;
-const SEGMENT = /^[A-Za-z0-9_-]+$/;
+const SEGMENT = /^[A-Za-z0-9_-]*$/;
 
 export type Bearer =
   | { kind: "api_key"; value: string }
@@ -48,13 +50,16 @@ export const readBearer = (headers: Headers): Bearer | undefined => {
 
 export interface AccessTokenClaims {
   subject: string;
-  clientId: string | undefined;
+  // Required: every token names the client that obtained it.
+  clientId: string;
   workspaceId: string | undefined;
   organizationId: string | undefined;
   scopes: string[];
-  actor: unknown;
+  // RFC 8693: the service a member delegated to.
+  actor: { sub: string } | undefined;
   tokenId: string | undefined;
   // Seconds since the epoch.
+  issuedAt: number;
   expiresAt: number;
 }
 
@@ -62,13 +67,13 @@ export interface UserPrincipal {
   userId: string;
   workspaceId: string;
   organizationId: string;
-  clientId: string | undefined;
+  clientId: string;
   scopes: string[];
 }
 
 export interface ServicePrincipal {
   service: string;
-  clientId: string | undefined;
+  clientId: string;
   scopes: string[];
 }
 
@@ -90,13 +95,46 @@ interface Jwk {
   alg?: unknown;
 }
 
-const decode = (segment: string): Record<string, unknown> | undefined => {
-  try {
-    const value: unknown = JSON.parse(
-      Buffer.from(segment, "base64url").toString("utf8"),
-    );
+// A UTF-16 surrogate without its pair (String#isWellFormed needs ES2024).
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const wellFormedString = (value: string) => !LONE_SURROGATE.test(value);
 
-    return value && typeof value === "object" && !Array.isArray(value)
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+// Canonical unpadded base64url only: Buffer accepts non-zero trailing bits.
+const bytesOf = (segment: string): Buffer | undefined => {
+  if (!SEGMENT.test(segment)) return undefined;
+
+  const bytes = Buffer.from(segment, "base64url");
+
+  return bytes.toString("base64url") === segment ? bytes : undefined;
+};
+
+// Valid UTF-8 JSON (a BOM is not JSON), no lone surrogate, no non-finite
+// number, and at most 32 levels of nesting (docs/AUTH_TOKENS.md §4 step 3).
+const wellFormed = (value: unknown, depth: number): boolean => {
+  if (typeof value === "string") return wellFormedString(value);
+  if (typeof value === "number") return Number.isFinite(value);
+  if (value === null || typeof value !== "object") return true;
+  if (depth > MAX_NESTING) return false;
+
+  return Object.entries(value).every(
+    ([key, item]) => wellFormedString(key) && wellFormed(item, depth + 1),
+  );
+};
+
+const decode = (segment: string): Record<string, unknown> | undefined => {
+  const bytes = bytesOf(segment);
+  if (!bytes?.length) return undefined;
+
+  try {
+    const value: unknown = JSON.parse(utf8.decode(bytes));
+
+    return value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      wellFormed(value, 1)
       ? (value as Record<string, unknown>)
       : undefined;
   } catch {
@@ -104,8 +142,13 @@ const decode = (segment: string): Record<string, unknown> | undefined => {
   }
 };
 
-const integer = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value);
+const MAX_NUMERIC_DATE = Number.MAX_SAFE_INTEGER;
+
+const numericDate = (value: unknown): value is number =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value <= MAX_NUMERIC_DATE;
 
 const optionalString = (value: unknown) =>
   typeof value === "string" && value ? value : undefined;
@@ -174,12 +217,16 @@ export const createAccessTokenVerifier = (options: {
     return keys?.get(kid);
   };
 
+  // The order of checks follows docs/AUTH_TOKENS.md §4 and the shared vectors.
   return async (token, audience) => {
-    if (!token.startsWith(ACCESS_TOKEN_PREFIX)) return undefined;
+    if (
+      !token.startsWith(ACCESS_TOKEN_PREFIX) ||
+      Buffer.byteLength(token) > MAX_TOKEN_BYTES
+    )
+      return undefined;
 
     const parts = token.slice(ACCESS_TOKEN_PREFIX.length).split(".");
-    if (parts.length !== 3 || !parts.every((part) => SEGMENT.test(part)))
-      return undefined;
+    if (parts.length !== 3) return undefined;
 
     const [rawHeader, rawPayload, rawSignature] = parts as [
       string,
@@ -187,10 +234,15 @@ export const createAccessTokenVerifier = (options: {
       string,
     ];
     const header = decode(rawHeader);
+    const claims = decode(rawPayload);
+    const signature = bytesOf(rawSignature);
+    if (!header || !claims || !signature || "crit" in header) return undefined;
+
     if (
-      header?.alg !== "ES256" ||
+      header.alg !== "ES256" ||
       header.typ !== "at+jwt" ||
-      typeof header.kid !== "string"
+      typeof header.kid !== "string" ||
+      !header.kid
     )
       return undefined;
 
@@ -199,50 +251,83 @@ export const createAccessTokenVerifier = (options: {
 
     let valid = false;
     try {
-      valid = verify(
-        "sha256",
-        Buffer.from(`${rawHeader}.${rawPayload}`),
-        { key, dsaEncoding: "ieee-p1363" },
-        Buffer.from(rawSignature, "base64url"),
-      );
+      valid =
+        signature.length === 64 &&
+        verify(
+          "sha256",
+          Buffer.from(`${rawHeader}.${rawPayload}`),
+          { key, dsaEncoding: "ieee-p1363" },
+          signature,
+        );
     } catch {
       valid = false;
     }
     if (!valid) return undefined;
 
-    const claims = decode(rawPayload);
-    if (!claims) return undefined;
-
     const seconds = Math.floor(now() / 1000);
-    const { iss, aud, sub, iat, exp } = claims;
+    const { iss, aud, sub, iat, exp, nbf, ws, org, scope, act } = claims;
     const audienceOk =
       aud === audience ||
       (Array.isArray(aud) && aud.length === 1 && aud[0] === audience);
     if (
       iss !== options.issuer ||
       !audienceOk ||
-      typeof sub !== "string" ||
-      !sub ||
-      !integer(iat) ||
-      !integer(exp) ||
-      exp <= iat ||
-      exp - iat > MAX_LIFETIME_SECONDS ||
-      iat > seconds + SKEW_SECONDS ||
-      exp + SKEW_SECONDS <= seconds
+      !numericDate(iat) ||
+      !numericDate(exp) ||
+      ("nbf" in claims && !numericDate(nbf)) ||
+      exp + SKEW_SECONDS <= seconds ||
+      iat - SKEW_SECONDS > seconds ||
+      (numericDate(nbf) && nbf - SKEW_SECONDS > seconds) ||
+      iat >= exp ||
+      exp - iat > MAX_LIFETIME_SECONDS
+    )
+      return undefined;
+
+    // The subject: a member of a workspace, or a service that names none.
+    const user = typeof sub === "string" && UUID.test(sub);
+    const service = typeof sub === "string" && SERVICE_SUBJECT.test(sub);
+    if (
+      !(user || service) ||
+      (user &&
+        !(
+          typeof ws === "string" &&
+          UUID.test(ws) &&
+          typeof org === "string" &&
+          UUID.test(org)
+        )) ||
+      (service && ("ws" in claims || "org" in claims)) ||
+      (scope !== undefined && typeof scope !== "string") ||
+      typeof claims.client_id !== "string" ||
+      !claims.client_id
+    )
+      return undefined;
+
+    // `act` names the service a member delegated to; never nested, never on a
+    // service's own token.
+    if (
+      act !== undefined &&
+      (service ||
+        !act ||
+        typeof act !== "object" ||
+        Array.isArray(act) ||
+        typeof Reflect.get(act, "sub") !== "string" ||
+        !SERVICE_SUBJECT.test(Reflect.get(act, "sub") as string) ||
+        Reflect.has(act, "act"))
     )
       return undefined;
 
     return {
-      subject: sub,
-      clientId: optionalString(claims.client_id),
-      workspaceId: optionalString(claims.ws),
-      organizationId: optionalString(claims.org),
-      scopes:
-        typeof claims.scope === "string"
-          ? claims.scope.split(" ").filter(Boolean)
-          : [],
-      actor: claims.act,
+      subject: sub as string,
+      clientId: claims.client_id,
+      workspaceId: optionalString(ws),
+      organizationId: optionalString(org),
+      scopes: typeof scope === "string" ? scope.split(" ").filter(Boolean) : [],
+      actor:
+        act === undefined
+          ? undefined
+          : { sub: Reflect.get(act as object, "sub") as string },
       tokenId: optionalString(claims.jti),
+      issuedAt: iat,
       expiresAt: exp,
     };
   };
@@ -288,19 +373,14 @@ export const servicePrincipal = (
       }
     : undefined;
 
-// RFC 8693: a user's token exchanged by `actor`; nested delegation is refused.
+// RFC 8693: a user's token exchanged by `actor` (the verifier refuses nesting).
 export const delegatedPrincipal = (
   claims: AccessTokenClaims,
   actor: string,
   scope?: string,
 ): DelegatedPrincipal | undefined => {
-  const act = claims.actor;
   if (
-    !act ||
-    typeof act !== "object" ||
-    Array.isArray(act) ||
-    Reflect.get(act, "sub") !== actor ||
-    Reflect.has(act, "act") ||
+    claims.actor?.sub !== actor ||
     (scope !== undefined && !claims.scopes.includes(scope))
   )
     return undefined;

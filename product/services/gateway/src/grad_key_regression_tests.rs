@@ -187,7 +187,6 @@ async fn every_credential_that_is_not_a_known_grad_key_is_todays_invalid_api_key
 }
 
 type Change = fn(&mut TestServingState);
-/// A state change, then its public status, message, type and code, and the reads before it.
 type StateCase = (
     &'static str,
     Change,
@@ -282,7 +281,7 @@ async fn grad_key_state_failures_keep_their_public_answers() {
         ("x-api-key", "grad_example"),
         ("x-gradiated-api-key", "grad_example"),
     ] {
-        for route in [Route::Chat, Route::Messages, Route::Models] {
+        for route in ROUTES {
             for (name, change, status, message, kind, code, reads) in &cases {
                 let mut state = TestServingState::ready();
                 change(&mut state);

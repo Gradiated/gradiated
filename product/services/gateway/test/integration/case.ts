@@ -495,7 +495,6 @@ export class Case {
     expect(properties.model_id).toBe(this.model);
     expect(properties.workspace_id).toBe(this.workspace);
     expect(properties.served_release_digest).toBe(releaseDigest);
-    // A key caller's event keeps exactly these fields.
     expect(properties.api_key_id).toBe(this.credential);
     expect(
       Object.keys(properties)

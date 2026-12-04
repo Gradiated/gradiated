@@ -1,17 +1,5 @@
 import { CONSOLE_BASE_URL } from "../urls";
-import { grpoFamily } from "./grpo-family";
-import type {
-  ManagedRecipeKind,
-  PaperCategory,
-  PaperGuide,
-  PaperModelOption,
-} from "./types";
-
-export type PaperFilterState = {
-  category: PaperCategory | "All";
-  oneClickOnly?: boolean;
-  query: string;
-};
+import type { ManagedRecipeKind, PaperGuide, PaperModelOption } from "./types";
 
 const LLM_SFT_DPO_REWARD_DISTILL = new Set<string>([
   "qwen/qwen3-0.6b",
@@ -361,42 +349,6 @@ export const buildAgentPrompt = (
     "```",
     `4. Watch for these paper-specific gotchas: ${paper.gotchas.slice(0, 2).join(" ")}`,
   ].join("\n");
-};
-
-export const filterPapers = (
-  list: readonly PaperGuide[],
-  { category, oneClickOnly = false, query }: PaperFilterState,
-): PaperGuide[] => {
-  const needle = query.trim().toLowerCase();
-
-  return list.filter((paper) => {
-    if (category !== "All" && paper.category !== category) return false;
-    if (oneClickOnly && paper.oneClick === null) return false;
-    if (!needle) return true;
-
-    const haystack = [
-      paper.shortTitle,
-      paper.title,
-      paper.authors,
-      paper.arxivId,
-      String(paper.year),
-      paper.category,
-      grpoFamily.has(paper.slug) ? "GRPO Family" : "",
-      paper.oneLiner,
-      paper.computeTier,
-      paper.oneClick?.recipe ?? "",
-      paper.oneClick?.model ?? "",
-      paper.oneClick?.hfDataset ?? "",
-      ...paper.primitives.map((primitive) => primitive.label),
-    ]
-      .join(" ")
-      .toLowerCase();
-
-    return needle
-      .split(/\s+/)
-      .filter(Boolean)
-      .every((term) => haystack.includes(term));
-  });
 };
 
 export const computeLibraryStats = (

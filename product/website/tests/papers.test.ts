@@ -19,11 +19,11 @@ import {
   buildPaperRunSteps,
   cliCommandForModel,
   computeLibraryStats,
-  filterPapers,
   isModelCompatibleWithRecipe,
   singleGpuModelsFor,
 } from "../src/papers/helpers";
 import { paperMeta } from "../src/papers/meta";
+import { paperComparison } from "../src/papers/paper-comparison";
 import {
   paperModelDisplayName,
   paperModelIcon,
@@ -67,7 +67,7 @@ grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_pref
 grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait
 grad artifacts download dpo-qwen3-8b@latest --output ./dpo-qwen3-8b`,
 };
-const s1Paper = paperBySlug("s1")!;
+const gkdPaper = paperBySlug("gkd")!;
 const trainerPaper = paperBySlug("cispo")!;
 
 describe("papers catalog invariants", () => {
@@ -85,7 +85,7 @@ describe("papers catalog invariants", () => {
       "vapo",
       "gkd",
       "minillm",
-      "s1",
+      "sdft",
     ]);
 
     const oneClickPapers = papers.filter((p) => p.oneClick !== null);
@@ -320,7 +320,7 @@ describe("papers helpers", () => {
     );
     expect(defaultUrl.searchParams.get("hf_limit")).toBe("4000");
 
-    expect(buildOneClickConsoleUrl(s1Paper)).toBeNull();
+    expect(buildOneClickConsoleUrl(gkdPaper)).toBeNull();
     expect(buildOneClickConsoleUrl(trainerPaper)).toBeNull();
   });
 
@@ -406,38 +406,6 @@ describe("papers helpers", () => {
     expect(customPrompt).toContain(trainerPaper.computeTier);
   });
 
-  it("filters by search query and category", () => {
-    const oneClickFiltered = filterPapers([...papers, dpoPaper], {
-      category: "All",
-      oneClickOnly: true,
-      query: "",
-    });
-    expect(oneClickFiltered.length).toBe(1);
-    expect(oneClickFiltered.every((p) => p.oneClick !== null)).toBe(true);
-
-    const rlFiltered = filterPapers(papers, {
-      category: "Reinforcement Learning",
-      query: "",
-    });
-    expect(rlFiltered.length).toBe(7);
-    expect(
-      rlFiltered.every((p) => p.category === "Reinforcement Learning"),
-    ).toBe(true);
-
-    expect(
-      filterPapers(papers, { category: "All", query: "GRPO Family" }).map(
-        (paper) => paper.slug,
-      ),
-    ).toEqual(["grpo", "dapo", "dr-grpo", "cispo"]);
-
-    expect(
-      filterPapers(papers, {
-        category: "All",
-        query: s1Paper.arxivId,
-      }),
-    ).toEqual([s1Paper]);
-  });
-
   it("computes library stats and single-GPU model filters", () => {
     const stats = computeLibraryStats(papers);
     expect(stats.total).toBe(10);
@@ -452,81 +420,168 @@ describe("papers helpers", () => {
 });
 
 describe("papers pages SSR", () => {
-  it("renders decluttered /papers/ index view with whole-row links, and arXiv links", () => {
-    const html = renderToString(
+  const expectSummary = (
+    html: string,
+    paper: PaperGuide,
+    className: string,
+  ) => {
+    const phrase = paperComparison.get(paper.slug)!.summaryEmphasis;
+    const parts = paper.oneLiner.split(phrase);
+    expect(parts).toHaveLength(2);
+    expect(phrase).not.toBe(paper.oneLiner);
+    expect(html).toContain(
+      renderToString(
+        createElement(
+          "p",
+          { className },
+          parts[0],
+          createElement("strong", null, phrase),
+          parts[1],
+        ),
+      ),
+    );
+  };
+
+  const renderCatalog = (
+    items: readonly PaperGuide[] = papers,
+    initialView: "list" | "grid" = "list",
+  ) =>
+    renderToString(
       createElement(
         StaticRouter,
         { location: "/papers/" },
-        createElement(PapersIndexPage, { items: papers }),
+        createElement(PapersIndexPage, { items, initialView }),
       ),
     );
+
+  it("opens on a flat comparison of the seven RL papers", () => {
+    const html = renderCatalog();
 
     expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
     expect(html).toContain("Paper library");
     expect(html).toContain(
       "Post-training papers, explained and implemented with",
     );
-    expect(html).toContain(grpoPaper.shortTitle);
-    expect(html).toContain(trainerPaper.shortTitle);
-    expect(html).toContain(s1Paper.shortTitle);
-
-    expect(html).toContain('id="paper-reinforcement-learning"');
-    expect(html).toContain('id="paper-grpo-family">GRPO Family</h3>');
-    expect(html).toContain('data-parent-paper="grpo"');
-    expect(html).not.toContain('href="/papers/grpo/#paper-grpo-comparison"');
-    expect(html).not.toContain(
-      '<table aria-labelledby="paper-grpo-comparison"',
+    expect(html).toMatch(/<h2\b[^>]*>Reinforcement Learning<\/h2>/);
+    expect(html).toContain('aria-labelledby="paper-reinforcement-learning"');
+    expect(html).toMatch(
+      /<button\b[^>]*aria-pressed="true"[^>]*>(?:<span[^>]*>)?Reinforcement Learning/,
     );
-    expect(html).toContain("Other RL methods");
-    for (const slug of ["gspo", "rloo", "vapo"]) {
+    expect(html).toMatch(
+      /<button\b[^>]*aria-pressed="false"[^>]*>(?:<span[^>]*>)?Distillation/,
+    );
+    for (const heading of [
+      "Year",
+      "Method",
+      "When to use it",
+      "Why it helps",
+    ]) {
+      expect(html).toContain(`>${heading}<`);
+    }
+    expect(html).not.toContain(">Category<");
+    expect(html).not.toContain(">All<");
+    expect(html).not.toContain("Search papers");
+    expect(html).not.toContain("GRPO Family");
+    expect(html).not.toContain("Other RL methods");
+    expect(html).not.toContain("data-parent-paper=");
+    expect(html).not.toContain("Inference-time reasoning");
+    expect(html).not.toContain('href="/papers/s1/"');
+
+    for (const slug of [
+      "grpo",
+      "dr-grpo",
+      "dapo",
+      "cispo",
+      "gspo",
+      "rloo",
+      "vapo",
+    ]) {
       expect(html).toContain(`href="/papers/${slug}/"`);
     }
-
-    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(10);
-
-    expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
-    expect(html).not.toContain(">Launch<svg");
-    expect(html).not.toContain("Launch 1× GPU");
-
-    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(10);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(7);
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(7);
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).not.toContain(`>${grpoPaper.arxivId}<`);
 
+    expect(html).not.toContain(">Launch<svg");
+    expect(html).not.toContain("Launch 1× GPU");
     expect(html).not.toContain("One-click 1× GPU");
     expect(html).not.toContain("Median grad LoC");
-    expect(html).not.toContain("grad LoC");
     expect(html).not.toContain("Compute tier");
     expect(html).not.toContain("Effortless");
-    expect(html).not.toContain("Category / Fit");
   });
 
-  it("renders decluttered /papers/ grid view with whole-card links, authors, and arXiv links", () => {
-    const html = renderToString(
-      createElement(
-        StaticRouter,
-        { location: "/papers/" },
-        createElement(PapersIndexPage, { initialView: "grid", items: papers }),
-      ),
+  it("shows a Distillation heading and comparison for GKD, MiniLLM, and SDFT", () => {
+    const html = renderCatalog(
+      papers.filter((paper) => paper.category === "Distillation"),
     );
 
-    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(10);
-    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(10);
-    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(10);
+    expect(html).toMatch(/<h2\b[^>]*>Distillation<\/h2>/);
+    expect(html).toContain('aria-labelledby="paper-distillation"');
+    expect(html).toMatch(
+      /<button\b[^>]*aria-pressed="true"[^>]*>(?:<span[^>]*>)?Distillation/,
+    );
+    expect(html).toContain(">When to use it<");
+    expect(html).toContain(">Why it helps<");
+    for (const slug of ["gkd", "minillm", "sdft"]) {
+      expect(html).toContain(`href="/papers/${slug}/"`);
+    }
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(3);
+  });
+
+  it("keeps whole-card links, authors, and arXiv links in the RL grid", () => {
+    const html = renderCatalog(papers, "grid");
+
+    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(7);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(7);
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(7);
     expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
     expect(html).toContain(grpoPaper.authors);
     expect(html).toContain(trainerPaper.authors);
-    expect(html).toContain('id="paper-grpo-family">GRPO Family</h3>');
-    expect(html).toContain('data-parent-paper="grpo"');
-    expect(html).not.toContain('href="/papers/grpo/#paper-grpo-comparison"');
-    expect(html).not.toContain(
-      '<table aria-labelledby="paper-grpo-comparison"',
-    );
+    expect(html).not.toContain("GRPO Family");
+    expect(html).not.toContain("Other RL methods");
     expect(html).not.toContain("Launch 1× GPU");
     expect(html).not.toContain("Effortless");
     expect(html).not.toContain("LoC");
   });
 
-  it("compares six methods in a single table on the GRPO guide", () => {
+  it("emphasizes one phrase in each summary and renders two guidance bullets per heading in both layouts", () => {
+    for (const paper of papers) {
+      const guidance = paperComparison.get(paper.slug)!;
+      const expectedLists = [guidance.useWhen, guidance.reason].map(
+        (bullets) => {
+          expect(bullets).toHaveLength(2);
+          return bullets
+            .map(({ before, emphasis, after }) =>
+              renderToString(
+                createElement(
+                  "li",
+                  null,
+                  before,
+                  createElement("strong", null, emphasis),
+                  after,
+                ),
+              ),
+            )
+            .join("");
+        },
+      );
+
+      for (const layout of ["list", "grid"] as const) {
+        const html = renderCatalog([paper], layout);
+        const lists = Array.from(
+          html.matchAll(
+            /<ul class="gr-papers-guidance-list">([\s\S]*?)<\/ul>/g,
+          ),
+          (match) => match[1],
+        );
+        expect(lists).toEqual(expectedLists);
+        expectSummary(html, paper, "gr-papers-oneliner");
+      }
+    }
+  });
+
+  it("omits the library comparison from the GRPO guide", () => {
     const html = renderToString(
       createElement(
         StaticRouter,
@@ -535,20 +590,10 @@ describe("papers pages SSR", () => {
       ),
     );
 
-    expect(html).toContain(
-      'id="paper-grpo-comparison">GRPO variants and alternatives</h2>',
-    );
+    expect(html).not.toContain('id="paper-grpo-comparison"');
+    expect(html).not.toContain("GRPO variants and alternatives");
     expect(html).not.toContain('class="gr-paper-related-list"');
     expect(html).not.toContain(">Related papers</h2>");
-    const comparison = html.match(
-      /<table aria-labelledby="paper-grpo-comparison".*?<\/table>/,
-    )?.[0];
-    expect(comparison).toContain('<th scope="row">GRPO</th>');
-    expect(
-      [...(comparison ?? "").matchAll(/href="\/papers\/([^/]+)\/"/g)].map(
-        ([, slug]) => slug,
-      ),
-    ).toEqual(["dr-grpo", "dapo", "cispo", "gspo", "rloo"]);
   });
 
   it("renders a one-click paper detail page with Launch CTA, Languages + CLI tabs, visual benchmarks, and model icons", () => {
@@ -610,6 +655,7 @@ describe("papers pages SSR", () => {
       );
 
       expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
+      expectSummary(html, paper, "gr-lede gr-paper-lede");
       expect(html, `katex-error in ${paper.slug}`).not.toContain("katex-error");
       expect(html).not.toContain("/training/runs/new?");
       expect(html).not.toContain("no managed one-click recipe");

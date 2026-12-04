@@ -1,9 +1,10 @@
 import type { Meta } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { handlers, signedInDocsHandlers } from "../handlers";
 import {
   DARK_THEME,
+  DESKTOP_VIEWPORT,
   MOBILE_VIEWPORT,
   pageMeta,
   type WebsitePageStory,
@@ -27,14 +28,65 @@ export const OverviewDark: WebsitePageStory = {
   globals: DARK_THEME,
 };
 
-export const MobileChaptersOpen: WebsitePageStory = {
+// The bar, not the page: the phone menu has a "Docs" button of its own.
+const findBar = (canvasElement: HTMLElement): Promise<HTMLElement> =>
+  waitFor(() => {
+    const bar = canvasElement.querySelector<HTMLElement>(".gr-doc-bar");
+    if (!bar) throw new Error("No docs bar yet");
+    return bar;
+  });
+
+export const MobileBarDocsOpen: WebsitePageStory = {
   globals: MOBILE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const fab = await canvas.findByRole("button", { name: "Chapters" });
+    const bar = within(await findBar(canvasElement));
+    const menu = bar.getByRole("button", { name: "Docs pages" });
 
-    await userEvent.click(fab);
-    await expect(fab).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(menu);
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    // In the document, not "visible": the sheet rises in from transparent.
+    await expect(
+      bar.getByRole("navigation", { name: "Docs" }),
+    ).toBeInTheDocument();
+    await expect(
+      bar.getByRole("link", { name: "Overview", current: "page" }),
+    ).toBeInTheDocument();
+  },
+};
+
+export const MobileBarContentsOpen: WebsitePageStory = {
+  globals: MOBILE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const bar = within(await findBar(canvasElement));
+    const menu = bar.getByRole("button", { name: "Docs pages" });
+    const contents = bar.getByRole("button", { name: "On this page" });
+
+    await userEvent.click(menu);
+    await userEvent.click(contents);
+    await expect(contents).toHaveAttribute("aria-expanded", "true");
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await expect(
+      bar.getByRole("navigation", { name: "On this page" }),
+    ).toBeInTheDocument();
+  },
+};
+
+export const MobileBarSearch: WebsitePageStory = {
+  globals: MOBILE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const barElement = await findBar(canvasElement);
+    const bar = within(barElement);
+
+    await userEvent.click(bar.getByRole("button", { name: "Search the docs" }));
+    await expect(barElement).toHaveAttribute("data-searching", "true");
+
+    const field = bar.getByRole("combobox", { name: "Search the docs" });
+    await expect(field).toHaveFocus();
+    await userEvent.type(field, "training");
+    await bar.findAllByRole("option", { name: /Training/ });
+
+    await userEvent.click(bar.getByRole("button", { name: "Close search" }));
+    await expect(barElement).not.toHaveAttribute("data-searching");
   },
 };
 
@@ -84,6 +136,7 @@ export const TrainingApiReference: WebsitePageStory = {
 };
 
 export const SearchWithResults: WebsitePageStory = {
+  globals: DESKTOP_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
@@ -101,6 +154,7 @@ export const SearchWithResults: WebsitePageStory = {
 };
 
 export const SearchNoResults: WebsitePageStory = {
+  globals: DESKTOP_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
@@ -118,6 +172,7 @@ export const SearchNoResults: WebsitePageStory = {
 };
 
 export const CopyPageMenuOpen: WebsitePageStory = {
+  globals: DESKTOP_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const trigger = await canvas.findByRole("button", {

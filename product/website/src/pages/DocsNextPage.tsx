@@ -19,15 +19,21 @@ import {
   Module,
   Nav,
   SectionNavigation,
-  SectionNavigationFab,
   Substrate,
 } from "../components/design";
 import type { SectionNavigationGroup } from "../components/design";
+import { PixelIcon } from "../components/design/PixelIcon";
 import { useRailDocNav } from "../components/design/RailShell";
 import { DocsApiKeyAction } from "../components/docs/InteractiveQuickstart";
 import { DocsModelCatalog } from "../components/docs/DocsModelCatalog";
+import {
+  DocsBottomBar,
+  useCompactDocs,
+} from "../components/docs/DocsBottomBar";
 import { DocsPager, DocsToc } from "../components/docs/DocsPageNav";
 import { DocsSearch } from "../components/docs/DocsSearch";
+import { useCopyPage } from "../components/docs/useCopyPage";
+import type { CopyMode } from "../components/docs/useCopyPage";
 import { DocsStep, DocsSteps } from "../components/docs/DocsSteps";
 import { DocsSessionProvider } from "../components/docs/DocsSession";
 import {
@@ -163,11 +169,31 @@ const DocsLead = ({ children }: { children: ReactNode }): ReactElement => (
   <div className="gr-doc-lead">{children}</div>
 );
 
-const DocsNext = ({ children }: { children: ReactNode }): ReactElement => (
-  <nav aria-label="Next" className="gr-doc-next">
-    {children}
-  </nav>
-);
+/* Drops links the pager below already shows. */
+const DocsNext = ({
+  children,
+}: {
+  children: ReactNode;
+}): ReactElement | null => {
+  const { pathname } = useLocation();
+  const pager = [neighbour(pathname, -1), neighbour(pathname, 1)].map(
+    (page) => page?.href,
+  );
+  const links = Children.toArray(children).filter(
+    (child) =>
+      !(
+        isValidElement<{ href?: string }>(child) &&
+        pager.includes(child.props.href)
+      ),
+  );
+  if (!links.some(isValidElement)) return null;
+
+  return (
+    <nav aria-label="Related pages" className="gr-doc-next">
+      {links}
+    </nav>
+  );
+};
 
 /* The tab controls are rewritten rather than reused: the shared ones carry
    their Tailwind look inline, including a dark shell built from the legacy
@@ -391,7 +417,7 @@ const PageActions = ({
   title: string;
 }): ReactElement => {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState<"page" | "prompt" | null>(null);
+  const { copied, copy: copyPage } = useCopyPage(path, title);
   const containerRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
@@ -416,39 +442,9 @@ const PageActions = ({
     };
   }, [open]);
 
-  const copy = async (mode: "page" | "prompt") => {
+  const copy = (mode: CopyMode) => {
     setOpen(false);
-    try {
-      const mdPath = markdownPathFor(path);
-      const response = await fetch(mdPath);
-      if (!response.ok) throw new Error("No Markdown for this page.");
-      const markdown = await response.text();
-
-      const text =
-        mode === "page"
-          ? markdown
-          : [
-              `Use the Gradiated documentation for "${title}" to implement this in my repository.`,
-              "",
-              `Reference: https://gradiated.com${mdPath}`,
-              "Full docs index: https://gradiated.com/llms.txt",
-              "",
-              "Guidelines:",
-              "- Inspect my existing codebase first and match its language and conventions.",
-              "- Read GRADIATED_API_KEY from the environment (or GRADIATED_PROFILE=local / GRADIATED_BASE_URL for a local or self-hosted server); never hardcode secrets.",
-              "- For training runs, run a dry run (`--dry-run --json` or `runs.plan()`) to check estimated tokens and cost before starting training.",
-              "",
-              "Documentation:",
-              "",
-              markdown.trim(),
-            ].join("\n");
-
-      await navigator.clipboard.writeText(text);
-      setCopied(mode);
-      window.setTimeout(() => setCopied(null), 1600);
-    } catch {
-      setCopied(null);
-    }
+    void copyPage(mode);
   };
 
   return (
@@ -461,36 +457,7 @@ const PageActions = ({
         onClick={() => setOpen((prev) => !prev)}
         type="button"
       >
-        {copied ? (
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="13"
-            stroke="currentColor"
-            strokeLinecap="square"
-            strokeLinejoin="miter"
-            strokeWidth="1.6"
-            viewBox="0 0 16 16"
-            width="13"
-          >
-            <path d="M3 8.5 6.5 12 13 4.5" />
-          </svg>
-        ) : (
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="13"
-            stroke="currentColor"
-            strokeLinecap="square"
-            strokeLinejoin="miter"
-            strokeWidth="1.5"
-            viewBox="0 0 16 16"
-            width="13"
-          >
-            <rect height="9" width="9" x="5.5" y="5.5" />
-            <path d="M10.5 5.5V2.5h-8v8h3" />
-          </svg>
-        )}
+        <PixelIcon name={copied ? "check" : "copy"} />
         <span>
           {copied === "page"
             ? "Copied page"
@@ -498,20 +465,7 @@ const PageActions = ({
               ? "Copied prompt"
               : "Copy"}
         </span>
-        <svg
-          aria-hidden="true"
-          className="gr-doc-copypage-chevron"
-          fill="none"
-          height="11"
-          stroke="currentColor"
-          strokeLinecap="square"
-          strokeLinejoin="miter"
-          strokeWidth="1.6"
-          viewBox="0 0 12 12"
-          width="11"
-        >
-          <path d="M2.5 4.25 6 7.75l3.5-3.5" />
-        </svg>
+        <PixelIcon className="gr-doc-copypage-chevron" name="caret-down" />
       </button>
 
       {open ? (
@@ -560,6 +514,7 @@ const DocsBody = (): ReactElement => {
   /* The site rail carries the docs' contents — doc mode is a state of
      the ONE nav, so the page draws no sidebar of its own. */
   useRailDocNav({ title: "Docs", current: path, groups: docsNavigation });
+  const compact = useCompactDocs();
 
   const redirect = legacyPaths[path];
   if (redirect) {
@@ -584,24 +539,35 @@ const DocsBody = (): ReactElement => {
       <Band>
         <Module className="gr-module--top" index={0}>
           <div className="gr-doc">
-            {/* The sidebar's mobile form. Router links, like the sidebar's —
-                an <a href> here reloads the document. Hidden above the wide
-                tier, where the sticky sidebar does this job. */}
-            <SectionNavigationFab
-              current={document.path}
-              groups={docsNavigation}
-              label="Chapters"
-            />
+            {/* Router links: an <a href> reloads the app. */}
+            {compact ? (
+              <DocsBottomBar
+                article={article}
+                current={document.path}
+                groups={docsNavigation}
+                path={document.path}
+                title={document.title}
+              />
+            ) : null}
 
             <div
               className="gr-doc-layout"
               data-wide={document.wide ? "true" : undefined}
             >
+              <aside className="gr-doc-aside">
+                {compact ? null : (
+                  <div className="gr-doc-actions-row">
+                    <DocsSearch />
+                    <PageActions path={document.path} title={document.title} />
+                  </div>
+                )}
+                <DocsToc
+                  article={article}
+                  fold={!compact}
+                  path={document.path}
+                />
+              </aside>
               <article className="gr-doc-main gr-prose" ref={article}>
-                <div className="gr-doc-actions-row">
-                  <DocsSearch />
-                  <PageActions path={document.path} title={document.title} />
-                </div>
                 <Content
                   components={{
                     h2: DocsH2,
@@ -634,12 +600,10 @@ const DocsBody = (): ReactElement => {
                   }}
                 />
                 <DocsPager
-                  article={article}
                   next={neighbour(document.path, 1)}
                   previous={neighbour(document.path, -1)}
                 />
               </article>
-              <DocsToc article={article} path={document.path} />
             </div>
           </div>
         </Module>

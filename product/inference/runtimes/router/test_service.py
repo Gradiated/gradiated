@@ -320,12 +320,28 @@ class EngineTests(unittest.TestCase):
         head = Broken(CONFIG, (0.0, 0.0, 0.0))
         store = head_store(lambda ws, v: None, loader=lambda found, backbone: head)
         eng = service.Engine(CharTokenizer(), lambda sequences, width: [[0.0]] * len(sequences), store)
-        with self.assertRaisesRegex(RuntimeError, "router head failed"):
+        with self.assertRaisesRegex(service.HeadUnavailable, "router head failed"):
             eng.answer(request())
         self.assertEqual(store.heads, {})
         with self.assertRaisesRegex(service.HeadUnavailable, "could not be loaded"):
             store.get(WS, VERSION)  # remembered as failed for failure_ttl
         self.assertTrue(eng.healthy)
+
+    def test_a_failing_head_fails_qualification_as_invalid_only_for_bad_output(self):
+        for error, want in [(service.HeadOutputInvalid("router head produced non-finite logits"),
+                             (422, {"error": "invalid_adapter"})),
+                            (RuntimeError("CUDA out of memory"), (503, {"error": "adapter_unavailable"}))]:
+            class Broken(FakeHead):
+                def apply(self, features, rows):
+                    raise error
+
+            head = Broken(CONFIG, (0.0, 0.0, 0.0))
+            eng = service.Engine(CharTokenizer(), lambda sequences, width: [[0.0]] * len(sequences),
+                                 head_store(lambda ws, v: None, loader=lambda found, backbone: head))
+            with self.subTest(error=type(error).__name__):
+                status, body = HttpTests.call(self, service.App(eng), {"name": VERSION, "workspace_id": WS},
+                                              path="/internal/adapters/probe")
+                self.assertEqual((status, body), want)
 
     def test_a_malformed_canary_question_is_a_422(self):
         for questions in [{"q": "choice"}, {"q": ["choice"]}, {"q": None}]:
@@ -588,6 +604,24 @@ class BundleCheckTests(unittest.TestCase):
                 service.load_head(directory, BACKBONE)
 
     @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
+    def test_a_head_that_overflows_raises_inside_its_own_apply(self):
+        import tempfile
+
+        import torch
+        from safetensors.torch import save_file
+
+        torch.manual_seed(0)
+        tensors = mlp_tensors(4, 8, 3)
+        tensors["fc2.weight"] = torch.full((3, 8), 3e38)  # finite in F32, overflows to inf in use
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "router_config.json").write_text(json.dumps(CONFIG))
+            save_file(tensors, str(directory / "router_head.safetensors"))
+            head = service.load_head(directory, BACKBONE)
+        with self.assertRaisesRegex(ValueError, "non-finite logits"):
+            head.apply(torch.randn(2, 4), [0, 1])
+
+    @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("safetensors"), "needs torch")
     def test_loads_an_mlp_head_and_refuses_a_bad_one(self):
         import tempfile
 
@@ -757,7 +791,27 @@ class BatcherTests(unittest.TestCase):
         forward.sync = sync
         head = FakeHead(CONFIG, (1.0, 0.0, 0.0))
         exits, dropped = [], []
-        b = self.batcher(forward, on_fatal=lambda: exits.append(1), on_head_failed=dropped.append)
+        b = self.batcher(forward, on_fatal=lambda: exits.append(1), on_head_failed=lambda key, invalid: dropped.append((key, invalid)))
+        job = b.submit("t", [1] * 10, head=head, key=("t", "v1"))
+        self.assertFalse(b.run_batch(b.take()))
+        with self.assertRaisesRegex(RuntimeError, "requires restart"):
+            job.result(0)
+        self.assertEqual((exits, dropped, head.calls), ([1], [], []))
+        self.assertFalse(b.healthy)
+
+    def test_a_fault_checking_the_features_is_a_backbone_fault(self):
+        """The finiteness check runs on the GPU as well; if it raises, the batch fails and the
+        runtime restarts instead of the batcher thread dying with its requests unanswered."""
+        class Features(list):
+            def isfinite(self):
+                raise RuntimeError("CUDA error: out of memory")
+
+        def forward(sequences, width):
+            return Features([0.0] * len(sequences))
+
+        head = FakeHead(CONFIG, (1.0, 0.0, 0.0))
+        exits, dropped = [], []
+        b = self.batcher(forward, on_fatal=lambda: exits.append(1), on_head_failed=lambda key, invalid: dropped.append((key, invalid)))
         job = b.submit("t", [1] * 10, head=head, key=("t", "v1"))
         self.assertFalse(b.run_batch(b.take()))
         with self.assertRaisesRegex(RuntimeError, "requires restart"):
@@ -774,15 +828,48 @@ class BatcherTests(unittest.TestCase):
 
         broken = Broken(CONFIG, (0.0, 0.0, 0.0))
         dropped = []
-        b = self.batcher(lambda sequences, width: [0.0] * len(sequences), on_head_failed=dropped.append)
+        b = self.batcher(lambda sequences, width: [0.0] * len(sequences), on_head_failed=lambda key, invalid: dropped.append((key, invalid)))
         jobs = [b.submit("t", [1] * 10, head=h, key=("t", f"v{i}")) for i, h in enumerate((one, two, one, broken, one))]
         self.assertTrue(b.run_batch(b.take()))
         self.assertEqual((one.calls, two.calls), ([[0, 2, 4]], [[1]]))
         self.assertEqual([jobs[i].result(0) for i in (0, 1, 2, 4)],
                          [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
-        with self.assertRaisesRegex(RuntimeError, "router head failed"):
+        with self.assertRaisesRegex(service.HeadUnavailable, "router head failed"):
             jobs[3].result(0)
-        self.assertEqual(dropped, [("t", "v3")])
+        self.assertEqual(dropped, [(("t", "v3"), False)], "a RuntimeError may be transient: not invalid")
+        self.assertFalse(jobs[3].exception(0).invalid)
+        self.assertTrue(b.healthy)
+
+    def test_non_finite_logits_mark_the_version_invalid(self):
+        class Overflowing(FakeHead):
+            def apply(self, features, rows):
+                raise service.HeadOutputInvalid("router head produced non-finite logits")
+
+        dropped = []
+        b = self.batcher(lambda sequences, width: [0.0] * len(sequences),
+                         on_head_failed=lambda key, invalid: dropped.append((key, invalid)))
+        job = b.submit("t", [1] * 10, head=Overflowing(CONFIG, (0.0, 0.0, 0.0)), key=("t", "v1"))
+        self.assertTrue(b.run_batch(b.take()))
+        self.assertTrue(job.exception(0).invalid)
+        self.assertEqual(dropped, [(("t", "v1"), True)])
+
+    def test_non_finite_features_fail_only_their_prompt_and_spare_the_heads(self):
+        """A NaN from the backbone for one prompt is not any head's fault: that request fails
+        (500), no version is invalidated, and the rest of the pass is answered."""
+        def forward(sequences, width):
+            return [[float("nan")] if s[0] == 9 else [0.0] for s in sequences]
+
+        head = FakeHead(CONFIG, (1.0, 0.0, 0.0))
+        dropped, exits = [], []
+        b = self.batcher(forward, on_fatal=lambda: exits.append(1),
+                         on_head_failed=lambda key, invalid: dropped.append((key, invalid)))
+        bad = b.submit("t", [9] * 10, head=head, key=("t", "v1"))
+        good = b.submit("u", [1] * 10, head=head, key=("u", "v1"))
+        self.assertTrue(b.run_batch(b.take()))
+        with self.assertRaisesRegex(RuntimeError, "non-finite features"):
+            bad.result(0)
+        self.assertEqual(good.result(0), [1.0, 0.0, 0.0])
+        self.assertEqual(([len(rows) for rows in head.calls], dropped, exits), ([1], [], []), "the head saw only the good row")
         self.assertTrue(b.healthy)
 
     def test_a_forward_error_fails_the_batch_and_the_queue(self):
@@ -1014,6 +1101,88 @@ class HttpTests(unittest.TestCase):
         time.sleep(0.1)
         self.assertEqual(ran, [[7, 7, 7]], "the cancelled request never reached the GPU")
         self.assertEqual(dict(eng.batcher.pending), {})
+
+    def test_a_client_that_disconnects_during_a_cold_load_releases_its_place(self):
+        fetching, release, ran = threading.Event(), threading.Event(), []
+        head, _ = fake_head()
+
+        def fetch(ws, v):
+            fetching.set()
+            release.wait(5)  # a slow cold fetch
+            return None
+
+        def forward(sequences, width):
+            ran.extend(sequences)
+            return [[0.0]] * len(sequences)
+
+        eng = service.Engine(CharTokenizer(), forward, head_store(fetch, loader=lambda found, backbone: head))
+        app = service.App(eng)
+        raw = json.dumps(request()).encode()
+        sent, messages = [], [{"type": "http.request", "body": raw, "more_body": False}]
+
+        async def receive():
+            if messages:
+                return messages.pop(0)
+            while not fetching.is_set():
+                await asyncio.sleep(0.01)
+            return {"type": "http.disconnect"}  # leaves while the head is still being fetched
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "path": "/v1/systemone", "method": "POST",
+                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())]}
+        asyncio.run(app(scope, receive, send))
+        self.assertEqual(sent, [])
+        self.assertEqual((app.active, dict(eng.batcher.pending)), (0, {}), "admission and the tenant's place are free")
+        release.set()
+        time.sleep(0.2)
+        self.assertEqual((ran, eng.batcher.queued), ([], 0), "the abandoned request never ran")
+
+    def test_a_client_that_leaves_mid_render_keeps_its_render_slot_until_the_render_ends(self):
+        """A running render cannot be stopped, so the tenant's slot stays taken until it ends:
+        disconnecting and retrying cannot pile abandoned renders onto the shared threads."""
+        rendering, release = threading.Event(), threading.Event()
+        eng, _ = engine()
+        prepare = eng.prepare
+
+        def slow_prepare(data):
+            rendering.set()
+            release.wait(5)
+            return prepare(data)
+
+        eng.prepare = slow_prepare
+        app = service.App(eng)
+        raw = json.dumps(request()).encode()
+        sent, messages = [], [{"type": "http.request", "body": raw, "more_body": False}]
+
+        async def receive():
+            if messages:
+                return messages.pop(0)
+            while not rendering.is_set():
+                await asyncio.sleep(0.01)
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "path": "/v1/systemone", "method": "POST",
+                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())]}
+
+        async def run():
+            await app(scope, receive, send)
+            held = (app.renders[WS][1], app.renders[WS][0]._value)
+            release.set()
+            for _ in range(500):
+                if not app.renders:
+                    break
+                await asyncio.sleep(0.01)
+            return held
+
+        held = asyncio.run(run())
+        self.assertEqual(sent, [])
+        self.assertEqual(held, (1, service.RENDERS_PER_TENANT - 1), "the slot outlives the request")
+        self.assertEqual((app.renders, app.active, dict(eng.batcher.pending)), ({}, 0, {}))
 
     def test_busy_slots_are_429_and_auth_is_required(self):
         eng, _ = engine()

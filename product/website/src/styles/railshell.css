@@ -434,6 +434,10 @@
     --rail-w: 184px;
   }
 
+  .gr-rail-root[data-doc] {
+    --rail-w: 264px;
+  }
+
   .gr-rail-root:not([data-doc]) .gr-rail-rail {
     padding-inline: 44px;
   }
@@ -906,45 +910,14 @@
 
   .gr-rail-burger {
     position: relative;
+    display: grid;
+    place-items: center;
     width: 44px;
     height: 44px;
     border: 0;
     background: transparent;
     color: #fafafa;
     cursor: pointer;
-  }
-
-  .gr-rail-burger-bar {
-    position: absolute;
-    left: 11px;
-    right: 11px;
-    height: 2px;
-    border-radius: 1px;
-    background: currentColor;
-    top: calc(50% - 1px);
-    transition:
-      translate var(--dur-base) var(--ease-response),
-      rotate var(--dur-base) var(--ease-response);
-  }
-
-  .gr-rail-burger-bar:first-child {
-    translate: 0 -0.25rem;
-  }
-
-  .gr-rail-burger-bar:last-child {
-    translate: 0 0.25rem;
-  }
-
-  .gr-rail-burger[aria-expanded="true"] .gr-rail-burger-bar {
-    translate: 0 0;
-  }
-
-  .gr-rail-burger[aria-expanded="true"] .gr-rail-burger-bar:first-child {
-    rotate: 45deg;
-  }
-
-  .gr-rail-burger[aria-expanded="true"] .gr-rail-burger-bar:last-child {
-    rotate: -45deg;
   }
 
   /* The menu is the BASE layer; opening slides the sheet aside with
@@ -1273,6 +1246,12 @@
     color: #d4d4d8;
     cursor: pointer;
     animation: gr-rail-in 0.4s 0.2s cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
+  }
+
+  /* With the docs' bottom bar, the tab takes the bar's line and height. */
+  .gr-rail-root[data-strip="hidden"]:has(.gr-doc-bar) .gr-rail-strip-reveal {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    height: 52px;
   }
 
   .gr-rail-strip-reveal:hover,

@@ -55,6 +55,7 @@
     "msw": "2.15.0",
     "msw-storybook-addon": "3.0.3",
     "openapi-typescript": "7.13.0",
+    "pixelarticons": "2.4.2",
     "rehype-highlight": "7.0.2",
     "rehype-katex": "^7.0.1",
     "remark-frontmatter": "5.0.0",

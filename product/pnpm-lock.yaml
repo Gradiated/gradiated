@@ -255,8 +255,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/contracts
       '@gradiated/grad':
-        specifier: 0.2.0-alpha.16
-        version: 0.2.0-alpha.16
+        specifier: 0.2.0-alpha.20
+        version: 0.2.0-alpha.20
       '@hookform/resolvers':
         specifier: 5.9.1
         version: 5.9.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(react-hook-form@7.88.0(react@19.3.0))(zod@4.6.6)
@@ -688,6 +688,9 @@ importers:
       openapi-typescript:
         specifier: 7.13.0
         version: 7.13.0(typescript@5.9.3)
+      pixelarticons:
+        specifier: 2.4.2
+        version: 2.4.2(react@19.2.8)
       rehype-highlight:
         specifier: 7.0.2
         version: 7.0.2
@@ -1492,8 +1495,8 @@ packages:
   '@fontsource-variable/inter@5.3.0':
     resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
 
-  '@gradiated/grad@0.2.0-alpha.16':
-    resolution: {integrity: sha512-JaooRnenmXIWyLK7G+UhnUm03LjAYrIqldA5/56tg6H9PO6yewiMiWV44zeQqcTtpMaTzM7Q5yK4f3iQJ2xsIA==}
+  '@gradiated/grad@0.2.0-alpha.20':
+    resolution: {integrity: sha512-LgDCJQPK2AAR+MilHfiJ+S0Iw1bNIrqIRBy0w67iKG+fX1exo+GmpoioYOGjqVc8PEeBlQM6UAeGwHIWMtiD0w==}
     engines: {node: '>=20'}
 
   '@hono/node-server@2.1.1':
@@ -5481,6 +5484,12 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  pixelarticons@2.4.2:
+    resolution: {integrity: sha512-BZKSU5ckLuioZCzES4fEmdQfnI8XEiQlHljdIVk+N6+KH7vTBQJNtMs+V0LQF7nC7cZbKT0qBXFOsT35sl8uhg==}
+    hasBin: true
+    peerDependencies:
+      react: '>=16'
+
   pkce-challenge@5.0.1:
     resolution: {integrity: sha512-wQ0b/W4Fr01qtpHlqSqspcj3EhBvimsdh0KlHhH8HRZnMsEa0ea2fTULOXOS9ccQr3om+GcGRk4e+isrZWV8qQ==}
     engines: {node: '>=16.20.0'}
@@ -7429,7 +7438,7 @@ snapshots:
 
   '@fontsource-variable/inter@5.3.0': {}
 
-  '@gradiated/grad@0.2.0-alpha.16': {}
+  '@gradiated/grad@0.2.0-alpha.20': {}
 
   '@hono/node-server@2.1.1(hono@4.13.13)':
     dependencies:
@@ -11413,6 +11422,10 @@ snapshots:
   picomatch@4.0.5: {}
 
   picomatch@4.0.7: {}
+
+  pixelarticons@2.4.2(react@19.2.8):
+    dependencies:
+      react: 19.2.8
 
   pkce-challenge@5.0.1: {}
 

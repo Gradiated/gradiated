@@ -10,7 +10,10 @@ import {
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
-import { StaffSessionRecoveryRequired } from "../auth/errors.js";
+import {
+  RefreshTokenAsBearer,
+  StaffSessionRecoveryRequired,
+} from "../auth/errors.js";
 import { BillingPaymentsError } from "../billing/payments.js";
 import type { ApiEnvironment, SessionUser } from "../types.js";
 
@@ -43,6 +46,14 @@ export const problems = {
     title: "Authentication required",
     status: 401,
     detail: "A valid human session is required for this operation.",
+    code: "unauthenticated",
+  },
+  refreshTokenAsBearer: {
+    type: problemType("unauthenticated"),
+    title: "Authentication required",
+    status: 401,
+    detail:
+      "Refresh tokens are not bearer credentials; exchange it for an access token at the token endpoint.",
     code: "unauthenticated",
   },
   staffSessionRecovery: {
@@ -305,6 +316,8 @@ export const requireUser = async (context: {
   } catch (error) {
     if (error instanceof StaffSessionRecoveryRequired)
       throw new ApiProblem(problems.staffSessionRecovery);
+    if (error instanceof RefreshTokenAsBearer)
+      throw new ApiProblem(problems.refreshTokenAsBearer);
 
     throw new ApiProblem(
       problems.unavailable("The session store is unavailable."),

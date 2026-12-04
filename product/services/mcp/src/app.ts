@@ -19,7 +19,7 @@ export interface AppOptions extends ServerContext {
 const SCOPES = ["mcp", "offline_access"];
 
 // A workspace API key or an OAuth access token from the API's authorization server.
-const CREDENTIAL = /^grado?_\S+$/;
+const CREDENTIAL = /^grada?_\S+$/;
 
 const credential = (context: Context): string | undefined => {
   const bearer = context.req

@@ -23,6 +23,7 @@ export const unservedDependencies = (): AppDependencies => ({
       mcp: "https://mcp.gradiated.com/mcp",
     },
     signAccessToken: unserved("auth.signAccessToken"),
+    verifyAccessToken: unserved("auth.verifyAccessToken"),
     signServiceToken: unserved("auth.signServiceToken"),
   },
   checkDependencies: unserved("checkDependencies"),
@@ -149,6 +150,8 @@ export const unservedDependencies = (): AppDependencies => ({
       revokeApiKey: unserved("workspaces.revokeApiKey"),
       authenticateCredential: unserved("workspaces.authenticateCredential"),
       describeCredential: unserved("workspaces.describeCredential"),
+      authenticateAccessToken: unserved("workspaces.authenticateAccessToken"),
+      describeAccessToken: unserved("workspaces.describeAccessToken"),
       createOAuthInferenceCredential: unserved(
         "workspaces.createOAuthInferenceCredential",
       ),

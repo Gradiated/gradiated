@@ -565,6 +565,71 @@ describe("workspaces and API keys", () => {
     });
   });
 
+  describe("authenticateAccessToken", () => {
+    it("finds an active member in the token's workspace", async () => {
+      const { userId, organizationId, workspaceId } =
+        await membership("member");
+
+      await expect(
+        service.authenticateAccessToken({
+          userId,
+          workspaceId,
+          clientId: "mcp-client",
+        }),
+      ).resolves.toMatchObject({
+        credential: "oauth_token",
+        credentialId: null,
+        organizationId,
+        workspaceId,
+        oauthClientId: "mcp-client",
+        user: { id: userId },
+      });
+    });
+
+    it("refuses an archived workspace, another organization and an unknown user", async () => {
+      const archived = await membership("admin");
+      await archive(archived.workspaceId);
+      const other = await membership("admin");
+      const outsider = await seedUser(testDatabase.database);
+
+      for (const owner of [
+        { userId: archived.userId, workspaceId: archived.workspaceId },
+        { userId: outsider, workspaceId: other.workspaceId },
+        { userId: randomUUID(), workspaceId: other.workspaceId },
+      ])
+        await expect(
+          service.authenticateAccessToken({ ...owner, clientId: "c" }),
+        ).resolves.toBeUndefined();
+    });
+
+    it("gives each OAuth client of a member its own hidden inference key", async () => {
+      const { userId, workspaceId } = await membership("member");
+
+      const first = await service.createOAuthInferenceCredential({
+        userId,
+        workspaceId,
+        clientId: "client-a",
+      });
+      const other = await service.createOAuthInferenceCredential({
+        userId,
+        workspaceId,
+        clientId: "client-b",
+      });
+      const none = await service.createOAuthInferenceCredential({
+        userId,
+        workspaceId,
+        clientId: undefined,
+      });
+
+      expect(first?.secret).toMatch(/^grad_/);
+      expect(other?.apiKeyId).not.toBe(first?.apiKeyId);
+      expect(none).toBeUndefined();
+      await expect(
+        service.authenticateCredential(first!.secret),
+      ).resolves.toMatchObject({ credential: "api_key", workspaceId });
+    });
+  });
+
   describe("selectOAuthWorkspace", () => {
     const session = async (userId: string) => {
       const id = randomUUID();

@@ -2930,9 +2930,13 @@
             "description": "A workspace API key or an OAuth access token."
           },
           "id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
+            "description": "The API key's ID; null for an access token."
           },
           "organization_id": {
             "type": "string",

@@ -75,7 +75,9 @@ export const CredentialIdentitySchema = z
     type: z
       .enum(["api_key", "oauth_token"])
       .describe("A workspace API key or an OAuth access token."),
-    id: UuidSchema,
+    id: UuidSchema.nullable().describe(
+      "The API key's ID; null for an access token.",
+    ),
     organization_id: UuidSchema,
     workspace_id: UuidSchema.describe(
       "The only workspace the credential can act in.",

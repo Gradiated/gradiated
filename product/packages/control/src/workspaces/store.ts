@@ -35,7 +35,8 @@ export const OAUTH_TRAINING_SCOPE = "training";
 
 const CredentialOwnerRecordSchema = z.object({
   credential: z.enum(["api_key", "oauth_token"]),
-  credentialId: UuidSchema,
+  // An API key's ID; access tokens have none.
+  credentialId: UuidSchema.nullable(),
   organizationId: UuidSchema,
   workspaceId: UuidSchema,
   // The OAuth client a token was issued to; API keys have none.
@@ -93,6 +94,17 @@ export const createWorkspaceStore = (database: ControlDatabase) => ({
 
     return record
       ? CredentialOwnerRecordSchema.parse({ ...record, credential: "api_key" })
+      : undefined;
+  },
+  async findUser(userId: string) {
+    const [record] = await database
+      .select(ownerColumns)
+      .from(users)
+      .where(eq(users.id, UuidSchema.parse(userId)))
+      .limit(1);
+
+    return record
+      ? CredentialOwnerRecordSchema.shape.user.parse(record)
       : undefined;
   },
   async findWorkspaceNames(workspaceId: string) {

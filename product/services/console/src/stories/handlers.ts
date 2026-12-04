@@ -794,7 +794,6 @@ const decisionModel = (
   id: string,
   name: string,
   description: string,
-  status: "available" | "unavailable" = "available",
 ): components["schemas"]["Model"] => {
   const {
     reasoning: _reasoning,
@@ -806,7 +805,7 @@ const decisionModel = (
     ...model,
     id,
     name,
-    status,
+    status: "available",
     properties: {
       ...properties,
       type: "decision",
@@ -834,7 +833,7 @@ const ROUTER_CANDIDATES = [
 const routerTask: components["schemas"]["Task"] = {
   id: "00000000-0000-4000-8000-000000000031",
   name: "support-router",
-  base_model_id: "gradiated/router-heads",
+  base_model_id: "gradiated/router-1",
   comparison_model_id: null,
   production_version_id: "00000000-0000-4000-8000-000000000032",
 };
@@ -844,7 +843,7 @@ const routerVersion = {
   name: "2026-12-03-1",
   task: routerTask.name,
   training_run_id: null,
-  base_model_id: "gradiated/router-heads",
+  base_model_id: "gradiated/router-1",
   adapter: {
     format: "router_bundle",
     artifact_uri: "s3://example.invalid/router",
@@ -961,12 +960,6 @@ const decisionModelsHandler = http.get("/api/v1/models", () =>
         "gradiated/linden-1",
         "linden-1",
         "linden-1 answers typed questions about text and structured state, returning calibrated choices, probabilities and scores instead of generated text.",
-      ),
-      decisionModel(
-        "gradiated/router-heads",
-        "Router heads",
-        "Serves routers trained with grad's router recipe.",
-        "unavailable",
       ),
     ),
     service_tiers: [...SERVICE_TIER_PRICING_POLICY],

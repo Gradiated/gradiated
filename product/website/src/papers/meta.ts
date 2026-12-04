@@ -21,7 +21,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Group Relative Policy Optimization",
     year: 2024,
     oneLiner:
-      "Drop the giant PPO value critic completely — sample a group of G completions per prompt and normalize rewards against the group mean and standard deviation.",
+      "Generate several answers to the same question and reinforce the ones that score above the group average.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -32,7 +32,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Decoupled Clip and Dynamic Sampling Policy Optimization",
     year: 2025,
     oneLiner:
-      "Fix GRPO's entropy collapse and noisy gradients with asymmetric Clip-Higher (0.28), dynamic zero-variance sampling, and soft overlong reward shaping.",
+      "DAPO trains on questions with mixed outcomes and gives promising rare tokens more room to gain probability.",
     linesOfCode: 39,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -43,7 +43,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "GRPO Done Right",
     year: 2025,
     oneLiner:
-      "Remove two hidden biases in GRPO — response-length normalization and std-division — so models stop bloating wrong answers to dilute negative gradients.",
+      "Dr. GRPO keeps long mistakes from getting a lighter penalty per token.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -54,7 +54,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Group Sequence Policy Optimization",
     year: 2025,
     oneLiner:
-      "Replace noisy per-token importance ratios with a sequence-level geometric mean ratio so MoE models and long multi-turn RL runs stop diverging.",
+      "GSPO makes one clipping decision for the whole answer when individual token probabilities are noisy.",
     linesOfCode: 47,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -65,7 +65,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Clipped IS-weight Policy Optimization",
     year: 2025,
     oneLiner:
-      "Clip the importance weight with stop-gradient instead of zeroing out the policy gradient — keeping rare 'Aha!' reflection tokens alive while overlapping rollouts with training.",
+      "CISPO lets useful tokens keep contributing when GRPO would stop reinforcing them.",
     linesOfCode: 41,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -76,7 +76,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "REINFORCE Leave-One-Out",
     year: 2024,
     oneLiner:
-      "When group size is small (K=2 or K=4), use the unbiased leave-one-out baseline instead of noisy group standard deviation.",
+      "RLOO measures how much each answer beats or trails the average of the other answers to the same question.",
     linesOfCode: 18,
     computeTier: "1× GPU · Managed CLI",
   },
@@ -87,7 +87,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Value-based Augmented Proximal Policy Optimization",
     year: 2025,
     oneLiner:
-      "Stabilize long-CoT reasoning RL with asymmetric Clip-Higher (0.20 / 0.28), length-adaptive discounted credit assignment, and positive-example NLL anchoring.",
+      "VAPO uses a critic to estimate how likely a partial solution is to end in a correct answer.",
     linesOfCode: 52,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -98,7 +98,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Generalized Knowledge Distillation",
     year: 2024,
     oneLiner:
-      "Fix exposure bias in model distillation by training the student on its own generated rollouts using generalized Jensen-Shannon divergence against a larger teacher.",
+      "The student writes its own answer and learns what the teacher would predict next at each step.",
     linesOfCode: 26,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -109,19 +109,19 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Knowledge Distillation with Reverse KL",
     year: 2024,
     oneLiner:
-      "Stop small students from smearing probability mass over hallucinated tails — minimize reverse KL on-policy so the student locks onto the teacher's sharpest modes.",
+      "MiniLLM uses reverse KL to discourage answers the student favors much more than its teacher does.",
     linesOfCode: 25,
     computeTier: "1× GPU · Interactive Trainer",
   },
   {
-    slug: "s1",
-    category: "Inference-time reasoning",
-    shortTitle: "s1",
-    expandedName: "Simple Test-Time Scaling",
-    year: 2025,
+    slug: "sdft",
+    category: "Distillation",
+    shortTitle: "SDFT",
+    expandedName: "Self-Distillation Fine-Tuning",
+    year: 2026,
     oneLiner:
-      "Unlock predictable test-time scaling with SFT on just 1,000 curated traces plus deterministic 'Wait'-token budget forcing at inference time.",
-    linesOfCode: 31,
-    computeTier: "1× GPU · Managed CLI",
+      "SDFT helps a model learn to answer on its own by using a version of itself that sees a worked example as its teacher.",
+    linesOfCode: 26,
+    computeTier: "1× GPU · Interactive Trainer",
   },
 ];

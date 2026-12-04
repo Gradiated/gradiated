@@ -81,13 +81,26 @@ export const qualifyKubernetesPod = async (
   request: (path: string, method?: string, body?: unknown) => Promise<unknown>,
   availableModels: ReadonlySet<string> | ReadonlyMap<string, string>,
   verify: (input: unknown) => Promise<void>,
+  // Unavailable models: only heads-only releases qualify, the ones the gateway's
+  // canary reaches while unavailable (Release::serves_only_heads).
+  headsOnlyModels: ReadonlyMap<string, string> = new Map(),
 ) => {
-  const resolveModelId = (modelId: string): string | undefined =>
-    "get" in availableModels
+  const resolveModelId = (
+    modelId: string,
+    release: {
+      protocol?: string | undefined;
+      head_formats?: readonly string[] | undefined;
+    },
+  ): string | undefined =>
+    ("get" in availableModels
       ? availableModels.get(modelId)
       : availableModels.has(modelId)
         ? modelId
-        : undefined;
+        : undefined) ??
+    (release.protocol === "system_one" &&
+    release.head_formats?.includes("router_bundle")
+      ? headsOnlyModels.get(modelId)
+      : undefined);
   const list = z.object({
     items: z.array(z.unknown()),
     metadata: z.object({ continue: z.string().optional() }),
@@ -105,9 +118,12 @@ export const qualifyKubernetesPod = async (
   } while (cursor);
   const candidate = values
     .map(qualificationCandidate)
-    .find((c) => c !== undefined && resolveModelId(c.modelId) !== undefined);
+    .find(
+      (c) =>
+        c !== undefined && resolveModelId(c.modelId, c.release) !== undefined,
+    );
   if (!candidate) return;
-  const targetModelId = resolveModelId(candidate.modelId)!;
+  const targetModelId = resolveModelId(candidate.modelId, candidate.release)!;
   const path = `/api/v1/namespaces/${namespace}/pods/${candidate.pod.metadata.name}`;
   let succeeded = true;
   try {

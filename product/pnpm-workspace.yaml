@@ -12,4 +12,4 @@ minimumReleaseAgeExclude:
   - "body-parser@2.4.0"
   - "zod@4.6.6"
   # First-party: Gradiated's training SDK (no dependencies), released from Gradiated/grad.
-  - "@gradiated/grad@0.2.0-alpha.16"
+  - "@gradiated/grad@0.2.0-alpha.20"

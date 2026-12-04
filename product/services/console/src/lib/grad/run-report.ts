@@ -1,3 +1,5 @@
+import type { models } from "@gradiated/grad";
+
 import type { EvalReport, RecipeKind, Run } from "@/lib/grad/types";
 
 /**
@@ -19,94 +21,22 @@ export const modelShapeOf = (kind: RecipeKind | string): ModelShape | null =>
 
 // ---------------------------------------------------------------- types
 
-export interface CurvePoint {
-  epoch: number;
-  trainLoss: number | null;
-  selectionLoss: number | null;
-}
-
-export interface CalibrationBin {
-  lo: number;
-  hi: number;
-  count: number;
-  meanPredicted: number | null;
-  meanObserved: number | null;
-}
-
-export interface Backbone {
-  model: string;
-  revision?: string | null;
-  servingRevision?: string | null;
-  layer?: number | null;
-  frozen: boolean;
-  maxSeqLen?: number | null;
-}
-
-export interface HeadConfig {
-  kind: string;
-  hidden?: number;
-}
-
-export interface RouterReport {
-  version: number;
-  backbone: Backbone;
-  head: HeadConfig;
-  data: {
-    records: number;
-    prompts: { train: number; selection: number; report: number };
-    skipped: Record<string, number>;
-    maskedPairs: number;
-    completeReportPrompts: number;
-  };
-  training: {
-    lrGrid: number[];
-    lr: number | null;
-    bestEpoch: number | null;
-    epochsRun: number;
-    maxEpochs?: number | null;
-    patience?: number | null;
-    earlyStopped: boolean;
-    curves: { lr: number; epochs: CurvePoint[] }[];
-  };
-  calibration: {
-    all: CalibrationBin[];
-    candidates: Record<string, CalibrationBin[]>;
-  } | null;
-}
-
-export type QuestionType = "choice" | "noul" | "score";
-
-export interface DecisionQuestion {
-  type: QuestionType;
-  text: string | null;
-  options: string[];
-  optionText?: Record<string, string>;
-  examples: { train: number; selection: number; report: number };
-  labels: {
-    train: Record<string, number>;
-    report: Record<string, number>;
-  };
-  training: {
-    init: "residual" | "cold";
-    lr: number | null;
-    bestEpoch: number | null;
-    epochsRun: number;
-    patience?: number | null;
-    earlyStopped: boolean;
-    zeroShotSelectionLoss: number | null;
-    selectionLoss: number | null;
-    curves: { init: "residual" | "cold"; lr: number; epochs: CurvePoint[] }[];
-  } | null;
-  calibration: CalibrationBin[] | null;
-}
-
-export interface DecisionReport {
-  version: number;
-  backbone: Backbone;
-  head: HeadConfig;
-  data: { records: number; skipped: Record<string, number> };
-  questions: Record<string, DecisionQuestion>;
-}
+export type RouterReport = models.RouterReport;
+export type DecisionReport = models.DecisionReport;
+export type DecisionQuestion = models.DecisionQuestionReport;
+export type QuestionType = DecisionQuestion["type"];
+export type CurvePoint =
+  RouterReport["training"]["curves"][number]["epochs"][number];
+export type CalibrationBin = RouterReport["calibration"] extends infer C
+  ? C extends { all: (infer B)[] }
+    ? B
+    : never
+  : never;
+export type HeadConfig = RouterReport["head"];
+export type RunExample = models.RunExample;
+export type RunExamplesPage = models.RunExamplesPage;
+export type RouterExample = models.RouterExample;
+export type DecisionAnswer = models.DecisionAnswer;
 
 export interface QuestionResult {
   type: QuestionType;
@@ -133,44 +63,6 @@ export interface QuestionResult {
     auroc?: number | null;
     macroF1?: number | null;
   };
-}
-
-export interface RouterExample {
-  scores: Record<string, number>;
-  probabilities: Record<string, number>;
-  pick: string;
-  oracle: string | null;
-  qualityKept: boolean | null;
-  cheaper: boolean | null;
-}
-
-export interface DecisionAnswer {
-  gold: string | number | boolean;
-  goldSoft?: number;
-  predicted: string | number | boolean;
-  probabilities: Record<string, number>;
-  confidence: number;
-  expected?: number;
-  correct: boolean;
-}
-
-export interface RunExample {
-  id: string;
-  recordId: string | null;
-  sessionId?: string | null;
-  fold: "report" | "selection";
-  messages: { role: string; content: string }[];
-  truncated?: boolean;
-  router?: RouterExample | null;
-  decision?: { answers: Record<string, DecisionAnswer> } | null;
-}
-
-export interface RunExamplesPage {
-  runId: string;
-  available: boolean;
-  total: number;
-  data: RunExample[];
-  nextCursor: string | null;
 }
 
 // ---------------------------------------------------------------- normalize
@@ -246,14 +138,6 @@ const HEADS_SHAPE: Shape = map({
   confusionMatrix: LEAF,
   zeroShot: LEAF,
 });
-
-const EXAMPLE_SHAPE: Shape = {
-  messages: list(LEAF),
-  router: { scores: NUMBERS, probabilities: NUMBERS },
-  decision: { answers: map({ probabilities: NUMBERS }) },
-};
-
-export const EXAMPLES_PAGE_SHAPE: Shape = { data: list(EXAMPLE_SHAPE) };
 
 const section = (report: EvalReport | null | undefined, key: string) =>
   report ? (report as unknown as Record<string, unknown>)[key] : undefined;
@@ -492,13 +376,11 @@ export const headText = (head: HeadConfig) => {
 
 /**
  * The run page's "Deploy and use" card: a `grad deploy` command and typed
- * `router()` / `decision()` snippets. They need grad's typed deployed-model
- * handles (`client.router(..., candidates=)`, `client.decision(..., schema=)`,
- * grad #67/#68) and `grad deploy` (grad #63), which no @gradiated/grad release
- * has yet, so the card stays off. Turn it on once the console's pinned
- * @gradiated/grad has them.
+ * `router()` / `decision()` snippets for the deployed-model handles
+ * (`client.router(..., candidates=)`, `client.decision(..., schema=)`)
+ * released with `grad deploy` in @gradiated/grad 0.2.0-alpha.20.
  */
-export const SHOW_SDK_SNIPPETS = false;
+export const SHOW_SDK_SNIPPETS = true;
 
 const quoted = (s: string) => JSON.stringify(s);
 
@@ -509,30 +391,103 @@ const PY_KEYWORDS = new Set(
 );
 
 /**
- * A question's Pydantic field: its name when that is a Python identifier,
+ * Every question's Pydantic field, with attributes kept unique: names that
+ * clean to the same attribute (`needs-escalation`, `needs_escalation`) get
+ * `_2`, `_3` ... and the trained name as their alias.
+ */
+export const pyFields = (names: string[]) => {
+  const used = new Set<string>();
+  const out = new Map<string, { attr: string; alias: string | null }>();
+  for (const name of names) {
+    const field = pyField(name);
+    let attr = field.attr;
+    for (let i = 2; used.has(attr); i++) attr = `${field.attr}_${i}`;
+    used.add(attr);
+    out.set(name, { attr, alias: attr === name ? null : name });
+  }
+  return out;
+};
+
+/**
+ * BaseModel members a field can't shadow (Pydantic v2: `model_*` is its
+ * namespace; the rest are its v1-compatible methods).
+ */
+const PYDANTIC_RESERVED = new Set([
+  "copy",
+  "dict",
+  "json",
+  "schema",
+  "schema_json",
+  "validate",
+  "construct",
+  "parse_obj",
+  "parse_raw",
+  "parse_file",
+  "from_orm",
+  "update_forward_refs",
+]);
+
+const pyUsable = (attr: string) =>
+  /^[A-Za-z][A-Za-z0-9_]*$/.test(attr) &&
+  !PY_KEYWORDS.has(attr) &&
+  !PYDANTIC_RESERVED.has(attr) &&
+  !attr.startsWith("model_");
+
+/**
+ * A question's Pydantic field: its name when that is a usable attribute (an
+ * identifier that is not a keyword, private-looking, or a BaseModel member),
  * else a cleaned attribute with `alias=` carrying the trained name, so the
- * schema (and the deployed version's check) still sees `needs-escalation`.
+ * schema (and the deployed version's check) still sees it.
  */
 export const pyField = (
   name: string,
 ): { attr: string; alias: string | null } => {
-  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !PY_KEYWORDS.has(name))
-    return { attr: name, alias: null };
-  const cleaned =
-    (name.replace(/[^A-Za-z0-9_]/g, "_").replace(/^(\d)/, "_$1") || "field") +
-    (PY_KEYWORDS.has(name) ? "_" : "");
-  return { attr: cleaned, alias: name };
+  if (pyUsable(name)) return { attr: name, alias: null };
+  // Pydantic keeps leading-underscore names private: an attribute never starts with one.
+  let attr = name.replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+/, "");
+  if (
+    !attr ||
+    /^[0-9]/.test(attr) ||
+    attr.startsWith("model_") ||
+    PYDANTIC_RESERVED.has(attr)
+  )
+    attr = `q_${attr}`;
+  if (PY_KEYWORDS.has(attr)) attr = `${attr}_`;
+  return { attr, alias: name };
 };
 
-const pascal = (name: string) =>
-  name
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
-    .join("") || "Decision";
+/** Names the snippets import or declare: a schema class or const can't take one. */
+const SNIPPET_NAMES = new Set([
+  "Grad",
+  "BaseModel",
+  "Field",
+  "Literal",
+  "Annotated",
+  "Models",
+]);
 
+/** The schema's class name: a run name in PascalCase, prefixed when it would start with a digit, be a keyword or shadow a snippet name. */
+const pascal = (name: string): string => {
+  const joined =
+    name
+      .split(/[^A-Za-z0-9]+/)
+      .filter(Boolean)
+      .map((w) => w[0]!.toUpperCase() + w.slice(1))
+      .join("") || "Decision";
+  return /^[0-9]/.test(joined) ||
+    PY_KEYWORDS.has(joined) ||
+    SNIPPET_NAMES.has(joined)
+    ? `Model${joined}`
+    : joined;
+};
+
+// `__proto__:` (quoted or not) would set the prototype, not a field: compute it.
 const tsKey = (name: string) =>
-  /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : quoted(name);
+  name === "__proto__"
+    ? `[${quoted(name)}]`
+    : /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
+      ? name
+      : quoted(name);
 
 export const routerPython = (model: string, candidates: string[]) =>
   [
@@ -554,8 +509,8 @@ export const routerTypeScript = (model: string, candidates: string[]) =>
     'import { Grad } from "@gradiated/grad";',
     'import { z } from "zod";',
     "",
-    "const grad = new Grad();",
-    `const router = grad.router(${quoted(model)}, {`,
+    "const client = new Grad();",
+    `const router = client.router(${quoted(model)}, {`,
     `  candidates: z.enum([${candidates.map(quoted).join(", ")}]),`,
     "});",
     "",
@@ -563,37 +518,119 @@ export const routerTypeScript = (model: string, candidates: string[]) =>
     "pick.model; // typed as the candidates",
   ].join("\n");
 
+/** How a score question's scale is typed so the SDK's contract check accepts it. */
+export type ScoreScale =
+  | { kind: "range"; lo: number; hi: number }
+  | { kind: "ints"; values: number[] }
+  | { kind: "ordinal"; names: string[] };
+
+/** A level named by a number ("4", "1 - calm"): the number, as the SDKs read it. */
+const NUMBERED =
+  /^(-?[0-9]+(?:\.[0-9]+)?)\s*(?:[-\u2013\u2014:.)]\s+\S[\s\S]*|\s+\S[\s\S]*)?$/;
+
+const leadingNumber = (text: string): number | null => {
+  const m = NUMBERED.exec(text.trim());
+  return m ? Number(m[1]) : null;
+};
+
+const consecutive = (nums: number[]): ScoreScale | null =>
+  nums.length > 1 &&
+  nums.every(
+    (n, i) => Number.isInteger(n) && (i === 0 || n === nums[i - 1]! + 1),
+  )
+    ? { kind: "range", lo: nums[0]!, hi: nums[nums.length - 1]! }
+    : null;
+
+/**
+ * The scale a score field needs (as grad's run page). A schema-trained
+ * model's `levels` are its native values; without them the SDK compares level
+ * names: numbered levels must number the field's values, and named levels are
+ * an ordinal of those names. Unnumbered, unnamed levels take 0..K-1.
+ */
+export const scoreScale = (q: DecisionQuestion): ScoreScale => {
+  if (q.levels?.length) {
+    if (q.levels.every((v) => typeof v === "number"))
+      return (
+        consecutive(q.levels as number[]) ?? {
+          kind: "ints",
+          values: q.levels as number[],
+        }
+      );
+    return { kind: "ordinal", names: q.levels.map(String) };
+  }
+  const text = q.optionText ?? {};
+  const numbers = q.options.map((o) => leadingNumber(text[o] ?? o));
+  if (numbers.every((n): n is number => n !== null)) {
+    const range = consecutive(numbers);
+    if (range) return range;
+    // Sparse numbers ("1", "3", "5") are those ints, ascending as the SDKs read an int enum.
+    if (
+      numbers.every(
+        (n, i) => Number.isInteger(n) && (i === 0 || n > numbers[i - 1]!),
+      )
+    )
+      return { kind: "ints", values: numbers };
+  }
+  if (!Object.keys(text).length) return { kind: "ordinal", names: q.options };
+  return { kind: "range", lo: 0, hi: q.options.length - 1 };
+};
+
+/** The question text, or its name: the SDKs require a description. */
+const description = (field: string, q: DecisionQuestion) => q.text ?? field;
+
 export const decisionPydantic = (
   name: string,
   questions: Record<string, DecisionQuestion>,
 ) => {
-  const lines = [
-    "from typing import Literal",
-    "from pydantic import BaseModel, Field",
-    "",
-    `class ${pascal(name)}(BaseModel):`,
-  ];
+  const body: string[] = [];
+  let ordinal = false;
+  const fields = pyFields(Object.keys(questions));
   for (const [field, q] of Object.entries(questions)) {
-    const { attr, alias } = pyField(field);
+    const { attr, alias } = fields.get(field)!;
     const args = (...extra: string[]) =>
       [
         ...(alias ? [`alias=${quoted(alias)}`] : []),
         ...extra,
-        ...(q.text ? [`description=${quoted(q.text)}`] : []),
+        `description=${quoted(description(field, q))}`,
       ].join(", ");
-    if (q.type === "noul") lines.push(`    ${attr}: bool = Field(${args()})`);
+    if (q.type === "noul") body.push(`    ${attr}: bool = Field(${args()})`);
     else if (q.type === "choice")
-      lines.push(
+      body.push(
         `    ${attr}: Literal[${q.options.map(quoted).join(", ")}] = Field(${args()})`,
       );
-    else
-      lines.push(
-        `    ${attr}: int = Field(${args("ge=0", `le=${Math.max(0, q.options.length - 1)}`)})`,
-      );
+    else {
+      const scale = scoreScale(q);
+      if (scale.kind === "range")
+        body.push(
+          `    ${attr}: int = Field(${args(`ge=${scale.lo}`, `le=${scale.hi}`)})`,
+        );
+      else if (scale.kind === "ints")
+        body.push(
+          `    ${attr}: Literal[${scale.values.join(", ")}] = Field(${args()})`,
+        );
+      else {
+        ordinal = true;
+        body.push(
+          `    ${attr}: Annotated[Literal[${scale.names.map(quoted).join(", ")}], grad.ordinal] = Field(${args()})`,
+        );
+      }
+    }
   }
-  if (!Object.keys(questions).length) lines.push("    pass");
-  return lines.join("\n");
+  if (!body.length) body.push("    pass");
+  return [
+    ordinal
+      ? "from typing import Annotated, Literal"
+      : "from typing import Literal",
+    "from pydantic import BaseModel, Field",
+    ...(ordinal ? ["", "import grad"] : []),
+    "",
+    `class ${pascal(name)}(BaseModel):`,
+    ...body,
+  ].join("\n");
 };
+
+const tsAccess = (field: string) =>
+  /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(field) ? `.${field}` : `[${quoted(field)}]`;
 
 export const decisionZod = (
   name: string,
@@ -601,17 +638,28 @@ export const decisionZod = (
 ) => {
   const lines = [`const ${pascal(name)} = z.object({`];
   for (const [field, q] of Object.entries(questions)) {
-    const describe = q.text ? `.describe(${quoted(q.text)})` : "";
+    const describe = `.describe(${quoted(description(field, q))})`;
     if (q.type === "noul")
       lines.push(`  ${tsKey(field)}: z.boolean()${describe},`);
     else if (q.type === "choice")
       lines.push(
         `  ${tsKey(field)}: z.enum([${q.options.map(quoted).join(", ")}])${describe},`,
       );
-    else
-      lines.push(
-        `  ${tsKey(field)}: z.number().int().min(0).max(${Math.max(0, q.options.length - 1)})${describe},`,
-      );
+    else {
+      const scale = scoreScale(q);
+      if (scale.kind === "range")
+        lines.push(
+          `  ${tsKey(field)}: z.number().int().min(${scale.lo}).max(${scale.hi})${describe},`,
+        );
+      else if (scale.kind === "ints")
+        lines.push(
+          `  ${tsKey(field)}: z.literal([${scale.values.join(", ")}])${describe},`,
+        );
+      else
+        lines.push(
+          `  ${tsKey(field)}: grad.ordinal(z.enum([${scale.names.map(quoted).join(", ")}]))${describe},`,
+        );
+    }
   }
   lines.push("});");
   return lines.join("\n");
@@ -622,18 +670,18 @@ export const decisionPython = (
   questions: Record<string, DecisionQuestion>,
 ) => {
   const first = Object.keys(questions)[0];
+  const schema = decisionPydantic(model, questions);
   return [
-    decisionPydantic(model, questions),
+    schema,
     "",
-    "import grad",
-    "",
+    ...(schema.includes("\nimport grad\n") ? [] : ["import grad", ""]),
     "client = grad.Grad()",
     `decision = client.decision(${quoted(model)}, schema=${pascal(model)})`,
     "r = decision.decide(state)   # a string, a dict or chat messages",
     ...(first
       ? [
-          `r.${pyField(first).attr}`,
-          pyField(first).alias
+          `r.${pyFields(Object.keys(questions)).get(first)!.attr}`,
+          pyFields(Object.keys(questions)).get(first)!.alias
             ? `r.answers[${quoted(first)}].confidence`
             : `r.answers.${first}.confidence`,
         ]
@@ -646,19 +694,20 @@ export const decisionTypeScript = (
   questions: Record<string, DecisionQuestion>,
 ) => {
   const first = Object.keys(questions)[0];
+  const schema = decisionZod(model, questions);
   return [
-    'import { Grad } from "@gradiated/grad";',
+    schema.includes("grad.ordinal(")
+      ? 'import { Grad, grad } from "@gradiated/grad";'
+      : 'import { Grad } from "@gradiated/grad";',
     'import { z } from "zod";',
     "",
-    decisionZod(model, questions),
+    schema,
     "",
-    "const grad = new Grad();",
-    `const decision = grad.decision(${quoted(model)}, { schema: ${pascal(model)} });`,
+    "const client = new Grad();",
+    `const decision = client.decision(${quoted(model)}, { schema: ${pascal(model)} });`,
     "const r = await decision.decide(state);",
     ...(first
-      ? [
-          `r${/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(first) ? `.${first}` : `[${quoted(first)}]`};`,
-        ]
+      ? [`r${tsAccess(first)}; // and r.answers${tsAccess(first)}?.confidence`]
       : []),
   ].join("\n");
 };
@@ -690,20 +739,6 @@ const NO_EXAMPLES: RunExamplesPage = {
   data: [],
   nextCursor: null,
 };
-
-/** The query of `GET /v1/runs/{id}/examples` for the SDK transport. */
-export const examplesQuery = (query: ExamplesQuery): [string, unknown][] => [
-  ["limit", query.limit ?? 50],
-  ["cursor", query.cursor],
-  ["q", query.q],
-  ["filter", query.filter],
-  ["question", query.question],
-  ["class", query.class],
-];
-
-/** A page of examples as the SDK transport returns it (wire JSON). */
-export const readExamplesPage = (body: unknown): RunExamplesPage =>
-  normalize(body, EXAMPLES_PAGE_SHAPE) as RunExamplesPage;
 
 /** Error codes the SDK gives a 404 from a grad that doesn't have the route. */
 const MISSING_ROUTE = new Set([

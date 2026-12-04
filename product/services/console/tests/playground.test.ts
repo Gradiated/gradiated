@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { serverSentEventData } from "@/api/inference";
 import type { Model } from "@/api/queries";
+import type { components } from "@/api/schema";
 import {
   chatRequest,
   DEFAULT_SETTINGS,
@@ -25,6 +26,7 @@ const hosted = (
   patch: {
     status?: Model["status"];
     type?: "chat" | "decision";
+    supportedUses?: components["schemas"]["ModelProperties"]["supported_uses"];
     parameters?: ModelParameters;
     defaults?: Model["properties"]["default_parameters"];
     reasoning?: Model["properties"]["reasoning"];
@@ -36,6 +38,7 @@ const hosted = (
     status: patch.status ?? "available",
     properties: {
       type: patch.type ?? "chat",
+      supported_uses: patch.supportedUses ?? ["serving"],
       output_modalities: [
         {
           type: "text",
@@ -173,11 +176,15 @@ describe("playgroundModels", () => {
     expect(models[3]?.iconId).toBe("z-ai/glm-5.3-flash");
   });
 
-  it("marks routers and tasks on decision models, and hides the router model", () => {
+  it("marks routers and tasks on decision models, and never offers the router model", () => {
     const models = playgroundModels(
       [
         hosted("gradiated/linden-1", { type: "decision" }),
-        hosted(ROUTER_MODEL_ID, { type: "decision", status: "unavailable" }),
+        // Listed and available for routing, but never callable by its own ID.
+        hosted(ROUTER_MODEL_ID, {
+          type: "decision",
+          supportedUses: ["routing"],
+        }),
       ],
       [
         { ...task("support-router", true), base_model_id: ROUTER_MODEL_ID },

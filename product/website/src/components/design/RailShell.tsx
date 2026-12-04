@@ -170,7 +170,6 @@ type Paper = {
 const PAPER_COLORS: Record<PaperCategory, string> = {
   "Reinforcement Learning": "#b8b2f5",
   Distillation: "#9fd8b4",
-  "Inference-time reasoning": "#f4ce56",
 };
 
 const toPaper = (meta: PaperMeta): Paper => ({
@@ -187,9 +186,7 @@ const RUNNABLE_PAPERS: readonly Paper[] = paperMeta
   .filter((meta) => meta.computeTier === "1× GPU · Managed CLI")
   .map(toPaper);
 
-/* Four that cover the three families: two RL, one distillation, one
-   inference-time. */
-const FEATURED_PAPERS: readonly Paper[] = ["grpo", "dapo", "gkd", "s1"]
+const FEATURED_PAPERS: readonly Paper[] = ["grpo", "dapo", "gkd", "minillm"]
   .map((slug) => paperMeta.find((meta) => meta.slug === slug))
   .filter((meta): meta is PaperMeta => meta !== undefined)
   .map(toPaper);

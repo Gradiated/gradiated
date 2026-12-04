@@ -255,8 +255,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/contracts
       '@gradiated/grad':
-        specifier: 0.2.0-alpha.16
-        version: 0.2.0-alpha.16
+        specifier: 0.2.0-alpha.20
+        version: 0.2.0-alpha.20
       '@hookform/resolvers':
         specifier: 5.9.1
         version: 5.9.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(react-hook-form@7.88.0(react@19.3.0))(zod@4.6.6)
@@ -1495,8 +1495,8 @@ packages:
   '@fontsource-variable/inter@5.3.0':
     resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
 
-  '@gradiated/grad@0.2.0-alpha.16':
-    resolution: {integrity: sha512-JaooRnenmXIWyLK7G+UhnUm03LjAYrIqldA5/56tg6H9PO6yewiMiWV44zeQqcTtpMaTzM7Q5yK4f3iQJ2xsIA==}
+  '@gradiated/grad@0.2.0-alpha.20':
+    resolution: {integrity: sha512-LgDCJQPK2AAR+MilHfiJ+S0Iw1bNIrqIRBy0w67iKG+fX1exo+GmpoioYOGjqVc8PEeBlQM6UAeGwHIWMtiD0w==}
     engines: {node: '>=20'}
 
   '@hono/node-server@2.1.1':
@@ -7438,7 +7438,7 @@ snapshots:
 
   '@fontsource-variable/inter@5.3.0': {}
 
-  '@gradiated/grad@0.2.0-alpha.16': {}
+  '@gradiated/grad@0.2.0-alpha.20': {}
 
   '@hono/node-server@2.1.1(hono@4.13.13)':
     dependencies:

@@ -370,17 +370,26 @@ if (process.env.GPU_KUBERNETES_NAMESPACE) {
                   includeOrganizationModels: true,
                 });
                 const availableModels = new Map<string, string>();
+                // Unavailable models qualify only for heads-only releases.
+                const headsOnlyModels = new Map<string, string>();
                 for (const model of models) {
-                  if (model.status !== "available") continue;
-                  availableModels.set(model.id, model.id);
+                  const target =
+                    model.status === "available"
+                      ? availableModels
+                      : model.status === "unavailable"
+                        ? headsOnlyModels
+                        : undefined;
+                  if (!target) continue;
+                  target.set(model.id, model.id);
                   for (const alias of model.aliases)
-                    availableModels.set(alias, model.id);
+                    target.set(alias, model.id);
                 }
                 await qualifyKubernetesPod(
                   namespace,
                   request,
                   availableModels,
                   (input) => runSdkQualification(input, signal),
+                  headsOnlyModels,
                 );
               }
             } finally {

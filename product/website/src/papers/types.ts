@@ -1,7 +1,6 @@
 export const paperCategories = [
   "Reinforcement Learning",
   "Distillation",
-  "Inference-time reasoning",
 ] as const;
 
 export type PaperCategory = (typeof paperCategories)[number];

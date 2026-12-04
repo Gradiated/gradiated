@@ -245,6 +245,29 @@ describe("catalog apply", () => {
     );
   });
 
+  it("retires gradiated/router-heads in favor of an available gradiated/router-1", async () => {
+    const catalog = createCatalogService(testDatabase.database);
+    const old = legacyModels.find(
+      (model) => model.id === "gradiated/router-heads",
+    )!;
+    // As production had it before the rename.
+    await catalog.upsertModel({ ...old, status: "unavailable" });
+
+    await applyCatalog(testDatabase.database);
+
+    const all = await catalog.listModels({ includeRetired: true });
+    expect(all.find((model) => model.id === old.id)?.status).toBe("retired");
+    expect(
+      (await catalog.listModels({ includeOrganizationModels: true })).find(
+        (model) => model.id === "gradiated/router-1",
+      ),
+    ).toMatchObject({
+      name: "router-1",
+      status: "available",
+      type: "decision",
+    });
+  });
+
   it("retires original DeepSeek Flash without redirecting its model ID", async () => {
     const catalog = createCatalogService(testDatabase.database);
     const original = legacyModels.find(

@@ -11,7 +11,7 @@ export const rlReasoningPapers: PaperGuide[] = [
     arxivUrl: "https://arxiv.org/abs/2402.03300",
     category: "Reinforcement Learning",
     oneLiner:
-      "Drop the giant PPO value critic completely — sample a group of G completions per prompt and normalize rewards against the group mean and standard deviation.",
+      "Generate several answers to the same question and reinforce the ones that score above the group average.",
     story:
       "Classic PPO for LLMs forces you to train and hold a second full-size critic network in GPU memory just to estimate per-token baselines, doubling compute and destabilizing training whenever the critic lags behind the policy. DeepSeekMath showed that for verifiable tasks like math and code, you can throw the critic away and use the prompt's own rollout group as a free, zero-parameter baseline.",
     insight:
@@ -266,7 +266,7 @@ Estimate  ~28 min · ~$2.20 · max_steps=80 · warnings: 0`,
     arxivUrl: "https://arxiv.org/abs/2503.14476",
     category: "Reinforcement Learning",
     oneLiner:
-      "Fix GRPO's entropy collapse and noisy gradients with asymmetric Clip-Higher (0.28), dynamic zero-variance sampling, and soft overlong reward shaping.",
+      "DAPO trains on questions with mixed outcomes and gives promising rare tokens more room to gain probability.",
     story:
       "When open-source teams tried reproducing DeepSeek-R1 with vanilla GRPO, runs routinely collapsed into repetitive, low-entropy answers after a few dozen steps — and long reasoning chains got crushed by equal-per-sequence averaging. DAPO dissected the failure modes into four surgical fixes that halved training steps to 50 points on AIME.",
     insight:
@@ -500,7 +500,7 @@ Budget    max_cost_usd=$12.00 · total_steps=100 · est. ~35 min (~$2.80)`,
     arxivUrl: "https://arxiv.org/abs/2503.20783",
     category: "Reinforcement Learning",
     oneLiner:
-      "Remove two hidden biases in GRPO — response-length normalization and std-division — so models stop bloating wrong answers to dilute negative gradients.",
+      "Dr. GRPO keeps long mistakes from getting a lighter penalty per token.",
     story:
       "Why do GRPO-trained reasoning models suddenly start rambling for 4,000 tokens whenever they're stuck on a problem? Dr. GRPO caught two subtle math bugs baked into GRPO: dividing loss by sequence length $|y_i|$ rewards longer wrong responses (each bad token gets a smaller penalty), and dividing advantage by $\\operatorname{std}(r)$ overweights trivial or near-impossible questions.",
     insight:
@@ -735,7 +735,7 @@ Estimate  ~24 min · ~$1.90 · max_steps=80 · warnings: 0`,
     arxivUrl: "https://arxiv.org/abs/2507.18071",
     category: "Reinforcement Learning",
     oneLiner:
-      "Replace noisy per-token importance ratios with a sequence-level geometric mean ratio so MoE models and long multi-turn RL runs stop diverging.",
+      "GSPO makes one clipping decision for the whole answer when individual token probabilities are noisy.",
     story:
       "When training Mixture-of-Experts models with token-level GRPO, tiny router flips between sampling and training cause individual token importance ratios to explode, destabilizing entire runs. The Qwen team discovered that lifting importance sampling to the sequence level — matching the sequence-level reward — makes MoE RL rock solid.",
     insight:
@@ -959,7 +959,7 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
     arxivUrl: "https://arxiv.org/abs/2506.13585",
     category: "Reinforcement Learning",
     oneLiner:
-      "Clip the importance weight with stop-gradient instead of zeroing out the policy gradient — keeping rare 'Aha!' reflection tokens alive while overlapping rollouts with training.",
+      "CISPO lets useful tokens keep contributing when GRPO would stop reinforcing them.",
     story:
       "PPO and GRPO clip the objective via $\\min(r_t A_t,\\, \\operatorname{clip}(r_t) A_t)$, which sets the gradient to exactly zero on any token whose ratio crosses the clip boundary. MiniMax-M1 noticed that low-probability reasoning pivot tokens ('Wait', 'However', 'Let me double check') get clipped out early and stop learning — especially when rollouts arrive 1 step behind the latest weights.",
     insight:
@@ -1161,7 +1161,7 @@ Budget    max_cost_usd=$10.00 · total_steps=80 · est. ~20 min (~$1.60)`,
     arxivUrl: "https://arxiv.org/abs/2402.14740",
     category: "Reinforcement Learning",
     oneLiner:
-      "When group size is small (K=2 or K=4), use the unbiased leave-one-out baseline instead of noisy group standard deviation.",
+      "RLOO measures how much each answer beats or trails the average of the other answers to the same question.",
     story:
       "In GRPO, subtracting the group mean that includes sample $i$ shrinks the advantage by $(K-1)/K$, and dividing by a 4-sample standard deviation injects huge variance. Cohere showed that classic REINFORCE with a leave-one-out baseline beats PPO while needing only $K=4$ completions per prompt and zero critic network.",
     insight:
@@ -1376,7 +1376,7 @@ Estimate  ~18 min · ~$1.45 · max_steps=80 · warnings: 0`,
     arxivUrl: "https://arxiv.org/abs/2504.05118",
     category: "Reinforcement Learning",
     oneLiner:
-      "Stabilize long-CoT reasoning RL with asymmetric Clip-Higher (0.20 / 0.28), length-adaptive discounted credit assignment, and positive-example NLL anchoring.",
+      "VAPO uses a critic to estimate how likely a partial solution is to end in a correct answer.",
     story:
       "ByteDance Seed studied why long-horizon reasoning RL collapses when traces stretch past thousands of tokens. VAPO combined four stabilizing mechanisms: value-guided credit assignment with decoupled length-adaptive discounting, asymmetric Clip-Higher (0.20 / 0.28), group-level filtering, and a small positive-example NLL imitation term on passing traces so correct reasoning patterns never wash out.",
     insight:

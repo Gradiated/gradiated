@@ -9,7 +9,7 @@ export CPATH="$root/python/include/python3.12${CPATH:+:$CPATH}"
 export TOKENIZERS_PARALLELISM=false
 export OMP_NUM_THREADS=4
 unset PYTHONPATH PYTHONHOME LD_PRELOAD
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/router-heads"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/router-1"
 export TRITON_CACHE_DIR="$cache/triton"
 export TORCH_EXTENSIONS_DIR="$cache/torch-extensions"
 export CUDA_CACHE_PATH="$cache/cuda"

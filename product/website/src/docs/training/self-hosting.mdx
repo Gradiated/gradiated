@@ -124,17 +124,19 @@ You need:
 
    The migrations Job runs first, then the API and workers start. Watch them with `kubectl -n grad get pods`.
 
-3. Read the generated admin key and sign in:
+3. Forward the API service in one terminal (with an Ingress, use its hostname instead):
+
+   ```bash
+   kubectl -n grad port-forward svc/grad-grad-api 18787:8787
+   ```
+
+   Then in another terminal, read the generated admin key and sign in:
 
    ```bash
    ADMIN_KEY=$(kubectl -n grad get secret grad-grad -o jsonpath='{.data.admin-api-key}' | base64 -d)
-
-   kubectl -n grad port-forward svc/grad-grad-api 18787:8787
    grad login --base-url http://127.0.0.1:18787 --api-key "$ADMIN_KEY"
    grad doctor
    ```
-
-   With an Ingress, use its hostname instead of the port-forward.
 
 ### GPUs
 

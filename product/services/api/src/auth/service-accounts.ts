@@ -18,8 +18,15 @@ const JWKS_REFRESH_MS = 10 * 60_000;
 const KID_REFETCH_MS = 30_000;
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
 
+// Namespaces are DNS labels; service-account names are DNS subdomains.
+const DNS_LABEL = "[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?";
+const DNS_SUBDOMAIN = `${DNS_LABEL}(?:\\.${DNS_LABEL})*`;
+
 export const ServiceAccountClientsSchema = z.record(
-  z.string().regex(/^system:serviceaccount:[a-z0-9-]+:[a-z0-9-]+$/),
+  z
+    .string()
+    .max(300)
+    .regex(new RegExp(`^system:serviceaccount:${DNS_LABEL}:${DNS_SUBDOMAIN}$`)),
   z.string().regex(/^service:[a-z][a-z0-9-]{0,62}$/),
 );
 
@@ -75,9 +82,11 @@ export const createServiceAccountStrategy = (
   const now = options.now ?? (() => Date.now());
   let keys: Map<string, KeyObject> | undefined;
   let fetchedAt = -Infinity;
+  let attemptedAt = -Infinity;
   let inFlight: Promise<void> | undefined;
 
   const refresh = () => {
+    attemptedAt = now();
     inFlight ??= fetchFn(configuration.jwksUrl, {
       headers: { Accept: "application/json" },
       redirect: "error",
@@ -98,21 +107,17 @@ export const createServiceAccountStrategy = (
   };
 
   const keyFor = async (kid: string) => {
-    const age = now() - fetchedAt;
-    if (
-      !keys ||
-      age >= JWKS_REFRESH_MS ||
-      (!keys.has(kid) && age >= KID_REFETCH_MS)
-    )
-      await refresh().catch(() => {
-        if (!keys)
-          throw new APIError("SERVICE_UNAVAILABLE", {
-            error: "temporarily_unavailable",
-            error_description: "The cluster's signing keys are unavailable.",
-          });
+    // After a failed fetch, retry at most every 30 s whatever callers send.
+    const due = !keys || now() - fetchedAt >= JWKS_REFRESH_MS || !keys.has(kid);
+    if (due && now() - attemptedAt >= KID_REFETCH_MS)
+      await refresh().catch(() => undefined);
+    if (!keys)
+      throw new APIError("SERVICE_UNAVAILABLE", {
+        error: "temporarily_unavailable",
+        error_description: "The cluster's signing keys are unavailable.",
       });
 
-    return keys?.get(kid);
+    return keys.get(kid);
   };
 
   return {

@@ -479,6 +479,23 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
     });
   });
 
+  it("answers a malformed Basic client ID as a client error", async () => {
+    const response = await harness.request("/api/auth/oauth2/token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Basic ${Buffer.from("client%:secret").toString("base64")}`,
+      },
+      body: form([
+        ["grant_type", "refresh_token"],
+        ["refresh_token", "gradr_unknown"],
+      ]),
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid_target" });
+  });
+
   describe("authorization code for an MCP client", () => {
     it("issues a grada_ token for the MCP resource without the client naming it", async () => {
       const user = await harness.signInNewUser("mcp@example.test");

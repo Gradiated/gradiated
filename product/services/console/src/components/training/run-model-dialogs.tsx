@@ -51,7 +51,7 @@ const LANGUAGES = [
 
 const INSTALL: Record<Language, string> = {
   python: "pip install grad-sdk",
-  typescript: "npm install @gradiated/grad",
+  typescript: "npm install @gradiated/grad zod",
   go: "go get github.com/Gradiated/grad/sdks/go@latest",
   // The examples call the crate `grad`, as grad's Rust docs name it.
   rust: [

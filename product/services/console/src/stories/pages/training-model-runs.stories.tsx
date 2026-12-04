@@ -4,6 +4,7 @@ import { userEvent, within } from "storybook/test";
 
 import type { Artifact, EvalReport, Run } from "@/lib/grad/types";
 import { artifact, completedRun, runs } from "@/stories/grad-fixtures";
+import { runModelId } from "@/lib/grad/run-report";
 import { gradStoryHandlers } from "@/stories/grad-handlers";
 import { settle } from "@/stories/grad-story";
 import { Page, pageMeta, type PageStory } from "@/stories/page-story";
@@ -220,13 +221,14 @@ const deployedHandlers = (
   bundle: Artifact,
   adapter: Record<string, unknown>,
   production: boolean,
+  base: string,
 ) => {
   const version = {
     id: "00000000-0000-4000-8000-0000000000ab",
     name: bundle.version,
     task: bundle.name,
     training_run_id: null,
-    base_model_id: bundle.baseModel,
+    base_model_id: base,
     adapter: {
       artifact_uri: `s3://example.invalid/${bundle.name}`,
       source: {
@@ -250,7 +252,7 @@ const deployedHandlers = (
           {
             id: "00000000-0000-4000-8000-0000000000ac",
             name: bundle.name,
-            base_model_id: bundle.baseModel,
+            base_model_id: base,
             comparison_model_id: null,
             production_version_id: production ? version.id : null,
           },
@@ -277,6 +279,7 @@ export const RouterDeployed: PageStory = {
           fallback_model: ROUTER_FALLBACK,
         },
         true,
+        runModelId(routerDone),
       ),
       ...handlers({ [routerDone.id]: routerExamples(120) }),
     ],
@@ -355,6 +358,7 @@ export const DecisionDeployed: PageStory = {
         DECISION_BUNDLE,
         { format: "decision_bundle", questions: {} },
         false,
+        runModelId(decisionDone),
       ),
       ...handlers({ [decisionDone.id]: decisionExamples(90) }),
     ],

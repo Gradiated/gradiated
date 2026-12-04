@@ -385,6 +385,26 @@ export const SHOW_SDK_SNIPPETS = true;
 
 const quoted = (s: string) => JSON.stringify(s);
 
+const RUST_ESCAPES: Record<string, string> = {
+  "\\": "\\\\",
+  '"': '\\"',
+  "\n": "\\n",
+  "\r": "\\r",
+  "\t": "\\t",
+};
+
+// Rust has no \b, \f or \uXXXX escapes, so other control characters use \u{..}.
+const rustQuoted = (s: string) =>
+  `"${[...s]
+    .map(
+      (c) =>
+        RUST_ESCAPES[c] ??
+        (/[\u0000-\u001f\u007f]/.test(c)
+          ? `\\u{${c.codePointAt(0)!.toString(16)}}`
+          : c),
+    )
+    .join("")}"`;
+
 const PY_KEYWORDS = new Set(
   "False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield".split(
     " ",
@@ -787,12 +807,12 @@ export const routerRust = (model: string, candidates: string[]) => {
     "#[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]",
     "enum Model {",
     ...candidates.map(
-      (m, i) => `    #[serde(rename = ${quoted(m)})] ${variants[i]},`,
+      (m, i) => `    #[serde(rename = ${rustQuoted(m)})] ${variants[i]},`,
     ),
     "}",
     "",
     "let client = grad::Client::new();",
-    `let router = client.router::<Model>(${quoted(model)}, grad::RouterOptions::default())?;`,
+    `let router = client.router::<Model>(${rustQuoted(model)}, grad::RouterOptions::default())?;`,
     "",
     'let messages = [serde_json::json!({ "role": "user", "content": prompt })];',
     "let pick = router.select(&messages, grad::SelectOptions::default()).await?;",
@@ -854,7 +874,7 @@ export const decisionRust = (
       derive,
       `enum ${name} {`,
       ...values.map(
-        (v, i) => `    #[serde(rename = ${quoted(v)})] ${variants[i]},`,
+        (v, i) => `    #[serde(rename = ${rustQuoted(v)})] ${variants[i]},`,
       ),
       "}",
       "",
@@ -865,7 +885,8 @@ export const decisionRust = (
     const q = questions[name]!;
     const field = fieldNames[i]!;
     const attrs = [`    /// ${description(name, q).replace(/\n/g, " ")}`];
-    if (field !== name) attrs.push(`    #[serde(rename = ${quoted(name)})]`);
+    if (field !== name)
+      attrs.push(`    #[serde(rename = ${rustQuoted(name)})]`);
     if (q.type === "noul") return [...attrs, `    ${field}: bool,`];
     if (q.type === "choice")
       return [
@@ -899,7 +920,7 @@ export const decisionRust = (
     "}",
     "",
     "let client = grad::Client::new();",
-    `let decision = client.decision::<${struct}>(${quoted(model)})?;`,
+    `let decision = client.decision::<${struct}>(${rustQuoted(model)})?;`,
     "let r = decision.decide(&serde_json::json!(state), grad::DecideOptions::default()).await?;",
     `r.data; // Option<${struct}>`,
   ].join("\n");

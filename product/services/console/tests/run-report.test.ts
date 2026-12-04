@@ -435,6 +435,24 @@ describe("Go and Rust decision snippets", () => {
     expect(code).toContain("enum Category2 {");
   });
 
+  it("writes Rust string literals Rust accepts", () => {
+    const choice = {
+      type: "choice",
+      text: "Which?",
+      options: ["a\bb", 'say "hi"\\', "x\u0000"],
+      examples: { train: 1, selection: 0, report: 0 },
+      labels: { train: {}, report: {} },
+      training: null,
+      calibration: null,
+    } as never;
+
+    const code = decisionRust("m", { pick: choice });
+
+    expect(code).toContain('#[serde(rename = "a\\u{8}b")]');
+    expect(code).toContain('#[serde(rename = "say \\"hi\\"\\\\")]');
+    expect(code).toContain('#[serde(rename = "x\\u{0}")]');
+  });
+
   it("renames Rust keywords and keeps the trained name", () => {
     const code = decisionRust("m", { type: yesNo("Kind?") });
 

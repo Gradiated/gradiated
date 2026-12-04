@@ -8,7 +8,6 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
-      "@gradiated/auth@https://codeload.github.com/Gradiated/grad/tar.gz/478f038427e520ce6f4afc5e13bc781a6eff2b2f#path:auth/typescript",
       "esbuild"
     ],
     "overrides": {

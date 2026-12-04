@@ -133,8 +133,14 @@ better-auth's `oauthProvider` itself rather than by our own token code.
 - **Refresh tokens** are opaque, stored hashed, rotated on every use with
   reuse detection, revocable, 30 days.
 - **One token endpoint**, `/api/auth/oauth2/token`, for every client: the CLI
-  (`grad login`, auth code + PKCE or the device flow), the SDKs, MCP clients,
-  third-party OAuth apps and our services. Each request names its audience
+  (`grad login`, the device flow), MCP clients and our services.
+- **Two user clients hold training tokens:** grad's CLI (`grad-cli`) and the
+  console (its tokens are signed from the session). Dynamic registration is
+  for MCP clients only: a registered client cannot ask for the training scope
+  or resource, and the token, device and authorize endpoints refuse the
+  training resource to any other client, so a third-party app a workspace
+  admin consents to never gets grad rights. grad-server keeps a matching
+  client allowlist. Each request names its audience
   with an RFC 8707 `resource`. A refresh may name another resource the grant
   consented to.
 - **`grad_` API keys** stay the long-lived machine credential, verified exactly
@@ -147,8 +153,8 @@ better-auth's `oauthProvider` itself rather than by our own token code.
 
 | `resource` | `aud` | Verifier | Granted to |
 | --- | --- | --- | --- |
-| `https://api.gradiated.com` (today's `BETTER_AUTH_URL`) | `https://api.gradiated.com` | grad-server | User clients (scope `training`) |
-| `https://mcp.gradiated.com/mcp` (today's `MCP_RESOURCE_URL`) | same | Product API public routes | MCP and third-party apps (scope `mcp`) |
+| `https://api.gradiated.com` (today's `BETTER_AUTH_URL`) | `https://api.gradiated.com` | grad-server | `grad-cli` and the console only (scope `training`) |
+| `https://mcp.gradiated.com/mcp` (today's `MCP_RESOURCE_URL`) | same | Product API public routes | MCP clients, registered dynamically (scope `mcp`) |
 | `https://api.gradiated.com/internal` | same | Product API internal routes | Service clients only |
 
 The provider writes the `resource` URI into `aud` (`toAudienceClaim`), so
@@ -353,11 +359,17 @@ admin loses admin rights at the next request, not 10 minutes later.
 
 ## 5. How each caller gets a token
 
-**User clients** (CLI, SDKs, MCP, third-party apps). Auth code + PKCE, or the
-device flow (`POST /api/auth/oauth2/device/code`, then the token endpoint with
-the device-code grant), with `offline_access` and one `resource` parameter
-for **every** audience the client will need (RFC 8707 allows repeating it;
-`grad login` asks for training). Every token request (code,
+**User clients.** grad's CLI uses the device flow
+(`POST /api/auth/oauth2/device/code`, then the token endpoint with the
+device-code grant) as the built-in client `grad-cli`: resource
+`https://api.gradiated.com`, scope `training offline_access`, and refreshes
+for that resource. MCP clients register dynamically (MCP scopes and the MCP
+resource only) and use auth code + PKCE. Only `grad-cli` and the console hold
+training tokens: registering for the training scope or resource is
+`invalid_scope`, and `/authorize`, `/device/code` and `/token` answer
+`invalid_target` to any other client that names the training resource, even
+one registered before this rule. A client names one `resource` per
+audience it needs (RFC 8707 allows repeating it). Every token request (code,
 refresh) names exactly one `resource` when the client is registered for
 several, so `aud` is always one value; a client registered for one resource
 (an MCP client) may omit it and the API fills it in, also on `/authorize`. A
@@ -614,8 +626,12 @@ stack's security review, adjusted for its fixes):
    worker dead-letters only malformed entries and stalls on schema
    rejections). Every worker replica must accept the new usage fields before
    any gateway emits them; never roll the worker back past that point.
-4. grad #84 → #85 → #82, released and deployed: grad-server accepts `grada_`
-   and, during the cut-over, today's bare training JWTs.
+4. grad #84 → #85 → #82, released and deployed **before** #208, with
+   `GRAD_CLOUD_LEGACY_USER_JWTS=true`: grad-server accepts `grada_` and, during
+   the cut-over, today's bare training JWTs. The flag goes off at least 10
+   minutes after #208 is live (step 1b). The grad CLI release whose
+   `grad login` asks for the training resource as `grad-cli` also ships before
+   #208, or `grad login` breaks.
 5. #208, **one PR** that holds the issuance and the verification (#209 is
    folded into it and closed), so a single merge deploys the API and the MCP
    service together: every push to `main` deploys on its own
@@ -654,10 +670,12 @@ serving component changes.
   ([`mcp/src/app.ts:22`](../product/services/mcp/src/app.ts)) accepts `grad_`
   and `grado_`; it changes to `grad_` and `grada_`, and the bearer is still
   forwarded to the product API unchanged.
-- Clients: a grad release whose `grad login` asks for the training and
-  inference resources and stores `grada_`/`gradr_`.
-- Order: grad-server (accepting both), then product API (#208, one PR, one
-  deploy) and MCP service together, the grad release, then step 1b:
+- Clients: a grad release whose `grad login` asks for the training resource
+  (`training offline_access`, client `grad-cli`) and stores `grada_`/`gradr_`.
+- Order: grad-server (grad #82) deployed with
+  `GRAD_CLOUD_LEGACY_USER_JWTS=true`, accepting both; the grad release with the
+  new `grad login` (it must ship **before** #208, or `grad login` breaks); then
+  product API (#208, one PR, one deploy) and MCP service together; then step 1b:
   `GRAD_CLOUD_LEGACY_USER_JWTS=false` on
   grad-server. Step 1b is safe ten minutes after the product API deploy, when the
   last bare training JWT has expired (the migration deletes the old refresh

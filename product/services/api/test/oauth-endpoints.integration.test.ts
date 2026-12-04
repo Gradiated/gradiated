@@ -51,6 +51,7 @@ const signWith = (
 
 describe("OAuth endpoints refuse invalid JWTs without a server error", () => {
   let harness: OAuthHarness;
+  let valid = "";
   const invalid: [string, string][] = [];
 
   beforeAll(async () => {
@@ -64,6 +65,7 @@ describe("OAuth endpoints refuse invalid JWTs without a server error", () => {
       scopes: ["training"],
       clientId: "gradiated-console",
     });
+    valid = prefixed;
     const token = prefixed.slice("grada_".length);
     const [header, payload, signature] = parts(token);
     const claims = JSON.parse(
@@ -200,6 +202,36 @@ describe("OAuth endpoints refuse invalid JWTs without a server error", () => {
       expect(response.status, name).toBe(200);
       expect(await response.json(), name).toEqual({ active: false });
     }
+  });
+
+  // §3: an access token is grada_-prefixed everywhere; the bare JWT is not one.
+  it("takes a valid token only with its grada_ prefix", async () => {
+    const authorization = await resourceServer();
+    const introspect = async (token: string) =>
+      (
+        await harness.request("/api/auth/oauth2/introspect", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            Authorization: authorization,
+          },
+          body: new URLSearchParams({ token }),
+        })
+      ).json();
+    const userinfo = async (token: string) =>
+      harness.request("/api/auth/oauth2/userinfo", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    const bare = valid.slice("grada_".length);
+
+    expect(await introspect(bare)).toEqual({ active: false });
+    const refused = await userinfo(bare);
+    expect(refused.status).toBe(401);
+    expect(await refused.json()).toMatchObject({
+      error: "invalid_token",
+      error_description: expect.stringMatching(/grada_/),
+    });
+    expect((await userinfo(valid)).status).not.toBe(500);
   });
 
   it("answers revocation by a registered client without a server error", async () => {

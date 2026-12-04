@@ -351,6 +351,13 @@
       "when": 1796410524520,
       "tag": "0049_auth_members_v1",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796417114595,
+      "tag": "0050_oauth_device_code_resources",
+      "breakpoints": true
     }
   ]
 }

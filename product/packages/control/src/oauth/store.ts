@@ -1,5 +1,5 @@
 import { UuidSchema } from "@gradiated/contracts";
-import { and, eq, gt, notInArray, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, gt, notInArray, sql } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 
@@ -18,6 +18,12 @@ type ControlTransaction = Parameters<
 type OAuthDatabaseExecutor = ControlDatabase | ControlTransaction;
 
 const BufferSchema = z.instanceof(Buffer);
+
+// A code from an image before `resources` has only `resource`.
+const deviceCodeResources = sql<string[]>`case
+  when cardinality(${oauthDeviceCodes.resources}) > 0 then ${oauthDeviceCodes.resources}
+  when ${oauthDeviceCodes.resource} is not null then array[${oauthDeviceCodes.resource}]
+  else '{}'::text[] end`;
 
 const OAuthClientRecordSchema = z.object({
   clientId: z.string().min(1),
@@ -208,7 +214,10 @@ const buildOAuthDeviceStore = (
   async insertDeviceCode(record) {
     const parsed = DeviceCodeInsertSchema.parse(record);
 
-    await database.insert(oauthDeviceCodes).values(parsed);
+    // `resource` too, for images from before `resources` during a rollout.
+    await database
+      .insert(oauthDeviceCodes)
+      .values({ ...parsed, resource: parsed.resources[0] });
   },
 
   async findPendingDeviceCodeByUserCodeHash(userCodeHash, now) {
@@ -219,7 +228,7 @@ const buildOAuthDeviceStore = (
       .select({
         clientName: oauthDeviceCodes.clientName,
         scopes: oauthDeviceCodes.scopes,
-        resources: oauthDeviceCodes.resources,
+        resources: deviceCodeResources,
         expiresAt: oauthDeviceCodes.expiresAt,
       })
       .from(oauthDeviceCodes)
@@ -298,7 +307,10 @@ const buildOAuthDeviceStore = (
     const parsedHash = BufferSchema.parse(deviceCodeHash);
 
     const [row] = await database
-      .select()
+      .select({
+        ...getTableColumns(oauthDeviceCodes),
+        resources: deviceCodeResources,
+      })
       .from(oauthDeviceCodes)
       .where(eq(oauthDeviceCodes.deviceCodeHash, parsedHash))
       .limit(1);
@@ -368,7 +380,7 @@ const buildOAuthDeviceStore = (
         userId: oauthDeviceCodes.userId,
         workspaceId: oauthDeviceCodes.workspaceId,
         scopes: oauthDeviceCodes.scopes,
-        resources: oauthDeviceCodes.resources,
+        resources: deviceCodeResources,
       });
 
     return consumed
@@ -405,7 +417,6 @@ const buildOAuthDeviceStore = (
       metadata: parsed.metadata,
       redirectUris: [],
       responseTypes: [],
-      disabled: false,
       skipConsent: true,
       updatedAt: parsedNow,
     };
@@ -416,6 +427,9 @@ const buildOAuthDeviceStore = (
         id: uuidv7(),
         clientId: parsed.clientId,
         createdAt: parsedNow,
+        // Only a new client starts enabled: disabling one revokes it, and a
+        // restart must not undo that (docs/AUTH_TOKENS.md §5).
+        disabled: false,
         ...fields,
       })
       .onConflictDoUpdate({ target: oauthClients.clientId, set: fields });

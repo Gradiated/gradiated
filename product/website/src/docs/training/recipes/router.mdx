@@ -1,19 +1,18 @@
 # Model router
 
-<DocsLead>Smart is better than intelligent.</DocsLead>
+<DocsLead>Use the best models for your hardest work.</DocsLead>
 
-Use the best models for your hardest work. Use reliable, fast, and cheap models for your easy work.
-Routing is smart, and smart is better than intelligent.
+Where does your work exceed the capabilities of the model you're using? Where would a faster, cheaper model do just as well? A good router ensures your work goes to cheapest model with the best chance of succeeding. This is a recipe for how to train one from your production traces.
 
 ## Before getting started
 
 Please gather the following.
 
-- A list of the models you'd like your router to use.
-- A prompt set that reflects the diversity in your work.
+- A list of models you'd like your router to use.
+- A prompt set that reflects the diversity in your production work, we'd recommend using traces from production to construct this.
 
-In order to train the router, `grad` needs trace data from the models on your list running your work.
-We've prepared some agent skills to help with this. In summary, each prompt in your dataset should be sent to every model. The trace of each of these requests should be stored. Afterwards, the results of how well each model responded to the prompt are scored.
+In order to train your router, `grad` needs trace data from the models on your list running your work.
+We've prepared some agent skills to help with this. Each prompt in your dataset should be sent to every model, and the traces of those requests stored. Afterwards, the result of how well each model responded to the prompt needs to be scored.
 
 ### Trace structure
 
@@ -32,13 +31,97 @@ We've prepared some agent skills to help with this. In summary, each prompt in y
 }
 ```
 
-We are able to train your router to include any model, from any provider as `grad` never calls them. It only learns from the traces you provide.
+We are able to train your router to include any model, including frontier models, the router just decides which model to pick based on the task.
+
+The router itself starts as a modified version of Qwen 3.5 (2B).
+
+## Recipe
+
+You can use our SDK, or CLI to train and deploy your router.
+The Getting Started guide, walks you through the recipe with the CLI and Gradiated Cloud, but you can find the SDK script here.
+
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
+
+```python
+from typing import Literal
+from grad import Grad, Judge
+from grad.recipes import RouterRecipe
+from openai import OpenAI
+
+client = Grad()  # GRADIATED_API_KEY, or `grad login`
+
+# The models the router chooses between
+Models = Literal["claude-sonnet-5-5", "claude-opus-5-5"]
+
+# 1. Push your traces
+dataset = client.datasets.push("support-prod", "./support_traces.jsonl")
+
+# 2. Train (scores already on your traces, or have a judge score each candidate)
+recipe = RouterRecipe(candidates=Models, rubric="resolved")
+# recipe = RouterRecipe(candidates=Models, rubric=Judge(model="claude-opus-5-5", prompt="Did the reply resolve the issue?"))
+run = client.runs.create(dataset=dataset, name="support-router", recipe=recipe, max_cost_usd=20).wait()
+
+# 3. Deploy
+client.deploy(run, model="support-router")  # or: grad deploy <run> --model support-router
+
+# 4. Use it in production: ask which model, then call it with your usual client
+router = client.router("support-router", candidates=Models)
+llm = OpenAI()
+
+pick = router.select(messages)  # never throws; falls back to the default model on errors
+resp = llm.chat.completions.create(model=pick.model, messages=messages)
+# pick.model: "claude-sonnet-5-5" | "claude-opus-5-5"
+# pick.confidence, pick.probabilities, pick.id (log it next to your trace)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import { Grad, recipes } from "@gradiated/grad";
+import OpenAI from "openai";
+import { z } from "zod";
+
+const grad = new Grad();
+
+// The models the router chooses between
+const Models = z.enum(["claude-sonnet-5-5", "claude-opus-5-5"]);
+
+// 1. Push your traces
+const dataset = await grad.datasets.push(
+  "support-prod",
+  "./support_traces.jsonl",
+);
+
+// 2. Train
+const run = await grad.runs
+  .create({
+    dataset,
+    name: "support-router",
+    recipe: recipes.router({ candidates: Models, rubric: "resolved" }),
+    maxCostUsd: 20,
+  })
+  .wait();
+
+// 3. Deploy
+await grad.deploy(run, { model: "support-router" });
+
+// 4. Use it in production
+const router = grad.router("support-router", { candidates: Models });
+const pick = await router.select(messages); // pick.model is typed
+const resp = await new OpenAI().chat.completions.create({
+  model: pick.model,
+  messages,
+});
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
 
 ## Getting started
 
-This walkthrough uses a small customer-support prompt dataset with 48 prompts.
-
-Each has been answered by a small Qwen3 (8B) and a larger Qwen3 (32B). The results have been scored `resolved` or not.
+In this tutorial we train a router to decide between Haiku, Sonnet and Opus.
 
 <DocsSteps id="router-quickstart">
 <DocsStep title="Download the example traces">
@@ -75,34 +158,77 @@ grad sets 15% of your prompts aside, trains on the rest, then uses the set-aside
 </DocsStep>
 <DocsStep title="Read the result">
 
-...
+- **Offload rate:** share of prompts sent to the cheaper model.
+- **Cost savings:** compared with always using your best model.
+
+Full report: console → **Runs** → your run.
 
 </DocsStep>
-<DocsStep title="Download or Deploy">
+<DocsStep title="Download or deploy">
+
+Deploy to Gradiated Cloud (`<run>` is the run ID `grad train` prints):
+
+```bash
+grad deploy <run> --model support-router
+```
+
+Or download it:
 
 ```bash
 grad artifacts download support-router@latest --output ./support-router
 ```
-
-...
 
 </DocsStep>
 </DocsSteps>
 
 ## Use the router
 
-...
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
 
-...
+```python
+from typing import Literal
+from grad import Grad
+from openai import OpenAI
+
+Models = Literal["qwen/qwen3-8b", "qwen/qwen3-32b"]
+
+router = Grad().router("support-router", candidates=Models)
+llm = OpenAI()  # your usual LLM client
+
+pick = router.select(messages)
+resp = llm.chat.completions.create(model=pick.model, messages=messages)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import { Grad } from "@gradiated/grad";
+import OpenAI from "openai";
+import { z } from "zod";
+
+const Models = z.enum(["qwen/qwen3-8b", "qwen/qwen3-32b"]);
+
+const router = new Grad().router("support-router", { candidates: Models });
+const llm = new OpenAI(); // your usual LLM client
+
+const pick = await router.select(messages);
+const resp = await llm.chat.completions.create({ model: pick.model, messages });
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
+
+Note: the `select` method never throws; on errors it returns your default model.
 
 ## Settings
 
-| Flag                 | Default                     | When to change it                                                    |
-| -------------------- | --------------------------- | -------------------------------------------------------------------- |
-| `--rubric`           | the only score on your data | Your records carry more than one score. Name the one to learn from.  |
-| `--models`           | every model in your data    | Route between only some of the candidates.                           |
-| `--max-quality-drop` | `0.02` (2%)                 | `0.01` for stricter quality, `0.05` for bigger savings.              |
-| `--model`            | `qwen/qwen3-0.6b`           | `qwen/qwen3-1.7b` when easy and hard prompts are hard to tell apart. |
+| Flag                 | Default                                                    | When to change it                                                                                             |
+| -------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `--rubric`           | If your traces only have one scoring field we will find it | If your traces contain more than one kind of score, specify which should be used.                             |
+| `--models`           | Every model in your dataset                                | If you'd like to route between only some of the models in your provided data, specify which.                  |
+| `--max-quality-drop` | `0.02` (2%)                                                | If you'd like stricter quality, drop this value (`0.01`). If you'd like bigger savings, increase it (`0.05`). |
 
 See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for every option.
 

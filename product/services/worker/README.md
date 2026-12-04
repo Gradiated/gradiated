@@ -122,8 +122,12 @@ gradctl usage dead-letters replay --id <dead-letter-entry-id> \
   --properties-file repaired.json --apply
 ```
 
-`move` refuses an ID that is not pending in the consumer group. It claims the
-entry for the `gradctl` consumer and runs the worker's own dead-letter script,
+`move` refuses an ID that is not pending in the consumer group, and one that
+was delivered only once: a stalled entry is delivered again on every pass,
+while an entry delivered once may be in a worker's ClickHouse insert right now
+(a mistyped ID), and moving it would both bill and dead-letter the generation.
+It claims the entry for the `gradctl` consumer with a script that checks the
+delivery count in the same step, then runs the worker's own dead-letter script,
 which copies the entry with `dead_letter_reason` `EMOVED_BY_OPERATOR` and the
 `--reason` text as `dead_letter_note`, then acknowledges and deletes the
 original. The script moves the entry only while `gradctl` still owns it, so a

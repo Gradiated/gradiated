@@ -53,8 +53,23 @@ export const deadLetterStreamKey = (stream: string): string => {
 
 // An operator moves a stalled entry aside with this reason and a note when no
 // worker build will ever accept it (gradctl usage dead-letters move). It claims
-// the entry for its own consumer and runs deadLetterScript, as the worker does.
+// the entry for its own consumer with operatorClaimScript, then runs
+// deadLetterScript, as the worker does.
 export const operatorMoveReason = "EMOVED_BY_OPERATOR";
+
+// Claims a pending entry for the operator's consumer only if it was delivered
+// more than once. A stalled entry is retried on every pass; an entry delivered
+// once may be in a worker's ClickHouse insert right now, and moving it would
+// both bill and dead-letter that generation. KEYS[1] generation stream,
+// ARGV[1] group, ARGV[2] consumer, ARGV[3] entry ID. Returns {claimed (0 or 1),
+// delivery count (0 if not pending)}. gradctl keeps a verbatim copy.
+export const operatorClaimScript = `
+local pending = redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[3], ARGV[3], 1)
+if #pending == 0 then return {0, 0} end
+local deliveries = pending[1][4]
+if deliveries <= 1 then return {0, deliveries} end
+redis.call('XCLAIM', KEYS[1], ARGV[1], ARGV[2], 0, ARGV[3], 'JUSTID')
+return {1, deliveries}`;
 
 // Copies the entry only while this consumer still owns it, then acknowledges
 // and deletes it in the same script, so the entry is never lost or duplicated.

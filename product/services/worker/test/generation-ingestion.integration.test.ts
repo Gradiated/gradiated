@@ -8,6 +8,7 @@ import {
   deadLetterEntry,
   deadLetterScript,
   deadLetterStreamKey,
+  operatorClaimScript,
   operatorMoveReason,
 } from "../src/generation-dead-letter.js";
 import type { StreamMessage } from "../src/generation-stream-entry.js";
@@ -501,25 +502,31 @@ describe("generation ingestion loop against Valkey", () => {
 
     // What `gradctl usage dead-letters move --apply` sends for each entry.
     const operator = { ...options, consumer: "gradctl" };
-    const move = async () => {
-      await client.sendCommand([
-        "XCLAIM",
-        options.stream,
-        options.group,
-        operator.consumer,
-        "0",
-        stalledId,
-        "JUSTID",
-      ]);
-      return deadLetterEntry(
+    const claim = async () =>
+      client.eval(operatorClaimScript, {
+        keys: [options.stream],
+        arguments: [options.group, operator.consumer, stalledId],
+      });
+    const move = async () =>
+      deadLetterEntry(
         client,
         operator,
         stalledId,
         operatorMoveReason,
         "gateway bug: no worker accepts future_field",
       );
-    };
+
+    // Delivered once, it could be in a worker's ClickHouse insert right now.
+    expect(await claim()).toEqual([0, 1]);
+    expect(await move()).toBe(false);
+
+    // The worker rejects it again on the next pass, so it is stalled.
+    await expect(
+      runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 }),
+    ).rejects.toMatchObject({ code: "EINVALID_GENERATION_EVENT" });
+    expect(await claim()).toEqual([1, 2]);
     expect(await move()).toBe(true);
+    expect(await claim()).toEqual([0, 0]);
     expect(await move()).toBe(false);
 
     await runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 });

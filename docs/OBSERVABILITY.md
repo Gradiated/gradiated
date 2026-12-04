@@ -365,7 +365,8 @@ entries are in `generation-settled-dead:{settlement-0}`; list them with
 `gradctl usage dead-letters replay`. To clear a `GenerationStreamStalled`
 alert, deploy a worker that accepts the event. If no worker ever will, move the
 stalled entry with
-`gradctl usage dead-letters move --id <stream_entry_id> --reason "<why>" --apply`,
+`gradctl usage dead-letters move --id <stream_entry_id> --reason "<why>" --apply`
+(it refuses an entry delivered only once, which a worker may be ingesting),
 then replay it, with `--properties-file` if its properties need repair (see
 `product/services/worker/README.md`).
 

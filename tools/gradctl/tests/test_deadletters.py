@@ -38,10 +38,10 @@ def worker_parser(message, accepts_future_field=False):
 class FakeValkey:
     """The stream and consumer-group commands the dead-letter tools send, with their scripts run in Python."""
 
-    def __init__(self, dead=(), fail_xadd=False, stream=(), pending=None, reclaim_before_move=False):
+    def __init__(self, dead=(), fail_xadd=False, stream=(), pending=None, reclaim_before_move=False, deliveries=1):
         self.streams = {STREAM: [(entry_id, list(flat)) for entry_id, flat in stream],
                         DEAD: [(entry_id, list(flat)) for entry_id, flat in dead]}
-        self.pending = {entry_id: [consumer, 1] for entry_id, consumer in (pending or {}).items()}
+        self.pending = {entry_id: [consumer, deliveries] for entry_id, consumer in (pending or {}).items()}
         self.fail_xadd = fail_xadd
         self.reclaim_before_move = reclaim_before_move
         self.accepts_future_field = False
@@ -76,19 +76,11 @@ class FakeValkey:
             self.check_group(key, group)
             assert start == end and count == '1'
             return [[start, self.pending[start][0], 1500, self.pending[start][1]]] if start in self.pending else []
-        if name == 'XCLAIM':
-            key, group, consumer, min_idle, entry_id, justid = args
-            self.check_group(key, group)
-            assert (min_idle, justid) == ('0', 'JUSTID')
-            if entry_id not in self.pending:
-                return []
-            if not self.find(STREAM, entry_id):
-                del self.pending[entry_id]
-                return []
-            self.pending[entry_id][0] = 'worker-1' if self.reclaim_before_move else consumer
-            return [entry_id]
         if name == 'EVAL':
             script, keys, *rest = args
+            if script == deadletters.CLAIM_SCRIPT:
+                assert keys == '1'
+                return self.claim(*rest)
             assert keys == '2'
             if script == deadletters.REPLAY_SCRIPT:
                 return self.replay(*rest)
@@ -99,6 +91,19 @@ class FakeValkey:
     def check_group(self, key, group):
         if key != STREAM or group != GROUP:
             raise RuntimeError('NOGROUP No such key or consumer group')
+
+    def claim(self, stream, group, consumer, entry_id):
+        self.check_group(stream, group)
+        if entry_id not in self.pending:
+            return [0, 0]
+        deliveries = self.pending[entry_id][1]
+        if deliveries <= 1:
+            return [0, deliveries]
+        if not self.find(STREAM, entry_id):
+            del self.pending[entry_id]
+        else:
+            self.pending[entry_id][0] = 'worker-1' if self.reclaim_before_move else consumer
+        return [1, deliveries]
 
     def find(self, key, entry_id):
         return next((entry for entry in self.streams[key] if entry[0] == entry_id), None)
@@ -169,9 +174,11 @@ def stalled_entry(index):
              'properties', '{"prompt":"secret","model":"m","future_field":1}'])
 
 
-def stalled(*indexes, **options):
+def stalled(*indexes, deliveries=3, **options):
+    """Entries a worker rejected on every pass so far: pending, delivered `deliveries` times."""
     entries = [stalled_entry(index) for index in indexes]
-    return FakeValkey(stream=entries, pending={entry_id: 'worker-1' for entry_id, _ in entries}, **options)
+    return FakeValkey(stream=entries, pending={entry_id: 'worker-1' for entry_id, _ in entries},
+                      deliveries=deliveries, **options)
 
 
 def properties_file(test, content):
@@ -189,6 +196,12 @@ class WorkerScriptTests(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertEqual(deadletters.DEAD_LETTER_SCRIPT, match.group(1))
         self.assertIn(f'"{deadletters.MOVE_REASON}"', source)
+
+    def test_claims_with_the_worker_claim_script_verbatim(self):
+        source = (WORKER / 'src/generation-dead-letter.ts').read_text(encoding='utf-8')
+        match = re.search(r'export const operatorClaimScript = `(.*?)`;', source, re.S)
+        self.assertIsNotNone(match)
+        self.assertEqual(deadletters.CLAIM_SCRIPT, match.group(1))
 
 
 class DeadLetterKeyTests(unittest.TestCase):
@@ -312,11 +325,11 @@ class MoveTests(unittest.TestCase):
 
         self.assertEqual((data['selected'], data['moved'], data['applied']), (1, 0, False))
         entry = data['entries'][0]
-        self.assertEqual((entry['status'], entry['consumer'], entry['deliveries']), ('would_move', 'worker-1', 1))
+        self.assertEqual((entry['status'], entry['consumer'], entry['deliveries']), ('would_move', 'worker-1', 3))
         self.assertEqual(entry['fields'], ['generation_id', 'properties'])
         self.assertEqual(len(valkey.streams[STREAM]), 1)
         self.assertEqual(valkey.streams[DEAD], [])
-        self.assertFalse(any(command[0] in ('XCLAIM', 'EVAL') for command in valkey.calls))
+        self.assertFalse(any(command[0] == 'EVAL' for command in valkey.calls))
         self.assertNotIn('secret', json.dumps(data))
 
     def test_claims_the_entry_then_dead_letters_it_with_the_worker_script(self):
@@ -327,7 +340,8 @@ class MoveTests(unittest.TestCase):
         self.assertEqual(data['moved'], 1)
         self.assertEqual(data['entries'][0]['status'], 'moved')
         self.assertEqual(data['entries'][0]['dead_letter_id'], '1786800000000-1')
-        self.assertIn(['XCLAIM', STREAM, GROUP, 'gradctl', '0', '1786797000000-2', 'JUSTID'], valkey.calls)
+        self.assertIn(['EVAL', deadletters.CLAIM_SCRIPT, '1', STREAM, GROUP, 'gradctl', '1786797000000-2'],
+                      valkey.calls)
         self.assertEqual(valkey.streams[DEAD], [('1786800000000-1', [
             *stalled_entry(2)[1], 'dead_letter_source_id', '1786797000000-2',
             'dead_letter_reason', 'EMOVED_BY_OPERATOR', 'dead_letter_note', 'gateway bug'])])
@@ -357,6 +371,47 @@ class MoveTests(unittest.TestCase):
             self.assertIn(ids[1], raised.exception.message)
         self.assertEqual(valkey.streams[DEAD], [])
         self.assertEqual(list(valkey.pending), ['1786797000000-1'])
+
+    def test_refuses_an_entry_delivered_once_before_moving_any(self):
+        valkey = stalled(1, 2)
+        valkey.pending['1786797000000-2'][1] = 1  # read once by a worker, maybe mid-insert
+        for apply in (False, True):
+            with self.subTest(apply=apply), self.assertRaises(CliError) as raised:
+                deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1', '1786797000000-2'], 'gateway bug',
+                                 apply=apply)
+            self.assertEqual((raised.exception.code, raised.exception.exit_code), ('not_stalled', 2))
+            self.assertIn('1786797000000-2 (delivered once; a worker may be ingesting it now)',
+                          raised.exception.message)
+            self.assertNotIn('1786797000000-1', raised.exception.message)
+        self.assertFalse(any(command[0] == 'EVAL' for command in valkey.calls))
+        self.assertEqual(valkey.streams[DEAD], [])
+        self.assertEqual(len(valkey.streams[STREAM]), 2)
+        self.assertEqual(valkey.pending, {'1786797000000-1': ['worker-1', 3], '1786797000000-2': ['worker-1', 1]})
+
+    def test_moves_an_entry_delivered_twice(self):
+        valkey = stalled(1, deliveries=2)
+
+        data = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+
+        self.assertEqual((data['moved'], data['entries'][0]['status']), (1, 'moved'))
+        self.assertEqual(valkey.pending, {})
+
+    def test_the_claim_rechecks_the_delivery_count(self):
+        valkey = stalled(1)
+        claim = valkey.claim
+
+        def delivered_once_meanwhile(*args):
+            valkey.pending['1786797000000-1'][1] = 1
+            return claim(*args)
+
+        valkey.claim = delivered_once_meanwhile
+        data = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+
+        self.assertEqual((data['moved'], data['entries'][0]['status']), (0, 'not_moved'))
+        self.assertFalse(any(command[1] == deadletters.DEAD_LETTER_SCRIPT for command in valkey.calls
+                             if command[0] == 'EVAL'))
+        self.assertEqual(valkey.streams[DEAD], [])
+        self.assertEqual(valkey.pending['1786797000000-1'][0], 'worker-1')
 
     def test_refuses_a_pending_id_whose_entry_left_the_stream(self):
         valkey = stalled(1)
@@ -515,6 +570,16 @@ class CommandTests(unittest.TestCase):
 
         self.assertEqual((code, body['data']['moved']), (0, 1))
         self.assertEqual(len(valkey.streams[DEAD]), 1)
+
+    def test_move_refuses_an_entry_delivered_once(self):
+        valkey = stalled(1, deliveries=1)
+
+        code, body = self.run_cli('usage', 'dead-letters', 'move', '--id', '1786797000000-1',
+                                  '--reason', 'gateway bug', '--apply', valkey=valkey)
+
+        self.assertEqual((code, body['error']['code']), (2, 'not_stalled'))
+        self.assertIn('delivered once; a worker may be ingesting it now', body['error']['message'])
+        self.assertEqual(valkey.streams[DEAD], [])
 
     def test_move_needs_ids(self):
         code, body = self.run_cli('usage', 'dead-letters', 'move', '--reason', 'x', valkey=stalled(1))

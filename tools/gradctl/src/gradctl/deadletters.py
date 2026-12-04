@@ -7,7 +7,10 @@ is replayed. Schema rejections are never dead-lettered: they stall the stream in
 accepts the event runs. When no worker build ever will (a gateway bug), `move` claims the stalled entry for
 the `gradctl` consumer and runs the worker's own dead-letter script on it, with reason `EMOVED_BY_OPERATOR`
 and the operator's note in `dead_letter_note`; a moved entry is no longer pending, so moving it again does
-nothing. Replay it once a worker accepts it, or repair it with `--properties-file`.
+nothing. `move` refuses an entry delivered only once: a stalled entry is retried on every worker pass, while
+one delivered once may be in a ClickHouse insert right now (a mistyped ID), and moving it would both bill
+and dead-letter the generation. The claim checks the delivery count in the same script, so a check cannot go
+stale before it. Replay it once a worker accepts it, or repair it with `--properties-file`.
 
 Production Valkey is an ElastiCache Serverless cache that only the cluster reaches, with IAM authentication.
 These commands run a short Node program inside a running worker pod (`kubectl exec deploy/worker`), which
@@ -75,6 +78,16 @@ redis.call('XACK', KEYS[1], ARGV[1], ARGV[3])
 redis.call('XDEL', KEYS[1], ARGV[3])
 return 1"""
 
+# The worker's operatorClaimScript, verbatim; a test compares the two. KEYS[1] generation stream, ARGV[1] group,
+# ARGV[2] consumer, ARGV[3] entry ID. Claims the entry only if it was delivered more than once; returns
+# {claimed (0 or 1), delivery count (0 if not pending)}.
+CLAIM_SCRIPT = """
+local pending = redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[3], ARGV[3], 1)
+if #pending == 0 then return {0, 0} end
+local deliveries = pending[1][4]
+if deliveries <= 1 then return {0, deliveries} end
+redis.call('XCLAIM', KEYS[1], ARGV[1], ARGV[2], 0, ARGV[3], 'JUSTID')
+return {1, deliveries}"""
 
 # KEYS[1] dead-letter stream, KEYS[2] generation stream, ARGV[1] dead-letter entry ID, ARGV[2] optional
 # replacement properties document. Both keys share the hash tag, so the script runs on one Valkey Cluster slot.
@@ -364,9 +377,11 @@ def moved_by_source(valkey: Valkey, key: str, ids: list[str]) -> dict[str, dict[
 def move(valkey: Valkey, stream: str, group: str, ids: list[str], note: str, apply: bool) -> dict[str, Any]:
     """Dead-letter stalled entries that no worker build will accept, as the worker dead-letters its own.
 
-    Every ID must be pending in the group (or already moved, which is a no-op) before anything moves. Each
-    entry is claimed for the `gradctl` consumer and moved by the worker's script, which moves it only while
-    `gradctl` still owns it, so a worker that ingests or reclaims it first wins and nothing is duplicated.
+    Every ID must be pending in the group and delivered more than once (or already moved, which is a no-op)
+    before anything moves: an entry delivered once may be in a worker's ClickHouse insert right now. Each entry
+    is claimed for the `gradctl` consumer by CLAIM_SCRIPT, which checks the delivery count again in the same
+    step, and moved by the worker's script, which moves it only while `gradctl` still owns it, so a worker that
+    ingests or reclaims it first wins and nothing is duplicated.
     """
     note = note.strip()
     if not note:
@@ -387,14 +402,25 @@ def move(valkey: Valkey, stream: str, group: str, ids: list[str], note: str, app
                        code='not_pending', exit_code=2, data={'entries': entries},
                        hint='check the ID in the generation_entry_stalled log; a pending ID whose entry '
                             'left the stream is released by the worker on its next pass')
+    fresh = [entry for entry in entries if 'status' not in entry and entry['deliveries'] <= 1]
+    if fresh:
+        raise CliError('refusing to move entries that are not stalled: '
+                       + ', '.join(f"{entry['id']} (delivered once; a worker may be ingesting it now)"
+                                   for entry in fresh),
+                       code='not_stalled', exit_code=2, data={'entries': entries},
+                       hint='a stalled entry is delivered again on every worker pass; check the ID in the '
+                            'generation_entry_stalled log, or wait for the next pass and rerun')
     for entry in entries:
         if 'status' in entry:
             continue
         if not apply:
             entry['status'] = 'would_move'
             continue
-        _, result, latest = call(valkey, [
-            ['XCLAIM', stream, group, MOVE_CONSUMER, '0', entry['id'], 'JUSTID'],
+        ((claimed, _),) = call(valkey, [['EVAL', CLAIM_SCRIPT, '1', stream, group, MOVE_CONSUMER, entry['id']]])
+        if int(claimed) != 1:
+            entry['status'] = 'not_moved'
+            continue
+        result, latest = call(valkey, [
             ['EVAL', DEAD_LETTER_SCRIPT, '2', stream, key, group, MOVE_CONSUMER, entry['id'], MOVE_REASON, note],
             ['XREVRANGE', key, '+', '-', 'COUNT', '1']])
         if int(result) != 1:
@@ -511,6 +537,7 @@ def register(commands, common) -> None:
         'script; previews unless --apply', effects='write', requires=needs), common)
     target(parser)
     parser.add_argument('--group', default=GROUP, help='the usage worker\'s consumer group')
-    parser.add_argument('--id', action='append', default=[], help='pending generation stream entry ID; repeatable')
+    parser.add_argument('--id', action='append', default=[],
+                        help='stalled generation stream entry ID (pending, delivered more than once); repeatable')
     parser.add_argument('--reason', required=True, help='why no worker will accept it; recorded as dead_letter_note')
     parser.add_argument('--apply', action='store_true', help='move; without it, only show what would be moved')

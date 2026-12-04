@@ -1,3 +1,5 @@
+import type { models } from "@gradiated/grad";
+
 import type { EvalReport, RecipeKind, Run } from "@/lib/grad/types";
 
 /**
@@ -19,96 +21,22 @@ export const modelShapeOf = (kind: RecipeKind | string): ModelShape | null =>
 
 // ---------------------------------------------------------------- types
 
-export interface CurvePoint {
-  epoch: number;
-  trainLoss: number | null;
-  selectionLoss: number | null;
-}
-
-export interface CalibrationBin {
-  lo: number;
-  hi: number;
-  count: number;
-  meanPredicted: number | null;
-  meanObserved: number | null;
-}
-
-export interface Backbone {
-  model: string;
-  revision?: string | null;
-  servingRevision?: string | null;
-  layer?: number | null;
-  frozen: boolean;
-  maxSeqLen?: number | null;
-}
-
-export interface HeadConfig {
-  kind: string;
-  hidden?: number;
-}
-
-export interface RouterReport {
-  version: number;
-  backbone: Backbone;
-  head: HeadConfig;
-  data: {
-    records: number;
-    prompts: { train: number; selection: number; report: number };
-    skipped: Record<string, number>;
-    maskedPairs: number;
-    completeReportPrompts: number;
-  };
-  training: {
-    lrGrid: number[];
-    lr: number | null;
-    bestEpoch: number | null;
-    epochsRun: number;
-    maxEpochs?: number | null;
-    patience?: number | null;
-    earlyStopped: boolean;
-    curves: { lr: number; epochs: CurvePoint[] }[];
-  };
-  calibration: {
-    all: CalibrationBin[];
-    candidates: Record<string, CalibrationBin[]>;
-  } | null;
-}
-
-export type QuestionType = "choice" | "noul" | "score";
-
-export interface DecisionQuestion {
-  type: QuestionType;
-  text: string | null;
-  options: string[];
-  optionText?: Record<string, string>;
-  /** Score questions trained from a schema: each level's native value, in order. */
-  levels?: (string | number)[];
-  examples: { train: number; selection: number; report: number };
-  labels: {
-    train: Record<string, number>;
-    report: Record<string, number>;
-  };
-  training: {
-    init: "residual" | "cold";
-    lr: number | null;
-    bestEpoch: number | null;
-    epochsRun: number;
-    patience?: number | null;
-    earlyStopped: boolean;
-    zeroShotSelectionLoss: number | null;
-    selectionLoss: number | null;
-    curves: { init: "residual" | "cold"; lr: number; epochs: CurvePoint[] }[];
-  } | null;
-  calibration: CalibrationBin[] | null;
-}
-
-export interface DecisionReport {
-  version: number;
-  backbone: Backbone;
-  head: HeadConfig;
-  data: { records: number; skipped: Record<string, number> };
-  questions: Record<string, DecisionQuestion>;
-}
+export type RouterReport = models.RouterReport;
+export type DecisionReport = models.DecisionReport;
+export type DecisionQuestion = models.DecisionQuestionReport;
+export type QuestionType = DecisionQuestion["type"];
+export type CurvePoint =
+  RouterReport["training"]["curves"][number]["epochs"][number];
+export type CalibrationBin = RouterReport["calibration"] extends infer C
+  ? C extends { all: (infer B)[] }
+    ? B
+    : never
+  : never;
+export type HeadConfig = RouterReport["head"];
+export type RunExample = models.RunExample;
+export type RunExamplesPage = models.RunExamplesPage;
+export type RouterExample = models.RouterExample;
+export type DecisionAnswer = models.DecisionAnswer;
 
 export interface QuestionResult {
   type: QuestionType;
@@ -135,44 +63,6 @@ export interface QuestionResult {
     auroc?: number | null;
     macroF1?: number | null;
   };
-}
-
-export interface RouterExample {
-  scores: Record<string, number>;
-  probabilities: Record<string, number>;
-  pick: string;
-  oracle: string | null;
-  qualityKept: boolean | null;
-  cheaper: boolean | null;
-}
-
-export interface DecisionAnswer {
-  gold: string | number | boolean;
-  goldSoft?: number;
-  predicted: string | number | boolean;
-  probabilities: Record<string, number>;
-  confidence: number;
-  expected?: number;
-  correct: boolean;
-}
-
-export interface RunExample {
-  id: string;
-  recordId: string | null;
-  sessionId?: string | null;
-  fold: "report" | "selection";
-  messages: { role: string; content: string }[];
-  truncated?: boolean;
-  router?: RouterExample | null;
-  decision?: { answers: Record<string, DecisionAnswer> } | null;
-}
-
-export interface RunExamplesPage {
-  runId: string;
-  available: boolean;
-  total: number;
-  data: RunExample[];
-  nextCursor: string | null;
 }
 
 // ---------------------------------------------------------------- normalize
@@ -248,14 +138,6 @@ const HEADS_SHAPE: Shape = map({
   confusionMatrix: LEAF,
   zeroShot: LEAF,
 });
-
-const EXAMPLE_SHAPE: Shape = {
-  messages: list(LEAF),
-  router: { scores: NUMBERS, probabilities: NUMBERS },
-  decision: { answers: map({ probabilities: NUMBERS }) },
-};
-
-export const EXAMPLES_PAGE_SHAPE: Shape = { data: list(EXAMPLE_SHAPE) };
 
 const section = (report: EvalReport | null | undefined, key: string) =>
   report ? (report as unknown as Record<string, unknown>)[key] : undefined;
@@ -776,20 +658,6 @@ const NO_EXAMPLES: RunExamplesPage = {
   data: [],
   nextCursor: null,
 };
-
-/** The query of `GET /v1/runs/{id}/examples` for the SDK transport. */
-export const examplesQuery = (query: ExamplesQuery): [string, unknown][] => [
-  ["limit", query.limit ?? 50],
-  ["cursor", query.cursor],
-  ["q", query.q],
-  ["filter", query.filter],
-  ["question", query.question],
-  ["class", query.class],
-];
-
-/** A page of examples as the SDK transport returns it (wire JSON). */
-export const readExamplesPage = (body: unknown): RunExamplesPage =>
-  normalize(body, EXAMPLES_PAGE_SHAPE) as RunExamplesPage;
 
 /** Error codes the SDK gives a 404 from a grad that doesn't have the route. */
 const MISSING_ROUTE = new Set([

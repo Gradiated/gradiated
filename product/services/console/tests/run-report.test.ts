@@ -1,3 +1,4 @@
+import { Grad } from "@gradiated/grad";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,11 +7,9 @@ import {
   scoreScale,
   decisionReportOf,
   decisionZod,
-  examplesQuery,
   isMissingExamplesRoute,
   noExamples,
   pyField,
-  readExamplesPage,
   decisionPython,
   formatPercent,
   formatPoints,
@@ -147,22 +146,33 @@ describe("run report", () => {
     );
   });
 
-  it("reads an examples page and builds its query", () => {
-    expect(
-      Object.fromEntries(
-        examplesQuery({ filter: "disagree", q: "sql", limit: 20 }).filter(
-          ([, v]) => v !== undefined,
-        ),
-      ),
-    ).toEqual({ limit: 20, filter: "disagree", q: "sql" });
-    const page = readExamplesPage(
-      examplesPage(
-        "run_1",
-        routerExamples(30),
-        new URL("https://x/v1/runs/run_1/examples?filter=disagree"),
-        ROUTER_FALLBACK,
-      ),
-    );
+  it("reads examples through the SDK's listRunExamples, keeping model and question names", async () => {
+    const seen: URL[] = [];
+    const grad = new Grad({
+      baseURL: "https://grad.test",
+      apiKey: "",
+      fetch: (async (input: RequestInfo | URL) => {
+        const url = new URL(
+          input instanceof Request ? input.url : String(input),
+        );
+        seen.push(url);
+        return new Response(
+          JSON.stringify(
+            examplesPage("run_1", routerExamples(30), url, ROUTER_FALLBACK),
+          ),
+          { headers: { "content-type": "application/json" } },
+        );
+      }) as typeof fetch,
+    });
+    const page = await grad.api.listRunExamples("run_1", {
+      limit: 20,
+      filter: "disagree",
+    });
+    expect(seen[0]!.pathname).toBe("/v1/runs/run_1/examples");
+    expect(Object.fromEntries(seen[0]!.searchParams)).toEqual({
+      limit: "20",
+      filter: "disagree",
+    });
     expect(page.available).toBe(true);
     expect(page.data.length).toBeGreaterThan(0);
     expect(page.data.every((e) => e.router!.pick !== e.router!.oracle)).toBe(

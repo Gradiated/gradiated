@@ -5,7 +5,7 @@ import {
 } from "../src/training/publish.js";
 
 const base = {
-  model_id: "gradiated/router-heads",
+  model_id: "gradiated/router-1",
   repository: "Qwen/Qwen3.5-2B",
   revision: "a".repeat(40),
 };

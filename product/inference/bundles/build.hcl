@@ -28,9 +28,9 @@ target "verify-kev-9b" {
   dockerfile = "bundles/kev-9b/Dockerfile"
 }
 
-target "verify-router-heads" {
+target "verify-router-1" {
   inherits   = ["bundle"]
-  dockerfile = "bundles/router-heads/Dockerfile"
+  dockerfile = "bundles/router-1/Dockerfile"
 }
 
 target "verify-jevk5-sglang" {

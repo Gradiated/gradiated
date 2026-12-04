@@ -9,6 +9,7 @@ import {
 } from "../src/training/publish.js";
 import { createTrainingStore } from "../src/training/store.js";
 import { createCatalogService } from "../src/catalog/service.js";
+import { createRouter1ModelConfiguration } from "../src/catalog/models/router-1.js";
 import { modelInput } from "./support/fixtures.js";
 import type { GradArtifact, GradArtifacts } from "../src/training/grad.js";
 import type { AdapterQualifier } from "../src/training/qualification.js";
@@ -57,7 +58,7 @@ const cartridgeManifest = (
 
 const ROUTER_REPO = "Qwen/Qwen3.5-2B";
 const ROUTER_REVISION = "b".repeat(40);
-const ROUTER_MODEL = "gradiated/router-heads";
+const ROUTER_MODEL = "gradiated/router-1";
 // GRAD_ROUTER_BACKBONES and GRAD_DECISION_BACKBONES share one shape and one check.
 const routerBackbones: HeadBackbones = {
   [ROUTER_REPO]: {
@@ -185,9 +186,11 @@ describe("publishing grad artifacts", () => {
     decisionBackbones?: HeadBackbones;
   } = {}) => {
     const member = await seedTrainingTask(db.database, "Qwen/Qwen3-0.6B");
+    // The real catalog row: unavailable, and never listed by GET /api/v1/models,
+    // yet publishing resolves it as the router versions' base.
     if (Object.keys(backbones).length)
       await createCatalogService(db.database).upsertModel(
-        modelInput({ id: ROUTER_MODEL }),
+        createRouter1ModelConfiguration(),
       );
     if (Object.keys(decisions).length)
       await createCatalogService(db.database).upsertModel(
@@ -483,7 +486,7 @@ describe("publishing grad artifacts", () => {
     const { member, publisher, add } = await setup({
       routerBackbones: {
         [ROUTER_REPO]: {
-          model_id: "gradiated/router-heads-missing",
+          model_id: "gradiated/router-1-missing",
           repository: ROUTER_REPO,
           revision: ROUTER_REVISION,
         },

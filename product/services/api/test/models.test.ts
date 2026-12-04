@@ -150,6 +150,39 @@ describe("model catalog route", () => {
     });
   });
 
+  it("never lists the router runtime's base, which only published routers call", async () => {
+    const app = createTestApp({
+      services: {
+        catalogBilling: {
+          listModels: async () => [
+            modelRecord,
+            {
+              ...modelRecord,
+              id: "gradiated/linden-1",
+              type: "decision" as const,
+            },
+            // Listed or not by its catalog entry, not its status: hidden even once available.
+            {
+              ...modelRecord,
+              id: "gradiated/router-1",
+              type: "decision" as const,
+              status: "available",
+            },
+          ],
+        },
+      },
+    });
+
+    const response = await app.request("/api/v1/models");
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { data: { id: string }[] };
+    expect(body.data.map((model) => model.id)).toEqual([
+      modelRecord.id,
+      "gradiated/linden-1",
+    ]);
+  });
+
   it("leaves retired models out of the catalog", async () => {
     const app = createTestApp({
       services: {

@@ -1,13 +1,17 @@
+import { modelDisplayName } from "@gradiated/contracts/model-catalog";
 import type { CatalogModelInput } from "../service.js";
 
 // The router runtime's catalog model: the base every published router version attaches
-// to (docs/ROUTER_SERVING.md). It answers only for router versions, never under this name.
+// to (docs/ROUTER_SERVING.md). It answers only for router versions, never under this name,
+// so it has no direct use in the contracts catalog and GET /api/v1/models never lists it.
+export const router1ModelId = "gradiated/router-1";
+// The name the runtime had until 2026-12-04, retired in its favor.
 export const routerHeadsModelId = "gradiated/router-heads";
 
-export const createRouterHeadsModelConfiguration = () =>
+export const createRouter1ModelConfiguration = () =>
   ({
-    id: routerHeadsModelId,
-    name: "Router heads",
+    id: router1ModelId,
+    name: modelDisplayName(router1ModelId),
     // Unavailable until the router pool is qualified; then flip to available.
     status: "unavailable",
     type: "decision",

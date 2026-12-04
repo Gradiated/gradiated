@@ -46,7 +46,7 @@ from kev_http import HttpError, _object, read_token, respond_error, respond_json
 
 log = logging.getLogger("router")
 
-SERVED_MODEL = "gradiated/router-heads"
+SERVED_MODEL = "gradiated/router-1"
 MAX_TOKENS = 32768  # The recipe's own cap: a router left-truncates to its max_seq_len, at most this.
 MAX_BODY = 8 * 1024 * 1024
 BODY_READ_TIMEOUT_SECONDS = 15
@@ -1267,7 +1267,7 @@ def main():
     else:
         hosts = frozenset(h for h in os.environ.get("LORA_DOWNLOAD_HOSTS", "").split(",") if h)
         # The host agent makes only the allocation's lora/ directory writable by the runtime user.
-        bundle_dir = args.bundle_dir or Path(os.environ.get("GRADIATED_RUNTIME_DIR", ".")) / "lora" / "router-heads"
+        bundle_dir = args.bundle_dir or Path(os.environ.get("GRADIATED_RUNTIME_DIR", ".")) / "lora" / "router-1"
         fetch = bundle_fetcher(os.environ["GRADIATED_API_BASE_URL"], bundle_dir, hosts, adapter_format="router_bundle",
                                payload=HEAD_FILES, max_bytes=MAX_BUNDLE_BYTES, deadline_seconds=BUNDLE_FETCH_SECONDS)
     warm(tokenizer, forward, backbone, shapes=warmup_shapes(args.max_batch, args.max_batch_tokens))

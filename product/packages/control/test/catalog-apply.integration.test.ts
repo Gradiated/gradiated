@@ -245,6 +245,30 @@ describe("catalog apply", () => {
     );
   });
 
+  it("retires gradiated/router-heads and starts gradiated/router-1 unavailable", async () => {
+    const catalog = createCatalogService(testDatabase.database);
+    const old = legacyModels.find(
+      (model) => model.id === "gradiated/router-heads",
+    )!;
+    // As production had it before the rename.
+    await catalog.upsertModel({ ...old, status: "unavailable" });
+
+    await applyCatalog(testDatabase.database);
+
+    const all = await catalog.listModels({ includeRetired: true });
+    expect(all.find((model) => model.id === old.id)?.status).toBe("retired");
+    // Unlisted by GET /api/v1/models, but the worker's catalog read still sees it.
+    expect(
+      (await catalog.listModels({ includeOrganizationModels: true })).find(
+        (model) => model.id === "gradiated/router-1",
+      ),
+    ).toMatchObject({
+      name: "router-1",
+      status: "unavailable",
+      type: "decision",
+    });
+  });
+
   it("retires original DeepSeek Flash without redirecting its model ID", async () => {
     const catalog = createCatalogService(testDatabase.database);
     const original = legacyModels.find(

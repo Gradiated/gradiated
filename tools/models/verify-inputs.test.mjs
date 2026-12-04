@@ -58,7 +58,7 @@ test("job value types and aliased trigger types are preserved", () => {
 test("a bundle's own inputs verify only that bundle", () => {
   assert.deepEqual(
     bundlesToVerify(["product/inference/runtimes/kev/adapter.py"]),
-    ["decider-27b", "linden-1-sglang", "kev-9b", "router-heads", "jevk5-sglang", "jeeves-sglang"],
+    ["decider-27b", "linden-1-sglang", "kev-9b", "router-1", "jevk5-sglang", "jeeves-sglang"],
   );
   assert.deepEqual(bundlesToVerify(["product/inference/lora/manager.py"]), [
     "glm-5-3-flash-sglang",
@@ -67,12 +67,12 @@ test("a bundle's own inputs verify only that bundle", () => {
   ]);
 });
 test("router runtime changes verify only its bundle", () => {
-  assert.deepEqual(bundlesToVerify(["product/inference/runtimes/router/service.py"]), ["router-heads"]);
+  assert.deepEqual(bundlesToVerify(["product/inference/runtimes/router/service.py"]), ["router-1"]);
   assert.deepEqual(bundlesToVerify(["product/inference/lora/grants.py"]), [
     "glm-5-3-flash-sglang",
     "deepseek-v4-1-flash-sglang",
     "qwen3-8b-sglang",
-    "router-heads",
+    "router-1",
   ]);
 });
 test("Decider runtime changes verify its isolated bundle", () => {

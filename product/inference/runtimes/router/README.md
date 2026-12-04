@@ -2,7 +2,7 @@
 
 Native SystemOne serving for routers trained with grad's router recipe
 (`router_bundle`). One process per GPU holds one frozen backbone: Qwen3.5-2B cut
-after decoder layer L (`bundles/router-heads/backbone.json`, L = 12, 2,048 wide).
+after decoder layer L (`bundles/router-1/backbone.json`, L = 12, 2,048 wide).
 Each published router version adds only its MLP head (about 2 MB) and config,
 loaded on first use. Requests from every router and every customer share the
 backbone through one micro-batcher. The design is
@@ -23,7 +23,7 @@ name, `<workspace UUID>/<version UUID>`:
   option is `422` naming the trained ones. Instructions and option descriptions
   are ignored.
 
-The base name `gradiated/router-heads` answers only the worker's replica
+The base name `gradiated/router-1` answers only the worker's replica
 verification. The gateway forwards it only as a targeted request from the platform's
 verification workspace. Its state's JSON runs through the shared backbone, and the
 answer is the first offered option if the features are finite (`CanaryHead`). It
@@ -107,7 +107,7 @@ Qualification uses the same probe contract. Bundles come through the adapter gra
 `GRADIATED_API_BASE_URL` for a grant for the version and downloads from a
 `LORA_DOWNLOAD_HOSTS` host. It then verifies the archive's size and SHA-256 and
 every file against `manifest.json` (`lora/artifacts.py`), and caches the files
-under `${GRADIATED_RUNTIME_DIR}/lora/router-heads/<version UUID>-<sha256>`, the directory the host agent makes writable for the runtime user (the archive itself is deleted; at most 2,048 versions stay on disk, least recently used out). Heads stay in an LRU bounded at 512 MiB, and each
+under `${GRADIATED_RUNTIME_DIR}/lora/router-1/<version UUID>-<sha256>`, the directory the host agent makes writable for the runtime user (the archive itself is deleted; at most 2,048 versions stay on disk, least recently used out). Heads stay in an LRU bounded at 512 MiB, and each
 version loads once per process.
 
 ## Many customers on one backbone
@@ -177,16 +177,16 @@ Heads are about 2 MB, so one GPU serves every published router version.
 
 ## Running
 
-Start through `bundles/router-heads/entrypoint` with the fleet-assigned GPU,
+Start through `bundles/router-1/entrypoint` with the fleet-assigned GPU,
 `GRADIATED_RUNTIME_ROOT`, `RUNTIME_PORT`, `GRADIATED_API_BASE_URL` and
 `LORA_DOWNLOAD_HOSTS`. The backbone is pinned in the bundle's `backbone.json`
 (repository, revision and layer). It must match the API's `GRAD_ROUTER_BACKBONES`,
 for example
-`{"qwen/qwen3.5-2b": {"model_id": "gradiated/router-heads", "repository": "Qwen/Qwen3.5-2B", "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc", "layer": 12}}`.
+`{"qwen/qwen3.5-2b": {"model_id": "gradiated/router-1", "repository": "Qwen/Qwen3.5-2B", "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc", "layer": 12}}`.
 Publishing refuses a router trained at another layer. Locally, without the grant path:
 
 ```sh
-python service.py --port 8019 --backbone-file ../../bundles/router-heads/backbone.json \
+python service.py --port 8019 --backbone-file ../../bundles/router-1/backbone.json \
   --local-bundles ./bundles   # ./bundles/<version UUID>/router_config.json, router_head.safetensors
 ```
 

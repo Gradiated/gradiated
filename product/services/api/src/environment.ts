@@ -47,7 +47,7 @@ const ApiOnlyEnvironmentSchema = z.object({
   // Head-bundle backbones by grad base model ID, one variable per format, in one shape
   // (HeadBackboneSchema): {model_id, repository, revision, serving_revision?, layer?}.
   // Publishing that format stays off until its variable is set.
-  // Routers: {"qwen/qwen3.5-2b": {"model_id": "gradiated/router-heads", "repository":
+  // Routers: {"qwen/qwen3.5-2b": {"model_id": "gradiated/router-1", "repository":
   // "Qwen/Qwen3.5-2B", "revision": "<commit>", "layer": 12}}.
   GRAD_ROUTER_BACKBONES: z.string().min(2).optional(),
   // Decision models: {"gradiated/linden-1": {"model_id": "gradiated/linden-1", "repository":

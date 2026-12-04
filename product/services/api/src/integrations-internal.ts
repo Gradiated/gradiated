@@ -29,7 +29,16 @@ const TAG = "Training integrations";
 
 const unauthorized = {
   401: {
-    description: "The service token is missing or wrong.",
+    description:
+      "The static service token or grad's service access token is missing or wrong.",
+    content: problemContent,
+  },
+  403: {
+    description: "grad's service access token lacks this route's scope.",
+    content: problemContent,
+  },
+  503: {
+    description: "The signing keys for service access tokens are unavailable.",
     content: problemContent,
   },
 };

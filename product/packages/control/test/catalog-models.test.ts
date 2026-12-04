@@ -122,10 +122,10 @@ describe("model configurations", () => {
     "z-ai/glm-5.3": { input: [1_400, 260], output: [4_400, 4_400] },
     "posthog/jeeves": { input: [20, 20], output: [0] },
     "posthog/jevk5": { input: [20, 20], output: [0] },
-    // Placeholder until router pricing is set; the model starts unavailable.
-    "gradiated/router-1": { input: [20, 20], output: [0] },
+    // $0.01 per 1M input tokens, cached or not; decisions generate no output.
+    "gradiated/router-1": { input: [10, 10], output: [0] },
     // Retired: the router runtime's base before it was renamed gradiated/router-1.
-    "gradiated/router-heads": { input: [20, 20], output: [0] },
+    "gradiated/router-heads": { input: [10, 10], output: [0] },
   };
 
   it.each([...catalogModels, ...legacyModels])(
@@ -327,12 +327,12 @@ it("retires original DeepSeek Flash and keeps 1017 as an explicit selection", ()
   expect(replacement?.status).toBe("available");
 });
 
-it("renames the router runtime's base gradiated/router-1 and retires gradiated/router-heads", () => {
+it("offers the router runtime's base gradiated/router-1 and retires gradiated/router-heads", () => {
   const model = catalogModels.find((item) => item.id === "gradiated/router-1");
 
   expect(model).toMatchObject({
     name: "router-1",
-    status: "unavailable",
+    status: "available",
     type: "decision",
   });
   expect(

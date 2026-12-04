@@ -15,10 +15,23 @@ const MODEL_COLUMNS = [
 
 // The hosted catalog also lists training bases that cannot serve requests.
 // APIs deployed before supported_uses mark those bases unavailable instead.
-const isInferenceModel = (model: Model): boolean =>
-  "supported_uses" in model.properties && model.properties.supported_uses
-    ? model.properties.supported_uses.includes("serving")
-    : model.status === "available";
+// A routing base (the router runtime's) is priced here, but called only as a
+// published router, never by its own ID, so it gets no copy button.
+export const catalogUse = (model: Model): "serving" | "routing" | null => {
+  if (!(
+    "supported_uses" in model.properties && model.properties.supported_uses
+  ))
+    return model.status === "available" ? "serving" : null;
+  const uses: readonly string[] = model.properties.supported_uses;
+  if (uses.includes("serving")) return "serving";
+  return uses.includes("routing") ? "routing" : null;
+};
+
+const RouterNote = (): ReactElement => (
+  <span className="shrink-0 font-site-mono text-[10px] font-medium uppercase tracking-[0.06em] text-muted">
+    Call your router
+  </span>
+);
 
 const pricePerMillion = (model: Model, type: PriceType): string => {
   const entries =
@@ -156,7 +169,7 @@ export const DocsModelCatalog = ({
     setStatus("loading");
     try {
       const result = await listModels();
-      setModels(result.data.filter(isInferenceModel));
+      setModels(result.data.filter((model) => catalogUse(model) !== null));
       setStatus("ready");
     } catch {
       setStatus("error");
@@ -270,11 +283,15 @@ export const DocsModelCatalog = ({
                     {formatContext(model)}
                   </td>
                   <td className="px-3 py-4 pr-4 text-right align-middle">
-                    <CopyModelId
-                      copied={copiedId === model.id}
-                      id={model.id}
-                      onCopy={(id) => void copyModelId(id)}
-                    />
+                    {catalogUse(model) === "routing" ? (
+                      <RouterNote />
+                    ) : (
+                      <CopyModelId
+                        copied={copiedId === model.id}
+                        id={model.id}
+                        onCopy={(id) => void copyModelId(id)}
+                      />
+                    )}
                   </td>
                 </tr>
               ))
@@ -299,11 +316,15 @@ export const DocsModelCatalog = ({
                     {model.name}
                   </strong>
                 </div>
-                <CopyModelId
-                  copied={copiedId === model.id}
-                  id={model.id}
-                  onCopy={(id) => void copyModelId(id)}
-                />
+                {catalogUse(model) === "routing" ? (
+                  <RouterNote />
+                ) : (
+                  <CopyModelId
+                    copied={copiedId === model.id}
+                    id={model.id}
+                    onCopy={(id) => void copyModelId(id)}
+                  />
+                )}
               </div>
               <dl className="m-0 border-t border-line">
                 <ModelMetric

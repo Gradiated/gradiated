@@ -245,7 +245,7 @@ describe("catalog apply", () => {
     );
   });
 
-  it("retires gradiated/router-heads and starts gradiated/router-1 unavailable", async () => {
+  it("retires gradiated/router-heads in favor of an available gradiated/router-1", async () => {
     const catalog = createCatalogService(testDatabase.database);
     const old = legacyModels.find(
       (model) => model.id === "gradiated/router-heads",
@@ -257,14 +257,13 @@ describe("catalog apply", () => {
 
     const all = await catalog.listModels({ includeRetired: true });
     expect(all.find((model) => model.id === old.id)?.status).toBe("retired");
-    // Unlisted by GET /api/v1/models, but the worker's catalog read still sees it.
     expect(
       (await catalog.listModels({ includeOrganizationModels: true })).find(
         (model) => model.id === "gradiated/router-1",
       ),
     ).toMatchObject({
       name: "router-1",
-      status: "unavailable",
+      status: "available",
       type: "decision",
     });
   });

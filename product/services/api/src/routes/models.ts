@@ -9,7 +9,7 @@ import type { CatalogBillingService, ModelRecord } from "@gradiated/control";
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import {
   catalogModel,
-  isListedModelId,
+  isLegacyModelId,
   modelSupportedUses,
 } from "@gradiated/contracts/model-catalog";
 import type { createExternalModelCatalog } from "../catalog/external-models.js";
@@ -65,10 +65,8 @@ type ListedModelRecord = ModelRecord & {
   status: Exclude<ModelRecord["status"], "retired">;
 };
 
-// Legacy IDs and bases with no direct use (the router runtime's, called only
-// through published routers) are served but never listed.
 const isListedModel = (record: ModelRecord): record is ListedModelRecord =>
-  record.status !== "retired" && isListedModelId(record.id);
+  record.status !== "retired" && !isLegacyModelId(record.id);
 
 const modelResponse = (record: ListedModelRecord): Model => ({
   id: record.id,

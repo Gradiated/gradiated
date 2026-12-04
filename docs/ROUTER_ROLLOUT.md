@@ -259,8 +259,10 @@ so the deployed runtime and the trainer that publishes bundles agree.
 
 ### 6. Open it up
 
-Decide pricing, then flip `gradiated/router-1` to `available` in the catalog. Then
-empty `GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS` again.
+Josh, 2026-12-04: routers are available in every workspace at $0.01 per 1M input
+tokens, cached or not, and $0 output. The catalog flips `gradiated/router-1` to
+`available` with that pricing. After that release, remove
+`GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS` from infrastructure `workloads/gateway.yaml`.
 
 - **Restarts:** the API in its normal release, and gateway pods (canary) for the
   variable.
@@ -271,14 +273,17 @@ The base was first rolled out as `gradiated/router-heads` (bundle `router-heads`
 `router-heads`). It is now `gradiated/router-1`, matching `gradiated/linden-1`, and the
 bundle, pool and `runtime_revision` (`router-1-<digest12>`) follow it.
 
-- **Never listed.** Customers call their own routers, `<workspace>/<router>`, never the
-  base. Its contracts catalog entry has no supported use, and `GET /api/v1/models`
-  leaves out every model without one (`isListedModelId`), so it never reaches the
-  website's model and pricing tables or the console's model pickers. The gateway's
-  provider listing (`/v1/models`, OpenRouter's and TypeSafe's feed) likewise leaves
-  out a model that only heads-only runtimes serve. Publishing,
-  the gateway (for router versions) and worker qualification read the catalog
-  directly, so they still see it.
+- **Priced, never called by name.** Customers call their own routers,
+  `<workspace>/<router>`, never the base, and a base-name call is `model_unavailable`.
+  Its contracts catalog entry's only use is `routing`, not `serving`.
+  - `GET /api/v1/models` lists it with its prices, so the website's docs and pricing
+    table shows it, with "Call your router" in place of a copy-ID button.
+  - The console's playground and Models page offer only `serving` models, so they
+    never offer it. Its routers appear there as workspace models.
+  - The gateway's provider listing (`/v1/models`, OpenRouter's and TypeSafe's feed)
+    leaves out a model that only heads-only runtimes serve.
+  - Publishing, the gateway (for router versions) and worker qualification read the
+    catalog directly.
 - **The catalog** retires `gradiated/router-heads` and writes `gradiated/router-1`
   `unavailable`. Router versions published onto `gradiated/router-heads` stay on the
   retired base and stop serving; republish them.

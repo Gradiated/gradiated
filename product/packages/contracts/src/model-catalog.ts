@@ -3,6 +3,9 @@ export const MODEL_USE_CASES = [
   "training",
   "comparison",
   "serving",
+  // The base published routers run on: priced and listed, but called only as
+  // a published router (`<org>/<router>`), never by its own name.
+  "routing",
 ] as const;
 
 export type ModelUseCase = (typeof MODEL_USE_CASES)[number];
@@ -108,13 +111,13 @@ export const MODEL_CATALOG = [
     supportedUses: ["serving"],
   },
   // The router runtime's base: customers call their published routers
-  // (`<workspace>/<router>`), never this name, so it has no direct use and is
-  // never listed (isListedModelId).
+  // (`<org>/<router>`), never this name, so it is listed and priced for
+  // routing but never offered as a model to call (no "serving").
   {
     id: "gradiated/router-1",
     displayName: "router-1",
     icon: null,
-    supportedUses: [],
+    supportedUses: ["routing"],
   },
   {
     id: "perplexity-ai/pplx-decider-v1.2",
@@ -335,12 +338,6 @@ export const modelSupportedUses = (id: string): readonly ModelUseCase[] => {
 
   return model?.supportedUses ?? ["serving"];
 };
-
-// A model with no direct use is a base only for heads published onto it (the
-// router runtime's): it is served for those versions but never listed, so it
-// stays off the public model list, pricing and model pickers.
-export const isListedModelId = (id: string) =>
-  !isLegacyModelId(id) && modelSupportedUses(id).length > 0;
 
 export const modelDisplayName = (id: string | null | undefined) =>
   id ? (catalogModel(id)?.displayName ?? id) : "—";

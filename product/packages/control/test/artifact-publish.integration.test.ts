@@ -186,8 +186,8 @@ describe("publishing grad artifacts", () => {
     decisionBackbones?: HeadBackbones;
   } = {}) => {
     const member = await seedTrainingTask(db.database, "Qwen/Qwen3-0.6B");
-    // The real catalog row: unavailable, and never listed by GET /api/v1/models,
-    // yet publishing resolves it as the router versions' base.
+    // The real catalog row, which no one calls by name: publishing resolves it as
+    // the router versions' base.
     if (Object.keys(backbones).length)
       await createCatalogService(db.database).upsertModel(
         createRouter1ModelConfiguration(),

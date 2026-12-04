@@ -2,8 +2,8 @@ import { modelDisplayName } from "@gradiated/contracts/model-catalog";
 import type { CatalogModelInput } from "../service.js";
 
 // The router runtime's catalog model: the base every published router version attaches
-// to (docs/ROUTER_SERVING.md). It answers only for router versions, never under this name,
-// so it has no direct use in the contracts catalog and GET /api/v1/models never lists it.
+// to (docs/ROUTER_SERVING.md). It answers only for router versions, never under this name:
+// GET /api/v1/models lists it with its prices under the "routing" use, never "serving".
 export const router1ModelId = "gradiated/router-1";
 // The name the runtime had until 2026-12-04, retired in its favor.
 export const routerHeadsModelId = "gradiated/router-heads";
@@ -12,8 +12,7 @@ export const createRouter1ModelConfiguration = () =>
   ({
     id: router1ModelId,
     name: modelDisplayName(router1ModelId),
-    // Unavailable until the router pool is qualified; then flip to available.
-    status: "unavailable",
+    status: "available",
     type: "decision",
     openrouterModelId: null,
     properties: {
@@ -30,10 +29,10 @@ export const createRouter1ModelConfiguration = () =>
             max_context_length: { value: 32_768, unit: "token" },
             max_prompt_length: { value: 32_768, unit: "token" },
           },
-          // Placeholder: Decider's rate. Josh sets router pricing before availability.
+          // $0.01 per 1M input tokens, cached or not (Josh, 2026-12-04).
           pricing: [
-            { type: "prompt", unit: "token", cost: 20 },
-            { type: "cached_prompt", unit: "token", cost: 20 },
+            { type: "prompt", unit: "token", cost: 10 },
+            { type: "cached_prompt", unit: "token", cost: 10 },
           ],
         },
       ],

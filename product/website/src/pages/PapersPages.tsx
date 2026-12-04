@@ -740,9 +740,13 @@ export const PaperDetailPage = ({
                 /
               </span>
               <span className="gr-label">{paper.year}</span>
-              <span aria-hidden="true" className="gr-paper-kicker-sep">
-                /
-              </span>
+            </div>
+
+            <h1 className="gr-paper-title">{paper.shortTitle}</h1>
+
+            <p className="gr-paper-citation">
+              {paper.title !== paper.shortTitle && <cite>{paper.title}</cite>}{" "}
+              <span>{paper.authors}</span>{" "}
               <a
                 aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
                 className="gr-link gr-paper-arxiv-link"
@@ -753,15 +757,7 @@ export const PaperDetailPage = ({
                 <span>arXiv</span>
                 <ExternalArrowIcon />
               </a>
-            </div>
-
-            <h1 className="gr-paper-title">{paper.shortTitle}</h1>
-
-            {paper.title !== paper.shortTitle ? (
-              <p className="gr-paper-full-title">{paper.title}</p>
-            ) : null}
-
-            <p className="gr-paper-authors">{paper.authors}</p>
+            </p>
 
             <p className="gr-lede gr-paper-lede">
               <PaperTldr text={paper.oneLiner} />

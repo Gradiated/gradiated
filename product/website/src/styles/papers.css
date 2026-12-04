@@ -443,18 +443,20 @@
   max-width: 26ch;
 }
 
-.gr-root .gr-paper-full-title {
-  font-family: var(--font-body);
-  font-size: 1.0625rem;
-  font-weight: 500;
-  color: var(--color-text);
+.gr-root .gr-paper-citation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-size: var(--text-ui);
   line-height: 1.4;
-  max-width: 68ch;
+  color: var(--color-text-muted);
 }
 
-.gr-root .gr-paper-authors {
-  font-size: var(--text-ui);
-  color: var(--color-text-muted);
+.gr-paper-citation cite {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--color-text);
 }
 
 .gr-root .gr-paper-lede {

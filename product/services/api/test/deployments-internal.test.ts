@@ -13,16 +13,21 @@ import {
 } from "../src/auth/credentials.js";
 import type { DeploymentsInternalDependencies } from "../src/deployments-internal.js";
 import { createTrainingInternalApp } from "../src/training-internal.js";
-import vectors from "./fixtures/auth-tokens.json" with { type: "json" };
+import keySets from "./fixtures/auth/jwks.json" with { type: "json" };
+import vectors from "./fixtures/auth/tokens.json" with { type: "json" };
 
 const staticToken = "training-internal-test-token-with-32-characters";
-const { user_id: userId, workspace_id: workspaceId } = vectors.member;
-const organizationId = vectors.member.organization_id;
+const vectorCase = (name: string) =>
+  vectors.cases.find((entry) => entry.name === name)!;
+const NOW = vectorCase("delegated_internal").now;
+const member = vectorCase("delegated_internal").expect.principal!;
+const userId = member.sub;
+const workspaceId = member.ws!;
+const organizationId = member.org!;
 const otherWorkspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a96";
 const internal = vectors.audiences.internal;
 const at = new Date("2026-12-04T10:00:00.000Z");
-const vector = (name: string) =>
-  vectors.cases.find((entry) => entry.name === name)!.token;
+const vector = (name: string) => vectorCase(name).token;
 
 const task = {
   id: "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
@@ -58,8 +63,8 @@ const version = {
 
 const vectorVerifier = createAccessTokenVerifier({
   issuer: vectors.issuer,
-  jwks: async () => vectors.jwks,
-  now: () => vectors.now * 1000,
+  jwks: async () => keySets.trusted,
+  now: () => NOW * 1000,
 });
 
 const delegated = (overrides: Partial<AccessTokenClaims> = {}) => ({
@@ -70,7 +75,8 @@ const delegated = (overrides: Partial<AccessTokenClaims> = {}) => ({
   scopes: ["models:read", "models:deploy"],
   actor: { sub: "service:grad" },
   tokenId: "jti",
-  expiresAt: vectors.now + 300,
+  issuedAt: NOW,
+  expiresAt: NOW + 300,
   ...overrides,
 });
 
@@ -79,6 +85,7 @@ const custom: Record<string, AccessTokenClaims> = {
   grada_read: delegated({ scopes: ["models:read"] }),
   grada_both: delegated(),
   grada_other_workspace: delegated({ workspaceId: otherWorkspaceId }),
+  grada_other_actor: delegated({ actor: { sub: "service:other" } }),
 };
 
 const testApp = (verify?: VerifyAccessToken) => {
@@ -261,12 +268,9 @@ describe("internal deployment routes on delegated tokens", () => {
     ["a refresh token", `gradr_${"r".repeat(43)}`],
     ["a user's own token", vector("user_training")],
     ["a service token", vector("service_internal")],
-    [
-      "a delegated token for grad's audience",
-      vector("delegated_on_user_route"),
-    ],
-    ["another actor", vector("delegated_other_actor")],
-    ["nested delegation", vector("delegated_nested_act")],
+    ["a token for another audience", vector("wrong_aud")],
+    ["another actor", "grada_other_actor"],
+    ["nested delegation", vector("act_nested")],
     ["an expired token", vector("expired")],
     ["a tampered token", vector("tampered_payload")],
   ])("refuses %s on every route with 401", async (_name, bearer) => {

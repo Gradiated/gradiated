@@ -18,7 +18,6 @@ import { SERVICE_ACCOUNT_ASSERTION_TYPE } from "../src/auth/service-accounts.js"
 import {
   baseUrl,
   createOAuthHarness,
-  inferenceResource,
   redirectUri,
   trainingResource,
   type OAuthHarness,
@@ -170,23 +169,6 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
     ).toMatchObject({ kind: "access_token" });
   });
 
-  it("issues the eval-lane token for the gateway", async () => {
-    const response = await clientCredentials({
-      resource: inferenceResource,
-      scope: "inference:eval",
-    });
-    expect(response.status).toBe(200);
-    const { access_token } = (await response.json()) as {
-      access_token: string;
-    };
-
-    const claims = await harness.auth.verifyAccessToken(
-      access_token,
-      inferenceResource,
-    );
-    expect(servicePrincipal(claims!, "inference:eval")).toBeDefined();
-  });
-
   it.each([
     [
       "another key",
@@ -272,13 +254,11 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
 
   it.each([
     ["a user scope", internalResource, "training"],
-    [
-      "a scope the internal resource does not allow",
-      internalResource,
-      "inference:eval",
-    ],
+    // Parked with the gateway's token work (docs/AUTH_TOKENS.md §8).
+    ["inference:eval", internalResource, "inference:eval"],
+    ["the inference audience", `${baseUrl}/inference`, "billing:prices"],
     ["grad's training audience", trainingResource, "billing:prices"],
-    // models:* and traces:pull act for a member: only by exchange.
+    // models:* act for a member: only by exchange. traces:pull has no route yet.
     ["a delegated scope", internalResource, "models:deploy"],
     ["traces:pull", internalResource, "traces:pull"],
     ["no scope", internalResource, ""],
@@ -308,7 +288,6 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
     ["billing:check", internalResource],
     ["billing:usage", internalResource],
     ["integrations:resolve", internalResource],
-    ["inference:eval", inferenceResource],
   ])("issues %s, one channel's scope", async (scope, resource) => {
     const response = await clientCredentials({ resource, scope });
 
@@ -316,7 +295,8 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
     expect(await response.json()).toMatchObject({ scope });
   });
 
-  it("requires the resource, since grad's client has several", async () => {
+  // grad's client has one resource, so the API names it (§5).
+  it("issues for the internal routes when the resource is omitted", async () => {
     const response = await inCluster().request(IN_CLUSTER_TOKEN_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -329,8 +309,13 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
       }),
     });
 
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: "invalid_target" });
+    expect(response.status).toBe(200);
+    const { access_token } = (await response.json()) as {
+      access_token: string;
+    };
+    expect(
+      await harness.auth.verifyAccessToken(access_token, internalResource),
+    ).toBeDefined();
   });
 
   it("keeps the cluster's keys between requests", async () => {

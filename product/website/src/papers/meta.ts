@@ -113,4 +113,15 @@ export const paperMeta: readonly PaperMeta[] = [
     linesOfCode: 25,
     computeTier: "1× GPU · Interactive Trainer",
   },
+  {
+    slug: "sdft",
+    category: "Distillation",
+    shortTitle: "SDFT",
+    expandedName: "Self-Distillation Fine-Tuning",
+    year: 2026,
+    oneLiner:
+      "The model does better with a worked example. SDFT uses that advantage to teach it to answer on its own.",
+    linesOfCode: 26,
+    computeTier: "1× GPU · Interactive Trainer",
+  },
 ];

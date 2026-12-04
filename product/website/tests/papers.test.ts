@@ -72,7 +72,7 @@ const trainerPaper = paperBySlug("cispo")!;
 
 describe("papers catalog invariants", () => {
   it("contains the curated papers with strictly honest 1-GPU one-click eligibility", () => {
-    expect(papers.length).toBe(9);
+    expect(papers.length).toBe(10);
 
     const slugs = new Set(papers.map((p) => p.slug));
     expect([...slugs]).toEqual([
@@ -85,6 +85,7 @@ describe("papers catalog invariants", () => {
       "vapo",
       "gkd",
       "minillm",
+      "sdft",
     ]);
 
     const oneClickPapers = papers.filter((p) => p.oneClick !== null);
@@ -407,7 +408,7 @@ describe("papers helpers", () => {
 
   it("computes library stats and single-GPU model filters", () => {
     const stats = computeLibraryStats(papers);
-    expect(stats.total).toBe(9);
+    expect(stats.total).toBe(10);
     expect(stats.oneClickCount).toBe(0);
     expect(stats.medianLoc).toBeGreaterThan(0);
 
@@ -491,7 +492,7 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain("Effortless");
   });
 
-  it("shows a Distillation heading and comparison for GKD and MiniLLM", () => {
+  it("shows a Distillation heading and comparison for GKD, MiniLLM, and SDFT", () => {
     const html = renderCatalog(
       papers.filter((paper) => paper.category === "Distillation"),
     );
@@ -503,13 +504,13 @@ describe("papers pages SSR", () => {
     );
     expect(html).toContain(">When to use it<");
     expect(html).toContain(">Why it helps<");
-    for (const slug of ["gkd", "minillm"]) {
+    for (const slug of ["gkd", "minillm", "sdft"]) {
       expect(html).toContain(`href="/papers/${slug}/"`);
       const guidance = paperComparison.get(slug)!;
       expect(html).toContain(`<strong>${guidance.useWhen.signal}</strong>`);
       expect(html).toContain(`<strong>${guidance.reason.mechanism}</strong>`);
     }
-    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(2);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(3);
   });
 
   it("keeps whole-card links, authors, and arXiv links in the RL grid", () => {
@@ -596,7 +597,7 @@ describe("papers pages SSR", () => {
 
   it("renders all published paper pages with calm Run with grad sidebar, no Launch CTA, and zero KaTeX errors", () => {
     const nonOneClick = papers.filter((p) => p.oneClick === null);
-    expect(nonOneClick.length).toBe(9);
+    expect(nonOneClick.length).toBe(10);
 
     for (const paper of nonOneClick) {
       const html = renderToString(

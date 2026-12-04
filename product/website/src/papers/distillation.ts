@@ -415,4 +415,176 @@ Exported  minillm-4b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.30)`,
   year={2024}
 }`,
   },
+  {
+    slug: "sdft",
+    shortTitle: "SDFT",
+    title: "Self-Distillation Enables Continual Learning",
+    authors: "Idan Shenfeld, Mehul Damani, Jonas Hübotter, and Pulkit Agrawal",
+    year: 2026,
+    arxivId: "2601.19897",
+    arxivUrl: "https://arxiv.org/abs/2601.19897",
+    category: "Distillation",
+    oneLiner:
+      "The model does better with a worked example. SDFT uses that advantage to teach it to answer on its own.",
+    story:
+      "A worked example can help a model solve a task while it is in the prompt. SDFT turns that temporary advantage into training feedback. The student tries the task unaided, and a teacher version of the model reads the demonstration before scoring each step of the attempt.",
+    insight:
+      "At each prefix of the student’s answer, compare what the student would write next with what its better-informed teacher would write. The paper usually updates the teacher with an exponential moving average of the student’s weights. Its experiments favored forward KL.",
+    whyGrad:
+      "The SDK’s `SelfDistiller` can use the trainer’s initial weights as a fixed teacher. The example below uses that variant with reverse KL and supplies a reference answer only when the teacher scores the student.",
+    whenToUse:
+      "Use SDFT when you have demonstrations, the model already improves with an example in its prompt, and you want it to perform the skill unaided.",
+    relatedPapers: [
+      {
+        slug: "gkd",
+        note: "GKD also learns along the student’s own answers. A separate teacher supplies the next-token predictions.",
+      },
+      {
+        slug: "minillm",
+        note: "MiniLLM uses reverse KL to distill a separate teacher into a smaller student.",
+      },
+    ],
+    smoothness: {
+      rating: "Clean",
+      verdict:
+        "One trainer samples the student and scores its attempts with a fixed, demonstration-conditioned teacher.",
+    },
+    computeTier: "1× GPU · Interactive Trainer",
+    oneClick: null,
+    walkthrough: [
+      {
+        title: "Pair each prompt with its demonstration",
+        explanation:
+          "Use single-turn conversations from No Robots. Keep the assistant’s reference response for the teacher and send only the user’s request to the student.",
+        gradCall:
+          'rows = load_dataset("HuggingFaceH4/no_robots", split="train[:128]")',
+      },
+      {
+        title: "Give the teacher the reference answer",
+        explanation:
+          "SelfDistiller looks up the reference for each prompt when it scores the student’s answer. The teacher uses the trainer’s initial weights throughout this example.",
+        gradCall:
+          'distiller = SelfDistiller(trainer, hint_fn=hints.__getitem__, teacher_weights="initial", mode="reverse_kl")',
+      },
+      {
+        title: "Train on the student’s attempts",
+        explanation:
+          "Sample a fresh answer to each prompt. The reverse-KL update reinforces tokens that the teacher found more likely and downweights tokens that surprised it.",
+        gradCall:
+          'result = distiller.step(batch, sample={"max_tokens": 256}, optim=optimizer)',
+      },
+      {
+        title: "Export the student",
+        explanation:
+          "Save the trained model and evaluate it on held-out prompts without demonstrations. Compare with its starting performance on both the new skill and the tasks you want to retain.",
+        gradCall: 'print(trainer.export(name="sdft-continual").result().ref)',
+      },
+    ],
+    gotchas: [
+      "Check that seeing a demonstration actually improves the starting model on your task. A teacher that ignores the example gives the student little extra supervision.",
+      "Keep the demonstration out of the student’s prompt during both training and evaluation.",
+      "Track performance on earlier tasks as well as the new one. The retention gains in the paper depended on the model and task.",
+    ],
+    linesOfCode: 26,
+    typicalBaselineLoc: "unmeasured custom-loop",
+    mode: "Custom loop",
+    entrypoint: "train.py",
+    models: [
+      {
+        id: "qwen/qwen3-8b",
+        label: "qwen/qwen3-8b",
+        compute: "1× GPU · interactive trainer",
+        duration: "Depends on response length",
+        estCost: "$5 run cap",
+        singleGpu: true,
+      },
+    ],
+    datasets: [
+      {
+        id: "hf://HuggingFaceH4/no_robots",
+        label: "No Robots",
+        source: "Hugging Face (public)",
+        sourceUrl: "https://huggingface.co/datasets/HuggingFaceH4/no_robots",
+        sourceLabel: "Hugging Face",
+        examples: "Single-turn demonstrations from 128 training records",
+      },
+    ],
+    primitives: [
+      {
+        label: "Distillation guide",
+        href: "/docs/training/recipes/distillation/",
+      },
+      { label: "Interactive Trainer", href: "/docs/training/custom-loops/" },
+      { label: "Artifacts", href: "/docs/training/artifacts/" },
+    ],
+    codeLabel: "train.py",
+    codeLanguage: "python",
+    code: `from datasets import load_dataset
+from grad import Grad, SelfDistiller, optim
+
+rows = load_dataset("HuggingFaceH4/no_robots", split="train[:128]")
+hints = {}
+for row in rows:
+    messages = row["messages"]
+    if [m["role"] for m in messages] == ["user", "assistant"]:
+        hints[messages[0]["content"]] = "Reference answer: " + messages[1]["content"]
+prompts = list(hints)
+
+client = Grad()
+with client.trainers.create(
+    model="qwen/qwen3-8b", name="sdft-continual", max_cost_usd=5.0
+) as trainer:
+    trainer.wait_ready()
+    distiller = SelfDistiller(
+        trainer, hint_fn=hints.__getitem__, teacher_weights="initial", mode="reverse_kl"
+    )
+    optimizer = optim.AdamW(lr="auto", objective="distill")
+    for start in range(0, len(prompts), 8):
+        batch = prompts[start : start + 8]
+        result = distiller.step(batch, sample={"max_tokens": 256}, optim=optimizer)
+        print(result.optim_step.step, result.metrics["distill_kl_reverse"])
+
+    print(trainer.export(name="sdft-continual").result().ref)`,
+    cliQuickstart: `grad login
+python -m pip install datasets
+python train.py`,
+    dryRunOutput: "",
+    benchmarks: [
+      {
+        benchmark: "Strict accuracy on new factual knowledge",
+        paperReported: "SFT 80%, SDFT 89% (Table 1)",
+        templateSetup: "Qwen3-8B on No Robots using a fixed teacher",
+      },
+    ],
+    benchmarkCharts: [
+      {
+        metric: "Strict accuracy",
+        context: "Knowledge acquisition · Qwen2.5-7B-Instruct · Table 1",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "SFT",
+        baselineValue: 80,
+        methodLabel: "SDFT",
+        methodValue: 89,
+        deltaLabel: "+9 pts",
+      },
+      {
+        metric: "Accuracy on out-of-distribution questions",
+        context: "Knowledge acquisition · Qwen2.5-7B-Instruct · Table 1",
+        unit: "%",
+        maxValue: 100,
+        baselineLabel: "SFT",
+        baselineValue: 80,
+        methodLabel: "SDFT",
+        methodValue: 98,
+        deltaLabel: "+18 pts",
+      },
+    ],
+    bibtex: `@article{shenfeld2026sdft,
+  title={Self-Distillation Enables Continual Learning},
+  author={Shenfeld, Idan and Damani, Mehul and Hübotter, Jonas and Agrawal, Pulkit},
+  journal={arXiv preprint arXiv:2601.19897},
+  year={2026}
+}`,
+  },
 ];

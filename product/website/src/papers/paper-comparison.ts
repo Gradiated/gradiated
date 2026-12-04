@@ -145,4 +145,20 @@ export const paperComparison = new Map([
       },
     },
   ],
+  [
+    "sdft",
+    {
+      useWhen: {
+        before: "You have ",
+        signal: "demonstrations of a new skill",
+        after: " and want to preserve skills the model already has.",
+      },
+      reason: {
+        before: "",
+        mechanism: "Only the teacher sees the worked example.",
+        after:
+          " Its next-token predictions guide the student as it practices answering unaided.",
+      },
+    },
+  ],
 ]);

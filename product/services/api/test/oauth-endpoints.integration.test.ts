@@ -1,11 +1,33 @@
-import { generateKeyPairSync, sign } from "node:crypto";
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  sign,
+  verify,
+  type KeyObject,
+} from "node:crypto";
 
+import { symmetricDecrypt } from "better-auth/crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  authSecret,
   createOAuthHarness,
   type OAuthHarness,
 } from "./support/oauth-harness.js";
+
+// The issuer's own signing key, so claim checks run after a valid signature.
+const issuerKey = async (harness: OAuthHarness) => {
+  const { rows } = await harness.pool.query<{ private_key: string }>(
+    "select private_key from jwks order by created_at desc limit 1",
+  );
+  const jwk = await symmetricDecrypt({
+    key: authSecret,
+    data: JSON.parse(rows[0]!.private_key),
+  });
+
+  return createPrivateKey({ key: JSON.parse(jwk), format: "jwk" });
+};
 
 const segment = (value: unknown) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -13,7 +35,7 @@ const segment = (value: unknown) =>
 const parts = (jwt: string) => jwt.split(".") as [string, string, string];
 
 const signWith = (
-  key: ReturnType<typeof generateKeyPairSync>["privateKey"],
+  key: KeyObject,
   header: Record<string, unknown>,
   payload: Record<string, unknown>,
 ) => {
@@ -67,7 +89,7 @@ describe("OAuth endpoints refuse invalid JWTs without a server error", () => {
       ],
       [
         "a wrong issuer",
-        signWith(stranger.privateKey, realHeader, {
+        signWith(await issuerKey(harness), realHeader, {
           ...claims,
           iss: "https://attacker.example",
         }),
@@ -78,6 +100,30 @@ describe("OAuth endpoints refuse invalid JWTs without a server error", () => {
   });
 
   afterAll(() => harness.dispose());
+
+  it("signs the wrong-issuer case with the issuer's own key", async () => {
+    const wrongIssuer = invalid.find(([name]) => name === "a wrong issuer")![1];
+    const [header, payload, signature] = parts(wrongIssuer);
+    const { keys } = await harness.fetchJwks();
+    const kid = (
+      JSON.parse(Buffer.from(header, "base64url").toString("utf8")) as {
+        kid: string;
+      }
+    ).kid;
+    const jwk = keys.find((key) => key.kid === kid)!;
+
+    expect(
+      verify(
+        "sha256",
+        Buffer.from(`${header}.${payload}`),
+        {
+          key: createPublicKey({ key: jwk as never, format: "jwk" }),
+          dsaEncoding: "ieee-p1363",
+        },
+        Buffer.from(signature, "base64url"),
+      ),
+    ).toBe(true);
+  });
 
   it("answers userinfo with 401", async () => {
     for (const [name, token] of invalid) {

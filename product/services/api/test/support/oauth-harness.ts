@@ -53,7 +53,8 @@ export interface SignedInUser {
   role: string;
 }
 
-// A PostgreSQL-backed API with real better-auth, for OAuth flows end to end.
+export const authSecret = "local-only-not-secret-change-in-production-0001";
+
 export const createOAuthHarness = async () => {
   const testDatabase: TestDatabase = await createTestDatabase();
   const clock = { now: new Date() };
@@ -66,7 +67,7 @@ export const createOAuthHarness = async () => {
   const auth: AuthService = createAuthService(db, {
     baseUrl,
     oauth: { consoleUrl, mcpResource, trainingResource: baseUrl },
-    secret: "local-only-not-secret-change-in-production-0001",
+    secret: authSecret,
     trustedOrigins: [baseUrl, consoleUrl],
     onUserCreated: async (created) => {
       await organizations.ensureForNewUser(created);
@@ -141,6 +142,7 @@ export const createOAuthHarness = async () => {
     request,
     signInNewUser,
     fetchJwks,
+    pool: testDatabase.pool,
     dispose: () => testDatabase.dispose(),
   };
 };

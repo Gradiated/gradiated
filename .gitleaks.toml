@@ -105,4 +105,5 @@ stopwords = [
 [[allowlists]]
 description = "Throwaway-key auth token test vectors"
 targetRules = ["jwt", "generic-api-key"]
-paths = ['''^product/services/api/test/fixtures/auth/(tokens|jwks)\.json$''']
+# auth-tokens.json is the earlier copy, still in this branch's history.
+paths = ['''^product/services/api/test/fixtures/(auth-tokens|auth/(tokens|jwks))\.json$''']

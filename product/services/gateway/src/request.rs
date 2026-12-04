@@ -122,6 +122,12 @@ impl InferenceRequest {
         }
     }
 
+    /// SystemOne runtimes accept only the service tiers' priorities, so eval runs at `flex`.
+    pub(crate) fn system_one_priority(&self) -> i64 {
+        self.runtime_priority()
+            .min(crate::ServiceTier::Flex.runtime_priority())
+    }
+
     pub fn parse(body: &[u8]) -> Result<Self, GatewayError> {
         let request = Self::deserialize(Value::Object(strict_object(body)?))
             .map_err(|_| GatewayError::invalid_request(None))?;
@@ -610,5 +616,36 @@ mod tests {
         let body = request.into_upstream_body_for_model(32, None);
         assert_eq!(body["priority"], EVAL_RUNTIME_PRIORITY);
         assert!(EVAL_RUNTIME_PRIORITY > crate::ServiceTier::Flex.runtime_priority());
+    }
+
+    #[test]
+    fn system_one_priorities_stay_within_the_service_tiers() {
+        for tier in [
+            crate::ServiceTier::Fast,
+            crate::ServiceTier::Default,
+            crate::ServiceTier::Flex,
+        ] {
+            for eval_lane in [false, true] {
+                let mut request = InferenceRequest::parse_kind(
+                    br#"{"model":"model-a","state":"x","questions":{"q":{"type":"noul","instructions":"yes?"}}}"#,
+                    crate::RequestKind::SystemOne,
+                )
+                .unwrap();
+                request.service_tier = tier;
+                request.eval_lane = eval_lane;
+                let expected = if eval_lane {
+                    crate::ServiceTier::Flex.runtime_priority()
+                } else {
+                    request.service_tier.runtime_priority()
+                };
+
+                assert_eq!(
+                    request.system_one_priority(),
+                    expected,
+                    "{tier:?} {eval_lane}"
+                );
+                assert!([-10, 0, 10].contains(&request.system_one_priority()));
+            }
+        }
     }
 }

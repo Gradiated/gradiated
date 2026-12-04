@@ -360,7 +360,14 @@ The `GenerationEntryDeadLettered` and `GenerationStreamStalled` alerts live in
 the `gradiated-services` PrometheusRule in `Gradiated/infrastructure`. The
 worker log events `generation_entry_dead_lettered` and
 `generation_entry_stalled` name the reason and stream entry ID. Dead-lettered
-entries are in `generation-settled-dead:{settlement-0}`.
+entries are in `generation-settled-dead:{settlement-0}`; list them with
+`gradctl usage dead-letters list` and replay them with
+`gradctl usage dead-letters replay`. To clear a `GenerationStreamStalled`
+alert, deploy a worker that accepts the event. If no worker ever will, move the
+stalled entry with
+`gradctl usage dead-letters move --id <stream_entry_id> --reason "<why>" --apply`,
+then replay it, with `--properties-file` if its properties need repair (see
+`product/services/worker/README.md`).
 
 ## Reliability coverage review
 

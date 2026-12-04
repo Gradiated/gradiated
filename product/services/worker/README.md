@@ -62,7 +62,9 @@ two fields:
 
 - `dead_letter_source_id`: the original stream entry ID.
 - `dead_letter_reason`: `EINVALID_STREAM_ENTRY`, `EINVALID_GENERATION_JSON`,
-  `EINVALID_STREAM_ID` or `EINVALID_SETTLEMENT_SLOT`.
+  `EINVALID_STREAM_ID` or `EINVALID_SETTLEMENT_SLOT`, or `EMOVED_BY_OPERATOR`
+  for a stalled entry an operator moved (below), which also has
+  `dead_letter_note`, the operator's reason.
 
 The loop logs `generation_entry_dead_lettered` with the reason and
 `stream_entry_id`, and increments
@@ -104,8 +106,30 @@ that accepts it ingests it, so nothing is lost. Each attempt logs
 `gradiated_worker_ingestion_stalled_messages_total{reason}`; the
 `GenerationStreamStalled` alert fires when this continues. Every worker replica
 must accept a new field before any gateway emits it, and the worker must not be
-rolled back past that point. To clear a stall, roll forward a worker that
-accepts the entry, or repair the entry in place.
+rolled back past that point.
+
+To clear a stall, deploy a worker that accepts the entry; the next pass ingests
+it. If no worker ever will, for example because a gateway bug wrote it, move
+it to the dead-letter stream so ingestion, the trim and settlement continue,
+then replay it once it can be billed. Stream entries cannot be edited, so a
+repair is a new entry:
+
+```sh
+gradctl usage dead-letters move --id <stream_entry_id> --reason "<why>"   # preview
+gradctl usage dead-letters move --id <stream_entry_id> --reason "<why>" --apply
+gradctl usage dead-letters list
+gradctl usage dead-letters replay --id <dead-letter-entry-id> \
+  --properties-file repaired.json --apply
+```
+
+`move` refuses an ID that is not pending in the consumer group. It claims the
+entry for the `gradctl` consumer and runs the worker's own dead-letter script,
+which copies the entry with `dead_letter_reason` `EMOVED_BY_OPERATOR` and the
+`--reason` text as `dead_letter_note`, then acknowledges and deletes the
+original. The script moves the entry only while `gradctl` still owns it, so a
+worker that ingests or reclaims it first wins. Moving an entry twice does
+nothing. Replay the moved entry as it is once a deployed worker accepts it, or
+with `--properties-file` to repair its properties.
 
 ClickHouse and Valkey failures never dead-letter: the entry stays pending and
 is retried.

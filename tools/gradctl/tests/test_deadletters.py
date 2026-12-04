@@ -1,6 +1,7 @@
 import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,10 +16,11 @@ from gradctl.core import CliError
 STREAM = deadletters.STREAM
 DEAD = 'generation-settled-dead:{settlement-0}'
 WORKER = Path(__file__).resolve().parents[3] / 'product/services/worker'
+GROUP = deadletters.GROUP
 VALID = '{"prompt":"secret","model":"m"}'
 
 
-def worker_parser(message):
+def worker_parser(message, accepts_future_field=False):
     """The worker's parser in brief: the codes and paths it reports for the cases these tests use."""
     if not message.get('generation_id') or not message.get('properties'):
         return {'code': 'EINVALID_STREAM_ENTRY', 'issues': []}
@@ -28,24 +30,28 @@ def worker_parser(message):
         properties = json.loads(message['properties'])
     except json.JSONDecodeError:
         return {'code': 'EINVALID_GENERATION_JSON', 'issues': []}
-    if 'model' not in properties:
+    if 'model' not in properties or ('future_field' in properties and not accepts_future_field):
         return {'code': 'EINVALID_GENERATION_EVENT', 'issues': ['properties.model: invalid_type']}
     return None
 
 
 class FakeValkey:
-    """The stream commands the dead-letter tools send, with the replay script run in Python."""
+    """The stream and consumer-group commands the dead-letter tools send, with their scripts run in Python."""
 
-    def __init__(self, dead=(), fail_xadd=False):
-        self.streams = {STREAM: [], DEAD: [(entry_id, list(flat)) for entry_id, flat in dead]}
+    def __init__(self, dead=(), fail_xadd=False, stream=(), pending=None, reclaim_before_move=False):
+        self.streams = {STREAM: [(entry_id, list(flat)) for entry_id, flat in stream],
+                        DEAD: [(entry_id, list(flat)) for entry_id, flat in dead]}
+        self.pending = {entry_id: [consumer, 1] for entry_id, consumer in (pending or {}).items()}
         self.fail_xadd = fail_xadd
+        self.reclaim_before_move = reclaim_before_move
+        self.accepts_future_field = False
         self.sequence = itertools.count(1)
         self.calls = []
         self.validated = []
 
     def validate(self, messages):
         self.validated.extend(messages)
-        return [worker_parser(message) for message in messages]
+        return [worker_parser(message, self.accepts_future_field) for message in messages]
 
     def call(self, commands):
         replies = []
@@ -62,11 +68,55 @@ class FakeValkey:
             return len(self.streams.get(args[0], []))
         if name == 'XRANGE':
             return self.xrange(*args)
+        if name == 'XREVRANGE':
+            key, end, start, _, count = args
+            return list(reversed(self.xrange(key, start, end)))[:int(count)]
+        if name == 'XPENDING':
+            key, group, start, end, count = args
+            self.check_group(key, group)
+            assert start == end and count == '1'
+            return [[start, self.pending[start][0], 1500, self.pending[start][1]]] if start in self.pending else []
+        if name == 'XCLAIM':
+            key, group, consumer, min_idle, entry_id, justid = args
+            self.check_group(key, group)
+            assert (min_idle, justid) == ('0', 'JUSTID')
+            if entry_id not in self.pending:
+                return []
+            if not self.find(STREAM, entry_id):
+                del self.pending[entry_id]
+                return []
+            self.pending[entry_id][0] = 'worker-1' if self.reclaim_before_move else consumer
+            return [entry_id]
         if name == 'EVAL':
-            script, keys, dead, stream, entry_id, *repair = args
-            assert script == deadletters.REPLAY_SCRIPT and keys == '2'
-            return self.replay(dead, stream, entry_id, *repair)
+            script, keys, *rest = args
+            assert keys == '2'
+            if script == deadletters.REPLAY_SCRIPT:
+                return self.replay(*rest)
+            assert script == deadletters.DEAD_LETTER_SCRIPT
+            return self.dead_letter(*rest)
         raise AssertionError(f'unexpected command {name}')
+
+    def check_group(self, key, group):
+        if key != STREAM or group != GROUP:
+            raise RuntimeError('NOGROUP No such key or consumer group')
+
+    def find(self, key, entry_id):
+        return next((entry for entry in self.streams[key] if entry[0] == entry_id), None)
+
+    def dead_letter(self, stream, dead, group, consumer, entry_id, reason, *note):
+        self.check_group(stream, group)
+        if self.pending.get(entry_id, [None])[0] != consumer:
+            return 0
+        found = self.find(stream, entry_id)
+        if not found:
+            return 0
+        fields = [*found[1], 'dead_letter_source_id', entry_id, 'dead_letter_reason', reason]
+        if note:
+            fields += ['dead_letter_note', note[0]]
+        self.streams[dead].append((f'1786800000000-{next(self.sequence)}', fields))
+        del self.pending[entry_id]
+        self.streams[stream].remove(found)
+        return 1
 
     def xrange(self, key, start, end, *count):
         limit = int(count[1]) if count else None
@@ -109,12 +159,36 @@ def garbled_entry(index):
     return dead_entry(index, 'EINVALID_GENERATION_JSON', '{"prompt":"secret"')
 
 
+def fields_dict(flat):
+    return dict(zip(flat[0::2], flat[1::2]))
+
+
+def stalled_entry(index):
+    return (f'1786797000000-{index}',
+            ['generation_id', f'0198ad73-a200-7000-8000-{index:012d}',
+             'properties', '{"prompt":"secret","model":"m","future_field":1}'])
+
+
+def stalled(*indexes, **options):
+    entries = [stalled_entry(index) for index in indexes]
+    return FakeValkey(stream=entries, pending={entry_id: 'worker-1' for entry_id, _ in entries}, **options)
+
+
 def properties_file(test, content):
     handle = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8')
     with handle:
         handle.write(content)
     test.addCleanup(os.unlink, handle.name)
     return handle.name
+
+
+class WorkerScriptTests(unittest.TestCase):
+    def test_moves_with_the_worker_script_verbatim(self):
+        source = (WORKER / 'src/generation-dead-letter.ts').read_text(encoding='utf-8')
+        match = re.search(r'export const deadLetterScript = `(.*?)`;', source, re.S)
+        self.assertIsNotNone(match)
+        self.assertEqual(deadletters.DEAD_LETTER_SCRIPT, match.group(1))
+        self.assertIn(f'"{deadletters.MOVE_REASON}"', source)
 
 
 class DeadLetterKeyTests(unittest.TestCase):
@@ -230,6 +304,122 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(valkey.streams[STREAM], [])
 
 
+class MoveTests(unittest.TestCase):
+    def test_previews_without_changing_anything(self):
+        valkey = stalled(1)
+
+        data = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=False)
+
+        self.assertEqual((data['selected'], data['moved'], data['applied']), (1, 0, False))
+        entry = data['entries'][0]
+        self.assertEqual((entry['status'], entry['consumer'], entry['deliveries']), ('would_move', 'worker-1', 1))
+        self.assertEqual(entry['fields'], ['generation_id', 'properties'])
+        self.assertEqual(len(valkey.streams[STREAM]), 1)
+        self.assertEqual(valkey.streams[DEAD], [])
+        self.assertFalse(any(command[0] in ('XCLAIM', 'EVAL') for command in valkey.calls))
+        self.assertNotIn('secret', json.dumps(data))
+
+    def test_claims_the_entry_then_dead_letters_it_with_the_worker_script(self):
+        valkey = stalled(1, 2)
+
+        data = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-2'], ' gateway bug ', apply=True)
+
+        self.assertEqual(data['moved'], 1)
+        self.assertEqual(data['entries'][0]['status'], 'moved')
+        self.assertEqual(data['entries'][0]['dead_letter_id'], '1786800000000-1')
+        self.assertIn(['XCLAIM', STREAM, GROUP, 'gradctl', '0', '1786797000000-2', 'JUSTID'], valkey.calls)
+        self.assertEqual(valkey.streams[DEAD], [('1786800000000-1', [
+            *stalled_entry(2)[1], 'dead_letter_source_id', '1786797000000-2',
+            'dead_letter_reason', 'EMOVED_BY_OPERATOR', 'dead_letter_note', 'gateway bug'])])
+        self.assertEqual([entry_id for entry_id, _ in valkey.streams[STREAM]], ['1786797000000-1'])
+        self.assertEqual(list(valkey.pending), ['1786797000000-1'])
+
+    def test_moving_again_does_nothing(self):
+        valkey = stalled(1)
+        deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+        evals = sum(command[0] == 'EVAL' for command in valkey.calls)
+
+        data = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+
+        self.assertEqual(data['moved'], 0)
+        self.assertEqual(data['entries'][0]['status'], 'already_moved')
+        self.assertEqual(data['entries'][0]['dead_letter_id'], '1786800000000-1')
+        self.assertEqual(len(valkey.streams[DEAD]), 1)
+        self.assertEqual(sum(command[0] == 'EVAL' for command in valkey.calls), evals)
+
+    def test_refuses_ids_that_are_not_pending_before_moving_any(self):
+        valkey = stalled(1)
+        valkey.streams[STREAM].append(stalled_entry(2))  # delivered and acknowledged, not yet trimmed
+        for ids in (['1786797000000-1', '1786797000000-2'], ['1786797000000-1', '1786797000000-9']):
+            with self.subTest(ids=ids), self.assertRaises(CliError) as raised:
+                deadletters.move(valkey, STREAM, GROUP, ids, 'gateway bug', apply=True)
+            self.assertEqual((raised.exception.code, raised.exception.exit_code), ('not_pending', 2))
+            self.assertIn(ids[1], raised.exception.message)
+        self.assertEqual(valkey.streams[DEAD], [])
+        self.assertEqual(list(valkey.pending), ['1786797000000-1'])
+
+    def test_refuses_a_pending_id_whose_entry_left_the_stream(self):
+        valkey = stalled(1)
+        valkey.streams[STREAM].clear()
+
+        with self.assertRaises(CliError) as raised:
+            deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+
+        self.assertEqual(raised.exception.code, 'not_pending')
+        self.assertFalse(raised.exception.data['entries'][0]['in_stream'])
+
+    def test_refuses_a_missing_group(self):
+        with self.assertRaises(CliError) as raised:
+            deadletters.move(stalled(1), STREAM, 'other-group', ['1786797000000-1'], 'gateway bug', apply=True)
+
+        self.assertIn('NOGROUP', raised.exception.message)
+
+    def test_leaves_an_entry_a_worker_reclaimed_first(self):
+        valkey = stalled(1, reclaim_before_move=True)
+
+        data = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+
+        self.assertEqual((data['moved'], data['entries'][0]['status']), (0, 'not_moved'))
+        self.assertEqual(valkey.streams[DEAD], [])
+        self.assertEqual(len(valkey.streams[STREAM]), 1)
+
+    def test_needs_reason_text(self):
+        with self.assertRaises(CliError) as raised:
+            deadletters.move(stalled(1), STREAM, GROUP, ['1786797000000-1'], '  ', apply=True)
+
+        self.assertEqual(raised.exception.code, 'usage')
+
+    def test_replays_a_moved_entry_once_the_worker_accepts_it(self):
+        valkey = stalled(1)
+        moved = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+        dead_id = moved['entries'][0]['dead_letter_id']
+        listed = deadletters.list_entries(valkey, STREAM, 10)['entries'][0]
+        self.assertEqual((listed['reason'], listed['note']), ('EMOVED_BY_OPERATOR', 'gateway bug'))
+
+        with self.assertRaises(CliError) as raised:
+            deadletters.replay(valkey, STREAM, [dead_id], apply=True)
+        self.assertIn('EINVALID_GENERATION_EVENT', raised.exception.message)
+
+        valkey.accepts_future_field = True
+        data = deadletters.replay(valkey, STREAM, [dead_id], apply=True)
+
+        self.assertEqual(data['replayed'], 1)
+        self.assertEqual(valkey.validated[-1], fields_dict(stalled_entry(1)[1]))
+        self.assertEqual(valkey.streams[STREAM], [('1786800000000-2', stalled_entry(1)[1])])
+        self.assertEqual(valkey.streams[DEAD], [])
+
+    def test_repairs_a_moved_entry_from_a_properties_file(self):
+        valkey = stalled(1)
+        moved = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+
+        data = deadletters.replay(valkey, STREAM, [moved['entries'][0]['dead_letter_id']], apply=True,
+                                  properties='{"prompt":"secret","model":"m"}')
+
+        self.assertEqual(data['replayed'], 1)
+        self.assertEqual(valkey.streams[STREAM][0][1], [
+            'generation_id', '0198ad73-a200-7000-8000-000000000001', 'properties', '{"prompt":"secret","model":"m"}'])
+
+
 class RepairTests(unittest.TestCase):
     def test_replays_with_repaired_properties_the_worker_accepts(self):
         valkey = FakeValkey([garbled_entry(1), garbled_entry(2)])
@@ -307,6 +497,34 @@ class CommandTests(unittest.TestCase):
         self.assertEqual((body['data']['selected'], body['data']['applied']), (1, False))
         self.assertEqual(len(valkey.streams[DEAD]), 1)
 
+    def test_move_previews_by_default(self):
+        valkey = stalled(1)
+
+        code, body = self.run_cli('usage', 'dead-letters', 'move', '--id', '1786797000000-1',
+                                  '--reason', 'gateway bug', valkey=valkey)
+
+        self.assertEqual(code, 0)
+        self.assertEqual((body['data']['entries'][0]['status'], body['data']['applied']), ('would_move', False))
+        self.assertEqual(valkey.streams[DEAD], [])
+
+    def test_move_applies(self):
+        valkey = stalled(1)
+
+        code, body = self.run_cli('usage', 'dead-letters', 'move', '--id', '1786797000000-1',
+                                  '--reason', 'gateway bug', '--apply', valkey=valkey)
+
+        self.assertEqual((code, body['data']['moved']), (0, 1))
+        self.assertEqual(len(valkey.streams[DEAD]), 1)
+
+    def test_move_needs_ids(self):
+        code, body = self.run_cli('usage', 'dead-letters', 'move', '--reason', 'x', valkey=stalled(1))
+        self.assertEqual((code, body['error']['code']), (2, 'usage'))
+
+    def test_move_fails_when_an_entry_was_not_moved(self):
+        code, body = self.run_cli('usage', 'dead-letters', 'move', '--id', '1786797000000-1', '--reason', 'x',
+                                  '--apply', valkey=stalled(1, reclaim_before_move=True))
+        self.assertEqual((code, body['data']['entries'][0]['status']), (1, 'not_moved'))
+
     def test_replay_repairs_from_a_properties_file(self):
         valkey = FakeValkey([garbled_entry(1)])
         path = properties_file(self, '{"prompt": "fixed", "model": "m"}')
@@ -341,6 +559,8 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(entries['usage dead-letters list']['effects'], 'read')
         self.assertEqual(entries['usage dead-letters replay']['effects'], 'write')
         self.assertEqual(entries['usage dead-letters replay']['requires'], ['kubectl'])
+        self.assertEqual(entries['usage dead-letters move']['effects'], 'write')
+        self.assertEqual(entries['usage dead-letters move']['requires'], ['kubectl'])
 
 
 class WorkerPodTests(unittest.TestCase):

@@ -1,9 +1,13 @@
-"""`gradctl usage dead-letters`: list and replay generation stream entries the worker dead-lettered.
+"""`gradctl usage dead-letters`: list, move and replay generation stream entries the worker dead-lettered.
 
 The usage worker moves a generation stream entry it can never read (missing or garbled fields, properties
 that are not JSON, an ID outside every settlement slot) to `generation-settled-dead:{settlement-0}`, with
 `dead_letter_source_id` and `dead_letter_reason` added. Each one is a generation that is not billed until it
-is replayed. Schema rejections are never dead-lettered: they stall the stream instead.
+is replayed. Schema rejections are never dead-lettered: they stall the stream instead, until a worker that
+accepts the event runs. When no worker build ever will (a gateway bug), `move` claims the stalled entry for
+the `gradctl` consumer and runs the worker's own dead-letter script on it, with reason `EMOVED_BY_OPERATOR`
+and the operator's note in `dead_letter_note`; a moved entry is no longer pending, so moving it again does
+nothing. Replay it once a worker accepts it, or repair it with `--properties-file`.
 
 Production Valkey is an ElastiCache Serverless cache that only the cluster reaches, with IAM authentication.
 These commands run a short Node program inside a running worker pod (`kubectl exec deploy/worker`), which
@@ -17,8 +21,9 @@ generation stream with a new ID (so the entry settles in the current slot), and 
 only after that add succeeded. A replayed entry is gone from the dead-letter stream, so replaying it again
 does nothing.
 
-A new ID repairs only an entry dead-lettered for its ID (EINVALID_STREAM_ID, EINVALID_SETTLEMENT_SLOT). Any
-other entry is re-added only with `--properties-file`, which replaces its properties. Before any add, the same
+A new ID repairs only an entry dead-lettered for its ID (EINVALID_STREAM_ID, EINVALID_SETTLEMENT_SLOT); an
+entry an operator moved (EMOVED_BY_OPERATOR) is re-added as it is once a worker accepts it. Any other entry
+is re-added only with `--properties-file`, which replaces its properties. Before any add, the same
 program checks each entry it would re-add with the worker's own parser (`parseGenerationStreamEntry` from the
 worker build in the pod), and replay refuses an entry that the running worker would reject, so a replay never
 dead-letters or stalls the entry again. The check returns only error codes and property paths.
@@ -35,13 +40,41 @@ from typing import Any, Protocol
 from .core import CliError, Context, DependencyMissing, Meta, Result, UsageError, group, leaf
 
 STREAM = 'generation-settled:{settlement-0}'
+GROUP = 'clickhouse-generation-ingest-v1'
+MOVE_CONSUMER = 'gradctl'
+MOVE_REASON = 'EMOVED_BY_OPERATOR'
 NAMESPACE = 'gradiated'
 DEPLOYMENT = 'worker'
 WORKER_DIR = '/app/services/worker'
 PAGE = 100
-DEAD_LETTER_FIELDS = ('dead_letter_source_id', 'dead_letter_reason')
-# Reasons a new stream ID repairs: the fields were fine, the ID mapped to no settlement slot.
-NEW_ID_REPAIRS = ('EINVALID_STREAM_ID', 'EINVALID_SETTLEMENT_SLOT')
+DEAD_LETTER_FIELDS = ('dead_letter_source_id', 'dead_letter_reason', 'dead_letter_note')
+# Reasons replay retries without repair: a new stream ID fixes the first two (the fields were fine, the ID
+# mapped to no settlement slot); a moved entry was well-formed and a newer worker may accept it. The worker's
+# parser checks each one before it is re-added.
+REPLAYABLE = ('EINVALID_STREAM_ID', 'EINVALID_SETTLEMENT_SLOT', MOVE_REASON)
+
+# The worker's deadLetterScript (product/services/worker/src/generation-dead-letter.ts), verbatim; a test
+# compares the two. KEYS[1] generation stream, KEYS[2] dead-letter stream, ARGV[1] group, ARGV[2] consumer,
+# ARGV[3] entry ID, ARGV[4] reason, ARGV[5] optional note. Returns 1 only if it moved the entry.
+DEAD_LETTER_SCRIPT = """
+local pending = redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[3], ARGV[3], 1)
+if #pending == 0 or pending[1][2] ~= ARGV[2] then return 0 end
+local entries = redis.call('XRANGE', KEYS[1], ARGV[3], ARGV[3])
+if #entries == 0 then return 0 end
+local fields = entries[1][2]
+table.insert(fields, 'dead_letter_source_id')
+table.insert(fields, ARGV[3])
+table.insert(fields, 'dead_letter_reason')
+table.insert(fields, ARGV[4])
+if ARGV[5] then
+  table.insert(fields, 'dead_letter_note')
+  table.insert(fields, ARGV[5])
+end
+redis.call('XADD', KEYS[2], '*', unpack(fields))
+redis.call('XACK', KEYS[1], ARGV[1], ARGV[3])
+redis.call('XDEL', KEYS[1], ARGV[3])
+return 1"""
+
 
 # KEYS[1] dead-letter stream, KEYS[2] generation stream, ARGV[1] dead-letter entry ID, ARGV[2] optional
 # replacement properties document. Both keys share the hash tag, so the script runs on one Valkey Cluster slot.
@@ -53,7 +86,7 @@ local kept = {}
 local replaced = false
 for i = 1, #fields, 2 do
   local name = fields[i]
-  if name ~= 'dead_letter_source_id' and name ~= 'dead_letter_reason' then
+  if name ~= 'dead_letter_source_id' and name ~= 'dead_letter_reason' and name ~= 'dead_letter_note' then
     table.insert(kept, name)
     if name == 'properties' and ARGV[2] then
       table.insert(kept, ARGV[2])
@@ -192,9 +225,12 @@ def fields_of(flat: list[str]) -> dict[str, str]:
 def summary(entry_id: str, flat: list[str]) -> dict[str, Any]:
     """An entry without its properties document, which holds the customer's billing details."""
     fields = fields_of(flat)
-    return {'id': entry_id, 'reason': fields.get('dead_letter_reason'),
-            'source_id': fields.get('dead_letter_source_id'), 'generation_id': fields.get('generation_id'),
-            'fields': sorted(name for name in fields if name not in DEAD_LETTER_FIELDS)}
+    entry = {'id': entry_id, 'reason': fields.get('dead_letter_reason'),
+             'source_id': fields.get('dead_letter_source_id'), 'generation_id': fields.get('generation_id'),
+             'fields': sorted(name for name in fields if name not in DEAD_LETTER_FIELDS)}
+    if 'dead_letter_note' in fields:
+        entry['note'] = fields['dead_letter_note']
+    return entry
 
 
 def list_entries(valkey: Valkey, stream: str, limit: int) -> dict[str, Any]:
@@ -246,8 +282,9 @@ def refuse(entries: list[dict[str, Any]], data: dict[str, Any]) -> None:
         listed = ', '.join(f"{entry['id']} ({entry['refused']})" for entry in entries if 'refused' in entry)
         raise CliError(f'refusing to replay entries the worker would reject again: {listed}', code='refused',
                        exit_code=2, data=data,
-                       hint='a new ID repairs only EINVALID_STREAM_ID and EINVALID_SETTLEMENT_SLOT; repair any '
-                            'other entry with --id <id> --properties-file <json object>')
+                       hint='a new ID repairs only EINVALID_STREAM_ID and EINVALID_SETTLEMENT_SLOT, and a moved '
+                            'entry needs a worker that accepts it; repair any other entry with --id <id> '
+                            '--properties-file <json object>')
 
 
 def replay(valkey: Valkey, stream: str, ids: list[str] | None, apply: bool,
@@ -267,7 +304,7 @@ def replay(valkey: Valkey, stream: str, ids: list[str] | None, apply: bool,
     for entry, _ in selected:
         if properties is not None and not entry.get('missing'):
             entry['properties_replaced'] = True
-        elif not entry.get('missing') and entry['reason'] not in NEW_ID_REPAIRS:
+        elif not entry.get('missing') and entry['reason'] not in REPLAYABLE:
             entry['refused'] = f"{entry['reason'] or 'no reason'}: a new ID does not repair it"
     checked = [(entry, flat) for entry, flat in selected if not entry.get('missing') and 'refused' not in entry]
     if ids is not None:
@@ -294,6 +331,83 @@ def replay(valkey: Valkey, stream: str, ids: list[str] | None, apply: bool,
     return data
 
 
+def unique(ids: list[str]) -> list[str]:
+    return list(dict.fromkeys(ids))
+
+
+def pending_entries(valkey: Valkey, stream: str, group: str, ids: list[str]) -> list[dict[str, Any]]:
+    """Each ID with its pending record and stream fields (no properties); `pending: False` if not pending."""
+    replies = call(valkey, [command for entry_id in ids for command in (
+        ['XPENDING', stream, group, entry_id, entry_id, '1'], ['XRANGE', stream, entry_id, entry_id])])
+    entries = []
+    for entry_id, pending, found in zip(ids, replies[0::2], replies[1::2]):
+        entry: dict[str, Any] = {'id': entry_id, 'pending': bool(pending)}
+        if pending:
+            _, consumer, idle, deliveries = pending[0]
+            entry.update(consumer=consumer, idle_ms=int(idle), deliveries=int(deliveries))
+        if found:
+            fields = fields_of(found[0][1])
+            entry.update(generation_id=fields.get('generation_id'), fields=sorted(fields))
+        else:
+            entry['in_stream'] = False
+        entries.append(entry)
+    return entries
+
+
+def moved_by_source(valkey: Valkey, key: str, ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Dead-letter entries whose source is one of `ids`, by source ID."""
+    wanted = set(ids)
+    return {entry['source_id']: entry for entry, _ in entries_to_replay(valkey, key, None)
+            if entry['source_id'] in wanted}
+
+
+def move(valkey: Valkey, stream: str, group: str, ids: list[str], note: str, apply: bool) -> dict[str, Any]:
+    """Dead-letter stalled entries that no worker build will accept, as the worker dead-letters its own.
+
+    Every ID must be pending in the group (or already moved, which is a no-op) before anything moves. Each
+    entry is claimed for the `gradctl` consumer and moved by the worker's script, which moves it only while
+    `gradctl` still owns it, so a worker that ingests or reclaims it first wins and nothing is duplicated.
+    """
+    note = note.strip()
+    if not note:
+        raise UsageError('--reason needs the text to record with the entry')
+    key = dead_letter_key(stream)
+    ids = unique(ids)
+    entries = pending_entries(valkey, stream, group, ids)
+    absent = [entry['id'] for entry in entries if not entry['pending']]
+    moved = moved_by_source(valkey, key, absent) if absent else {}
+    for entry in entries:
+        if not entry['pending'] and entry['id'] in moved:
+            entry.update(status='already_moved', dead_letter_id=moved[entry['id']]['id'])
+    refused = [entry for entry in entries
+               if 'status' not in entry and (not entry['pending'] or entry.get('in_stream') is False)]
+    if refused:
+        raise CliError('refusing to move entries that are not pending in the group with their stream entry: '
+                       + ', '.join(entry['id'] for entry in refused),
+                       code='not_pending', exit_code=2, data={'entries': entries},
+                       hint='check the ID in the generation_entry_stalled log; a pending ID whose entry '
+                            'left the stream is released by the worker on its next pass')
+    for entry in entries:
+        if 'status' in entry:
+            continue
+        if not apply:
+            entry['status'] = 'would_move'
+            continue
+        _, result, latest = call(valkey, [
+            ['XCLAIM', stream, group, MOVE_CONSUMER, '0', entry['id'], 'JUSTID'],
+            ['EVAL', DEAD_LETTER_SCRIPT, '2', stream, key, group, MOVE_CONSUMER, entry['id'], MOVE_REASON, note],
+            ['XREVRANGE', key, '+', '-', 'COUNT', '1']])
+        if int(result) != 1:
+            entry['status'] = 'not_moved'
+            continue
+        entry['status'] = 'moved'
+        if latest and fields_of(latest[0][1]).get('dead_letter_source_id') == entry['id']:
+            entry['dead_letter_id'] = latest[0][0]
+    count = sum(entry['status'] == 'moved' for entry in entries)
+    return {'stream': stream, 'dead_letter_stream': key, 'group': group, 'applied': apply,
+            'reason': MOVE_REASON, 'note': note, 'selected': len(entries), 'moved': count, 'entries': entries}
+
+
 def connection(args) -> Valkey:
     return WorkerPodValkey(args.context, args.namespace, args.deployment, args.worker_dir)
 
@@ -303,12 +417,27 @@ def describe(entry: dict[str, Any]) -> str:
         return f"{entry['id']}  not in the dead-letter stream (already replayed or deleted)"
     line = f"{entry['id']}  {entry['reason'] or '-'}  source {entry['source_id'] or '-'}  " \
            f"generation {entry['generation_id'] or '-'}"
+    if entry.get('note'):
+        line += f"  note {entry['note']!r}"
     if entry.get('properties_replaced'):
         line += '  properties from --properties-file'
     if entry.get('refused'):
         issues = ', '.join(entry.get('rejection', {}).get('issues', []))
         line += f"  refused: {entry['refused']}" + (f' ({issues})' if issues else '')
     return f"{line}  -> {entry['replayed_as']}" if entry.get('replayed_as') else line
+
+def describe_move(entry: dict[str, Any]) -> str:
+    line = f"{entry['id']}  {entry['status'].replace('_', ' ')}"
+    if entry['status'] == 'not_moved':
+        line += ' (no longer pending for gradctl: ingested or reclaimed meanwhile; rerun to check)'
+    if entry.get('dead_letter_id'):
+        line += f"  -> {entry['dead_letter_id']}"
+    if entry['pending']:
+        line += f"  pending for {entry['consumer']}, idle {entry['idle_ms']} ms, " \
+                f"{entry['deliveries']} deliveries, generation {entry.get('generation_id') or '-'}"
+    return line
+
+
 
 
 def list_command(ctx: Context) -> Result:
@@ -332,6 +461,20 @@ def replay_command(ctx: Context) -> Result:
     return Result(data=data, text='\n'.join([head, *map(describe, data['entries'])]), ok=not skipped,
                   exit_code=1 if skipped else 0, error='skipped entries the worker would reject' if skipped else None,
                   error_code='refused')
+
+
+def move_command(ctx: Context) -> Result:
+    args = ctx.args
+    if not args.id:
+        raise UsageError('pass --id (repeatable) with the pending generation stream entry IDs')
+    data = move(connection(args), args.stream, args.group, args.id, args.reason, args.apply)
+    head = (f"moved {data['moved']} of {data['selected']} entries to {data['dead_letter_stream']}" if args.apply
+            else f"would move {sum(e['status'] == 'would_move' for e in data['entries'])} of {data['selected']} "
+                 f"entries to {data['dead_letter_stream']}; rerun with --apply")
+    missed = any(entry['status'] == 'not_moved' for entry in data['entries'])
+    return Result(data=data, text='\n'.join([head, *map(describe_move, data['entries'])]), ok=not missed,
+                  exit_code=1 if missed else 0, error='an entry was no longer pending for gradctl' if missed else None,
+                  error_code='not_moved')
 
 
 def register(commands, common) -> None:
@@ -363,3 +506,11 @@ def register(commands, common) -> None:
                         help='JSON object that replaces the properties of the one --id entry; the worker\'s '
                              'parser checks the result before it is re-added')
     parser.add_argument('--apply', action='store_true', help='replay; without it, only show what would be replayed')
+    parser = leaf(sub, 'move', move_command, Meta(
+        'Dead-letter stalled generation stream entries no worker build will accept, with the worker\'s own '
+        'script; previews unless --apply', effects='write', requires=needs), common)
+    target(parser)
+    parser.add_argument('--group', default=GROUP, help='the usage worker\'s consumer group')
+    parser.add_argument('--id', action='append', default=[], help='pending generation stream entry ID; repeatable')
+    parser.add_argument('--reason', required=True, help='why no worker will accept it; recorded as dead_letter_note')
+    parser.add_argument('--apply', action='store_true', help='move; without it, only show what would be moved')

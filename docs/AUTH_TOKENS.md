@@ -317,10 +317,11 @@ admin loses admin rights at the next request, not 10 minutes later.
    `typ` check keeps other JWTs signed by the same keys (ID tokens) from
    passing as access tokens.
 4. Signature against the JWKS: fetched at start, refreshed every 10 minutes
-   (so a removed key stops verifying within that long), refetched on an
-   unknown `kid`, the last good set kept on failure, and any retry after a
-   failed fetch at most every 30 s whatever requests carry; 503 when none was
-   ever fetched (grad's verifier in `cloud/jwt.ts`, with the algorithm list cut
+   (so a removed key stops verifying within that long) and on an unknown
+   `kid`, but at most one fetch every 30 s in all cases, after a success or a
+   failure and whatever `kid` requests carry, so unauthenticated traffic
+   cannot drive fetches; concurrent requests share one fetch; the last good
+   set is kept on failure; 503 when none was ever fetched (grad's verifier in `cloud/jwt.ts`, with the algorithm list cut
    to ES256).
 5. `iss` and `aud` exact; `exp` with 60 s skew; `iat` not more than 60 s in the
    future; `exp - iat` ≤ 600, never `exp - now` (the PR #202 finding).

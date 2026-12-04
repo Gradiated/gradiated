@@ -284,27 +284,29 @@ const PaperCatalogListing = ({
               >
                 {paper.shortTitle}
               </Link>
-              <p className="gr-papers-oneliner">
-                <PaperTldr text={paper.oneLiner} />
-              </p>
-              <div className="gr-papers-row-meta">
-                <span>{paper.authors}</span>
-                <a
-                  aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
-                  className="gr-papers-arxiv"
-                  href={paper.arxivUrl}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  <span>arXiv</span>
-                  <ExternalArrowIcon />
-                </a>
-                {launchUrl ? (
-                  <a className="gr-papers-launch-link" href={launchUrl}>
-                    Launch
-                    <Arrow />
+              <div className="gr-papers-summary">
+                <p className="gr-papers-oneliner">
+                  <PaperTldr text={paper.oneLiner} />
+                </p>
+                <div className="gr-papers-row-meta">
+                  <span>{paper.authors}</span>
+                  <a
+                    aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
+                    className="gr-papers-arxiv"
+                    href={paper.arxivUrl}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <span>arXiv</span>
+                    <ExternalArrowIcon />
                   </a>
-                ) : null}
+                  {launchUrl ? (
+                    <a className="gr-papers-launch-link" href={launchUrl}>
+                      Launch
+                      <Arrow />
+                    </a>
+                  ) : null}
+                </div>
               </div>
             </div>
             <PaperGuidance paper={paper} view={view} />

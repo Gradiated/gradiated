@@ -208,7 +208,8 @@
   translate: 0.08em -0.08em;
 }
 
-.gr-papers-col-paper {
+.gr-papers-col-paper,
+.gr-papers-summary {
   display: grid;
   gap: 0.25rem;
   min-width: 0;
@@ -1106,6 +1107,44 @@
   .gr-paper-rail {
     position: static;
     order: -1;
+  }
+}
+
+@container paper-catalog (width > 42rem) {
+  .gr-papers-row {
+    grid-template-areas:
+      "year method . ."
+      ".    method use why";
+    row-gap: 0.25rem;
+  }
+
+  .gr-papers-year {
+    grid-area: year;
+  }
+
+  .gr-papers-col-paper {
+    grid-area: method;
+    grid-template-rows: subgrid;
+    align-self: stretch;
+    align-items: baseline;
+  }
+
+  .gr-papers-summary,
+  .gr-papers-guidance {
+    align-self: start;
+  }
+
+  .gr-root .gr-papers-summary .gr-papers-oneliner {
+    font-family: var(--font-body);
+    line-height: 1.5;
+  }
+
+  .gr-papers-guidance {
+    grid-area: use;
+  }
+
+  .gr-papers-guidance + .gr-papers-guidance {
+    grid-area: why;
   }
 }
 

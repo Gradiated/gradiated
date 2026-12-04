@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createClient, type ClickHouseClient } from "@clickhouse/client";
 import {
   createGenerationSettlementStore,
@@ -301,5 +302,132 @@ describe("generation storage against real Valkey and ClickHouse", () => {
     await expect(settlements()).rejects.toBeInstanceOf(
       SettlementFinancialConflictError,
     );
+  });
+
+  const credentialColumns = async (client: ClickHouseClient, id: string) =>
+    (
+      await client.query({
+        query:
+          "select api_key_id, credential_kind, client_id from generations where id = {id:UUID}",
+        query_params: { id },
+        format: "JSONEachRow",
+      })
+    ).json<{
+      api_key_id: string | null;
+      credential_kind: string | null;
+      client_id: string | null;
+    }>();
+
+  it("stores who made each generation, with or without an API key", async () => {
+    const config = configuration();
+    const keyed = event();
+    const userToken = generationSettled({
+      generation_id: randomUUID(),
+      properties: {
+        api_key_id: null,
+        credential_kind: "user_token",
+        client_id: "grad-cli",
+      },
+    });
+    const serviceToken = generationSettled({
+      generation_id: randomUUID(),
+      properties: {
+        credential_kind: "service_token",
+        client_id: "service:grad",
+      },
+    });
+    delete serviceToken.properties.api_key_id;
+    for (const [index, generation] of [
+      keyed,
+      userToken,
+      serviceToken,
+    ].entries()) {
+      await valkey.xAdd(
+        config.stream,
+        `${timestamp}-${index}`,
+        streamFields(generation),
+      );
+    }
+
+    await onePass(config);
+
+    expect((await valkey.xPending(config.stream, config.group)).pending).toBe(
+      0,
+    );
+    expect(await credentialColumns(clickhouse, keyed.generation_id)).toEqual([
+      {
+        api_key_id: keyed.properties.api_key_id,
+        credential_kind: "api_key",
+        client_id: null,
+      },
+    ]);
+    expect(
+      await credentialColumns(clickhouse, userToken.generation_id),
+    ).toEqual([
+      {
+        api_key_id: null,
+        credential_kind: "user_token",
+        client_id: "grad-cli",
+      },
+    ]);
+    expect(
+      await credentialColumns(clickhouse, serviceToken.generation_id),
+    ).toEqual([
+      {
+        api_key_id: null,
+        credential_kind: "service_token",
+        client_id: "service:grad",
+      },
+    ]);
+  });
+
+  it("reads generations stored before the credential columns as API key generations", async () => {
+    const database = `legacy_${randomUUID().replaceAll("-", "")}`;
+    await clickhouse.command({ query: `create database ${database}` });
+    const legacy = createClient({
+      url: inject("workerClickHouseUrl"),
+      username: "test",
+      password: "test",
+      database,
+    });
+    const migration = async (name: string) =>
+      legacy.command({
+        query: await readFile(
+          new URL(
+            `../../../../packages/control/clickhouse/migrations/${name}`,
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      });
+
+    try {
+      const generation = event();
+      // Every migration before 0004, as production has them.
+      for (const name of [
+        "0001_generations.sql",
+        "0002_profiling_events.sql",
+        "0003_usage_events.sql",
+      ])
+        await migration(name);
+      await createGenerationWriter(legacy).insertGeneration(generation, slotId);
+
+      await migration("0004_generation_credentials.sql");
+      // Old parts are converted when merged as well as when read.
+      await legacy.command({ query: "optimize table generations final" });
+
+      expect(await credentialColumns(legacy, generation.generation_id)).toEqual(
+        [
+          {
+            api_key_id: generation.properties.api_key_id,
+            credential_kind: "api_key",
+            client_id: null,
+          },
+        ],
+      );
+    } finally {
+      await clickhouse.command({ query: `drop database ${database}` });
+      await legacy.close();
+    }
   });
 });

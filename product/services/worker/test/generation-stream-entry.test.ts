@@ -19,6 +19,84 @@ describe("generation stream entries", () => {
     });
   });
 
+  it("keeps an API key event without credential fields unchanged", () => {
+    const { event: parsed } = parseGenerationStreamEntry(entry);
+
+    expect(parsed.properties).toStrictEqual(event.properties);
+    expect(parsed.properties).not.toHaveProperty("credential_kind");
+    expect(parsed.properties).not.toHaveProperty("client_id");
+  });
+
+  it.each([
+    [
+      "a user token with a null API key",
+      {
+        api_key_id: null,
+        credential_kind: "user_token",
+        client_id: "grad-cli",
+      },
+    ],
+    [
+      "a service token without an API key",
+      {
+        api_key_id: undefined,
+        credential_kind: "service_token",
+        client_id: "service:grad",
+      },
+    ],
+    [
+      "an API key that names its credential kind",
+      { credential_kind: "api_key", client_id: null },
+    ],
+  ] as const)("accepts %s", (_case, credential) => {
+    const properties = JSON.parse(
+      JSON.stringify({ ...event.properties, ...credential }),
+    );
+
+    const parsed = parseGenerationStreamEntry({
+      ...entry,
+      message: { ...entry.message, properties: JSON.stringify(properties) },
+    });
+
+    expect(parsed.event.properties).toStrictEqual(properties);
+  });
+
+  it.each([
+    ["an unknown credential kind", { credential_kind: "oauth_token" }],
+    ["a keyless event without a credential kind", { api_key_id: null }],
+    [
+      "a keyless event that claims an API key",
+      { api_key_id: null, credential_kind: "api_key" },
+    ],
+    ["a user token that names an API key", { credential_kind: "user_token" }],
+    ["an empty client ID", { client_id: "" }],
+    [
+      "a user token without a client ID",
+      { api_key_id: null, credential_kind: "user_token" },
+    ],
+    ["an API key event that names a client", { client_id: "grad-cli" }],
+    [
+      "an explicit API key event that names a client",
+      { credential_kind: "api_key", client_id: "grad-cli" },
+    ],
+    [
+      "a service token with a null client ID",
+      { api_key_id: null, credential_kind: "service_token", client_id: null },
+    ],
+  ])("rejects %s", (_case, credential) => {
+    const message = {
+      ...entry.message,
+      properties: JSON.stringify({ ...event.properties, ...credential }),
+    };
+
+    expect(() => parseGenerationStreamEntry({ ...entry, message })).toThrow(
+      expect.objectContaining({
+        code: "EINVALID_GENERATION_EVENT",
+        cause: expect.any(ZodError),
+      }),
+    );
+  });
+
   it.each([
     ["an extra field", { ...entry.message, prompt: "secret" }],
     ["a missing field", { generation_id: event.generation_id }],

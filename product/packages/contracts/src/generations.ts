@@ -35,7 +35,11 @@ const generationPropertyFields = {
   external_id: z.string().max(300).nullable(),
   organization_id: UuidSchema,
   workspace_id: UuidSchema,
-  api_key_id: UuidSchema,
+  api_key_id: UuidSchema.nullable().optional(),
+  credential_kind: z
+    .enum(["api_key", "user_token", "service_token"])
+    .optional(),
+  client_id: BoundedIdentifierSchema.nullable().optional(),
   model_id: BoundedIdentifierSchema,
   served_release_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   status: GenerationStatusSchema,
@@ -78,6 +82,33 @@ export const GenerationPropertiesSchema = z
       service_tier: ServiceTierSchema,
     }),
   ])
+  .superRefine(({ api_key_id, credential_kind, client_id }, context) => {
+    const keyed = api_key_id !== null && api_key_id !== undefined;
+    const kind = credential_kind ?? (keyed ? "api_key" : undefined);
+
+    if (kind === undefined || keyed !== (kind === "api_key"))
+      context.addIssue({
+        code: "custom",
+        message:
+          "api_key_id is set exactly when credential_kind is api_key; a keyless event names its credential_kind",
+        path: ["credential_kind"],
+      });
+
+    // docs/AUTH_TOKENS.md §6: every token names the client that obtained it,
+    // and an API key has no OAuth client.
+    if (kind !== undefined && kind !== "api_key" && !client_id)
+      context.addIssue({
+        code: "custom",
+        message: "An event made with an access token names its client_id",
+        path: ["client_id"],
+      });
+    if (kind === "api_key" && client_id !== null && client_id !== undefined)
+      context.addIssue({
+        code: "custom",
+        message: "An event made with an API key has no client_id",
+        path: ["client_id"],
+      });
+  })
   .openapi("GenerationProperties");
 
 export const GenerationSettledSchema = z

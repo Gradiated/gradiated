@@ -26,25 +26,18 @@ export interface OAuthConfiguration {
   consoleUrl: string;
   mcpResource: string;
   trainingResource?: string | undefined;
-  inferenceResource?: string | undefined;
 }
 
-export const OAUTH_INFERENCE_SCOPE = "inference";
 export const REFRESH_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 // A replay of a just-rotated refresh token within this window gets the same answer.
 export const REFRESH_TOKEN_REUSE_INTERVAL_SECONDS = 30;
 
 const MCP_SCOPES = [OAUTH_WORKSPACE_SCOPE, "offline_access"];
-// grad logins hold training and inference; the audience a token names decides which applies.
-const GRAD_SCOPES = [
-  OAUTH_TRAINING_SCOPE,
-  OAUTH_INFERENCE_SCOPE,
-  "offline_access",
-];
+// grad logins hold training. Inference takes grad_ API keys only (docs/AUTH_TOKENS.md §8).
+const GRAD_SCOPES = [OAUTH_TRAINING_SCOPE, "offline_access"];
 export const ALL_SCOPES = [
   OAUTH_WORKSPACE_SCOPE,
   OAUTH_TRAINING_SCOPE,
-  OAUTH_INFERENCE_SCOPE,
   "offline_access",
 ];
 
@@ -61,8 +54,7 @@ export const splitScopes = (scope: unknown): string[] =>
 
 export const hasMixedScopes = (scopes: readonly string[]) =>
   scopes.includes(OAUTH_WORKSPACE_SCOPE) &&
-  (scopes.includes(OAUTH_TRAINING_SCOPE) ||
-    scopes.includes(OAUTH_INFERENCE_SCOPE));
+  scopes.includes(OAUTH_TRAINING_SCOPE);
 
 const invalidGrant = (description: string) =>
   new APIError("BAD_REQUEST", {
@@ -161,19 +153,9 @@ export const gradiatedOAuthProvider = ({
         allowedScopes: GRAD_SCOPES,
         accessTokenTtl: ACCESS_TOKEN_LIFETIME_SECONDS,
       },
-      {
-        identifier: resources.inference,
-        name: "Gradiated Inference",
-        allowedScopes: GRAD_SCOPES,
-        accessTokenTtl: ACCESS_TOKEN_LIFETIME_SECONDS,
-      },
     ],
     clientRegistrationDefaultResources: [resources.mcp],
-    clientRegistrationAllowedResources: [
-      resources.mcp,
-      resources.training,
-      resources.inference,
-    ],
+    clientRegistrationAllowedResources: [resources.mcp, resources.training],
   }) as unknown as BetterAuthPlugin;
 
 const oauthError = (error: string, description: string): APIError =>
@@ -219,12 +201,11 @@ const deviceCodeGrant =
     });
   };
 
-// grad's device-flow client: public, and linked to grad's two resources.
+// grad's device-flow client: public, and linked to grad's training resource.
 export const builtInOAuthClients = (resources: OAuthResources) => ({
   resources: [
     { identifier: resources.mcp, name: "Gradiated MCP" },
     { identifier: resources.training, name: "Gradiated Training" },
-    { identifier: resources.inference, name: "Gradiated Inference" },
   ],
   clients: [
     {
@@ -234,7 +215,7 @@ export const builtInOAuthClients = (resources: OAuthResources) => ({
       grantTypes: [OAUTH_DEVICE_CODE_GRANT_TYPE, "refresh_token"],
       tokenEndpointAuthMethod: "none",
       clientCredentialsScopes: [],
-      resources: [resources.training, resources.inference],
+      resources: [resources.training],
       metadata: null,
     },
   ],
@@ -264,11 +245,11 @@ const isLoopback = (uri: unknown) => {
 
 // Desktop MCP and CLI clients register loopback redirect URIs without an
 // application type, which the provider would otherwise treat as a web client
-// and reject. grad clients (training or inference scope) are linked to both of
-// grad's resources without specifying Better Auth's non-standard `resources`
+// and reject. grad clients (training scope) are linked to grad's training
+// resource without specifying Better Auth's non-standard `resources`
 // registration field.
 export const nativeLoopbackRegistration = (
-  resources: Pick<OAuthResources, "training" | "inference">,
+  resources: Pick<OAuthResources, "training">,
 ): BetterAuthPlugin => ({
   id: "native-loopback-registration",
   hooks: {
@@ -284,7 +265,7 @@ export const nativeLoopbackRegistration = (
             throw new APIError("BAD_REQUEST", {
               error: "invalid_scope",
               error_description:
-                "Cannot combine the mcp scope with training or inference in a single client registration.",
+                "Cannot combine the mcp scope with training in a single client registration.",
             });
           }
 
@@ -300,12 +281,9 @@ export const nativeLoopbackRegistration = (
             updated = { ...body, application_type: "native" };
           }
 
-          if (
-            scopes.includes(OAUTH_TRAINING_SCOPE) ||
-            scopes.includes(OAUTH_INFERENCE_SCOPE)
-          ) {
+          if (scopes.includes(OAUTH_TRAINING_SCOPE)) {
             const resourceList = resourcesOf(Reflect.get(body, "resources"));
-            const missing = [resources.training, resources.inference].filter(
+            const missing = [resources.training].filter(
               (resource) => !resourceList.includes(resource),
             );
 
@@ -332,7 +310,7 @@ export const nativeLoopbackRegistration = (
             throw new APIError("BAD_REQUEST", {
               error: "invalid_scope",
               error_description:
-                "Cannot combine the mcp scope with training or inference in one authorization request.",
+                "Cannot combine the mcp scope with training in one authorization request.",
             });
           }
         }),

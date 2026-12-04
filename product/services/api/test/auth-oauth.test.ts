@@ -214,7 +214,7 @@ it("issues a workspace-bound JWT access token to a dynamically registered MCP cl
     revocation_endpoint: `${baseUrl}/api/auth/oauth2/revoke`,
     device_authorization_endpoint: `${baseUrl}/api/auth/oauth2/device/code`,
     code_challenge_methods_supported: ["S256"],
-    scopes_supported: ["mcp", "training", "inference", "offline_access"],
+    scopes_supported: ["mcp", "training", "offline_access"],
     grant_types_supported: expect.arrayContaining([
       "authorization_code",
       "refresh_token",
@@ -243,10 +243,6 @@ it("dynamically registers a loopback grad client with PKCE and links grad's reso
   expect(records.oauthClientResource).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ clientId, resourceId: baseUrl }),
-      expect.objectContaining({
-        clientId,
-        resourceId: `${baseUrl}/inference`,
-      }),
     ]),
   );
 

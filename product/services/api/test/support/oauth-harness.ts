@@ -21,7 +21,6 @@ export const baseUrl = "https://api.gradiated.test";
 export const consoleUrl = "https://console.gradiated.test";
 export const mcpResource = "https://mcp.gradiated.test/mcp";
 export const trainingResource = baseUrl;
-export const inferenceResource = `${baseUrl}/inference`;
 export const redirectUri = "http://127.0.0.1:43123/callback";
 
 const sessionCookie = (response: Response) =>

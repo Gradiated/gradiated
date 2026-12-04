@@ -96,7 +96,6 @@ export const createApp = ({
   oauthResources = {
     mcp: "https://mcp.gradiated.com/mcp",
     training: "https://api.gradiated.com",
-    inference: "https://api.gradiated.com/inference",
   },
   metrics,
   sendInvitation,

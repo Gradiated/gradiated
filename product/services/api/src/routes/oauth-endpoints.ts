@@ -13,7 +13,7 @@ import {
   type OAuthResources,
 } from "../auth/access-tokens.js";
 import { readBearer } from "../auth/credentials.js";
-import { hasMixedScopes, OAUTH_INFERENCE_SCOPE } from "../auth/oauth.js";
+import { hasMixedScopes } from "../auth/oauth.js";
 import type { ApiEnvironment, AuthService } from "../types.js";
 
 export interface OAuthEndpointDependencies {
@@ -171,14 +171,13 @@ const prefixTokenResponse = async (response: Response) => {
   );
 };
 
-const isGradScope = (scope: string) =>
-  scope === OAUTH_TRAINING_SCOPE || scope === OAUTH_INFERENCE_SCOPE;
+const isGradScope = (scope: string) => scope === OAUTH_TRAINING_SCOPE;
 
 export const registerOAuthEndpointRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   { auth, consoleUrl, resources, oauthDevice }: OAuthEndpointDependencies,
 ): void => {
-  const gradResources = new Set([resources.training, resources.inference]);
+  const gradResources = new Set([resources.training]);
 
   // A client registered for one resource may omit it; one registered for several must name it.
   const resolveResource = async (
@@ -219,7 +218,7 @@ export const registerOAuthEndpointRoutes = (
       if (hasMixedScopes(splitScope(url.searchParams.get("scope"))))
         return oauthError(
           "invalid_scope",
-          "Cannot combine the mcp scope with training or inference in one request.",
+          "Cannot combine the mcp scope with training in one request.",
         );
 
       if (!url.searchParams.has("resource")) {
@@ -247,7 +246,7 @@ export const registerOAuthEndpointRoutes = (
     if (params && hasMixedScopes(splitScope(first(params, "scope"))))
       return oauthError(
         "invalid_scope",
-        "Cannot combine the mcp scope with training or inference in one request.",
+        "Cannot combine the mcp scope with training in one request.",
       );
 
     return forwardToBetterAuth(auth, context.req.raw, { body: rawBody });
@@ -349,7 +348,7 @@ export const registerOAuthEndpointRoutes = (
     if (hasMixedScopes(splitScope(first(params, "scope"))))
       return oauthError(
         "invalid_scope",
-        "Cannot combine the mcp scope with training or inference in one request.",
+        "Cannot combine the mcp scope with training in one request.",
       );
 
     return prefixTokenResponse(

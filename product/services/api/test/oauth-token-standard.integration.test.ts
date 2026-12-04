@@ -13,7 +13,6 @@ import {
 import {
   consoleUrl,
   createOAuthHarness,
-  inferenceResource,
   mcpResource,
   pkcePair,
   redirectLocation,
@@ -121,7 +120,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         redirect_uris: [redirectUri],
         token_endpoint_auth_method: "none",
         grant_types: ["authorization_code", "refresh_token"],
-        scope: "training inference offline_access",
+        scope: "training offline_access",
       }),
     });
     expect(response.status).toBe(201);
@@ -234,9 +233,8 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
   const deviceLogin = async (user: SignedInUser, workspaceId: string) => {
     const started = await startDevice([
       ["client_id", "grad-cli"],
-      ["scope", "training inference offline_access"],
+      ["scope", "training offline_access"],
       ["resource", trainingResource],
-      ["resource", inferenceResource],
     ]);
     expect(started.status).toBe(200);
     const { device_code, user_code } = (await started.json()) as {
@@ -262,7 +260,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       device_authorization_endpoint: expect.stringMatching(
         /\/api\/auth\/oauth2\/device\/code$/,
       ),
-      scopes_supported: ["mcp", "training", "inference", "offline_access"],
+      scopes_supported: ["mcp", "training", "offline_access"],
     });
     expect(metadata.grant_types_supported).toEqual(
       expect.arrayContaining([
@@ -285,8 +283,8 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       const { code, verifier } = await authorize({
         user,
         clientId,
-        scope: "training inference offline_access",
-        resources: [trainingResource, inferenceResource],
+        scope: "training offline_access",
+        resources: [trainingResource],
         workspaceId: lab.id,
       });
 
@@ -310,20 +308,19 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       expect(String(claims.scope).split(" ")).toContain("training");
       expect(first.refresh_token).toMatch(/^gradr_/);
 
-      const forInference = await token([
+      const refreshed = await token([
         ["grant_type", "refresh_token"],
         ["refresh_token", first.refresh_token!],
         ["client_id", clientId],
-        ["resource", inferenceResource],
+        ["resource", trainingResource],
       ]);
-      expect(forInference.status).toBe(200);
-      const second = (await forInference.json()) as TokenBody;
-      const inferenceClaims = await expectAccessToken(second, {
-        audience: inferenceResource,
+      expect(refreshed.status).toBe(200);
+      const second = (await refreshed.json()) as TokenBody;
+      await expectAccessToken(second, {
+        audience: trainingResource,
         user,
         workspaceId: lab.id,
       });
-      expect(String(inferenceClaims.scope).split(" ")).toContain("inference");
       expect(second.refresh_token).toMatch(/^gradr_/);
       expect(second.refresh_token).not.toBe(first.refresh_token);
 
@@ -342,8 +339,8 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       const { code, verifier } = await authorize({
         user,
         clientId,
-        scope: "training inference offline_access",
-        resources: [trainingResource, inferenceResource],
+        scope: "training offline_access",
+        resources: [trainingResource],
         workspaceId: user.workspaceId,
       });
 
@@ -364,7 +361,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         ["client_id", clientId],
         ["code_verifier", verifier],
         ["resource", trainingResource],
-        ["resource", inferenceResource],
+        ["resource", mcpResource],
       ]);
       expect(two.status).toBe(400);
       expect(await two.json()).toMatchObject({ error: "invalid_target" });
@@ -401,8 +398,8 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       const { code, verifier } = await authorize({
         user,
         clientId,
-        scope: "training inference offline_access",
-        resources: [trainingResource, inferenceResource],
+        scope: "training offline_access",
+        resources: [trainingResource],
         workspaceId: user.workspaceId,
       });
       const issued = (await (
@@ -527,14 +524,14 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       expect(body.refresh_token).toMatch(/^gradr_/);
     });
 
-    it("refuses the mcp scope next to training or inference", async () => {
+    it("refuses the mcp scope next to training", async () => {
       const user = await harness.signInNewUser("mixed@example.test");
       const clientId = await registerMcpClient();
       const query = new URLSearchParams({
         response_type: "code",
         client_id: clientId,
         redirect_uri: redirectUri,
-        scope: "mcp inference",
+        scope: "mcp training",
         code_challenge: pkcePair().challenge,
         code_challenge_method: "S256",
       });
@@ -575,16 +572,16 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       expect(claims.client_id).toBe("grad-cli");
       expect(body.refresh_token).toMatch(/^gradr_/);
 
-      // better-auth 1.7.7 kept only the polled resource on device refresh tokens.
-      const forInference = await token([
+      // The refresh token keeps the approved workspace.
+      const refreshed = await token([
         ["grant_type", "refresh_token"],
         ["refresh_token", body.refresh_token!],
         ["client_id", "grad-cli"],
-        ["resource", inferenceResource],
+        ["resource", trainingResource],
       ]);
-      expect(forInference.status).toBe(200);
-      await expectAccessToken((await forInference.json()) as TokenBody, {
-        audience: inferenceResource,
+      expect(refreshed.status).toBe(200);
+      await expectAccessToken((await refreshed.json()) as TokenBody, {
+        audience: trainingResource,
         user,
         workspaceId: lab.id,
       });
@@ -661,7 +658,6 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       const { id } = await startedRow([
         ["client_id", "grad-cli"],
         ["resource", trainingResource],
-        ["resource", inferenceResource],
       ]);
       const { rows } = await harness.pool.query<{
         resource: string | null;
@@ -673,7 +669,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       expect(rows).toEqual([
         {
           resource: trainingResource,
-          resources: [trainingResource, inferenceResource],
+          resources: [trainingResource],
         },
       ]);
     });
@@ -729,8 +725,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         ]);
 
       for (const resources of [
-        [],
-        [trainingResource, inferenceResource],
+        [trainingResource, mcpResource],
         [mcpResource],
       ]) {
         const refused = await poll(resources);
@@ -740,10 +735,10 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         });
       }
 
-      const issued = await poll([inferenceResource]);
+      const issued = await poll([trainingResource]);
       expect(issued.status).toBe(200);
       await expectAccessToken((await issued.json()) as TokenBody, {
-        audience: inferenceResource,
+        audience: trainingResource,
         user,
         workspaceId: user.workspaceId,
       });

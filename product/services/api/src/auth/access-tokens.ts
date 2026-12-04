@@ -9,7 +9,6 @@ export const CONSOLE_CLIENT_ID = "gradiated-console";
 
 export interface OAuthResources {
   training: string;
-  inference: string;
   mcp: string;
 }
 
@@ -17,11 +16,8 @@ export const resolveOAuthResources = (input: {
   baseUrl: string;
   mcpResource: string;
   trainingResource?: string | undefined;
-  inferenceResource?: string | undefined;
 }): OAuthResources => ({
   training: input.trainingResource ?? input.baseUrl,
-  inference:
-    input.inferenceResource ?? `${input.baseUrl.replace(/\/+$/, "")}/inference`,
   mcp: input.mcpResource,
 });
 

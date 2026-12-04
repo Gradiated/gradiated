@@ -188,7 +188,6 @@ const auth = createAuthService(database, {
     consoleUrl: environment.CONSOLE_URL,
     mcpResource: environment.MCP_RESOURCE_URL,
     trainingResource: environment.BETTER_AUTH_URL,
-    inferenceResource: environment.INFERENCE_RESOURCE_URL,
   },
   oauthDevice,
   describeMember: (userId, workspaceId) =>

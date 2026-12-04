@@ -115,10 +115,13 @@ const basicClientId = (authorization: string | undefined) => {
 
   const decoded = Buffer.from(match[1], "base64").toString("utf8");
   const separator = decoded.indexOf(":");
+  if (separator <= 0) return undefined;
 
-  return separator > 0
-    ? decodeURIComponent(decoded.slice(0, separator))
-    : undefined;
+  try {
+    return decodeURIComponent(decoded.slice(0, separator));
+  } catch {
+    return undefined;
+  }
 };
 
 const forwardToBetterAuth = (

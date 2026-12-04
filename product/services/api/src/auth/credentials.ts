@@ -269,6 +269,8 @@ export const servicePrincipal = (
 ): ServicePrincipal | undefined =>
   claims.actor === undefined &&
   SERVICE_SUBJECT.test(claims.subject) &&
+  claims.workspaceId === undefined &&
+  claims.organizationId === undefined &&
   (scope === undefined || claims.scopes.includes(scope))
     ? {
         service: claims.subject,

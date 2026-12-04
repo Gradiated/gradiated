@@ -68,6 +68,29 @@ describe("the shared access-token vectors", () => {
   });
 });
 
+describe("service principals", () => {
+  it("refuses a service token that names a workspace or organization", async () => {
+    const vector = vectors.cases.find(
+      ({ name }) => name === "service_internal",
+    )!;
+    const claims = await verifier()(vector.token, vectors.audiences.internal);
+
+    expect(servicePrincipal(claims!)).toBeDefined();
+    expect(
+      servicePrincipal({
+        ...claims!,
+        workspaceId: vectors.member.workspace_id,
+      }),
+    ).toBeUndefined();
+    expect(
+      servicePrincipal({
+        ...claims!,
+        organizationId: vectors.member.organization_id,
+      }),
+    ).toBeUndefined();
+  });
+});
+
 describe("the JWKS cache", () => {
   const token = vectors.cases.find(
     ({ name }) => name === "user_training",

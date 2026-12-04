@@ -129,7 +129,7 @@ describe("RichMathText", () => {
 
 describe("Paper library KaTeX rendering", () => {
   it("renders all published papers with zero KaTeX error spans", () => {
-    expect(papers.length).toBe(10);
+    expect(papers.length).toBe(9);
 
     let totalKatexPapers = 0;
     for (const paper of papers) {

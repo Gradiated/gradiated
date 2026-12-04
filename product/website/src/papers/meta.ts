@@ -98,7 +98,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Generalized Knowledge Distillation",
     year: 2024,
     oneLiner:
-      "Fix exposure bias in model distillation by training the student on its own generated rollouts using generalized Jensen-Shannon divergence against a larger teacher.",
+      "A small model can follow the teacher’s examples and still go off track when writing on its own. GKD lets the student generate an answer, then uses the teacher’s next-token predictions to train it on the path it actually took.",
     linesOfCode: 26,
     computeTier: "1× GPU · Interactive Trainer",
   },
@@ -109,19 +109,8 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Knowledge Distillation with Reverse KL",
     year: 2024,
     oneLiner:
-      "Stop small students from smearing probability mass over hallucinated tails — minimize reverse KL on-policy so the student locks onto the teacher's sharpest modes.",
+      "A small model can confidently give an answer its teacher considers unlikely. MiniLLM trains on the student’s own answers and uses reverse KL to push down choices the student favors much more than the teacher does.",
     linesOfCode: 25,
     computeTier: "1× GPU · Interactive Trainer",
-  },
-  {
-    slug: "s1",
-    category: "Inference-time reasoning",
-    shortTitle: "s1",
-    expandedName: "Simple Test-Time Scaling",
-    year: 2025,
-    oneLiner:
-      "Unlock predictable test-time scaling with SFT on just 1,000 curated traces plus deterministic 'Wait'-token budget forcing at inference time.",
-    linesOfCode: 31,
-    computeTier: "1× GPU · Managed CLI",
   },
 ];

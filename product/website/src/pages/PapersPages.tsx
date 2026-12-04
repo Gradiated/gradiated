@@ -307,8 +307,8 @@ export const PapersIndexPage = ({
   const otherRlPapers = reinforcementLearning.filter(
     (paper) => !grpoFamily.has(paper.slug),
   );
-  const otherPapers = visible.filter(
-    (paper) => paper.category !== "Reinforcement Learning",
+  const distillationPapers = visible.filter(
+    (paper) => paper.category === "Distillation",
   );
 
   const hasActiveFilter = query.trim().length > 0 || category !== "All";
@@ -499,10 +499,10 @@ export const PapersIndexPage = ({
                   ) : null}
                 </section>
               ) : null}
-              {otherPapers.length > 0 ? (
+              {distillationPapers.length > 0 ? (
                 <PaperCatalogListing
-                  items={otherPapers}
-                  label="Distillation and inference-time paper index"
+                  items={distillationPapers}
+                  label="Distillation paper index"
                   view={view}
                 />
               ) : null}

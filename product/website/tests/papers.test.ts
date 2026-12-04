@@ -67,12 +67,12 @@ grad datasets import hf HuggingFaceH4/ultrafeedback_binarized --split train_pref
 grad train --dataset ultrafeedback-dpo --name dpo-qwen3-8b --recipe dpo --model qwen/qwen3-8b --beta 0.1 --max-cost-usd 5 --wait
 grad artifacts download dpo-qwen3-8b@latest --output ./dpo-qwen3-8b`,
 };
-const s1Paper = paperBySlug("s1")!;
+const gkdPaper = paperBySlug("gkd")!;
 const trainerPaper = paperBySlug("cispo")!;
 
 describe("papers catalog invariants", () => {
   it("contains the curated papers with strictly honest 1-GPU one-click eligibility", () => {
-    expect(papers.length).toBe(10);
+    expect(papers.length).toBe(9);
 
     const slugs = new Set(papers.map((p) => p.slug));
     expect([...slugs]).toEqual([
@@ -85,7 +85,6 @@ describe("papers catalog invariants", () => {
       "vapo",
       "gkd",
       "minillm",
-      "s1",
     ]);
 
     const oneClickPapers = papers.filter((p) => p.oneClick !== null);
@@ -320,7 +319,7 @@ describe("papers helpers", () => {
     );
     expect(defaultUrl.searchParams.get("hf_limit")).toBe("4000");
 
-    expect(buildOneClickConsoleUrl(s1Paper)).toBeNull();
+    expect(buildOneClickConsoleUrl(gkdPaper)).toBeNull();
     expect(buildOneClickConsoleUrl(trainerPaper)).toBeNull();
   });
 
@@ -433,14 +432,14 @@ describe("papers helpers", () => {
     expect(
       filterPapers(papers, {
         category: "All",
-        query: s1Paper.arxivId,
+        query: gkdPaper.arxivId,
       }),
-    ).toEqual([s1Paper]);
+    ).toEqual([gkdPaper]);
   });
 
   it("computes library stats and single-GPU model filters", () => {
     const stats = computeLibraryStats(papers);
-    expect(stats.total).toBe(10);
+    expect(stats.total).toBe(9);
     expect(stats.oneClickCount).toBe(0);
     expect(stats.medianLoc).toBeGreaterThan(0);
 
@@ -468,7 +467,9 @@ describe("papers pages SSR", () => {
     );
     expect(html).toContain(grpoPaper.shortTitle);
     expect(html).toContain(trainerPaper.shortTitle);
-    expect(html).toContain(s1Paper.shortTitle);
+    expect(html).toContain(gkdPaper.shortTitle);
+    expect(html).not.toContain("Inference-time reasoning");
+    expect(html).not.toContain('href="/papers/s1/"');
 
     expect(html).toContain('id="paper-reinforcement-learning"');
     expect(html).toContain('id="paper-grpo-family">GRPO Family</h3>');
@@ -482,13 +483,13 @@ describe("papers pages SSR", () => {
       expect(html).toContain(`href="/papers/${slug}/"`);
     }
 
-    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(10);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(9);
 
     expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
     expect(html).not.toContain(">Launch<svg");
     expect(html).not.toContain("Launch 1× GPU");
 
-    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(10);
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(9);
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).not.toContain(`>${grpoPaper.arxivId}<`);
 
@@ -509,9 +510,9 @@ describe("papers pages SSR", () => {
       ),
     );
 
-    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(10);
-    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(10);
-    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(10);
+    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(9);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(9);
+    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(9);
     expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
     expect(html).toContain(grpoPaper.authors);
     expect(html).toContain(trainerPaper.authors);
@@ -598,7 +599,7 @@ describe("papers pages SSR", () => {
 
   it("renders all published paper pages with calm Run with grad sidebar, no Launch CTA, and zero KaTeX errors", () => {
     const nonOneClick = papers.filter((p) => p.oneClick === null);
-    expect(nonOneClick.length).toBe(10);
+    expect(nonOneClick.length).toBe(9);
 
     for (const paper of nonOneClick) {
       const html = renderToString(

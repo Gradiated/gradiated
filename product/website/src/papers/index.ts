@@ -1,6 +1,5 @@
 import { distillationPapers } from "./distillation";
 import { rlReasoningPapers } from "./rl-reasoning";
-import { inferenceTimePapers } from "./inference-time";
 import type { PaperGuide } from "./types";
 
 export type {
@@ -23,7 +22,6 @@ export { paperCategories } from "./types";
 export const papers: PaperGuide[] = [
   ...rlReasoningPapers,
   ...distillationPapers,
-  ...inferenceTimePapers,
 ];
 
 export const paperBySlug = (slug: string): PaperGuide | undefined =>

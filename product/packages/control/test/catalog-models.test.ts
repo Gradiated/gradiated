@@ -123,6 +123,8 @@ describe("model configurations", () => {
     "posthog/jeeves": { input: [20, 20], output: [0] },
     "posthog/jevk5": { input: [20, 20], output: [0] },
     // Placeholder until router pricing is set; the model starts unavailable.
+    "gradiated/router-1": { input: [20, 20], output: [0] },
+    // Retired: the router runtime's base before it was renamed gradiated/router-1.
     "gradiated/router-heads": { input: [20, 20], output: [0] },
   };
 
@@ -162,6 +164,7 @@ describe("model configurations", () => {
       "z-ai/glm-5.3": "z-ai/glm-5.3",
       "posthog/jeeves": null,
       "posthog/jevk5": null,
+      "gradiated/router-1": null,
       "gradiated/router-heads": null,
     });
     for (const mapping of Object.values(mappings)) {
@@ -324,6 +327,22 @@ it("retires original DeepSeek Flash and keeps 1017 as an explicit selection", ()
   expect(replacement?.status).toBe("available");
 });
 
+it("renames the router runtime's base gradiated/router-1 and retires gradiated/router-heads", () => {
+  const model = catalogModels.find((item) => item.id === "gradiated/router-1");
+
+  expect(model).toMatchObject({
+    name: "router-1",
+    status: "unavailable",
+    type: "decision",
+  });
+  expect(
+    catalogModels.some((item) => item.id === "gradiated/router-heads"),
+  ).toBe(false);
+  expect(
+    legacyModels.find((item) => item.id === "gradiated/router-heads")?.status,
+  ).toBe("retired");
+});
+
 it("identifies Dealign weights separately from the stock training base", () => {
   const model = catalogModels.find((item) => item.id === "glm-5.3-flash-cyber");
   const retired = legacyModels.find(
@@ -415,13 +434,13 @@ it("backfills each existing model with the type its definition declares", () => 
   const backfilled = [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]);
 
   expect(backfilled.sort()).toEqual(
-    // Owned models and the router runtime's model are new rows, written with their type.
+    // Owned models and the router runtime's models are new rows, written with their type.
     [...catalogModels, ...legacyModels, ...trainingOnlyModels()]
       .filter(
         (model) =>
           model.type === "decision" &&
           !("owner" in model) &&
-          model.id !== "gradiated/router-heads",
+          !model.id.startsWith("gradiated/router-"),
       )
       .map((model) => model.id)
       .sort(),

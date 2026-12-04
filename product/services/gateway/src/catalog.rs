@@ -104,6 +104,15 @@ impl<'a> ProviderModel<'a> {
         if valid_deployments.is_empty() && !catalog.external_capacity {
             return None;
         }
+        // A base only heads-only runtimes serve (the router runtime's gradiated/router-1) is
+        // never callable under its own name: customers call their published versions.
+        if !valid_deployments.is_empty()
+            && valid_deployments
+                .iter()
+                .all(|deployment| deployment.release.serves_only_heads())
+        {
+            return None;
+        }
 
         let mut regions = valid_deployments
             .into_iter()
@@ -555,6 +564,9 @@ mod tests {
         for deployment in &mut invalid_deployments.deployments {
             deployment.service_url = "ftp://runtime.internal".to_owned();
         }
+        let mut heads_only = model();
+        heads_only.deployments[0].release.protocol = Some(crate::RuntimeProtocol::SystemOne);
+        heads_only.deployments[0].release.head_formats = Some(vec!["router_bundle".to_owned()]);
         let mut unrepresentable_maximum = model();
         unrepresentable_maximum.properties.output_modalities[0]
             .max_length
@@ -565,6 +577,7 @@ mod tests {
             ("missing release", missing_release),
             ("missing deployment", missing_deployment),
             ("invalid deployments", invalid_deployments),
+            ("served only by a heads-only runtime", heads_only),
             ("unrepresentable maximum", unrepresentable_maximum),
         ] {
             assert!(publish(model, 1).is_none(), "{name}");

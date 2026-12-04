@@ -360,7 +360,7 @@ export const createArtifactPublisher = ({
   };
 
   // A head bundle's version attaches to its backbone's catalog model (the router
-  // runtime's gradiated/router-heads, or linden-1) as LoRA versions attach to their
+  // runtime's gradiated/router-1, or linden-1) as LoRA versions attach to their
   // base (task_versions.base_model_id references models): configuring a backbone
   // before that model exists leaves publishing off rather than failing the insert.
   const servedHeadBackbone = async (

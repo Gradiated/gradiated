@@ -5,7 +5,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.0@sha256:606e70c71c852d03f611b1e56a195d086
 ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_LINK_MODE=copy UV_NO_CACHE=1
 RUN uv python install 3.12.13 \
     && mkdir /bundle && mv "$(uv python dir)"/cpython-3.12.13-linux-x86_64-gnu /bundle/python
-COPY bundles/router-heads/requirements.txt /tmp/requirements.txt
+COPY bundles/router-1/requirements.txt /tmp/requirements.txt
 RUN uv pip install --python /bundle/python/bin/python3 --break-system-packages \
        --no-deps --require-hashes -r /tmp/requirements.txt \
     && uv pip check --python /bundle/python/bin/python3
@@ -14,10 +14,10 @@ FROM dependencies AS package
 COPY bundles/package.sh /package.sh
 COPY runtimes/router/service.py runtimes/router/vendor.py runtimes/router/source.json /bundle/
 COPY runtimes/router/vendor /bundle/vendor
-COPY bundles/router-heads/verify-build.py bundles/router-heads/backbone.json /bundle/
+COPY bundles/router-1/verify-build.py bundles/router-1/backbone.json /bundle/
 COPY runtimes/kev/adapter.py /bundle/kev_http.py
 COPY lora/artifacts.py lora/grants.py lora/head_bundles.py /bundle/lora/
-COPY --chmod=755 bundles/router-heads/entrypoint /bundle/entrypoint
+COPY --chmod=755 bundles/router-1/entrypoint /bundle/entrypoint
 COPY images/gpu-base/base-id /bundle/base-id
 RUN /bundle/python/bin/python3 /bundle/vendor.py && bash /package.sh
 

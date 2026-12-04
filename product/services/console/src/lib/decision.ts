@@ -14,7 +14,7 @@ type SystemOneJson = components["schemas"]["SystemOneJson"];
 
 // The router runtime's catalog model. Published routers are called by their own
 // name; this one answers nothing under its own.
-export const ROUTER_MODEL_ID = "gradiated/router-heads";
+export const ROUTER_MODEL_ID = "gradiated/router-1";
 
 const API_BASE_URL = "https://api.gradiated.com";
 const MAX_QUESTION_NAME = 200;

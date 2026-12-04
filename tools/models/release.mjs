@@ -108,8 +108,8 @@ export const bundles = {
     "product/inference/bundles/kev-9b",
     "product/inference/runtimes/kev/adapter.py",
   ],
-  "router-heads": [
-    "product/inference/bundles/router-heads",
+  "router-1": [
+    "product/inference/bundles/router-1",
     "product/inference/runtimes/router",
     "product/inference/runtimes/kev/adapter.py",
     "product/inference/lora/artifacts.py",

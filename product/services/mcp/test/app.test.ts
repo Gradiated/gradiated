@@ -14,6 +14,8 @@ import { buildTools } from "../src/tools/definitions.js";
 const workspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a94";
 const apiKey = `grad_${"a".repeat(43)}`;
 const oauthToken = `grada_${"t".repeat(32)}`;
+// The same member's next access token after a refresh.
+const rolledOverToken = `grada_${"n".repeat(32)}`;
 const tools = buildTools(loadApiDocument());
 
 const identity = (type: "api_key" | "oauth_token") => ({
@@ -89,7 +91,8 @@ const testApp = ({
 
       if (
         authorization !== `Bearer ${apiKey}` &&
-        authorization !== `Bearer ${oauthToken}`
+        authorization !== `Bearer ${oauthToken}` &&
+        authorization !== `Bearer ${rolledOverToken}`
       )
         return Response.json({ code: "unauthenticated" }, { status: 401 });
 
@@ -542,6 +545,32 @@ describe("call_model", () => {
     );
     expect(exported).toContain(
       'gradiated_mcp_inference_credentials_total{result="cached",service="mcp"} 2',
+    );
+  });
+});
+
+describe("inference keys across a member's tokens", () => {
+  const messages = [{ role: "user", content: "Hello" }];
+
+  it("shares one key between a member's overlapping access tokens", async () => {
+    const { app, fetchApi, metrics } = testApp({
+      inference: () => Response.json({ id: "chatcmpl-1" }),
+    });
+    const call = (token: string) =>
+      callTool(app, "call_model", { model: "acme/support", messages }, token);
+
+    await call(oauthToken);
+    await call(rolledOverToken);
+
+    const keys = fetchApi.mock.calls
+      .filter(([input]) => new URL(String(input)).host === "inference.internal")
+      .map(([, init]) => new Headers(init?.headers).get("authorization"));
+    expect(keys).toEqual([
+      `Bearer grad_${"1".repeat(43)}`,
+      `Bearer grad_${"1".repeat(43)}`,
+    ]);
+    expect(await metrics.registry.metrics()).toContain(
+      'gradiated_mcp_inference_credentials_total{result="minted",service="mcp"} 1',
     );
   });
 });

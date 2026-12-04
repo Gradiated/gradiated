@@ -45,6 +45,11 @@ export interface AccessTokenOwner {
   clientId: string | undefined;
 }
 
+export interface AccessTokenInferenceOwner extends AccessTokenOwner {
+  // The access token's expiry: the derived key never outlives it.
+  expiresAt: Date;
+}
+
 export interface TrainingMemberRecord {
   organizationId: string;
   workspaceId: string;
@@ -85,7 +90,7 @@ export interface WorkspaceApiKeyService {
     workspaceId: string,
   ): Promise<PlaygroundCredentialRecord>;
   createOAuthInferenceCredential(
-    owner: AccessTokenOwner,
+    owner: AccessTokenInferenceOwner,
   ): Promise<PlaygroundCredentialRecord | undefined>;
   revokeApiKey(
     userId: string,
@@ -160,12 +165,16 @@ export const createWorkspaceApiKeyService = (
     userId: string,
     workspaceId: string,
     name: string,
+    notAfter?: Date,
   ): Promise<PlaygroundCredentialRecord> => {
     const workspace = await requirePlayground(database, userId, workspaceId);
 
     const now = new Date();
     const expiresAt = new Date(
-      now.getTime() + PLAYGROUND_CREDENTIAL_LIFETIME_MS,
+      Math.min(
+        now.getTime() + PLAYGROUND_CREDENTIAL_LIFETIME_MS,
+        notAfter?.getTime() ?? Infinity,
+      ),
     );
     const secret = generateApiKeySecret();
     const digest = apiKeyDigest(secret);
@@ -371,10 +380,13 @@ export const createWorkspaceApiKeyService = (
       const owner = await authenticateAccessToken(input);
       if (!owner?.oauthClientId) return undefined;
 
+      if (input.expiresAt.getTime() <= Date.now()) return undefined;
+
       return createHiddenCredential(
         owner.user.id,
         owner.workspaceId,
         mcpCredentialName(owner.oauthClientId),
+        input.expiresAt,
       );
     },
 

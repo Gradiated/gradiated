@@ -159,6 +159,7 @@ export {
   type ApiKeyRecord,
   type CreatedApiKey,
   type PlaygroundCredentialRecord,
+  type AccessTokenInferenceOwner,
   type AccessTokenOwner,
   type TrainingMemberRecord,
   type WorkspaceApiKeyService,

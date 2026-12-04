@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AccessTokenOwner } from "@gradiated/control";
 
-import type { AccessTokenClaims } from "../src/auth/credentials.js";
+import {
+  AccessTokenKeysUnavailable,
+  type AccessTokenClaims,
+} from "../src/auth/credentials.js";
 import {
   anonymous,
   apiKeyId,
@@ -29,6 +32,7 @@ const claims = (
   scopes: ["mcp", "offline_access"],
   actor: undefined,
   tokenId: "jti",
+  expiresAt: 1_764_849_600,
   ...overrides,
 });
 
@@ -253,6 +257,7 @@ describe("POST /api/v1/credentials/current/inference-keys", () => {
       userId: user.id,
       workspaceId,
       clientId: "mcp-client",
+      expiresAt: new Date(1_764_849_600 * 1000),
     });
   });
 
@@ -331,6 +336,31 @@ describe("access tokens", () => {
       );
     }
     expect(verifyAccessToken).not.toHaveBeenCalled();
+  });
+});
+
+describe("signing key outages", () => {
+  it("answer 503 on the credential routes", async () => {
+    const app = createTestApp({
+      auth: {
+        ...anonymous,
+        verifyAccessToken: async () => {
+          throw new AccessTokenKeysUnavailable("down");
+        },
+      },
+    });
+
+    for (const [method, path] of [
+      ["GET", "/api/v1/credentials/current"],
+      ["POST", "/api/v1/credentials/current/inference-keys"],
+    ] as const) {
+      const response = await app.request(path, {
+        method,
+        ...bearer(accessToken),
+      });
+
+      expect(response.status, path).toBe(503);
+    }
   });
 });
 

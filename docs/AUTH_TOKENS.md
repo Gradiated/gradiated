@@ -12,7 +12,7 @@ gateway with OAuth 2.0 access and refresh tokens issued by the product API.
 | Access token | `grada_` + an ES256 JWT (RFC 9068 `typ: at+jwt`), 10 minutes. |
 | Refresh token | `gradr_` + an opaque value, rotating, revocable, 30 days. |
 | Machine credential | `grad_` API keys stay, unchanged, everywhere. |
-| Audiences | Resource URIs for training (grad-server), inference (gateway), the product API (MCP and apps) and internal routes. |
+| Audiences | Resource URIs for training (grad-server), the product API (MCP and apps) and internal routes. Inference takes `grad_` keys only; an inference audience for the gateway is parked (open question 13). |
 | Delegation | RFC 8693 token exchange: grad-server swaps a user's access token for one with `act: {sub: "service:grad"}`. |
 | Service with no user | Client credentials with narrow scopes. |
 | Service client authentication | The service's Kubernetes projected service-account token; no stored secret. |
@@ -136,7 +136,7 @@ better-auth's `oauthProvider` itself rather than by our own token code.
   (`grad login`, auth code + PKCE or the device flow), the SDKs, MCP clients,
   third-party OAuth apps and our services. Each request names its audience
   with an RFC 8707 `resource`. A refresh may name another resource the grant
-  consented to, so one login yields training, inference and API tokens.
+  consented to.
 - **`grad_` API keys** stay the long-lived machine credential, verified exactly
   as today by every service. They are never exchanged for JWTs, and nothing in
   this plan changes how a `grad_` key is accepted.
@@ -148,13 +148,14 @@ better-auth's `oauthProvider` itself rather than by our own token code.
 | `resource` | `aud` | Verifier | Granted to |
 | --- | --- | --- | --- |
 | `https://api.gradiated.com` (today's `BETTER_AUTH_URL`) | `https://api.gradiated.com` | grad-server | User clients (scope `training`) |
-| `https://api.gradiated.com/inference` | same | Gateway | User clients (scope `inference`); services (scope `inference:eval`) |
 | `https://mcp.gradiated.com/mcp` (today's `MCP_RESOURCE_URL`) | same | Product API public routes | MCP and third-party apps (scope `mcp`) |
 | `https://api.gradiated.com/internal` | same | Product API internal routes | Service clients only |
 
 The provider writes the `resource` URI into `aud` (`toAudienceClaim`), so
 audiences are these URIs rather than short names; this document calls them
-training, inference, API and internal.
+training, API and internal. Inference takes `grad_` API keys only: no client,
+SDK or service gets an inference-audience token, and the gateway verifies no
+JWT. That work is parked with the gateway's token stack (open question 13).
 
 ## 3. Prefixes and how better-auth issues them
 
@@ -310,7 +311,7 @@ scanning partner program, and `grada_` once issued in volume:
 | `client_id`, `azp` | The OAuth client that obtained the token. `client_id` is required and non-empty: every verifier (both libraries and the gateway) refuses a token without it. |
 | `act` | Only on delegated tokens (RFC 8693 §4.1): `{"sub": "service:grad"}`. Nested `act` is refused. |
 | `org`, `ws` | UUIDs. Required on user and delegated tokens. Service tokens carry none; a service names the workspace per request (as `X-Gradiated-Workspace` does today) and its scope says it may. |
-| `scope` | Space-separated: `training`, `mcp`, `inference`, `models:deploy`, `models:read`, `inference:eval`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`, `traces:pull`, and today's service scopes. |
+| `scope` | Space-separated: `training`, `mcp`, `models:deploy`, `models:read`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`. `traces:pull` comes with the route that accepts it; `inference` and `inference:eval` with the gateway (open question 13). |
 | `iat`, `exp` | Required; `exp - iat` ≤ 600. |
 | `jti`, `sid` | Audit only; not tracked for replay. |
 
@@ -356,7 +357,7 @@ admin loses admin rights at the next request, not 10 minutes later.
 device flow (`POST /api/auth/oauth2/device/code`, then the token endpoint with
 the device-code grant), with `offline_access` and one `resource` parameter
 for **every** audience the client will need (RFC 8707 allows repeating it;
-`grad login` asks for training and inference). Every token request (code,
+`grad login` asks for training). Every token request (code,
 refresh) names exactly one `resource` when the client is registered for
 several, so `aud` is always one value; a client registered for one resource
 (an MCP client) may omit it and the API fills it in, also on `/authorize`. A
@@ -417,10 +418,12 @@ only by exchange:
 | Billing check | internal | `billing:check` |
 | Usage events | internal | `billing:usage` |
 | Integrations (list, changes, resolve) | internal | `integrations:resolve` |
-| Traces (one workspace's gateway rows, no member acting) | internal | `traces:pull` |
-| Evals at the gateway | inference | `inference:eval` |
 
 Tokens are cached until a minute before `exp`, per resource and scope.
+Traces (`traces:pull`, one workspace's gateway rows with no member acting)
+join this table when a route on the internal listener accepts them; until
+then grad's traces channel keeps the static token. Evals at the gateway
+(`inference:eval`) are parked (open question 13).
 
 **Service client authentication.** Each service is a confidential client
 (`service:grad`, `service:inference`, …) authenticated by its Kubernetes
@@ -466,7 +469,7 @@ This replaces `CLOUD_SERVICE_TOKEN`. A caller outside the cluster uses
 
 - Auth configuration ([`auth/oauth.ts`](../product/services/api/src/auth/oauth.ts)):
   better-auth 1.7.26; `disableJwtPlugin: false`; `prefix.refreshToken:
-  "gradr_"`; resources for training, inference, MCP and internal with
+  "gradr_"`; resources for training, MCP and internal with
   `accessTokenTtl: 600`; `customAccessTokenClaims` for `ws` and `org`;
   `grantTypes` adds `client_credentials`; one extension with the device-code
   grant, the token-exchange grant and the service-account client
@@ -507,7 +510,9 @@ This replaces `CLOUD_SERVICE_TOKEN`. A caller outside the cluster uses
   `cloud/integrations.ts`, `cloud/traces.ts` and `cloud/gateway.ts`, one at a
   time.
 
-**Inference gateway (Rust)** — needs Josh in the loop.
+**Inference gateway (Rust): parked** (open question 13). Inference takes
+`grad_` keys only; when token inference resumes, the gateway work is this, and
+needs Josh in the loop:
 
 - Verify `grada_` with `jsonwebtoken` on the `aws_lc_rs` backend (or
   `aws-lc-rs` directly, already in the tree). JWKS cache as a background task
@@ -540,8 +545,8 @@ This replaces `CLOUD_SERVICE_TOKEN`. A caller outside the cluster uses
 - The Rust SDK does not refresh today (only the CLI does); it gains the same
   refresh as the others.
 - Route by credential: a `grad_` key goes direct, as today; a login goes to
-  grad-server for deploy and identity and to the gateway with an inference
-  token for `select()`/`decide()`.
+  grad-server for deploy and identity. Inference (`select()`/`decide()`)
+  always takes a `grad_` key.
 
 ### 6.1 Libraries
 
@@ -558,13 +563,16 @@ and do not parse or verify tokens themselves.
 **Distribution.** Internal consumers pin the libraries by git commit; nothing
 is published to a registry for them:
 
-- `@gradiated/auth` is a pnpm git dependency,
-  `"@gradiated/auth": "github:Gradiated/grad#<full commit>&path:auth/typescript"`.
-  The package commits its built `dist/` (grad's CI checks it against a fresh
-  build), so installing runs no build step and needs no
-  `onlyBuiltDependencies` entry; Gradiated/grad is public, so CI and the
-  Docker build fetch it without a token, with `--frozen-lockfile`. The exact
-  line is in `auth/typescript/README.md`.
+- `@gradiated/auth` is vendored: `product/vendor/gradiated-auth-<grad
+  commit>.tgz` is the `pnpm pack` of grad's `auth/typescript` at that commit
+  (it commits its built `dist/`), and the API and MCP depend on it with
+  `file:../../vendor/…`. The lockfile pins its integrity and the Docker build
+  copies `vendor/`, so installs need neither GitHub nor a build step. (A pnpm
+  git dependency with `&path:` installs the whole repository from a clean
+  store: pnpm 10.34.5 drops the path from the lockfile.) Re-pin with
+  `gradctl deps gradiated-auth -- --commit <grad commit>`, then `pnpm
+  install`; CI packs the pinned commit again and requires the same bytes.
+  Pin commits on grad `main`.
 - `gradiated-auth` (verify-only, `publish = false`) is a Cargo git dependency
   with `rev = "<full commit>"` and `features = ["http"]`; `cargo build
   --locked` fetches it without a token.
@@ -667,9 +675,13 @@ serving component changes.
   `x-api-key: grad_…` on workspace routes, which was accepted with the key and
   now answers 401: an `Authorization` header always decides (§4 step 1).
   A `grad_` key in either header alone works as before.
-- Canary: before announcing, `grad login`, `grad whoami`, an MCP tool call,
-  and a refresh after 11 minutes, in prod with a staff account; confirm a
-  `grad_` key still trains and infers.
+- Canary: OAuth and MCP sessions can flap while old and new API pods both
+  serve (the canary steps route no traffic: an old pod refuses `grada_` and
+  `gradr_`, a new one `grado_`), so a fresh login may meet a random 401 or
+  `invalid_grant` until 100%; `grad_` keys are never affected. Run the staff
+  checks after the rollout reaches 100%: `grad login`, `grad whoami`, an MCP
+  tool call, and a refresh after 11 minutes, in prod with a staff account;
+  confirm a `grad_` key still trains and infers.
 - Security tests: `gradr_` as bearer → 401 everywhere; another audience → 401;
   `exp - iat` = 601 → 401; HS256, none, EdDSA → 401; missing `typ` → 401;
   tampered payload → 401; a tampered, unknown-`kid`, wrong-`iss` or
@@ -721,7 +733,9 @@ serving component changes.
   exchange 60 s before the subject token expires yields `exp` equal to the
   subject's; an expired subject token → `invalid_grant`.
 
-**Step 3: inference on access tokens. [Josh]**
+**Step 3: inference on access tokens. Parked** (open question 13): SDKs
+and clients use `grad_` keys for inference, and the gateway's token stack
+(#210, #212, #213) waits. When it resumes, the plan is:
 
 - Order, each verified in prod before the next:
   1. worker and usage schema accept `credential_kind`, `client_id` and a null
@@ -777,15 +791,16 @@ then traces (once it exists).
     JWT until its step 3.
 - Restarts: grad-server and product API per channel. No client release.
 - Rollback: flip the channel's setting back to the static token.
-- Security tests: an inference-audience token refused on internal routes; a
+- Security tests: a training-audience token refused on internal routes; a
   user token refused on service-only routes; the static token refused after
   removal.
 
 **Step 5: evals and serving's internal channels. [Josh]**
 
-- Evals: when the gateway's eval lane ships, it accepts the `inference:eval`
-  service token instead of `GATEWAY_EVAL_SERVICE_TOKENS`; grad's
-  `GRAD_CLOUD_GATEWAY_TOKEN` is never introduced.
+- Evals through the gateway are parked with step 3 (open question 13). When
+  the eval lane ships, it accepts an `inference:eval` service token instead of
+  `GATEWAY_EVAL_SERVICE_TOKENS`; grad's `GRAD_CLOUD_GATEWAY_TOKEN` is never
+  introduced.
 - The serving channels of §1.2 stay as they are; this plan does not require
   moving any of them. Each one that moves follows the same rule:
   new credential alongside the old, one host or replica first, then the fleet,
@@ -854,3 +869,10 @@ then traces (once it exists).
    grad-server projected token. Recommendation: an ingress policy that admits
    only grad-server in `training` to port 3005, as part of the in-cluster
    network-policy work Josh is scoping separately.
+13. **Inference on access tokens (parked).** Josh's decision: SDKs accept only
+   `grad_` API keys for inference, and the gateway's token stack (#210, #212,
+   #213) is parked, with evals through the gateway. The product API issues no
+   inference-audience token, no `inference` or `inference:eval` scope, and
+   `service:grad` gets neither. They return together with the gateway work:
+   §6's gateway section and §7 step 3 describe it, and the worker already
+   accepts token usage events (#207).

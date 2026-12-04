@@ -398,14 +398,15 @@ export const registerOAuthEndpointRoutes = (
     )
       return trainingRefused();
 
-    // A service names the channel it needs; it never gets every scope at once.
+    // A service names the one channel it needs (docs/AUTH_TOKENS.md §5): no
+    // token carries several, and a scope is never dropped silently.
     if (
       grantType === "client_credentials" &&
-      splitScope(first(params, "scope")).length === 0
+      splitScope(first(params, "scope")).length !== 1
     )
       return oauthError(
         "invalid_scope",
-        "Client credentials need a scope: the one the channel needs.",
+        "Client credentials take exactly one scope: the one the channel needs.",
       );
 
     if (hasMixedScopes(splitScope(first(params, "scope"))))

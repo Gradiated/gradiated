@@ -107,7 +107,7 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
       client_assertion_type: SERVICE_ACCOUNT_ASSERTION_TYPE,
       client_assertion: serviceAccountToken(),
       resource: internalResource,
-      scope: "billing:prices billing:check",
+      scope: "billing:prices",
       ...fields,
     });
   const clientCredentials = (fields: Record<string, string>) =>
@@ -282,6 +282,18 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
     ["a delegated scope", internalResource, "models:deploy"],
     ["traces:pull", internalResource, "traces:pull"],
     ["no scope", internalResource, ""],
+    // One channel per token, and nothing dropped silently.
+    ["two channels", internalResource, "billing:prices billing:check"],
+    [
+      "every channel",
+      internalResource,
+      "billing:prices billing:check billing:usage integrations:resolve",
+    ],
+    [
+      "a channel and a scope the resource refuses",
+      internalResource,
+      "billing:prices inference:eval",
+    ],
   ])("refuses %s", async (_name, resource, scope) => {
     const response = await clientCredentials({ resource, scope });
 

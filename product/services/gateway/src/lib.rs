@@ -1,3 +1,4 @@
+pub mod access_token;
 mod adapter;
 mod admission;
 pub mod auth;
@@ -15,6 +16,7 @@ mod finalization;
 pub mod generation;
 mod http;
 mod json;
+pub mod jwks;
 mod metrics;
 mod model;
 mod postgres_reader;
@@ -31,6 +33,8 @@ mod session_telemetry;
 mod systemone;
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod token_test_support;
 mod tokenizer;
 mod valkey_auth;
 

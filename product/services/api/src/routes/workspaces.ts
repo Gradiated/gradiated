@@ -24,10 +24,11 @@ import type {
 } from "@gradiated/control";
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 
+import { AccessTokenKeysUnavailable } from "../auth/credentials.js";
 import { RefreshTokenAsBearer } from "../auth/errors.js";
 import {
-  authenticateCredential,
   describeCredential,
+  readCredential,
   type WorkspaceCredentials,
 } from "../auth/workspace-credential.js";
 import { consoleOnly } from "../http/audience.js";
@@ -408,6 +409,11 @@ const credentialOf = async <T>(read: () => Promise<T>) => {
   } catch (error) {
     if (error instanceof RefreshTokenAsBearer)
       throw new ApiProblem(problems.refreshTokenAsBearer);
+    if (error instanceof AccessTokenKeysUnavailable)
+      throw new ApiProblem(
+        problems.unavailable("The signing keys are unavailable."),
+        error,
+      );
 
     throw error;
   }
@@ -506,19 +512,22 @@ export const registerWorkspaceRoutes = (
   });
 
   app.openapi(createCredentialInferenceKeyRoute, async (context) => {
-    const owner = await credentialOf(() =>
-      authenticateCredential(credentials, context.req.raw.headers),
+    const presented = await credentialOf(() =>
+      readCredential(credentials, context.req.raw.headers),
     );
-    if (!owner) throw new ApiProblem(problems.unauthenticated);
-    if (owner.credential !== "oauth_token")
+    if (presented?.kind === "api_key") {
+      if (!(await workspaces.authenticateCredential(presented.secret)))
+        throw new ApiProblem(problems.unauthenticated);
+
       throw new ApiProblem(
         problems.forbidden("API keys call inference with themselves."),
       );
+    }
+    if (!presented) throw new ApiProblem(problems.unauthenticated);
 
     const credential = await workspaces.createOAuthInferenceCredential({
-      userId: owner.user.id,
-      workspaceId: owner.workspaceId,
-      clientId: owner.oauthClientId,
+      ...presented.owner,
+      expiresAt: presented.expiresAt,
     });
     if (!credential) throw new ApiProblem(problems.unauthenticated);
 

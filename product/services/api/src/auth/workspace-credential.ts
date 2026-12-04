@@ -32,10 +32,10 @@ export interface WorkspaceCredentials {
 
 type ReadCredential =
   | { kind: "api_key"; secret: string }
-  | { kind: "access_token"; owner: AccessTokenOwner };
+  | { kind: "access_token"; owner: AccessTokenOwner; expiresAt: Date };
 
 // A workspace API key, or a member's access token for this API with the mcp scope.
-const readCredential = async (
+export const readCredential = async (
   credentials: WorkspaceCredentials,
   headers: Headers,
 ): Promise<ReadCredential | undefined> => {
@@ -60,6 +60,7 @@ const readCredential = async (
           workspaceId: member.workspaceId,
           clientId: member.clientId,
         },
+        expiresAt: new Date(claims.expiresAt * 1000),
       }
     : undefined;
 };

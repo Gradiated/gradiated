@@ -605,23 +605,37 @@ describe("workspaces and API keys", () => {
     it("gives each OAuth client of a member its own hidden inference key", async () => {
       const { userId, workspaceId } = await membership("member");
 
+      const tokenExpiry = new Date(Date.now() + 10 * 60_000);
       const first = await service.createOAuthInferenceCredential({
         userId,
         workspaceId,
         clientId: "client-a",
+        expiresAt: tokenExpiry,
       });
       const other = await service.createOAuthInferenceCredential({
         userId,
         workspaceId,
         clientId: "client-b",
+        expiresAt: tokenExpiry,
       });
       const none = await service.createOAuthInferenceCredential({
         userId,
         workspaceId,
         clientId: undefined,
+        expiresAt: tokenExpiry,
+      });
+      const expired = await service.createOAuthInferenceCredential({
+        userId,
+        workspaceId,
+        clientId: "client-a",
+        expiresAt: new Date(Date.now() - 1_000),
       });
 
       expect(first?.secret).toMatch(/^grad_/);
+      expect(first!.expiresAt.getTime()).toBeLessThanOrEqual(
+        tokenExpiry.getTime(),
+      );
+      expect(expired).toBeUndefined();
       expect(other?.apiKeyId).not.toBe(first?.apiKeyId);
       expect(none).toBeUndefined();
       await expect(

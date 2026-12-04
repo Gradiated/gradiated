@@ -10,6 +10,8 @@ export const API_KEY_PREFIX = "grad_";
 const MAX_LIFETIME_SECONDS = 600;
 const SKEW_SECONDS = 60;
 const KID_REFETCH_MS = 30_000;
+// A key removed from the JWKS stops verifying within this long.
+const JWKS_REFRESH_MS = 10 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SERVICE_SUBJECT = /^service:[a-z][a-z0-9-]{0,62}$/;
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
@@ -52,6 +54,8 @@ export interface AccessTokenClaims {
   scopes: string[];
   actor: unknown;
   tokenId: string | undefined;
+  // Seconds since the epoch.
+  expiresAt: number;
 }
 
 export interface UserPrincipal {
@@ -152,7 +156,12 @@ export const createAccessTokenVerifier = (options: {
   };
 
   const keyFor = async (kid: string) => {
-    if (!keys || (!keys.has(kid) && now() - fetchedAt >= KID_REFETCH_MS)) {
+    const age = now() - fetchedAt;
+    if (
+      !keys ||
+      age >= JWKS_REFRESH_MS ||
+      (!keys.has(kid) && age >= KID_REFETCH_MS)
+    ) {
       try {
         await refresh();
       } catch (error) {
@@ -235,6 +244,7 @@ export const createAccessTokenVerifier = (options: {
           : [],
       actor: claims.act,
       tokenId: optionalString(claims.jti),
+      expiresAt: exp,
     };
   };
 };

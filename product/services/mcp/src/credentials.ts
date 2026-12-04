@@ -68,9 +68,13 @@ export const createCredentials = (
     async (renew) => {
       if (identity.type === "api_key") return caller.credential;
 
+      // One key per member and workspace: a member's overlapping access tokens
+      // (refresh rollover) share it instead of rotating it away from each other.
+      const keyOwner = `${identity.user.id}:${identity.workspace_id}`;
+
       if (!renew) {
         const cached = InferenceKeySchema.safeParse(
-          await cache.read("inference-key", caller.credential),
+          await cache.read("inference-key", keyOwner),
         );
         if (
           cached.success &&
@@ -92,7 +96,7 @@ export const createCredentials = (
       metrics?.inferenceCredential("minted");
       await cache.write(
         "inference-key",
-        caller.credential,
+        keyOwner,
         key,
         Math.min(
           INFERENCE_KEY_TTL_SECONDS,

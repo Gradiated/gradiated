@@ -110,6 +110,24 @@ describe("the JWKS cache", () => {
     ).rejects.toBeInstanceOf(AccessTokenKeysUnavailable);
   });
 
+  it("drops a key removed from the JWKS within ten minutes", async () => {
+    let clock = vectors.now * 1000;
+    let published = vectors.jwks;
+    const verify = createAccessTokenVerifier({
+      issuer: vectors.issuer,
+      jwks: async () => published,
+      now: () => clock,
+    });
+
+    expect(await verify(token, vectors.audiences.training)).toBeDefined();
+
+    published = { keys: [] };
+    clock += 9 * 60_000;
+    expect(await verify(token, vectors.audiences.training)).toBeDefined();
+    clock += 60_000;
+    expect(await verify(token, vectors.audiences.training)).toBeUndefined();
+  });
+
   it("keeps the last good set and refetches an unknown kid at most every 30 s", async () => {
     let clock = vectors.now * 1000;
     let fetches = 0;

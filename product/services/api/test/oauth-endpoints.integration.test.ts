@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   authSecret,
+  consoleUrl,
   createOAuthHarness,
   type OAuthHarness,
 } from "./support/oauth-harness.js";
@@ -136,21 +137,71 @@ describe("OAuth endpoints refuse invalid JWTs without a server error", () => {
     }
   });
 
-  it("answers introspection without a server error", async () => {
+  // A confidential client, so introspection gets past client authentication.
+  const resourceServer = async () => {
+    const user = await harness.signInNewUser(
+      `rs-${Math.random().toString(36).slice(2)}@example.test`,
+    );
+    const registered = await harness.request("/api/auth/oauth2/register", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: user.cookie,
+        Origin: consoleUrl,
+      },
+      body: JSON.stringify({
+        client_name: "resource server",
+        redirect_uris: ["https://rs.example/callback"],
+        token_endpoint_auth_method: "client_secret_basic",
+        grant_types: ["authorization_code"],
+      }),
+    });
+    expect(registered.status).toBe(201);
+    const { client_id, client_secret } = (await registered.json()) as {
+      client_id: string;
+      client_secret: string;
+    };
+
+    return `Basic ${Buffer.from(`${client_id}:${client_secret}`).toString("base64")}`;
+  };
+
+  const publicClient = async () => {
+    const registered = await harness.request("/api/auth/oauth2/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_name: "public client",
+        redirect_uris: ["http://127.0.0.1:43123/callback"],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+      }),
+    });
+    expect(registered.status).toBe(201);
+
+    return ((await registered.json()) as { client_id: string }).client_id;
+  };
+
+  it("answers introspection by an authenticated client with active: false", async () => {
+    const authorization = await resourceServer();
+
     for (const [name, token] of invalid) {
       const response = await harness.request("/api/auth/oauth2/introspect", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ token, client_id: "grad-cli" }),
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Authorization: authorization,
+        },
+        body: new URLSearchParams({ token }),
       });
 
-      expect(response.status, name).toBeLessThan(500);
-      if (response.status === 200)
-        expect(await response.json(), name).toMatchObject({ active: false });
+      expect(response.status, name).toBe(200);
+      expect(await response.json(), name).toEqual({ active: false });
     }
   });
 
-  it("answers revocation without a server error", async () => {
+  it("answers revocation by a registered client without a server error", async () => {
+    const clientId = await publicClient();
+
     for (const [name, token] of invalid) {
       const response = await harness.request("/api/auth/oauth2/revoke", {
         method: "POST",
@@ -158,11 +209,14 @@ describe("OAuth endpoints refuse invalid JWTs without a server error", () => {
         body: new URLSearchParams({
           token,
           token_type_hint: "access_token",
-          client_id: "grad-cli",
+          client_id: clientId,
         }),
       });
 
       expect(response.status, name).toBeLessThan(500);
+      expect(await response.json(), name).not.toMatchObject({
+        error: "invalid_client",
+      });
     }
   });
 });

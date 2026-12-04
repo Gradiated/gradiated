@@ -18,7 +18,7 @@ gateway with OAuth 2.0 access and refresh tokens issued by the product API.
 | Service client authentication | The service's Kubernetes projected service-account token; no stored secret. |
 | OAuth compatibility | None. Today's training JWTs, `grado_` and refresh tokens stop at cut-over; users run `grad login` again. |
 | Serving | Never broken: `grad_` keys and every channel serving uses keep working; each moves only new-beside-old, one service at a time. |
-| Retired | Our swap route and device flow, `grado_`, `CLOUD_SERVICE_TOKEN` / `TRAINING_INTERNAL_TOKEN`, the OAuth inference-key exchange (`POST /api/v1/credentials/current/inference-keys`). The playground's hidden `grad_` key stays: it is a `grad_` key. |
+| Retired | Our swap route and our refresh-token store, `grado_`, `CLOUD_SERVICE_TOKEN` / `TRAINING_INTERNAL_TOKEN`, the OAuth inference-key exchange (`POST /api/v1/credentials/current/inference-keys`). The playground's hidden `grad_` key stays: it is a `grad_` key. |
 
 ## 1. Credentials today
 
@@ -165,8 +165,15 @@ training, inference, API and internal.
 | `gradr_` | Refresh token. |
 | `grado_` | Removed at cut-over. |
 
-Checked against the installed `@better-auth/oauth-provider` 1.7.7 and
-`better-auth` 1.7.7 (`product/node_modules`):
+**Version.** `better-auth` and `@better-auth/oauth-provider` move from 1.7.7
+to **1.7.26** (published 2026-11-18; the repo's `minimumReleaseAge` is 7
+days), the first PR of the implementation. 1.7.10 or later is required: under
+1.7.7 a refresh token from the device grant keeps only the polled resource,
+so refreshing for another resource fails with `invalid_target`, and a
+tampered, unknown-`kid`, wrong-`iss` or `alg: none` JWT sent to `/userinfo`,
+introspection or revocation answers 500 instead of an invalid-token error.
+The facts below were checked against 1.7.7 and re-checked against 1.7.26
+(`createUserTokens`, `resolveResourceGrantIssuance` in `dist/authorize-*.mjs`).
 
 - **JWT access tokens: native.** With `disableJwtPlugin: false` and a
   `resource`, the provider signs the access token with the `jwt()` plugin
@@ -182,11 +189,10 @@ Checked against the installed `@better-auth/oauth-provider` 1.7.7 and
   on issue and strips on refresh, introspection and revoke
   (`encodeRefreshToken`/`decodeRefreshToken`). Storage is hashed. Two things
   this requires:
-  - `gradr_` is today the prefix of our own device-flow store
+  - `gradr_` is today the prefix of our own device-flow refresh store
     ([`oauth/service.ts:22`](../product/packages/control/src/oauth/service.ts)),
-    which the wrapper routes on. The provider ships an RFC 8628 device flow,
-    `oauthDeviceAuthorization()`; we switch to it and delete ours, so every
-    refresh token comes from one store.
+    which the wrapper routes on. That store is deleted, so every refresh
+    token comes from the provider.
   - Existing unprefixed refresh tokens stop working. That is the cut-over.
   - Reuse detection (`invalidateRefreshFamily`) revokes every refresh token of
     that (client, user). `refreshTokenReuseInterval` sets a grace window in
@@ -200,11 +206,28 @@ Checked against the installed `@better-auth/oauth-provider` 1.7.7 and
   The `jwt()` plugin's custom `jwt.sign` requires `jwks.remoteUrl`, so it
   cannot be used with our local keys. The provider's own introspect, revoke
   and `/userinfo` verify the raw JWT and would not strip a prefix.
-- **Token exchange: an extension grant.** There is no RFC 8693 grant in 1.7.7.
-  `extendOAuthProvider` registers a grant handler by URI; the handler
-  authenticates the client, validates the subject token and calls
-  `issueTokens({ client, user, referenceId, scopes, resources })`, which
-  signs through the same path, so `customAccessTokenClaims` adds `act`.
+- **Device flow: our device codes, the provider's tokens.** The provider's
+  built-in RFC 8628 flow (`oauthDeviceAuthorization()`) cannot bind a
+  workspace: `/device/approve` takes only `userCode`, and its device grant
+  calls `issueTokens` without a `referenceId` (still so in 1.7.26), so its
+  tokens and every refresh of them would carry no `ws`. We keep our device
+  codes and approval (`/api/auth/oauth2/device/code`,
+  `PUT /api/v1/me/oauth-device` with the chosen workspace) and register the
+  `urn:ietf:params:oauth:grant-type:device_code` grant ourselves through
+  `extendOAuthProvider`. Its handler redeems an approved code and calls
+  `issueTokens({ client, user, scopes, resources, originalResources,
+  referenceId: workspaceId })`, so the access and refresh tokens are the
+  provider's, the refresh token keeps the workspace and every approved
+  resource, and nothing else of ours issues tokens.
+- **Token exchange: an extension grant that signs its own token.** There is
+  no RFC 8693 grant. `extendOAuthProvider` registers a grant handler by URI;
+  the handler authenticates the client and validates the subject token.
+  `issueTokens` cannot be used: its expiry comes only from the fixed
+  per-resource `accessTokenTtl` and `scopeExpirations`, and per-issuance
+  `accessTokenClaims` cannot override the reserved `exp`. So the handler signs
+  with the `jwt()` plugin's `signJWT` (same keys, header `typ: at+jwt`, and
+  the same claims as a provider token, plus `act`), with
+  `exp = min(subject.exp, now + 300)`. It issues no refresh token.
 - **Client credentials: native**, today disabled by `grantTypes`
   ([`auth/oauth.ts:89`](../product/services/api/src/auth/oauth.ts)). Service
   clients are rows in the provider's client table.
@@ -214,8 +237,9 @@ Checked against the installed `@better-auth/oauth-provider` 1.7.7 and
   Kubernetes service-account token is verified (§5).
 
 **So the swap route goes.** `oauth-token-exchange.ts` today consumes
-better-auth's opaque token and signs a JWT itself, runs its own device flow
-and its own `gradr_` store. All of that is replaced by provider options. What
+better-auth's opaque token and signs a JWT itself, and keeps its own `gradr_`
+refresh store. Both are replaced by provider issuance; only device codes and
+their approval stay ours. What
 remains is a small filter on three endpoints: on `/oauth2/token` it rewrites
 `access_token` to `grada_` + the JWT; on `/oauth2/introspect` and
 `/oauth2/userinfo` it strips `grada_` from the incoming token, and the
@@ -273,7 +297,7 @@ scanning partner program, and `grada_` once issued in volume:
 | `client_id`, `azp` | The OAuth client that obtained the token. |
 | `act` | Only on delegated tokens (RFC 8693 §4.1): `{"sub": "service:grad"}`. Nested `act` is refused. |
 | `org`, `ws` | UUIDs. Required on user and delegated tokens. Service tokens carry none; a service names the workspace per request (as `X-Gradiated-Workspace` does today) and its scope says it may. |
-| `scope` | Space-separated: `training`, `mcp`, `inference`, `models:deploy`, `inference:eval`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`, and today's service scopes. |
+| `scope` | Space-separated: `training`, `mcp`, `inference`, `models:deploy`, `models:read`, `inference:eval`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`, `traces:pull`, and today's service scopes. |
 | `iat`, `exp` | Required; `exp - iat` ≤ 600. |
 | `jti`, `sid` | Audit only; not tracked for replay. |
 
@@ -307,9 +331,14 @@ admin loses admin rights at the next request, not 10 minutes later.
 ## 5. How each caller gets a token
 
 **User clients** (CLI, SDKs, MCP, third-party apps). Auth code + PKCE, or the
-provider's device flow, with `resource` and `offline_access`. The response
-carries a `grada_` access token for that resource and a `gradr_` refresh
-token. For another audience, the client refreshes with that `resource`.
+device flow (`POST /api/auth/oauth2/device/code`, then the token endpoint with
+the device-code grant), with `offline_access` and one `resource` parameter
+for **every** audience the client will need (RFC 8707 allows repeating it;
+`grad login` asks for training and inference). The response carries a
+`grada_` access token for the first resource, or the one named at the token
+request, and a `gradr_` refresh token bound to all approved resources. For
+another audience, the client refreshes with that `resource`; a resource not
+approved at login answers `invalid_target`.
 Processes that share the CLI's refresh token refresh under the config-file
 lock and re-read the file after taking it, as the Python, TypeScript and Go
 SDKs already do (`sdks/python/grad/_transport.py:226`,
@@ -330,10 +359,11 @@ client_assertion=<grad-server's projected service-account token>
 
 The grant handler verifies the subject token by §4, checks that `service:grad`
 may request `models:deploy` for the internal audience, and issues a token with
-the user's `sub`, `org` and `ws`, `act: {sub: "service:grad"}`, lasting no
-longer than the subject token's remaining life.
+the user's `sub`, `org` and `ws`, `act: {sub: "service:grad"}` and
+`exp = min(subject.exp, now + 300)`: a delegated token never outlives the
+user's token. No refresh token is issued.
 
-**A service with no user** (billing, prices, integrations, evals).
+**A service with no user** (billing, prices, integrations, traces, evals).
 `grant_type=client_credentials` with the same client authentication,
 `resource` and scopes. The client registration lists the scopes and resources
 it may receive. Tokens are cached until a minute before `exp`.
@@ -360,16 +390,16 @@ This replaces `CLOUD_SERVICE_TOKEN`. A caller outside the cluster uses
 **Product API**
 
 - Auth configuration ([`auth/oauth.ts`](../product/services/api/src/auth/oauth.ts)):
-  `disableJwtPlugin: false`; `prefix.refreshToken: "gradr_"`;
-  `oauthDeviceAuthorization()`; resources for training, inference, MCP and
-  internal with `accessTokenTtl: 600`; `customAccessTokenClaims` for `ws`,
-  `org` and `act`; `grantTypes` adds `client_credentials`; an extension with
-  the token-exchange grant and the service-account client authentication;
-  `refreshTokenReuseInterval`.
-- Delete the swap route, our device flow and its store
+  better-auth 1.7.26; `disableJwtPlugin: false`; `prefix.refreshToken:
+  "gradr_"`; resources for training, inference, MCP and internal with
+  `accessTokenTtl: 600`; `customAccessTokenClaims` for `ws` and `org`;
+  `grantTypes` adds `client_credentials`; one extension with the device-code
+  grant, the token-exchange grant and the service-account client
+  authentication; `refreshTokenReuseInterval: 30`.
+- Delete the swap route and our refresh store
   ([`oauth-token-exchange.ts`](../product/services/api/src/routes/oauth-token-exchange.ts),
-  [`oauth/`](../product/packages/control/src/oauth)), keeping only the
-  `grada_` filter of §3.
+  the refresh half of [`oauth/`](../product/packages/control/src/oauth)),
+  keeping our device codes and approval and the `grada_` filter of §3.
 - Central middleware ([`app.ts:172`](../product/services/api/src/app.ts),
   [`workspace-credential.ts`](../product/services/api/src/auth/workspace-credential.ts)):
   after the session, accept `grada_` with the API audience as the member in
@@ -388,8 +418,12 @@ This replaces `CLOUD_SERVICE_TOKEN`. A caller outside the cluster uses
 - `cloud/auth.ts` and `cloud/jwt.ts`: strip `grada_`, apply §4 (bare-UUID
   `sub`, `typ: at+jwt`, `exp - iat`, ES256 only).
 - Membership per request: `auth_principals_v1` covers API keys only. Add a
-  read-only view `auth_members_v1` (user, workspace, role, organization and
-  workspace state), cached at most 15 s (§4), for user tokens.
+  read-only view `auth_members_v1(user_id uuid, workspace_id uuid,
+  organization_id uuid, organization_slug text, workspace_name text,
+  role text, status text)`, one row per membership, where `status` is
+  `active` only while the membership and organization are active and the
+  workspace is not archived, else `suspended`; no row means not a member.
+  grad-server reads it for user tokens, cached at most 15 s (§4).
 - A token client (exchange, client credentials, cache) used next to
   `CLOUD_SERVICE_TOKEN` in `cloud/billing.ts`, `cloud/prices.ts`,
   `cloud/integrations.ts`, `cloud/traces.ts` and `cloud/gateway.ts`, one at a
@@ -443,16 +477,19 @@ image pinned in Gradiated/infrastructure).
 **Step 1: cut OAuth clients over.** Product API and grad-server only; no
 serving component changes.
 
-- Product API: the provider configuration of §6, the `grada_` filter, the
-  swap route and our device flow deleted, the central middleware accepting
-  `grada_` with the API audience.
-- grad-server: verify `grada_` (§4); bare JWTs refused.
+- Product API: better-auth 1.7.26 (its own PR first), the provider
+  configuration of §6, the `grada_` filter, the swap route and our refresh
+  store deleted, the central middleware accepting `grada_` with the API
+  audience.
+- grad-server: verify `grada_` (§4); bare JWTs refused on its public `/v1`
+  routes. Its internal listener (product → grad: artifact resolve, integration
+  callbacks) keeps accepting today's service JWTs until step 4.
 - MCP service: its bearer pattern `/^grado?_\S+$/`
   ([`mcp/src/app.ts:22`](../product/services/mcp/src/app.ts)) accepts `grad_`
   and `grado_`; it changes to `grad_` and `grada_`, and the bearer is still
   forwarded to the product API unchanged.
-- Clients: a grad release whose `grad login` uses the new device flow and
-  stores `grada_`/`gradr_`.
+- Clients: a grad release whose `grad login` asks for the training and
+  inference resources and stores `grada_`/`gradr_`.
 - Order: grad-server, product API, MCP service, then the grad release. Logins
   made between the product API deploy and the release fail until users update;
   there are no external OAuth users.
@@ -463,23 +500,39 @@ serving component changes.
   `grad_` key still trains and infers.
 - Security tests: `gradr_` as bearer → 401 everywhere; another audience → 401;
   `exp - iat` = 601 → 401; HS256, none, EdDSA → 401; missing `typ` → 401;
-  tampered payload → 401; refresh replay outside the grace window revokes the
-  (client, user) tokens; a removed member's unexpired token → 401/403 within
-  the cache TTL; redaction tests for every prefix.
+  tampered payload → 401; a tampered, unknown-`kid`, wrong-`iss` or
+  `alg: none` token at `/oauth2/userinfo`, `/oauth2/introspect` and
+  `/oauth2/revoke` → an invalid-token answer (401, or `active: false` for
+  introspection), never 500; device and auth-code refresh for every approved
+  resource, and `invalid_target` for one not approved; refresh replay within
+  30 s gets the same response, outside it revokes the (client, user) tokens;
+  a removed member's unexpired token → 401/403 within the cache TTL;
+  redaction tests for every prefix.
 
 **Step 2: deploy through grad-server on delegated tokens.**
 
 - Product API: the token-exchange grant and the `service:grad` client; the
-  internal deploy routes (`GET /api/internal/v1/training/workspaces/{ws}/member`,
-  `POST …/tasks/{task}/versions`, `PUT …/tasks/{task}/production`) accept only
-  delegated tokens (`act.sub = service:grad`, scope `models:deploy`). They are
-  new, so nothing runs beside them; they call the same
-  `training.artifacts.publish` and `training.promote` as the public routes, so
-  membership and the admin check stay in one place.
-- grad-server: the projected token volume, and `/v1/deployments/identity`,
+  internal routes under `/api/internal/v1/training/workspaces/{ws}` accept
+  only delegated tokens (`act.sub = service:grad`, `ws` equal to the path):
+  - scope `models:read`: `GET …/member` (`user_id`, `role`, `workspace_id`,
+    `workspace_name`, `organization_id`, `organization_name`,
+    `organization_slug`), `GET …/tasks/{task}` and
+    `GET …/tasks/{task}/versions/{version_id}` (the public routes' bodies,
+    which the router and decision handles read);
+  - scope `models:deploy`: `POST …/tasks/{task}/versions` and
+    `PUT …/tasks/{task}/production` (the public routes' bodies and statuses).
+
+  They are new, so nothing runs beside them; they call the same service
+  functions as the public routes (`training.getTask`, `training.getVersion`,
+  `training.artifacts.publish`, `training.promote`), so membership and the
+  admin check stay in one place.
+- grad-server: the projected token volume, and `GET /v1/deployments/identity`,
+  `GET /v1/deployments/models/{model}`,
+  `GET /v1/deployments/models/{model}/versions/{version}`,
   `POST /v1/deployments/models/{model}/versions`,
-  `PUT /v1/deployments/models/{model}/production` for logins; self-hosted
-  answers 404 `deploy_unavailable`.
+  `PUT /v1/deployments/models/{model}/production` for logins; a `grad_` key
+  there gets 403 `api_key_deploys_direct`; self-hosted answers 404
+  `deploy_unavailable`.
 - Infra: `/v1/deployments` on the public `grad` HTTPRoute.
 - Clients: a grad release; `grad deploy` and the handles use these routes with
   a login and the direct product routes with a `grad_` key, as today.
@@ -488,9 +541,13 @@ serving component changes.
 - Canary: a staff deploy with a login to a test model; a `grad_`-key deploy.
 - Security tests: another workspace's run, artifact or model → 404; a member
   without admin → 403; an expired or tampered user token → 401 at grad-server
-  and at the exchange; a delegated token without `models:deploy` → 403; `act`
+  and at the exchange; a delegated token without `models:deploy` → 403 on
+  publish and promote; `models:read` alone reads but cannot publish; a
+  delegated token whose `ws` differs from the path → 403; `act`
   other than `service:grad` → 403; a client-credentials token with no user →
-  403; the exchange refused for a client other than `service:grad`.
+  403; the exchange refused for a client other than `service:grad`; an
+  exchange 60 s before the subject token expires yields `exp` equal to the
+  subject's; an expired subject token → `invalid_grant`.
 
 **Step 3: inference on access tokens. [Josh]**
 

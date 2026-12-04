@@ -1376,7 +1376,7 @@ Estimate  ~18 min · ~$1.45 · max_steps=80 · warnings: 0`,
     arxivUrl: "https://arxiv.org/abs/2504.05118",
     category: "Reinforcement Learning",
     oneLiner:
-      "Stabilize long-CoT reasoning RL with asymmetric Clip-Higher (0.20 / 0.28), length-adaptive discounted credit assignment, and positive-example NLL anchoring.",
+      "Some answers take three steps and others take thirty, but you only find out at the end whether they’re right. VAPO trains a critic to estimate how promising each partial answer looks. For longer answers, it lets the final result carry further back, so earlier steps can learn from the outcome.",
     story:
       "ByteDance Seed studied why long-horizon reasoning RL collapses when traces stretch past thousands of tokens. VAPO combined four stabilizing mechanisms: value-guided credit assignment with decoupled length-adaptive discounting, asymmetric Clip-Higher (0.20 / 0.28), group-level filtering, and a small positive-example NLL imitation term on passing traces so correct reasoning patterns never wash out.",
     insight:

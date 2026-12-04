@@ -87,7 +87,7 @@ export const paperMeta: readonly PaperMeta[] = [
     expandedName: "Value-based Augmented Proximal Policy Optimization",
     year: 2025,
     oneLiner:
-      "Stabilize long-CoT reasoning RL with asymmetric Clip-Higher (0.20 / 0.28), length-adaptive discounted credit assignment, and positive-example NLL anchoring.",
+      "Some answers take three steps and others take thirty, but you only find out at the end whether they’re right. VAPO trains a critic to estimate how promising each partial answer looks. For longer answers, it lets the final result carry further back, so earlier steps can learn from the outcome.",
     linesOfCode: 52,
     computeTier: "1× GPU · Interactive Trainer",
   },

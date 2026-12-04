@@ -29,6 +29,8 @@ pub struct GatewayConfig {
     pub organization_concurrency_cap: u64,
     pub eval_concurrency_cap: u64,
     pub eval_requests_per_minute: u64,
+    pub eval_organization_share_percent: u64,
+    pub eval_global_concurrency_cap: u64,
     pub balance_per_concurrency_slot_nano_usd: u64,
     pub settlement_backlog_limit: u64,
 
@@ -163,6 +165,14 @@ impl fmt::Debug for GatewayConfig {
             .field("eval_concurrency_cap", &self.eval_concurrency_cap)
             .field("eval_requests_per_minute", &self.eval_requests_per_minute)
             .field(
+                "eval_organization_share_percent",
+                &self.eval_organization_share_percent,
+            )
+            .field(
+                "eval_global_concurrency_cap",
+                &self.eval_global_concurrency_cap,
+            )
+            .field(
                 "balance_per_concurrency_slot_nano_usd",
                 &self.balance_per_concurrency_slot_nano_usd,
             )
@@ -226,6 +236,8 @@ impl TryFrom<Environment> for GatewayConfig {
             organization_concurrency_cap: environment.organization_concurrency_cap,
             eval_concurrency_cap: environment.eval_concurrency_cap,
             eval_requests_per_minute: environment.eval_requests_per_minute,
+            eval_organization_share_percent: environment.eval_organization_share_percent,
+            eval_global_concurrency_cap: environment.eval_global_concurrency_cap,
             balance_per_concurrency_slot_nano_usd: environment
                 .balance_per_concurrency_slot_nano_usd,
             settlement_backlog_limit: environment.settlement_backlog_limit,
@@ -293,6 +305,20 @@ struct Environment {
     )]
     #[validate(range(min = 1, max = MAX_SAFE_INTEGER))]
     eval_requests_per_minute: u64,
+    /// The share of an organization's concurrency eval may hold, so evals never starve
+    /// the organization's own traffic.
+    #[serde(
+        rename = "gateway_eval_organization_share_percent",
+        default = "default_eval_organization_share_percent"
+    )]
+    #[validate(range(min = 1, max = 100))]
+    eval_organization_share_percent: u64,
+    #[serde(
+        rename = "gateway_eval_global_concurrency_cap",
+        default = "default_eval_global_concurrency_cap"
+    )]
+    #[validate(range(min = 1, max = MAX_SAFE_INTEGER))]
+    eval_global_concurrency_cap: u64,
     #[serde(
         rename = "gateway_balance_per_concurrency_slot_nano_usd",
         default = "default_balance_per_concurrency_slot_nano_usd"
@@ -502,6 +528,14 @@ fn default_eval_requests_per_minute() -> u64 {
     600
 }
 
+fn default_eval_organization_share_percent() -> u64 {
+    25
+}
+
+fn default_eval_global_concurrency_cap() -> u64 {
+    64
+}
+
 fn default_balance_per_concurrency_slot_nano_usd() -> u64 {
     1_000_000_000
 }
@@ -618,8 +652,13 @@ mod tests {
         );
         assert_eq!(config.organization_concurrency_cap, 500);
         assert_eq!(
-            (config.eval_concurrency_cap, config.eval_requests_per_minute),
-            (20, 600)
+            (
+                config.eval_concurrency_cap,
+                config.eval_requests_per_minute,
+                config.eval_organization_share_percent,
+                config.eval_global_concurrency_cap
+            ),
+            (20, 600, 25, 64)
         );
         assert_eq!(config.balance_per_concurrency_slot_nano_usd, 1_000_000_000);
         assert_eq!(config.settlement_backlog_limit, 100_000);

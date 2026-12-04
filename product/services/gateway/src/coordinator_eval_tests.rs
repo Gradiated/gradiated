@@ -98,7 +98,7 @@ type EvalCase = (
 async fn the_eval_lane_needs_a_customer_workspace() {
     let issuer = TokenIssuer::new(true);
     let bad_workspace = GatewayError::invalid_request(Some("x-gradiated-workspace"));
-    let cases: [EvalCase; 7] = [
+    let cases: [EvalCase; 8] = [
         (
             "no workspace header",
             &[("x-gradiated-workspace", "")],
@@ -143,6 +143,12 @@ async fn the_eval_lane_needs_a_customer_workspace() {
         (
             "malformed eval id",
             &[("x-gradiated-eval-id", "not an eval id")],
+            |_| {},
+            GatewayError::invalid_request(Some("x-gradiated-eval-id")),
+        ),
+        (
+            "another prefix",
+            &[("x-gradiated-eval-id", "run_abc123")],
             |_| {},
             GatewayError::invalid_request(Some("x-gradiated-eval-id")),
         ),

@@ -175,6 +175,7 @@ pub trait ServingState: Send + Sync {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EvalLease {
+    pub organization_id: Uuid,
     pub workspace_id: Uuid,
     pub generation_id: Uuid,
     pub now: DateTime<Utc>,
@@ -182,16 +183,30 @@ pub struct EvalLease {
 }
 
 impl EvalLease {
-    fn inflight_key(&self) -> String {
-        format!("eval-inflight:{{eval-{}}}", self.workspace_id)
+    fn workspace_key(&self) -> String {
+        format!(
+            "eval-inflight:{{{SETTLEMENT_HASH_TAG}}}:workspace:{}",
+            self.workspace_id
+        )
     }
 
     fn minute_key(&self) -> String {
         format!(
-            "eval-requests:{{eval-{}}}:{}",
+            "eval-requests:{{{SETTLEMENT_HASH_TAG}}}:workspace:{}:{}",
             self.workspace_id,
             self.now.timestamp() / 60
         )
+    }
+
+    fn organization_key(&self) -> String {
+        format!(
+            "eval-inflight:{{{SETTLEMENT_HASH_TAG}}}:organization:{}",
+            self.organization_id
+        )
+    }
+
+    fn global_key() -> String {
+        format!("eval-inflight:{{{SETTLEMENT_HASH_TAG}}}:all")
     }
 }
 
@@ -200,6 +215,8 @@ pub enum EvalAdmission {
     Admitted,
     ConcurrencyCapped,
     RateCapped,
+    OrganizationShareReached,
+    GlobalCapReached,
 }
 
 #[derive(Clone)]
@@ -896,31 +913,42 @@ impl ServingState for ValkeyServingState {
         let result: i64 = self
             .eval_admission_script
             .prepare_invoke()
-            .key(lease.inflight_key())
+            .key(SettlementKeys::new(lease.organization_id).account)
+            .key(lease.workspace_key())
             .key(lease.minute_key())
+            .key(lease.organization_key())
+            .key(EvalLease::global_key())
             .arg(lease.generation_id.to_string())
+            .arg(lease.organization_id.to_string())
             .arg(lease.now.timestamp_millis())
             .arg(lease.expires_at.timestamp_millis())
             .arg(config.eval_concurrency_cap)
             .arg(config.eval_requests_per_minute)
+            .arg(config.organization_concurrency_cap)
+            .arg(config.balance_per_concurrency_slot_nano_usd)
+            .arg(config.eval_organization_share_percent)
+            .arg(config.eval_global_concurrency_cap)
             .invoke_async(&mut self.connection.clone())
             .await?;
 
         match result {
             1 => Ok(EvalAdmission::Admitted),
             2 => Ok(EvalAdmission::ConcurrencyCapped),
-            _ => Ok(EvalAdmission::RateCapped),
+            3 => Ok(EvalAdmission::RateCapped),
+            4 => Ok(EvalAdmission::OrganizationShareReached),
+            _ => Ok(EvalAdmission::GlobalCapReached),
         }
     }
 
     async fn release_eval(&self, lease: &EvalLease) -> Result<(), ServingStateError> {
-        let _: i64 = self
-            .query(
-                redis::cmd("ZREM")
-                    .arg(lease.inflight_key())
-                    .arg(lease.generation_id.to_string()),
-            )
-            .await?;
+        let member = lease.generation_id.to_string();
+        for key in [
+            lease.workspace_key(),
+            lease.organization_key(),
+            EvalLease::global_key(),
+        ] {
+            let _: i64 = self.query(redis::cmd("ZREM").arg(key).arg(&member)).await?;
+        }
 
         Ok(())
     }

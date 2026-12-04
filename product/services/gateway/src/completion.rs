@@ -307,6 +307,7 @@ impl CompletionService {
         }
 
         let lease = crate::serving_state::EvalLease {
+            organization_id: request.identity.organization_id,
             workspace_id: request.identity.workspace_id,
             generation_id: request.metadata.generation_id,
             now,
@@ -334,7 +335,11 @@ impl CompletionService {
                 Ok(Some(EvalPermit::new(self.serving_state.clone(), lease)))
             }
             crate::serving_state::EvalAdmission::ConcurrencyCapped
-            | crate::serving_state::EvalAdmission::RateCapped => Err(GatewayError::EvalLaneLimited),
+            | crate::serving_state::EvalAdmission::RateCapped
+            | crate::serving_state::EvalAdmission::OrganizationShareReached
+            | crate::serving_state::EvalAdmission::GlobalCapReached => {
+                Err(GatewayError::EvalLaneLimited)
+            }
         }
     }
 
@@ -369,7 +374,7 @@ impl CompletionService {
             )
             .await;
 
-        let model = metric_model(&request).into_owned();
+        let model = metric_model(&request);
         let scope = GenerationScope {
             model: &model,
             deployment: plan.target.metric_label(),

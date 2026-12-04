@@ -214,8 +214,7 @@ pub(crate) fn eval_target(
         .map_err(|_| invalid("x-gradiated-eval-id"))?
         .map(|value| {
             let valid = value.split_once('_').is_some_and(|(prefix, rest)| {
-                !prefix.is_empty()
-                    && prefix.bytes().all(|byte| byte.is_ascii_lowercase())
+                prefix == "ev"
                     && (1..=64).contains(&rest.len())
                     && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
             });

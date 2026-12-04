@@ -259,11 +259,18 @@ JWTs wherever they appear, not only behind `Bearer`: product API
 (`logging.ts`), proxy and gateway (`tracing` field filters and request
 diagnostics), grad-server (`telemetry/log.ts`, whose `grad_` pattern must also
 match the Cloud key shape), MCP service, and the SDKs' and CLI's debug output.
-Patterns (in the shared libraries, §6.1): `grada_`, `gradr_` and `grado_`
-followed by `[A-Za-z0-9._-]{20,}`; `grad_` only as 48 hex characters or 43
-base64url characters containing an uppercase letter or a digit, so metric and
-table names such as `grad_job_oldest_queued_age_seconds` stay readable; plus
-the existing JWT pattern.
+Patterns, implemented once in the shared libraries (§6.1):
+
+- `grada_`, `gradr_` and `grado_` match anywhere, with no word boundary,
+  followed by at least 20 characters from `[A-Za-z0-9._-]`;
+- `grad_` is masked when the run after the prefix starts with 48 lowercase
+  hex characters (grad's self-hosted keys), or has an uppercase letter in its
+  first 43 characters (Cloud keys). Not "or a digit": metric and table names
+  such as `grad_job_oldest_queued_age_seconds` contain digits and stay
+  readable;
+- a bare JWT matches from `eyJ` anywhere;
+- the tests cover a match at every position, and overlapping matches mask
+  their union.
 
 **GitHub secret scanning.** Register `grad_` and `gradr_` with the secret
 scanning partner program, and `grada_` once issued in volume:
@@ -297,7 +304,7 @@ scanning partner program, and `grada_` once issued in volume:
 | `iss` | `https://api.gradiated.com` (`BETTER_AUTH_URL`), exact match. |
 | `aud` | One resource URI from §2. A verifier accepts only its own. |
 | `sub` | A user's UUID, or for a client-credentials token the service client's ID. Service client IDs are `service:<name>` (`service:grad`, `service:inference`), so `sub` alone tells them apart. |
-| `client_id`, `azp` | The OAuth client that obtained the token. |
+| `client_id`, `azp` | The OAuth client that obtained the token. `client_id` is required and non-empty: every verifier (both libraries and the gateway) refuses a token without it. |
 | `act` | Only on delegated tokens (RFC 8693 §4.1): `{"sub": "service:grad"}`. Nested `act` is refused. |
 | `org`, `ws` | UUIDs. Required on user and delegated tokens. Service tokens carry none; a service names the workspace per request (as `X-Gradiated-Workspace` does today) and its scope says it may. |
 | `scope` | Space-separated: `training`, `mcp`, `inference`, `models:deploy`, `models:read`, `inference:eval`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`, `traces:pull`, and today's service scopes. |
@@ -355,10 +362,11 @@ advertises that issuer as its authorization server.
 **The console** calls grad with access tokens the API signs from the session
 (`POST /api/v1/workspaces/{ws}/training-tokens`): the same claims as an OAuth
 token for the training audience, with `client_id: gradiated-console`.
-Processes that share the CLI's refresh token refresh under the config-file
-lock and re-read the file after taking it, as the Python, TypeScript and Go
-SDKs already do (`sdks/python/grad/_transport.py:226`,
-`sdks/go/oauth.go:67`); `refreshTokenReuseInterval` covers the rest.
+Processes that share the CLI's refresh token refresh under the config lock
+and re-read the file after taking it. The lock is the directory
+`<config>.lock.d`, the same for every client (CLI and all four SDKs); the
+protocol (creation, stale-lock recovery, what is re-read) is in Gradiated/grad
+`spec/fixtures/auth/README.md`. `refreshTokenReuseInterval` covers the rest.
 
 **grad-server acting for a user** (deploy, identity). RFC 8693 token exchange:
 

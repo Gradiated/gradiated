@@ -527,10 +527,12 @@ serving component changes.
   audience.
 - grad-server: verify `grada_` (§4) **and**, during the cut-over only, today's
   bare training JWTs (`aud: training`, `sub: user:<id>`), so the console's and
-  the CLI's current tokens keep working until the product API ships. A later
-  grad-server release (step 1b) refuses bare JWTs on its public `/v1` routes.
-  Its internal listener (product → grad: artifact resolve, integration
-  callbacks) keeps accepting today's service JWTs until step 4.
+  the CLI's current tokens keep working until the product API ships
+  (`GRAD_CLOUD_LEGACY_USER_JWTS`, default true; bare JWTs must be ES256 with
+  `exp - iat` ≤ 600). Step 1b sets it to false, a one-line config change; the
+  code goes in a later release. Its internal listener (product → grad:
+  artifact resolve, integration callbacks) keeps accepting today's service
+  JWTs until step 4 (`GRAD_CLOUD_LEGACY_SERVICE_JWTS`).
 - MCP service: its bearer pattern `/^grado?_\S+$/`
   ([`mcp/src/app.ts:22`](../product/services/mcp/src/app.ts)) accepts `grad_`
   and `grado_`; it changes to `grad_` and `grada_`, and the bearer is still
@@ -538,8 +540,8 @@ serving component changes.
 - Clients: a grad release whose `grad login` asks for the training and
   inference resources and stores `grada_`/`gradr_`.
 - Order: grad-server (accepting both), product API and MCP service together,
-  the grad release, then step 1b: a grad-server release that refuses bare
-  JWTs. Step 1b is safe ten minutes after the product API deploy, when the
+  the grad release, then step 1b: `GRAD_CLOUD_LEGACY_USER_JWTS=false` on
+  grad-server. Step 1b is safe ten minutes after the product API deploy, when the
   last bare training JWT has expired (the migration deletes the old refresh
   tokens, so no new one can be minted). CLI logins made before the grad
   release fail until users update; there are no external OAuth users.

@@ -182,8 +182,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/analytics
       '@gradiated/auth':
-        specifier: github:Gradiated/grad#40a1810be085aa1f04257a99842405b031b63ed7&path:auth/typescript
-        version: https://codeload.github.com/Gradiated/grad/tar.gz/40a1810be085aa1f04257a99842405b031b63ed7#path:auth/typescript
+        specifier: file:../../vendor/gradiated-auth-40a1810be085aa1f04257a99842405b031b63ed7.tgz
+        version: file:vendor/gradiated-auth-40a1810be085aa1f04257a99842405b031b63ed7.tgz
       '@gradiated/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -478,8 +478,8 @@ importers:
         specifier: workspace:*
         version: link:../api
       '@gradiated/auth':
-        specifier: github:Gradiated/grad#40a1810be085aa1f04257a99842405b031b63ed7&path:auth/typescript
-        version: https://codeload.github.com/Gradiated/grad/tar.gz/40a1810be085aa1f04257a99842405b031b63ed7#path:auth/typescript
+        specifier: file:../../vendor/gradiated-auth-40a1810be085aa1f04257a99842405b031b63ed7.tgz
+        version: file:vendor/gradiated-auth-40a1810be085aa1f04257a99842405b031b63ed7.tgz
       '@gradiated/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1498,8 +1498,8 @@ packages:
   '@fontsource-variable/inter@5.3.0':
     resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
 
-  '@gradiated/auth@https://codeload.github.com/Gradiated/grad/tar.gz/40a1810be085aa1f04257a99842405b031b63ed7#path:auth/typescript':
-    resolution: {gitHosted: true, integrity: sha512-3jZxKO/zXD0pByInaWeEAKSBYt4mus6Twe4eToaOC24s4myQw+6koeSpgdNRJhMKazx99Mi5UH7qxHxNcnJ9FA==, tarball: https://codeload.github.com/Gradiated/grad/tar.gz/40a1810be085aa1f04257a99842405b031b63ed7}
+  '@gradiated/auth@file:vendor/gradiated-auth-40a1810be085aa1f04257a99842405b031b63ed7.tgz':
+    resolution: {integrity: sha512-B+HQiMuepqx/FRw0Ze9Bm4zfOSTZ17X0ymfwSgfJuOsmul/F8lsidw/t/LHoAtidO6FPp+r91Q/xBu40Pr12sA==, tarball: file:vendor/gradiated-auth-40a1810be085aa1f04257a99842405b031b63ed7.tgz}
     version: 0.0.0
     engines: {node: '>=20'}
 
@@ -7437,7 +7437,7 @@ snapshots:
 
   '@fontsource-variable/inter@5.3.0': {}
 
-  '@gradiated/auth@https://codeload.github.com/Gradiated/grad/tar.gz/40a1810be085aa1f04257a99842405b031b63ed7#path:auth/typescript': {}
+  '@gradiated/auth@file:vendor/gradiated-auth-40a1810be085aa1f04257a99842405b031b63ed7.tgz': {}
 
   '@gradiated/grad@0.2.0-alpha.20': {}
 

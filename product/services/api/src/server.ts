@@ -59,6 +59,7 @@ import { createApp } from "./app.js";
 import { createOutboundFetch } from "./mcp/outbound.js";
 import { createMcpProxy } from "./mcp/proxy.js";
 import { builtInOAuthClients } from "./auth/oauth.js";
+import { ServiceAccountClientsSchema } from "./auth/service-accounts.js";
 import {
   createAuthService,
   resolveAuthTrustedOrigins,
@@ -190,6 +191,18 @@ const auth = createAuthService(database, {
     trainingResource: environment.BETTER_AUTH_URL,
   },
   oauthDevice,
+  serviceAccounts:
+    environment.SERVICE_ACCOUNT_ISSUER &&
+    environment.SERVICE_ACCOUNT_JWKS_URL &&
+    environment.OAUTH_SERVICE_CLIENTS
+      ? {
+          issuer: environment.SERVICE_ACCOUNT_ISSUER,
+          jwksUrl: environment.SERVICE_ACCOUNT_JWKS_URL,
+          clients: ServiceAccountClientsSchema.parse(
+            JSON.parse(environment.OAUTH_SERVICE_CLIENTS),
+          ),
+        }
+      : undefined,
   describeMember: (userId, workspaceId) =>
     workspaces.describeTrainingMember(userId, workspaceId),
   github:

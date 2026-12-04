@@ -1,6 +1,7 @@
 import {
   extendOAuthProvider,
   oauthProvider,
+  type OAuthClientAuthenticationStrategy,
   type OAuthExtensionGrantHandler,
 } from "@better-auth/oauth-provider";
 import type { BetterAuthPlugin } from "better-auth";
@@ -21,6 +22,7 @@ import {
   ACCESS_TOKEN_LIFETIME_SECONDS,
   type OAuthResources,
 } from "./access-tokens.js";
+import { SERVICE_ACCOUNT_AUTH_METHOD } from "./service-accounts.js";
 
 export interface OAuthConfiguration {
   consoleUrl: string;
@@ -35,11 +37,22 @@ export const REFRESH_TOKEN_REUSE_INTERVAL_SECONDS = 30;
 const MCP_SCOPES = [OAUTH_WORKSPACE_SCOPE, "offline_access"];
 // grad logins hold training. Inference takes grad_ API keys only (docs/AUTH_TOKENS.md §8).
 const GRAD_SCOPES = [OAUTH_TRAINING_SCOPE, "offline_access"];
-export const ALL_SCOPES = [
+export const USER_SCOPES = [
   OAUTH_WORKSPACE_SCOPE,
   OAUTH_TRAINING_SCOPE,
   "offline_access",
 ];
+// Service and delegated scopes (§4); never granted to a registered user client.
+export const SERVICE_SCOPES = [
+  "models:read",
+  "models:deploy",
+  "billing:check",
+  "billing:usage",
+  "billing:prices",
+  "integrations:resolve",
+];
+export const ALL_SCOPES = [...USER_SCOPES, ...SERVICE_SCOPES];
+export const GRAD_SERVICE_CLIENT_ID = "service:grad";
 
 // No consent has this reference, so a session without a chosen workspace always reaches the consent page.
 const NO_WORKSPACE = "none";
@@ -126,11 +139,13 @@ export const gradiatedOAuthProvider = ({
     grantTypes: [
       "authorization_code",
       "refresh_token",
+      "client_credentials",
       OAUTH_DEVICE_CODE_GRANT_TYPE,
     ],
     disableJwtPlugin: false,
     prefix: { refreshToken: OAUTH_REFRESH_TOKEN_PREFIX },
     accessTokenExpiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
+    m2mAccessTokenExpiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
     refreshTokenExpiresIn: REFRESH_TOKEN_LIFETIME_SECONDS,
     refreshTokenReuseInterval: REFRESH_TOKEN_REUSE_INTERVAL_SECONDS,
     customAccessTokenClaims: memberClaims(describeMember),
@@ -153,6 +168,12 @@ export const gradiatedOAuthProvider = ({
         identifier: resources.training,
         name: "Gradiated Training",
         allowedScopes: GRAD_SCOPES,
+        accessTokenTtl: ACCESS_TOKEN_LIFETIME_SECONDS,
+      },
+      {
+        identifier: resources.internal,
+        name: "Gradiated internal routes",
+        allowedScopes: SERVICE_SCOPES,
         accessTokenTtl: ACCESS_TOKEN_LIFETIME_SECONDS,
       },
     ],
@@ -221,6 +242,7 @@ export const builtInOAuthClients = (resources: OAuthResources) => ({
   resources: [
     { identifier: resources.mcp, name: "Gradiated MCP" },
     { identifier: resources.training, name: "Gradiated Training" },
+    { identifier: resources.internal, name: "Gradiated internal routes" },
   ],
   clients: [
     {
@@ -233,16 +255,32 @@ export const builtInOAuthClients = (resources: OAuthResources) => ({
       resources: [resources.training],
       metadata: null,
     },
+    {
+      clientId: GRAD_SERVICE_CLIENT_ID,
+      name: "grad-server",
+      scopes: SERVICE_SCOPES,
+      grantTypes: ["client_credentials"],
+      tokenEndpointAuthMethod: SERVICE_ACCOUNT_AUTH_METHOD,
+      clientCredentialsScopes: SERVICE_SCOPES,
+      resources: [resources.internal],
+      metadata: null,
+    },
   ],
 });
 
-export const gradiatedOAuthGrants = (
-  oauthDevice: OAuthDeviceService,
-): BetterAuthPlugin => ({
+export const gradiatedOAuthGrants = (input: {
+  oauthDevice?: OAuthDeviceService | undefined;
+  serviceAccounts?: OAuthClientAuthenticationStrategy | undefined;
+}): BetterAuthPlugin => ({
   id: "gradiated-oauth-grants",
   init(ctx) {
     extendOAuthProvider(ctx, {
-      grants: { [OAUTH_DEVICE_CODE_GRANT_TYPE]: deviceCodeGrant(oauthDevice) },
+      grants: input.oauthDevice
+        ? { [OAUTH_DEVICE_CODE_GRANT_TYPE]: deviceCodeGrant(input.oauthDevice) }
+        : {},
+      clientAuthentication: input.serviceAccounts
+        ? { [SERVICE_ACCOUNT_AUTH_METHOD]: input.serviceAccounts }
+        : {},
     });
   },
 });

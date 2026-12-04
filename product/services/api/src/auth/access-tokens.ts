@@ -10,6 +10,8 @@ export const CONSOLE_CLIENT_ID = "gradiated-console";
 export interface OAuthResources {
   training: string;
   mcp: string;
+  // The product API's internal routes: service and delegated tokens only.
+  internal: string;
 }
 
 export const resolveOAuthResources = (input: {
@@ -19,6 +21,7 @@ export const resolveOAuthResources = (input: {
 }): OAuthResources => ({
   training: input.trainingResource ?? input.baseUrl,
   mcp: input.mcpResource,
+  internal: `${input.baseUrl.replace(/\/+$/, "")}/internal`,
 });
 
 export const prefixAccessToken = (jwt: string) =>

@@ -214,7 +214,17 @@ it("issues a workspace-bound JWT access token to a dynamically registered MCP cl
     revocation_endpoint: `${baseUrl}/api/auth/oauth2/revoke`,
     device_authorization_endpoint: `${baseUrl}/api/auth/oauth2/device/code`,
     code_challenge_methods_supported: ["S256"],
-    scopes_supported: ["mcp", "training", "offline_access"],
+    scopes_supported: [
+      "mcp",
+      "training",
+      "offline_access",
+      "models:read",
+      "models:deploy",
+      "billing:check",
+      "billing:usage",
+      "billing:prices",
+      "integrations:resolve",
+    ],
     grant_types_supported: expect.arrayContaining([
       "authorization_code",
       "refresh_token",

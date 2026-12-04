@@ -37,6 +37,7 @@ export const authenticated: AuthService = {
   resolveSession: async () => user,
   resources: {
     training: "https://api.gradiated.com",
+    internal: "https://api.gradiated.com/internal",
     mcp: "https://mcp.gradiated.com/mcp",
   },
   signAccessToken: async () => {

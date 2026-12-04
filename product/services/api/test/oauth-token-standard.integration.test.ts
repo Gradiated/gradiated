@@ -243,7 +243,17 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       device_authorization_endpoint: expect.stringMatching(
         /\/api\/auth\/oauth2\/device\/code$/,
       ),
-      scopes_supported: ["mcp", "training", "offline_access"],
+      scopes_supported: [
+        "mcp",
+        "training",
+        "offline_access",
+        "models:read",
+        "models:deploy",
+        "billing:check",
+        "billing:usage",
+        "billing:prices",
+        "integrations:resolve",
+      ],
     });
     expect(metadata.grant_types_supported).toEqual(
       expect.arrayContaining([

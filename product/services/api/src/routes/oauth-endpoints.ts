@@ -38,9 +38,13 @@ export interface OAuthEndpointDependencies {
   >;
 }
 
-// Token requests that issue a user token for one audience. The device-code
-// grant checks its own code's resources.
-const SINGLE_RESOURCE_GRANTS = new Set(["authorization_code", "refresh_token"]);
+// Token requests that issue a token for one audience. The device-code grant
+// checks its own code's resources.
+const SINGLE_RESOURCE_GRANTS = new Set([
+  "authorization_code",
+  "refresh_token",
+  "client_credentials",
+]);
 
 const NO_STORE_HEADERS = {
   "Content-Type": "application/json",

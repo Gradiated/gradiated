@@ -19,6 +19,7 @@ export const unservedDependencies = (): AppDependencies => ({
     resolveSession: unserved("auth.resolveSession"),
     resources: {
       training: "https://api.gradiated.com",
+      internal: "https://api.gradiated.com/internal",
       mcp: "https://mcp.gradiated.com/mcp",
     },
     signAccessToken: unserved("auth.signAccessToken"),

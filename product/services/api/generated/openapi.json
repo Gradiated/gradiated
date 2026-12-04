@@ -5138,7 +5138,7 @@
         "properties": {
           "token": {
             "type": "string",
-            "description": "An ES256 JWT for the training API with audience training. It names the member (sub user:<id>), organization (org), workspace (ws) and role, and is verified against the keys at /api/auth/jwks."
+            "description": "An access token for the training API: grada_ followed by an ES256 JWT (typ at+jwt) whose aud is the training resource (BETTER_AUTH_URL). It names the member (sub, a user ID), the workspace (ws), the organization (org), client_id gradiated-console and scope training, lives ten minutes, and verifies against the keys at /api/auth/jwks. Role and membership are checked per request, not carried in the token."
           },
           "expires_at": {
             "type": "string",

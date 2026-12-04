@@ -12,6 +12,11 @@ import type { McpMetrics } from "./metrics.js";
 
 // Revoking a credential takes effect at the API on every tool call; the cache only names the workspace.
 const IDENTITY_TTL_SECONDS = 300;
+// An access token's member is re-checked at least this often (docs/AUTH_TOKENS.md
+// §4 step 6), which also bounds reuse of the cached inference key below.
+// Keyed on the token's text: MCP does not verify tokens itself, so a jti read
+// from an unverified token must not select a cached identity.
+const ACCESS_TOKEN_IDENTITY_TTL_SECONDS = 15;
 
 // Bounds how long a cached key outlives a revoked OAuth token, and keeps it well before its own expiry.
 const INFERENCE_KEY_TTL_SECONDS = 300;
@@ -59,7 +64,7 @@ export const createCredentials = (
     // An access token's identity is cached no longer than the token lives.
     const ttl = identity.expires_at
       ? Math.min(
-          IDENTITY_TTL_SECONDS,
+          ACCESS_TOKEN_IDENTITY_TTL_SECONDS,
           Math.floor((Date.parse(identity.expires_at) - Date.now()) / 1000),
         )
       : IDENTITY_TTL_SECONDS;

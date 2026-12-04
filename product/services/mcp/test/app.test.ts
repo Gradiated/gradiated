@@ -70,15 +70,22 @@ type Handler = (
   init: RequestInit | undefined,
 ) => Response | Promise<Response>;
 
+// Expires entries as Valkey's SET EX does, on the (fakeable) Date clock.
 const memoryStore = () => {
   const entries = new Map<string, string>();
+  const expiry = new Map<string, number>();
   const store: CacheStore = {
-    get: async (key) => entries.get(key) ?? null,
-    set: async (key, value) => {
+    get: async (key) =>
+      (expiry.get(key) ?? Infinity) > Date.now()
+        ? (entries.get(key) ?? null)
+        : null,
+    set: async (key, value, ttlSeconds) => {
       entries.set(key, value);
+      expiry.set(key, Date.now() + ttlSeconds * 1000);
     },
     delete: async (key) => {
       entries.delete(key);
+      expiry.delete(key);
     },
   };
 
@@ -243,6 +250,36 @@ describe("authentication", () => {
 
     expect(response.status).toBe(401);
     expect(fetchApi).not.toHaveBeenCalled();
+  });
+
+  // docs/AUTH_TOKENS.md §4 step 1: Authorization decides; x-api-key only without it.
+  it.each([
+    ["a Basic header", `Basic ${Buffer.from("user:pass").toString("base64")}`],
+    ["an empty Authorization header", ""],
+    ["an unknown bearer", "Bearer opaque-token"],
+  ])(
+    "does not fall back to x-api-key under %s",
+    async (_name, authorization) => {
+      const { app, fetchApi } = testApp();
+
+      const response = await rpc(
+        app,
+        "tools/list",
+        {},
+        { Authorization: authorization, "X-Api-Key": apiKey },
+      );
+
+      expect(response.status).toBe(401);
+      expect(fetchApi).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reads x-api-key without an Authorization header", async () => {
+    const { app } = testApp();
+
+    expect(
+      (await rpc(app, "tools/list", {}, { "X-Api-Key": ` ${apiKey} ` })).status,
+    ).toBe(200);
   });
 
   it("rejects a key the API does not accept", async () => {
@@ -604,6 +641,33 @@ describe("inference keys across a member's tokens", () => {
     vi.setSystemTime(Date.now() + 61_000);
     await rpc(app, "tools/list", {}, { Authorization: `Bearer ${oauthToken}` });
     expect(identityChecks()).toBe(2);
+  });
+
+  it("checks an access token's member again after 15 s", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    const { app, fetchApi } = testApp();
+    const identityChecks = () =>
+      fetchApi.mock.calls.filter(
+        ([input]) =>
+          new URL(String(input)).pathname === "/api/v1/credentials/current",
+      ).length;
+    const list = (credential: string) =>
+      rpc(app, "tools/list", {}, { Authorization: `Bearer ${credential}` });
+
+    await list(oauthToken);
+    vi.setSystemTime(Date.now() + 14_000);
+    await list(oauthToken);
+    expect(identityChecks()).toBe(1);
+
+    vi.setSystemTime(Date.now() + 2_000);
+    await list(oauthToken);
+    expect(identityChecks()).toBe(2);
+
+    // An API key's identity is still cached for longer.
+    await list(apiKey);
+    vi.setSystemTime(Date.now() + 60_000);
+    await list(apiKey);
+    expect(identityChecks()).toBe(3);
   });
 
   it("shares one key between a member's overlapping access tokens", async () => {

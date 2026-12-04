@@ -24,6 +24,7 @@ export type ServiceLogFields = {
   model_id?: string;
   reason?: string;
   integration_id?: string;
+  stream_entry_id?: string;
   // What grad resolved integration credentials for ("langfuse source", ...).
   use?: string;
   // Audit events are never suppressed by the per-second budget.
@@ -117,6 +118,11 @@ export const createServiceLogger = (
       /^[A-Za-z0-9_-]{1,64}$/.test(fields.integration_id)
     )
       safe.integration_id = fields.integration_id;
+    if (
+      typeof fields.stream_entry_id === "string" &&
+      /^[0-9]{1,20}-[0-9]{1,20}$/.test(fields.stream_entry_id)
+    )
+      safe.stream_entry_id = fields.stream_entry_id;
     if (fields.context_source === "authenticated_session_requested_resource")
       safe.context_source = fields.context_source;
     if (fields.error !== undefined) {

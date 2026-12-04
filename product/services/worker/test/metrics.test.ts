@@ -166,6 +166,39 @@ describe("worker metrics", () => {
     expect(body).not.toContain('kind="unread"');
   });
 
+  it("exports dead-lettered entries by reason from zero", async () => {
+    const metrics = createMetrics();
+
+    expect(await metrics.render()).toContain(
+      'gradiated_worker_ingestion_dead_lettered_messages_total{reason="EINVALID_GENERATION_JSON",service="worker"} 0',
+    );
+
+    metrics.recordDeadLetteredMessage("EINVALID_GENERATION_JSON");
+
+    expect(await metrics.render()).toContain(
+      'gradiated_worker_ingestion_dead_lettered_messages_total{reason="EINVALID_GENERATION_JSON",service="worker"} 1',
+    );
+  });
+
+  it("exports stalled entries by reason from zero and the dead-letter stream length", async () => {
+    const metrics = createMetrics();
+
+    expect(await metrics.render()).toContain(
+      'gradiated_worker_ingestion_stalled_messages_total{reason="EINVALID_GENERATION_EVENT",service="worker"} 0',
+    );
+
+    metrics.recordStalledMessage("EUNEXPECTED_STREAM_FIELD");
+    metrics.recordDeadLetterStreamLength(3);
+
+    const body = await metrics.render();
+    expect(body).toContain(
+      'gradiated_worker_ingestion_stalled_messages_total{reason="EUNEXPECTED_STREAM_FIELD",service="worker"} 1',
+    );
+    expect(body).toContain(
+      'gradiated_worker_ingestion_dead_letter_stream_length{service="worker"} 3',
+    );
+  });
+
   it("reports no pending age when nothing is pending", async () => {
     const metrics = createMetrics();
 

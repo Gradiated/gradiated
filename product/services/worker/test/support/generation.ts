@@ -122,6 +122,9 @@ export const recordingClickHouse = () => {
 export const ingestionTelemetry = (): IngestionTelemetry => ({
   recordIngestedMessages: vi.fn(),
   recordDeletedMessages: vi.fn(),
+  recordDeadLetteredMessage: vi.fn(),
+  recordStalledMessage: vi.fn(),
+  recordDeadLetterStreamLength: vi.fn(),
   recordIngestionBacklog: vi.fn(),
   recordPass: vi.fn(),
 });

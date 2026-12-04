@@ -5,6 +5,12 @@ import type { RedisClientType } from "@gradiated/valkey";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  deadLetterEntry,
+  deadLetterScript,
+  deadLetterStreamKey,
+} from "../src/generation-dead-letter.js";
+import type { StreamMessage } from "../src/generation-stream-entry.js";
+import {
   runGenerationIngestionLoop,
   type GenerationIngestionConfig,
   type IngestionTelemetry,
@@ -16,7 +22,46 @@ import {
   recordingClickHouse,
   streamFields,
 } from "./support/generation.js";
+import { serviceLog } from "../src/logging.js";
 import { connectTestValkey } from "./support/valkey.js";
+
+// This build rejects the made-up `future_field` property, as an older worker
+// rejects a field a newer gateway emits. Setting the flag stands in for a newer
+// worker build that accepts it.
+const newerWorker = vi.hoisted(() => ({ acceptsFutureField: false }));
+
+vi.mock("../src/generation-stream-entry.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/generation-stream-entry.js")>();
+
+  return {
+    ...actual,
+    parseGenerationStreamEntry: (entry: StreamMessage) => {
+      if (!newerWorker.acceptsFutureField || !entry.message.properties) {
+        return actual.parseGenerationStreamEntry(entry);
+      }
+
+      const properties = JSON.parse(entry.message.properties) as Record<
+        string,
+        unknown
+      >;
+      delete properties.future_field;
+
+      return actual.parseGenerationStreamEntry({
+        ...entry,
+        message: { ...entry.message, properties: JSON.stringify(properties) },
+      });
+    },
+  };
+});
+
+// The service logger drops errors beyond ten a second, so log assertions in a
+// fast test file use the calls rather than the emitted lines.
+vi.mock("../src/logging.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/logging.js")>();
+
+  return { serviceLog: vi.fn(actual.serviceLog) };
+});
 
 const slotId = "20260815T123000Z-300s-v1";
 const nextSlotId = "20260815T123500Z-300s-v1";
@@ -33,14 +78,19 @@ afterAll(async () => {
   await client.close();
 });
 
-const streamConfig = (): GenerationIngestionConfig => ({
-  batchSize: 10,
-  claimIdleMs: 50,
-  consumer: "consumer-a",
-  group: `group-${randomUUID()}`,
-  readBlockMs: 100,
-  stream: `generation-settled-test:${randomUUID()}`,
-});
+const streamConfig = (): GenerationIngestionConfig => {
+  const stream = `generation-settled-test:{${randomUUID()}}`;
+
+  return {
+    batchSize: 10,
+    claimIdleMs: 50,
+    consumer: "consumer-a",
+    deadLetterStream: deadLetterStreamKey(stream),
+    group: `group-${randomUUID()}`,
+    readBlockMs: 100,
+    stream,
+  };
+};
 
 const generationId = (index: number): string =>
   `0198ad73-a200-7000-8000-${index.toString().padStart(12, "0")}`;
@@ -55,6 +105,18 @@ const addGeneration = async (
     id,
     streamFields(generationSettled({ generation_id: generationId(index) })),
   );
+
+const futureFieldFields = (id: string): Record<string, string> => {
+  const event = generationSettled({ generation_id: id });
+
+  return {
+    generation_id: id,
+    properties: JSON.stringify({
+      ...event.properties,
+      future_field: "a newer gateway's",
+    }),
+  };
+};
 
 const runOnePass = async (
   writer: GenerationWriter,
@@ -245,17 +307,89 @@ describe("generation ingestion loop against Valkey", () => {
 
   it.each([
     [
-      "an extra field",
+      "a missing field",
       "EINVALID_STREAM_ENTRY",
+      { generation_id: generationId(9) },
+    ],
+    [
+      "an empty field",
+      "EINVALID_STREAM_ENTRY",
+      { generation_id: generationId(9), properties: "" },
+    ],
+    [
+      "invalid JSON",
+      "EINVALID_GENERATION_JSON",
+      { generation_id: generationId(9), properties: '{"prompt":"secret"' },
+    ],
+  ])(
+    "dead-letters an entry with %s and ingests the entries around it",
+    async (_case, reason, poison) => {
+      const options = streamConfig();
+      const clickHouse = recordingClickHouse();
+      const telemetry = ingestionTelemetry();
+      const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      const poisonId = `${slotMilliseconds}-2`;
+      await addGeneration(options.stream, `${slotMilliseconds}-1`, 1);
+      await client.xAdd(options.stream, poisonId, poison);
+      await addGeneration(options.stream, `${slotMilliseconds}-3`, 3);
+
+      await runOnePass(clickHouse.writer, options, telemetry);
+
+      expect(clickHouse.inserted).toEqual([
+        { id: generationId(1), slotId },
+        { id: generationId(3), slotId },
+      ]);
+      expect(await pendingCount(options)).toBe(0);
+      expect(await client.xLen(options.stream)).toBe(0);
+      const dead = await client.xRange(options.deadLetterStream, "-", "+");
+      expect(dead.map((entry) => entry.message)).toEqual([
+        {
+          ...poison,
+          dead_letter_source_id: poisonId,
+          dead_letter_reason: reason,
+        },
+      ]);
+      expect(
+        telemetry.recordDeadLetteredMessage,
+      ).toHaveBeenCalledExactlyOnceWith(reason);
+      expect(telemetry.recordStalledMessage).not.toHaveBeenCalled();
+      expect(telemetry.recordDeadLetterStreamLength).toHaveBeenLastCalledWith(
+        1,
+      );
+      const lines = log.mock.calls.map(([line]) => String(line));
+      expect(lines).toContainEqual(
+        expect.stringContaining('"event":"generation_entry_dead_lettered"'),
+      );
+      expect(lines.join("\n")).not.toContain("secret");
+      expect(lines.join("\n")).not.toContain(generationId(9));
+      log.mockRestore();
+    },
+  );
+
+  it.each([
+    [
+      "an extra stream field",
+      "EUNEXPECTED_STREAM_FIELD",
       {
         ...streamFields(generationSettled({ generation_id: generationId(9) })),
         prompt: "secret",
       },
     ],
     [
-      "invalid JSON",
-      "EINVALID_GENERATION_JSON",
-      { generation_id: generationId(9), properties: "{not json" },
+      "an unknown property",
+      "EINVALID_GENERATION_EVENT",
+      futureFieldFields(generationId(9)),
+    ],
+    [
+      "a newer schema version",
+      "EINVALID_GENERATION_EVENT",
+      {
+        generation_id: generationId(9),
+        properties: JSON.stringify({
+          ...generationSettled().properties,
+          event_schema_version: 2,
+        }),
+      },
     ],
     [
       "an invalid event",
@@ -268,41 +402,214 @@ describe("generation ingestion loop against Valkey", () => {
       mispricedFields(generationSettled({ generation_id: generationId(9) })),
     ],
   ])(
-    "holds a poison entry with %s and everything behind it",
+    "stalls on an entry with %s without acknowledging or dead-lettering it",
     async (_case, code, poison) => {
       const options = streamConfig();
       const clickHouse = recordingClickHouse();
+      const telemetry = ingestionTelemetry();
       const poisonId = `${slotMilliseconds}-2`;
       await addGeneration(options.stream, `${slotMilliseconds}-1`, 1);
       await client.xAdd(options.stream, poisonId, poison);
       await addGeneration(options.stream, `${slotMilliseconds}-3`, 3);
 
       await expect(
-        runOnePass(clickHouse.writer, options),
+        runOnePass(clickHouse.writer, options, telemetry),
       ).rejects.toMatchObject({ code });
-
-      expect(clickHouse.inserted).toEqual([{ id: generationId(1), slotId }]);
-      expect(await pendingCount(options)).toBe(2);
-
-      await runOnePass(clickHouse.writer, { ...options, claimIdleMs: 60_000 });
-
-      expect(await streamIds(options.stream)).toEqual([
-        poisonId,
-        `${slotMilliseconds}-3`,
-      ]);
-
       await expect(
-        runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 }),
+        runOnePass(
+          clickHouse.writer,
+          { ...options, claimIdleMs: 0 },
+          telemetry,
+        ),
       ).rejects.toMatchObject({ code });
 
-      expect(clickHouse.inserted).toHaveLength(1);
-      expect(await pendingCount(options)).toBe(2);
-      expect(await streamIds(options.stream)).toEqual([
-        poisonId,
-        `${slotMilliseconds}-3`,
+      expect(clickHouse.inserted).toEqual([
+        { id: generationId(1), slotId },
+        { id: generationId(3), slotId },
       ]);
+      const pending = await client.xPendingRange(
+        options.stream,
+        options.group,
+        "-",
+        "+",
+        10,
+      );
+      expect(pending.map((entry) => entry.id)).toEqual([poisonId]);
+      expect(await streamIds(options.stream)).toContain(poisonId);
+      expect(await client.xLen(options.deadLetterStream)).toBe(0);
+      expect(telemetry.recordDeadLetteredMessage).not.toHaveBeenCalled();
+      expect(telemetry.recordStalledMessage).toHaveBeenCalledTimes(2);
+      expect(telemetry.recordStalledMessage).toHaveBeenCalledWith(code);
+      expect(serviceLog).toHaveBeenCalledWith(
+        "error",
+        "generation_entry_stalled",
+        {
+          loop: "generation_ingestion",
+          reason: code,
+          stream_entry_id: poisonId,
+        },
+      );
     },
   );
+
+  it("resumes a stalled stream once a worker that accepts the event runs", async () => {
+    const options = streamConfig();
+    const clickHouse = recordingClickHouse();
+    const stalledId = `${slotMilliseconds}-2`;
+    await addGeneration(options.stream, `${slotMilliseconds}-1`, 1);
+    await client.xAdd(
+      options.stream,
+      stalledId,
+      futureFieldFields(generationId(9)),
+    );
+    await addGeneration(options.stream, `${slotMilliseconds}-3`, 3);
+
+    await expect(runOnePass(clickHouse.writer, options)).rejects.toMatchObject({
+      code: "EINVALID_GENERATION_EVENT",
+    });
+    expect(await pendingCount(options)).toBe(1);
+
+    newerWorker.acceptsFutureField = true;
+    try {
+      await runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 });
+    } finally {
+      newerWorker.acceptsFutureField = false;
+    }
+
+    expect(clickHouse.inserted.map(({ id }) => id)).toEqual([
+      generationId(1),
+      generationId(3),
+      generationId(9),
+    ]);
+    expect(await pendingCount(options)).toBe(0);
+    expect(await client.xLen(options.stream)).toBe(0);
+    expect(await client.xLen(options.deadLetterStream)).toBe(0);
+  });
+
+  it("never trims the dead-letter stream", async () => {
+    const options = streamConfig();
+    const telemetry = ingestionTelemetry();
+    await client.xAdd(options.deadLetterStream, "1-1", { earlier: "entry" });
+    for (let index = 1; index <= 3; index += 1) {
+      await client.xAdd(options.stream, `${slotMilliseconds}-${index}`, {
+        generation_id: generationId(index),
+        properties: "{not json",
+      });
+    }
+
+    await runOnePass(recordingClickHouse().writer, options, telemetry);
+
+    expect(await streamIds(options.deadLetterStream)).toHaveLength(4);
+    expect(await streamIds(options.deadLetterStream)).toContain("1-1");
+    expect(telemetry.recordDeadLetterStreamLength).toHaveBeenLastCalledWith(4);
+    expect(deadLetterScript).not.toMatch(/MAXLEN|MINID|XTRIM/i);
+  });
+
+  it("dead-letters a rejected entry that a dead consumer left pending", async () => {
+    const options = streamConfig();
+    const telemetry = ingestionTelemetry();
+    const poisonId = `${slotMilliseconds}-1`;
+    const poison = { generation_id: generationId(9), properties: "{not json" };
+    await client.xGroupCreate(options.stream, options.group, "0", {
+      MKSTREAM: true,
+    });
+    await client.xAdd(options.stream, poisonId, poison);
+    await client.xReadGroup(
+      options.group,
+      "dead-consumer",
+      { key: options.stream, id: ">" },
+      { COUNT: 1 },
+    );
+    await sleep(options.claimIdleMs + 20);
+
+    await runOnePass(recordingClickHouse().writer, options, telemetry);
+
+    expect(await pendingCount(options)).toBe(0);
+    expect(await client.xLen(options.stream)).toBe(0);
+    expect(await client.xLen(options.deadLetterStream)).toBe(1);
+    expect(telemetry.recordDeadLetteredMessage).toHaveBeenCalledExactlyOnceWith(
+      "EINVALID_GENERATION_JSON",
+    );
+  });
+
+  it("leaves an entry pending that another consumer still owns", async () => {
+    const options = streamConfig();
+    const poisonId = `${slotMilliseconds}-1`;
+    await client.xGroupCreate(options.stream, options.group, "0", {
+      MKSTREAM: true,
+    });
+    await client.xAdd(options.stream, poisonId, {
+      generation_id: generationId(9),
+      properties: "{not json",
+    });
+    await client.xReadGroup(
+      options.group,
+      "other-consumer",
+      { key: options.stream, id: ">" },
+      { COUNT: 1 },
+    );
+
+    expect(
+      await deadLetterEntry(
+        client,
+        options,
+        poisonId,
+        "EINVALID_GENERATION_JSON",
+      ),
+    ).toBe(false);
+
+    expect(await pendingCount(options)).toBe(1);
+    expect(await client.xLen(options.stream)).toBe(1);
+    expect(await client.xLen(options.deadLetterStream)).toBe(0);
+  });
+
+  it("does not dead-letter an entry whose insert failed", async () => {
+    const options = streamConfig();
+    const clickHouse = recordingClickHouse();
+    const telemetry = ingestionTelemetry();
+    clickHouse.failWith(new Error("ClickHouse unavailable"));
+    await addGeneration(options.stream, `${slotMilliseconds}-1`, 1);
+
+    await expect(
+      runOnePass(clickHouse.writer, options, telemetry),
+    ).rejects.toThrow("ClickHouse unavailable");
+    await expect(
+      runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 }, telemetry),
+    ).rejects.toThrow("ClickHouse unavailable");
+
+    expect(await pendingCount(options)).toBe(1);
+    expect(await client.xLen(options.stream)).toBe(1);
+    expect(await client.xLen(options.deadLetterStream)).toBe(0);
+    expect(telemetry.recordDeadLetteredMessage).not.toHaveBeenCalled();
+  });
+
+  it("leaves a rejected entry pending when Valkey refuses the dead-letter write", async () => {
+    const options = streamConfig();
+    const telemetry = ingestionTelemetry();
+    const poisonId = `${slotMilliseconds}-2`;
+    await addGeneration(options.stream, `${slotMilliseconds}-1`, 1);
+    await client.xAdd(options.stream, poisonId, {
+      generation_id: generationId(9),
+      properties: "{not json",
+    });
+    await client.set(options.deadLetterStream, "not a stream");
+
+    await expect(
+      runOnePass(recordingClickHouse().writer, options, telemetry),
+    ).rejects.toThrow("WRONGTYPE");
+
+    const pending = await client.xPendingRange(
+      options.stream,
+      options.group,
+      "-",
+      "+",
+      10,
+    );
+    expect(pending.map((entry) => entry.id)).toEqual([poisonId]);
+    expect(await streamIds(options.stream)).toContain(poisonId);
+    expect(telemetry.recordDeadLetteredMessage).not.toHaveBeenCalled();
+    await client.del(options.deadLetterStream);
+  });
 
   it("acknowledges the recovered batch but leaves new work unread on shutdown", async () => {
     const controller = new AbortController();

@@ -25,9 +25,10 @@ import {
 import { serviceLog } from "../src/logging.js";
 import { connectTestValkey } from "./support/valkey.js";
 
-// This build rejects the `credential_kind` property. Setting the flag stands in
-// for a newer worker build that accepts it.
-const newerWorker = vi.hoisted(() => ({ acceptsCredentialKind: false }));
+// This build rejects the made-up `future_field` property, as an older worker
+// rejects a field a newer gateway emits. Setting the flag stands in for a newer
+// worker build that accepts it.
+const newerWorker = vi.hoisted(() => ({ acceptsFutureField: false }));
 
 vi.mock("../src/generation-stream-entry.js", async (importOriginal) => {
   const actual =
@@ -36,7 +37,7 @@ vi.mock("../src/generation-stream-entry.js", async (importOriginal) => {
   return {
     ...actual,
     parseGenerationStreamEntry: (entry: StreamMessage) => {
-      if (!newerWorker.acceptsCredentialKind || !entry.message.properties) {
+      if (!newerWorker.acceptsFutureField || !entry.message.properties) {
         return actual.parseGenerationStreamEntry(entry);
       }
 
@@ -44,7 +45,7 @@ vi.mock("../src/generation-stream-entry.js", async (importOriginal) => {
         string,
         unknown
       >;
-      delete properties.credential_kind;
+      delete properties.future_field;
 
       return actual.parseGenerationStreamEntry({
         ...entry,
@@ -105,14 +106,14 @@ const addGeneration = async (
     streamFields(generationSettled({ generation_id: generationId(index) })),
   );
 
-const credentialKindFields = (id: string): Record<string, string> => {
+const futureFieldFields = (id: string): Record<string, string> => {
   const event = generationSettled({ generation_id: id });
 
   return {
     generation_id: id,
     properties: JSON.stringify({
       ...event.properties,
-      credential_kind: "api_key",
+      future_field: "a newer gateway's",
     }),
   };
 };
@@ -377,7 +378,7 @@ describe("generation ingestion loop against Valkey", () => {
     [
       "an unknown property",
       "EINVALID_GENERATION_EVENT",
-      credentialKindFields(generationId(9)),
+      futureFieldFields(generationId(9)),
     ],
     [
       "a newer schema version",
@@ -459,7 +460,7 @@ describe("generation ingestion loop against Valkey", () => {
     await client.xAdd(
       options.stream,
       stalledId,
-      credentialKindFields(generationId(9)),
+      futureFieldFields(generationId(9)),
     );
     await addGeneration(options.stream, `${slotMilliseconds}-3`, 3);
 
@@ -468,11 +469,11 @@ describe("generation ingestion loop against Valkey", () => {
     });
     expect(await pendingCount(options)).toBe(1);
 
-    newerWorker.acceptsCredentialKind = true;
+    newerWorker.acceptsFutureField = true;
     try {
       await runOnePass(clickHouse.writer, { ...options, claimIdleMs: 0 });
     } finally {
-      newerWorker.acceptsCredentialKind = false;
+      newerWorker.acceptsFutureField = false;
     }
 
     expect(clickHouse.inserted.map(({ id }) => id)).toEqual([

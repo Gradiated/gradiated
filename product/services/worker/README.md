@@ -122,12 +122,19 @@ gradctl usage dead-letters replay --id <dead-letter-entry-id> \
   --properties-file repaired.json --apply
 ```
 
-`move` refuses an ID that is not pending in the consumer group, and one that
-was delivered only once: a stalled entry is delivered again on every pass,
-while an entry delivered once may be in a worker's ClickHouse insert right now
-(a mistyped ID), and moving it would both bill and dead-letter the generation.
-It claims the entry for the `gradctl` consumer with a script that checks the
-delivery count in the same step, then runs the worker's own dead-letter script,
+`move` moves only an entry the running worker's parser rejects with a stall
+reason. Right before the atomic claim, it reads each entry and checks it with
+`parseGenerationStreamEntry` from the worker build in the pod, as `replay`
+does, and reports only error codes and property paths. It refuses an entry the
+parser accepts: a valid entry is not stalled by its content, and one whose
+ClickHouse insert keeps failing is retried and delivered many times too, so a
+mistyped ID would both bill and dead-letter that generation. It also refuses
+an entry the parser rejects with another reason, which the worker dead-letters
+itself, an ID that is not pending in the consumer group, and one that was
+delivered only once, which may be in a worker's ClickHouse insert right now.
+One refused ID refuses the whole command before anything moves. It claims each
+entry for the `gradctl` consumer with a script that checks the delivery count
+again in the same step, then runs the worker's own dead-letter script,
 which copies the entry with `dead_letter_reason` `EMOVED_BY_OPERATOR` and the
 `--reason` text as `dead_letter_note`, then acknowledges and deletes the
 original. The script moves the entry only while `gradctl` still owns it, so a

@@ -48,9 +48,11 @@ class FakeValkey:
         self.sequence = itertools.count(1)
         self.calls = []
         self.validated = []
+        self.validated_ids = []
 
-    def validate(self, messages):
+    def validate(self, messages, ids=None):
         self.validated.extend(messages)
+        self.validated_ids.append(ids)
         return [worker_parser(message, self.accepts_future_field) for message in messages]
 
     def call(self, commands):
@@ -174,9 +176,22 @@ def stalled_entry(index):
              'properties', '{"prompt":"secret","model":"m","future_field":1}'])
 
 
+def valid_entry(index):
+    """An entry the worker accepts: pending only because its ClickHouse insert keeps failing."""
+    return (f'1786797000000-{index}', ['generation_id', f'0198ad73-a200-7000-8000-{index:012d}', 'properties', VALID])
+
+
+def extra_field_entry(index):
+    entry_id, flat = stalled_entry(index)
+    return entry_id, [*flat[:3], VALID, 'future_stream_field', 'x']
+
+
 def stalled(*indexes, deliveries=3, **options):
     """Entries a worker rejected on every pass so far: pending, delivered `deliveries` times."""
-    entries = [stalled_entry(index) for index in indexes]
+    return pending_stream([stalled_entry(index) for index in indexes], deliveries=deliveries, **options)
+
+
+def pending_stream(entries, deliveries=3, **options):
     return FakeValkey(stream=entries, pending={entry_id: 'worker-1' for entry_id, _ in entries},
                       deliveries=deliveries, **options)
 
@@ -202,6 +217,12 @@ class WorkerScriptTests(unittest.TestCase):
         match = re.search(r'export const operatorClaimScript = `(.*?)`;', source, re.S)
         self.assertIsNotNone(match)
         self.assertEqual(deadletters.CLAIM_SCRIPT, match.group(1))
+
+    def test_moves_only_the_worker_stall_reasons(self):
+        source = (WORKER / 'src/generation-dead-letter.ts').read_text(encoding='utf-8')
+        match = re.search(r'export const stallReasons: readonly StallReason\[\] = \[(.*?)\];', source, re.S)
+        self.assertIsNotNone(match)
+        self.assertEqual(deadletters.STALL_REASONS, tuple(re.findall(r'"([A-Z_]+)"', match.group(1))))
 
 
 class DeadLetterKeyTests(unittest.TestCase):
@@ -327,6 +348,10 @@ class MoveTests(unittest.TestCase):
         entry = data['entries'][0]
         self.assertEqual((entry['status'], entry['consumer'], entry['deliveries']), ('would_move', 'worker-1', 3))
         self.assertEqual(entry['fields'], ['generation_id', 'properties'])
+        self.assertEqual(entry['rejection'], {'code': 'EINVALID_GENERATION_EVENT',
+                                              'issues': ['properties.model: invalid_type']})
+        self.assertEqual(valkey.validated_ids, [['1786797000000-1']])
+        self.assertEqual(valkey.validated, [fields_dict(stalled_entry(1)[1])])
         self.assertEqual(len(valkey.streams[STREAM]), 1)
         self.assertEqual(valkey.streams[DEAD], [])
         self.assertFalse(any(command[0] == 'EVAL' for command in valkey.calls))
@@ -388,13 +413,65 @@ class MoveTests(unittest.TestCase):
         self.assertEqual(len(valkey.streams[STREAM]), 2)
         self.assertEqual(valkey.pending, {'1786797000000-1': ['worker-1', 3], '1786797000000-2': ['worker-1', 1]})
 
-    def test_moves_an_entry_delivered_twice(self):
+    def test_moves_a_schema_rejected_entry_delivered_twice(self):
         valkey = stalled(1, deliveries=2)
 
         data = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
 
         self.assertEqual((data['moved'], data['entries'][0]['status']), (1, 'moved'))
+        self.assertEqual(data['entries'][0]['rejection']['code'], 'EINVALID_GENERATION_EVENT')
         self.assertEqual(valkey.pending, {})
+
+    def test_moves_an_entry_with_an_unexpected_stream_field(self):
+        valkey = pending_stream([extra_field_entry(1)])
+
+        data = deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+
+        self.assertEqual((data['moved'], data['entries'][0]['status']), (1, 'moved'))
+        self.assertEqual(data['entries'][0]['rejection']['code'], 'EUNEXPECTED_STREAM_FIELD')
+        self.assertEqual(valkey.streams[STREAM], [])
+        self.assertEqual(fields_dict(valkey.streams[DEAD][0][1])['dead_letter_reason'], 'EMOVED_BY_OPERATOR')
+
+    def test_refuses_a_valid_entry_however_often_it_was_delivered(self):
+        # A mistyped ID: the entry parses fine and is pending only because ClickHouse inserts keep failing.
+        valkey = pending_stream([valid_entry(1)], deliveries=12)
+        for apply in (False, True):
+            with self.subTest(apply=apply), self.assertRaises(CliError) as raised:
+                deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=apply)
+            self.assertEqual((raised.exception.code, raised.exception.exit_code), ('not_stalled', 2))
+            self.assertIn('1786797000000-1 (parses fine: a valid entry is not stalled by its content',
+                          raised.exception.message)
+            self.assertNotIn('secret', json.dumps(raised.exception.data))
+        self.assertFalse(any(command[0] == 'EVAL' for command in valkey.calls))
+        self.assertEqual(valkey.streams[DEAD], [])
+        self.assertEqual(valkey.streams[STREAM], [valid_entry(1)])
+        self.assertEqual(valkey.pending, {'1786797000000-1': ['worker-1', 12]})
+
+    def test_refuses_a_batch_with_one_valid_entry_before_moving_any(self):
+        valkey = pending_stream([stalled_entry(1), extra_field_entry(2), valid_entry(3)])
+        ids = ['1786797000000-1', '1786797000000-2', '1786797000000-3']
+
+        with self.assertRaises(CliError) as raised:
+            deadletters.move(valkey, STREAM, GROUP, ids, 'gateway bug', apply=True)
+
+        self.assertEqual(raised.exception.code, 'not_stalled')
+        self.assertIn('1786797000000-3 (parses fine', raised.exception.message)
+        self.assertNotIn('1786797000000-1', raised.exception.message)
+        self.assertEqual(valkey.validated_ids, [ids])
+        self.assertFalse(any(command[0] == 'EVAL' for command in valkey.calls))
+        self.assertEqual(valkey.streams[DEAD], [])
+        self.assertEqual(len(valkey.streams[STREAM]), 3)
+        self.assertEqual(list(valkey.pending), ids)
+
+    def test_refuses_an_entry_the_worker_dead_letters_itself(self):
+        valkey = pending_stream([(stalled_entry(1)[0], garbled_entry(1)[1][:4])])
+
+        with self.assertRaises(CliError) as raised:
+            deadletters.move(valkey, STREAM, GROUP, ['1786797000000-1'], 'gateway bug', apply=True)
+
+        self.assertEqual(raised.exception.code, 'not_stalled')
+        self.assertIn('EINVALID_GENERATION_JSON, not a stall reason', raised.exception.message)
+        self.assertEqual(valkey.streams[DEAD], [])
 
     def test_the_claim_rechecks_the_delivery_count(self):
         valkey = stalled(1)
@@ -581,6 +658,16 @@ class CommandTests(unittest.TestCase):
         self.assertIn('delivered once; a worker may be ingesting it now', body['error']['message'])
         self.assertEqual(valkey.streams[DEAD], [])
 
+    def test_move_refuses_an_entry_that_parses(self):
+        valkey = pending_stream([valid_entry(1)], deliveries=5)
+
+        code, body = self.run_cli('usage', 'dead-letters', 'move', '--id', '1786797000000-1',
+                                  '--reason', 'gateway bug', '--apply', valkey=valkey)
+
+        self.assertEqual((code, body['error']['code']), (2, 'not_stalled'))
+        self.assertIn('parses fine', body['error']['message'])
+        self.assertEqual(valkey.streams[DEAD], [])
+
     def test_move_needs_ids(self):
         code, body = self.run_cli('usage', 'dead-letters', 'move', '--reason', 'x', valkey=stalled(1))
         self.assertEqual((code, body['error']['code']), (2, 'usage'))
@@ -654,6 +741,15 @@ class WorkerPodTests(unittest.TestCase):
         self.assertEqual(json.loads(run.call_args.kwargs['input']), {
             'workerDir': '/app/services/worker', 'validate': [{'generation_id': 'g', 'properties': '{}'}]})
 
+    def test_checks_entries_under_their_own_ids(self):
+        completed = subprocess.CompletedProcess([], 0, stdout=json.dumps({'validation': [None]}), stderr='')
+        with mock.patch('shutil.which', return_value='/usr/bin/kubectl'), \
+                mock.patch('subprocess.run', return_value=completed) as run:
+            valkey = deadletters.WorkerPodValkey(None, 'gradiated', 'worker', '/app/services/worker')
+            valkey.validate([{'generation_id': 'g', 'properties': '{}'}], ['1786797000000-1'])
+
+        self.assertEqual(json.loads(run.call_args.kwargs['input'])['ids'], ['1786797000000-1'])
+
 
 @unittest.skipUnless(shutil.which('node'), 'needs node')
 class NodeProgramTests(unittest.TestCase):
@@ -684,6 +780,20 @@ class NodeProgramTests(unittest.TestCase):
 
         self.assertEqual(body, {'validation': [None, {
             'code': 'EINVALID_GENERATION_EVENT', 'issues': ['properties.model.0: invalid_type']}]})
+
+    def test_parses_under_the_given_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dist = Path(directory) / 'dist'
+            dist.mkdir()
+            (dist / 'generation-stream-entry.js').write_text(
+                'export const parseGenerationStreamEntry = ({ id }) => {\n'
+                '  if (id === "1786797000000-1") return {};\n'
+                '  throw Object.assign(new Error(id), { code: "EINVALID_STREAM_ID" });\n'
+                '};\n', encoding='utf-8')
+
+            body = self.run_program(directory, {'validate': [{}, {}], 'ids': ['1786797000000-1', 'nope']})
+
+        self.assertEqual(body, {'validation': [None, {'code': 'EINVALID_STREAM_ID', 'issues': []}]})
 
     @unittest.skipUnless((WORKER / 'dist/generation-stream-entry.js').exists(), 'needs the worker build')
     def test_uses_the_worker_parser(self):

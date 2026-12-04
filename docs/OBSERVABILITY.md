@@ -366,7 +366,9 @@ entries are in `generation-settled-dead:{settlement-0}`; list them with
 alert, deploy a worker that accepts the event. If no worker ever will, move the
 stalled entry with
 `gradctl usage dead-letters move --id <stream_entry_id> --reason "<why>" --apply`
-(it refuses an entry delivered only once, which a worker may be ingesting),
+(right before the atomic claim it checks each entry with the running worker's
+parser, and it moves only an entry rejected with `EINVALID_GENERATION_EVENT` or
+`EUNEXPECTED_STREAM_FIELD` that was delivered more than once),
 then replay it, with `--properties-file` if its properties need repair (see
 `product/services/worker/README.md`).
 

@@ -7,10 +7,13 @@ is replayed. Schema rejections are never dead-lettered: they stall the stream in
 accepts the event runs. When no worker build ever will (a gateway bug), `move` claims the stalled entry for
 the `gradctl` consumer and runs the worker's own dead-letter script on it, with reason `EMOVED_BY_OPERATOR`
 and the operator's note in `dead_letter_note`; a moved entry is no longer pending, so moving it again does
-nothing. `move` refuses an entry delivered only once: a stalled entry is retried on every worker pass, while
-one delivered once may be in a ClickHouse insert right now (a mistyped ID), and moving it would both bill
-and dead-letter the generation. The claim checks the delivery count in the same script, so a check cannot go
-stale before it. Replay it once a worker accepts it, or repair it with `--properties-file`.
+nothing. `move` moves only an entry the running worker's parser rejects with a stall reason
+(EINVALID_GENERATION_EVENT or EUNEXPECTED_STREAM_FIELD): it reads each entry and checks it with the parser in
+the pod right before the atomic claim. An entry that parses fine is not stalled by its content (a ClickHouse
+or Valkey failure is retried and also raises its delivery count), and a mistyped ID for it would both bill
+and dead-letter the generation. It also refuses an entry delivered only once, which a worker may be
+ingesting right now; the claim checks the delivery count again in the same script. Replay a moved entry once
+a worker accepts it, or repair it with `--properties-file`.
 
 Production Valkey is an ElastiCache Serverless cache that only the cluster reaches, with IAM authentication.
 These commands run a short Node program inside a running worker pod (`kubectl exec deploy/worker`), which
@@ -55,6 +58,9 @@ DEAD_LETTER_FIELDS = ('dead_letter_source_id', 'dead_letter_reason', 'dead_lette
 # mapped to no settlement slot); a moved entry was well-formed and a newer worker may accept it. The worker's
 # parser checks each one before it is re-added.
 REPLAYABLE = ('EINVALID_STREAM_ID', 'EINVALID_SETTLEMENT_SLOT', MOVE_REASON)
+# The worker's stallReasons (product/services/worker/src/generation-dead-letter.ts): the only parser
+# rejections that leave an entry pending. `move` moves only entries the parser rejects with one of these.
+STALL_REASONS = ('EINVALID_GENERATION_EVENT', 'EUNEXPECTED_STREAM_FIELD')
 
 # The worker's deadLetterScript (product/services/worker/src/generation-dead-letter.ts), verbatim; a test
 # compares the two. KEYS[1] generation stream, KEYS[2] dead-letter stream, ARGV[1] group, ARGV[2] consumer,
@@ -140,9 +146,9 @@ const validate = async (messages) => {
   const { parseGenerationStreamEntry } = await workerModule(
     `${request.workerDir}/dist/generation-stream-entry.js`,
   );
-  return messages.map((message) => {
+  return messages.map((message, index) => {
     try {
-      parseGenerationStreamEntry({ id: `${Date.now()}-0`, message });
+      parseGenerationStreamEntry({ id: request.ids?.[index] ?? `${Date.now()}-0`, message });
       return null;
     } catch (failure) {
       return rejection(failure);
@@ -191,8 +197,10 @@ class Valkey(Protocol):
     def call(self, commands: list[list[str]]) -> tuple[list[Any], str | None]:
         """Run commands in order, stopping at the first error; return the replies so far and that error."""
 
-    def validate(self, messages: list[dict[str, str]]) -> list[dict[str, Any] | None]:
-        """Check stream fields with the worker's parser under a new ID; None, or the code and failing paths."""
+    def validate(self, messages: list[dict[str, str]],
+                 ids: list[str] | None = None) -> list[dict[str, Any] | None]:
+        """Check stream fields with the worker's parser, under `ids` or else a new ID; None, or the code and
+        failing paths."""
 
 
 class WorkerPodValkey:
@@ -205,8 +213,9 @@ class WorkerPodValkey:
         body = self.run({'commands': commands})
         return body['replies'], body['error']
 
-    def validate(self, messages: list[dict[str, str]]) -> list[dict[str, Any] | None]:
-        return self.run({'validate': messages})['validation']
+    def validate(self, messages: list[dict[str, str]],
+                 ids: list[str] | None = None) -> list[dict[str, Any] | None]:
+        return self.run({'validate': messages, **({'ids': ids} if ids is not None else {})})['validation']
 
     def run(self, request: dict[str, Any]) -> dict[str, Any]:
         if not shutil.which('kubectl'):
@@ -348,23 +357,46 @@ def unique(ids: list[str]) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
-def pending_entries(valkey: Valkey, stream: str, group: str, ids: list[str]) -> list[dict[str, Any]]:
-    """Each ID with its pending record and stream fields (no properties); `pending: False` if not pending."""
+def pending_entries(valkey: Valkey, stream: str, group: str,
+                    ids: list[str]) -> tuple[list[dict[str, Any]], dict[str, dict[str, str]]]:
+    """Each ID with its pending record and field names (no properties), `pending: False` if not pending; and
+    the raw fields by ID, which never leave this module."""
     replies = call(valkey, [command for entry_id in ids for command in (
         ['XPENDING', stream, group, entry_id, entry_id, '1'], ['XRANGE', stream, entry_id, entry_id])])
-    entries = []
+    entries, raw = [], {}
     for entry_id, pending, found in zip(ids, replies[0::2], replies[1::2]):
         entry: dict[str, Any] = {'id': entry_id, 'pending': bool(pending)}
         if pending:
             _, consumer, idle, deliveries = pending[0]
             entry.update(consumer=consumer, idle_ms=int(idle), deliveries=int(deliveries))
         if found:
-            fields = fields_of(found[0][1])
+            fields = raw[entry_id] = fields_of(found[0][1])
             entry.update(generation_id=fields.get('generation_id'), fields=sorted(fields))
         else:
             entry['in_stream'] = False
         entries.append(entry)
-    return entries
+    return entries, raw
+
+
+def stall_check(valkey: Valkey, entries: list[dict[str, Any]], raw: dict[str, dict[str, str]]) -> None:
+    """Check each entry with the running worker's parser under its own ID; refuse unless it stalls."""
+    rejections = valkey.validate([raw[entry['id']] for entry in entries], [entry['id'] for entry in entries])
+    for entry, rejection in zip(entries, rejections):
+        if rejection is None:
+            entry['refused'] = ('parses fine: a valid entry is not stalled by its content (a storage error is '
+                                'retried); not moving it')
+            continue
+        entry['rejection'] = rejection
+        if rejection['code'] not in STALL_REASONS:
+            entry['refused'] = (f"the worker rejects it with {rejection['code']}, not a stall reason; the worker "
+                                'dead-letters such an entry itself')
+    refused = [entry for entry in entries if 'refused' in entry]
+    if refused:
+        raise CliError('refusing to move entries the worker does not stall on: '
+                       + ', '.join(f"{entry['id']} ({entry['refused']})" for entry in refused),
+                       code='not_stalled', exit_code=2, data={'entries': entries},
+                       hint='move only an entry a generation_entry_stalled log names with '
+                            'EINVALID_GENERATION_EVENT or EUNEXPECTED_STREAM_FIELD')
 
 
 def moved_by_source(valkey: Valkey, key: str, ids: list[str]) -> dict[str, dict[str, Any]]:
@@ -377,18 +409,21 @@ def moved_by_source(valkey: Valkey, key: str, ids: list[str]) -> dict[str, dict[
 def move(valkey: Valkey, stream: str, group: str, ids: list[str], note: str, apply: bool) -> dict[str, Any]:
     """Dead-letter stalled entries that no worker build will accept, as the worker dead-letters its own.
 
-    Every ID must be pending in the group and delivered more than once (or already moved, which is a no-op)
-    before anything moves: an entry delivered once may be in a worker's ClickHouse insert right now. Each entry
-    is claimed for the `gradctl` consumer by CLAIM_SCRIPT, which checks the delivery count again in the same
-    step, and moved by the worker's script, which moves it only while `gradctl` still owns it, so a worker that
-    ingests or reclaims it first wins and nothing is duplicated.
+    Every ID must be pending in the group, delivered more than once, and rejected by the running worker's parser
+    with a stall reason (or already moved, which is a no-op) before anything moves. An entry delivered once may
+    be in a worker's ClickHouse insert right now; one the parser accepts is not stalled by its content (a
+    storage failure also raises its delivery count), so a mistyped ID would bill and dead-letter it. The parser
+    check reads each entry right before the claims. Each entry is claimed for the `gradctl` consumer by
+    CLAIM_SCRIPT, which checks the delivery count again in the same step, and moved by the worker's script,
+    which moves it only while `gradctl` still owns it, so a worker that ingests or reclaims it first wins and
+    nothing is duplicated.
     """
     note = note.strip()
     if not note:
         raise UsageError('--reason needs the text to record with the entry')
     key = dead_letter_key(stream)
     ids = unique(ids)
-    entries = pending_entries(valkey, stream, group, ids)
+    entries, raw = pending_entries(valkey, stream, group, ids)
     absent = [entry['id'] for entry in entries if not entry['pending']]
     moved = moved_by_source(valkey, key, absent) if absent else {}
     for entry in entries:
@@ -410,6 +445,9 @@ def move(valkey: Valkey, stream: str, group: str, ids: list[str], note: str, app
                        code='not_stalled', exit_code=2, data={'entries': entries},
                        hint='a stalled entry is delivered again on every worker pass; check the ID in the '
                             'generation_entry_stalled log, or wait for the next pass and rerun')
+    to_move = [entry for entry in entries if 'status' not in entry]
+    if to_move:
+        stall_check(valkey, to_move, raw)
     for entry in entries:
         if 'status' in entry:
             continue
@@ -461,6 +499,9 @@ def describe_move(entry: dict[str, Any]) -> str:
     if entry['pending']:
         line += f"  pending for {entry['consumer']}, idle {entry['idle_ms']} ms, " \
                 f"{entry['deliveries']} deliveries, generation {entry.get('generation_id') or '-'}"
+    if entry.get('rejection'):
+        issues = ', '.join(entry['rejection']['issues'])
+        line += f"  worker rejects it: {entry['rejection']['code']}" + (f' ({issues})' if issues else '')
     return line
 
 
@@ -534,10 +575,13 @@ def register(commands, common) -> None:
     parser.add_argument('--apply', action='store_true', help='replay; without it, only show what would be replayed')
     parser = leaf(sub, 'move', move_command, Meta(
         'Dead-letter stalled generation stream entries no worker build will accept, with the worker\'s own '
-        'script; previews unless --apply', effects='write', requires=needs), common)
+        'script; moves only entries the running worker\'s parser rejects with a stall reason, checked right '
+        'before the atomic claim; previews unless --apply', effects='write', requires=needs), common)
     target(parser)
     parser.add_argument('--group', default=GROUP, help='the usage worker\'s consumer group')
     parser.add_argument('--id', action='append', default=[],
-                        help='stalled generation stream entry ID (pending, delivered more than once); repeatable')
+                        help='stalled generation stream entry ID (pending, delivered more than once, rejected '
+                             'by the worker\'s parser with EINVALID_GENERATION_EVENT or '
+                             'EUNEXPECTED_STREAM_FIELD); repeatable')
     parser.add_argument('--reason', required=True, help='why no worker will accept it; recorded as dead_letter_note')
     parser.add_argument('--apply', action='store_true', help='move; without it, only show what would be moved')

@@ -11,7 +11,10 @@ import {
   operatorClaimScript,
   operatorMoveReason,
 } from "../src/generation-dead-letter.js";
-import type { StreamMessage } from "../src/generation-stream-entry.js";
+import {
+  parseGenerationStreamEntry,
+  type StreamMessage,
+} from "../src/generation-stream-entry.js";
 import {
   runGenerationIngestionLoop,
   type GenerationIngestionConfig,
@@ -515,6 +518,14 @@ describe("generation ingestion loop against Valkey", () => {
         operatorMoveReason,
         "gateway bug: no worker accepts future_field",
       );
+
+    // gradctl first checks the entry with the worker's parser in the pod and
+    // moves it only if the parser rejects it with a stall reason: a valid
+    // entry is pending only while storage fails, and moving it would bill and
+    // dead-letter the generation.
+    expect(() =>
+      parseGenerationStreamEntry({ id: stalledId, message: stalledFields }),
+    ).toThrow(expect.objectContaining({ code: "EINVALID_GENERATION_EVENT" }));
 
     // Delivered once, it could be in a worker's ClickHouse insert right now.
     expect(await claim()).toEqual([0, 1]);

@@ -17,7 +17,7 @@
 
     PYTHONPATH=<grad>/server/trainer python make_parity_fixture.py MODEL_DIR GRAD_COMMIT [--features | --head-from-features]
 
-MODEL_DIR is the Qwen/Qwen3.5-2B snapshot at the revision in bundles/router-heads/backbone.json.
+MODEL_DIR is the Qwen/Qwen3.5-2B snapshot at the revision in bundles/router-1/backbone.json.
 """
 import base64
 import json
@@ -34,7 +34,7 @@ from grad_trainer.recipes.data import prompt_messages
 from grad_trainer.recipes.router import ROUTER_LAYER, ROUTER_MAX_SEQ_LEN, MLPHead, RouterTask, encode_batches
 
 ROOT = Path(__file__).resolve().parent
-PINNED = ROOT.parents[1] / "bundles/router-heads/backbone.json"
+PINNED = ROOT.parents[1] / "bundles/router-1/backbone.json"
 BACKBONE = json.loads((PINNED if PINNED.exists() else ROOT / "backbone.json").read_text())  # or the packaged copy
 ANSWER = {"role": "assistant", "content": "ok"}
 CONVERSATIONS = [

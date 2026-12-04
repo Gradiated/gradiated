@@ -251,7 +251,7 @@ const ModelTypeSchema = z
 const ModelSupportedUsesSchema = z
   .array(z.enum(MODEL_USE_CASES))
   .describe(
-    "Product uses: serving is available for inference; training, judge and comparison are internal workflow uses.",
+    "Product uses: serving is available for inference; routing is the base published routers run on, priced per routed request and called only as your router (`<org>/<router>`), never by its own ID; training, judge and comparison are internal workflow uses.",
   );
 
 // Field names and shapes follow OpenRouter's model list (`default_parameters`,

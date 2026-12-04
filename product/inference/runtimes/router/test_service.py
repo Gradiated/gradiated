@@ -201,7 +201,7 @@ class ValidationTests(unittest.TestCase):
     def test_rejects_malformed_requests(self):
         bad = [
             request(extra=1),
-            request(model="gradiated/router-heads"),
+            request(model="gradiated/router-1"),
             request(model=f"{WS}/{VERSION}/x"),
             request(state="a string"),
             request(state=[]),
@@ -257,13 +257,13 @@ class EngineTests(unittest.TestCase):
 
         eng = service.Engine(CharTokenizer(), forward, store)
         # The worker's request (product/services/worker/src/model-verification.ts).
-        body = {"model": "gradiated/router-heads",
+        body = {"model": "gradiated/router-1",
                 "state": {"message": "I was charged twice. This is a billing problem.", "verification": "x"},
                 "questions": {"category": {"type": "choice", "instructions": "Choose the support department",
                                            "criteria": {"billing": "Payments and charges",
                                                         "technical": "Software errors"}}}}
         out = eng.answer(body)
-        self.assertEqual(out["model"], "gradiated/router-heads")
+        self.assertEqual(out["model"], "gradiated/router-1")
         self.assertEqual(out["answers"]["category"], {"type": "choice", "choice": "billing", "confidence": 1.0,
                                                       "probabilities": {"billing": 1.0, "technical": 0.0}})
         self.assertGreater(out["usage"]["input_tokens"], 0)
@@ -346,7 +346,7 @@ class EngineTests(unittest.TestCase):
     def test_a_malformed_canary_question_is_a_422(self):
         for questions in [{"q": "choice"}, {"q": ["choice"]}, {"q": None}]:
             with self.subTest(questions=questions), self.assertRaises(service.InvalidRequest):
-                service.validate_canary({"model": "gradiated/router-heads", "state": {}, "questions": questions})
+                service.validate_canary({"model": "gradiated/router-1", "state": {}, "questions": questions})
 
 
 class HeadStoreTests(unittest.TestCase):
@@ -1015,7 +1015,7 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(self.call(app, b"{not json")[0], 422)
         self.assertEqual(self.call(app, request(), headers=[])[0], 415)
         self.assertEqual(self.call(app, {}, path="/health", method="GET")[0], 200)
-        self.assertEqual(self.call(app, {}, path="/v1/models", method="GET")[1], {"models": [{"id": "gradiated/router-heads"}]})
+        self.assertEqual(self.call(app, {}, path="/v1/models", method="GET")[1], {"models": [{"id": "gradiated/router-1"}]})
         self.assertEqual(app.active, 0)
 
     def test_an_unloadable_head_is_503_for_that_version(self):

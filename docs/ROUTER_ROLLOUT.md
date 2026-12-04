@@ -1,6 +1,6 @@
 # Router rollout through the existing GPU fleet
 
-How the router runtime (`product/inference/runtimes/router`, bundle `router-heads`)
+How the router runtime (`product/inference/runtimes/router`, bundle `router-1`)
 reaches production on the GPU capacity we already run, and exactly what each step
 restarts. The design is [ROUTER_SERVING.md](ROUTER_SERVING.md). Josh runs every
 step that touches the gateway, the fleet or a pool.
@@ -45,7 +45,7 @@ not part of this rollout.
   can't be expressed without a host change.
 - The plan therefore serves from the shared EU B300s. From the us-east-1 gateway
   that adds 90–130 ms per call.
-- **Pool `router-heads`:** 1 GPU, `gpu: B300`, no reservation, `max_replicas: 1`.
+- **Pool `router-1`:** 1 GPU, `gpu: B300`, no reservation, `max_replicas: 1`.
   - The `gradiated-gpu` scheduler packs it onto the fullest B300 host with a free GPU.
   - It tolerates only `gradiated.com/gpu`, so it never lands on Kimi's (`kimi-k31`)
     or Linden US's (`linden-us`) reserved hosts.
@@ -123,18 +123,18 @@ The router's steps below assume the earlier PRs are merged and released.
 - **Merge:** the runtime, the bundle, the publish `layer` check and the extractor cap.
 - **Restarts:** API and worker pods in the normal release.
 - **Effects:**
-  - model-deployment publishes `router-heads`.
+  - model-deployment publishes `router-1`.
   - `lora/artifacts.py` changed, so the glm, deepseek and qwen3 SGLang bundles
     publish new digests, which are **not pinned**. Ignore them, or pin them later
     on their own.
   - With `GRAD_ROUTER_BACKBONES` unset, router publishing stays off.
-- **Keep:** the job's `router-heads-runtime-release` artifact (`release.json`).
+- **Keep:** the job's `router-1-runtime-release` artifact (`release.json`).
 
 ### 2. Merge and release #167 (gateway, release contract, catalog row)
 
 - **Restarts:** gateway pods through the canary, and API pods.
 - **Effects:**
-  - The catalog gains `gradiated/router-heads`, `unavailable`.
+  - The catalog gains `gradiated/router-1`, `unavailable`.
   - Existing models are unchanged. The gateway's router rules apply only to
     `router_bundle` versions and to deployments whose `head_formats` lists
     `router_bundle`, and none exists yet.
@@ -148,7 +148,7 @@ The router's steps below assume the earlier PRs are merged and released.
   The router release carries `head_formats: ["router_bundle"]`. A gateway that
   doesn't know `router_bundle` there would dispatch nothing to it. A gateway that
   can't parse a release field at all marks the whole model `malformed_record` (only
-  `gradiated/router-heads` here, but it's the 2026-11-23 DeepSeek outage pattern).
+  `gradiated/router-1` here, but it's the 2026-11-23 DeepSeek outage pattern).
   The field itself ships with the decision rollout (#180), so check the image anyway.
 
 ### 3. Pin the runtime (one controller restart)
@@ -158,14 +158,14 @@ The router's steps below assume the earlier PRs are merged and released.
 
   ```json
   "<digest>": {
-    "image": "gradiated/router-heads-bundle@sha256:<digest>",
+    "image": "gradiated/router-1-bundle@sha256:<digest>",
     "bundles": {"ubuntu24-cuda13-amd64-v3": "<bundle digest for that base>"},
-    "model_id": "gradiated/router-heads",
+    "model_id": "gradiated/router-1",
     "release": {
       "schema_version": 1, "protocol": "system_one", "head_formats": ["router_bundle"],
       "model_path": "Qwen/Qwen3.5-2B", "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
       "tokenizer_path": "Qwen/Qwen3.5-2B", "tokenizer_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
-      "runtime_revision": "router-heads-<digest12>"
+      "runtime_revision": "router-1-<digest12>"
     },
     "gpus": 1, "active_requests": 16, "cpu": "8", "memory": "48Gi", "request_memory": "48Gi",
     "startup_timeout": 1800,
@@ -201,10 +201,10 @@ get 422 and end `ProviderFailed`; see the Linden-1 rollout notes.
 Then, in infrastructure `models.json`:
 
 ```json
-"gradiated/router-heads": {
+"gradiated/router-1": {
   "min_slots": 16,
   "pools": {
-    "router-heads": {"runtime": "<digest>", "gpu": "B300", "max_replicas": 1,
+    "router-1": {"runtime": "<digest>", "gpu": "B300", "max_replicas": 1,
                      "progress_deadline_seconds": 1800, "max_surge": 0, "max_unavailable": 1,
                      "rolling_update": true}
   }
@@ -213,7 +213,7 @@ Then, in infrastructure `models.json`:
 
 Render, and check that only the files in the table above change. Merge.
 
-- **Restarts:** nothing. Argo creates `gpu-model-router-heads`, and one replica is
+- **Restarts:** nothing. Argo creates `gpu-model-router-1`, and one replica is
   scheduled.
 - **First start:** it downloads about 4.5 GB of weights, then warms its kernels: about
   2 minutes on a fresh host, seconds once cached.
@@ -234,13 +234,13 @@ so the deployed runtime and the trainer that publishes bundles agree.
 1. In infrastructure `workloads/api.yaml`, set:
 
    ```text
-   GRAD_ROUTER_BACKBONES: '{"qwen/qwen3.5-2b":{"model_id":"gradiated/router-heads","repository":"Qwen/Qwen3.5-2B","revision":"15852e8c16360a2fea060d615a32b45270f8a8fc","layer":12}}'
+   GRAD_ROUTER_BACKBONES: '{"qwen/qwen3.5-2b":{"model_id":"gradiated/router-1","repository":"Qwen/Qwen3.5-2B","revision":"15852e8c16360a2fea060d615a32b45270f8a8fc","layer":12}}'
    ```
 
-   It must equal `bundles/router-heads/backbone.json`. **Restarts:** API pods.
+   It must equal `bundles/router-1/backbone.json`. **Restarts:** API pods.
 2. In infrastructure `workloads/gateway.yaml`, set
    `GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS` to the test workspace's UUID. That workspace's
-   router versions are then served while `gradiated/router-heads` is still `unavailable`.
+   router versions are then served while `gradiated/router-1` is still `unavailable`.
    Everyone else still gets `model_unavailable`. **Restarts:** gateway pods, through the
    canary.
 3. In that workspace, train a small router with the recipe and run `grad deploy`. The
@@ -259,11 +259,38 @@ so the deployed runtime and the trainer that publishes bundles agree.
 
 ### 6. Open it up
 
-Decide pricing, then flip `gradiated/router-heads` to `available` in the catalog. Then
-empty `GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS` again.
+Josh, 2026-12-04: routers are available in every workspace at $0.01 per 1M input
+tokens, cached or not, and $0 output. The catalog flips `gradiated/router-1` to
+`available` with that pricing. After that release, remove
+`GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS` from infrastructure `workloads/gateway.yaml`.
 
 - **Restarts:** the API in its normal release, and gateway pods (canary) for the
   variable.
+
+## Rename to `gradiated/router-1` (Josh, 2026-12-04)
+
+The base was first rolled out as `gradiated/router-heads` (bundle `router-heads`, pool
+`router-heads`). It is now `gradiated/router-1`, matching `gradiated/linden-1`, and the
+bundle, pool and `runtime_revision` (`router-1-<digest12>`) follow it.
+
+- **Priced, never called by name.** Customers call their own routers,
+  `<workspace>/<router>`, never the base, and a base-name call is `model_unavailable`.
+  Its contracts catalog entry's only use is `routing`, not `serving`.
+  - `GET /api/v1/models` lists it with its prices, so the website's docs and pricing
+    table shows it, with a Train button (the router recipe guide) in place of Copy ID.
+  - The console's playground and Models page offer only `serving` models, so they
+    never offer it. Its routers appear there as workspace models.
+  - The gateway's provider listing (`/v1/models`, OpenRouter's and TypeSafe's feed)
+    leaves out a model that only heads-only runtimes serve.
+  - Publishing, the gateway (for router versions) and worker qualification read the
+    catalog directly.
+- **The catalog** retires `gradiated/router-heads` and writes `gradiated/router-1`
+  `unavailable`. Router versions published onto `gradiated/router-heads` stay on the
+  retired base and stop serving; republish them.
+- **The runtime** answers only the new name, so infrastructure re-keys to the new
+  bundle digest in one change: `runtimes.json` (one controller restart), the pool
+  `router-heads` -> `router-1`, and `GRAD_ROUTER_BACKBONES`. Argo keeps the old pool's
+  resources: `kubectl -n gpu-inference delete rollout,scaledobject,poddisruptionbudget router-heads`.
 
 ## Roll back
 
@@ -271,7 +298,7 @@ empty `GATEWAY_HEAD_PREVIEW_WORKSPACE_IDS` again.
 | --- | --- | --- |
 | Stop new router publishes | Unset `GRAD_ROUTER_BACKBONES` | API pods |
 | Stop serving | Catalog row `unavailable`. SDKs fail open to each router's fallback model | API release |
-| Remove the pool | Delete it from `models.json` and `models/router-heads/`, render, merge, then `kubectl -n gpu-inference delete rollout,scaledobject,poddisruptionbudget router-heads` (Argo keeps them otherwise) | Nothing else |
+| Remove the pool | Delete it from `models.json` and `models/router-1/`, render, merge, then `kubectl -n gpu-inference delete rollout,scaledobject,poddisruptionbudget router-1` (Argo keeps them otherwise) | Nothing else |
 | Unpin the runtime | Remove it from `runtimes.json` and render | The controller restarts once more; no model process restarts |
 
 ## Changing the backbone, the layer or the head later

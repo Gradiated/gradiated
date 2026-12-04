@@ -44,7 +44,7 @@ grad runs snapshots release grpo-math --all
 
 ## Platform telemetry (Prometheus & Grafana)
 
-`grad-server` and `grad-trainer` export Prometheus metrics (`grad_*`) and structured JSON logs out of the box. Enable them in Kubernetes via Helm values or locally with `grad local up --observability`. For the full auto-generated metric and label reference, see [`docs/METRICS.md`](https://github.com/Gradiated/grad/blob/main/docs/METRICS.md).
+`grad-server` and `grad-trainer` export Prometheus metrics (`grad_*`) and structured JSON logs out of the box. Enable them in Kubernetes via Helm values or locally with the `grafana` pane of `grad local up`. For the full auto-generated metric and label reference, see [`docs/METRICS.md`](https://github.com/Gradiated/grad/blob/main/docs/METRICS.md).
 
 ## Endpoints
 
@@ -94,7 +94,7 @@ metrics:
   grafanaDashboards: { enabled: true }
 ```
 
-Locally, `grad local up --observability` starts Prometheus (`127.0.0.1:18789`) and Grafana (`127.0.0.1:18788`, default `admin`/`admin`) with the dashboard pre-provisioned.
+Locally, the `grafana` pane of `grad local up` starts Prometheus (`127.0.0.1:18789`) and Grafana (`127.0.0.1:18788`, default `admin`/`admin`) with the dashboard pre-provisioned.
 
 ## Structured logs & tracing
 

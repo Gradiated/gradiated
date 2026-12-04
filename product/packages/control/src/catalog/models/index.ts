@@ -16,7 +16,10 @@ import {
 } from "./kimi-k31-pro.js";
 import { createJeevesModelConfiguration } from "./posthog-jeeves.js";
 import { createJevk5ModelConfiguration } from "./posthog-jevk5.js";
-import { createRouterHeadsModelConfiguration } from "./router-heads.js";
+import {
+  createRouter1ModelConfiguration,
+  routerHeadsModelId,
+} from "./router-1.js";
 
 export const catalogModels = [
   createLinden1ModelConfiguration(),
@@ -28,7 +31,7 @@ export const catalogModels = [
   createKimiK31ProModelConfiguration(),
   createKimiK31ProCyberModelConfiguration(),
   createGlm53ModelConfiguration(),
-  createRouterHeadsModelConfiguration(),
+  createRouter1ModelConfiguration(),
   // Organization-owned: never in MODEL_CATALOG, listed only to their owner.
   createJeevesModelConfiguration(),
   createJevk5ModelConfiguration(),
@@ -51,6 +54,12 @@ export const legacyModels = [
     ...createKimiK31ProCyberModelConfiguration(),
     id: yetalabsKimiK31ProAbliteratedModelId,
     aliases: [],
+    status: "retired" as const,
+  },
+  {
+    ...createRouter1ModelConfiguration(),
+    id: routerHeadsModelId,
+    name: "Router heads",
     status: "retired" as const,
   },
   createDeepseekV41FlashModelConfiguration(),

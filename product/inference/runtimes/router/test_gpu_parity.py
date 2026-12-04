@@ -20,7 +20,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent
 FIXTURE = ROOT / "fixtures/feature_parity.json"
-BACKBONE = ROOT.parents[1] / "bundles/router-heads/backbone.json"
+BACKBONE = ROOT.parents[1] / "bundles/router-1/backbone.json"
 
 
 @unittest.skipUnless(os.environ.get("ROUTER_GPU_PARITY") == "1", "set ROUTER_GPU_PARITY=1 on a CUDA host")

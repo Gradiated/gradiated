@@ -714,7 +714,7 @@ impl RequestCoordinator {
             model
                 .deployments
                 .retain(|deployment| !deployment.release.serves_only_heads());
-            // Only heads-only runtimes serve this model (gradiated/router-heads): its base
+            // Only heads-only runtimes serve this model (gradiated/router-1): its base
             // name is not callable, which is the caller's error, not an inconsistent state.
             if before > 0 && model.deployments.is_empty() {
                 return Err(GatewayError::ModelUnavailable);

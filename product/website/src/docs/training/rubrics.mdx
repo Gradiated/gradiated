@@ -119,14 +119,3 @@ Inside client-side [`Environment`](/docs/training/environments/) rollouts and ag
 - **`GroupScorer(fn, name=None, weight=1.0)`** receives all non-error rollouts for a task together (sync or async, `(trajectories,)` or `(task, trajectories)`) to reward relative properties like conciseness or solution diversity, then merges scores before computing `traj.reward = grad.combine(rubric, traj.scores)`.
 
 Both serialize as local rubric items in agent evals so `grad-server` aggregates them alongside server-side `Judge` scores.
-
-<DocsNext>
-  <a href="/docs/training/evaluations/">
-    <small>Next</small>
-    <strong>Evaluations</strong>
-  </a>
-  <a href="/docs/training/recipes/router/">
-    <small>Train with a rubric</small>
-    <strong>Model router</strong>
-  </a>
-</DocsNext>

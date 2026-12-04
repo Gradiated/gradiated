@@ -17,7 +17,7 @@
 
     PYTHONPATH=<grad>/server/trainer python make_parity_fixture.py MODEL_DIR GRAD_COMMIT [--features | --head-from-features]
 
-MODEL_DIR is the Qwen/Qwen3.5-2B snapshot at the revision in bundles/router-heads/backbone.json.
+MODEL_DIR is the Qwen/Qwen3.5-2B snapshot at the revision in bundles/router-1/backbone.json.
 """
 import base64
 import json
@@ -34,7 +34,7 @@ from grad_trainer.recipes.data import prompt_messages
 from grad_trainer.recipes.router import ROUTER_LAYER, ROUTER_MAX_SEQ_LEN, MLPHead, RouterTask, encode_batches
 
 ROOT = Path(__file__).resolve().parent
-PINNED = ROOT.parents[1] / "bundles/router-heads/backbone.json"
+PINNED = ROOT.parents[1] / "bundles/router-1/backbone.json"
 BACKBONE = json.loads((PINNED if PINNED.exists() else ROOT / "backbone.json").read_text())  # or the packaged copy
 ANSWER = {"role": "assistant", "content": "ok"}
 CONVERSATIONS = [
@@ -133,7 +133,7 @@ def main():
             # A router record is the conversation plus a scored answer; the recipe trains on its prompt.
             prompt = prompt_messages({"messages": conversation + [ANSWER]})
             text = task.render(prompt, "case", add_generation_prompt=True, train_on="last").text
-            ids = RouterTask._encode(task, {"prompt": prompt, "key": "case", "scores": {"a": 1.0}})["ids"]
+            ids = RouterTask._encode(task, {"prompt": prompt, "key": "case", "scores": {"a": 1.0}}, held_out=False)["ids"]
             # The SDKs send the conversation the developer will send the LLM, which ends before the answer.
             cases.append({"config": cfg, "messages": conversation, "text": text, "ids": [int(i) for i in ids]})
     out = {"grad_commit": commit, "tokenizer": f"{BACKBONE['repository']}@{BACKBONE['revision']}", "cases": cases}

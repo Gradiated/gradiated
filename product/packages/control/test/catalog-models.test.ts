@@ -122,8 +122,10 @@ describe("model configurations", () => {
     "z-ai/glm-5.3": { input: [1_400, 260], output: [4_400, 4_400] },
     "posthog/jeeves": { input: [20, 20], output: [0] },
     "posthog/jevk5": { input: [20, 20], output: [0] },
-    // Placeholder until router pricing is set; the model starts unavailable.
-    "gradiated/router-heads": { input: [20, 20], output: [0] },
+    // $0.01 per 1M input tokens, cached or not; decisions generate no output.
+    "gradiated/router-1": { input: [10, 10], output: [0] },
+    // Retired: the router runtime's base before it was renamed gradiated/router-1.
+    "gradiated/router-heads": { input: [10, 10], output: [0] },
   };
 
   it.each([...catalogModels, ...legacyModels])(
@@ -162,6 +164,7 @@ describe("model configurations", () => {
       "z-ai/glm-5.3": "z-ai/glm-5.3",
       "posthog/jeeves": null,
       "posthog/jevk5": null,
+      "gradiated/router-1": null,
       "gradiated/router-heads": null,
     });
     for (const mapping of Object.values(mappings)) {
@@ -324,6 +327,36 @@ it("retires original DeepSeek Flash and keeps 1017 as an explicit selection", ()
   expect(replacement?.status).toBe("available");
 });
 
+it("offers the router runtime's base gradiated/router-1 and retires gradiated/router-heads", () => {
+  const model = catalogModels.find((item) => item.id === "gradiated/router-1");
+
+  expect(model).toMatchObject({
+    name: "router-1",
+    status: "available",
+    type: "decision",
+  });
+  expect(
+    catalogModels.some((item) => item.id === "gradiated/router-heads"),
+  ).toBe(false);
+  expect(
+    legacyModels.find((item) => item.id === "gradiated/router-heads")?.status,
+  ).toBe("retired");
+});
+
+it("gives gradiated/router-1 its backbone's 262,144-token context", () => {
+  // Qwen3.5-2B's max_position_embeddings at the pinned revision; the runtime
+  // left-truncates each prompt to the router's max_seq_len.
+  const model = catalogModels.find((item) => item.id === "gradiated/router-1");
+
+  expect(model?.properties.input_modalities[0]?.supported_inputs).toEqual({
+    max_context_length: { value: 262_144, unit: "token" },
+    max_prompt_length: { value: 262_144, unit: "token" },
+  });
+  expect(model?.properties.description).toContain(
+    "the last max_seq_len tokens of the conversation (8,192 by default)",
+  );
+});
+
 it("identifies Dealign weights separately from the stock training base", () => {
   const model = catalogModels.find((item) => item.id === "glm-5.3-flash-cyber");
   const retired = legacyModels.find(
@@ -415,13 +448,13 @@ it("backfills each existing model with the type its definition declares", () => 
   const backfilled = [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]);
 
   expect(backfilled.sort()).toEqual(
-    // Owned models and the router runtime's model are new rows, written with their type.
+    // Owned models and the router runtime's models are new rows, written with their type.
     [...catalogModels, ...legacyModels, ...trainingOnlyModels()]
       .filter(
         (model) =>
           model.type === "decision" &&
           !("owner" in model) &&
-          model.id !== "gradiated/router-heads",
+          !model.id.startsWith("gradiated/router-"),
       )
       .map((model) => model.id)
       .sort(),

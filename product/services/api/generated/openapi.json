@@ -538,10 +538,11 @@
                 "judge",
                 "training",
                 "comparison",
-                "serving"
+                "serving",
+                "routing"
               ]
             },
-            "description": "Product uses: serving is available for inference; training, judge and comparison are internal workflow uses."
+            "description": "Product uses: serving is available for inference; routing is the base published routers run on, priced per routed request and called only as your router (`<org>/<router>`), never by its own ID; training, judge and comparison are internal workflow uses."
           }
         },
         "required": [
@@ -3836,6 +3837,9 @@
             "type": "string",
             "format": "date-time",
             "example": "2026-08-16T12:00:00.000Z"
+          },
+          "contract": {
+            "$ref": "#/components/schemas/ModelContract"
           }
         },
         "required": [
@@ -4171,6 +4175,32 @@
                   "choice"
                 ]
               },
+              "instructions": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "array",
+                  "null"
+                ],
+                "additionalProperties": {},
+                "items": {},
+                "description": "The trained question instructions."
+              },
+              "criteria": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "array",
+                  "null"
+                ],
+                "additionalProperties": {},
+                "items": {},
+                "description": "The trained criteria: choice options to descriptions, noul true/false descriptions, or score level descriptions."
+              },
               "options": {
                 "type": "array",
                 "items": {
@@ -4196,6 +4226,32 @@
                 "enum": [
                   "noul"
                 ]
+              },
+              "instructions": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "array",
+                  "null"
+                ],
+                "additionalProperties": {},
+                "items": {},
+                "description": "The trained question instructions."
+              },
+              "criteria": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "array",
+                  "null"
+                ],
+                "additionalProperties": {},
+                "items": {},
+                "description": "The trained criteria: choice options to descriptions, noul true/false descriptions, or score level descriptions."
               },
               "options": {
                 "type": "array",
@@ -4223,6 +4279,47 @@
                   "score"
                 ]
               },
+              "instructions": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "array",
+                  "null"
+                ],
+                "additionalProperties": {},
+                "items": {},
+                "description": "The trained question instructions."
+              },
+              "criteria": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "array",
+                  "null"
+                ],
+                "additionalProperties": {},
+                "items": {},
+                "description": "The trained criteria: choice options to descriptions, noul true/false descriptions, or score level descriptions."
+              },
+              "levels": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                },
+                "maxItems": 255,
+                "description": "A score trained from a schema (DecisionModelRecipe(schema=...)): each level's native value in level order, which labels were mapped to by value. The SDKs map answers back with it. Not part of the fingerprint."
+              },
               "options": {
                 "type": "array",
                 "items": {
@@ -4240,7 +4337,105 @@
             "additionalProperties": false
           }
         ],
-        "description": "A trained question: its type and options in trained order (choice: option names; noul: true and false; score: levels 0..K-1)."
+        "description": "A trained question: its type, options in trained order (choice: option names; noul: true and false; score: levels 0..K-1) and trained wording, which is a valid SystemOne question naming those options."
+      },
+      "ModelContract": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "decision",
+              "router",
+              "chat"
+            ],
+            "description": "The model's shape: decision (decision_bundle), router (router_bundle) or chat (an LLM fine-tune)."
+          },
+          "version": {
+            "type": "string"
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of the canonical JSON of the shape's structure (grad docs/MODEL_CONTRACTS.md): decision {name: {type, options}}, router {candidates: sorted, fallback}, chat {base_model}. The SDKs compare it with your local typing."
+          },
+          "input": {
+            "type": "string",
+            "enum": [
+              "state",
+              "messages"
+            ],
+            "description": "What a call sends: a SystemOne state, or chat messages."
+          },
+          "decision": {
+            "type": "object",
+            "properties": {
+              "questions": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/DecisionQuestion"
+                }
+              }
+            },
+            "required": [
+              "questions"
+            ]
+          },
+          "router": {
+            "type": "object",
+            "properties": {
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "fallback": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "candidates",
+              "fallback"
+            ]
+          },
+          "chat": {
+            "type": "object",
+            "properties": {
+              "base_model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "base_model"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "version_id",
+          "fingerprint",
+          "input"
+        ],
+        "description": "What the version takes and answers, for typed SDK handles (grad docs/MODEL_CONTRACTS.md). Derived from the version's adapter."
       },
       "TaskList": {
         "type": "object",
@@ -4499,6 +4694,9 @@
                     "type": "string",
                     "format": "date-time",
                     "example": "2026-08-16T12:00:00.000Z"
+                  },
+                  "contract": {
+                    "$ref": "#/components/schemas/ModelContract"
                   }
                 },
                 "required": [

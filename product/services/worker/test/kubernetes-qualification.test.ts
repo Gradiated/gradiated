@@ -164,6 +164,62 @@ describe("Kubernetes SDK qualification", () => {
     expect(verifications).toBe(1);
     expect(patches).toBe(1);
   });
+  it("qualifies an unavailable model only when its release serves heads alone", async () => {
+    const current = pod();
+    current.metadata.annotations["gradiated.com/model-id"] =
+      "gradiated/router-heads";
+    let verifications = 0;
+    const request = async (path: string) =>
+      path.includes("?") ? { items: [current], metadata: {} } : current;
+    const verify = async () => {
+      verifications += 1;
+    };
+    const unavailable = new Map([
+      ["gradiated/router-heads", "gradiated/router-heads"],
+    ]);
+
+    // The gateway refuses an ordinary unavailable runtime's canary, so it waits.
+    await qualifyKubernetesPod(
+      "gpu-inference",
+      request,
+      new Set(),
+      verify,
+      unavailable,
+    );
+    expect(verifications).toBe(0);
+
+    const release = JSON.parse(
+      current.metadata.annotations["gradiated.com/release"]!,
+    );
+    current.metadata.annotations["gradiated.com/release"] = JSON.stringify({
+      ...release,
+      protocol: "openai_chat",
+      head_formats: ["router_bundle"],
+    });
+    await qualifyKubernetesPod(
+      "gpu-inference",
+      request,
+      new Set(),
+      verify,
+      unavailable,
+    );
+    expect(verifications).toBe(0);
+
+    current.metadata.annotations["gradiated.com/release"] = JSON.stringify({
+      ...release,
+      head_formats: ["router_bundle"],
+    });
+    await qualifyKubernetesPod("gpu-inference", request, new Set(), verify);
+    expect(verifications).toBe(0);
+    await qualifyKubernetesPod(
+      "gpu-inference",
+      request,
+      new Set(),
+      verify,
+      unavailable,
+    );
+    expect(verifications).toBe(1);
+  });
   it("records a rejected incarnation without qualifying it", async () => {
     const current = pod();
     let patch: unknown;

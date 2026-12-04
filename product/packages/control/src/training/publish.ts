@@ -282,22 +282,47 @@ export const headBackbone = (
   };
 };
 
-// The manifest's questions carry their full definitions (instructions, criteria);
-// a version records only what dispatch checks: each question's type and options.
+// Older manifests carry the wording as canonical JSON strings; SystemOne takes JSON values.
+const jsonValue = (value: unknown) => {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+};
+
+// A version records each question's type, options and trained wording (instructions,
+// criteria): dispatch checks the first two, and the SDKs send the wording.
 const trainedQuestions = (questions: unknown) => {
   if (!questions || typeof questions !== "object" || Array.isArray(questions))
     return questions;
 
   return Object.fromEntries(
-    Object.entries(questions).map(([name, question]) => [
-      name,
-      question && typeof question === "object"
-        ? {
-            type: (question as Record<string, unknown>)["type"],
-            options: (question as Record<string, unknown>)["options"],
-          }
-        : question,
-    ]),
+    Object.entries(questions).map(([name, question]) => {
+      if (!question || typeof question !== "object") return [name, question];
+      const q = question as Record<string, unknown>;
+      // Older manifests encode both fields as canonical JSON strings (criteria then is a
+      // string: SystemOne criteria never are); newer ones store the values. Decode only the
+      // former, so an instruction that is itself a quoted string keeps its quotes.
+      const encoded = typeof q["criteria"] === "string";
+      const criteria = encoded ? jsonValue(q["criteria"]) : q["criteria"];
+      const instructions = encoded
+        ? jsonValue(q["instructions"])
+        : q["instructions"];
+      const levels = q["type"] === "score" ? q["levels"] : undefined;
+
+      return [
+        name,
+        {
+          type: q["type"],
+          options: q["options"],
+          ...(instructions === undefined ? {} : { instructions }),
+          ...(criteria === undefined ? {} : { criteria }),
+          ...(levels === undefined ? {} : { levels }),
+        },
+      ];
+    }),
   );
 };
 
@@ -335,7 +360,7 @@ export const createArtifactPublisher = ({
   };
 
   // A head bundle's version attaches to its backbone's catalog model (the router
-  // runtime's gradiated/router-heads, or linden-1) as LoRA versions attach to their
+  // runtime's gradiated/router-1, or linden-1) as LoRA versions attach to their
   // base (task_versions.base_model_id references models): configuring a backbone
   // before that model exists leaves publishing off rather than failing the insert.
   const servedHeadBackbone = async (
@@ -455,10 +480,13 @@ export const createArtifactPublisher = ({
         ...common,
         questions: trainedQuestions(manifest["questions"]),
       });
-      if (!parsed.success)
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const at = issue?.path.length ? `${issue.path.join(".")}: ` : "";
         throw invalid(
-          "Invalid decision metadata in artifact manifest: questions must name 1 to 64 questions (names of 1 to 200 characters without '.'), each with its type and trained options (choice: 1 to 255 distinct names; noul: true and false; score: levels 0..K-1).",
+          `Invalid decision metadata in artifact manifest: questions must name 1 to 64 questions (names of 1 to 200 characters without '.'), each with its type and trained options (choice: 1 to 255 distinct names; noul: true and false; score: levels 0..K-1) and wording SystemOne accepts. ${at}${issue?.message ?? ""}`.trimEnd(),
         );
+      }
 
       return { base, adapter: parsed.data };
     }

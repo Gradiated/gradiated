@@ -3,6 +3,9 @@ export const MODEL_USE_CASES = [
   "training",
   "comparison",
   "serving",
+  // The base published routers run on: priced and listed, but called only as
+  // a published router (`<org>/<router>`), never by its own name.
+  "routing",
 ] as const;
 
 export type ModelUseCase = (typeof MODEL_USE_CASES)[number];
@@ -106,6 +109,15 @@ export const MODEL_CATALOG = [
     displayName: "linden-1",
     icon: null,
     supportedUses: ["serving"],
+  },
+  // The router runtime's base: customers call their published routers
+  // (`<org>/<router>`), never this name, so it is listed and priced for
+  // routing but never offered as a model to call (no "serving").
+  {
+    id: "gradiated/router-1",
+    displayName: "router-1",
+    icon: null,
+    supportedUses: ["routing"],
   },
   {
     id: "perplexity-ai/pplx-decider-v1.2",

@@ -196,6 +196,7 @@ describe("paper reproduction search parsing and prefill", () => {
       workspaceId: "ws_1",
       name: "ultrafeedback-dpo",
       version: 0,
+      readyVersion: 0,
       recordCount: 0,
       metadata: {},
       createdAt: "2026-11-01T00:00:00Z",

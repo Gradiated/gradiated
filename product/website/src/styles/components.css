@@ -491,7 +491,8 @@ select.gr-sys-input {
 /* -- pixel icons ------------------------------------------------------------ */
 
 .gr-pixel-icon {
-  --pixel: 2px;
+  /* A unit of the icons' 24-unit grid; their lines are two units thick. */
+  --pixel: 1px;
 
   display: inline-block;
   flex: none;

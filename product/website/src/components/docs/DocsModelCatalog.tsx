@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
+import { Link } from "react-router-dom";
 
 import { listModels, type Model } from "../../api/queries";
 
@@ -15,10 +16,35 @@ const MODEL_COLUMNS = [
 
 // The hosted catalog also lists training bases that cannot serve requests.
 // APIs deployed before supported_uses mark those bases unavailable instead.
-const isInferenceModel = (model: Model): boolean =>
-  "supported_uses" in model.properties && model.properties.supported_uses
-    ? model.properties.supported_uses.includes("serving")
-    : model.status === "available";
+// A routing base (the router runtime's) is priced here, but called only as a
+// published router, never by its own ID: it offers training one instead of
+// its ID.
+export const catalogUse = (model: Model): "serving" | "routing" | null => {
+  if (!(
+    "supported_uses" in model.properties && model.properties.supported_uses
+  ))
+    return model.status === "available" ? "serving" : null;
+  const uses: readonly string[] = model.properties.supported_uses;
+  if (uses.includes("serving")) return "serving";
+  return uses.includes("routing") ? "routing" : null;
+};
+
+// Where a routing model's row sends you: the router recipe's training guide.
+export const ROUTING_TRAIN_HREF = "/docs/training/recipes/router/";
+
+const ROW_ACTION_CLASS =
+  "shrink-0 cursor-pointer rounded-md border border-line bg-transparent px-3 py-2 font-site-mono text-[10px] font-medium uppercase tracking-[0.06em] text-muted hover:border-ink hover:text-ink";
+
+const TrainRouter = ({ name }: { name: string }): ReactElement => (
+  <Link
+    aria-label={`Train a router on ${name}`}
+    className={`${ROW_ACTION_CLASS} inline-block no-underline`}
+    data-row-action
+    to={ROUTING_TRAIN_HREF}
+  >
+    Train
+  </Link>
+);
 
 const pricePerMillion = (model: Model, type: PriceType): string => {
   const entries =
@@ -81,7 +107,8 @@ const CopyModelId = ({
 }): ReactElement => (
   <button
     aria-label={`Copy model ID ${id}`}
-    className="shrink-0 cursor-pointer rounded-md border border-line bg-transparent px-3 py-2 font-site-mono text-[10px] font-medium uppercase tracking-[0.06em] text-muted hover:border-ink hover:text-ink"
+    className={ROW_ACTION_CLASS}
+    data-row-action
     onClick={() => onCopy(id)}
     type="button"
   >
@@ -102,7 +129,7 @@ const ModelTableHead = (): ReactElement => (
         </th>
       ))}
       <th className="border-b border-line px-3 py-3" scope="col">
-        <span className="sr-only">Copy model ID</span>
+        <span className="sr-only">Action</span>
       </th>
     </tr>
   </thead>
@@ -156,7 +183,7 @@ export const DocsModelCatalog = ({
     setStatus("loading");
     try {
       const result = await listModels();
-      setModels(result.data.filter(isInferenceModel));
+      setModels(result.data.filter((model) => catalogUse(model) !== null));
       setStatus("ready");
     } catch {
       setStatus("error");
@@ -270,11 +297,15 @@ export const DocsModelCatalog = ({
                     {formatContext(model)}
                   </td>
                   <td className="px-3 py-4 pr-4 text-right align-middle">
-                    <CopyModelId
-                      copied={copiedId === model.id}
-                      id={model.id}
-                      onCopy={(id) => void copyModelId(id)}
-                    />
+                    {catalogUse(model) === "routing" ? (
+                      <TrainRouter name={model.name} />
+                    ) : (
+                      <CopyModelId
+                        copied={copiedId === model.id}
+                        id={model.id}
+                        onCopy={(id) => void copyModelId(id)}
+                      />
+                    )}
                   </td>
                 </tr>
               ))
@@ -299,11 +330,15 @@ export const DocsModelCatalog = ({
                     {model.name}
                   </strong>
                 </div>
-                <CopyModelId
-                  copied={copiedId === model.id}
-                  id={model.id}
-                  onCopy={(id) => void copyModelId(id)}
-                />
+                {catalogUse(model) === "routing" ? (
+                  <TrainRouter name={model.name} />
+                ) : (
+                  <CopyModelId
+                    copied={copiedId === model.id}
+                    id={model.id}
+                    onCopy={(id) => void copyModelId(id)}
+                  />
+                )}
               </div>
               <dl className="m-0 border-t border-line">
                 <ModelMetric

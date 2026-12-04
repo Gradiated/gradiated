@@ -9,6 +9,7 @@ import {
 } from "../src/training/publish.js";
 import { createTrainingStore } from "../src/training/store.js";
 import { createCatalogService } from "../src/catalog/service.js";
+import { createRouter1ModelConfiguration } from "../src/catalog/models/router-1.js";
 import { modelInput } from "./support/fixtures.js";
 import type { GradArtifact, GradArtifacts } from "../src/training/grad.js";
 import type { AdapterQualifier } from "../src/training/qualification.js";
@@ -57,7 +58,7 @@ const cartridgeManifest = (
 
 const ROUTER_REPO = "Qwen/Qwen3.5-2B";
 const ROUTER_REVISION = "b".repeat(40);
-const ROUTER_MODEL = "gradiated/router-heads";
+const ROUTER_MODEL = "gradiated/router-1";
 // GRAD_ROUTER_BACKBONES and GRAD_DECISION_BACKBONES share one shape and one check.
 const routerBackbones: HeadBackbones = {
   [ROUTER_REPO]: {
@@ -123,6 +124,20 @@ const decisionManifest = (
   ...overrides,
 });
 
+// A manifest from DecisionModelRecipe(schema=...): wording as JSON values, levels on a score.
+const schemaManifest = () =>
+  decisionManifest({
+    questions: {
+      rating: {
+        type: "score",
+        options: ["0", "1", "2"],
+        instructions: '"quoted on purpose"',
+        criteria: ["calm", "mild", "urgent"],
+        levels: [1, 2, 3],
+      },
+    },
+  });
+
 const routerManifest = (
   overrides: Record<string, unknown> = {},
 ): Record<string, unknown> => ({
@@ -171,9 +186,11 @@ describe("publishing grad artifacts", () => {
     decisionBackbones?: HeadBackbones;
   } = {}) => {
     const member = await seedTrainingTask(db.database, "Qwen/Qwen3-0.6B");
+    // The real catalog row, which no one calls by name: publishing resolves it as
+    // the router versions' base.
     if (Object.keys(backbones).length)
       await createCatalogService(db.database).upsertModel(
-        modelInput({ id: ROUTER_MODEL }),
+        createRouter1ModelConfiguration(),
       );
     if (Object.keys(decisions).length)
       await createCatalogService(db.database).upsertModel(
@@ -469,7 +486,7 @@ describe("publishing grad artifacts", () => {
     const { member, publisher, add } = await setup({
       routerBackbones: {
         [ROUTER_REPO]: {
-          model_id: "gradiated/router-heads-missing",
+          model_id: "gradiated/router-1-missing",
           repository: ROUTER_REPO,
           revision: ROUTER_REVISION,
         },
@@ -562,12 +579,49 @@ describe("publishing grad artifacts", () => {
         artifact_source: "run",
         bundle: "grad.artifact/1",
       },
-      // Only what dispatch checks; the definitions stay in the bundle.
+      // Type and options (what dispatch checks) and the trained wording (what the
+      // SDKs send), canonical JSON strings decoded to the values SystemOne takes.
       questions: {
-        intent: { type: "choice", options: ["refund", "billing", "other"] },
-        urgent: { type: "noul", options: ["true", "false"] },
-        quality: { type: "score", options: ["0", "1", "2"] },
+        intent: {
+          type: "choice",
+          options: ["refund", "billing", "other"],
+          instructions: "Which team should handle this ticket?",
+          criteria: { refund: "Wants money back", billing: null, other: null },
+        },
+        urgent: {
+          type: "noul",
+          options: ["true", "false"],
+          instructions: null,
+          criteria: null,
+        },
+        quality: {
+          type: "score",
+          options: ["0", "1", "2"],
+          instructions: null,
+          criteria: ["poor", "fair", "good"],
+        },
       },
+    });
+  });
+
+  it("keeps a schema-trained score's levels and raw wording as they are", async () => {
+    const { member, publisher, add } = await setup({ decisionBackbones });
+    add(schemaManifest(), { name: "ticket-triage" });
+    const { version } = await publisher.publish(
+      member.userId,
+      member.workspaceId,
+      { artifact: "ticket-triage@2026-11-26-1" },
+    );
+    expect(
+      (version.adapter as { questions: Record<string, unknown> }).questions[
+        "rating"
+      ],
+    ).toEqual({
+      type: "score",
+      options: ["0", "1", "2"],
+      instructions: '"quoted on purpose"',
+      criteria: ["calm", "mild", "urgent"],
+      levels: [1, 2, 3],
     });
   });
 
@@ -658,6 +712,69 @@ describe("publishing grad artifacts", () => {
       { questions: { q: { type: "rank", options: ["a"] } } },
       "invalid_artifact",
       "questions",
+    ],
+    // Trained wording the SDKs would resend must be a SystemOne question naming the options.
+    [
+      {
+        questions: {
+          q: { type: "noul", options: ["true", "false"], criteria: 5 },
+        },
+      },
+      "invalid_artifact",
+      "questions.q.criteria: The trained noul wording isn't a valid SystemOne question",
+    ],
+    [
+      {
+        questions: {
+          q: {
+            type: "noul",
+            options: ["true", "false"],
+            criteria: { maybe: "x" },
+          },
+        },
+      },
+      "invalid_artifact",
+      "questions.q.criteria",
+    ],
+    [
+      {
+        questions: {
+          q: {
+            type: "score",
+            options: ["0", "1", "2"],
+            criteria: ["poor", "good"],
+          },
+        },
+      },
+      "invalid_artifact",
+      "questions.q.criteria: A score question's criteria describe its 3 levels; got 2.",
+    ],
+    [
+      {
+        questions: {
+          q: {
+            type: "choice",
+            options: ["a", "b"],
+            criteria: { a: null, c: null },
+          },
+        },
+      },
+      "invalid_artifact",
+      'questions.q.criteria: A choice question\'s criteria name its trained options ["a","b"]',
+    ],
+    [
+      {
+        questions: {
+          q: {
+            type: "score",
+            options: ["0", "1"],
+            criteria: ["low", "high"],
+            levels: [1, 2, 3],
+          },
+        },
+      },
+      "invalid_artifact",
+      "questions.q.levels",
     ],
   ] as const)(
     "refuses a decision model whose manifest has %o with %s",

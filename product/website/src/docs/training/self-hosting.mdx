@@ -1,21 +1,21 @@
 # Self-hosting
 
 <DocsLead>
-  Run the full `grad` post-training stack inside your own
-  network in your Kubernetes stack with Helm
+  Run the full `grad` post-training stack inside your own network in your
+  Kubernetes stack with Helm
 </DocsLead>
 
 Self-hosted `grad` keeps all prompts, traces, checkpoints, and weights inside your own infrastructure. It's intentionally thin on dependencies, requiring only PostgreSQL, S3 (or an S3-compatible object store) and Redis. Most SDK and CLI commands work exactly the same, and you just need to set a different `GRADIATED_BASE_URL`.
 
 ## Self-hosted vs. Gradiated Cloud
 
-Both the self-hosted and cloud version deploy the same open-source project, and for both of them you can download the weights of your own models. The cloud version pools GPU capacity across customers, which means training runs can be charged per token (so you don't pay for idle GPU capacity) and supports deploying models with one-click via `grad deploy`. Here is a comparison of the two:
+Both the self-hosted and cloud version deploy the same open-source project, and for both of them you can download the weights of your own models. The cloud version pools GPU capacity across customers, which means training runs can be charged per token (so you don't pay for idle GPU capacity) and supports deploying decision models with one-click via `grad deploy`. Here is a comparison of the two:
 
-| Capability                     | Self-hosted (Docker / Helm)               | Gradiated Cloud                                                               |
-| ------------------------------ | ----------------------------------------- | ----------------------------------------------------------------------------- |
-| Datasets, imports & trace sync | Your Postgres + S3                        | Managed                                                                       |
-| Recipes, Trainers & evals      | Your GPUs                                 | Managed, only pay for training time used                                      |
-| Artifacts                      | Stored in your S3; serve on vLLM / SGLang | One click deploy with `grad deploy` or download via `grad artifacts download` |
+| Capability                     | Self-hosted (Docker / Helm)               | Gradiated Cloud                                                                                                 |
+| ------------------------------ | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Datasets, imports & trace sync | Your Postgres + S3                        | Managed                                                                                                         |
+| Recipes, Trainers & evals      | Your GPUs                                 | Managed, only pay for training time used                                                                        |
+| Artifacts                      | Stored in your S3; serve on vLLM / SGLang | One-click deploy for decision models with `grad deploy`, or download any artifact via `grad artifacts download` |
 
 Generally cloud is a good fit if you won't be utilizing GPU capacity 24/7 or you don't have access to GPUs, and self-hosting is a good fit if you've already got a GPU cluster internally and need to run workloads within your VPC.
 
@@ -65,6 +65,7 @@ Everything you start in `grad` (a training run, an import, an eval) becomes a jo
 | `import` (CPU) | File imports, source syncs, and evals (in its own container) | Network access to your data sources and eval endpoint |
 
 These rules decide what runs next:
+
 - **GPU fit:** a training job only goes to a worker with enough GPU memory for it.
 - **Concurrency limit:** the server runs up to 8 jobs of each kind at once and queues up to 500 more. With more than 8 GPUs, raise the training limit to match.
 
@@ -126,7 +127,7 @@ You need:
 3. Read the generated admin key and sign in:
 
    ```bash
-   kubectl -n grad get secret grad-grad -o jsonpath='{.data.admin-api-key}' | base64 -d
+   ADMIN_KEY=$(kubectl -n grad get secret grad-grad -o jsonpath='{.data.admin-api-key}' | base64 -d)
 
    kubectl -n grad port-forward svc/grad-grad-api 18787:8787
    grad login --base-url http://127.0.0.1:18787 --api-key "$ADMIN_KEY"
@@ -141,12 +142,12 @@ The `train` pool runs on GPU nodes in your cluster. Each worker pod requests one
 
 How much GPU memory you need depends on the models you train. On AWS:
 
-| Instance type                        | GPU                    | Trains                                                         |
-| ------------------------------------ | ---------------------- | -------------------------------------------------------------- |
-| `p5.48xlarge`                        | 8× H100 80 GB          | Every trainable model, including 27B–35B models and linden-1   |
-| `p4de.24xlarge`                      | 8× A100 80 GB          | The same models as H100, more slowly                           |
-| `g6e.xlarge` to `g6e.48xlarge`       | 1–8× L40S 48 GB        | Models up to about 9B (Qwen3 8B, Qwen3.5 9B)                   |
-| `g6.xlarge`, `g5.xlarge` and larger  | 1–8× L4 / A10G 24 GB   | Models up to 4B                                                |
+| Instance type                       | GPU                  | Trains                                                       |
+| ----------------------------------- | -------------------- | ------------------------------------------------------------ |
+| `p5.48xlarge`                       | 8× H100 80 GB        | Every trainable model, including 27B–35B models and linden-1 |
+| `p4de.24xlarge`                     | 8× A100 80 GB        | The same models as H100, more slowly                         |
+| `g6e.xlarge` to `g6e.48xlarge`      | 1–8× L40S 48 GB      | Models up to about 9B (Qwen3 8B, Qwen3.5 9B)                 |
+| `g6.xlarge`, `g5.xlarge` and larger | 1–8× L4 / A10G 24 GB | Models up to 4B                                              |
 
 Point the pool at your GPU instance type, with one worker per GPU. For a `p5.48xlarge` node group:
 
@@ -212,7 +213,7 @@ workers:
 # Evals and Judge rubrics call an OpenAI-compatible endpoint (vLLM, SGLang).
 evals:
   inferenceBaseUrl: http://vllm.inference.svc:8000/v1
-  judgeBaseUrl: ""      # defaults to inferenceBaseUrl
+  judgeBaseUrl: "" # defaults to inferenceBaseUrl
   concurrency: 8
 
 # TLS to Postgres: a ConfigMap holding the CA bundle (e.g. the RDS bundle).
@@ -223,7 +224,7 @@ database:
       key: ca.pem
 
 serviceAccount:
-  annotations: {}       # IRSA: eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/grad
+  annotations: {} # IRSA: eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/grad
 
 api:
   replicaCount: 2
@@ -240,7 +241,7 @@ api:
 models:
   cache:
     hostPath: { path: /var/cache/grad-models, type: Directory }
-  mirror: ""            # s3://my-models for air-gapped installs
+  mirror: "" # s3://my-models for air-gapped installs
 
 # Training runs below your other workloads, so inference wins when the cluster is full.
 trainingPriorityClass:
@@ -263,7 +264,7 @@ metrics:
 # Lock down API ingress and keep workers off private and metadata addresses.
 networkPolicy:
   enabled: false
-  inferenceEgress: []   # add your in-cluster inference endpoint here
+  inferenceEgress: [] # add your in-cluster inference endpoint here
 
 # The API and Web UI on your internal hostname.
 ingress:
@@ -327,7 +328,7 @@ Then point the workers at the mirror and turn on offline mode. `models.mirror` a
 models:
   mirror: s3://my-models
   cache:
-    hostPath: {path: /var/cache/grad-models, type: Directory}
+    hostPath: { path: /var/cache/grad-models, type: Directory }
 
 workers:
   train:
@@ -440,14 +441,3 @@ aws s3 sync s3://my-grad-artifacts s3://my-grad-backup/latest
 To restore, stop `grad`, restore the database into a fresh instance, sync the bucket back, and start `grad` again.
 
 Any job that was mid-flight at backup time will resume from its latest checkpoint.
-
-<DocsNext>
-  <a href="/docs/training/">
-    <small>Overview</small>
-    <strong>Training overview</strong>
-  </a>
-  <a href="/docs/training/observability/">
-    <small>Operations</small>
-    <strong>Observability</strong>
-  </a>
-</DocsNext>

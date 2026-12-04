@@ -393,7 +393,7 @@ const RailThemeToggle = ({
       onClick={() => onChoose(dark ? "taupe" : "dark")}
       type="button"
     >
-      <PixelIcon name={dark ? "contrast-solid" : "contrast"} />
+      <PixelIcon name={dark ? "sun" : "moon"} />
     </button>
   );
 };

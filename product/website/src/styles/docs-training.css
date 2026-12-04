@@ -37,24 +37,34 @@
 
 /* Must match useCompactDocs in DocsBottomBar.tsx. */
 @media (min-width: 60.0625rem) {
+  /* Text and tools centred as one block; the 9.5rem floor keeps the tools'
+     labels whole. */
   .gr-doc-layout {
-    /* The 9.5rem floor keeps the search and copy labels whole. */
-    grid-template-columns:
-      max(9.5rem, calc((100% - 6 * var(--u)) * 0.2))
-      minmax(0, 1fr);
+    grid-template-columns: minmax(0, 46em) clamp(9.5rem, 18%, 13rem);
+    justify-content: center;
     justify-items: stretch;
     column-gap: calc(6 * var(--u));
   }
 
+  .gr-doc-main {
+    grid-area: 1 / 1;
+  }
+
   /* The column never scrolls, or it would clip the copy menu. */
   .gr-doc-aside {
+    grid-area: 1 / 2;
+    width: auto;
+    max-width: none;
     position: sticky;
     top: calc(1.5 * var(--u));
   }
 
   /* 7.5rem: the tools above, with their gaps. */
+  /* The negative margin makes room inside the scroller for the hanging square. */
   .gr-doc-aside .gr-doc-toc {
     max-height: calc(100vh - 3 * var(--u) - 7.5rem);
+    margin-inline-start: -1.1rem;
+    padding-inline-start: 1.1rem;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -103,6 +113,7 @@
 
   .gr-doc-aside .gr-doc-search-open > svg,
   .gr-doc-aside .gr-doc-copypage > svg {
+    --pixel: 0.75px;
     flex: none;
   }
 
@@ -339,8 +350,9 @@
   padding: 4px calc(0.5 * var(--u)) calc(0.5 * var(--u));
 }
 
-.gr-doc-sheet-body .gr-doc-toc-list {
+.gr-root .gr-doc-sheet-body .gr-doc-toc-list {
   margin: 0;
+  padding-inline-start: 1.1em;
 }
 
 .gr-doc-sheet-actions {
@@ -697,21 +709,22 @@
   line-height: 1.35;
 }
 
-.gr-root .gr-doc-toc-list li + li {
-  margin-block-start: 0.15em;
-}
-
 .gr-root .gr-doc-toc-list a {
   position: relative;
   display: block;
-  padding: 0.3em 0 0.3em 1.1em;
+  padding: 0.375em 0;
   color: var(--color-text-muted);
   text-decoration: none;
   transition: color var(--dur-fast) var(--ease-response);
 }
 
+/* Padding, not margins, between items, so a run of sub-topics' rules joins. */
+.gr-doc-toc-list [data-level="3"] {
+  padding-inline-start: 0.9em;
+  border-inline-start: 1px solid var(--color-rule);
+}
+
 .gr-doc-toc-list [data-level="3"] a {
-  padding-inline-start: 2em;
   font-size: 0.8125rem;
 }
 
@@ -723,13 +736,17 @@
 .gr-doc-toc-list a::before {
   content: "";
   position: absolute;
-  left: 0;
-  top: 0.78em;
+  left: -1.1em;
+  top: 0.85em;
   width: 0.4em;
   height: 0.4em;
   background: var(--color-text);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-response);
+}
+
+.gr-doc-toc-list [data-level="3"] a::before {
+  left: -0.6em;
 }
 
 .gr-root .gr-doc-toc-list a[aria-current] {

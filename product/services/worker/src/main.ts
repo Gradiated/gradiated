@@ -365,13 +365,16 @@ if (process.env.GPU_KUBERNETES_NAMESPACE) {
               locked = result.rows[0]?.locked === true;
               if (locked) {
                 // The verification workspace may call organizations' own
-                // models, so their pods qualify like any other.
+                // models, so their pods qualify like any other. Unavailable
+                // models qualify too: the canary reaches them (verify-model's
+                // canary stage), and a new pool must be Ready before its row
+                // is flipped to available. Retired models never qualify.
                 const models = await catalog.listModels({
                   includeOrganizationModels: true,
                 });
                 const availableModels = new Map<string, string>();
                 for (const model of models) {
-                  if (model.status !== "available") continue;
+                  if (model.status === "retired") continue;
                   availableModels.set(model.id, model.id);
                   for (const alias of model.aliases)
                     availableModels.set(alias, model.id);

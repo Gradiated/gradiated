@@ -27,6 +27,12 @@ const response = await client.chat.completions.create({
   "model": "z-ai/glm-5.3-flash",
   "messages": [{ "role": "user", "content": "Hello" }]
 }`,
+  go: `client := grad.NewClient()
+router := grad.Router[Model](client, "chat-router", grad.RouterOptions{})
+pick, _ := router.Select(ctx, messages, nil)`,
+  rust: `let client = grad::Client::new();
+let router = client.router::<Model>("chat-router", grad::RouterOptions::default())?;
+let pick = router.select(&messages, grad::SelectOptions::default()).await?;`,
 };
 
 const options = [

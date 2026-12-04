@@ -10,6 +10,7 @@ import {
   isMissingExamplesRoute,
   noExamples,
   pyField,
+  yesNoAsConfidence,
   pyFields,
   decisionPython,
   formatPercent,
@@ -362,5 +363,31 @@ describe("run report", () => {
         calibration: null,
       } as never),
     ).toEqual({ kind: "ints", values: [1, 3, 5] });
+  });
+});
+
+describe("yesNoAsConfidence", () => {
+  const bin = (lo: number, count: number, p: number, y: number) => ({
+    lo,
+    hi: lo + 0.1,
+    count,
+    meanPredicted: p,
+    meanObserved: y,
+  });
+
+  it("folds each P(yes) bin below 0.5 onto its mirror, weighted by count", () => {
+    const folded = yesNoAsConfidence([
+      bin(0, 10, 0.05, 0.1),
+      bin(0.3, 0, 0.35, 0.4),
+      bin(0.6, 20, 0.65, 0.6),
+      bin(0.9, 30, 0.95, 0.9),
+    ] as never);
+
+    expect(folded.map((b) => [b.lo, b.count])).toEqual([
+      [0.6, 20],
+      [0.9, 40],
+    ]);
+    expect(folded[1]!.meanPredicted).toBeCloseTo(0.95);
+    expect(folded[1]!.meanObserved).toBeCloseTo(0.9);
   });
 });

@@ -101,6 +101,22 @@ export const formatTimestamp = (
     : shortOtherYear.format(date);
 };
 
+export const formatRelative = (iso: string, now: Date = new Date()): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+
+  const mins = Math.floor((now.getTime() - date.getTime()) / 60_000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30.44);
+  if (months < 12) return `${months}mo ago`;
+  return `${Math.floor(days / 365.25)}y ago`;
+};
+
 /** Full UTC tooltip string showing exact ISO-8601 and readable UTC timestamp on hover. */
 export const formatTimestampTooltip = (iso: string): string => {
   const date = new Date(iso);
@@ -112,11 +128,14 @@ export const Timestamp = ({
   value,
   fallback = "—",
   now,
+  relative = "recent",
   className,
 }: {
   value: string | null | undefined;
   fallback?: string;
   now?: Date | undefined;
+  /** `recent`: relative within a day, then a date. `always`: relative at any age. */
+  relative?: "recent" | "always";
   className?: string;
 }) => {
   const current = useRelativeNow(value, now);
@@ -133,7 +152,9 @@ export const Timestamp = ({
       title={formatTimestampTooltip(value)}
       className={cn("tabular-nums whitespace-nowrap", className)}
     >
-      {formatTimestamp(value, current)}
+      {relative === "always"
+        ? formatRelative(value, current ?? new Date())
+        : formatTimestamp(value, current)}
     </time>
   );
 };

@@ -1,5 +1,6 @@
 import type { models } from "@gradiated/grad";
 
+import { ROUTER_MODEL_ID } from "@/lib/decision";
 import type { EvalReport, RecipeKind, Run } from "@/lib/grad/types";
 
 /**
@@ -295,14 +296,14 @@ export const buildCurves = (
     const name = r.label ? `${r.label} ` : "";
     series.push({
       key: train,
-      label: `${name}train`,
+      label: `${name}train loss`,
       split: "train",
       kept: r.kept,
     });
     if (hasHeld)
       series.push({
         key: held,
-        label: `${name}held-out`,
+        label: `${name}test loss`,
         split: "selection",
         kept: r.kept,
       });
@@ -712,8 +713,213 @@ export const decisionTypeScript = (
   ].join("\n");
 };
 
+const typeName = (name: string, fallback: string) => {
+  const joined = name
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .join("");
+  return /^[A-Za-z]/.test(joined) ? joined : `${fallback}${joined}`;
+};
+
+const uniqueNames = (names: string[], make: (n: string) => string) => {
+  const seen = new Map<string, number>();
+  return names.map((n) => {
+    const base = make(n);
+    const k = (seen.get(base) ?? 0) + 1;
+    seen.set(base, k);
+    return k === 1 ? base : `${base}${k}`;
+  });
+};
+
+const snake = (name: string) => {
+  const s = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toLowerCase();
+  return /^[a-z_]/.test(s) ? s : `q_${s}`;
+};
+
+/** A Go struct tag value, which can't hold a backtick. */
+const goTag = (s: string) => s.replace(/`/g, "'").replace(/"/g, '\\"');
+
+const GO_IMPORT = 'import grad "github.com/Gradiated/grad/sdks/go"';
+
+export const routerGo = (model: string, candidates: string[]) =>
+  [
+    GO_IMPORT,
+    "",
+    "type Model string",
+    "",
+    `func (Model) Values() []Model { return []Model{${candidates.map(quoted).join(", ")}} }`,
+    "",
+    "client := grad.NewClient()",
+    `router := grad.Router[Model](client, ${quoted(model)}, grad.RouterOptions{})`,
+    "",
+    'pick, _ := router.Select(ctx, []map[string]any{{"role": "user", "content": prompt}}, nil)',
+    "pick.Model // a Model; the fallback if the router is unavailable",
+  ].join("\n");
+
+export const routerRust = (model: string, candidates: string[]) => {
+  const variants = uniqueNames(candidates, (m) => typeName(m, "Model"));
+  return [
+    "#[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]",
+    "enum Model {",
+    ...candidates.map(
+      (m, i) => `    #[serde(rename = ${quoted(m)})] ${variants[i]},`,
+    ),
+    "}",
+    "",
+    "let client = grad::Client::new();",
+    `let router = client.router::<Model>(${quoted(model)}, grad::RouterOptions::default())?;`,
+    "",
+    'let messages = [serde_json::json!({ "role": "user", "content": prompt })];',
+    "let pick = router.select(&messages, grad::SelectOptions::default()).await?;",
+    "pick.model; // a Model; the fallback if the router is unavailable",
+  ].join("\n");
+};
+
+export const decisionGo = (
+  model: string,
+  questions: Record<string, DecisionQuestion>,
+) => {
+  const struct = typeName(model, "Decision");
+  const names = Object.keys(questions);
+  const fields = uniqueNames(names, (n) => typeName(n, "Q"));
+  const lines = names.map((name, i) => {
+    const q = questions[name]!;
+    const desc = `jsonschema_description:"${goTag(description(name, q))}"`;
+    const json = `json:"${goTag(name)}"`;
+    const enumTag = (values: (string | number)[]) =>
+      `jsonschema:"${values.map((v) => `enum=${goTag(String(v))}`).join(",")}"`;
+    if (q.type === "noul") return `\t${fields[i]} bool \`${json} ${desc}\``;
+    if (q.type === "choice")
+      return `\t${fields[i]} string \`${json} ${enumTag(q.options)} ${desc}\``;
+    const scale = scoreScale(q);
+    if (scale.kind === "range")
+      return `\t${fields[i]} int \`${json} jsonschema:"minimum=${scale.lo},maximum=${scale.hi}" ${desc}\``;
+    if (scale.kind === "ints")
+      return `\t${fields[i]} int \`${json} ${enumTag(scale.values)} ${desc}\``;
+    return `\t${fields[i]} string \`${json} ${enumTag(scale.names)} grad:"ordinal" ${desc}\``;
+  });
+  return [
+    GO_IMPORT,
+    "",
+    `type ${struct} struct {`,
+    ...lines,
+    "}",
+    "",
+    "client := grad.NewClient()",
+    `decision, _ := grad.Decision[${struct}](client, ${quoted(model)})`,
+    "r, _ := decision.Decide(ctx, state, nil) // text, a JSON-serializable value or chat messages",
+    ...(fields[0] ? [`r.Data.${fields[0]}`] : []),
+  ].join("\n");
+};
+
+export const decisionRust = (
+  model: string,
+  questions: Record<string, DecisionQuestion>,
+) => {
+  const struct = typeName(model, "Decision");
+  const derive =
+    "#[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]";
+  const names = Object.keys(questions);
+  const fieldNames = uniqueNames(names, snake);
+  const enums: string[] = [];
+  const enumNames = uniqueNames(names, (n) => typeName(n, "Q"));
+  const stringEnum = (name: string, values: string[]) => {
+    const variants = uniqueNames(values, (v) => typeName(v, "V"));
+    enums.push(
+      derive,
+      `enum ${name} {`,
+      ...values.map(
+        (v, i) => `    #[serde(rename = ${quoted(v)})] ${variants[i]},`,
+      ),
+      "}",
+      "",
+    );
+    return name;
+  };
+  const fields = names.flatMap((name, i) => {
+    const q = questions[name]!;
+    const field = fieldNames[i]!;
+    const attrs = [`    /// ${description(name, q).replace(/\n/g, " ")}`];
+    if (field !== name) attrs.push(`    #[serde(rename = ${quoted(name)})]`);
+    if (q.type === "noul") return [...attrs, `    ${field}: bool,`];
+    if (q.type === "choice")
+      return [
+        ...attrs,
+        `    ${field}: ${stringEnum(enumNames[i]!, q.options)},`,
+      ];
+    const scale = scoreScale(q);
+    if (scale.kind === "range")
+      return [
+        ...attrs,
+        `    #[schemars(range(min = ${scale.lo}, max = ${scale.hi}))]`,
+        `    ${field}: i64,`,
+      ];
+    if (scale.kind === "ints")
+      return [
+        ...attrs,
+        `    #[schemars(extend("enum" = [${scale.values.join(", ")}]))]`,
+        `    ${field}: i64,`,
+      ];
+    return [
+      ...attrs,
+      '    #[schemars(extend("x-grad-ordinal" = true))]',
+      `    ${field}: ${stringEnum(enumNames[i]!, scale.names)},`,
+    ];
+  });
+  return [
+    ...enums,
+    derive,
+    `struct ${struct} {`,
+    ...fields,
+    "}",
+    "",
+    "let client = grad::Client::new();",
+    `let decision = client.decision::<${struct}>(${quoted(model)})?;`,
+    "let r = decision.decide(&serde_json::json!(state), grad::DecideOptions::default()).await?;",
+    `r.data; // Option<${struct}>`,
+  ].join("\n");
+};
+
 export const deployName = (run: Pick<Run, "name">) =>
   run.name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "model";
+
+/**
+ * Yes/no bins are on P(yes) against the share that were yes. As confidence, P(yes) = p is
+ * confidence max(p, 1 - p), right when the answer was the likelier side, so each bin below
+ * 0.5 folds onto its mirror above, weighted by count.
+ */
+export const yesNoAsConfidence = (bins: CalibrationBin[]): CalibrationBin[] => {
+  const folded = new Map<number, { n: number; p: number; y: number }>();
+
+  for (const b of bins) {
+    if (!b.count || b.meanPredicted === null || b.meanObserved === null)
+      continue;
+
+    const low = b.meanPredicted < 0.5;
+    const key = Math.round((low ? 1 - b.hi : b.lo) * 1000);
+    const acc = folded.get(key) ?? { n: 0, p: 0, y: 0 };
+    acc.n += b.count;
+    acc.p += b.count * (low ? 1 - b.meanPredicted : b.meanPredicted);
+    acc.y += b.count * (low ? 1 - b.meanObserved : b.meanObserved);
+    folded.set(key, acc);
+  }
+
+  return [...folded.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([key, acc]) => ({
+      ...bins[0]!,
+      lo: key / 1000,
+      hi: key / 1000 + (bins[0]!.hi - bins[0]!.lo),
+      count: acc.n,
+      meanPredicted: acc.p / acc.n,
+      meanObserved: acc.y / acc.n,
+    }));
+};
 
 export const answerText = (v: string | number | boolean) =>
   v === true ? "yes" : v === false ? "no" : String(v);
@@ -763,3 +969,7 @@ export const noExamples = (runId: string): RunExamplesPage => ({
   ...NO_EXAMPLES,
   runId,
 });
+
+/** The model a run is shown as: router runs train on router-1 (a frozen cut of Qwen3.5-2B), so they show router-1. */
+export const runModelId = (run: Run) =>
+  run.recipeKind === "router" ? ROUTER_MODEL_ID : run.resolvedConfig.model;

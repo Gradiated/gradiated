@@ -27,6 +27,7 @@ const resolvedProviderIcon = (id: string): string | null => {
   const entry = resolveModelEntry(id);
   if (entry?.icon) return entry.icon;
   const lower = id.trim().toLowerCase();
+  if (lower.startsWith("gradiated/")) return "/brand/gradiated-icon.svg";
   if (lower.startsWith("qwen") || lower.startsWith("qwen/")) {
     return "/model-providers/qwen.svg";
   }

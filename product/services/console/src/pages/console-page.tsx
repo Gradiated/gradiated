@@ -18,6 +18,7 @@ const WIDTH_CLASS = {
 export const ConsolePage = ({
   page,
   title,
+  badge,
   description,
   actions,
   back,
@@ -26,6 +27,7 @@ export const ConsolePage = ({
 }: {
   page: ComponentProps<typeof AppShell>["activePage"];
   title: string;
+  badge?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   back?: ReactNode;
@@ -80,9 +82,12 @@ export const ConsolePage = ({
           {back}
           <div className="mb-7 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div className="min-w-0">
-              <h1 className="text-3xl font-semibold tracking-[-0.035em] break-words">
-                {title}
-              </h1>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <h1 className="text-3xl leading-none font-semibold tracking-[-0.035em] break-words">
+                  {title}
+                </h1>
+                {badge}
+              </div>
               {description ? (
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
                   {description}

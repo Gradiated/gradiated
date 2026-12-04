@@ -1,6 +1,14 @@
 import { Link, useParams } from "@tanstack/react-router";
-import { CircleStop, LoaderCircle, Play, RefreshCw } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import {
+  CircleCheck,
+  CircleStop,
+  Download,
+  LoaderCircle,
+  Play,
+  RefreshCw,
+  Rocket,
+} from "lucide-react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { ModelLabel } from "@/components/model-label";
 import { Timestamp } from "@/components/timestamp";
@@ -10,6 +18,10 @@ import { CopyIdChip } from "@/components/training/cli-command-dialogs";
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { ModelRunView } from "@/components/training/model-run-view";
 import { EvalChart, LossChart } from "@/components/training/run-charts";
+import {
+  DeployRunDialog,
+  DownloadRunArtifactDialog,
+} from "@/components/training/run-model-dialogs";
 import { RunProgress } from "@/components/training/run-progress";
 import { RunTimeline } from "@/components/training/run-timeline";
 import { RunStatusBadge } from "@/components/training/status-badge";
@@ -38,13 +50,14 @@ import {
   useRun,
   useRunActions,
 } from "@/hooks/use-grad";
+import { useArtifactDeployments } from "@/hooks/use-tasks";
 import { useProductContext } from "@/hooks/use-product-context";
 import { useRunEvents, type RunEventsState } from "@/hooks/use-run-events";
 import { formatMetric } from "@/lib/grad/eval-report";
 import { formatCost, formatSci, formatTokens } from "@/lib/grad/format";
 import { canResumeRun, isTerminalRun, RECIPE_LABEL } from "@/lib/grad/labels";
 import { lossSeries } from "@/lib/grad/run-events";
-import { modelShapeOf } from "@/lib/grad/run-report";
+import { modelShapeOf, runModelId } from "@/lib/grad/run-report";
 import type { Run } from "@/lib/grad/types";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -118,6 +131,13 @@ const LiveIndicator = ({
     </span>
   ) : null;
 
+const Meta = ({ label, children }: { label: string; children: ReactNode }) => (
+  <span className="inline-flex items-center gap-1.5 px-4 leading-4 first:pl-0 last:pr-0">
+    <span>{label}</span>
+    {children}
+  </span>
+);
+
 const RunDetail = ({ run }: { run: Run }) => {
   const { selectedOrganization } = useProductContext();
   const stream = useRunEvents(run.id);
@@ -125,6 +145,12 @@ const RunDetail = ({ run }: { run: Run }) => {
   const artifact = useArtifact(run.artifactId);
   const { cancel, resume } = useRunActions(run.id);
   const [resumeOpen, setResumeOpen] = useState(false);
+  const [dialog, setDialog] = useState<"download" | "deploy" | null>(null);
+  const deployments = useArtifactDeployments(
+    modelShapeOf(run.recipeKind) && run.status === "completed" && artifact.data
+      ? `${artifact.data.name}@${artifact.data.version}`
+      : null,
+  );
   const series = useMemo(() => lossSeries(stream.events), [stream.events]);
   const metric = run.latestMetric;
   const trainLoss = series.at(-1)?.loss ?? metric?.loss;
@@ -163,19 +189,10 @@ const RunDetail = ({ run }: { run: Run }) => {
           { label: "Recipe", value: RECIPE_LABEL[run.recipeKind] },
           {
             label: "Base model",
-            value: <ModelLabel id={run.resolvedConfig.model} />,
+            value: <ModelLabel id={runModelId(run)} />,
           },
           { label: "Adapter", value: adapterSummary },
-          // A router or decision head trains on its own schedule (the
-          // "Training loss" card): the run's LR, batch and epochs don't apply.
-          ...(shape
-            ? [
-                {
-                  label: "Head training",
-                  value: "See Training loss",
-                },
-              ]
-            : generalSettings),
+          ...generalSettings,
         ]}
       />
     </SectionCard>
@@ -185,28 +202,56 @@ const RunDetail = ({ run }: { run: Run }) => {
     <ConsolePage
       page="training"
       title={run.name}
+      badge={<RunStatusBadge status={run.status} />}
       width="wide"
       back={back}
       description={
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <RunStatusBadge status={run.status} />
-          <ModelLabel
-            id={run.resolvedConfig.model}
-            className="text-sm text-foreground"
-          />
-          <Link
-            to="/training/datasets/$datasetName"
-            params={{ datasetName: run.datasetName }}
-            className="underline-offset-4 hover:underline"
-          >
-            {run.datasetName} v{run.datasetVersion}
-          </Link>
-          <Timestamp value={run.createdAt} />
+        <span className="flex flex-wrap items-center gap-y-1.5 divide-x divide-border">
+          <Meta label="Base model">
+            <ModelLabel
+              id={runModelId(run)}
+              className="text-foreground"
+              iconClassName="size-3.5"
+            />
+          </Meta>
+          <Meta label="Dataset">
+            <Link
+              to="/training/datasets/$datasetName"
+              params={{ datasetName: run.datasetName }}
+              className="text-foreground underline-offset-4 hover:underline"
+            >
+              {run.datasetName} v{run.datasetVersion}
+            </Link>
+          </Meta>
+          <Meta label="Created">
+            <span className="text-foreground">
+              <Timestamp value={run.createdAt} relative="always" />
+            </span>
+          </Meta>
         </span>
       }
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
           <CopyIdChip id={run.id} label="Copy run ID" />
+          {shape && run.status === "completed" && artifact.data ? (
+            <>
+              <Button variant="outline" onClick={() => setDialog("download")}>
+                <Download />
+                Download
+              </Button>
+              {deployments.length ? (
+                <Button variant="outline" onClick={() => setDialog("deploy")}>
+                  <CircleCheck className="text-[#6e7f31]" />
+                  Deployed
+                </Button>
+              ) : (
+                <Button onClick={() => setDialog("deploy")}>
+                  <Rocket />
+                  Deploy
+                </Button>
+              )}
+            </>
+          ) : null}
           {!isTerminalRun(run.status) ? (
             <Button
               variant="outline"
@@ -243,40 +288,41 @@ const RunDetail = ({ run }: { run: Run }) => {
       }
     >
       <div className="space-y-5">
-        <RunProgress run={run} />
+        {shape && run.status === "completed" ? null : <RunProgress run={run} />}
 
         {shape ? (
-          <>
-            <ModelRunView
-              run={run}
-              shape={shape}
-              artifact={artifact.data}
-              canDeploy={canManageOrganization(selectedOrganization)}
-            />
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
-              <div className="min-w-0 space-y-5">
-                <ArtifactCard
-                  artifact={artifact.data}
-                  loading={Boolean(run.artifactId) && artifact.isPending}
-                  canDeploy={canManageOrganization(selectedOrganization)}
-                />
-                <CheckpointsTable
-                  checkpoints={checkpoints.data ?? []}
-                  loading={checkpoints.isPending}
-                  runName={run.name}
-                  datasetName={run.datasetName}
-                  canDeploy={canManageOrganization(selectedOrganization)}
-                />
-                {configuration}
-              </div>
-              <RunTimeline
-                events={stream.events}
-                live={
-                  <LiveIndicator state={stream.state} onRetry={stream.retry} />
-                }
-              />
-            </div>
-          </>
+          <ModelRunView
+            run={run}
+            shape={shape}
+            details={
+              checkpoints.data?.length || stream.events.length ? (
+                <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
+                  <div className="min-w-0 space-y-5">
+                    {checkpoints.data?.length ? (
+                      <CheckpointsTable
+                        checkpoints={checkpoints.data}
+                        loading={false}
+                        runName={run.name}
+                        datasetName={run.datasetName}
+                        canDeploy={canManageOrganization(selectedOrganization)}
+                      />
+                    ) : null}
+                  </div>
+                  {stream.events.length ? (
+                    <RunTimeline
+                      events={stream.events}
+                      live={
+                        <LiveIndicator
+                          state={stream.state}
+                          onRetry={stream.retry}
+                        />
+                      }
+                    />
+                  ) : null}
+                </div>
+              ) : null
+            }
+          />
         ) : (
           <>
             <StatGrid>
@@ -346,6 +392,22 @@ const RunDetail = ({ run }: { run: Run }) => {
         ) : null}
       </div>
 
+      {shape && artifact.data && dialog === "download" ? (
+        <DownloadRunArtifactDialog
+          run={run}
+          shape={shape}
+          artifact={artifact.data}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {shape && dialog === "deploy" ? (
+        <DeployRunDialog
+          run={run}
+          deployment={deployments[0] ?? null}
+          shape={shape}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
       {resumeOpen ? (
         <ResumeDialog
           run={run}

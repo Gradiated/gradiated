@@ -185,6 +185,8 @@ export interface RouterParetoPoint {
   qualityDrop: number | null;
   offloadRate: number | null;
   costSavingsPct: number | null;
+  /** Each candidate's share of traffic at this point (grad `routed_shares`). */
+  routedShares?: Record<string, number>;
 }
 
 export interface RouterTruncationStats {
@@ -314,6 +316,14 @@ export const extractRouterDiagnostics = (
             offloadRate: numOrNull(readKey(pt, "offloadRate", "offload_rate")),
             costSavingsPct: numOrNull(
               readKey(pt, "costSavingsPct", "cost_savings_pct"),
+            ),
+            routedShares: Object.fromEntries(
+              Object.entries(
+                asObj(readKey(pt, "routedShares", "routed_shares")) ?? {},
+              ).flatMap(([m, v]) => {
+                const share = numOrNull(v);
+                return share === null ? [] : [[m, share]];
+              }),
             ),
           },
         ];

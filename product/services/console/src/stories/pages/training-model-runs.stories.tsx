@@ -1,4 +1,5 @@
 import type { Meta } from "@storybook/react-vite";
+import { http, HttpResponse } from "msw";
 import { userEvent, within } from "storybook/test";
 
 import type { Artifact, EvalReport, Run } from "@/lib/grad/types";
@@ -13,6 +14,8 @@ import {
   ROUTER_FALLBACK,
   routerEvalReport,
   routerExamples,
+  routerReportFor,
+  type RouterModelFixture,
 } from "@/stories/run-report-fixtures";
 
 // Router and decision runs (recipe-aware run pages). Reports and examples are
@@ -125,6 +128,47 @@ const decisionFailed = modelRun("run_decision_failed", "decision", "failed", {
     "DecisionModelRecipe needs training records with expected_output answers.",
 });
 
+/** A finished router over any models, priced from the fixture's costs. */
+const routerOver = (
+  id: string,
+  models: RouterModelFixture[],
+  fallback: string,
+): Run => {
+  const run = modelRun(id, "router", "completed", {
+    evalReport: report(routerReportFor(models, fallback)),
+  });
+  return {
+    ...run,
+    resolvedConfig: {
+      ...run.resolvedConfig,
+      recipeParams: {
+        candidates: models.map((m) => m.id),
+        fallback,
+        pricing: Object.fromEntries(models.map((m) => [m.id, m.cost])),
+        rubric: "resolved",
+      },
+    },
+  };
+};
+const routerThree = routerOver(
+  "run_router_three",
+  [
+    { id: "claude-opus-5-5", cost: 0.06, score: 0.884 },
+    { id: "claude-sonnet-5-5", cost: 0.012, score: 0.861 },
+    { id: "claude-haiku-4-5", cost: 0.004, score: 0.78 },
+  ],
+  "claude-opus-5-5",
+);
+const routerWide = routerOver(
+  "run_router_wide",
+  [
+    { id: "big-model", cost: 2, score: 41.7 },
+    { id: "mid-model", cost: 0.15, score: 33 },
+    { id: "tiny-model", cost: 0.0002, score: 3.2 },
+  ],
+  "big-model",
+);
+
 const allRuns = [
   ...runs,
   routerDone,
@@ -132,6 +176,8 @@ const allRuns = [
   routerTraining,
   routerFailed,
   routerOld,
+  routerThree,
+  routerWide,
   decisionDone,
   decisionTraining,
   decisionFailed,
@@ -169,6 +215,74 @@ export const RouterFinished: PageStory = {
   args: { path: runPath(routerDone) },
 };
 
+/** A Model whose version serves a run's bundle, so the run page shows where it is deployed. */
+const deployedHandlers = (
+  bundle: Artifact,
+  adapter: Record<string, unknown>,
+  production: boolean,
+) => {
+  const version = {
+    id: "00000000-0000-4000-8000-0000000000ab",
+    name: bundle.version,
+    task: bundle.name,
+    training_run_id: null,
+    base_model_id: bundle.baseModel,
+    adapter: {
+      artifact_uri: `s3://example.invalid/${bundle.name}`,
+      source: {
+        kind: "grad",
+        artifact_id: bundle.id,
+        artifact_source: "run",
+        bundle: "grad.artifact/1",
+      },
+      sha256: "0".repeat(64),
+      size_bytes: bundle.sizeBytes,
+      ...adapter,
+    },
+    status: "available",
+    is_production: production,
+    created_at: "2026-12-03T15:20:00Z",
+  };
+  return [
+    http.get("/api/v1/workspaces/:workspaceId/tasks", () =>
+      HttpResponse.json({
+        data: [
+          {
+            id: "00000000-0000-4000-8000-0000000000ac",
+            name: bundle.name,
+            base_model_id: bundle.baseModel,
+            comparison_model_id: null,
+            production_version_id: production ? version.id : null,
+          },
+        ],
+        next_cursor: null,
+      }),
+    ),
+    http.get("/api/v1/workspaces/:workspaceId/tasks/:task/versions", () =>
+      HttpResponse.json({ data: [version], next_cursor: null }),
+    ),
+  ];
+};
+
+/** Deployed as the chat-router Model and promoted to production. */
+export const RouterDeployed: PageStory = {
+  args: { path: runPath(routerDone) },
+  parameters: {
+    msw: [
+      ...deployedHandlers(
+        ROUTER_BUNDLE,
+        {
+          format: "router_bundle",
+          candidates: ROUTER_CANDIDATES,
+          fallback_model: ROUTER_FALLBACK,
+        },
+        true,
+      ),
+      ...handlers({ [routerDone.id]: routerExamples(120) }),
+    ],
+  },
+};
+
 export const RouterManyExamples: PageStory = {
   args: { path: runPath(routerDone) },
   parameters: { msw: handlers({ [routerDone.id]: routerExamples(500) }) },
@@ -183,6 +297,15 @@ export const RouterOnGradWithoutExamples: PageStory = {
     await settle(canvasElement);
     await within(canvasElement).findByText(/This run recorded no examples\./);
   },
+};
+
+export const RouterThreeModels: PageStory = {
+  args: { path: runPath(routerThree) },
+};
+
+/** Scores far outside 0–1 and costs from $0.0002 to $2: the chart fits any scale. */
+export const RouterWideRange: PageStory = {
+  args: { path: runPath(routerWide) },
 };
 
 export const RouterFewExamples: PageStory = {
@@ -221,6 +344,21 @@ export const RouterExampleOpen: PageStory = {
 
 export const DecisionFinished: PageStory = {
   args: { path: runPath(decisionDone) },
+};
+
+/** Deployed as the support-triage Model, not yet in production. */
+export const DecisionDeployed: PageStory = {
+  args: { path: runPath(decisionDone) },
+  parameters: {
+    msw: [
+      ...deployedHandlers(
+        DECISION_BUNDLE,
+        { format: "decision_bundle", questions: {} },
+        false,
+      ),
+      ...handlers({ [decisionDone.id]: decisionExamples(90) }),
+    ],
+  },
 };
 
 export const DecisionManyExamples: PageStory = {

@@ -1,4 +1,4 @@
-import { CircleAlert, Rocket, Search } from "lucide-react";
+import { Info, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CartesianGrid,
@@ -7,25 +7,16 @@ import {
   LineChart,
   ReferenceDot,
   ReferenceLine,
-  Scatter,
   XAxis,
   YAxis,
 } from "recharts";
 
-import { CodeSnippet } from "@/components/code-snippet";
-import { DeployDialog } from "@/components/training/deploy-dialog";
-import {
-  DetailList,
-  LoadMore,
-  SectionCard,
-  Stat,
-  StatGrid,
-} from "@/components/training/training-ui";
+import { ModelLabel, resolvedModelDisplayName } from "@/components/model-label";
+import { LoadMore, SectionCard } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import {
   ChartContainer,
   ChartTooltip,
-  ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
@@ -37,6 +28,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   Table,
   TableBody,
@@ -50,35 +47,24 @@ import {
   extractRouterDiagnostics,
   formatMetric,
   formatShare,
+  type RouterParetoPoint,
 } from "@/lib/grad/eval-report";
-import { formatCost, formatCount } from "@/lib/grad/format";
-import { DEPLOYABLE_FORMATS, isTerminalRun } from "@/lib/grad/labels";
+import { formatCount } from "@/lib/grad/format";
+import { isTerminalRun } from "@/lib/grad/labels";
 import {
   answerText,
-  decisionPython,
   decisionReportOf,
-  decisionTypeScript,
-  deployName,
   formatPercent,
-  formatPoints,
-  headText,
-  labelSourceOf,
   questionCurves,
   questionResultsOf,
-  QUESTION_TYPE_LABEL,
   routerCandidates,
   routerCurves,
   routerFallback,
-  routerHeadline,
-  routerPython,
   routerReportOf,
-  routerTypeScript,
-  SHOW_SDK_SNIPPETS,
-  skippedText,
   type CalibrationBin,
+  yesNoAsConfidence,
   type Curves,
   type DecisionAnswer,
-  type DecisionQuestion,
   type DecisionReport,
   type ExampleFilter,
   type ModelShape,
@@ -86,7 +72,7 @@ import {
   type RouterExample,
   type RunExample,
 } from "@/lib/grad/run-report";
-import type { Artifact, Run } from "@/lib/grad/types";
+import type { Run } from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 
 const COLORS = ["#171714", "#6e7f31", "#b0702c", "#4a6fa5", "#8c5a9e"] as const;
@@ -96,10 +82,40 @@ const RED = "#b0442c";
 const dash = "—";
 const share = (v: number | null | undefined) =>
   v === null || v === undefined ? dash : formatShare(v);
-const metric = (v: number | null | undefined) =>
-  v === null || v === undefined ? dash : formatMetric(v);
 const count = (v: number | null | undefined) =>
   v === null || v === undefined ? dash : formatCount(v);
+
+const emptyChart = (run: Run) =>
+  !isTerminalRun(run.status) ? "Appears when training finishes" : "No data";
+
+const EmptyChart = ({
+  label,
+  xLabel,
+  yLabel,
+}: {
+  label: string;
+  xLabel?: string;
+  yLabel?: string;
+}) => (
+  <div className="relative h-[240px] w-full pb-6 pl-10 text-xs text-muted-foreground">
+    <div className="flex h-full flex-col justify-between">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="border-t border-dashed border-border" />
+      ))}
+    </div>
+    <p className="absolute inset-0 grid place-items-center pb-6 pl-10">
+      {label}
+    </p>
+    {xLabel ? (
+      <p className="absolute inset-x-0 bottom-0 pl-10 text-center">{xLabel}</p>
+    ) : null}
+    {yLabel ? (
+      <p className="absolute top-1/2 left-0 -translate-y-1/2 -rotate-90 origin-[0.5rem_50%] whitespace-nowrap pl-2">
+        {yLabel}
+      </p>
+    ) : null}
+  </div>
+);
 
 const waiting = (run: Run, what: string) =>
   !isTerminalRun(run.status)
@@ -108,38 +124,45 @@ const waiting = (run: Run, what: string) =>
       ? `This run recorded no ${what.toLowerCase()}.`
       : `The run ended before it recorded ${what.toLowerCase()}.`;
 
+const Section = ({
+  title,
+  description,
+  actions,
+  flush,
+  children,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  flush?: boolean;
+  children: ReactNode;
+}) => (
+  <SectionCard
+    title={title}
+    description={description}
+    actions={actions}
+    {...(flush ? { contentClassName: "p-0" } : {})}
+  >
+    {children}
+  </SectionCard>
+);
+
 /** The recipe-aware body of a router or decision run's page. */
 export const ModelRunView = ({
   run,
   shape,
-  artifact,
-  canDeploy,
+  details,
 }: {
   run: Run;
   shape: ModelShape;
-  artifact: Artifact | undefined;
-  canDeploy: boolean;
+  details?: ReactNode;
 }) => (
   <div className="space-y-5">
-    {(run.evalReport?.warnings ?? []).map((warning) => (
-      <p
-        key={warning}
-        className="flex items-start gap-2 rounded-lg border border-[#b0702c]/30 bg-[#b0702c]/5 px-4 py-3 text-sm"
-      >
-        <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#b0702c]" />
-        {warning}
-      </p>
-    ))}
     {shape === "router" ? <RouterView run={run} /> : <DecisionView run={run} />}
-    <ExamplesCard run={run} shape={shape} />
-    {SHOW_SDK_SNIPPETS ? (
-      <DeployCard
-        run={run}
-        shape={shape}
-        artifact={artifact}
-        canDeploy={canDeploy}
-      />
+    {run.status === "completed" ? (
+      <ExamplesCard run={run} shape={shape} />
     ) : null}
+    {details}
   </div>
 );
 
@@ -147,246 +170,408 @@ export const ModelRunView = ({
 
 const RouterView = ({ run }: { run: Run }) => {
   const report = run.evalReport;
-  const r = routerReportOf(report);
   const diagnostics = report ? extractRouterDiagnostics(report) : null;
-  const candidates = routerCandidates(run);
-  const fallback = routerFallback(run);
-  const ps = report?.paretoSummary;
   const done = run.status === "completed" && Boolean(report);
-  const shares = Object.fromEntries(
-    (diagnostics?.candidateBreakdown ?? []).map((c) => [
-      c.model,
-      c.routedShare,
-    ]),
-  );
-  const headline = routerHeadline(run, shares);
-  const ci = ps?.qualityDropCi95;
+
+  if (!done) return <RouterTraining run={run} />;
 
   return (
     <>
-      {done ? (
-        <section aria-label="Result" className="space-y-3">
-          {headline ? (
-            <p className="text-lg font-semibold tracking-[-0.02em]">
-              {headline}
-            </p>
-          ) : null}
-          <StatGrid>
-            <Stat
-              label="Offload rate"
-              value={formatPercent(ps?.offloadRate)}
-              detail={fallback ? `Away from ${fallback}` : undefined}
-            />
-            <Stat
-              label="Cost saving"
-              value={formatPercent(ps?.costSavingsPct)}
-              detail={ps?.costSavingsPct === null ? "No prices" : undefined}
-            />
-            <Stat
-              label="Quality drop"
-              value={formatPoints(ps?.qualityDrop)}
-              detail={
-                ci && ci.length === 2
-                  ? `95% CI ${formatPoints(ci[0])} to ${formatPoints(ci[1])}`
-                  : `Target ≤ ${formatPoints(ps?.targetMaxDrop)}`
-              }
-            />
-            <Stat
-              label="Held-out prompts"
-              value={count(report?.evalExamples)}
-              detail={`Calibration error ${metric(ps?.ece)}`}
-            />
-          </StatGrid>
-        </section>
+      {diagnostics ? (
+        <Section title="Cost vs score">
+          <ParetoChart run={run} />
+        </Section>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <SectionCard title="What's being trained">
-          <DetailList
-            className="sm:grid-cols-1"
-            items={[
-              {
-                label: "Routes between",
-                value: candidates.length ? candidates.join(" · ") : dash,
-              },
-              {
-                label: "Fallback",
-                value: fallback ?? "Best-scoring candidate",
-              },
-              {
-                label: "Backbone",
-                value: `${r?.backbone.model ?? run.resolvedConfig.model}${r?.backbone.layer ? `[:${r.backbone.layer}]` : ""}, frozen`,
-              },
-              { label: "Head", value: r ? headText(r.head) : "MLP" },
-              { label: "Labels", value: <LabelSource run={run} /> },
-              ...(r
-                ? [
-                    {
-                      label: "Records",
-                      value: `${count(r.data.prompts.train + r.data.prompts.selection + r.data.prompts.report)} prompts from ${count(r.data.records)} records`,
-                    },
-                    {
-                      label: "Skipped",
-                      value: skippedText(r.data.skipped) || "None",
-                    },
-                    {
-                      label: "Unscored pairs",
-                      value: `${count(r.data.maskedPairs)} masked, not failures`,
-                    },
-                    {
-                      label: "Split",
-                      value: `${count(r.data.prompts.train)} train · ${count(r.data.prompts.selection)} tune · ${count(r.data.prompts.report)} held-out`,
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </SectionCard>
-        <CurvesCard
-          title="Training loss"
-          curves={r ? routerCurves(r) : null}
-          note={
-            r
-              ? [
-                  r.training.bestEpoch !== null
-                    ? `Best epoch ${r.training.bestEpoch} kept`
-                    : null,
-                  r.training.earlyStopped
-                    ? `stopped early at ${r.training.epochsRun}`
-                    : `${r.training.epochsRun} epochs`,
-                  r.training.lrGrid.length > 1 && r.training.lr !== null
-                    ? `lr ${r.training.lr} picked from ${r.training.lrGrid.join(", ")}`
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : waiting(run, "Loss curves")
-          }
-        />
-      </div>
-
-      {done && diagnostics ? (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <SectionCard
-            title="Quality vs cost"
-            description="The router's frontier on held-out prompts, with the chosen operating point."
-          >
-            <ParetoChart run={run} />
-          </SectionCard>
-          <SectionCard
-            title="Calibration"
-            description="Held-out prompts binned by predicted success; a calibrated router sits on the diagonal."
-          >
-            {r?.calibration ? (
-              <Reliability
-                bins={r.calibration.all}
-                xLabel="Predicted success"
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {waiting(run, "Calibration bins")}
-              </p>
-            )}
-          </SectionCard>
-        </div>
-      ) : null}
-
-      {done && diagnostics?.candidateBreakdown.length ? (
-        <SectionCard title="Per candidate" contentClassName="p-0">
+      {diagnostics?.candidateBreakdown.length ? (
+        <Section title="By model" flush>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Model</TableHead>
-                <TableHead className="text-right">Success rate</TableHead>
-                <TableHead className="text-right">Predicted</TableHead>
-                <TableHead className="text-right">Routed share</TableHead>
-                <TableHead className="text-right">
-                  Quality when routed
-                </TableHead>
-                <TableHead className="text-right">Cost / request</TableHead>
-                <TableHead className="pr-5 text-right">ECE</TableHead>
+                <TableHead className="text-right">Share of traffic</TableHead>
+                <TableHead className="text-right">Avg score</TableHead>
+                <TableHead className="pr-5 text-right">Avg task cost</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {diagnostics.candidateBreakdown.map((c) => (
                 <TableRow key={c.model}>
-                  <TableCell className="pl-5 font-mono text-xs">
-                    {c.model}{" "}
-                    {c.model === fallback ? (
-                      <Badge variant="outline">Fallback</Badge>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {share(c.meanQuality)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {share(c.meanPredictedProb)}
+                  <TableCell className="pl-5">
+                    <ModelLabel id={c.model} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {share(c.routedShare)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {metric(c.routedQuality)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {c.meanCostUsd === null ? dash : formatCost(c.meanCostUsd)}
+                    {c.meanQuality === null ? dash : sig(c.meanQuality)}
                   </TableCell>
                   <TableCell className="pr-5 text-right tabular-nums text-muted-foreground">
-                    {metric(c.ece)}
+                    {c.meanCostUsd === null ? dash : perTask(c.meanCostUsd)}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        </SectionCard>
+        </Section>
       ) : null}
+
+      <RouterTraining run={run} />
     </>
   );
 };
 
-const LabelSource = ({ run }: { run: Run }) => {
-  const source = labelSourceOf(run);
-  if (source.kind === "score")
-    return <>Score “{source.score}” on the records</>;
-  if (source.kind === "judge")
-    return (
-      <>
-        A judge scoring {source.items} rubric item
-        {source.items === 1 ? "" : "s"}
-      </>
-    );
-  return <>Each record's only score</>;
+const InfoTip = ({ children }: { children: ReactNode }) => (
+  <TooltipProvider>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="What this shows"
+          className="inline-flex text-muted-foreground hover:text-foreground"
+        >
+          <Info className="size-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="w-80 space-y-2.5 p-3 text-xs leading-5">
+        {children}
+      </TooltipContent>
+    </Tooltip>
+  </TooltipProvider>
+);
+
+const Block = ({
+  title,
+  note,
+  info,
+  children,
+}: {
+  title: ReactNode;
+  note?: ReactNode;
+  info?: ReactNode;
+  children: ReactNode;
+}) => (
+  <div className="min-w-0">
+    <h3 className="flex items-center gap-1.5 text-sm font-medium">
+      {title}
+      {info ? <InfoTip>{info}</InfoTip> : null}
+    </h3>
+    {note ? (
+      <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>
+    ) : null}
+    <div className="mt-3">{children}</div>
+  </div>
+);
+
+const Key = ({
+  mark,
+  children,
+}: {
+  mark: "solid" | "dashed" | "dot" | "faint" | "diagonal";
+  children: ReactNode;
+}) => (
+  <div className="flex items-center gap-2.5">
+    <span className="flex w-5 shrink-0 justify-center">
+      {mark === "dot" ? (
+        <span className="size-2 rounded-full bg-[#b0442c]" />
+      ) : (
+        <span
+          className={cn(
+            "h-0 w-5 border-t-2",
+            mark === "dashed" && "border-dashed",
+            mark === "diagonal" && "border-dashed opacity-60",
+            mark === "faint" && "opacity-40",
+          )}
+        />
+      )}
+    </span>
+    <span>{children}</span>
+  </div>
+);
+
+const LossInfo = ({
+  who,
+  best,
+  discarded,
+}: {
+  who: string;
+  best: boolean;
+  discarded: string | null;
+}) => (
+  <>
+    <p className="font-medium">Did the {who} learn, or just memorise?</p>
+    <div className="space-y-1">
+      <Key mark="solid">Train loss: error on examples it learned from</Key>
+      <Key mark="dashed">Test loss: error on examples it never saw</Key>
+      {best ? <Key mark="dot">Best epoch: the version we kept</Key> : null}
+      {discarded ? <Key mark="faint">Discarded runs: {discarded}</Key> : null}
+    </div>
+    <p className="opacity-70">
+      Both lines should fall. If test loss starts rising while train loss keeps
+      falling, it's memorising, so we keep the epoch where test loss was lowest.
+    </p>
+  </>
+);
+
+const CalibrationInfo = ({ title, line }: { title: string; line: string }) => (
+  <>
+    <p className="font-medium">{title}</p>
+    <div className="space-y-1">
+      <Key mark="solid">{line}</Key>
+      <Key mark="diagonal">Perfect: actual equals predicted</Key>
+    </div>
+    <p className="opacity-70">The closer the two lines, the better.</p>
+  </>
+);
+
+const RouterTraining = ({ run }: { run: Run }) => {
+  const report = run.evalReport;
+  const r = routerReportOf(report);
+
+  return (
+    <Section title="Training">
+      <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
+        <CurvesCard
+          title="Loss"
+          curves={r ? routerCurves(r) : null}
+          note={emptyChart(run)}
+          info={
+            r ? (
+              <LossInfo
+                who="router"
+                best={r.training.bestEpoch !== null}
+                discarded={
+                  r.training.lrGrid.length > 1
+                    ? "other learning rates tried"
+                    : null
+                }
+              />
+            ) : undefined
+          }
+        />
+        <Block
+          title="Calibration"
+          info={
+            r?.calibration ? (
+              <CalibrationInfo
+                title="Can you trust the predicted scores?"
+                line="Actual score, for prompts grouped by predicted score"
+              />
+            ) : undefined
+          }
+        >
+          {r?.calibration ? (
+            <Reliability
+              bins={r.calibration.all}
+              xLabel="Predicted score"
+              yLabel="Actual score"
+            />
+          ) : (
+            <EmptyChart
+              label={emptyChart(run)}
+              xLabel="Predicted score"
+              yLabel="Actual score"
+            />
+          )}
+        </Block>
+      </div>
+    </Section>
+  );
+};
+
+type TooltipItem = {
+  name?: string | number;
+  value?: string | number;
+  color?: string;
+  payload?: Record<string, unknown>;
+};
+
+/** Recharts labels a numeric axis's tooltip with the point's index, so the text comes from the point itself. */
+const PointTooltip = ({
+  active,
+  payload,
+  title,
+  rows,
+}: {
+  active?: boolean;
+  payload?: readonly TooltipItem[];
+  title?: (point: Record<string, unknown>) => ReactNode;
+  rows?: (point: Record<string, unknown>) => [string, ReactNode][];
+}) => {
+  const items = (payload ?? []).filter((i) => typeof i.value === "number");
+  const point = items[0]?.payload;
+  if (!active || !point) return null;
+  const lines: [ReactNode, ReactNode, string | undefined][] = rows
+    ? rows(point).map(([k, v]) => [k, v, undefined])
+    : items.map((i) => [i.name, sig(Number(i.value)), i.color]);
+
+  return (
+    <div className="grid min-w-40 gap-1.5 rounded-lg border bg-background px-3 py-2 text-xs shadow-xl">
+      {title && title(point) ? (
+        <div className="max-w-56 font-medium">{title(point)}</div>
+      ) : null}
+      {lines.map(([name, value, color]) => (
+        <div
+          key={String(name)}
+          className="flex items-center justify-between gap-4"
+        >
+          <span className="flex items-center gap-2 text-muted-foreground">
+            {color ? (
+              <span
+                className="size-2 rounded-[2px]"
+                style={{ backgroundColor: color }}
+              />
+            ) : null}
+            {name}
+          </span>
+          <span className="font-mono font-medium tabular-nums">{value}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/** A score or cost of any size to 3 significant figures: 0.884, 12.4, 0.000412, 1,250. */
+const sig = (v: number) => {
+  if (!Number.isFinite(v)) return dash;
+  if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString("en-US");
+  return Number(v.toPrecision(3)).toLocaleString("en-US", {
+    maximumFractionDigits: 12,
+  });
+};
+
+/** Cost per task: cents from $1, else 3 significant figures ($0.012, $0.000412). */
+const perTask = (usd: number) =>
+  usd >= 1
+    ? usd.toLocaleString("en-US", { style: "currency", currency: "USD" })
+    : `$${sig(usd)}`;
+
+/**
+ * An axis around `vs`: `pad` of the range on each side (kept at or above 0 when
+ * the data is), widened to round ticks of 1, 2 or 5 × a power of ten, with the
+ * decimals those ticks need. Works for scores and costs of any size.
+ */
+const niceAxis = (vs: number[], pad: number) => {
+  const min = Math.min(...vs);
+  const max = Math.max(...vs);
+  // One value (or all equal): pad by a tenth of its size instead.
+  const range = max - min || Math.abs(max) * 0.1 || 1;
+  const lo = min >= 0 ? Math.max(0, min - range * pad) : min - range * pad;
+  const hi = max + range * pad;
+  const rough = (hi - lo) / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = power * ([1, 2, 5, 10].find((m) => m * power >= rough) ?? 10);
+  const start = Math.floor(lo / step) * step;
+  const end = Math.ceil(hi / step) * step;
+  const decimals = Math.max(0, Math.min(10, -Math.floor(Math.log10(step))));
+  const ticks: number[] = [];
+  for (let t = start; t <= end + step / 2; t += step)
+    ticks.push(Number(t.toFixed(decimals)));
+
+  return {
+    domain: [ticks[0]!, ticks.at(-1)!] as [number, number],
+    ticks,
+    label: (v: number, minDecimals = 0) =>
+      v.toLocaleString("en-US", {
+        minimumFractionDigits: Math.max(decimals, minDecimals),
+        maximumFractionDigits: Math.max(decimals, minDecimals),
+      }),
+  };
 };
 
 const ParetoChart = ({ run }: { run: Run }) => {
   const report = run.evalReport!;
   const diagnostics = extractRouterDiagnostics(report);
   const ps = report.paretoSummary;
+  const fallback = routerFallback(run);
+  const breakdown = diagnostics?.candidateBreakdown ?? [];
+  const fallbackCost =
+    breakdown.find((c) => c.model === fallback)?.meanCostUsd ?? null;
+  // Priced runs plot cost per task; unpriced ones the share of traffic moved
+  // off the fallback.
   const priced =
-    ps?.costSavingsPct !== null && ps?.costSavingsPct !== undefined;
+    fallbackCost !== null &&
+    ps?.costSavingsPct !== null &&
+    ps?.costSavingsPct !== undefined;
   const xOf = (p: {
     costSavingsPct: number | null;
     offloadRate: number | null;
-  }) => (priced ? p.costSavingsPct : p.offloadRate);
+  }) =>
+    priced
+      ? p.costSavingsPct === null
+        ? null
+        : fallbackCost! * (1 - p.costSavingsPct)
+      : p.offloadRate;
   const points = (diagnostics?.paretoCurve ?? [])
-    .flatMap((p) =>
-      xOf(p) !== null && p.routedQuality !== null
-        ? [{ x: xOf(p)!, y: p.routedQuality }]
-        : [],
-    )
+    .flatMap((p) => {
+      const x = xOf(p);
+      return x !== null &&
+        Number.isFinite(x) &&
+        p.routedQuality !== null &&
+        Number.isFinite(p.routedQuality)
+        ? [{ x, y: p.routedQuality, point: p, chosen: false }]
+        : [];
+    })
     .sort((a, b) => a.x - b.x);
-  const oracle = diagnostics?.baselines?.oracle;
-  const oracleX = oracle ? xOf(oracle) : null;
-  const fallbackQuality = report.fallbackQuality ?? null;
-  const ys = [
-    ...points.map((p) => p.y),
-    fallbackQuality ?? 1,
-    oracle?.quality ?? 1,
-  ];
-  const low = Math.max(0, Math.floor((Math.min(...ys) - 0.05) * 10) / 10);
-  const high = Math.min(1, Math.ceil((Math.max(...ys) + 0.02) * 10) / 10);
+  // The chosen point sits on the frontier; as a data point it gets the tooltip too.
+  const chosenX = ps ? xOf(ps) : null;
+  const data =
+    ps && chosenX !== null && ps.routedQuality !== null
+      ? [
+          ...points,
+          {
+            x: chosenX,
+            y: ps.routedQuality,
+            point: ps as unknown as RouterParetoPoint,
+            chosen: true,
+          },
+        ].sort((a, b) => a.x - b.x)
+      : points;
+  const pointTitle = (p: Record<string, unknown>): ReactNode => {
+    if (p.chosen) return "Chosen point: where the router runs";
+    const point = p.point as RouterParetoPoint;
+    const only = Object.entries(point.routedShares ?? {}).find(
+      ([, share]) => share >= 0.999,
+    )?.[0];
+    const single =
+      only ??
+      (point.offloadRate === 0
+        ? fallback
+        : point.offloadRate === 1 && breakdown.length === 2
+          ? breakdown.find((c) => c.model !== fallback)?.model
+          : null);
+    return single
+      ? `All tasks routed to ${resolvedModelDisplayName(single)}`
+      : null;
+  };
+  const models = breakdown.flatMap((c) => {
+    if (c.meanQuality === null) return [];
+    const x = priced ? c.meanCostUsd : c.model === fallback ? 0 : 1;
+    return x === null || !Number.isFinite(x) || !Number.isFinite(c.meanQuality)
+      ? []
+      : [{ model: c.model, x, y: c.meanQuality }];
+  });
+  const xs = [...points.map((p) => p.x), ...models.map((m) => m.x)];
+  const ys = [...points.map((p) => p.y), ...models.map((m) => m.y)];
+  // Costs spanning more than 30× (e.g. $0.0002 to $2) go on a log axis, so the
+  // cheap models aren't squashed against the left edge.
+  const logCost =
+    priced && Math.min(...xs) > 0 && Math.max(...xs) / Math.min(...xs) > 30;
+  const xAxis = priced && !logCost ? niceAxis(xs, 0.08) : null;
+  const logTicks = logCost
+    ? Array.from(
+        {
+          length:
+            Math.ceil(Math.log10(Math.max(...xs))) -
+            Math.floor(Math.log10(Math.min(...xs))) +
+            1,
+        },
+        (_, i) => 10 ** (Math.floor(Math.log10(Math.min(...xs))) + i),
+      )
+    : null;
+  const yAxis = niceAxis(ys, 0.2);
   const config = {
-    y: { label: "Routed quality", color: COLORS[0] },
+    y: { label: "Avg score", color: COLORS[0] },
   } satisfies ChartConfig;
 
   if (!points.length)
@@ -398,48 +583,103 @@ const ParetoChart = ({ run }: { run: Run }) => {
 
   return (
     <>
-      <ChartContainer config={config} className="h-[240px] w-full">
-        <ComposedChart data={points} margin={{ left: 4, right: 12, top: 8 }}>
+      <ChartContainer config={config} className="h-[280px] w-full">
+        <ComposedChart
+          data={data}
+          margin={{ left: 12, right: 24, top: 20, bottom: 20 }}
+        >
           <CartesianGrid vertical={false} />
           <XAxis
             dataKey="x"
             type="number"
-            domain={[0, 1]}
-            tickFormatter={(v: number) => `${Math.round(v * 100)}%`}
+            {...(logTicks
+              ? {
+                  scale: "log" as const,
+                  domain: [logTicks[0]!, logTicks.at(-1)!],
+                  ticks: logTicks,
+                }
+              : xAxis
+                ? { domain: xAxis.domain, ticks: xAxis.ticks }
+                : { domain: [-0.05, 1.05] })}
+            tickFormatter={(v: number) =>
+              logTicks
+                ? perTask(v)
+                : xAxis
+                  ? `$${xAxis.label(v, 2)}`
+                  : `${Math.round(v * 100)}%`
+            }
             axisLine={false}
             tickLine={false}
+            label={{
+              value: priced
+                ? `Avg task cost${logCost ? " (log scale)" : ""}`
+                : "Traffic moved off the fallback",
+              position: "insideBottom",
+              offset: -14,
+              className: "fill-muted-foreground text-xs",
+            }}
           />
           <YAxis
             type="number"
-            domain={[low, high > low ? high : low + 0.1]}
-            tickFormatter={(v: number) => v.toFixed(2)}
+            domain={yAxis.domain}
+            ticks={yAxis.ticks}
+            tickFormatter={(v: number) => yAxis.label(v)}
             axisLine={false}
             tickLine={false}
             width={44}
+            label={{
+              value: "Avg score",
+              angle: -90,
+              position: "insideLeft",
+              offset: -4,
+              className: "fill-muted-foreground text-xs",
+            }}
           />
-          <ChartTooltip content={<ChartTooltipContent />} />
+          <ChartTooltip
+            content={
+              <PointTooltip
+                title={pointTitle}
+                rows={(p) => {
+                  const point = p.point as RouterParetoPoint;
+                  return [
+                    ...(priced
+                      ? ([
+                          ["Avg task cost", perTask(Number(p.x))],
+                          ["Cost saved", formatPercent(point.costSavingsPct)],
+                        ] as [string, ReactNode][])
+                      : []),
+                    ["Traffic moved", formatPercent(point.offloadRate)],
+                    ["Avg score", sig(Number(p.y))],
+                  ];
+                }}
+              />
+            }
+          />
           <Line
             dataKey="y"
-            type="monotone"
+            name="Avg score"
+            type="linear"
             stroke="var(--color-y)"
             strokeWidth={2}
-            dot={{ r: 3 }}
+            dot={false}
             isAnimationActive={false}
           />
-          {fallbackQuality !== null ? (
-            <ReferenceLine
-              y={fallbackQuality}
-              stroke="#8a8a80"
-              strokeDasharray="4 4"
+          {models.map((m) => (
+            <ReferenceDot
+              key={m.model}
+              x={m.x}
+              y={m.y}
+              r={4}
+              fill="#8a8a80"
+              stroke="white"
+              label={{
+                value: resolvedModelDisplayName(m.model),
+                position: "bottom",
+                offset: 8,
+                className: "fill-muted-foreground text-[11px]",
+              }}
             />
-          ) : null}
-          {fallbackQuality !== null && ps ? (
-            <ReferenceLine
-              y={fallbackQuality - ps.targetMaxDrop}
-              stroke={RED}
-              strokeDasharray="4 4"
-            />
-          ) : null}
+          ))}
           {ps && xOf(ps) !== null && ps.routedQuality !== null ? (
             <ReferenceDot
               x={xOf(ps)!}
@@ -449,40 +689,14 @@ const ParetoChart = ({ run }: { run: Run }) => {
               stroke="white"
             />
           ) : null}
-          {oracle && oracleX !== null && oracle.quality !== null ? (
-            <Scatter
-              data={[{ x: oracleX, y: oracle.quality }]}
-              fill={COLORS[2]}
-            />
-          ) : null}
         </ComposedChart>
       </ChartContainer>
       <Legend
         items={[
-          { label: "Router frontier", color: COLORS[0] },
+          { label: "Router", color: COLORS[0] },
           { label: "Chosen point", color: GREEN, dot: true },
-          ...(oracle
-            ? [{ label: "Oracle (labels known)", color: COLORS[2], dot: true }]
-            : []),
-          {
-            label: `${routerFallback(run) ?? "Fallback"} alone`,
-            color: "#8a8a80",
-            dashed: true,
-          },
-          ...(ps
-            ? [
-                {
-                  label: `Max drop ${formatPoints(ps.targetMaxDrop)}`,
-                  color: RED,
-                  dashed: true,
-                },
-              ]
-            : []),
         ]}
       />
-      <p className="mt-2 text-xs text-muted-foreground">
-        X axis: {priced ? "cost saving" : "offload rate"}.
-      </p>
     </>
   );
 };
@@ -515,9 +729,14 @@ const Legend = ({
 const Reliability = ({
   bins,
   xLabel,
+  yLabel,
+  from = 0,
 }: {
   bins: CalibrationBin[];
   xLabel: string;
+  yLabel: string;
+  /** Where the predicted axis starts: yes/no confidence is never under 0.5. */
+  from?: number;
 }) => {
   const data = bins
     .filter(
@@ -534,35 +753,64 @@ const Reliability = ({
   return (
     <>
       <ChartContainer config={config} className="h-[240px] w-full">
-        <LineChart data={data} margin={{ left: 4, right: 12, top: 8 }}>
+        <LineChart
+          data={data}
+          margin={{ left: 12, right: 12, top: 8, bottom: 20 }}
+        >
           <CartesianGrid vertical={false} />
           <XAxis
             dataKey="x"
             type="number"
-            domain={[0, 1]}
+            domain={[from, 1]}
+            ticks={
+              from ? [0.5, 0.6, 0.7, 0.8, 0.9, 1] : [0, 0.2, 0.4, 0.6, 0.8, 1]
+            }
             tickFormatter={(v: number) => v.toFixed(1)}
             axisLine={false}
             tickLine={false}
+            label={{
+              value: xLabel,
+              position: "insideBottom",
+              offset: -14,
+              className: "fill-muted-foreground text-xs",
+            }}
           />
           <YAxis
             type="number"
             domain={[0, 1]}
+            ticks={[0, 0.2, 0.4, 0.6, 0.8, 1]}
             tickFormatter={(v: number) => v.toFixed(1)}
             axisLine={false}
             tickLine={false}
             width={36}
+            label={{
+              value: yLabel,
+              angle: -90,
+              position: "insideLeft",
+              offset: -4,
+              className: "fill-muted-foreground text-xs",
+            }}
           />
           <ReferenceLine
             segment={[
-              { x: 0, y: 0 },
+              { x: from, y: from },
               { x: 1, y: 1 },
             ]}
             stroke="#b5b5ab"
             strokeDasharray="3 3"
           />
-          <ChartTooltip content={<ChartTooltipContent />} />
+          <ChartTooltip
+            content={
+              <PointTooltip
+                title={(p) =>
+                  `${xLabel} ${sig(Number(p.x))} · ${count(Number(p.n))} prompts`
+                }
+              />
+            }
+          />
           <Line
             dataKey="y"
+            name={yLabel}
             type="linear"
             stroke="var(--color-y)"
             strokeWidth={2}
@@ -571,9 +819,6 @@ const Reliability = ({
           />
         </LineChart>
       </ChartContainer>
-      <p className="mt-2 text-xs text-muted-foreground">
-        X axis: {xLabel.toLowerCase()}. Y axis: observed.
-      </p>
     </>
   );
 };
@@ -584,10 +829,12 @@ const CurvesCard = ({
   title,
   curves,
   note,
+  info,
 }: {
   title: string;
   curves: Curves | null;
   note: string;
+  info?: ReactNode;
 }) => {
   const config = useMemo(
     () =>
@@ -599,15 +846,16 @@ const CurvesCard = ({
   const runs = [
     ...new Set(
       (curves?.series ?? []).map((s) =>
-        s.label.replace(/ ?(train|held-out)$/, ""),
+        s.label.replace(/ ?(train|test) loss$/, ""),
       ),
     ),
   ];
 
   return (
-    <SectionCard
+    <Block
       title={title}
-      description={curves?.rows.length ? note : undefined}
+      note={curves?.rows.length && !info ? note : undefined}
+      info={curves?.rows.length ? info : undefined}
     >
       {curves?.rows.length ? (
         <>
@@ -631,16 +879,22 @@ const CurvesCard = ({
                 tickFormatter={(v: number) => formatMetric(v)}
                 domain={["auto", "auto"]}
               />
-              <ChartTooltip content={<ChartTooltipContent />} />
+              <ChartTooltip
+                content={
+                  <PointTooltip title={(p) => `Epoch ${String(p.epoch)}`} />
+                }
+              />
               {curves.series.map((s) => (
                 <Line
                   key={s.key}
                   dataKey={s.key}
+                  name={s.label}
                   type="monotone"
                   stroke={
                     COLORS[
-                      runs.indexOf(s.label.replace(/ ?(train|held-out)$/, "")) %
-                        COLORS.length
+                      runs.indexOf(
+                        s.label.replace(/ ?(train|test) loss$/, ""),
+                      ) % COLORS.length
                     ] ?? COLORS[0]
                   }
                   strokeOpacity={s.kept ? 1 : 0.3}
@@ -671,409 +925,246 @@ const CurvesCard = ({
           </ChartContainer>
           <Legend
             items={[
-              { label: "Train", color: COLORS[0] },
-              { label: "Held-out (tune fold)", color: COLORS[0], dashed: true },
+              { label: "Train loss", color: COLORS[0] },
+              { label: "Test loss", color: COLORS[0], dashed: true },
               ...(curves.bestEpoch !== null
                 ? [
                     {
-                      label: `Best epoch ${curves.bestEpoch}`,
+                      label: "Best epoch",
                       color: RED,
                       dot: true,
                     },
                   ]
                 : []),
               ...(runs.length > 1
-                ? [{ label: "Faint: runs not kept", color: "#b5b5ab" }]
+                ? [{ label: "Discarded runs", color: "#b5b5ab" }]
                 : []),
             ]}
           />
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">{note}</p>
+        <EmptyChart label={note} xLabel="Epoch" />
       )}
-    </SectionCard>
+    </Block>
   );
 };
 
 // ---------------------------------------------------------------- decision
 
 const DecisionView = ({ run }: { run: Run }) => {
-  const report = run.evalReport;
-  const d = decisionReportOf(report);
-  const results = questionResultsOf(report);
-  const names = d ? Object.keys(d.questions) : [];
-  const [picked, setPicked] = useState<string | null>(null);
-  const question = picked && d?.questions[picked] ? picked : (names[0] ?? null);
-  const accuracies = Object.values(results).flatMap((r) =>
-    typeof r?.accuracy === "number" ? [r.accuracy] : [],
-  );
-  const done = run.status === "completed" && Boolean(report);
+  const d = decisionReportOf(run.evalReport);
+  const results = questionResultsOf(run.evalReport);
+  const done = run.status === "completed" && Boolean(d);
 
   return (
     <>
-      {done ? (
-        <StatGrid>
-          <Stat
-            label="Questions"
-            value={count(names.length || Object.keys(results).length)}
-          />
-          <Stat
-            label="Mean accuracy"
-            value={share(
-              accuracies.length
-                ? accuracies.reduce((a, b) => a + b, 0) / accuracies.length
-                : null,
-            )}
-            detail="Held-out"
-          />
-          <Stat
-            label="Calibration error"
-            value={metric(report?.ece)}
-            detail="ECE, mean over questions"
-          />
-          <Stat
-            label="Held-out records"
-            value={count(report?.evalExamples)}
-            detail={
-              report?.selectionExamples
-                ? `+ ${count(report.selectionExamples)} to tune`
-                : undefined
-            }
-          />
-        </StatGrid>
-      ) : null}
-
-      <SectionCard
-        title="What's being trained"
-        description={
-          d
-            ? `${d.backbone.model}, frozen · ${headText(d.head)} · ${count(d.data.records)} records${skippedText(d.data.skipped) ? `, skipped ${skippedText(d.data.skipped)}` : ""}`
-            : `${run.resolvedConfig.model}, frozen · a residual MLP head per question`
-        }
-        {...(d ? { contentClassName: "p-0" } : {})}
-      >
-        {d ? (
-          <SchemaTable report={d} />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {waiting(run, "The trained questions")}
-          </p>
-        )}
-      </SectionCard>
-
-      {d && question ? (
-        <section aria-label="Per question" className="space-y-5">
-          {names.length > 1 ? (
-            <div
-              role="tablist"
-              aria-label="Question"
-              className="flex flex-wrap gap-1 border-b"
-            >
-              {names.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  role="tab"
-                  aria-selected={name === question}
-                  onClick={() => setPicked(name)}
-                  className={cn(
-                    "-mb-px inline-flex h-10 items-center border-b-2 px-3 font-mono text-sm",
-                    name === question
-                      ? "border-foreground text-foreground"
-                      : "border-transparent text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <QuestionDetail
-            name={question}
-            q={d.questions[question]!}
-            result={results[question] ?? null}
-          />
-        </section>
-      ) : null}
+      {done && d ? <QuestionsTable report={d} results={results} /> : null}
+      <DecisionTraining run={run} />
     </>
   );
 };
 
-const SchemaTable = ({ report }: { report: DecisionReport }) => (
-  <Table>
-    <TableHeader>
-      <TableRow>
-        <TableHead className="pl-5">Question</TableHead>
-        <TableHead>Type</TableHead>
-        <TableHead>Options</TableHead>
-        <TableHead className="text-right">Train / held-out</TableHead>
-        <TableHead className="pr-5">Labels (train)</TableHead>
-      </TableRow>
-    </TableHeader>
-    <TableBody>
-      {Object.entries(report.questions).map(([name, q]) => (
-        <TableRow key={name}>
-          <TableCell className="max-w-[320px] pl-5 whitespace-normal">
-            <p className="font-mono text-xs">{name}</p>
-            {q.text ? (
-              <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                {q.text}
-              </p>
-            ) : null}
-          </TableCell>
-          <TableCell>
-            <Badge variant="outline">{QUESTION_TYPE_LABEL[q.type]}</Badge>
-          </TableCell>
-          <TableCell className="text-xs">
-            {q.type === "noul" ? "yes · no" : q.options.join(" · ")}
-          </TableCell>
-          <TableCell className="text-right tabular-nums">
-            {count(q.examples.train)} / {count(q.examples.report)}
-          </TableCell>
-          <TableCell className="pr-5">
-            <LabelBars
-              counts={q.labels.train}
-              options={q.type === "noul" ? ["true", "false"] : q.options}
-            />
-          </TableCell>
-        </TableRow>
-      ))}
-    </TableBody>
-  </Table>
+const HeadTip = ({
+  children,
+  tip,
+}: {
+  children: ReactNode;
+  tip: ReactNode;
+}) => (
+  <span className="inline-flex items-center gap-1.5">
+    {children}
+    <InfoTip>{tip}</InfoTip>
+  </span>
 );
 
-const LabelBars = ({
-  counts,
+const Chip = ({ children }: { children: ReactNode }) => (
+  <span className="inline-flex h-5.5 items-center rounded-md border bg-muted/40 px-1.5 text-xs">
+    {children}
+  </span>
+);
+
+const Options = ({ q }: { q: DecisionReport["questions"][string] }) => (
+  <span className="flex flex-wrap gap-1">
+    {q.type === "noul" ? (
+      <>
+        <Chip>yes</Chip>
+        <Chip>no</Chip>
+      </>
+    ) : q.type === "score" && q.options.length > 2 ? (
+      <Chip>
+        {q.options[0]}–{q.options.at(-1)} scale
+      </Chip>
+    ) : (
+      q.options.map((o) => <Chip key={o}>{o}</Chip>)
+    )}
+  </span>
+);
+
+const QuestionsTable = ({
+  report,
+  results,
+}: {
+  report: DecisionReport;
+  results: Record<string, QuestionResult | null>;
+}) => (
+  <Section title="By question" flush>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="pl-5">Question</TableHead>
+          <TableHead>Answers</TableHead>
+          <TableHead className="pr-5 text-right">
+            <HeadTip
+              tip={
+                <>
+                  <p className="font-medium">How often is it right?</p>
+                  <p>
+                    The share of held-out examples where its answer matched the
+                    actual answer in your data.
+                  </p>
+                </>
+              }
+            >
+              Accuracy
+            </HeadTip>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {Object.entries(report.questions).map(([name, q]) => (
+          <TableRow key={name}>
+            <TableCell className="max-w-[420px] pl-5 whitespace-normal">
+              <p className="font-mono text-xs">{name}</p>
+              {q.text ? (
+                <p className="mt-0.5 text-xs text-muted-foreground">{q.text}</p>
+              ) : null}
+            </TableCell>
+            <TableCell>
+              <Options q={q} />
+            </TableCell>
+            <TableCell className="pr-5 text-right tabular-nums">
+              {share(results[name]?.accuracy)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  </Section>
+);
+
+const Segmented = ({
+  label,
   options,
+  value,
+  onChange,
 }: {
-  counts: Record<string, number>;
+  label: string;
   options: string[];
-}) => {
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  if (!total)
-    return <span className="text-xs text-muted-foreground">No labels</span>;
+  value: string;
+  onChange: (value: string) => void;
+}) => (
+  <div
+    role="radiogroup"
+    aria-label={label}
+    className="inline-flex flex-wrap rounded-md bg-muted p-0.5"
+  >
+    {options.map((o) => (
+      <button
+        key={o}
+        type="button"
+        role="radio"
+        aria-checked={value === o}
+        onClick={() => onChange(o)}
+        className={cn(
+          "rounded-[5px] px-2 py-1 font-mono text-xs transition-colors",
+          value === o
+            ? "bg-background text-foreground shadow-xs"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        {o}
+      </button>
+    ))}
+  </div>
+);
+
+const DecisionTraining = ({ run }: { run: Run }) => {
+  const d = decisionReportOf(run.evalReport);
+  const names = d ? Object.keys(d.questions) : [];
+  const [picked, setPicked] = useState<string | null>(null);
+  const name = picked && d?.questions[picked] ? picked : (names[0] ?? null);
+  const q = name ? d?.questions[name] : undefined;
+  const curves = q ? questionCurves(q) : null;
+
   return (
-    <div
-      role="img"
-      aria-label={options.map((o) => `${o}: ${counts[o] ?? 0}`).join(", ")}
-      className="flex h-2 w-32 gap-px overflow-hidden rounded-full bg-muted"
+    <Section
+      title="Training"
+      actions={
+        names.length > 1 && name ? (
+          <Segmented
+            label="Question"
+            options={names}
+            value={name}
+            onChange={setPicked}
+          />
+        ) : undefined
+      }
     >
-      {options.map((o, i) => (
-        <span
-          key={o}
-          title={`${o}: ${formatCount(counts[o] ?? 0)} (${formatShare((counts[o] ?? 0) / total)})`}
-          style={{
-            flexGrow: counts[o] ?? 0,
-            background: COLORS[i % COLORS.length],
-          }}
-        />
-      ))}
-    </div>
-  );
-};
-
-const QuestionDetail = ({
-  name,
-  q,
-  result,
-}: {
-  name: string;
-  q: DecisionQuestion;
-  result: QuestionResult | null;
-}) => {
-  const t = q.training;
-  const zero = result?.zeroShot;
-  const confusion = result?.confusionMatrix;
-  const perOption = Object.entries(result?.perOption ?? {});
-
-  return (
-    <>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
         <CurvesCard
-          title={`Training loss · ${name}`}
-          curves={questionCurves(q)}
+          title="Loss"
+          curves={curves}
           note={
-            t
-              ? [
-                  `${t.init === "residual" ? "Residual init (starts at zero-shot linden-1)" : "Cold start"} kept`,
-                  t.bestEpoch === 0
-                    ? "the zero-shot state was best"
-                    : t.bestEpoch !== null
-                      ? `best epoch ${t.bestEpoch}`
-                      : null,
-                  t.earlyStopped ? `stopped early at ${t.epochsRun}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : "No training answers: this question answers zero-shot."
+            q && !q.training
+              ? "No training data: answers zero-shot"
+              : emptyChart(run)
+          }
+          info={
+            q?.training ? (
+              <LossInfo
+                who="model"
+                best={q.training.bestEpoch !== null}
+                discarded={
+                  (curves?.series.length ?? 0) > 2
+                    ? "other settings tried"
+                    : null
+                }
+              />
+            ) : undefined
           }
         />
-        <SectionCard title={`Results · ${name}`}>
-          {result ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border [&>*]:bg-card">
-                <Stat
-                  label="Accuracy"
-                  value={share(result.accuracy)}
-                  detail={
-                    zero?.accuracy != null
-                      ? `Zero-shot ${share(zero.accuracy)}`
-                      : undefined
-                  }
-                />
-                {q.type === "noul" ? (
-                  <Stat
-                    label="AUC"
-                    value={metric(result.auroc)}
-                    detail={
-                      zero?.auroc != null
-                        ? `Zero-shot ${metric(zero.auroc)}`
-                        : undefined
-                    }
-                  />
-                ) : (
-                  <Stat
-                    label="Macro F1"
-                    value={metric(result.macroF1)}
-                    detail={
-                      zero?.macroF1 != null
-                        ? `Zero-shot ${metric(zero.macroF1)}`
-                        : undefined
-                    }
-                  />
-                )}
-                {q.type === "score" ? (
-                  <Stat
-                    label="MAE"
-                    value={metric(result.mae)}
-                    detail="Levels"
-                  />
-                ) : q.type === "noul" ? (
-                  <Stat label="Brier" value={metric(result.brier)} />
-                ) : (
-                  <Stat label="Examples" value={count(result.examples)} />
-                )}
-                <Stat
-                  label="ECE"
-                  value={metric(result.ece)}
-                  detail={
-                    result.temperature !== null
-                      ? `T = ${metric(result.temperature)}`
-                      : undefined
-                  }
-                />
-              </div>
-              {confusion ? <Confusion {...confusion} /> : null}
-              {perOption.length ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Option</TableHead>
-                      <TableHead className="text-right">Precision</TableHead>
-                      <TableHead className="text-right">Recall</TableHead>
-                      <TableHead className="text-right">F1</TableHead>
-                      <TableHead className="text-right">Support</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {perOption.map(([option, m]) => (
-                      <TableRow key={option}>
-                        <TableCell className="font-mono text-xs">
-                          {option}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {metric(m.precision)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {metric(m.recall)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {metric(m.f1)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums text-muted-foreground">
-                          {count(m.support)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : null}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              This question had no answers in the held-out report fold.
-            </p>
-          )}
-        </SectionCard>
-      </div>
-      {q.calibration ? (
-        <SectionCard title={`Calibration · ${name}`}>
-          <div className="max-w-xl">
+        <Block
+          title="Calibration"
+          info={
+            q?.calibration ? (
+              <CalibrationInfo
+                title="Can you trust its confidence?"
+                line="How often it was right, grouped by confidence"
+              />
+            ) : undefined
+          }
+        >
+          {q?.calibration ? (
             <Reliability
-              bins={q.calibration}
-              xLabel={q.type === "noul" ? "Predicted P(yes)" : "Confidence"}
+              bins={
+                q.type === "noul"
+                  ? yesNoAsConfidence(q.calibration)
+                  : q.calibration
+              }
+              xLabel="Confidence"
+              yLabel="Share correct"
+              from={q.type === "noul" ? 0.5 : 0}
             />
-          </div>
-        </SectionCard>
-      ) : null}
-    </>
-  );
-};
-
-const Confusion = ({
-  labels,
-  matrix,
-}: {
-  labels: string[];
-  matrix: number[][];
-}) => {
-  const max = Math.max(1, ...matrix.flat());
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm" aria-label="Confusion matrix">
-        <caption className="caption-bottom pt-2 text-left text-xs text-muted-foreground">
-          Rows: label · columns: predicted
-        </caption>
-        <thead>
-          <tr>
-            <th />
-            {labels.map((l) => (
-              <th
-                key={l}
-                className="px-2 py-1 text-right font-mono text-xs font-normal text-muted-foreground"
-              >
-                {l}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {matrix.map((row, i) => (
-            <tr key={labels[i] ?? i}>
-              <th className="px-2 py-1 text-left font-mono text-xs font-normal text-muted-foreground">
-                {labels[i]}
-              </th>
-              {row.map((n, j) => (
-                <td
-                  key={j}
-                  className={cn(
-                    "px-2 py-1 text-right tabular-nums",
-                    i === j && "font-semibold",
-                  )}
-                  style={{
-                    background: n
-                      ? `color-mix(in srgb, ${i === j ? GREEN : RED} ${Math.round(8 + (n / max) * 40)}%, transparent)`
-                      : undefined,
-                  }}
-                >
-                  {formatCount(n)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          ) : (
+            <EmptyChart
+              label={emptyChart(run)}
+              xLabel="Confidence"
+              yLabel="Share correct"
+            />
+          )}
+        </Block>
+      </div>
+    </Section>
   );
 };
 
@@ -1085,16 +1176,28 @@ const FILTERS: Record<
 > = {
   router: [
     { value: "all", label: "All" },
-    { value: "disagree", label: "Disagreed with labels" },
-    { value: "cheap", label: "Sent to cheaper" },
-    { value: "strong", label: "Sent to fallback" },
+    { value: "disagree", label: "Wrong prediction" },
   ],
   decision: [
     { value: "all", label: "All" },
-    { value: "wrong", label: "Wrong" },
-    { value: "low_confidence", label: "Low confidence" },
+    { value: "wrong", label: "Wrong prediction" },
   ],
 };
+
+/**
+ * "Routed to <model>" per candidate. grad filters by the fallback (`strong`) or
+ * not (`cheap`), which name each model only when there are two.
+ */
+const routedToFilters = (
+  candidates: string[],
+  fallback: string | null,
+): { value: ExampleFilter; label: string }[] =>
+  candidates.length === 2 && fallback && candidates.includes(fallback)
+    ? candidates.map((m) => ({
+        value: m === fallback ? ("strong" as const) : ("cheap" as const),
+        label: `Routed to ${resolvedModelDisplayName(m)}`,
+      }))
+    : [];
 
 const useDebounced = <T,>(value: T, ms = 300) => {
   const [debounced, setDebounced] = useState(value);
@@ -1115,8 +1218,6 @@ const preview = (e: RunExample) => {
 const ExamplesCard = ({ run, shape }: { run: Run; shape: ModelShape }) => {
   const [filter, setFilter] = useState<ExampleFilter | "all">("all");
   const [q, setQ] = useState("");
-  const [question, setQuestion] = useState("");
-  const [label, setLabel] = useState("");
   const [open, setOpen] = useState<RunExample | null>(null);
   const search = useDebounced(q.trim());
   const decision = decisionReportOf(run.evalReport);
@@ -1127,8 +1228,6 @@ const ExamplesCard = ({ run, shape }: { run: Run; shape: ModelShape }) => {
     {
       ...(filter !== "all" ? { filter } : {}),
       ...(search ? { q: search } : {}),
-      ...(question ? { question } : {}),
-      ...(question && label ? { class: label } : {}),
     },
     finished,
   );
@@ -1137,27 +1236,24 @@ const ExamplesCard = ({ run, shape }: { run: Run; shape: ModelShape }) => {
   const first = pages[0];
   const candidates = routerCandidates(run);
   const fallback = routerFallback(run);
-  const options =
-    question && questions[question]
-      ? questions[question]!.type === "noul"
-        ? ["true", "false"]
-        : questions[question]!.options
-      : [];
-  const narrowed = filter !== "all" || Boolean(search) || Boolean(question);
+  const narrowed = filter !== "all" || Boolean(search);
+  const [shown, setShown] = useState(10);
+  const rows = items.slice(0, shown);
+  // The heading counts every held-out example, whatever the filter: the first
+  // page fetched is unfiltered, so its total is kept.
+  const [allTotal, setAllTotal] = useState<number | null>(null);
+  useEffect(() => {
+    if (!narrowed && first?.available) setAllTotal(first.total);
+  }, [narrowed, first]);
 
   return (
-    <SectionCard
-      title={shape === "router" ? "What it learned" : "Decisions it makes"}
+    <Section
+      flush
+      title="Examples"
       description={
-        shape === "router"
-          ? "Held-out prompts: each candidate's label and predicted success, and the router's pick."
-          : "Held-out states: each question's label against the model's answer."
-      }
-      contentClassName="p-0"
-      actions={
-        first?.available ? (
-          <Badge variant="secondary">{formatCount(first.total)}</Badge>
-        ) : undefined
+        allTotal !== null
+          ? `${formatCount(allTotal)} held-out ${shape === "router" ? "prompts the router was" : "examples the model was"} not trained on`
+          : undefined
       }
     >
       {!finished || first?.available === false ? (
@@ -1172,58 +1268,33 @@ const ExamplesCard = ({ run, shape }: { run: Run; shape: ModelShape }) => {
               aria-label="Filter examples"
               className="flex flex-wrap gap-1"
             >
-              {FILTERS[shape].map((f) => (
+              {[
+                ...FILTERS[shape],
+                ...(shape === "router"
+                  ? routedToFilters(candidates, fallback)
+                  : []),
+              ].map((f) => (
                 <Button
                   key={f.value}
                   size="sm"
                   variant={filter === f.value ? "secondary" : "ghost"}
                   aria-pressed={filter === f.value}
-                  onClick={() => setFilter(f.value)}
+                  onClick={() => {
+                    setFilter(f.value);
+                    setShown(10);
+                  }}
                 >
                   {f.label}
                 </Button>
               ))}
             </div>
-            {shape === "decision" && Object.keys(questions).length ? (
-              <>
-                <select
-                  aria-label="Question"
-                  className="h-8 rounded-md border bg-background px-2 text-sm"
-                  value={question}
-                  onChange={(e) => {
-                    setQuestion(e.target.value);
-                    setLabel("");
-                  }}
-                >
-                  <option value="">Every question</option>
-                  {Object.keys(questions).map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-                {question ? (
-                  <select
-                    aria-label="Label"
-                    className="h-8 rounded-md border bg-background px-2 text-sm"
-                    value={label}
-                    onChange={(e) => setLabel(e.target.value)}
-                  >
-                    <option value="">Every label</option>
-                    {options.map((o) => (
-                      <option key={o} value={o}>
-                        {o}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-              </>
-            ) : null}
             <div className="relative ml-auto w-full sm:w-56">
               <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 aria-label="Search examples"
-                placeholder="Search prompts"
+                placeholder={
+                  shape === "router" ? "Search prompts" : "Search examples"
+                }
                 className="h-8 pl-8"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
@@ -1241,31 +1312,24 @@ const ExamplesCard = ({ run, shape }: { run: Run; shape: ModelShape }) => {
                 {shape === "router" ? (
                   <TableRow>
                     <TableHead className="pl-5">Prompt</TableHead>
-                    {candidates.map((m) => (
-                      <TableHead key={m} className="text-right">
-                        <span className="block max-w-[160px] truncate font-mono text-xs">
-                          {m}
-                        </span>
-                        <span className="text-[11px] font-normal">
-                          label · predicted
-                        </span>
-                      </TableHead>
-                    ))}
-                    <TableHead>Router picks</TableHead>
-                    <TableHead className="pr-5">Verdict</TableHead>
+                    <TableHead className="pr-5">Routed to</TableHead>
                   </TableRow>
                 ) : (
                   <TableRow>
-                    <TableHead className="pl-5">State</TableHead>
-                    <TableHead>Answers (label → predicted)</TableHead>
-                    <TableHead className="pr-5 text-right">
-                      Lowest confidence
-                    </TableHead>
+                    <TableHead className="pl-5">Example</TableHead>
+                    {Object.keys(questions).map((n, i, all) => (
+                      <TableHead
+                        key={n}
+                        className={cn("w-32", i === all.length - 1 && "pr-5")}
+                      >
+                        {n}
+                      </TableHead>
+                    ))}
                   </TableRow>
                 )}
               </TableHeader>
               <TableBody>
-                {items.map((e) => (
+                {rows.map((e) => (
                   <TableRow
                     key={e.id}
                     className="cursor-pointer"
@@ -1274,25 +1338,26 @@ const ExamplesCard = ({ run, shape }: { run: Run; shape: ModelShape }) => {
                       setOpen(e)
                     }
                   >
-                    <TableCell className="max-w-[420px] min-w-[220px] pl-5 whitespace-normal">
+                    <TableCell
+                      className={cn("min-w-[220px] whitespace-normal", "pl-5")}
+                    >
                       <button
                         type="button"
-                        className="line-clamp-2 text-left hover:underline"
+                        className={cn(
+                          "text-left hover:underline",
+                          "line-clamp-1",
+                        )}
                         onClick={() => setOpen(e)}
                       >
                         {preview(e)}
                       </button>
                     </TableCell>
                     {shape === "router" && e.router ? (
-                      <RouterCells
-                        r={e.router}
-                        candidates={candidates}
-                        fallback={fallback}
-                      />
+                      <RouterCells r={e.router} />
                     ) : (
                       <DecisionCells
                         answers={e.decision?.answers ?? {}}
-                        question={question}
+                        questions={Object.keys(questions)}
                       />
                     )}
                   </TableRow>
@@ -1308,9 +1373,13 @@ const ExamplesCard = ({ run, shape }: { run: Run; shape: ModelShape }) => {
             </p>
           ) : null}
           <LoadMore
-            hasMore={Boolean(examples.hasNextPage)}
+            hasMore={items.length > shown || Boolean(examples.hasNextPage)}
             loading={examples.isFetchingNextPage}
-            onLoad={() => void examples.fetchNextPage()}
+            onLoad={() => {
+              setShown((n) => n + 40);
+              if (items.length < shown + 40 && examples.hasNextPage)
+                void examples.fetchNextPage();
+            }}
           />
         </>
       )}
@@ -1319,169 +1388,122 @@ const ExamplesCard = ({ run, shape }: { run: Run; shape: ModelShape }) => {
           example={open}
           shape={shape}
           candidates={candidates}
-          fallback={fallback}
           onClose={() => setOpen(null)}
         />
       ) : null}
-    </SectionCard>
+    </Section>
   );
 };
 
-const RouterCells = ({
-  r,
-  candidates,
-  fallback,
-}: {
-  r: RouterExample;
-  candidates: string[];
-  fallback: string | null;
-}) => (
-  <>
-    {candidates.map((m) => (
-      <TableCell key={m} className="text-right tabular-nums">
-        {m in r.scores ? (
-          formatMetric(r.scores[m]!)
-        ) : (
-          <span
-            className="text-muted-foreground"
-            title="Not scored: masked in training"
-          >
-            {dash}
-          </span>
-        )}
-        <span className="text-muted-foreground">
-          {" "}
-          · {share(r.probabilities[m])}
-        </span>
-      </TableCell>
-    ))}
-    <TableCell className="font-mono text-xs">
-      {r.pick}
-      {r.pick === fallback ? (
-        <span className="text-muted-foreground"> (fallback)</span>
-      ) : null}
-    </TableCell>
-    <TableCell className="pr-5">
-      <Verdict r={r} />
-    </TableCell>
-  </>
-);
-
-const Verdict = ({ r }: { r: RouterExample }) => (
-  <span className="flex flex-wrap gap-1">
-    {r.qualityKept === false ? (
-      <Badge className="bg-[#b0442c]/10 text-[#b0442c]">Quality lost</Badge>
-    ) : r.qualityKept ? (
-      <Badge className="bg-[#6e7f31]/10 text-[#56651f]">Quality kept</Badge>
-    ) : (
-      <Badge variant="outline">Unscored</Badge>
-    )}
-    {r.cheaper ? <Badge variant="secondary">Cheaper</Badge> : null}
-    {r.oracle !== null && r.oracle !== r.pick ? (
-      <Badge variant="outline" title={`The labels favour ${r.oracle}`}>
-        Disagrees
-      </Badge>
-    ) : null}
-  </span>
+const RouterCells = ({ r }: { r: RouterExample }) => (
+  <TableCell className="pr-5 align-top">
+    <ModelLabel id={r.pick} className="text-sm" />
+  </TableCell>
 );
 
 const DecisionCells = ({
   answers,
-  question,
+  questions,
 }: {
   answers: Record<string, DecisionAnswer>;
-  question: string;
-}) => {
-  const shown = Object.entries(answers).filter(
-    ([n]) => !question || n === question,
-  );
-  const lowest = shown.length
-    ? Math.min(...shown.map(([, a]) => a.confidence))
-    : null;
-  return (
-    <>
-      <TableCell className="whitespace-normal">
-        <span className="flex flex-wrap gap-1.5">
-          {shown.map(([n, a]) => (
-            <span
-              key={n}
-              className={cn(
-                "rounded px-1.5 py-0.5 text-xs",
-                a.correct ? "bg-[#6e7f31]/10" : "bg-[#b0442c]/10",
-              )}
-            >
-              <span className="text-muted-foreground">{n}</span>{" "}
-              {answerText(a.gold)}
-              {a.correct ? null : <> → {answerText(a.predicted)}</>}
-            </span>
-          ))}
-        </span>
+  questions: string[];
+}) => (
+  <>
+    {questions.map((n, i) => (
+      <TableCell
+        key={n}
+        className={cn(
+          "w-32 whitespace-nowrap",
+          i === questions.length - 1 && "pr-5",
+        )}
+      >
+        {answers[n] ? <Chip>{answerText(answers[n].predicted)}</Chip> : null}
       </TableCell>
-      <TableCell className="pr-5 text-right tabular-nums">
-        {share(lowest)}
-      </TableCell>
-    </>
-  );
-};
+    ))}
+  </>
+);
 
 const ExampleDialog = ({
   example,
   shape,
   candidates,
-  fallback,
   onClose,
 }: {
   example: RunExample;
   shape: ModelShape;
   candidates: string[];
-  fallback: string | null;
   onClose: () => void;
 }) => (
   <Dialog open onOpenChange={(open) => !open && onClose()}>
-    <DialogContent className="max-h-[calc(100vh-48px)] overflow-y-auto sm:max-w-3xl">
+    <DialogContent
+      className="max-h-[calc(100vh-48px)] overflow-y-auto sm:max-w-3xl"
+      onOpenAutoFocus={(event) => event.preventDefault()}
+    >
       <DialogHeader>
         <DialogTitle>Example {example.recordId ?? example.id}</DialogTitle>
         <DialogDescription>
           {example.truncated
             ? "Long messages are shortened in run reports; the full record is in the dataset."
-            : shape === "router"
-              ? "Each candidate's label against the router's predicted success."
-              : "Each question's label against the model's answer."}
+            : null}
         </DialogDescription>
       </DialogHeader>
       {shape === "router" && example.router ? (
         <div className="space-y-3">
-          <Verdict r={example.router} />
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Model</TableHead>
-                <TableHead className="text-right">Label (score)</TableHead>
-                <TableHead className="text-right">Predicted success</TableHead>
+                <TableHead className="text-right">
+                  <span className="inline-flex items-center gap-1.5">
+                    Actual score
+                    <InfoTip>
+                      <p className="font-medium">
+                        What did this model really score?
+                      </p>
+                      <p>
+                        The score from your records for this model's answer to
+                        this prompt. It's what the router learned from.
+                      </p>
+                    </InfoTip>
+                  </span>
+                </TableHead>
+                <TableHead className="text-right">
+                  <span className="inline-flex items-center gap-1.5">
+                    Predicted score
+                    <InfoTip>
+                      <p className="font-medium">
+                        What did the router expect it to score?
+                      </p>
+                      <p>
+                        Before calling any model, the router predicts each one's
+                        score from the prompt alone, then picks by weighing it
+                        against each model's cost.
+                      </p>
+                    </InfoTip>
+                  </span>
+                </TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
               {candidates.map((m) => (
                 <TableRow key={m}>
-                  <TableCell className="font-mono text-xs">{m}</TableCell>
+                  <TableCell>
+                    <ModelLabel id={m} />
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {m in example.router!.scores
-                      ? formatMetric(example.router!.scores[m]!)
+                      ? sig(example.router!.scores[m]!)
                       : "Unscored"}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {share(example.router!.probabilities[m])}
+                    {example.router!.probabilities[m] === undefined
+                      ? dash
+                      : sig(example.router!.probabilities[m]!)}
                   </TableCell>
                   <TableCell className="space-x-1">
                     {m === example.router!.pick ? (
                       <Badge>Router pick</Badge>
-                    ) : null}
-                    {m === example.router!.oracle ? (
-                      <Badge variant="secondary">Best by labels</Badge>
-                    ) : null}
-                    {m === fallback ? (
-                      <Badge variant="outline">Fallback</Badge>
                     ) : null}
                   </TableCell>
                 </TableRow>
@@ -1494,9 +1516,51 @@ const ExampleDialog = ({
           <TableHeader>
             <TableRow>
               <TableHead>Question</TableHead>
-              <TableHead>Label</TableHead>
-              <TableHead>Predicted</TableHead>
-              <TableHead>Probabilities</TableHead>
+              <TableHead>
+                <HeadTip
+                  tip={
+                    <>
+                      <p className="font-medium">What was the right answer?</p>
+                      <p>
+                        The answer in your data for this example. It's what the
+                        model learned from.
+                      </p>
+                    </>
+                  }
+                >
+                  Actual answer
+                </HeadTip>
+              </TableHead>
+              <TableHead>
+                <HeadTip
+                  tip={
+                    <>
+                      <p className="font-medium">What did the model answer?</p>
+                      <p>
+                        The model's answer from this example alone. Red means it
+                        differs from the actual answer.
+                      </p>
+                    </>
+                  }
+                >
+                  Predicted answer
+                </HeadTip>
+              </TableHead>
+              <TableHead className="text-right">
+                <HeadTip
+                  tip={
+                    <>
+                      <p className="font-medium">How sure was it?</p>
+                      <p>
+                        The chance the model gave its answer. Use it to act only
+                        on answers it's sure of.
+                      </p>
+                    </>
+                  }
+                >
+                  Confidence
+                </HeadTip>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1504,20 +1568,11 @@ const ExampleDialog = ({
               <TableRow key={n}>
                 <TableCell className="font-mono text-xs">{n}</TableCell>
                 <TableCell>{answerText(a.gold)}</TableCell>
-                <TableCell>
-                  {answerText(a.predicted)}{" "}
-                  {a.correct ? (
-                    <Badge className="bg-[#6e7f31]/10 text-[#56651f]">
-                      Right
-                    </Badge>
-                  ) : (
-                    <Badge className="bg-[#b0442c]/10 text-[#b0442c]">
-                      Wrong
-                    </Badge>
-                  )}
+                <TableCell className={cn(!a.correct && "text-[#b0442c]")}>
+                  {answerText(a.predicted)}
                 </TableCell>
-                <TableCell>
-                  <ProbBars probs={a.probabilities} />
+                <TableCell className="text-right tabular-nums">
+                  {share(a.confidence)}
                 </TableCell>
               </TableRow>
             ))}
@@ -1525,9 +1580,7 @@ const ExampleDialog = ({
         </Table>
       )}
       <div className="space-y-2">
-        <p className="text-xs font-medium text-muted-foreground">
-          {shape === "router" ? "Prompt" : "State"}
-        </p>
+        <p className="text-xs font-medium text-muted-foreground">Prompt</p>
         {example.messages.map((m, i) => (
           <div key={i} className="rounded-lg border bg-muted/30 p-3">
             <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
@@ -1542,130 +1595,3 @@ const ExampleDialog = ({
     </DialogContent>
   </Dialog>
 );
-
-const ProbBars = ({ probs }: { probs: Record<string, number> }) => (
-  <span className="grid min-w-44 gap-1">
-    {Object.entries(probs)
-      .sort((a, b) => b[1] - a[1])
-      .map(([option, p]) => (
-        <span
-          key={option}
-          className="grid grid-cols-[64px_1fr_36px] items-center gap-2 text-xs"
-        >
-          <span className="truncate font-mono">
-            {answerText(
-              option === "true" ? true : option === "false" ? false : option,
-            )}
-          </span>
-          <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-            <span
-              className="block h-full bg-foreground/70"
-              style={{ width: `${Math.round(p * 100)}%` }}
-            />
-          </span>
-          <span className="text-right tabular-nums">{share(p)}</span>
-        </span>
-      ))}
-  </span>
-);
-
-// ---------------------------------------------------------------- deploy
-
-const LANGUAGES = [
-  { value: "python", label: "Python" },
-  { value: "typescript", label: "TypeScript" },
-] as const;
-
-const DeployCard = ({
-  run,
-  shape,
-  artifact,
-  canDeploy,
-}: {
-  run: Run;
-  shape: ModelShape;
-  artifact: Artifact | undefined;
-  canDeploy: boolean;
-}) => {
-  const [lang, setLang] = useState<"python" | "typescript">("python");
-  const [deployOpen, setDeployOpen] = useState(false);
-  const name = deployName(run);
-  const decision = decisionReportOf(run.evalReport);
-  const code =
-    shape === "router"
-      ? lang === "python"
-        ? routerPython(name, routerCandidates(run))
-        : routerTypeScript(name, routerCandidates(run))
-      : decision
-        ? lang === "python"
-          ? decisionPython(name, decision.questions)
-          : decisionTypeScript(name, decision.questions)
-        : null;
-  const deployable = Boolean(
-    artifact?.format && DEPLOYABLE_FORMATS.has(artifact.format),
-  );
-  const blocker: ReactNode = !artifact
-    ? isTerminalRun(run.status)
-      ? "This run has no artifact to deploy."
-      : "Deploy becomes available when the run completes."
-    : !deployable
-      ? `Deploying ${shape === "router" ? "routers" : "decision models"} from the console is not available yet; use grad deploy.`
-      : !canDeploy
-        ? "Only workspace admins can deploy models."
-        : null;
-
-  return (
-    <SectionCard
-      title="Deploy and use"
-      description={
-        blocker ??
-        "Publishes this run's artifact as a version of a model on Gradiated Cloud."
-      }
-      actions={
-        <>
-          <Button
-            size="sm"
-            disabled={blocker !== null}
-            onClick={() => setDeployOpen(true)}
-          >
-            <Rocket />
-            Deploy
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {artifact ? (
-          <CodeSnippet
-            code={`grad deploy ${run.id} --model ${name}`}
-            language="bash"
-            value="cli"
-            options={[{ value: "cli", label: "CLI" }]}
-            onValueChange={() => undefined}
-            copyText="Copy command"
-          />
-        ) : null}
-        {code ? (
-          <CodeSnippet
-            code={code}
-            language={lang}
-            value={lang}
-            options={LANGUAGES}
-            onValueChange={setLang}
-          />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            The typed snippet appears with the trained questions.
-          </p>
-        )}
-      </div>
-      {artifact && deployOpen ? (
-        <DeployDialog
-          artifact={artifact}
-          open={deployOpen}
-          onOpenChange={setDeployOpen}
-        />
-      ) : null}
-    </SectionCard>
-  );
-};

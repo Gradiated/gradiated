@@ -587,6 +587,62 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       });
     });
 
+    // What grad's CLI login asks for: the training resource with
+    // `training offline_access`, and refreshes for it. Nothing else.
+    it("registers grad-cli for the training resource only, and refreshes it", async () => {
+      const { rows } = await harness.pool.query<{
+        scopes: string[];
+        grant_types: string[];
+      }>(
+        "select scopes, grant_types from oauth_clients where client_id = 'grad-cli'",
+      );
+      expect(rows).toEqual([
+        {
+          scopes: ["training", "offline_access"],
+          grant_types: [DEVICE_GRANT, "refresh_token"],
+        },
+      ]);
+
+      const user = await harness.signInNewUser("cli-login@example.test");
+      const deviceCode = await deviceLogin(user, user.workspaceId);
+      const issued = (await (
+        await token([
+          ["grant_type", DEVICE_GRANT],
+          ["device_code", deviceCode],
+          ["client_id", "grad-cli"],
+          ["resource", trainingResource],
+        ])
+      ).json()) as TokenBody;
+      expect(issued.scope.split(" ").sort()).toEqual([
+        "offline_access",
+        "training",
+      ]);
+
+      const refresh = (resource: string, refreshToken: string) =>
+        token([
+          ["grant_type", "refresh_token"],
+          ["refresh_token", refreshToken],
+          ["client_id", "grad-cli"],
+          ["resource", resource],
+        ]);
+      const refreshed = await refresh(trainingResource, issued.refresh_token!);
+      expect(refreshed.status).toBe(200);
+      const next = (await refreshed.json()) as TokenBody;
+      await expectAccessToken(next, {
+        audience: trainingResource,
+        user,
+        workspaceId: user.workspaceId,
+      });
+
+      // The parked inference audience is not a resource at all.
+      const inference = await refresh(
+        `${trainingResource}/inference`,
+        next.refresh_token!,
+      );
+      expect(inference.status).toBe(400);
+      expect(await inference.json()).toMatchObject({ error: "invalid_target" });
+    });
+
     it("answers polls with the RFC 8628 errors and consumes a code once", async () => {
       const user = await harness.signInNewUser("poll@example.test");
       const started = await startDevice([

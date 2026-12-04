@@ -148,7 +148,7 @@ img.gr-pill__avatar {
 }
 
 .gr-private-link__icon {
-  --pixel: 1px;
+  --pixel: 0.5px;
 
   display: inline-block;
   margin-inline-end: 0.2em;

@@ -386,7 +386,8 @@ const RailThemeToggle = ({
   onChoose: (next: ThemeId) => void;
 }): ReactElement => {
   const dark = theme === "dark";
-  /* One icon, showing the theme you would switch TO. */
+  /* A half-filled circle in the light theme, the same circle solid in the
+     dark; its label says which way it goes. */
   return (
     <button
       aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
@@ -394,7 +395,7 @@ const RailThemeToggle = ({
       onClick={() => onChoose(dark ? "taupe" : "dark")}
       type="button"
     >
-      <PixelIcon name={dark ? "sun" : "moon"} />
+      <PixelIcon name={dark ? "contrast-solid" : "contrast"} />
     </button>
   );
 };
@@ -840,8 +841,7 @@ export const RailShell = ({
             }}
             type="button"
           >
-            <span className="gr-rail-burger-bar" />
-            <span className="gr-rail-burger-bar" />
+            <PixelIcon name={menu ? "x" : "list"} />
           </button>
         </div>
       </div>

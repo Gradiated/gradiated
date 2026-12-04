@@ -934,7 +934,7 @@
 }
 
 .gr-roadmap-actions .gr-pixel-icon {
-  --pixel: 1px;
+  --pixel: 0.5px;
 }
 
 /* The upvote's plus turns a quarter on hover. */

@@ -1,67 +1,267 @@
 // Writes src/components/design/pixel-icons.generated.ts; run `pnpm icons:pixel`
-// after changing ICONS.
+// after changing ICONS or DRAWN.
+//
+// The icons are pixelarticons (MIT, pixelarticons.com): drawn square by
+// square on a 24-unit grid, every line two units thick. Earlier versions of
+// this script shrank Phosphor's smooth icons onto a grid, and no rule for
+// which squares to fill could keep a line one weight — they came out broken
+// and blotchy. Now nothing is converted, only read: each unit of the
+// drawing is one square.
+//
+// The few the free set lacks are drawn below, in the same grid and weight.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import sharp from "sharp";
 
-type Weight = "bold" | "fill" | "regular";
+const GRID = 24;
 
-/** Squares the icon must cover for one to fill, 0 to 1. */
-const THRESHOLD = 0.4;
+/** Our name → the pixelarticons file it is drawn from. */
+const ICONS: Record<string, string> = {
+  "arrow-left": "arrow-left",
+  "arrow-right": "arrow-right",
+  "arrow-up-right": "external-link",
+  "book-open": "book-open",
+  buildings: "building",
+  calendar: "calendar",
+  "caret-down": "chevron-down",
+  "caret-left": "chevron-left",
+  "caret-right": "chevron-right",
+  check: "check",
+  copy: "copy",
+  crosshair: "target",
+  "file-text": "file-text",
+  flag: "flag",
+  github: "github",
+  globe: "globe",
+  hammer: "tools",
+  hash: "hash",
+  image: "image",
+  lightbulb: "lightbulb",
+  link: "link",
+  linkedin: "linkedin",
+  list: "menu",
+  "list-bullets": "bulletlist",
+  lock: "lock",
+  "magnifying-glass": "search",
+  plus: "plus",
+  "speaker-high": "volume-3",
+  "speaker-slash": "volume-x",
+  "squares-four": "grid-2x2-2",
+  "trend-up": "trending-up",
+  user: "user",
+  warning: "warning-diamond",
+  x: "close",
+  "x-logo": "x",
+};
 
-/** 2px squares beside type. Links and share use the regular weight to match
- *  the outlined brand marks. */
-const UI = 11;
-/** Feature icons: 21 squares, drawn large above a heading. */
-const FEATURE = 21;
-
-const ICONS: Record<string, { grid: number; source: string; weight?: Weight }> =
-  {
-    "arrow-left": { grid: UI, source: "arrow-left" },
-    "arrow-right": { grid: UI, source: "arrow-right" },
-    "arrow-up-right": { grid: UI, source: "arrow-up-right", weight: "regular" },
-    "book-open": { grid: FEATURE, source: "book-open" },
-    buildings: { grid: FEATURE, source: "buildings" },
-    "caret-left": { grid: UI, source: "caret-left" },
-    "caret-right": { grid: UI, source: "caret-right" },
-    "caret-double-right": { grid: UI, source: "caret-double-right" },
-    check: { grid: UI, source: "check" },
-    copy: { grid: UI, source: "copy" },
-    crosshair: { grid: FEATURE, source: "crosshair" },
-    "file-text": { grid: UI, source: "file-text" },
-    flag: { grid: FEATURE, source: "flag" },
-    github: { grid: UI, source: "github-logo", weight: "regular" },
-    globe: { grid: UI, source: "globe", weight: "regular" },
-    hammer: { grid: UI, source: "hammer" },
-    hash: { grid: UI, source: "hash" },
-    image: { grid: UI, source: "image" },
-    lightbulb: { grid: UI, source: "lightbulb" },
-    link: { grid: UI, source: "link" },
-    calendar: { grid: UI, source: "calendar-blank" },
-    linkedin: { grid: UI, source: "linkedin-logo", weight: "regular" },
-    list: { grid: UI, source: "list" },
-    "list-bullets": { grid: UI, source: "list-bullets" },
-    "list-checks": { grid: UI, source: "list-checks" },
-    lock: { grid: UI, source: "lock" },
-    moon: { grid: UI, source: "moon" },
-    rewind: { grid: FEATURE, source: "rewind" },
-    sidebar: { grid: UI, source: "sidebar" },
-    "sidebar-simple": { grid: UI, source: "sidebar-simple" },
-    "speaker-high": { grid: UI, source: "speaker-high" },
-    "speaker-slash": { grid: UI, source: "speaker-slash" },
-    "squares-four": { grid: UI, source: "squares-four" },
-    stack: { grid: FEATURE, source: "stack" },
-    sun: { grid: UI, source: "sun" },
-    "trend-up": { grid: FEATURE, source: "trend-up" },
-    user: { grid: UI, source: "user" },
-    warning: { grid: UI, source: "warning" },
-    x: { grid: UI, source: "x" },
-    "x-logo": { grid: UI, source: "x-logo", weight: "regular" },
-  };
-
-/** Each square is sampled at this many pixels a side. */
-const SAMPLE = 12;
+/** Drawn here, 24 rows of 24: `#` fills a square. */
+const DRAWN: Record<string, string> = {
+  /* The theme toggle in the light theme: pixelarticons' circle, half filled. */
+  contrast: `
+........................
+........................
+......############......
+......############......
+....########......##....
+....########......##....
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+....########......##....
+....########......##....
+......############......
+......############......
+........................
+........................`,
+  /* The theme toggle in the dark theme: the same circle, solid. */
+  "contrast-solid": `
+........................
+........................
+......############......
+......############......
+....################....
+....################....
+..####################..
+..####################..
+..####################..
+..####################..
+..####################..
+..####################..
+..####################..
+..####################..
+..####################..
+..####################..
+..####################..
+..####################..
+....################....
+....################....
+......############......
+......############......
+........................
+........................`,
+  "caret-double-right": `
+........................
+........................
+........................
+........................
+........................
+....##......##..........
+....##......##..........
+......##......##........
+......##......##........
+........##......##......
+........##......##......
+..........##......##....
+..........##......##....
+........##......##......
+........##......##......
+......##......##........
+......##......##........
+....##......##..........
+....##......##..........
+........................
+........................
+........................
+........................
+........................`,
+  "list-checks": `
+........................
+........##..............
+........##..............
+..##..##....##########..
+..##..##....##########..
+....##..................
+....##..................
+........................
+........................
+........##..............
+........##..............
+..##..##....##########..
+..##..##....##########..
+....##..................
+....##..................
+........................
+........................
+........##..............
+........##..............
+..##..##....##########..
+..##..##....##########..
+....##..................
+....##..................
+........................`,
+  rewind: `
+........................
+........................
+........................
+........................
+........................
+........................
+........................
+........####......####..
+........####......####..
+......##..##....##..##..
+......##..##....##..##..
+....##....##..##....##..
+....##....##..##....##..
+......##..##....##..##..
+......##..##....##..##..
+........####......####..
+........####......####..
+........................
+........................
+........................
+........................
+........................
+........................
+........................`,
+  /* The side column filled: shown while it is open. */
+  sidebar: `
+........................
+........................
+........................
+........................
+....################....
+....################....
+..##................##..
+..##................##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##########........##..
+..##................##..
+..##................##..
+....################....
+....################....
+........................
+........................`,
+  /* The side column as a rule: shown while it is put away. */
+  "sidebar-simple": `
+........................
+........................
+........................
+........................
+....################....
+....################....
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+..##......##........##..
+....################....
+....################....
+........................
+........................`,
+  stack: `
+........................
+........................
+........................
+......############......
+......############......
+....##............##....
+....##............##....
+....##............##....
+....##............##....
+....##............##....
+....##............##....
+......############......
+......############......
+..##................##..
+..##................##..
+....################....
+....################....
+..##................##..
+..##................##..
+....################....
+....################....
+........................
+........................
+........................`,
+};
 
 const OUTPUT = new URL(
   "../src/components/design/pixel-icons.generated.ts",
@@ -70,54 +270,67 @@ const OUTPUT = new URL(
 
 const require = createRequire(import.meta.url);
 
-const pixelate = async (svg: Buffer, grid: number): Promise<string> => {
-  const size = grid * SAMPLE;
-  const { data } = await sharp(svg, { density: 72 * (size / 256) })
-    .resize(size, size)
-    .ensureAlpha()
-    .extractChannel("alpha")
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-
+/** Filled squares → one run per row stretch, as an SVG path. */
+const toPath = (filled: (x: number, y: number) => boolean): string => {
   let path = "";
-  for (let y = 0; y < grid; y++) {
+  for (let y = 0; y < GRID; y++) {
     let run = -1;
-    for (let x = 0; x <= grid; x++) {
-      let alpha = 0;
-      if (x < grid) {
-        for (let sy = 0; sy < SAMPLE; sy++) {
-          for (let sx = 0; sx < SAMPLE; sx++) {
-            alpha += data[(y * SAMPLE + sy) * size + x * SAMPLE + sx];
-          }
-        }
-      }
-
-      const filled = alpha / (SAMPLE * SAMPLE * 255) >= THRESHOLD;
-      if (filled && run < 0) run = x;
-      if (!filled && run >= 0) {
+    for (let x = 0; x <= GRID; x++) {
+      const on = x < GRID && filled(x, y);
+      if (on && run < 0) run = x;
+      if (!on && run >= 0) {
         path += `M${run} ${y}h${x - run}v1h-${x - run}z`;
         run = -1;
       }
     }
   }
-
   return path;
 };
 
-const lines: string[] = [];
-for (const [name, { grid, source, weight = "bold" }] of Object.entries(ICONS)) {
-  const file = require.resolve(
-    `@phosphor-icons/core/assets/${weight}/${weight === "regular" ? source : `${source}-${weight}`}.svg`,
+/* The drawing is already on the grid: rendering it at four pixels a unit
+   and reading each unit's middle only turns its paths into squares. */
+const SAMPLE = 4;
+const read = async (svg: Buffer): Promise<string> => {
+  const size = GRID * SAMPLE;
+  const { data } = await sharp(svg, { density: 72 * SAMPLE })
+    .resize(size, size)
+    .ensureAlpha()
+    .extractChannel("alpha")
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const middle = SAMPLE / 2;
+  return toPath(
+    (x, y) => data[(y * SAMPLE + middle) * size + x * SAMPLE + middle] > 127,
   );
-  const d = await pixelate(await readFile(file), grid);
-  lines.push(
-    `  ${JSON.stringify(name)}: { d: ${JSON.stringify(d)}, grid: ${grid} },`,
+};
+
+const drawn = (art: string): string => {
+  const rows = art.trim().split("\n");
+  if (rows.length !== GRID || rows.some((row) => row.length !== GRID)) {
+    throw new Error(`A drawn icon must be ${GRID} rows of ${GRID}.`);
+  }
+  return toPath((x, y) => rows[y][x] === "#");
+};
+
+const icons: Record<string, string> = {};
+for (const [name, source] of Object.entries(ICONS)) {
+  icons[name] = await read(
+    await readFile(require.resolve(`pixelarticons/svg/${source}.svg`)),
   );
 }
+for (const [name, art] of Object.entries(DRAWN)) icons[name] = drawn(art);
+
+const lines = Object.keys(icons)
+  .sort()
+  .map(
+    (name) =>
+      `  ${JSON.stringify(name)}: { d: ${JSON.stringify(icons[name])}, grid: ${GRID} },`,
+  );
 
 await writeFile(
   OUTPUT,
-  `// Generated by scripts/pixel-icons.ts from Phosphor (MIT, phosphoricons.com).
+  `// Generated by scripts/pixel-icons.ts from pixelarticons (MIT,
+// pixelarticons.com) and the icons drawn in that script.
 // Do not edit; change the script and run \`pnpm icons:pixel\`.
 
 export const PIXEL_ICONS = {

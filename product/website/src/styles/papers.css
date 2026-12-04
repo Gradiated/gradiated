@@ -139,11 +139,13 @@
 }
 
 .gr-papers-index-head {
+  --space-label: 0;
   padding-block: calc(0.55 * var(--u));
   background: color-mix(in srgb, var(--color-rule) 32%, transparent);
 }
 
 .gr-papers-row {
+  align-items: baseline;
   position: relative;
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-response);
@@ -236,6 +238,12 @@
   line-height: 1.45;
   color: var(--color-text-muted);
   max-width: 62ch;
+}
+
+.gr-papers-oneliner strong,
+.gr-paper-lede strong {
+  font-weight: 700;
+  color: var(--color-text);
 }
 
 .gr-papers-authors {

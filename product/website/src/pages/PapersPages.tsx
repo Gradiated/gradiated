@@ -155,6 +155,27 @@ const PaperModelCell = ({
   );
 };
 
+const summarySentences =
+  typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter("en", { granularity: "sentence" })
+    : undefined;
+
+const PaperTldr = ({ text }: { text: string }): ReactElement => {
+  const lead =
+    summarySentences?.segment(text).containing(0)?.segment.trimEnd() ??
+    text.match(/^.*?[.!?](?=\s|$)/s)?.[0] ??
+    text;
+
+  return (
+    <>
+      <strong>
+        <RichMathText inline text={lead} />
+      </strong>
+      <RichMathText inline text={text.slice(lead.length)} />
+    </>
+  );
+};
+
 const PaperGuidance = ({
   paper,
   view,
@@ -233,7 +254,7 @@ const PaperCatalogListing = ({
           Year
         </span>
         <span className="gr-label" role="columnheader">
-          Paper
+          Method &amp; TL;DR
         </span>
         <span className="gr-label" role="columnheader">
           When to use it
@@ -264,7 +285,7 @@ const PaperCatalogListing = ({
                 {paper.shortTitle}
               </Link>
               <p className="gr-papers-oneliner">
-                <RichMathText inline text={paper.oneLiner} />
+                <PaperTldr text={paper.oneLiner} />
               </p>
               <div className="gr-papers-row-meta">
                 <span>{paper.authors}</span>
@@ -321,7 +342,7 @@ const PaperCatalogListing = ({
                   {paper.shortTitle}
                 </Link>
                 <p className="gr-papers-oneliner">
-                  <RichMathText inline text={paper.oneLiner} />
+                  <PaperTldr text={paper.oneLiner} />
                 </p>
               </div>
             </div>
@@ -741,7 +762,7 @@ export const PaperDetailPage = ({
             <p className="gr-paper-authors">{paper.authors}</p>
 
             <p className="gr-lede gr-paper-lede">
-              <RichMathText inline text={paper.oneLiner} />
+              <PaperTldr text={paper.oneLiner} />
             </p>
           </header>
 

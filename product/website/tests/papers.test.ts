@@ -447,7 +447,12 @@ describe("papers pages SSR", () => {
     expect(html).toMatch(
       /<button\b[^>]*aria-pressed="false"[^>]*>(?:<span[^>]*>)?Distillation/,
     );
-    for (const heading of ["Year", "Paper", "When to use it", "Why it helps"]) {
+    for (const heading of [
+      "Year",
+      "Method &amp; TL;DR",
+      "When to use it",
+      "Why it helps",
+    ]) {
       expect(html).toContain(`>${heading}<`);
     }
     expect(html).not.toContain(">Category<");
@@ -516,6 +521,9 @@ describe("papers pages SSR", () => {
     expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
     expect(html).toContain(grpoPaper.authors);
     expect(html).toContain(trainerPaper.authors);
+    expect(html).toContain(
+      "<strong>Start here when answers to the same question earn different rewards.</strong>",
+    );
     expect(html).not.toContain("GRPO Family");
     expect(html).not.toContain("Other RL methods");
     expect(html).not.toContain("Launch 1× GPU");
@@ -532,6 +540,9 @@ describe("papers pages SSR", () => {
       ),
     );
 
+    expect(html).toContain(
+      "<strong>Start here when answers to the same question earn different rewards.</strong>",
+    );
     expect(html).not.toContain('id="paper-grpo-comparison"');
     expect(html).not.toContain("GRPO variants and alternatives");
     expect(html).not.toContain('class="gr-paper-related-list"');

@@ -178,8 +178,7 @@ describe("Kubernetes SDK qualification", () => {
       ["gradiated/router-heads", "gradiated/router-heads"],
     ]);
 
-    // An ordinary runtime of an unavailable model waits: the gateway refuses
-    // its canary, and a qualification-error would outlive the catalog flip.
+    // The gateway refuses an ordinary unavailable runtime's canary, so it waits.
     await qualifyKubernetesPod(
       "gpu-inference",
       request,
@@ -192,6 +191,20 @@ describe("Kubernetes SDK qualification", () => {
     const release = JSON.parse(
       current.metadata.annotations["gradiated.com/release"]!,
     );
+    current.metadata.annotations["gradiated.com/release"] = JSON.stringify({
+      ...release,
+      protocol: "openai_chat",
+      head_formats: ["router_bundle"],
+    });
+    await qualifyKubernetesPod(
+      "gpu-inference",
+      request,
+      new Set(),
+      verify,
+      unavailable,
+    );
+    expect(verifications).toBe(0);
+
     current.metadata.annotations["gradiated.com/release"] = JSON.stringify({
       ...release,
       head_formats: ["router_bundle"],

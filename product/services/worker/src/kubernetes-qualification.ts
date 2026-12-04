@@ -81,23 +81,24 @@ export const qualifyKubernetesPod = async (
   request: (path: string, method?: string, body?: unknown) => Promise<unknown>,
   availableModels: ReadonlySet<string> | ReadonlyMap<string, string>,
   verify: (input: unknown) => Promise<void>,
-  // Models whose catalog row is unavailable. Their pods qualify only when the
-  // release serves heads alone (router_bundle): the gateway lets the platform
-  // canary reach exactly those while unavailable (Release::serves_only_heads).
-  // Any other unavailable model would fail the canary and keep its
-  // qualification-error after the row is flipped, so it waits as before.
+  // Unavailable models: only heads-only releases qualify, the ones the gateway's
+  // canary reaches while unavailable (Release::serves_only_heads).
   headsOnlyModels: ReadonlyMap<string, string> = new Map(),
 ) => {
   const resolveModelId = (
     modelId: string,
-    release: { head_formats?: readonly string[] | undefined },
+    release: {
+      protocol?: string | undefined;
+      head_formats?: readonly string[] | undefined;
+    },
   ): string | undefined =>
     ("get" in availableModels
       ? availableModels.get(modelId)
       : availableModels.has(modelId)
         ? modelId
         : undefined) ??
-    (release.head_formats?.includes("router_bundle")
+    (release.protocol === "system_one" &&
+    release.head_formats?.includes("router_bundle")
       ? headsOnlyModels.get(modelId)
       : undefined);
   const list = z.object({

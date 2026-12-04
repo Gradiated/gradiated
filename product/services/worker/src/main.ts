@@ -370,8 +370,7 @@ if (process.env.GPU_KUBERNETES_NAMESPACE) {
                   includeOrganizationModels: true,
                 });
                 const availableModels = new Map<string, string>();
-                // Unavailable models whose heads-only pods the gateway still lets
-                // the platform canary reach (a new router pool before its flip).
+                // Unavailable models qualify only for heads-only releases.
                 const headsOnlyModels = new Map<string, string>();
                 for (const model of models) {
                   const target =
@@ -382,7 +381,8 @@ if (process.env.GPU_KUBERNETES_NAMESPACE) {
                         : undefined;
                   if (!target) continue;
                   target.set(model.id, model.id);
-                  for (const alias of model.aliases) target.set(alias, model.id);
+                  for (const alias of model.aliases)
+                    target.set(alias, model.id);
                 }
                 await qualifyKubernetesPod(
                   namespace,

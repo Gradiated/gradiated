@@ -316,10 +316,12 @@ admin loses admin rights at the next request, not 10 minutes later.
 3. Header: `alg` exactly `ES256`, `typ` exactly `at+jwt`, `kid` present. The
    `typ` check keeps other JWTs signed by the same keys (ID tokens) from
    passing as access tokens.
-4. Signature against the JWKS: fetched at start, refreshed every 10 minutes in
-   the background, refetched on an unknown `kid` at most every 30 s, the last
-   good set kept on failure, 503 when none was ever fetched (grad's verifier in
-   `cloud/jwt.ts`, with the algorithm list cut to ES256).
+4. Signature against the JWKS: fetched at start, refreshed every 10 minutes
+   (so a removed key stops verifying within that long), refetched on an
+   unknown `kid`, the last good set kept on failure, and any retry after a
+   failed fetch at most every 30 s whatever requests carry; 503 when none was
+   ever fetched (grad's verifier in `cloud/jwt.ts`, with the algorithm list cut
+   to ES256).
 5. `iss` and `aud` exact; `exp` with 60 s skew; `iat` not more than 60 s in the
    future; `exp - iat` ≤ 600, never `exp - now` (the PR #202 finding).
 6. Per request: the user is an active member of `ws`, the organization is
@@ -361,7 +363,7 @@ SDKs already do (`sdks/python/grad/_transport.py:226`,
 
 ```
 grant_type=urn:ietf:params:oauth:grant-type:token-exchange
-subject_token=<the user's access token, aud=training, without grada_>
+subject_token=<the user's access token, aud=training, with or without grada_>
 subject_token_type=urn:ietf:params:oauth:token-type:access_token
 resource=https://api.gradiated.com/internal
 scope=models:deploy
@@ -374,7 +376,8 @@ The grant handler verifies the subject token by §4, checks that `service:grad`
 may request `models:deploy` for the internal audience, and issues a token with
 the user's `sub`, `org` and `ws`, `act: {sub: "service:grad"}` and
 `exp = min(subject.exp, now + 300)`: a delegated token never outlives the
-user's token. No refresh token is issued.
+user's token. No refresh token is issued. `models:deploy` does not imply
+`models:read`; grad asks for both to deploy.
 
 **A service with no user** (billing, prices, integrations, traces, evals).
 `grant_type=client_credentials` with the same client authentication,
@@ -392,7 +395,14 @@ it may receive. Tokens are cached until a minute before `exp`.
   cluster's OIDC issuer JWKS and maps `sub`
   (`system:serviceaccount:training:grad-server`) to the client;
 - no secret is stored and nothing is rotated by hand; disabling the client
-  row revokes it.
+  row revokes it;
+- the strategy binds the token endpoint audience (computed from
+  `BETTER_AUTH_URL`), the issuer and a lifetime of at most one hour. It does
+  not enforce a single-use `jti`, as the provider suggests for extension
+  assertions: the kubelet reuses one token until it rotates it, so single use
+  would allow one token request an hour. Configured by
+  `SERVICE_ACCOUNT_ISSUER`, `SERVICE_ACCOUNT_JWKS_URL` and
+  `OAUTH_SERVICE_CLIENTS` (account → client; names are DNS subdomains).
 
 This replaces `CLOUD_SERVICE_TOKEN`. A caller outside the cluster uses
 `private_key_jwt` with a P-256 key pair: the public half on the client row
@@ -611,7 +621,12 @@ then traces (once it exists).
 - For each: the product internal route accepts the client-credentials token
   alongside the static token; grad-server sends the token behind a per-channel
   setting; verify in prod (grad's billing and integration metrics, the
-  product's internal-route logs by credential kind); then the next channel.
+  product's `training_internal_credential` log lines by channel and credential
+  kind); then the next channel. On the product, removing a channel from
+  `TRAINING_INTERNAL_STATIC_CHANNELS` (default `prices,billing-check,
+  usage-events,integrations`) requires the token there with no code change.
+  `integrations:resolve` covers the whole integrations channel (listing,
+  changes and resolution), as the static token does today.
 - When all five run on tokens for a week: remove `CLOUD_SERVICE_TOKEN` from
   grad, then `TRAINING_INTERNAL_TOKEN` from the product, then the Terraform
   secret.
@@ -664,7 +679,10 @@ then traces (once it exists).
    caller's token into a hidden `grad_` inference key
    (`POST /api/v1/credentials/current/inference-keys`), because the gateway
    takes only keys. Recommendation: keep that exchange, accepting `grada_` API
-   tokens, through step 3; then give the MCP service a service identity
+   tokens, through step 3, with the derived key expiring no later than the
+   token and cached per member, workspace and OAuth client
+   (`credentials/current` returns the token's `client_id` and `expires_at`);
+   then give the MCP service a service identity
    (`service:mcp`) that exchanges the caller's token for an inference token
    (RFC 8693, `act: service:mcp`), and retire the key exchange.
 10. **Product API service tokens to grad (`signServiceToken`).**

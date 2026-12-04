@@ -365,25 +365,31 @@ if (process.env.GPU_KUBERNETES_NAMESPACE) {
               locked = result.rows[0]?.locked === true;
               if (locked) {
                 // The verification workspace may call organizations' own
-                // models, so their pods qualify like any other. Unavailable
-                // models qualify too: the canary reaches them (verify-model's
-                // canary stage), and a new pool must be Ready before its row
-                // is flipped to available. Retired models never qualify.
+                // models, so their pods qualify like any other.
                 const models = await catalog.listModels({
                   includeOrganizationModels: true,
                 });
                 const availableModels = new Map<string, string>();
+                // Unavailable models whose heads-only pods the gateway still lets
+                // the platform canary reach (a new router pool before its flip).
+                const headsOnlyModels = new Map<string, string>();
                 for (const model of models) {
-                  if (model.status === "retired") continue;
-                  availableModels.set(model.id, model.id);
-                  for (const alias of model.aliases)
-                    availableModels.set(alias, model.id);
+                  const target =
+                    model.status === "available"
+                      ? availableModels
+                      : model.status === "unavailable"
+                        ? headsOnlyModels
+                        : undefined;
+                  if (!target) continue;
+                  target.set(model.id, model.id);
+                  for (const alias of model.aliases) target.set(alias, model.id);
                 }
                 await qualifyKubernetesPod(
                   namespace,
                   request,
                   availableModels,
                   (input) => runSdkQualification(input, signal),
+                  headsOnlyModels,
                 );
               }
             } finally {

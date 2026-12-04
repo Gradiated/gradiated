@@ -404,8 +404,9 @@ own login and the console.
 
 **A service with no user** (billing, prices, integrations, traces, evals).
 `grant_type=client_credentials` with the same client authentication,
-`resource` and one channel's scope. A request without `scope` is refused
-(`invalid_scope`), so no token carries every channel at once. The client
+`resource` and exactly one channel's scope. A request with no scope, several,
+or one the resource refuses is `invalid_scope`, so no token carries more than
+one channel and nothing is dropped silently. The client
 registration lists the scopes and resources it may receive; `service:grad`
 may receive only these, never `models:*` or `traces:pull`, which act for a
 member and come only by exchange:
@@ -601,13 +602,21 @@ stack's security review, adjusted for its fixes):
    any gateway emits them; never roll the worker back past that point.
 4. grad #84 → #85 → #82, released and deployed: grad-server accepts `grada_`
    and, during the cut-over, today's bare training JWTs.
-5. #208 and #209 **together, in one deploy, with the MCP service**, and only
-   after 4: from #208 the API issues `grada_` tokens and a URI-audience console
-   token that only a `grada_`-aware grad-server and MCP accept. #208's
-   migration 0050 is additive. Then the grad release, then step 1b
+5. #208, **one PR** that holds the issuance and the verification (#209 is
+   folded into it and closed), so a single merge deploys the API and the MCP
+   service together: every push to `main` deploys on its own
+   (`application-deployment.yml`, one deployment at a time, never cancelled),
+   so two PRs would ship the issuer without its verifiers in between. Only
+   after 4: the API issues `grada_` tokens and a URI-audience console token
+   that only a `grada_`-aware grad-server accepts. Its migration 0050 is
+   additive. Then the grad release, then step 1b
    (`GRAD_CLOUD_LEGACY_USER_JWTS=false`) at least 10 minutes later.
-6. #217 (drop the old device refresh store and `resource`), only once the
-   canary of 5 is over and no earlier image runs.
+6. The contract of 0050, in two releases, each after the previous one's
+   canary: first a code-only PR (#217) that stops writing and reading
+   `oauth_device_codes.resource` (the column stays in the database), then the
+   migration that drops the column and `oauth_device_refresh_tokens`. A drop
+   in the same release would break the previous image during that release's
+   own canary.
 7. #211 with `SERVICE_ACCOUNT_*` and `OAUTH_SERVICE_CLIENTS` in `api.yaml`.
 8. #214, then infrastructure #60 (the `/v1/deployments` route), then grad #88.
 9. #215, then grad #83, one channel at a time (step 4).
@@ -633,7 +642,7 @@ serving component changes.
   forwarded to the product API unchanged.
 - Clients: a grad release whose `grad login` asks for the training and
   inference resources and stores `grada_`/`gradr_`.
-- Order: grad-server (accepting both), then product API (#208 and #209 in one
+- Order: grad-server (accepting both), then product API (#208, one PR, one
   deploy) and MCP service together, the grad release, then step 1b:
   `GRAD_CLOUD_LEGACY_USER_JWTS=false` on
   grad-server. Step 1b is safe ten minutes after the product API deploy, when the
@@ -645,7 +654,8 @@ serving component changes.
   migration (0050) only adds `oauth_device_codes.resources` and makes
   `resource` nullable, and new codes still write `resource`, so the previous
   image runs the device flow during the canary and after a rollback. The old
-  refresh store and `resource` are dropped later (#217), after the canary.
+  refresh store and `resource` go later, in two releases (merge and deploy
+  order, item 6).
   The migration deletes the old OAuth access and refresh tokens, so after a
   rollback MCP clients and `grad login` sign in again.
 - Release notes: the one `grad_` behaviour that changes is
@@ -829,6 +839,14 @@ then traces (once it exists).
    plugin does) in a staging table that `/api/auth/jwks` publishes; after
    20 minutes it moves the key into the plugin's table, which makes it the
    signing key; the previous key stays published for its 30-day grace. It
-   must land before the current key's expiry (90 days after it was created);
-   until then, a rotation can refuse tokens with the new `kid` for up to
-   30 s on a verifier that fetched just before it.
+   must land before the current key's expiry: the `jwt()` plugin's key was
+   created on 2026-11-27, so the plugin rotates it on its next use after
+   about **2027-02-25**. Until then, a rotation can refuse tokens with the new
+   `kid` for up to 30 s on a verifier that fetched just before it.
+12. **Who may reach the API's private listener (port 3005).** The `gradiated`
+   namespace has no NetworkPolicy, so pods in other namespaces can reach
+   `api-training-internal:3005`, where the static-token routes and the
+   in-cluster token endpoint live. A service token still needs a valid
+   grad-server projected token. Recommendation: an ingress policy that admits
+   only grad-server in `training` to port 3005, as part of the in-cluster
+   network-policy work Josh is scoping separately.

@@ -20,12 +20,11 @@ import { useRailBack } from "../components/design/RailShell";
 import { PaperBenchmarkCharts } from "../components/PaperBenchmarkChart";
 import { RichMathText } from "../components/RichMathText";
 import { papers, paperCategories } from "../papers";
-import { grpoComparison, grpoFamily } from "../papers/grpo-family";
+import { paperComparison } from "../papers/paper-comparison";
 import {
   buildAgentPrompt,
   buildOneClickConsoleUrl,
   buildPaperRunSteps,
-  filterPapers,
   singleGpuModelsFor,
   type PaperRunStep,
 } from "../papers/helpers";
@@ -156,31 +155,109 @@ const PaperModelCell = ({
   );
 };
 
+const PaperGuidance = ({
+  paper,
+  view,
+}: {
+  paper: PaperGuide;
+  view: "list" | "grid";
+}): ReactElement => {
+  const guidance = paperComparison.get(paper.slug);
+  const fields = [
+    {
+      label: "When to use it",
+      text: guidance ? (
+        <>
+          {guidance.useWhen.before}
+          <strong>{guidance.useWhen.signal}</strong>
+          {guidance.useWhen.after}
+        </>
+      ) : (
+        <RichMathText inline text={paper.whenToUse} />
+      ),
+    },
+    {
+      label: "Why it helps",
+      text: guidance ? (
+        <>
+          {guidance.reason.before}
+          <strong>{guidance.reason.mechanism}</strong>
+          {guidance.reason.after}
+        </>
+      ) : (
+        <RichMathText inline text={paper.insight} />
+      ),
+    },
+  ];
+
+  if (view === "grid") {
+    return (
+      <dl className="gr-papers-card-guidance">
+        {fields.map(({ label, text }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+
+  return (
+    <>
+      {fields.map(({ label, text }) => (
+        <div className="gr-papers-guidance" key={label} role="cell">
+          <span aria-hidden="true" className="gr-papers-mobile-label">
+            {label}
+          </span>
+          {text}
+        </div>
+      ))}
+    </>
+  );
+};
+
 const PaperCatalogListing = ({
-  label,
+  headingId,
   items,
   view,
 }: {
-  label: string;
+  headingId: string;
   items: readonly PaperGuide[];
   view: "list" | "grid";
 }): ReactElement =>
   view === "list" ? (
-    <div aria-label={label} className="gr-papers-index" role="region">
-      <div aria-hidden="true" className="gr-papers-index-head">
-        <span className="gr-label">Year</span>
-        <span className="gr-label">Paper</span>
-        <span className="gr-label">Category</span>
+    <div aria-labelledby={headingId} className="gr-papers-index" role="table">
+      <div className="gr-papers-index-head" role="row">
+        <span className="gr-label" role="columnheader">
+          Year
+        </span>
+        <span className="gr-label" role="columnheader">
+          Paper
+        </span>
+        <span className="gr-label" role="columnheader">
+          When to use it
+        </span>
+        <span className="gr-label" role="columnheader">
+          Why it helps
+        </span>
       </div>
 
       {items.map((paper) => {
         const launchUrl = buildOneClickConsoleUrl(paper);
 
         return (
-          <article className="gr-papers-row" key={paper.slug}>
-            <span className="gr-papers-year">{paper.year}</span>
-            <div className="gr-papers-col-paper">
+          <div className="gr-papers-row" key={paper.slug} role="row">
+            <span className="gr-papers-year" role="cell">
+              {paper.year}
+            </span>
+            <div
+              aria-labelledby={`paper-link-${paper.slug}`}
+              className="gr-papers-col-paper"
+              role="rowheader"
+            >
               <Link
+                id={`paper-link-${paper.slug}`}
                 className="gr-papers-title-link gr-papers-stretched-link"
                 to={`/papers/${paper.slug}/`}
               >
@@ -201,19 +278,16 @@ const PaperCatalogListing = ({
                   <span>arXiv</span>
                   <ExternalArrowIcon />
                 </a>
+                {launchUrl ? (
+                  <a className="gr-papers-launch-link" href={launchUrl}>
+                    Launch
+                    <Arrow />
+                  </a>
+                ) : null}
               </div>
             </div>
-
-            <div className="gr-papers-col-category">
-              <span className="gr-papers-category-label">{paper.category}</span>
-              {launchUrl ? (
-                <a className="gr-papers-launch-link" href={launchUrl}>
-                  Launch
-                  <Arrow />
-                </a>
-              ) : null}
-            </div>
-          </article>
+            <PaperGuidance paper={paper} view={view} />
+          </div>
         );
       })}
     </div>
@@ -226,11 +300,7 @@ const PaperCatalogListing = ({
           <article className="gr-papers-card" key={paper.slug}>
             <div className="gr-papers-card-main">
               <div className="gr-papers-card-top">
-                <span className="gr-papers-card-meta">
-                  <span>{paper.year}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{paper.category}</span>
-                </span>
+                <span className="gr-papers-card-meta">{paper.year}</span>
                 <a
                   aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
                   className="gr-papers-arxiv"
@@ -256,6 +326,7 @@ const PaperCatalogListing = ({
               </div>
             </div>
 
+            <PaperGuidance paper={paper} view={view} />
             <div className="gr-papers-card-foot">
               <span className="gr-papers-authors">{paper.authors}</span>
               {launchUrl ? (
@@ -278,45 +349,12 @@ export const PapersIndexPage = ({
   initialView?: "list" | "grid";
   items?: readonly PaperGuide[];
 }): ReactElement => {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<PaperCategory | "All">("All");
+  const [category, setCategory] = useState<PaperCategory>(
+    items[0]?.category ?? "Reinforcement Learning",
+  );
   const [view, setView] = useState<"list" | "grid">(initialView);
-  const searchId = useId();
-
-  const categoryCounts = useMemo(() => {
-    const counts = new Map<PaperCategory, number>();
-    for (const cat of paperCategories) counts.set(cat, 0);
-    for (const paper of items) {
-      counts.set(paper.category, (counts.get(paper.category) ?? 0) + 1);
-    }
-    return counts;
-  }, [items]);
-
-  const visible = useMemo(
-    () => filterPapers(items, { category, query }),
-    [items, category, query],
-  );
-
-  const reinforcementLearning = visible.filter(
-    (paper) => paper.category === "Reinforcement Learning",
-  );
-  const family = [...grpoFamily.keys()].flatMap((slug) =>
-    reinforcementLearning.filter((paper) => paper.slug === slug),
-  );
-  const showGrpoVariants = family.length > 1 && family[0]?.slug === "grpo";
-  const otherRlPapers = reinforcementLearning.filter(
-    (paper) => !grpoFamily.has(paper.slug),
-  );
-  const distillationPapers = visible.filter(
-    (paper) => paper.category === "Distillation",
-  );
-
-  const hasActiveFilter = query.trim().length > 0 || category !== "All";
-
-  const resetFilters = (): void => {
-    setQuery("");
-    setCategory("All");
-  };
+  const visible = items.filter((paper) => paper.category === category);
+  const headingId = `paper-${category.toLowerCase().replaceAll(" ", "-")}`;
 
   return (
     <Substrate>
@@ -369,145 +407,43 @@ export const PapersIndexPage = ({
             </p>
           </header>
 
-          <section aria-label="Filter papers" className="gr-papers-toolbar">
-            <div className="gr-papers-toolbar-row">
-              <div className="gr-papers-search-wrap">
-                <label className="gr-visually-hidden" htmlFor={searchId}>
-                  Search papers
-                </label>
-                <input
-                  autoComplete="off"
-                  className="gr-input gr-papers-search"
-                  id={searchId}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search papers, authors, arXiv ID, or topic…"
-                  type="search"
-                  value={query}
-                />
-                {query ? (
-                  <button
-                    aria-label="Clear search"
-                    className="gr-papers-search-clear"
-                    onClick={() => setQuery("")}
-                    type="button"
-                  >
-                    Clear
-                  </button>
-                ) : null}
-              </div>
+          <div
+            aria-label="Paper categories"
+            className="gr-papers-toolbar"
+            role="group"
+          >
+            <div className="gr-papers-cats">
+              {paperCategories.map((cat) => (
+                <button
+                  aria-pressed={category === cat}
+                  className="gr-papers-cat"
+                  key={cat}
+                  onClick={() => setCategory(cat)}
+                  type="button"
+                >
+                  <span>{cat}</span>
+                  <span className="gr-papers-cat-count">
+                    {items.filter((paper) => paper.category === cat).length}
+                  </span>
+                </button>
+              ))}
             </div>
-
-            <div
-              aria-label="Paper categories"
-              className="gr-papers-cats"
-              role="group"
-            >
-              <button
-                aria-pressed={category === "All"}
-                className="gr-papers-cat"
-                onClick={() => setCategory("All")}
-                type="button"
-              >
-                <span>All</span>
-                <span className="gr-papers-cat-count">{items.length}</span>
-              </button>
-              {paperCategories.map((cat) => {
-                const count = categoryCounts.get(cat) ?? 0;
-
-                return (
-                  <button
-                    aria-pressed={category === cat}
-                    className="gr-papers-cat"
-                    key={cat}
-                    onClick={() => setCategory(cat)}
-                    type="button"
-                  >
-                    <span>{cat}</span>
-                    <span className="gr-papers-cat-count">{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <div className="gr-papers-results-bar">
-            <p className="gr-papers-results-count">
-              Showing {visible.length} of {items.length}{" "}
-              {items.length === 1 ? "paper" : "papers"}
-            </p>
-            {hasActiveFilter ? (
-              <button className="gr-link" onClick={resetFilters} type="button">
-                Reset filters
-              </button>
-            ) : null}
           </div>
 
-          {visible.length === 0 ? (
-            <div className="gr-papers-empty">
-              <p className="gr-heading">No matching papers</p>
-              <p className="gr-body gr-muted">
-                Try a different search term or clear the category filter.
-              </p>
-              <button
-                className="gr-button gr-button--sm"
-                onClick={resetFilters}
-                type="button"
-              >
-                Reset filters
-              </button>
-            </div>
-          ) : (
-            <div className="gr-papers-groups">
-              {reinforcementLearning.length > 0 ? (
-                <section
-                  aria-labelledby="paper-reinforcement-learning"
-                  className="gr-papers-groups"
-                >
-                  <h2
-                    className="gr-paper-section-title"
-                    id="paper-reinforcement-learning"
-                  >
-                    Reinforcement Learning
-                  </h2>
-                  {family.length > 0 ? (
-                    <section
-                      aria-labelledby="paper-grpo-family"
-                      className="gr-paper-section"
-                      data-parent-paper={showGrpoVariants ? "grpo" : undefined}
-                    >
-                      <h3 className="gr-heading" id="paper-grpo-family">
-                        GRPO Family
-                      </h3>
-                      <PaperCatalogListing
-                        items={family}
-                        label="GRPO family paper index"
-                        view={view}
-                      />
-                    </section>
-                  ) : null}
-                  {otherRlPapers.length > 0 ? (
-                    <section className="gr-paper-section">
-                      {family.length > 0 ? (
-                        <h3 className="gr-heading">Other RL methods</h3>
-                      ) : null}
-                      <PaperCatalogListing
-                        items={otherRlPapers}
-                        label="Other reinforcement learning papers"
-                        view={view}
-                      />
-                    </section>
-                  ) : null}
-                </section>
-              ) : null}
-              {distillationPapers.length > 0 ? (
-                <PaperCatalogListing
-                  items={distillationPapers}
-                  label="Distillation paper index"
-                  view={view}
-                />
-              ) : null}
-            </div>
-          )}
+          <section aria-labelledby={headingId} className="gr-papers-groups">
+            <h2 className="gr-paper-section-title" id={headingId}>
+              {category}
+            </h2>
+            {visible.length > 0 ? (
+              <PaperCatalogListing
+                items={visible}
+                headingId={headingId}
+                view={view}
+              />
+            ) : (
+              <p className="gr-paper-prose">No papers in this category.</p>
+            )}
+          </section>
         </Module>
       </Band>
 
@@ -761,14 +697,6 @@ export const PaperDetailPage = ({
     [paper.relatedPapers, paperLookup],
   );
 
-  const comparisonRows =
-    paper.slug === "grpo"
-      ? [...grpoComparison].flatMap(([slug, guidance]) => {
-          const target = slug === paper.slug ? paper : paperLookup.get(slug);
-
-          return target ? [{ target, ...guidance }] : [];
-        })
-      : [];
   const currentIndex = items.findIndex((entry) => entry.slug === paper.slug);
   const prevPaper = currentIndex > 0 ? items[currentIndex - 1] : null;
   const nextPaper =
@@ -1003,59 +931,6 @@ export const PaperDetailPage = ({
                       </li>
                     ))}
                   </ul>
-                </section>
-              ) : null}
-
-              {comparisonRows.length > 1 ? (
-                <section className="gr-paper-section" id="related-papers">
-                  <h2
-                    className="gr-paper-section-title"
-                    id="paper-grpo-comparison"
-                  >
-                    GRPO variants and alternatives
-                  </h2>
-                  <div className="gr-paper-table-scroll">
-                    <table
-                      aria-labelledby="paper-grpo-comparison"
-                      className="gr-paper-table gr-papers-comparison"
-                    >
-                      <thead>
-                        <tr>
-                          <th scope="col">Method</th>
-                          <th scope="col">When to use it</th>
-                          <th scope="col">Why it helps</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {comparisonRows.map(({ target, useWhen, reason }) => (
-                          <tr key={target.slug}>
-                            <th scope="row">
-                              {target.slug === paper.slug ? (
-                                target.shortTitle
-                              ) : (
-                                <Link
-                                  className="gr-link"
-                                  to={`/papers/${target.slug}/`}
-                                >
-                                  {target.shortTitle}
-                                </Link>
-                              )}
-                            </th>
-                            <td>
-                              {useWhen.before}
-                              <strong>{useWhen.signal}</strong>
-                              {useWhen.after}
-                            </td>
-                            <td>
-                              {reason.before}
-                              <strong>{reason.mechanism}</strong>
-                              {reason.after}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
                 </section>
               ) : null}
 

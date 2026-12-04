@@ -1,4 +1,4 @@
-export const grpoFamily = new Map([
+export const paperComparison = new Map([
   [
     "grpo",
     {
@@ -64,10 +64,6 @@ export const grpoFamily = new Map([
       },
     },
   ],
-]);
-
-export const grpoComparison = new Map([
-  ...grpoFamily,
   [
     "gspo",
     {
@@ -97,6 +93,55 @@ export const grpoComparison = new Map([
         mechanism: "mean reward of the other answers",
         after:
           " to that prompt. With two completions, their reward gap weights the pair’s gradient, so near ties carry little weight.",
+      },
+    },
+  ],
+  [
+    "vapo",
+    {
+      useWhen: {
+        before: "",
+        signal: "Reasoning traces vary widely in length",
+        after: " and you only get a reward at the end.",
+      },
+      reason: {
+        before:
+          "A critic estimates how promising each partial answer is. VAPO ",
+        mechanism: "carries feedback further back on longer answers",
+        after: " so early reasoning steps can learn from the outcome.",
+      },
+    },
+  ],
+  [
+    "gkd",
+    {
+      useWhen: {
+        before: "The student follows the teacher’s examples but ",
+        signal: "goes off track when writing on its own",
+        after: ".",
+      },
+      reason: {
+        before: "The teacher gives ",
+        mechanism: "next-token predictions on the student’s own answers",
+        after:
+          ". Even after a mistake, the student can learn what the teacher would do next.",
+      },
+    },
+  ],
+  [
+    "minillm",
+    {
+      useWhen: {
+        before: "The student ",
+        signal: "confidently produces answers its teacher considers unlikely",
+        after: ".",
+      },
+      reason: {
+        before: "",
+        mechanism:
+          "Reverse KL weights choices by how often the student makes them",
+        after:
+          ". A frequent answer that the teacher would rarely give receives a larger penalty.",
       },
     },
   ],

@@ -37,7 +37,12 @@ endpoints relay with no proxy change.
    so OAuth tokens work.
 4. Everything else goes to the gateway. Credentials that are not Gradiated keys
    are removed first, so the gateway never holds a provider key.
-5. `/health` and `/metrics` get a local 404, because the gateway serves them on
+5. With `PROXY_FORWARD_ACCESS_TOKENS`, a `grada_` access token (in
+   `Authorization`, or in `x-api-key` without `Authorization`) goes to the
+   gateway unchanged and is never relayed, even beside a provider key; the
+   gateway verifies it. A `gradr_` refresh token in any credential header is
+   refused locally. Off (the default), both are unknown credentials, as before.
+6. `/health` and `/metrics` get a local 404, because the gateway serves them on
    its public port. This goes away when the gateway moves them to an admin port.
 
 A path without the `/v1` prefix, which the gateway also accepts, gains it on the
@@ -110,6 +115,7 @@ Capture never delays or fails a customer request.
 | `PROXY_ANTHROPIC_ORIGIN`              | `https://api.anthropic.com` | HTTPS unless loopback                                 |
 | `PROXY_OPENAI_ORIGIN`                 | `https://api.openai.com`    | HTTPS unless loopback                                 |
 | `PROXY_RELAY_ENABLED`                 | `true`                      | `false` sends every request to the gateway            |
+| `PROXY_FORWARD_ACCESS_TOKENS`         | `false`                     | `true` sends `grada_` access tokens to the gateway    |
 | `PROXY_IDENTITY_FRESH_SECONDS`        | `15`                        | Revocation latency while PostgreSQL is healthy        |
 | `PROXY_IDENTITY_STALE_GRACE_SECONDS`  | `3600`                      | How long a known key works during a PostgreSQL outage |
 | `PROXY_IDENTITY_CAPACITY`             | `100000`                    | Cached keys                                           |

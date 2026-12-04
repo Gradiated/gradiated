@@ -229,7 +229,7 @@ fn a_request_that_already_crossed_the_proxy_never_relays_again() {
 
 #[test]
 fn the_gateway_receives_the_request_with_its_hop_headers_removed() {
-    let outbound = gateway_headers(&headers(CUSTOMER_HEADERS));
+    let outbound = gateway_headers(&headers(CUSTOMER_HEADERS), false);
 
     for kept in [
         "x-gradiated-api-key",
@@ -278,18 +278,62 @@ fn only_gradiated_credentials_reach_the_gateway() {
         ("x-api-key", "gradr_refresh", false),
         ("authorization", "Bearer header.payload.signature", false),
     ] {
-        let outbound = gateway_headers(&headers(&[(header, value)]));
+        let outbound = gateway_headers(&headers(&[(header, value)]), false);
 
         assert_eq!(outbound.contains_key(header), kept, "{header}: {value}");
     }
 }
 
 #[test]
+fn with_forwarding_an_access_token_reaches_the_gateway_and_nothing_else_does() {
+    for (header, value, kept) in [
+        (
+            "authorization",
+            "Bearer grada_header.payload.signature",
+            true,
+        ),
+        ("x-api-key", "grada_header.payload.signature", true),
+        ("authorization", "Bearer grad_customer", true),
+        ("authorization", "Bearer gradr_refresh", false),
+        ("authorization", "Bearer sk-ant-customer", false),
+        ("x-api-key", "sk-proj-customer", false),
+        ("authorization", "Bearer header.payload.signature", false),
+    ] {
+        let outbound = gateway_headers(&headers(&[(header, value)]), true);
+
+        assert_eq!(outbound.contains_key(header), kept, "{header}: {value}");
+    }
+}
+
+#[test]
+fn an_access_token_in_x_api_key_is_kept_only_without_authorization() {
+    for authorization in [
+        "Bearer sk-proj-customer",
+        "Basic abc",
+        "Bearer grad_customer",
+        "Bearer gradr_refresh",
+    ] {
+        let outbound = gateway_headers(
+            &headers(&[
+                ("authorization", authorization),
+                ("x-api-key", "grada_header.payload.signature"),
+            ]),
+            true,
+        );
+
+        assert!(!outbound.contains_key("x-api-key"), "{authorization}");
+    }
+}
+
+#[test]
 fn a_provider_key_repeated_beside_a_gradiated_key_is_still_removed() {
-    let outbound = gateway_headers(&headers(&[
-        ("x-api-key", "grad_customer"),
-        ("x-api-key", "sk-ant-customer"),
-    ]));
+    let outbound = gateway_headers(
+        &headers(&[
+            ("x-api-key", "grad_customer"),
+            ("x-api-key", "sk-ant-customer"),
+        ]),
+        false,
+    );
 
     assert!(!outbound.contains_key("x-api-key"));
 }

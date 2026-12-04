@@ -44,6 +44,7 @@ pub struct AppState {
     pub metrics: Metrics,
     pub capture: Capture,
     pub relay_enabled: bool,
+    pub forward_access_tokens: bool,
     pub draining: Arc<AtomicBool>,
 }
 
@@ -149,9 +150,22 @@ async fn serve(
 ) -> (Destination, Result<UpstreamResponse, ProxyError>) {
     let local = |error| (Destination::Local, Err(error));
 
+    // An OAuth token is never relayed: the gateway verifies access tokens, and a
+    // refresh token is not a credential.
+    let token = if state.forward_access_tokens {
+        credentials::token(&parts.headers)
+    } else {
+        credentials::Token::None
+    };
+    if token == credentials::Token::Refresh {
+        return local(ProxyError::InvalidApiKey);
+    }
+
     let credentials = match state
         .relay_enabled
-        .then(|| credentials::extract(&parts.headers))
+        .then_some(())
+        .filter(|()| token == credentials::Token::None)
+        .map(|()| credentials::extract(&parts.headers))
         .transpose()
     {
         Ok(credentials) => credentials,
@@ -273,7 +287,7 @@ async fn forward(
     generation_id: Uuid,
 ) -> Result<UpstreamResponse, ProxyError> {
     let path_and_query = parts.uri.path_and_query().map_or("/", |path| path.as_str());
-    let mut headers = gateway_headers(&parts.headers);
+    let mut headers = gateway_headers(&parts.headers, state.forward_access_tokens);
     headers.insert(GENERATION_ID_HEADER, id_header(generation_id));
 
     let capture = if state.capture.is_enabled() && parts.headers.contains_key(&TASK_HEADER) {

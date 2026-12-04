@@ -61,6 +61,64 @@ fn is_api_key(key: &str) -> bool {
     })
 }
 
+/// How a request presents an OAuth token (docs/AUTH_TOKENS.md §4 steps 1 and 2).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Token {
+    None,
+    /// A `grada_` bearer in `Authorization`, or in `x-api-key` without `Authorization`.
+    Access,
+    /// A `gradr_` refresh token in any credential header.
+    Refresh,
+}
+
+pub fn token(headers: &HeaderMap) -> Token {
+    let values = |name: &HeaderName| {
+        headers
+            .get_all(name)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .collect::<Vec<_>>()
+    };
+    // Distinct values in one header are refused by the usual checks, never forwarded.
+    if [&AUTHORIZATION, &X_API_KEY, &X_GRADIATED_API_KEY]
+        .into_iter()
+        .any(|name| {
+            let mut values = headers.get_all(name).iter();
+            values
+                .next()
+                .is_some_and(|first| values.any(|other| other != first))
+        })
+    {
+        return Token::None;
+    }
+    let authorization = values(&AUTHORIZATION);
+    let bearers: Vec<&str> = authorization
+        .iter()
+        .map(|value| bearer_token(value).unwrap_or(value))
+        .collect();
+    let standard = values(&X_API_KEY);
+    let workspace = values(&X_GRADIATED_API_KEY);
+
+    if bearers
+        .iter()
+        .chain(&standard)
+        .chain(&workspace)
+        .any(|value| value.starts_with("gradr_"))
+    {
+        return Token::Refresh;
+    }
+    let presented = if authorization.is_empty() {
+        &standard
+    } else {
+        &bearers
+    };
+    if presented.iter().any(|value| value.starts_with("grada_")) {
+        Token::Access
+    } else {
+        Token::None
+    }
+}
+
 pub struct ApiKey<'a>(&'a str);
 
 impl ApiKey<'_> {
@@ -369,6 +427,68 @@ mod tests {
             ] {
                 assert!(extract(&headers(&pairs)).is_err(), "{pairs:?}");
             }
+        }
+    }
+
+    #[test]
+    fn oauth_tokens_are_classified_by_prefix_and_precedence() {
+        for (pairs, expected) in [
+            (vec![], Token::None),
+            (vec![("authorization", "Bearer grad_a")], Token::None),
+            (vec![("authorization", "Bearer grada_x.y.z")], Token::Access),
+            (
+                vec![("authorization", "bearer  grada_x.y.z ")],
+                Token::Access,
+            ),
+            (vec![("x-api-key", "grada_x.y.z")], Token::Access),
+            (
+                vec![
+                    ("authorization", "Bearer grad_a"),
+                    ("x-api-key", "grada_x.y.z"),
+                ],
+                Token::None,
+            ),
+            (
+                vec![
+                    ("authorization", "Bearer grada_x.y.z"),
+                    ("x-api-key", "sk-ant-a"),
+                ],
+                Token::Access,
+            ),
+            (vec![("x-gradiated-api-key", "grada_x.y.z")], Token::None),
+            (vec![("authorization", "Bearer gradr_r")], Token::Refresh),
+            (vec![("authorization", "gradr_r")], Token::Refresh),
+            (vec![("x-api-key", "gradr_r")], Token::Refresh),
+            (vec![("x-gradiated-api-key", "gradr_r")], Token::Refresh),
+            (
+                vec![
+                    ("authorization", "Bearer grada_x.y.z"),
+                    ("x-api-key", "gradr_r"),
+                ],
+                Token::Refresh,
+            ),
+            (vec![("authorization", "Bearer grado_x")], Token::None),
+            (
+                vec![("x-api-key", "grada_x.y.z"), ("x-api-key", "sk-ant-a")],
+                Token::None,
+            ),
+            (
+                vec![("x-api-key", "grada_x.y.z"), ("x-api-key", "grada_x.y.z")],
+                Token::Access,
+            ),
+            (
+                vec![
+                    ("authorization", "Bearer grada_x.y.z"),
+                    ("authorization", "Bearer grad_a"),
+                ],
+                Token::None,
+            ),
+            (
+                vec![("x-api-key", "gradr_r"), ("x-api-key", "grad_a")],
+                Token::None,
+            ),
+        ] {
+            assert_eq!(token(&headers(&pairs)), expected, "{pairs:?}");
         }
     }
 

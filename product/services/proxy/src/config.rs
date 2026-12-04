@@ -13,6 +13,7 @@ pub struct ProxyConfig {
     pub anthropic_origin: String,
     pub openai_origin: String,
     pub relay_enabled: bool,
+    pub forward_access_tokens: bool,
     pub database_url: String,
     pub database_ca_bundle_path: Option<String>,
     pub identity: IdentitySettings,
@@ -70,6 +71,9 @@ struct Environment {
     proxy_openai_origin: String,
     #[serde(default = "default_true")]
     proxy_relay_enabled: bool,
+    /// `grada_` access tokens go to the gateway unchanged; off, they are refused as today.
+    #[serde(default)]
+    proxy_forward_access_tokens: bool,
 
     database_url: String,
     database_ca_bundle_path: Option<String>,
@@ -278,6 +282,7 @@ impl TryFrom<Environment> for ProxyConfig {
             anthropic_origin,
             openai_origin,
             relay_enabled: environment.proxy_relay_enabled,
+            forward_access_tokens: environment.proxy_forward_access_tokens,
             database_url: environment.database_url,
             database_ca_bundle_path: environment.database_ca_bundle_path,
             identity: IdentitySettings {
@@ -442,6 +447,7 @@ mod tests {
         let config = config(&[]).unwrap();
 
         assert!(config.relay_enabled);
+        assert!(!config.forward_access_tokens);
         assert_eq!(config.anthropic_origin, "https://api.anthropic.com");
         assert_eq!(config.openai_origin, "https://api.openai.com");
         assert_eq!(config.identity.fresh_for, Duration::from_secs(15));

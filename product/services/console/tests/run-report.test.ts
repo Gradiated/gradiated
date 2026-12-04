@@ -330,5 +330,29 @@ describe("run report", () => {
     expect(decisionTypeScript("123-triage", { escalate: q })).toContain(
       "const Model123Triage = z.object({",
     );
+    expect(decisionPydantic("none", { escalate: q })).toContain(
+      "class ModelNone(BaseModel):",
+    );
+    expect(pyField("_hidden")).toEqual({ attr: "hidden", alias: "_hidden" });
+    expect(pyField("2fa")).toEqual({ attr: "q_2fa", alias: "2fa" });
+    expect(
+      decisionZod(
+        "t",
+        JSON.parse(
+          '{"__proto__": {"type": "noul", "text": "x", "options": ["true", "false"]}}',
+        ),
+      ),
+    ).toContain('["__proto__"]: z.boolean()');
+    expect(
+      scoreScale({
+        type: "score",
+        text: "Rate",
+        options: ["1", "3", "5"],
+        examples: { train: 1, selection: 0, report: 0 },
+        labels: { train: {}, report: {} },
+        training: null,
+        calibration: null,
+      } as never),
+    ).toEqual({ kind: "ints", values: [1, 3, 5] });
   });
 });

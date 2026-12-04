@@ -416,10 +416,12 @@ export const pyFields = (names: string[]) => {
 export const pyField = (
   name: string,
 ): { attr: string; alias: string | null } => {
-  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !PY_KEYWORDS.has(name))
+  if (/^[A-Za-z][A-Za-z0-9_]*$/.test(name) && !PY_KEYWORDS.has(name))
     return { attr: name, alias: null };
+  // Pydantic keeps leading-underscore names private: an attribute never starts with one.
+  const stripped = name.replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+/, "");
   const cleaned =
-    (name.replace(/[^A-Za-z0-9_]/g, "_").replace(/^(\d)/, "_$1") || "field") +
+    (!stripped || /^[0-9]/.test(stripped) ? `q_${stripped}` : stripped) +
     (PY_KEYWORDS.has(name) ? "_" : "");
   return { attr: cleaned, alias: name };
 };
@@ -432,11 +434,18 @@ const pascal = (name: string) => {
       .filter(Boolean)
       .map((w) => w[0]!.toUpperCase() + w.slice(1))
       .join("") || "Decision";
-  return /^[0-9]/.test(joined) ? `Model${joined}` : joined;
+  return /^[0-9]/.test(joined) || PY_KEYWORDS.has(joined)
+    ? `Model${joined}`
+    : joined;
 };
 
+// `__proto__:` (quoted or not) would set the prototype, not a field: compute it.
 const tsKey = (name: string) =>
-  /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : quoted(name);
+  name === "__proto__"
+    ? `[${quoted(name)}]`
+    : /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
+      ? name
+      : quoted(name);
 
 export const routerPython = (model: string, candidates: string[]) =>
   [
@@ -512,6 +521,13 @@ export const scoreScale = (q: DecisionQuestion): ScoreScale => {
   if (numbers.every((n): n is number => n !== null)) {
     const range = consecutive(numbers);
     if (range) return range;
+    // Sparse numbers ("1", "3", "5") are those ints, ascending as the SDKs read an int enum.
+    if (
+      numbers.every(
+        (n, i) => Number.isInteger(n) && (i === 0 || n > numbers[i - 1]!),
+      )
+    )
+      return { kind: "ints", values: numbers };
   }
   if (!Object.keys(text).length) return { kind: "ordinal", names: q.options };
   return { kind: "range", lo: 0, hi: q.options.length - 1 };

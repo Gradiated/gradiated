@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import type { ReactElement, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
+import { Arrow } from "../design/icons";
 
-type Heading = { id: string; text: string; level: 2 | 3 };
+export type Heading = { id: string; text: string; level: 2 | 3 };
 
 const headingText = (element: HTMLElement): string => {
   const copy = element.cloneNode(true) as HTMLElement;
@@ -25,7 +26,7 @@ const readHeadings = (root: HTMLElement): Heading[] =>
   );
 
 /* The headings on the page and which one the reader is in. */
-const useHeadings = (
+export const useHeadings = (
   article: RefObject<HTMLElement | null>,
   path: string,
 ): { headings: Heading[]; current: string | null } => {
@@ -37,27 +38,55 @@ const useHeadings = (
     if (!root) return;
 
     setHeadings(readHeadings(root));
+    /* A heading is reached where a jump to it lands: the page's scroll
+       padding plus the heading's own scroll margin, read rather than
+       assumed. A fixed line above that landing left a clicked heading short
+       of it, so the mark stayed on the one before until the next click. */
+    const padding =
+      parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) ||
+      0;
+    const landing = (element: HTMLElement) =>
+      padding + (parseFloat(getComputedStyle(element).scrollMarginTop) || 0);
+
     const update = () => {
-      const offset = 120;
+      const elements = Array.from(
+        root.querySelectorAll<HTMLElement>("h2[id], h3[id]"),
+      );
       let active: string | null = null;
-      for (const element of root.querySelectorAll<HTMLElement>(
-        "h2[id], h3[id]",
-      )) {
-        if (element.getBoundingClientRect().top - offset <= 0) {
+      for (const element of elements) {
+        // A pixel of slack for the fractional scroll a jump can end on.
+        if (element.getBoundingClientRect().top <= landing(element) + 1) {
           active = element.id;
         } else break;
+      }
+
+      /* At the foot of the page the last headings can't scroll up to the
+         landing line. There a jumped-to heading that is on screen wins. */
+      const atEnd =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 2;
+      const target = decodeURIComponent(window.location.hash.slice(1));
+      if (atEnd && target) {
+        const jumped = elements.find((element) => element.id === target);
+        const top = jumped?.getBoundingClientRect().top;
+        if (top !== undefined && top >= 0 && top < window.innerHeight)
+          active = target;
       }
       setCurrent(active);
     };
     update();
     window.addEventListener("scroll", update, { passive: true });
-    return () => window.removeEventListener("scroll", update);
+    window.addEventListener("hashchange", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("hashchange", update);
+    };
   }, [article, path]);
 
   return { headings, current };
 };
 
-const TocList = ({
+export const TocList = ({
   headings,
   current,
 }: {
@@ -79,12 +108,15 @@ const TocList = ({
 );
 
 /** "On this page": a sticky column on wide screens, a fold under the lede
-    elsewhere. Both are filled in after hydration. */
+    elsewhere. Both are filled in after hydration. Where the phone's bottom
+    bar carries the contents, the fold is left out (`fold={false}`). */
 export const DocsToc = ({
   article,
+  fold = true,
   path,
 }: {
   article: RefObject<HTMLElement | null>;
+  fold?: boolean;
   path: string;
 }): ReactElement | null => {
   const { headings, current } = useHeadings(article, path);
@@ -92,7 +124,7 @@ export const DocsToc = ({
 
   useEffect(() => {
     const root = article.current;
-    if (!root) return;
+    if (!root || !fold) return;
 
     const after =
       root.querySelector(".gr-doc-lead") ?? root.querySelector("h1");
@@ -106,7 +138,7 @@ export const DocsToc = ({
       element.remove();
       setSlot(null);
     };
-  }, [article, path]);
+  }, [article, fold, path]);
 
   if (headings.length < 3) return null;
 
@@ -132,28 +164,17 @@ export const DocsToc = ({
   );
 };
 
-/** Previous and next, in the order of the docs navigation. */
+/** Previous and next, in the order of the docs navigation: always previous
+    on the left and next on the right, with the site's arrow. It is the one
+    place a page names its neighbours — a page's own "what next" block drops
+    any link that repeats one (DocsNext). */
 export const DocsPager = ({
-  article,
   previous,
-  next: following,
+  next,
 }: {
-  article: RefObject<HTMLElement | null>;
   previous?: { href: string; label: string };
   next?: { href: string; label: string };
 }): ReactElement | null => {
-  const [linked, setLinked] = useState<string[]>([]);
-
-  /* A page's own "what next" block already names its next page; don't say
-     it twice. */
-  useEffect(() => {
-    const links =
-      article.current?.querySelectorAll<HTMLAnchorElement>(".gr-doc-next a");
-    setLinked(Array.from(links ?? [], (link) => new URL(link.href).pathname));
-  }, [article, following?.href]);
-
-  const next =
-    following && !linked.includes(following.href) ? following : undefined;
   if (!previous && !next) return null;
 
   return (
@@ -161,7 +182,10 @@ export const DocsPager = ({
       {previous ? (
         <Link rel="prev" to={previous.href}>
           <small>Previous</small>
-          <span>{previous.label}</span>
+          <span>
+            <Arrow />
+            {previous.label}
+          </span>
         </Link>
       ) : (
         <span />
@@ -169,7 +193,10 @@ export const DocsPager = ({
       {next ? (
         <Link data-next="true" rel="next" to={next.href}>
           <small>Next</small>
-          <span>{next.label}</span>
+          <span>
+            {next.label}
+            <Arrow />
+          </span>
         </Link>
       ) : null}
     </nav>

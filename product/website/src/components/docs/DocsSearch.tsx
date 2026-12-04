@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactElement } from "react";
 import MiniSearch from "minisearch";
 import type { MatchInfo, SearchResult } from "minisearch";
 import { useNavigate } from "react-router-dom";
+import { PixelIcon } from "../design/PixelIcon";
 
 type Entry = {
   group: string;
@@ -282,9 +283,10 @@ const isTyping = (target: EventTarget | null): boolean =>
   (target.isContentEditable ||
     ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-export const DocsSearch = (): ReactElement => {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+/** The docs search, without a surface: the index, the query, the ranked
+    results, keyboard movement and opening a result. The desktop dialog and
+    the phone's bottom bar each draw it their own way. */
+export const useDocsSearch = (onGo?: () => void) => {
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
@@ -292,9 +294,8 @@ export const DocsSearch = (): ReactElement => {
   const navigate = useNavigate();
   const listId = useId();
 
-  const open = () => {
-    if (!dialog.current?.open) dialog.current?.showModal();
-    input.current?.select();
+  /* The index is fetched the first time anyone searches, not with the page. */
+  const load = () => {
     loadIndex()
       .then((loaded) => {
         setEntries(loaded);
@@ -303,22 +304,6 @@ export const DocsSearch = (): ReactElement => {
       .catch(() => setFailed(true));
   };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const shortcut =
-        (event.key === "k" && (event.metaKey || event.ctrlKey)) ||
-        (event.key === "/" && !isTyping(event.target));
-      if (!shortcut) return;
-
-      event.preventDefault();
-      open();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-    // `open` reads only refs and state setters, so the first one stays valid.
-  }, []);
-
-  const hasQuery = query.trim().length > 0;
   const results = useMemo(
     () => (entries ? searchHits(entries, query) : []),
     [entries, query],
@@ -334,7 +319,7 @@ export const DocsSearch = (): ReactElement => {
 
   const go = (entry: Entry | undefined) => {
     if (!entry) return;
-    dialog.current?.close();
+    onGo?.();
     setQuery("");
     navigate(entry.path);
     const hash = entry.path.split("#")[1];
@@ -357,6 +342,121 @@ export const DocsSearch = (): ReactElement => {
     }
   };
 
+  /* The input's half of the combobox. */
+  const inputProps = {
+    "aria-activedescendant": results[active]
+      ? `${listId}-${active}`
+      : undefined,
+    "aria-autocomplete": "list" as const,
+    "aria-controls": listId,
+    "aria-expanded": results.length > 0,
+    autoComplete: "off",
+    onChange: (event: { target: { value: string } }) =>
+      setQuery(event.target.value),
+    onKeyDown,
+    role: "combobox",
+    spellCheck: false,
+    type: "search",
+    value: query,
+  };
+
+  return {
+    active,
+    entries,
+    failed,
+    go,
+    inputProps,
+    listId,
+    load,
+    query,
+    results,
+    setActive,
+    setQuery,
+  };
+};
+
+export type DocsSearchState = ReturnType<typeof useDocsSearch>;
+
+/** The ranked results and a status line under them. */
+export const DocsSearchResults = ({
+  hint = "↑↓ to move, Enter to open, Esc to close",
+  search,
+}: {
+  /** Shown under results; a phone has no arrow keys to mention. */
+  hint?: string;
+  search: DocsSearchState;
+}): ReactElement => {
+  const { active, entries, failed, go, listId, query, results, setActive } =
+    search;
+  const hasQuery = query.trim().length > 0;
+
+  return (
+    <>
+      <ul className="gr-doc-search-results" id={listId} role="listbox">
+        {results.map(({ entry, terms }, index) => (
+          <li
+            aria-selected={index === active}
+            id={`${listId}-${index}`}
+            key={entry.path}
+            onClick={() => go(entry)}
+            onMouseMove={() => setActive(index)}
+            role="option"
+          >
+            <span className="gr-doc-search-where">
+              {entry.group} · {entry.title}
+            </span>
+            <span className="gr-doc-search-heading">
+              {entry.heading ?? entry.title}
+            </span>
+            {entry.text ? (
+              <span className="gr-doc-search-text">
+                <Snippet text={entry.text} terms={terms} />
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <p aria-live="polite" className="gr-doc-search-status">
+        {failed
+          ? "Search isn't available right now."
+          : !entries
+            ? "Loading…"
+            : hasQuery && !results.length
+              ? `Nothing matches "${query}".`
+              : hasQuery
+                ? hint
+                : `${entries.length} sections, endpoints and error codes`}
+      </p>
+    </>
+  );
+};
+
+export const DocsSearch = (): ReactElement => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const search = useDocsSearch(() => dialog.current?.close());
+
+  const open = () => {
+    if (!dialog.current?.open) dialog.current?.showModal();
+    input.current?.select();
+    search.load();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const shortcut =
+        (event.key === "k" && (event.metaKey || event.ctrlKey)) ||
+        (event.key === "/" && !isTyping(event.target));
+      if (!shortcut) return;
+
+      event.preventDefault();
+      open();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+    // `open` reads only refs and a stable loader, so the first one stays valid.
+  }, []);
+
   return (
     <>
       <button
@@ -367,18 +467,7 @@ export const DocsSearch = (): ReactElement => {
         onClick={open}
         type="button"
       >
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="13"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          viewBox="0 0 16 16"
-          width="13"
-        >
-          <circle cx="7" cy="7" r="4.5" />
-          <path d="m10.5 10.5 3.5 3.5" />
-        </svg>
+        <SearchIcon />
         <span>Search</span>
         <kbd>/</kbd>
       </button>
@@ -393,60 +482,19 @@ export const DocsSearch = (): ReactElement => {
       >
         <div className="gr-doc-search-panel">
           <input
-            aria-activedescendant={
-              results[active] ? `${listId}-${active}` : undefined
-            }
-            aria-autocomplete="list"
-            aria-controls={listId}
-            aria-expanded={results.length > 0}
-            autoComplete="off"
+            {...search.inputProps}
             className="gr-doc-search-input"
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={onKeyDown}
             placeholder="Search the docs: recipes, endpoints, error codes…"
             ref={input}
-            role="combobox"
-            spellCheck={false}
-            type="search"
-            value={query}
           />
-          <ul className="gr-doc-search-results" id={listId} role="listbox">
-            {results.map(({ entry, terms }, index) => (
-              <li
-                aria-selected={index === active}
-                id={`${listId}-${index}`}
-                key={entry.path}
-                onClick={() => go(entry)}
-                onMouseMove={() => setActive(index)}
-                role="option"
-              >
-                <span className="gr-doc-search-where">
-                  {entry.group} · {entry.title}
-                </span>
-                <span className="gr-doc-search-heading">
-                  {entry.heading ?? entry.title}
-                </span>
-                {entry.text ? (
-                  <span className="gr-doc-search-text">
-                    <Snippet text={entry.text} terms={terms} />
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          <p aria-live="polite" className="gr-doc-search-status">
-            {failed
-              ? "Search isn't available right now."
-              : !entries
-                ? "Loading…"
-                : hasQuery && !results.length
-                  ? `Nothing matches "${query}".`
-                  : hasQuery
-                    ? "↑↓ to move, Enter to open, Esc to close"
-                    : `${entries.length} sections, endpoints and error codes`}
-          </p>
+          <DocsSearchResults search={search} />
         </div>
       </dialog>
     </>
   );
 };
+
+/* The pixel magnifier: the site's icons are pixel icons. */
+export const SearchIcon = (): ReactElement => (
+  <PixelIcon name="magnifying-glass" />
+);

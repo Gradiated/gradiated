@@ -232,7 +232,10 @@
     color var(--dur-fast) var(--ease-response);
 }
 
+/* Pills give way before the icons, so search never leaves the bar. */
 .gr-doc-bar-pill {
+  flex: 0 1 auto;
+  min-width: 0;
   padding: 0 0.9em;
   font-family: var(--font-caps);
   font-size: var(--text-caps);
@@ -240,6 +243,22 @@
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+/* Copy's label is its confirmation, so the contents pill gives way first. */
+.gr-doc-bar-copy {
+  flex-shrink: 0;
+}
+
+.gr-doc-bar-pill-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 22.5rem) {
+  .gr-doc-bar-pill {
+    padding: 0 0.6em;
+  }
 }
 
 .gr-doc-bar-icon {

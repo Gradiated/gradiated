@@ -278,21 +278,23 @@ export const DocsBottomBar = ({
               onClick={() => toggle("toc")}
               type="button"
             >
-              On this page
+              <span className="gr-doc-bar-pill-label">On this page</span>
             </button>
           ) : null}
           <button
             aria-expanded={sheet === "copy"}
             aria-haspopup="menu"
-            className="gr-doc-bar-pill"
+            className="gr-doc-bar-pill gr-doc-bar-copy"
             onClick={() => toggle("copy")}
             type="button"
           >
-            {copied === "page"
-              ? "Copied page"
-              : copied === "prompt"
-                ? "Copied prompt"
-                : "Copy"}
+            <span className="gr-doc-bar-pill-label">
+              {copied === "page"
+                ? "Copied page"
+                : copied === "prompt"
+                  ? "Copied prompt"
+                  : "Copy"}
+            </span>
           </button>
           <button
             aria-label="Search the docs"

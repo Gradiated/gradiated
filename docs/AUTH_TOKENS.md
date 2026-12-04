@@ -524,8 +524,11 @@ serving component changes.
   configuration of §6, the `grada_` filter, the swap route and our refresh
   store deleted, the central middleware accepting `grada_` with the API
   audience.
-- grad-server: verify `grada_` (§4); bare JWTs refused on its public `/v1`
-  routes. Its internal listener (product → grad: artifact resolve, integration
+- grad-server: verify `grada_` (§4) **and**, during the cut-over only, today's
+  bare training JWTs (`aud: training`, `sub: user:<id>`), so the console's and
+  the CLI's current tokens keep working until the product API ships. A later
+  grad-server release (step 1b) refuses bare JWTs on its public `/v1` routes.
+  Its internal listener (product → grad: artifact resolve, integration
   callbacks) keeps accepting today's service JWTs until step 4.
 - MCP service: its bearer pattern `/^grado?_\S+$/`
   ([`mcp/src/app.ts:22`](../product/services/mcp/src/app.ts)) accepts `grad_`
@@ -533,10 +536,13 @@ serving component changes.
   forwarded to the product API unchanged.
 - Clients: a grad release whose `grad login` asks for the training and
   inference resources and stores `grada_`/`gradr_`.
-- Order: grad-server, product API, MCP service, then the grad release. Logins
-  made between the product API deploy and the release fail until users update;
-  there are no external OAuth users.
-- Restarts: grad-server, product API, MCP service.
+- Order: grad-server (accepting both), product API and MCP service together,
+  the grad release, then step 1b: a grad-server release that refuses bare
+  JWTs. Step 1b is safe ten minutes after the product API deploy, when the
+  last bare training JWT has expired (the migration deletes the old refresh
+  tokens, so no new one can be minted). CLI logins made before the grad
+  release fail until users update; there are no external OAuth users.
+- Restarts: grad-server (twice: 1 and 1b), product API, MCP service.
 - Rollback: redeploy the previous images; users run `grad login` again.
 - Canary: before announcing, `grad login`, `grad whoami`, an MCP tool call,
   and a refresh after 11 minutes, in prod with a staff account; confirm a

@@ -35,7 +35,11 @@ const generationPropertyFields = {
   external_id: z.string().max(300).nullable(),
   organization_id: UuidSchema,
   workspace_id: UuidSchema,
-  api_key_id: UuidSchema,
+  api_key_id: UuidSchema.nullable().optional(),
+  credential_kind: z
+    .enum(["api_key", "user_token", "service_token"])
+    .optional(),
+  client_id: BoundedIdentifierSchema.nullable().optional(),
   model_id: BoundedIdentifierSchema,
   served_release_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   status: GenerationStatusSchema,
@@ -78,6 +82,18 @@ export const GenerationPropertiesSchema = z
       service_tier: ServiceTierSchema,
     }),
   ])
+  .superRefine(({ api_key_id, credential_kind }, context) => {
+    const keyed = api_key_id !== null && api_key_id !== undefined;
+    const kind = credential_kind ?? (keyed ? "api_key" : undefined);
+
+    if (kind === undefined || keyed !== (kind === "api_key"))
+      context.addIssue({
+        code: "custom",
+        message:
+          "api_key_id is set exactly when credential_kind is api_key; a keyless event names its credential_kind",
+        path: ["credential_kind"],
+      });
+  })
   .openapi("GenerationProperties");
 
 export const GenerationSettledSchema = z

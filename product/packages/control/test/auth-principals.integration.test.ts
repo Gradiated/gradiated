@@ -268,14 +268,16 @@ describe("auth_principals_v1", () => {
       },
     );
 
-    it("has only SELECT on the view", async () => {
+    it("has only SELECT on the views", async () => {
       const { rows } = await testDatabase.pool.query(
         `select table_name as table, privilege_type as privilege
          from information_schema.role_table_grants
-         where grantee = 'grad_auth_reader'`,
+         where grantee = 'grad_auth_reader'
+         order by table_name`,
       );
 
       expect(rows).toEqual([
+        { table: "auth_members_v1", privilege: "SELECT" },
         { table: "auth_principals_v1", privilege: "SELECT" },
       ]);
     });

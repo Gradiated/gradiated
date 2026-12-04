@@ -323,6 +323,22 @@ The training platform (grad) authenticates `grad_` keys by reading this view wit
 
 Revoked, expired and hidden keys, and keys of non-customer organizations, have no row. `status` is `active` only while the organization is active, the workspace is not archived and the creator is an active member or verified staff, the same rules as the API's access checks. A removed member's keys therefore keep serving inference but stop working for training.
 
+### 9b. `auth_members_v1` (view)
+
+grad checks a user token's membership per request by reading this view with `grad_auth_reader`, under the same rules as `auth_principals_v1` (`security_barrier`, `SELECT` only, columns only added; a breaking change ships `auth_members_v2`).
+
+| Column              | Type | Rules                                                                  |
+| ------------------- | ---- | ---------------------------------------------------------------------- |
+| `user_id`           | uuid | The lookup key, with `workspace_id`                                    |
+| `workspace_id`      | uuid |                                                                        |
+| `organization_id`   | uuid |                                                                        |
+| `organization_slug` | text | The model namespace prefix                                             |
+| `workspace_name`    | text |                                                                        |
+| `role`              | text | `admin` or `member`: the membership's role; verified staff are `admin` |
+| `status`            | text | `active` or `suspended`; grad accepts only `active`                    |
+
+There is one row per member of a customer organization and workspace of that organization, and, as in the API's access checks, one for verified staff in every customer workspace. No row means not a member: a removed member has none. `status` is `active` only while the organization is active, the workspace is not archived and the membership is active or the user is verified staff.
+
 ## Model catalog
 
 ### 10. `models`
@@ -647,22 +663,26 @@ ClickHouse Cloud on AWS stores the durable immutable terminal-generation history
 
 One row per terminal model invocation. Direct and OpenRouter traffic share this table. `properties` is the canonical document for all generation facts other than row identity and ingestion time. Keep only `id`, `properties` and `ingested_at` as independently inserted source columns; derive the small set of query-critical dimensions as ClickHouse `MATERIALIZED` columns from JSON paths.
 
-| Field                  | ClickHouse type        | Storage      | Rules                                           |
-| ---------------------- | ---------------------- | ------------ | ----------------------------------------------- |
-| `id`                   | UUID                   | stored       | Logical unique generation ID; UUIDv7            |
-| `properties`           | JSON                   | stored       | Closed versioned `GenerationProperties`         |
-| `ingested_at`          | DateTime64(6, 'UTC')   | stored       | ClickHouse ingestion time                       |
-| `event_schema_version` | UInt16                 | materialized | Terminal-event envelope version                 |
-| `organization_id`      | UUID                   | materialized | PostgreSQL organization identity                |
-| `workspace_id`         | UUID                   | materialized | PostgreSQL workspace identity                   |
-| `api_key_id`           | UUID                   | materialized | PostgreSQL API-key identity                     |
-| `model_id`             | LowCardinality(String) | materialized | Exact requested hosted-model ID                 |
-| `settlement_slot_id`   | String                 | materialized | Shared chronological global settlement slot     |
-| `status`               | LowCardinality(String) | materialized | `succeeded`, `failed`, `cancelled`, `abandoned` |
-| `charge`               | Int64                  | materialized | `properties.usage.charge`                       |
-| `completed_at`         | DateTime64(6, 'UTC')   | materialized | Terminal time and partition timestamp           |
+| Field                  | ClickHouse type                  | Storage      | Rules                                                                       |
+| ---------------------- | -------------------------------- | ------------ | --------------------------------------------------------------------------- |
+| `id`                   | UUID                             | stored       | Logical unique generation ID; UUIDv7                                        |
+| `properties`           | JSON                             | stored       | Closed versioned `GenerationProperties`                                     |
+| `ingested_at`          | DateTime64(6, 'UTC')             | stored       | ClickHouse ingestion time                                                   |
+| `event_schema_version` | UInt16                           | materialized | Terminal-event envelope version                                             |
+| `organization_id`      | UUID                             | materialized | PostgreSQL organization identity                                            |
+| `workspace_id`         | UUID                             | materialized | PostgreSQL workspace identity                                               |
+| `api_key_id`           | UUID                             | materialized | PostgreSQL API-key identity; nil UUID if none                               |
+| `credential_kind`      | LowCardinality(Nullable(String)) | materialized | `api_key`, `user_token` or `service_token`; `api_key` for events without it |
+| `client_id`            | Nullable(String)                 | materialized | OAuth client of a token; null for API keys                                  |
+| `model_id`             | LowCardinality(String)           | materialized | Exact requested hosted-model ID                                             |
+| `settlement_slot_id`   | String                           | materialized | Shared chronological global settlement slot                                 |
+| `status`               | LowCardinality(String)           | materialized | `succeeded`, `failed`, `cancelled`, `abandoned`                             |
+| `charge`               | Int64                            | materialized | `properties.usage.charge`                                                   |
+| `completed_at`         | DateTime64(6, 'UTC')             | materialized | Terminal time and partition timestamp                                       |
 
 Use an append-only `MergeTree`, partitioned by `toYYYYMM(completed_at)` and initially ordered by `(organization_id, workspace_id, completed_at, id)`. UUIDv7 allows a point lookup to derive the likely time partition from the generation ID. Add a projection for another access pattern only after measurements justify it.
+
+An event names its credential: an API key sets `api_key_id` (and may set `credential_kind: "api_key"`); a user or service token sets no `api_key_id` and sets `credential_kind` and `client_id`. The typed `api_key_id` path cannot become nullable without rewriting every part, so a keyless generation stores the nil UUID there.
 
 `estimated_joules` is an optional, nonnegative estimate of GPU energy for the
 runtime request. SGLang integrates sampled power across its assigned GPUs and
@@ -685,7 +705,9 @@ emission from gateways, because older workers reject unknown properties.
   external_id: string | null,
   organization_id: uuid,
   workspace_id: uuid,
-  api_key_id: uuid,
+  api_key_id?: uuid | null,
+  credential_kind?: "api_key" | "user_token" | "service_token",
+  client_id?: string | null,
   model_id: string,
   served_release_digest: string,
   status: "succeeded" | "failed" | "cancelled" | "abandoned",

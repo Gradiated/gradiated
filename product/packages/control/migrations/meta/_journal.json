@@ -344,6 +344,13 @@
       "when": 1796228763996,
       "tag": "0048_training_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796410524520,
+      "tag": "0049_auth_members_v1",
+      "breakpoints": true
     }
   ]
 }

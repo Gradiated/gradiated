@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { ModelPropertiesInputSchema, type Model } from "@gradiated/contracts";
+import { catalogModels } from "@gradiated/control";
 import { createOpenApiDocument } from "../src/openapi.js";
 
 import {
@@ -150,7 +152,10 @@ describe("model catalog route", () => {
     });
   });
 
-  it("never lists the router runtime's base, which only published routers call", async () => {
+  it("lists the router runtime's base for routing, priced, never for serving", async () => {
+    const router = catalogModels.find(
+      (model) => model.id === "gradiated/router-1",
+    )!;
     const app = createTestApp({
       services: {
         catalogBilling: {
@@ -158,15 +163,11 @@ describe("model catalog route", () => {
             modelRecord,
             {
               ...modelRecord,
-              id: "gradiated/linden-1",
-              type: "decision" as const,
-            },
-            // Listed or not by its catalog entry, not its status: hidden even once available.
-            {
-              ...modelRecord,
-              id: "gradiated/router-1",
-              type: "decision" as const,
-              status: "available",
+              id: router.id,
+              name: router.name,
+              type: router.type,
+              status: router.status,
+              properties: ModelPropertiesInputSchema.parse(router.properties),
             },
           ],
         },
@@ -174,13 +175,27 @@ describe("model catalog route", () => {
     });
 
     const response = await app.request("/api/v1/models");
-
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { data: { id: string }[] };
-    expect(body.data.map((model) => model.id)).toEqual([
-      modelRecord.id,
-      "gradiated/linden-1",
-    ]);
+    const body = (await response.json()) as { data: Model[] };
+    const listed = body.data.find((model) => model.id === "gradiated/router-1");
+
+    expect(listed).toMatchObject({
+      status: "available",
+      properties: {
+        type: "decision",
+        supported_uses: ["routing"],
+        input_modalities: [
+          {
+            pricing: [
+              { type: "prompt", cost: 10 },
+              { type: "cached_prompt", cost: 10 },
+            ],
+          },
+        ],
+        output_modalities: [{ pricing: [{ type: "completion", cost: 0 }] }],
+      },
+    });
+    expect(listed?.properties.description).toContain("your-org/router-name");
   });
 
   it("leaves retired models out of the catalog", async () => {

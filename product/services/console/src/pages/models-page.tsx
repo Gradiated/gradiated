@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { useProductContext } from "@/hooks/use-product-context";
+import { callableById } from "@/lib/playground";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import { formatNanoUsd, formatUsd } from "@/lib/format";
 import { tierLabel, tierPriceRows } from "@/pages/model-pricing";
@@ -76,8 +77,11 @@ const WelcomeBanner = () => {
 export const ModelsPage = () => {
   const { welcome } = useSearch({ from: "/models" });
   const models = useQuery(modelsQuery());
+  // Only models callable by their own ID, not the router runtime's base.
   const servingModels = (models.data?.data ?? []).filter(
-    (model) => !TRAINING_ONLY_MODELS.some((base) => base.id === model.id),
+    (model) =>
+      callableById(model) &&
+      !TRAINING_ONLY_MODELS.some((base) => base.id === model.id),
   );
 
   return (

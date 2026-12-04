@@ -1590,8 +1590,10 @@ export interface components {
        * @enum {string}
        */
       type: "chat" | "decision";
-      /** @description Product uses: serving is available for inference; training, judge and comparison are internal workflow uses. */
-      supported_uses: ("judge" | "training" | "comparison" | "serving")[];
+      /** @description Product uses: serving is available for inference; routing is the base published routers run on, priced per routed request and called only as your router (`<org>/<router>`), never by its own ID; training, judge and comparison are internal workflow uses. */
+      supported_uses: (
+        "judge" | "training" | "comparison" | "serving" | "routing"
+      )[];
     };
     ModelParameterDescriptor:
       | {

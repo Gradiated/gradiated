@@ -114,6 +114,25 @@ describe("with access-token forwarding on", () => {
     await hosted.expectNotDispatched();
   });
 
+  it("refuses a token mixed with another value in one header, as today", async () => {
+    const proxy = await fixture.startProxy(FORWARDING);
+    const hosted = await fixture.hostedCase();
+    const before = await proxy.responses("gateway");
+
+    const response = await proxy.client.post(CHAT.path, {
+      headers: {
+        "x-gradiated-api-key": hosted.key,
+        "x-api-key": [ACCESS, anthropicKey()],
+      },
+      json: CHAT.body(providerModel("anthropic")),
+    });
+
+    expectProxyError(response, "invalid_api_key");
+    expect(fixture.provider.requests).toEqual([]);
+    expect(await proxy.responses("gateway")).toBe(before);
+    await hosted.expectNotDispatched();
+  });
+
   it("still serves and relays grad_ keys as before", async () => {
     const proxy = await fixture.startProxy(FORWARDING);
     const hosted = await fixture.hostedCase();

@@ -79,6 +79,18 @@ pub fn token(headers: &HeaderMap) -> Token {
             .filter_map(|value| value.to_str().ok())
             .collect::<Vec<_>>()
     };
+    // Distinct values in one header are refused by the usual checks, never forwarded.
+    if [&AUTHORIZATION, &X_API_KEY, &X_GRADIATED_API_KEY]
+        .into_iter()
+        .any(|name| {
+            let mut values = headers.get_all(name).iter();
+            values
+                .next()
+                .is_some_and(|first| values.any(|other| other != first))
+        })
+    {
+        return Token::None;
+    }
     let authorization = values(&AUTHORIZATION);
     let bearers: Vec<&str> = authorization
         .iter()
@@ -456,6 +468,25 @@ mod tests {
                 Token::Refresh,
             ),
             (vec![("authorization", "Bearer grado_x")], Token::None),
+            (
+                vec![("x-api-key", "grada_x.y.z"), ("x-api-key", "sk-ant-a")],
+                Token::None,
+            ),
+            (
+                vec![("x-api-key", "grada_x.y.z"), ("x-api-key", "grada_x.y.z")],
+                Token::Access,
+            ),
+            (
+                vec![
+                    ("authorization", "Bearer grada_x.y.z"),
+                    ("authorization", "Bearer grad_a"),
+                ],
+                Token::None,
+            ),
+            (
+                vec![("x-api-key", "gradr_r"), ("x-api-key", "grad_a")],
+                Token::None,
+            ),
         ] {
             assert_eq!(token(&headers(&pairs)), expected, "{pairs:?}");
         }

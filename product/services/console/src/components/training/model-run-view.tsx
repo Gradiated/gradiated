@@ -482,7 +482,7 @@ const niceAxis = (vs: number[], pad: number) => {
 const ParetoChart = ({ run }: { run: Run }) => {
   const report = run.evalReport!;
   const diagnostics = extractRouterDiagnostics(report);
-  const ps = report.paretoSummary;
+  const ps = diagnostics?.paretoSummary ?? null;
   const fallback = routerFallback(run);
   const breakdown = diagnostics?.candidateBreakdown ?? [];
   const fallbackCost =

@@ -150,7 +150,9 @@ const RunDetail = ({ run }: { run: Run }) => {
     modelShapeOf(run.recipeKind) && run.status === "completed" && artifact.data
       ? `${artifact.data.name}@${artifact.data.version}`
       : null,
+    runModelId(run),
   );
+  const canDeploy = canManageOrganization(selectedOrganization);
   const series = useMemo(() => lossSeries(stream.events), [stream.events]);
   const metric = run.latestMetric;
   const trainLoss = series.at(-1)?.loss ?? metric?.loss;
@@ -244,12 +246,12 @@ const RunDetail = ({ run }: { run: Run }) => {
                   <CircleCheck className="text-[#6e7f31]" />
                   Deployed
                 </Button>
-              ) : (
+              ) : canDeploy ? (
                 <Button onClick={() => setDialog("deploy")}>
                   <Rocket />
                   Deploy
                 </Button>
-              )}
+              ) : null}
             </>
           ) : null}
           {!isTerminalRun(run.status) ? (

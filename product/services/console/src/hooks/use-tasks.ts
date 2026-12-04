@@ -64,10 +64,14 @@ export type ArtifactDeployment = {
 
 export const useArtifactDeployments = (
   artifactRef: string | null,
+  baseModelId: string,
 ): ArtifactDeployment[] => {
   const { workspaceId } = useProductContext();
   const tasks = useTasks({ enabled: Boolean(artifactRef) });
-  const names = (tasks.data?.data ?? []).map((t) => t.name);
+  // Publishing adds a bundle only to a model on its own base, so only those can serve it.
+  const names = (tasks.data?.data ?? [])
+    .filter((t) => t.base_model_id === baseModelId)
+    .map((t) => t.name);
 
   return useQueries({
     queries: names.map((task) => ({

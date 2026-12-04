@@ -719,18 +719,27 @@ const typeName = (name: string, fallback: string) => {
     .filter(Boolean)
     .map((w) => w[0]!.toUpperCase() + w.slice(1))
     .join("");
-  return /^[A-Za-z]/.test(joined) ? joined : `${fallback}${joined}`;
+  return /^[A-Za-z]/.test(joined) && joined !== "Self"
+    ? joined
+    : `${fallback}${joined}`;
 };
 
 const uniqueNames = (names: string[], make: (n: string) => string) => {
-  const seen = new Map<string, number>();
+  const used = new Set<string>();
   return names.map((n) => {
     const base = make(n);
-    const k = (seen.get(base) ?? 0) + 1;
-    seen.set(base, k);
-    return k === 1 ? base : `${base}${k}`;
+    let name = base;
+    for (let k = 2; used.has(name); k++) name = `${base}${k}`;
+    used.add(name);
+    return name;
   });
 };
+
+const RUST_KEYWORDS = new Set(
+  "as async await break const continue crate do dyn else enum extern false final fn for gen if impl in let loop macro match mod move mut override priv pub ref return self static struct super trait true try type typeof unsafe unsized use virtual where while yield abstract become box".split(
+    " ",
+  ),
+);
 
 const snake = (name: string) => {
   const s = name
@@ -738,11 +747,18 @@ const snake = (name: string) => {
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .toLowerCase();
-  return /^[a-z_]/.test(s) ? s : `q_${s}`;
+  const id = /^[a-z_]/.test(s) ? s : `q_${s}`;
+  return RUST_KEYWORDS.has(id) ? `${id}_` : id;
 };
 
-/** A Go struct tag value, which can't hold a backtick. */
-const goTag = (s: string) => s.replace(/`/g, "'").replace(/"/g, '\\"');
+// A tag value is a Go string literal; JSON's escapes are a subset of Go's.
+const goTagValue = (s: string) => JSON.stringify(s);
+
+// A raw string can't hold a backtick, so such a tag becomes an interpreted literal.
+const goTag = (parts: string[]) => {
+  const tag = parts.join(" ");
+  return tag.includes("`") ? JSON.stringify(tag) : `\`${tag}\``;
+};
 
 const GO_IMPORT = 'import grad "github.com/Gradiated/grad/sdks/go"';
 
@@ -789,19 +805,19 @@ export const decisionGo = (
   const fields = uniqueNames(names, (n) => typeName(n, "Q"));
   const lines = names.map((name, i) => {
     const q = questions[name]!;
-    const desc = `jsonschema_description:"${goTag(description(name, q))}"`;
-    const json = `json:"${goTag(name)}"`;
+    const desc = `jsonschema_description:${goTagValue(description(name, q))}`;
+    const json = `json:${goTagValue(name)}`;
     const enumTag = (values: (string | number)[]) =>
-      `jsonschema:"${values.map((v) => `enum=${goTag(String(v))}`).join(",")}"`;
-    if (q.type === "noul") return `\t${fields[i]} bool \`${json} ${desc}\``;
+      `jsonschema:${goTagValue(values.map((v) => `enum=${String(v)}`).join(","))}`;
+    if (q.type === "noul") return `\t${fields[i]} bool ${goTag([json, desc])}`;
     if (q.type === "choice")
-      return `\t${fields[i]} string \`${json} ${enumTag(q.options)} ${desc}\``;
+      return `\t${fields[i]} string ${goTag([json, enumTag(q.options), desc])}`;
     const scale = scoreScale(q);
     if (scale.kind === "range")
-      return `\t${fields[i]} int \`${json} jsonschema:"minimum=${scale.lo},maximum=${scale.hi}" ${desc}\``;
+      return `\t${fields[i]} int ${goTag([json, `jsonschema:"minimum=${scale.lo},maximum=${scale.hi}"`, desc])}`;
     if (scale.kind === "ints")
-      return `\t${fields[i]} int \`${json} ${enumTag(scale.values)} ${desc}\``;
-    return `\t${fields[i]} string \`${json} ${enumTag(scale.names)} grad:"ordinal" ${desc}\``;
+      return `\t${fields[i]} int ${goTag([json, enumTag(scale.values), desc])}`;
+    return `\t${fields[i]} string ${goTag([json, enumTag(scale.names), 'grad:"ordinal"', desc])}`;
   });
   return [
     GO_IMPORT,

@@ -306,6 +306,26 @@ fn with_forwarding_an_access_token_reaches_the_gateway_and_nothing_else_does() {
 }
 
 #[test]
+fn an_access_token_in_x_api_key_is_kept_only_without_authorization() {
+    for authorization in [
+        "Bearer sk-proj-customer",
+        "Basic abc",
+        "Bearer grad_customer",
+        "Bearer gradr_refresh",
+    ] {
+        let outbound = gateway_headers(
+            &headers(&[
+                ("authorization", authorization),
+                ("x-api-key", "grada_header.payload.signature"),
+            ]),
+            true,
+        );
+
+        assert!(!outbound.contains_key("x-api-key"), "{authorization}");
+    }
+}
+
+#[test]
 fn a_provider_key_repeated_beside_a_gradiated_key_is_still_removed() {
     let outbound = gateway_headers(
         &headers(&[

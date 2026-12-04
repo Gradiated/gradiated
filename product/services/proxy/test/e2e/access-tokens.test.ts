@@ -98,6 +98,22 @@ describe("with access-token forwarding on", () => {
     expect(await proxy.responses("gateway")).toBe(before);
   });
 
+  it("never lets x-api-key carry a token past an Authorization header, relay off", async () => {
+    const proxy = await fixture.startProxy({
+      ...FORWARDING,
+      PROXY_RELAY_ENABLED: "false",
+    });
+    const hosted = await fixture.hostedCase();
+
+    const response = await proxy.client.post(CHAT.path, {
+      headers: { authorization: `Bearer ${openAiKey()}`, "x-api-key": ACCESS },
+      json: CHAT.body(hosted.model),
+    });
+
+    expectPublicError(response, { code: "invalid_api_key" });
+    await hosted.expectNotDispatched();
+  });
+
   it("still serves and relays grad_ keys as before", async () => {
     const proxy = await fixture.startProxy(FORWARDING);
     const hosted = await fixture.hostedCase();

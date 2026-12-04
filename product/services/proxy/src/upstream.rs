@@ -402,7 +402,9 @@ pub fn gateway_headers(inbound: &HeaderMap, access_tokens: bool) -> HeaderMap {
             value
         };
 
-        key.starts_with("grad_") || (access_tokens && key.starts_with("grada_"))
+        // x-api-key carries an access token only when there is no Authorization header.
+        let token_allowed = *name == AUTHORIZATION || !inbound.contains_key(AUTHORIZATION);
+        key.starts_with("grad_") || (access_tokens && token_allowed && key.starts_with("grada_"))
     };
     for name in [AUTHORIZATION, X_API_KEY] {
         if !outbound

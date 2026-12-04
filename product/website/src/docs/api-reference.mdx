@@ -68,7 +68,7 @@ Endpoints: [evals](/docs/reference/training-api/#evals).
 
 Eval status is `queued`, `running`, `awaiting_scores`, `completed`, `failed` or `cancelled`. While a model call waits for capacity, `waiting_reason` says why: `capacity_unavailable` (the model's serving pool is starting), `rate_limited` or `inference_unavailable` (the endpoint is down); the eval keeps its place and fails only after `GRAD_EVAL_CAPACITY_WAIT_SECONDS` (12 minutes by default) per call.
 
-<DocsCallout label="Coming soon on Gradiated Cloud">Evals on Gradiated Cloud aren't live yet: `evals.plan` and `evals.create` answer `501 inference_unavailable` ("Evals aren't available on Gradiated Cloud yet"). Training, datasets and artifact downloads don't depend on them. Run evals on a self-hosted server or `grad local up --dev-models`.</DocsCallout>
+<DocsCallout label="Coming soon on Gradiated Cloud">Evals on Gradiated Cloud aren't live yet: `evals.plan` and `evals.create` answer `501 inference_unavailable` ("Evals aren't available on Gradiated Cloud yet"). Training, datasets and artifact downloads don't depend on them. Run evals on a self-hosted server or `grad local up` (start its `grad-dev-inference` pane).</DocsCallout>
 
 Runs and evals need `runs:read` to read and `runs:write` to create or change.
 
@@ -78,7 +78,7 @@ Runs and evals need `runs:read` to read and `runs:write` to create or change.
 
 The training API keeps no serving state. Publishing an artifact as a model version is Gradiated Cloud's Models API, not this one (see [Deploying](/docs/training/deploying/)); self-hosted, download the artifact and serve it on vLLM or SGLang. grad has no routing, embedding or feedback API either. Call a published model through the inference endpoints above, and keep production outcomes in your observability tool (or the Gradiated gateway); a [source](/docs/training/trajectories/#send-feedback-from-production) syncs them into a dataset.
 
-`/v1/trainer-jobs/*` is the internal protocol between the server and its workers, not part of the SDKs. Workers authenticate with a worker token (a static key, a Kubernetes service-account token or a lease token minted by an orchestrator), never a workspace key; see [Worker authentication](/docs/training/self-hosting/#worker-authentication).
+`/v1/trainer-jobs/*` is the internal protocol between the server and its workers, not part of the SDKs. Workers authenticate with a worker token (a static key, a Kubernetes service-account token or a lease token minted by an orchestrator), never a workspace key; see [Deploying to production (Helm)](/docs/training/self-hosting/#deploying-to-production-helm).
 
 ### Usage
 
@@ -111,7 +111,7 @@ The training API keeps no serving state. Publishing an artifact as a model versi
 | `integrations:read`, `integrations:write` | Reading integrations and naming one in a source, import or run logger; creating, testing, updating and deleting them. Credentials are never readable. |
 | `sources:read`, `sources:write`           | Sources and syncs.                                                                                                                                    |
 
-`trainer:worker` is a platform scope for workers. `admin` never implies it, and `/v1/keys` can't mint it; self-hosted servers configure [worker authentication](/docs/training/self-hosting/#worker-authentication) instead.
+`trainer:worker` is a platform scope for workers. `admin` never implies it, and `/v1/keys` can't mint it; self-hosted servers configure [worker authentication](/docs/training/self-hosting/#deploying-to-production-helm) instead.
 
 On Gradiated Cloud, a key or console session gets the scopes of its member's role. `admin` can do everything. `member` can push and read datasets, create runs and evals, read, download, upload and promote artifacts, and read sources; integrations, source changes and publishing are admin-only.
 

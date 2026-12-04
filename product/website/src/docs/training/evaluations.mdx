@@ -13,7 +13,7 @@ Every training run generates a held-out `eval_report`, and you can run standalon
 - **Catch regressions:** Run standard benchmarks alongside your task holdout to verify general ability stays intact.
 - **Mine hard examples:** Export failing predictions directly into a new [`Dataset`](/docs/training/trajectories/).
 
-Self-hosted servers run standalone evals against your configured OpenAI-compatible inference endpoint (`GRAD_INFERENCE_BASE_URL` and optional `GRAD_JUDGE_BASE_URL`; `grad local up --dev-models` starts a CPU endpoint automatically). On Gradiated Cloud, standalone eval gateway routing is coming soon (`501 inference_unavailable` until enabled; in-run eval reports and `open_sampler` evaluations work today).
+Self-hosted servers run standalone evals against your configured OpenAI-compatible inference endpoint (`GRAD_INFERENCE_BASE_URL` and optional `GRAD_JUDGE_BASE_URL`; the `grad-dev-inference` pane of `grad local up` is a CPU endpoint for the test models). On Gradiated Cloud, standalone eval gateway routing is coming soon (`501 inference_unavailable` until enabled; in-run eval reports and `open_sampler` evaluations work today).
 
 ## Evaluate a dataset with a `Rubric`
 

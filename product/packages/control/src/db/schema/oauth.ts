@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 import { sessions, users } from "./auth.js";
 import { workspaces } from "./organizations.js";
@@ -245,7 +246,14 @@ export const oauthDeviceCodes = pgTable("oauth_device_codes", {
   clientId: text("client_id").notNull(),
   clientName: text("client_name").notNull(),
   scopes: text("scopes").array().notNull(),
-  resources: text("resources").array().notNull(),
+  // The resources the device asked for. Old images write only `resource`;
+  // `resources` defaults to empty for them, and the store reads `resource`
+  // then. A later migration drops `resource` once no old image runs.
+  resources: text("resources")
+    .array()
+    .default(sql`'{}'::text[]`)
+    .notNull(),
+  resource: text("resource"),
   status: text("status", { enum: OAUTH_DEVICE_CODE_STATUSES })
     .default("pending")
     .notNull(),
@@ -258,3 +266,35 @@ export const oauthDeviceCodes = pgTable("oauth_device_codes", {
   expiresAt: date("expires_at").notNull(),
   createdAt: date("created_at").defaultNow().notNull(),
 });
+
+// The device flow's refresh store before the token standard (docs/AUTH_TOKENS.md).
+// No current code reads it; it stays until no old image runs, then a later
+// migration drops it.
+export const oauthDeviceRefreshTokens = pgTable(
+  "oauth_device_refresh_tokens",
+  {
+    id: uuid("id").primaryKey(),
+    familyId: uuid("family_id").notNull(),
+    tokenHash: bytea("token_hash")
+      .notNull()
+      .unique("oauth_device_refresh_tokens_token_hash_unique"),
+    clientId: text("client_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    scopes: text("scopes").array().notNull(),
+    resource: text("resource").notNull(),
+    expiresAt: date("expires_at").notNull(),
+    createdAt: date("created_at").defaultNow().notNull(),
+    rotatedAt: date("rotated_at"),
+    revokedAt: date("revoked_at"),
+  },
+  (table) => [
+    index("oauth_device_refresh_tokens_family_id_index").on(table.familyId),
+    index("oauth_device_refresh_tokens_user_id_index").on(table.userId),
+    index("oauth_device_refresh_tokens_expires_at_index").on(table.expiresAt),
+  ],
+);

@@ -22,6 +22,7 @@ import {
   type OAuthHarness,
   type SignedInUser,
 } from "./support/oauth-harness.js";
+import { builtInOAuthClients } from "../src/auth/oauth.js";
 
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
@@ -631,6 +632,88 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
       expect([first.status, second.status].sort()).toEqual([200, 400]);
     });
 
+    // docs/AUTH_TOKENS.md §7: migration 0050 is additive, so the previous image
+    // keeps running the device flow during the canary and after a rollback.
+    const deviceCodeIds = async () =>
+      new Set(
+        (
+          await harness.pool.query<{ id: string }>(
+            "select id from oauth_device_codes",
+          )
+        ).rows.map(({ id }) => id),
+      );
+    const startedRow = async (fields: [string, string][]) => {
+      const before = await deviceCodeIds();
+      const started = await startDevice(fields);
+      expect(started.status).toBe(200);
+      const id = [...(await deviceCodeIds())].find((id) => !before.has(id))!;
+
+      return {
+        id,
+        ...((await started.json()) as {
+          device_code: string;
+          user_code: string;
+        }),
+      };
+    };
+
+    it("writes the first resource to the old resource column too", async () => {
+      const { id } = await startedRow([
+        ["client_id", "grad-cli"],
+        ["resource", trainingResource],
+        ["resource", inferenceResource],
+      ]);
+      const { rows } = await harness.pool.query<{
+        resource: string | null;
+        resources: string[];
+      }>("select resource, resources from oauth_device_codes where id = $1", [
+        id,
+      ]);
+
+      expect(rows).toEqual([
+        {
+          resource: trainingResource,
+          resources: [trainingResource, inferenceResource],
+        },
+      ]);
+    });
+
+    it("completes a device code the previous image wrote", async () => {
+      const user = await harness.signInNewUser("old-image@example.test");
+      const { id, device_code, user_code } = await startedRow([
+        ["client_id", "grad-cli"],
+        ["resource", trainingResource],
+      ]);
+      // What an image from before `resources` stores.
+      await harness.pool.query(
+        "update oauth_device_codes set resources = '{}', resource = $2 where id = $1",
+        [id, trainingResource],
+      );
+
+      const lookup = await harness.request(
+        `/api/v1/me/oauth-device?user_code=${encodeURIComponent(user_code)}`,
+        { headers: { Cookie: user.cookie } },
+      );
+      expect(await lookup.json()).toMatchObject({
+        resources: [trainingResource],
+      });
+      expect(
+        (await approveDevice(user, user_code, user.workspaceId)).status,
+      ).toBe(200);
+      const issued = await token([
+        ["grant_type", DEVICE_GRANT],
+        ["device_code", device_code],
+        ["client_id", "grad-cli"],
+        ["resource", trainingResource],
+      ]);
+      expect(issued.status).toBe(200);
+      await expectAccessToken((await issued.json()) as TokenBody, {
+        audience: trainingResource,
+        user,
+        workspaceId: user.workspaceId,
+      });
+    });
+
     it("needs one approved resource named, and keeps the code for a corrected retry", async () => {
       const user = await harness.signInNewUser("several@example.test");
       const deviceCode = await deviceLogin(user, user.workspaceId);
@@ -721,6 +804,40 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
         expect(await response.json()).toMatchObject({ error });
       },
     );
+  });
+
+  describe("built-in clients", () => {
+    const disabled = async (clientId: string) =>
+      (
+        await harness.pool.query<{ disabled: boolean | null }>(
+          "select disabled from oauth_clients where client_id = $1",
+          [clientId],
+        )
+      ).rows[0]?.disabled;
+
+    // Disabling a built-in client revokes it (docs/AUTH_TOKENS.md §5); an API
+    // restart re-seeds the built-in clients and must not enable it again.
+    it("stay disabled across a restart's re-seed", async () => {
+      await harness.pool.query(
+        "update oauth_clients set disabled = true where client_id = 'grad-cli'",
+      );
+      try {
+        await harness.oauthDevice.ensureBuiltInClients(
+          builtInOAuthClients(harness.auth.resources),
+        );
+
+        expect(await disabled("grad-cli")).toBe(true);
+        const started = await startDevice([
+          ["client_id", "grad-cli"],
+          ["resource", trainingResource],
+        ]);
+        expect(started.status).toBeGreaterThanOrEqual(400);
+      } finally {
+        await harness.pool.query(
+          "update oauth_clients set disabled = false where client_id = 'grad-cli'",
+        );
+      }
+    });
   });
 
   describe("prefixed tokens at the provider's own endpoints", () => {

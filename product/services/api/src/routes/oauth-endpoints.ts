@@ -1,5 +1,6 @@
 import {
   OAUTH_ACCESS_TOKEN_PREFIX,
+  OAUTH_REFRESH_TOKEN_PREFIX,
   OAUTH_TRAINING_SCOPE,
   OAUTH_WORKSPACE_SCOPE,
   type OAuthDeviceService,
@@ -366,7 +367,16 @@ export const registerOAuthEndpointRoutes = (
       if (!params?.token?.[0])
         return forwardToBetterAuth(auth, context.req.raw, { body: rawBody });
 
-      params.token = [stripAccessTokenPrefix(params.token[0])];
+      // A bare JWT is not a Gradiated access token (§3): the provider still
+      // authenticates the client, and reports the token inactive.
+      const presented = params.token[0];
+      params.token = [
+        presented.startsWith(OAUTH_ACCESS_TOKEN_PREFIX)
+          ? stripAccessTokenPrefix(presented)
+          : presented.startsWith(OAUTH_REFRESH_TOKEN_PREFIX)
+            ? presented
+            : "not-a-gradiated-token",
+      ];
 
       return forwardToBetterAuth(auth, context.req.raw, {
         body: encodeOAuthBody(contentType, params),
@@ -378,6 +388,15 @@ export const registerOAuthEndpointRoutes = (
       .header("authorization")
       ?.match(/^Bearer\s+(\S+)$/i)?.[1];
     if (!bearer) return auth.handler(context.req.raw);
+    if (!bearer.startsWith(OAUTH_ACCESS_TOKEN_PREFIX))
+      return context.json(
+        {
+          error: "invalid_token",
+          error_description: "userinfo takes a grada_ access token.",
+        },
+        401,
+        { "WWW-Authenticate": 'Bearer error="invalid_token"' },
+      );
 
     const headers = new Headers(context.req.raw.headers);
     headers.set("authorization", `Bearer ${stripAccessTokenPrefix(bearer)}`);

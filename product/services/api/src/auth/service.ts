@@ -265,6 +265,8 @@ export const createAuthService = (
 
     const extended = {
       ...metadata,
+      // Better Auth falls back to its endpoint base URL during legacy issuance.
+      issuer: jwtOptions.jwt.issuer,
       device_authorization_endpoint: deviceAuthorizationEndpoint,
       grant_types_supported: [
         ...new Set([

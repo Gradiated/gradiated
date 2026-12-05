@@ -231,28 +231,31 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
     return device_code;
   };
 
-  it("advertises the device endpoint, the device grant and every scope", async () => {
-    const response = await harness.request(
-      "/.well-known/oauth-authorization-server",
-    );
-    const metadata = (await response.json()) as Record<string, unknown>;
+  it.each(["JWT", "legacy"])(
+    "advertises the issuer, device endpoint, grant and scopes in %s mode",
+    async (mode) => {
+      const request =
+        mode === "legacy" ? harness.legacyRequest : harness.request;
+      const response = await request("/.well-known/oauth-authorization-server");
+      const metadata = (await response.json()) as Record<string, unknown>;
 
-    // RFC 8414: the issuer equals the access tokens' iss.
-    expect(metadata).toMatchObject({
-      issuer: trainingResource,
-      device_authorization_endpoint: expect.stringMatching(
-        /\/api\/auth\/oauth2\/device\/code$/,
-      ),
-      scopes_supported: ["mcp", "training", "offline_access"],
-    });
-    expect(metadata.grant_types_supported).toEqual(
-      expect.arrayContaining([
-        "authorization_code",
-        "refresh_token",
-        DEVICE_GRANT,
-      ]),
-    );
-  });
+      // RFC 8414: the issuer equals the access tokens' iss.
+      expect(metadata).toMatchObject({
+        issuer: trainingResource,
+        device_authorization_endpoint: expect.stringMatching(
+          /\/api\/auth\/oauth2\/device\/code$/,
+        ),
+        scopes_supported: ["mcp", "training", "offline_access"],
+      });
+      expect(metadata.grant_types_supported).toEqual(
+        expect.arrayContaining([
+          "authorization_code",
+          "refresh_token",
+          DEVICE_GRANT,
+        ]),
+      );
+    },
+  );
 
   describe("authorization code + PKCE for a registered (MCP) client", () => {
     it("issues a grada_ token per audience and rotates gradr_ refresh tokens", async () => {

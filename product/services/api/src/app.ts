@@ -96,6 +96,7 @@ export const createApp = ({
   oauthResources = {
     mcp: "https://mcp.gradiated.com/mcp",
     training: "https://api.gradiated.com",
+    internal: "https://api.gradiated.com/internal",
   },
   metrics,
   sendInvitation,
@@ -203,6 +204,7 @@ export const createApp = ({
     consoleUrl,
     resources: oauthResources,
     oauthDevice: services.oauthDevice,
+    workspaces: services.workspaces,
   });
   app.on(["GET", "POST"], "/api/auth/*", (context) =>
     auth.handler(context.req.raw),

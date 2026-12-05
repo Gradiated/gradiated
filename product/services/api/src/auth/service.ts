@@ -20,12 +20,18 @@ import {
 import {
   DISABLED_JWT_PATHS,
   jwtPluginOptions,
+  signLegacyTrainingToken,
   signServiceToken,
   trainingJwt,
+  type LegacyTrainingTokenSubject,
 } from "./training-tokens.js";
 
 import { resolveOAuthResources, signAccessToken } from "./access-tokens.js";
 import { createAccessTokenVerifier } from "./credentials.js";
+import {
+  createServiceAccountStrategy,
+  type ServiceAccountConfiguration,
+} from "./service-accounts.js";
 import {
   ALL_SCOPES,
   gradiatedOAuthGrants,
@@ -50,6 +56,9 @@ export interface AuthConfiguration {
   // Both are required to issue user tokens; tests of other auth flows omit them.
   oauthDevice?: OAuthDeviceService | undefined;
   describeMember?: DescribeMember | undefined;
+  // Services authenticating with Kubernetes service-account tokens (§5).
+  serviceAccounts?: ServiceAccountConfiguration | undefined;
+  serviceAccountFetch?: typeof fetch | undefined;
   github?: { clientId: string; clientSecret: string } | undefined;
   google?: { clientId: string; clientSecret: string } | undefined;
   onUserCreated: (user: {
@@ -202,6 +211,7 @@ export const createAuthService = (
       gradiatedOAuthProvider({
         consoleUrl: configuration.oauth.consoleUrl,
         resources,
+        legacyTokenIssuance: configuration.oauth.legacyTokenIssuance ?? false,
         describeMember:
           configuration.describeMember ??
           (async () => {
@@ -211,9 +221,25 @@ export const createAuthService = (
             );
           }),
       }),
-      ...(configuration.oauthDevice
-        ? [gradiatedOAuthGrants(configuration.oauthDevice)]
-        : []),
+      gradiatedOAuthGrants({
+        oauthDevice: configuration.oauthDevice,
+        serviceAccounts: configuration.serviceAccounts
+          ? createServiceAccountStrategy(configuration.serviceAccounts, {
+              ...(configuration.serviceAccountFetch
+                ? { fetchImpl: configuration.serviceAccountFetch }
+                : {}),
+            })
+          : undefined,
+        exchange: configuration.describeMember
+          ? {
+              resources,
+              verifyAccessToken: (token, audience) =>
+                verifyAccessToken(token, audience),
+              describeMember: configuration.describeMember,
+              jwtOptions,
+            }
+          : undefined,
+      }),
       trainingJwt(configuration.baseUrl),
     ],
   });
@@ -239,6 +265,8 @@ export const createAuthService = (
 
     const extended = {
       ...metadata,
+      // Better Auth falls back to its endpoint base URL during legacy issuance.
+      issuer: jwtOptions.jwt.issuer,
       device_authorization_endpoint: deviceAuthorizationEndpoint,
       grant_types_supported: [
         ...new Set([
@@ -276,6 +304,7 @@ export const createAuthService = (
 
   return {
     verifyAccessToken,
+    legacyTokenIssuance: configuration.oauth.legacyTokenIssuance ?? false,
     githubAccessToken: async (headers) =>
       configuration.github ? readGithubAccessToken(auth.api, headers) : null,
     handler: (request) => auth.handler(request),
@@ -289,6 +318,15 @@ export const createAuthService = (
         subject,
       );
     },
+    ...(configuration.oauth.legacyTokenIssuance
+      ? {
+          signLegacyTrainingToken: (subject: LegacyTrainingTokenSubject) =>
+            signLegacyTrainingToken(
+              (input) => auth.api.signJWT(input),
+              subject,
+            ),
+        }
+      : {}),
     signServiceToken: (subject) =>
       signServiceToken((input) => auth.api.signJWT(input), subject),
     authorizationServerMetadata,

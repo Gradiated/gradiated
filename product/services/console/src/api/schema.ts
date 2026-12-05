@@ -1313,7 +1313,7 @@ export interface paths {
     put?: never;
     /**
      * Create a training token
-     * @description Signs a ten-minute access token (grada_ + an ES256 JWT for the training audience) with which the console calls the training API for this workspace as the signed-in member. Workspace credentials cannot call it.
+     * @description Signs a ten-minute bearer token for the signed-in member to call the training API for this workspace. The rollout default (OAUTH_LEGACY_TOKEN_ISSUANCE=true) returns a bare JWT with aud training. With the flag false, the route returns a grada_ access token for the training resource URL. Workspace credentials cannot call it.
      */
     post: operations["createTrainingToken"];
     delete?: never;
@@ -3227,7 +3227,7 @@ export interface components {
       content_type: string;
     };
     TrainingToken: {
-      /** @description An access token for the training API: grada_ followed by an ES256 JWT (typ at+jwt) whose aud is the training resource (BETTER_AUTH_URL). It names the member (sub, a user ID), the workspace (ws), the organization (org), client_id gradiated-console and scope training, lives ten minutes, and verifies against the keys at /api/auth/jwks. Role and membership are checked per request, not carried in the token. */
+      /** @description A ten-minute ES256 bearer token for the training API, verifiable with /api/auth/jwks. With OAUTH_LEGACY_TOKEN_ISSUANCE=true (the rollout default), it is a bare JWT with aud training, sub user:<user ID>, ws, org, and role. With the flag false, it is grada_ followed by an at+jwt whose aud is the training resource URL (BETTER_AUTH_URL). It carries the bare user ID as sub, ws, org, client_id gradiated-console, and scope training. The training API checks membership and role per request in that mode. */
       token: string;
       /**
        * Format: date-time

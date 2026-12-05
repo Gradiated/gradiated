@@ -1,3 +1,4 @@
+import { readLegacyOAuthAccessToken } from "@gradiated/contracts";
 import {
   OAUTH_WORKSPACE_SCOPE,
   type AccessTokenOwner,
@@ -24,6 +25,7 @@ export interface WorkspaceCredentials {
     | "authenticateAccessToken"
     | "describeCredential"
     | "describeAccessToken"
+    | "readLegacyAccessToken"
   >;
   verifyAccessToken: VerifyAccessToken;
   // The product API's own audience (its MCP resource).
@@ -39,6 +41,15 @@ export const readCredential = async (
   credentials: WorkspaceCredentials,
   headers: Headers,
 ): Promise<ReadCredential | undefined> => {
+  const legacyToken = readLegacyOAuthAccessToken(headers);
+  if (legacyToken) {
+    const owner =
+      await credentials.workspaces.readLegacyAccessToken(legacyToken);
+    return owner
+      ? { kind: "access_token", owner, expiresAt: owner.expiresAt }
+      : undefined;
+  }
+
   const bearer = readBearer(headers);
   if (!bearer) return undefined;
   if (bearer.kind === "refresh_token") throw new RefreshTokenAsBearer();

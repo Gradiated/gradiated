@@ -101,6 +101,60 @@ describe("API environment", () => {
     );
   });
 
+  it("requires the mapped grad service and JWT issuance before retiring static channels", () => {
+    const retirement = {
+      ...baseEnvironment,
+      TRAINING_INTERNAL_TOKEN: "x".repeat(32),
+      TRAINING_INTERNAL_STATIC_CHANNELS: "prices",
+    };
+    expect(() => parseApiEnvironment(retirement)).toThrow(
+      "requires service:grad",
+    );
+    const mapped = {
+      ...retirement,
+      SERVICE_ACCOUNT_ISSUER: "https://issuer.example",
+      SERVICE_ACCOUNT_JWKS_URL: "https://issuer.example/keys",
+      OAUTH_SERVICE_CLIENTS: JSON.stringify({
+        "system:serviceaccount:training:grad-server": "service:grad",
+      }),
+    };
+    expect(() => parseApiEnvironment(mapped)).toThrow(
+      "OAUTH_LEGACY_TOKEN_ISSUANCE=false",
+    );
+    expect(
+      parseApiEnvironment({ ...mapped, OAUTH_LEGACY_TOKEN_ISSUANCE: "false" }),
+    ).toMatchObject({ TRAINING_INTERNAL_STATIC_CHANNELS: "prices" });
+  });
+
+  it("requires a working service-token path when no static token is configured", () => {
+    const serviceOnly = {
+      ...baseEnvironment,
+      SERVICE_ACCOUNT_ISSUER: "https://issuer.example",
+      SERVICE_ACCOUNT_JWKS_URL: "https://issuer.example/keys",
+      OAUTH_SERVICE_CLIENTS: JSON.stringify({
+        "system:serviceaccount:training:grad-server": "service:grad",
+      }),
+    };
+
+    expect(() => parseApiEnvironment(serviceOnly)).toThrow(
+      "OAUTH_LEGACY_TOKEN_ISSUANCE=false",
+    );
+    expect(() =>
+      parseApiEnvironment({
+        ...serviceOnly,
+        OAUTH_LEGACY_TOKEN_ISSUANCE: "false",
+        OAUTH_SERVICE_CLIENTS: JSON.stringify({
+          "system:serviceaccount:training:other": "service:other",
+        }),
+      }),
+    ).toThrow("requires service:grad");
+    const configured = parseApiEnvironment({
+      ...serviceOnly,
+      OAUTH_LEGACY_TOKEN_ISSUANCE: "false",
+    });
+    expect(configured.TRAINING_INTERNAL_TOKEN).toBeUndefined();
+  });
+
   it("rejects a profiling token shorter than 32 characters", () => {
     expect(() =>
       parseApiEnvironment({

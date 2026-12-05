@@ -55,6 +55,7 @@ const fakeVerifier = (
   },
 ): Verifier => ({ verify });
 const tools = buildTools(loadApiDocument());
+const legacyToken = `grado_${"o".repeat(32)}`;
 
 const identity = (type: "api_key" | "oauth_token", authorization = "") => ({
   type,
@@ -151,6 +152,7 @@ const testApp = ({
         authorization !== `Bearer ${oauthToken}` &&
         authorization !== `Bearer ${rolledOverToken}` &&
         authorization !== `Bearer ${otherClientToken}` &&
+        authorization !== `Bearer ${legacyToken}` &&
         authorization !== `Bearer ${reencodedToken}`
       )
         return Response.json({ code: "unauthenticated" }, { status: 401 });
@@ -160,7 +162,7 @@ const testApp = ({
       if (url.pathname === "/api/v1/credentials/current")
         return Response.json(
           identity(
-            authorization.includes("grada_") ? "oauth_token" : "api_key",
+            /^Bearer grad[ao]_/.test(authorization) ? "oauth_token" : "api_key",
             authorization,
           ),
         );
@@ -275,7 +277,6 @@ describe("authentication", () => {
 
   it.each([
     ["a refresh token", `gradr_${"r".repeat(43)}`],
-    ["a retired grado_ token", `grado_${"o".repeat(32)}`],
     ["a bare JWT", "eyJhbGciOiJFUzI1NiJ9.e30.sig"],
   ])("refuses %s without asking the API", async (_name, secret) => {
     const { app, fetchApi } = testApp();
@@ -405,6 +406,16 @@ describe("authentication", () => {
     expect(stored).not.toContain(workspaceId);
     expect(stored).not.toContain("ada@example.com");
     expect([...entries.keys()].join("")).not.toContain(apiKey.slice(5));
+  });
+
+  it("checks a legacy OAuth access token with the API during the rollout", async () => {
+    const { app, fetchApi } = testApp();
+    const result = await callTool(app, "list_tasks", {}, legacyToken);
+    expect(echoed(result).path).toBe(`/api/v1/workspaces/${workspaceId}/tasks`);
+    const [, init] = fetchApi.mock.calls.at(-1)!;
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      `Bearer ${legacyToken}`,
+    );
   });
 
   it("acts with an OAuth access token in its workspace", async () => {

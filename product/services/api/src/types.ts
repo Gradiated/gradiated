@@ -15,6 +15,7 @@ import type {
 } from "@gradiated/control";
 
 import type {
+  LegacyTrainingTokenSubject,
   ServiceTokenSubject,
   TrainingToken,
 } from "./auth/training-tokens.js";
@@ -55,12 +56,16 @@ export interface ApiEnvironment {
 export interface AuthService {
   githubAccessToken?(headers: Headers): Promise<string | null>;
   handler(request: Request): Promise<Response>;
+  legacyTokenIssuance?: boolean;
   // The OAuth resources (token audiences) this API issues for.
   resources: OAuthResources;
   // Verifies a grada_ access token for one audience (docs/AUTH_TOKENS.md §4).
   verifyAccessToken: VerifyAccessToken;
   // A §4 access token for a signed-in member (the console's calls to grad).
   signAccessToken(subject: AccessTokenSubject): Promise<SignedAccessToken>;
+  signLegacyTrainingToken?(
+    subject: LegacyTrainingTokenSubject,
+  ): Promise<TrainingToken>;
   // For the product's calls to grad's internal listener.
   signServiceToken(subject: ServiceTokenSubject): Promise<TrainingToken>;
   authorizationServerMetadata(request: Request): Promise<Response>;

@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, arrayContains, eq, gt, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import {
   WorkspaceSchema,
@@ -11,6 +11,7 @@ import type { ControlDatabase } from "../db/client.js";
 import { ControlServiceError } from "../errors.js";
 import {
   apiKeys,
+  oauthAccessTokens,
   organizations,
   sessions,
   users,
@@ -95,6 +96,41 @@ export const createWorkspaceStore = (database: ControlDatabase) => ({
     return record
       ? CredentialOwnerRecordSchema.parse({ ...record, credential: "api_key" })
       : undefined;
+  },
+  async findActiveLegacyAccessToken(
+    tokenHash: string,
+    scope: string,
+    now: Date,
+  ) {
+    const [record] = await database
+      .select({
+        userId: oauthAccessTokens.userId,
+        workspaceId: oauthAccessTokens.referenceId,
+        clientId: oauthAccessTokens.clientId,
+        expiresAt: oauthAccessTokens.expiresAt,
+      })
+      .from(oauthAccessTokens)
+      .where(
+        and(
+          eq(oauthAccessTokens.token, tokenHash),
+          isNull(oauthAccessTokens.revoked),
+          gt(oauthAccessTokens.expiresAt, now),
+          arrayContains(oauthAccessTokens.scopes, [scope]),
+        ),
+      )
+      .limit(1);
+
+    if (!record) return undefined;
+    const parsed = z
+      .object({
+        userId: UuidSchema,
+        workspaceId: UuidSchema,
+        clientId: z.string().min(1),
+        expiresAt: z.date(),
+      })
+      .safeParse(record);
+
+    return parsed.success ? parsed.data : undefined;
   },
   async findUser(userId: string) {
     const [record] = await database

@@ -190,7 +190,7 @@ export const TrainingTokenSchema = z
     token: z
       .string()
       .describe(
-        "An access token for the training API: grada_ followed by an ES256 JWT (typ at+jwt) whose aud is the training resource (BETTER_AUTH_URL). It names the member (sub, a user ID), the workspace (ws), the organization (org), client_id gradiated-console and scope training, lives ten minutes, and verifies against the keys at /api/auth/jwks. Role and membership are checked per request, not carried in the token.",
+        "A ten-minute ES256 bearer token for the training API, verifiable with /api/auth/jwks. With OAUTH_LEGACY_TOKEN_ISSUANCE=true (the rollout default), it is a bare JWT with aud training, sub user:<user ID>, ws, org, and role. With the flag false, it is grada_ followed by an at+jwt whose aud is the training resource URL (BETTER_AUTH_URL). It carries the bare user ID as sub, ws, org, client_id gradiated-console, and scope training. The training API checks membership and role per request in that mode.",
       ),
     expires_at: TimestampSchema,
   })
@@ -219,3 +219,27 @@ export type PlaygroundCredential = z.infer<typeof PlaygroundCredentialSchema>;
 export type TrainingToken = z.infer<typeof TrainingTokenSchema>;
 export type CreateWorkspace = z.infer<typeof CreateWorkspaceSchema>;
 export type Workspace = z.infer<typeof WorkspaceSchema>;
+
+export const LEGACY_OAUTH_ACCESS_TOKEN_PREFIX = "grado_";
+
+export const readLegacyOAuthAccessToken = (
+  headers: Headers,
+): string | undefined => {
+  const authorization = headers.get("authorization");
+  if (authorization !== null) {
+    const token = /^Bearer[ \t]+(grado_[A-Za-z0-9_-]+)$/i.exec(
+      authorization,
+    )?.[1];
+    return token?.startsWith(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX)
+      ? token
+      : undefined;
+  }
+
+  const apiKey = headers.get("x-api-key");
+  const gatewayKey = headers.get("x-gradiated-api-key");
+  if (apiKey !== null && gatewayKey !== null && apiKey !== gatewayKey)
+    return undefined;
+
+  const token = apiKey ?? gatewayKey;
+  return token && /^grado_[A-Za-z0-9_-]+$/.test(token) ? token : undefined;
+};

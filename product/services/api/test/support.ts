@@ -37,6 +37,7 @@ export const authenticated: AuthService = {
   resolveSession: async () => user,
   resources: {
     training: "https://api.gradiated.com",
+    internal: "https://api.gradiated.com/internal",
     mcp: "https://mcp.gradiated.com/mcp",
   },
   signAccessToken: async () => {
@@ -256,6 +257,8 @@ export const createTestApp = ({
       // Requests without a session are anonymous unless a test accepts their key.
       workspaces: {
         ...service("workspaces"),
+        readLegacyAccessToken:
+          services.workspaces?.readLegacyAccessToken ?? (async () => undefined),
         authenticateCredential:
           services.workspaces?.authenticateCredential ??
           (async () => undefined),

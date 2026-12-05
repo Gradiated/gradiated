@@ -26,6 +26,22 @@ import {
 
 const BALANCE = 1_000_000_000_000;
 const SETTLEMENT_STREAM = "generation-settled:{settlement-0}";
+const KEY_EVENT_FIELDS = [
+  "api_key_id",
+  "event_schema_version",
+  "external_id",
+  "model_id",
+  "organization_id",
+  "outcome",
+  "pricing",
+  "served_release_digest",
+  "service_tier",
+  "status",
+  "streamed",
+  "timing",
+  "usage",
+  "workspace_id",
+];
 
 type Redis = ReturnType<typeof createClient>;
 
@@ -479,6 +495,12 @@ export class Case {
     expect(properties.model_id).toBe(this.model);
     expect(properties.workspace_id).toBe(this.workspace);
     expect(properties.served_release_digest).toBe(releaseDigest);
+    expect(properties.api_key_id).toBe(this.credential);
+    expect(
+      Object.keys(properties)
+        .filter((key) => key !== "estimated_joules")
+        .sort(),
+    ).toEqual(KEY_EVENT_FIELDS);
     if (charge !== undefined) {
       expect(properties.usage).toMatchObject({ charge });
     }

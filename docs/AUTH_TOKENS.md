@@ -250,14 +250,19 @@ their approval stay ours. What
 remains is a small filter on four endpoints: on `/oauth2/token` it rewrites
 `access_token` to `grada_` + the JWT; on `/oauth2/introspect` and
 `/oauth2/revoke` it strips `grada_` from the incoming token and passes
-`gradr_` through, and any other token, a bare JWT included, reaches the
-provider as an unknown token (`active: false`); `/oauth2/userinfo` takes
+`gradr_` through. The filter replaces a bare JWT with an unknown token before
+calling the provider, so introspection reports `active: false`.
+`/oauth2/userinfo` takes
 only a `grada_` bearer (401 `invalid_token` otherwise) and strips the prefix.
 The provider then validates the JWT itself (its JWT plugin is on). Revocation is
 per refresh token: the provider refuses to revoke a JWT access token
 (`unsupported_token_type`), so clients revoke the `gradr_` token, which also
-ends the grant; the access token dies within 10 minutes and the membership
-check (§4) bounds a removed member sooner. If the `grada_` prefix is dropped
+ends the grant. The access token expires within ten minutes. Protected
+workspace routes check current membership (§4), including when a token has
+time left. The provider's UserInfo and introspection responses do not establish
+workspace access. Before exposing workspace claims from them as current
+authorization, enforce the same membership check and return `invalid_token` or
+`active: false` for inactive members. If the `grada_` prefix is dropped
 (open question 1), no filter remains.
 
 **Verifiers** strip `grada_` and verify the rest. A `gradr_` token presented as
@@ -273,11 +278,11 @@ Patterns, implemented once in the shared libraries (§6.1):
 
 - `grada_`, `gradr_` and `grado_` match anywhere, with no word boundary,
   followed by at least 20 characters from `[A-Za-z0-9._-]`;
-- `grad_` is masked when the run after the prefix starts with 48 lowercase
-  hex characters (grad's self-hosted keys), or has an uppercase letter in its
-  first 43 characters (Cloud keys). Not "or a digit": metric and table names
-  such as `grad_job_oldest_queued_age_seconds` contain digits and stay
-  readable;
+- The redaction requirement for `grad_` covers 48 lowercase hex characters
+  for self-hosted keys and every 43-character base64url Cloud key, including
+  keys containing only lowercase letters, digits, underscores, and hyphens.
+  The shared-library heuristics must be checked against these key shapes before
+  relying on them for credential logging;
 - a bare JWT matches from `eyJ` anywhere;
 - the tests cover a match at every position, and overlapping matches mask
   their union.
@@ -317,7 +322,7 @@ scanning partner program, and `grada_` once issued in volume:
 | `client_id`, `azp` | The OAuth client that obtained the token. `client_id` is required and non-empty: every verifier (both libraries and the gateway) refuses a token without it. |
 | `act` | Only on delegated tokens (RFC 8693 §4.1): `{"sub": "service:grad"}`. Nested `act` is refused. |
 | `org`, `ws` | UUIDs. Required on user and delegated tokens. Service tokens carry none; a service names the workspace per request (as `X-Gradiated-Workspace` does today) and its scope says it may. |
-| `scope` | Space-separated: `training`, `mcp`, `models:deploy`, `models:read`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`. `traces:pull` comes with the route that accepts it; `inference` and `inference:eval` with the gateway (open question 13). |
+| `scope` | Space-separated: `training`, `mcp`, `models:deploy`, `models:read`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`. The product-to-grad channel migration adds `artifacts:resolve` and `integrations:callback` for issuer-signed `service:api` tokens with the training audience. `traces:pull` comes with the route that accepts it. `inference` and `inference:eval` come with the gateway (open question 13). |
 | `iat`, `exp` | Required; `exp - iat` ≤ 600. |
 | `jti`, `sid` | Audit only; not tracked for replay. |
 
@@ -334,12 +339,13 @@ admin loses admin rights at the next request, not 10 minutes later.
    `typ` check keeps other JWTs signed by the same keys (ID tokens) from
    passing as access tokens.
 4. Signature against the JWKS: fetched at start, refreshed every 10 minutes
-   (so a removed key stops verifying within that long) and on an unknown
-   `kid`, but at most one fetch every 30 s in all cases, after a success or a
-   failure and whatever `kid` requests carry, so unauthenticated traffic
-   cannot drive fetches; concurrent requests share one fetch; the last good
-   set is kept on failure; 503 when none was ever fetched (grad's verifier in `cloud/jwt.ts`, with the algorithm list cut
-   to ES256). Because of that throttle, a new signing key is **published
+   and on an unknown `kid`, at most once every 30 s. Concurrent requests share
+   one fetch. A successful refresh stops accepting a removed key. During a
+   refresh failure the verifier retains its last good set, so key removal
+   has no ten-minute guarantee during a JWKS outage. The verifier returns
+   503 if it has no usable set. Emergency rotation needs a bounded stale-cache
+   policy or a way to invalidate the verifier caches. Because of the fetch
+   throttle, a new signing key is **published
    before it signs**: a rotation adds the next key to the JWKS, and the
    issuer starts signing with it only 20 minutes later (two refresh
    intervals), so every verifier already holds it. The `jwt()` plugin's
@@ -502,9 +508,10 @@ This replaces `CLOUD_SERVICE_TOKEN`. A caller outside the cluster uses
   service accounts are configured, so removing the static token does not take
   the service tokens down with it. It also serves the in-cluster token
   endpoint (§5). The static token is removed in a later step.
-- Service JWTs to grad (`signServiceToken`) become client-credentials tokens of
-  `service:inference` / `service:api` with the training audience, so grad has
-  one verifier.
+- The product API migrates its outbound `signServiceToken` calls to
+  issuer-signed `grada_` tokens with `sub: service:api`, the training audience,
+  and the channel scopes in step 4. These calls use the product signing keys
+  and do not call the OAuth token endpoint.
 
 **grad-server**
 
@@ -848,9 +855,11 @@ then traces (once it exists).
    tokens, through step 3, with the derived key expiring no later than the
    token and cached per member, workspace and OAuth client
    (`credentials/current` returns the token's `client_id` and `expires_at`);
-   then give the MCP service a service identity
-   (`service:mcp`) that exchanges the caller's token for an inference token
-   (RFC 8693, `act: service:mcp`), and retire the key exchange.
+   then define a separate exchange policy for `service:mcp`. That policy
+   must authorize the MCP caller's client and subject token, the inference
+   audience and scope, and `act.sub: service:mcp` at the gateway. The current
+   `service:grad` deploy exchange does not authorize this flow. Retire the
+   hidden key exchange after the MCP-specific grant and verifier are live.
 10. **Product API service tokens to grad (`signServiceToken`).**
    Recommendation: convert them to `grada_` service tokens the API signs
    itself (`service:api`), in step 4, after grad accepts both (the product →

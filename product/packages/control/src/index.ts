@@ -161,6 +161,7 @@ export {
   type CreatedApiKey,
   type PlaygroundCredentialRecord,
   type TrainingMemberRecord,
+  type TrainingTokenOwner,
   type WorkspaceApiKeyService,
   type WorkspaceRecord,
 } from "./workspaces/service.js";

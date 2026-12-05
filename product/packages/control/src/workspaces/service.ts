@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 
-import { createWorkspaceStore, type CredentialOwnerRecord } from "./store.js";
+import {
+  createWorkspaceStore,
+  CredentialOwnerRecordSchema,
+  type CredentialOwnerRecord,
+} from "./store.js";
 import {
   DEFAULT_EVALUATION_JUDGE,
   type UpdateWorkspace,
@@ -60,6 +64,14 @@ export interface PlaygroundCredentialRecord {
   expiresAt: Date;
 }
 
+// The verified claims of a training access token the API signed for a member.
+export interface TrainingTokenOwner {
+  tokenId: string;
+  userId: string;
+  organizationId: string;
+  workspaceId: string;
+}
+
 export interface WorkspaceApiKeyService {
   listWorkspaces(
     userId: string,
@@ -98,7 +110,10 @@ export interface WorkspaceApiKeyService {
   authenticateCredential(
     secret: string,
   ): Promise<CredentialOwnerRecord | undefined>;
-  describeCredential(secret: string): Promise<
+  authenticateTrainingToken(
+    token: TrainingTokenOwner,
+  ): Promise<CredentialOwnerRecord | undefined>;
+  describeCredential(owner: CredentialOwnerRecord): Promise<
     | (CredentialOwnerRecord & {
         workspaceName: string;
         organizationName: string;
@@ -407,12 +422,45 @@ export const createWorkspaceApiKeyService = (
 
     authenticateCredential,
 
-    async describeCredential(secret) {
-      const owner = await authenticateCredential(secret);
-      const names =
-        owner && (await records.findWorkspaceNames(owner.workspaceId));
+    // A signed token outlives a removed member or an archived workspace, so
+    // both are checked here, as describeTrainingMember did when it was signed.
+    async authenticateTrainingToken({
+      tokenId,
+      userId,
+      organizationId,
+      workspaceId,
+    }) {
+      const access = await requireWritableWorkspace(database, {
+        userId,
+        workspaceId,
+      }).catch((error: unknown) => {
+        if (
+          error instanceof ControlServiceError &&
+          (error.code === "forbidden" || error.code === "not_found")
+        )
+          return undefined;
+        throw error;
+      });
+      if (access?.workspace.organizationId !== organizationId) return undefined;
 
-      return owner && names && { ...owner, ...names };
+      const user = await records.findUser(userId);
+
+      return (
+        user &&
+        CredentialOwnerRecordSchema.parse({
+          credential: "oauth_token",
+          credentialId: tokenId,
+          organizationId,
+          workspaceId,
+          user,
+        })
+      );
+    },
+
+    async describeCredential(owner) {
+      const names = await records.findWorkspaceNames(owner.workspaceId);
+
+      return names && { ...owner, ...names };
     },
 
     async selectOAuthWorkspace(userId, sessionId, workspaceId) {

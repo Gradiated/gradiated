@@ -9,6 +9,7 @@ import type {
   UsageService,
   TraceService,
   TrainingService,
+  TrainingTokenOwner,
   WaitlistService,
   WorkspaceApiKeyService,
   WorkspaceIntegrationService,
@@ -53,6 +54,8 @@ export interface AuthService {
   signTrainingToken(subject: TrainingTokenSubject): Promise<TrainingToken>;
   // For the product's calls to grad's internal listener.
   signServiceToken(subject: ServiceTokenSubject): Promise<TrainingToken>;
+  // The member and workspace of a training token this service signed, or null.
+  verifyTrainingToken(token: string): Promise<TrainingTokenOwner | null>;
   authorizationServerMetadata(request: Request): Promise<Response>;
   resolveSession(headers: Headers): Promise<SessionUser | null>;
 }

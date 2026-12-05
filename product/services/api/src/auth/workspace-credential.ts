@@ -1,9 +1,11 @@
 import {
   OAUTH_ACCESS_TOKEN_PREFIX,
+  type CredentialOwnerRecord,
   type WorkspaceApiKeyService,
 } from "@gradiated/control";
 
-import type { SessionUser } from "../types.js";
+import type { AuthService, SessionUser } from "../types.js";
+import { looksLikeJwt } from "./training-tokens.js";
 
 // Credentials cannot mint or revoke credentials, cannot manage integration
 // credentials, and cannot change or delete their workspace.
@@ -15,11 +17,41 @@ const CREDENTIAL = new RegExp(
   "i",
 );
 
-// A workspace API key or an OAuth access token issued for one workspace.
-export const bearerCredential = (headers: Headers): string | undefined =>
-  headers.get("authorization")?.match(CREDENTIAL)?.[1] ??
-  headers.get("x-api-key") ??
-  undefined;
+const BEARER = /^Bearer\s+(\S+)$/i;
+
+// A workspace API key or an OAuth access token issued for one workspace. A
+// bearer in Authorization (a login token included) wins over x-api-key.
+export const bearerCredential = (headers: Headers): string | undefined => {
+  const authorization = headers.get("authorization");
+  if (authorization && BEARER.test(authorization))
+    return authorization.match(CREDENTIAL)?.[1];
+  return headers.get("x-api-key") ?? undefined;
+};
+
+export type CredentialAuthenticationDependencies = {
+  workspaces: Pick<
+    WorkspaceApiKeyService,
+    "authenticateCredential" | "authenticateTrainingToken"
+  >;
+  auth: Pick<AuthService, "verifyTrainingToken">;
+};
+
+// An API key, an MCP OAuth token, or the training token `grad login` holds:
+// each belongs to one member in one workspace.
+export const authenticateBearer = async (
+  { workspaces, auth }: CredentialAuthenticationDependencies,
+  headers: Headers,
+): Promise<CredentialOwnerRecord | undefined> => {
+  const secret = bearerCredential(headers);
+  if (secret) return workspaces.authenticateCredential(secret);
+
+  const token = headers.get("authorization")?.match(BEARER)?.[1];
+  if (!token || !looksLikeJwt(token)) return undefined;
+
+  const owner = await auth.verifyTrainingToken(token);
+
+  return owner ? workspaces.authenticateTrainingToken(owner) : undefined;
+};
 
 export const isCredentialAllowed = (
   workspaceId: string,
@@ -34,13 +66,10 @@ export const isCredentialAllowed = (
 
 // The credential acts as its member, the key's creator or the token's user, only inside its workspace.
 export const resolveCredentialUser = async (
-  credentials: Pick<WorkspaceApiKeyService, "authenticateCredential">,
+  dependencies: CredentialAuthenticationDependencies,
   request: { headers: Headers; path: string },
 ): Promise<SessionUser | null> => {
-  const secret = bearerCredential(request.headers);
-  if (!secret) return null;
-
-  const owner = await credentials.authenticateCredential(secret);
+  const owner = await authenticateBearer(dependencies, request.headers);
   if (!owner || !isCredentialAllowed(owner.workspaceId, request.path))
     return null;
 

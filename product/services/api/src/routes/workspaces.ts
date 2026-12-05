@@ -24,10 +24,14 @@ import type {
 } from "@gradiated/control";
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 
-import { bearerCredential } from "../auth/workspace-credential.js";
+import {
+  authenticateBearer,
+  bearerCredential,
+  type CredentialAuthenticationDependencies,
+} from "../auth/workspace-credential.js";
 import { consoleOnly } from "../http/audience.js";
 import { ApiProblem, problems, requireUser } from "../http/problems.js";
-import type { ApiEnvironment } from "../types.js";
+import type { ApiEnvironment, AuthService } from "../types.js";
 import { apiKeyResponse } from "./api-key-response.js";
 
 const updateWorkspaceRoute = createRoute({
@@ -160,7 +164,7 @@ const getCurrentCredentialRoute = createRoute({
   operationId: "getCurrentCredential",
   summary: "Get current credential",
   description:
-    "Identifies the workspace API key or OAuth access token in the Authorization or x-api-key header.",
+    "Identifies the workspace API key, OAuth access token or `grad login` access token in the Authorization or x-api-key header.",
   tags: ["API keys"],
   security: [{ InferenceBearer: [] }, { InferenceApiKey: [] }],
   responses: {
@@ -201,7 +205,7 @@ const createCredentialInferenceKeyRoute = createRoute({
     },
     403: {
       description:
-        "The credential is an API key, or the workspace cannot be used.",
+        "The credential is an API key or a `grad login` access token, or the workspace cannot be used.",
       content: problemContent,
     },
   },
@@ -400,7 +404,13 @@ const workspaceResponse = (record: WorkspaceRecord): Workspace => ({
 export const registerWorkspaceRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   workspaces: WorkspaceApiKeyService,
+  auth: Pick<AuthService, "verifyTrainingToken">,
 ): void => {
+  const credentials: CredentialAuthenticationDependencies = {
+    workspaces,
+    auth,
+  };
+
   app.openapi(updateWorkspaceRoute, async (c) => {
     const user = await requireUser(c);
     const p = c.req.valid("param");
@@ -464,9 +474,13 @@ export const registerWorkspaceRoutes = (
   });
 
   app.openapi(getCurrentCredentialRoute, async (context) => {
-    const secret = bearerCredential(context.req.raw.headers);
-    const owner = secret && (await workspaces.describeCredential(secret));
-    if (!owner) throw new ApiProblem(problems.unauthenticated);
+    const credential = await authenticateBearer(
+      credentials,
+      context.req.raw.headers,
+    );
+    const owner =
+      credential && (await workspaces.describeCredential(credential));
+    if (!owner) throw new ApiProblem(problems.invalidCredential);
 
     return context.json(
       {
@@ -489,15 +503,26 @@ export const registerWorkspaceRoutes = (
 
   app.openapi(createCredentialInferenceKeyRoute, async (context) => {
     const secret = bearerCredential(context.req.raw.headers);
-    const owner = secret && (await workspaces.authenticateCredential(secret));
-    if (!secret || !owner) throw new ApiProblem(problems.unauthenticated);
+    const owner = await authenticateBearer(
+      credentials,
+      context.req.raw.headers,
+    );
+    if (!owner) throw new ApiProblem(problems.invalidCredential);
     if (owner.credential !== "oauth_token")
       throw new ApiProblem(
         problems.forbidden("API keys call inference with themselves."),
       );
+    // Hidden inference keys are kept per OAuth client; a `grad login` token,
+    // the only credential without a grad_ or grado_ secret, names none.
+    if (!secret)
+      throw new ApiProblem(
+        problems.forbidden(
+          "A grad login token cannot be exchanged for an inference key. Use a workspace API key for inference.",
+        ),
+      );
 
     const credential = await workspaces.createOAuthInferenceCredential(secret);
-    if (!credential) throw new ApiProblem(problems.unauthenticated);
+    if (!credential) throw new ApiProblem(problems.invalidCredential);
 
     context.set("logResourceIds", { api_key_id: credential.apiKeyId });
     context.header("Cache-Control", "no-store");

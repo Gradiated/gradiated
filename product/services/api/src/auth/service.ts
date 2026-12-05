@@ -22,6 +22,7 @@ import {
   signServiceToken,
   signTrainingToken,
   trainingJwt,
+  verifyTrainingToken,
 } from "./training-tokens.js";
 
 import {
@@ -246,6 +247,8 @@ export const createAuthService = (
       signTrainingToken((input) => auth.api.signJWT(input), subject),
     signServiceToken: (subject) =>
       signServiceToken((input) => auth.api.signJWT(input), subject),
+    verifyTrainingToken: (token) =>
+      verifyTrainingToken((input) => auth.api.verifyJWT(input), token),
     authorizationServerMetadata,
     resolveSession: async (headers) => {
       const result = await auth.api

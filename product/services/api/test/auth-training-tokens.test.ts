@@ -1,9 +1,18 @@
-import { createPublicKey, verify, type JsonWebKey } from "node:crypto";
+import {
+  createPublicKey,
+  randomUUID,
+  verify,
+  type JsonWebKey,
+} from "node:crypto";
 
 import type { ControlDatabase } from "@gradiated/control";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
 
 import { createAuthService } from "../src/auth/service.js";
+import { trainingJwt } from "../src/auth/training-tokens.js";
 
 const records = vi.hoisted(() => ({
   user: [] as Record<string, unknown>[],
@@ -38,6 +47,8 @@ const subject = {
   role: "admin" as const,
 };
 
+const secret = "local-only-not-secret-change-in-production-0001";
+
 const createAuth = () =>
   createAuthService({} as ControlDatabase, {
     baseUrl,
@@ -45,7 +56,7 @@ const createAuth = () =>
       consoleUrl: "https://console.gradiated.test",
       mcpResource: "https://mcp.gradiated.test/mcp",
     },
-    secret: "local-only-not-secret-change-in-production-0001",
+    secret,
     trustedOrigins: [baseUrl],
     onUserCreated: async () => undefined,
     sendMagicLink: async () => undefined,
@@ -187,3 +198,127 @@ it.each([
     expect(records.jwks).toHaveLength(0);
   },
 );
+
+describe("verifyTrainingToken", () => {
+  // Signs any claims with the service's own key, as a forger holding it could not.
+  const signClaims = async (payload: Record<string, unknown>) => {
+    const signer = betterAuth({
+      baseURL: baseUrl,
+      secret,
+      database: memoryAdapter(records),
+      plugins: [trainingJwt(baseUrl)],
+    });
+    const { token } = await signer.api.signJWT({ body: { payload } });
+
+    return token;
+  };
+
+  const memberClaims = () => {
+    const iat = Math.floor(Date.now() / 1000);
+
+    return {
+      sub: `user:${subject.userId}`,
+      org: subject.organizationId,
+      ws: subject.workspaceId,
+      role: subject.role,
+      jti: randomUUID(),
+      iat,
+      exp: iat + 600,
+    };
+  };
+
+  it("accepts the training token grad login holds", async () => {
+    const auth = createAuth();
+    const { token } = await auth.signTrainingToken(subject);
+
+    await expect(auth.verifyTrainingToken(token)).resolves.toEqual({
+      tokenId: decode(token.split(".")[1] ?? "").jti,
+      userId: subject.userId,
+      organizationId: subject.organizationId,
+      workspaceId: subject.workspaceId,
+    });
+  });
+
+  it("rejects a token whose claims were changed after signing", async () => {
+    const auth = createAuth();
+    const { token } = await auth.signTrainingToken(subject);
+    const [header, payload, signature] = token.split(".") as [
+      string,
+      string,
+      string,
+    ];
+    const tampered = Buffer.from(
+      JSON.stringify({
+        ...decode(payload),
+        ws: "0198ae5a-2529-7c1a-801b-dc9d5f876a95",
+      }),
+    ).toString("base64url");
+
+    await expect(
+      auth.verifyTrainingToken(`${header}.${tampered}.${signature}`),
+    ).resolves.toBeNull();
+  });
+
+  it("rejects a token signed by another service's key", async () => {
+    const { token } = await createAuth().signTrainingToken(subject);
+    for (const rows of Object.values(records)) rows.length = 0;
+    const auth = createAuth();
+    await auth.signTrainingToken(subject);
+
+    await expect(auth.verifyTrainingToken(token)).resolves.toBeNull();
+  });
+
+  it.each([
+    ["an expired token", { iat: -700, exp: -60 }],
+    ["another audience", { aud: "https://mcp.gradiated.test/mcp" }],
+    ["another issuer", { iss: "https://evil.example" }],
+    ["a lifetime beyond ten minutes", { exp: 7200 }],
+    ["a service subject", { sub: "service:inference" }],
+    ["a subject that is not a user ID", { sub: "user:../admin" }],
+    ["no workspace", { ws: undefined }],
+    ["no organization", { org: undefined }],
+    ["no token ID", { jti: undefined }],
+  ])("rejects %s", async (_name, overrides) => {
+    const auth = createAuth();
+    await auth.signTrainingToken(subject);
+    const claims: Record<string, unknown> = memberClaims();
+    const now = Math.floor(Date.now() / 1000);
+    for (const [claim, value] of Object.entries(overrides))
+      claims[claim] =
+        typeof value === "number" && (claim === "iat" || claim === "exp")
+          ? now + value
+          : value;
+
+    await expect(
+      auth.verifyTrainingToken(await signClaims(claims)),
+    ).resolves.toBeNull();
+  });
+
+  it("accepts claims signed the same way, so the rejections above are the overrides", async () => {
+    const auth = createAuth();
+    await auth.signTrainingToken(subject);
+
+    await expect(
+      auth.verifyTrainingToken(await signClaims(memberClaims())),
+    ).resolves.toMatchObject({ userId: subject.userId });
+  });
+
+  it("rejects a service token", async () => {
+    const auth = createAuth();
+    const { token } = await auth.signServiceToken({
+      service: "inference",
+      workspaceId: subject.workspaceId,
+      scopes: ["artifacts:pin"],
+    });
+
+    await expect(auth.verifyTrainingToken(token)).resolves.toBeNull();
+  });
+
+  it.each(["", "grad_abc", "eyJ.not-a-jwt", "a.b.c"])(
+    "rejects %j without a key lookup",
+    async (token) => {
+      await expect(createAuth().verifyTrainingToken(token)).resolves.toBeNull();
+      expect(records.jwks).toHaveLength(0);
+    },
+  );
+});

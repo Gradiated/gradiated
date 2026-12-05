@@ -19,6 +19,7 @@ export const unservedDependencies = (): AppDependencies => ({
     resolveSession: unserved("auth.resolveSession"),
     signTrainingToken: unserved("auth.signTrainingToken"),
     signServiceToken: unserved("auth.signServiceToken"),
+    verifyTrainingToken: unserved("auth.verifyTrainingToken"),
   },
   checkDependencies: unserved("checkDependencies"),
   consoleUrl: "https://console.gradiated.com",
@@ -143,6 +144,9 @@ export const unservedDependencies = (): AppDependencies => ({
       ),
       revokeApiKey: unserved("workspaces.revokeApiKey"),
       authenticateCredential: unserved("workspaces.authenticateCredential"),
+      authenticateTrainingToken: unserved(
+        "workspaces.authenticateTrainingToken",
+      ),
       describeCredential: unserved("workspaces.describeCredential"),
       createOAuthInferenceCredential: unserved(
         "workspaces.createOAuthInferenceCredential",

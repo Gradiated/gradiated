@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { OrganizationRole } from "@gradiated/control";
+import type { OrganizationRole, TrainingTokenOwner } from "@gradiated/control";
 import { jwt } from "better-auth/plugins";
 
 export const TRAINING_TOKEN_AUDIENCE = "training";
@@ -56,6 +56,57 @@ export const trainingJwt = (issuer: string) =>
     },
     disableSettingJwtHeader: true,
   });
+
+export type VerifyJwt = (input: {
+  body: { token: string };
+}) => Promise<{ payload: Record<string, unknown> | null }>;
+
+// grad's verifier tolerates this much clock skew on exp.
+const CLOCK_SKEW_SECONDS = 60;
+const JWT = /^eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+export const looksLikeJwt = (token: string): boolean => JWT.test(token);
+
+const uuid = (value: unknown): string | undefined =>
+  typeof value === "string" && UUID.test(value) ? value : undefined;
+
+// A member's training token (grad login, the console), accepted as grad's
+// verifier accepts it. The plugin checks the signature against this service's
+// keys, the issuer, the training audience and expiry; service tokens, which
+// carry no member, are refused, and so is a lifetime longer than this service
+// signs.
+export const verifyTrainingToken = async (
+  verify: VerifyJwt,
+  token: string,
+  now = new Date(),
+): Promise<TrainingTokenOwner | null> => {
+  if (!looksLikeJwt(token)) return null;
+
+  const { payload } = await verify({ body: { token } });
+  if (!payload) return null;
+
+  const { sub, org, ws, jti, exp } = payload;
+  const userId =
+    typeof sub === "string" && sub.startsWith("user:")
+      ? uuid(sub.slice("user:".length))
+      : undefined;
+  const organizationId = uuid(org);
+  const workspaceId = uuid(ws);
+  const tokenId = uuid(jti);
+  if (
+    !userId ||
+    !organizationId ||
+    !workspaceId ||
+    !tokenId ||
+    typeof exp !== "number" ||
+    exp <= now.getTime() / 1000 ||
+    exp - now.getTime() / 1000 >
+      TRAINING_TOKEN_LIFETIME_SECONDS + CLOCK_SKEW_SECONDS
+  )
+    return null;
+
+  return { tokenId, userId, organizationId, workspaceId };
+};
 
 export const signTrainingToken = async (
   sign: SignJwt,

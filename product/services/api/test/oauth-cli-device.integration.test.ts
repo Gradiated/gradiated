@@ -370,8 +370,66 @@ describe("OAuth 2.1 CLI PKCE and RFC 8628 Device Code on PostgreSQL", () => {
     );
     expect(opaqueAfterRefresh).toHaveLength(0);
 
+    // grad deploy and model handles learn their workspace from the login token.
+    const asLogin = (token: string, init: RequestInit = {}) => ({
+      ...init,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const current = await app.request(
+      `${baseUrl}/api/v1/credentials/current`,
+      asLogin(refreshed.access_token),
+    );
+    expect(current.status).toBe(200);
+    await expect(current.json()).resolves.toMatchObject({
+      type: "oauth_token",
+      id: refreshedPayload.jti,
+      organization_id: user.organizationId,
+      workspace_id: extraWorkspace.id,
+      workspace_name: "Training Lab",
+      organization_slug: expect.any(String),
+      user: { id: user.userId },
+    });
+    // It acts only in its workspace and is not exchanged for an inference key.
+    expect(
+      (
+        await app.request(
+          `${baseUrl}/api/v1/workspaces/${user.workspaceId}/tasks`,
+          asLogin(refreshed.access_token),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await app.request(
+          `${baseUrl}/api/v1/credentials/current/inference-keys`,
+          asLogin(refreshed.access_token, { method: "POST" }),
+        )
+      ).status,
+    ).toBe(403);
+    const [header, claims, signature] = refreshed.access_token.split(".");
+    const tampered = Buffer.from(
+      JSON.stringify({ ...decodeJwtPart(claims!), ws: user.workspaceId }),
+    ).toString("base64url");
+    expect(
+      (
+        await app.request(
+          `${baseUrl}/api/v1/credentials/current`,
+          asLogin(`${header}.${tampered}.${signature}`),
+        )
+      ).status,
+    ).toBe(401);
+
     // Archive workspace -> refresh fails with invalid_grant and revokes refresh token.
     await workspaces.archiveWorkspace(user.userId, extraWorkspace.id);
+    // An unexpired login token loses the workspace with it.
+    expect(
+      (
+        await app.request(
+          `${baseUrl}/api/v1/credentials/current`,
+          asLogin(refreshed.access_token),
+        )
+      ).status,
+    ).toBe(401);
     const revokedRes = await app.request(`${baseUrl}/api/auth/oauth2/token`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },

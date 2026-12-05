@@ -626,23 +626,18 @@ stack's security review, adjusted for its fixes):
    worker dead-letters only malformed entries and stalls on schema
    rejections). Every worker replica must accept the new usage fields before
    any gateway emits them; never roll the worker back past that point.
-4. grad #84 → #85 → #82, released and deployed **before** #208, with
-   `GRAD_CLOUD_LEGACY_USER_JWTS=true`: grad-server accepts `grada_` and, during
-   the cut-over, today's bare training JWTs. The flag goes off at least 10
-   minutes after #208 is live (step 1b). The grad CLI release whose
-   `grad login` asks for the training resource as `grad-cli` also ships before
-   #208, or `grad login` breaks.
-5. #208, **one PR** that holds the issuance and the verification (#209 is
-   folded into it and closed), so a single merge deploys the API and the MCP
-   service together: every push to `main` deploys on its own
-   (`application-deployment.yml`, one deployment at a time, never cancelled),
-   so two PRs would ship the issuer without its verifiers in between. Only
-   after 4: the API issues `grada_` tokens and a URI-audience console token
-   that only a `grada_`-aware grad-server accepts. The grad-server and CLI
-   release in item 4 must already be live. Migration 0050 preserves the old
-   device-code column through the canary and deletes the legacy OAuth access
-   and refresh token rows. Run step 1b (`GRAD_CLOUD_LEGACY_USER_JWTS=false`)
-   at least 10 minutes after #208 is live.
+4. Publish the compatible grad CLI release and deploy grad-server before
+   #208. Keep `GRAD_CLOUD_LEGACY_USER_JWTS=true` through the product cutover.
+   The grad auth stack and CLI ship together in `0.2.0-alpha.23` (grad #91).
+5. Deploy #208 with its default `OAUTH_LEGACY_TOKEN_ISSUANCE=true`. The API
+   and MCP accept both access-token formats while the API continues legacy
+   issuance. Migration 0050 preserves the old device-code column and the
+   OAuth token rows. Confirm the API canary is at 100% and every MCP replica
+   is ready before setting `OAUTH_LEGACY_TOKEN_ISSUANCE=false` on the API.
+   The new issuer uses `grada_` and `gradr_`, and either version can redeem
+   a refresh token while the flag rolls. Run step 1b
+   (`GRAD_CLOUD_LEGACY_USER_JWTS=false`) at least 10 minutes after the last
+   legacy issuer has drained.
 6. The contract of 0050, in two releases, each after the previous one's
    canary: first a code-only PR (#217) that stops writing and reading
    `oauth_device_codes.resource` (the column stays in the database), then the
@@ -674,36 +669,25 @@ serving component changes.
   forwarded to the product API unchanged.
 - Clients: a grad release whose `grad login` asks for the training resource
   (`training offline_access`, client `grad-cli`) and stores `grada_`/`gradr_`.
-- Order: grad-server (grad #82) deployed with
-  `GRAD_CLOUD_LEGACY_USER_JWTS=true`, accepting both; the grad release with the
-  new `grad login` (it must ship **before** #208, or `grad login` breaks); then
-  product API (#208, one PR, one deploy) and MCP service together; then step 1b:
-  `GRAD_CLOUD_LEGACY_USER_JWTS=false` on
-  grad-server. Step 1b is safe ten minutes after the product API deploy, when the
-  last bare training JWT has expired (the migration deletes the old refresh
-  tokens, so no new one can be minted). CLI logins made before the grad
-  release fail until users update; there are no external OAuth users.
-- Restarts: grad-server (twice: 1 and 1b), product API, MCP service.
-- Rollback: redeploy the previous images; users run `grad login` again. The
-  migration (0050) only adds `oauth_device_codes.resources` and makes
-  `resource` nullable, and new codes still write `resource`, so the previous
-  image runs the device flow during the canary and after a rollback. The old
-  refresh store and `resource` go later, in two releases (merge and deploy
-  order, item 6).
-  The migration deletes the old OAuth access and refresh tokens, so after a
-  rollback MCP clients and `grad login` sign in again.
+- Order: follow items 4 and 5 above. Keep legacy console training JWTs
+  enabled on grad-server until the issuance flip is fully deployed and the
+  last bare training JWT has expired.
+- Restarts: grad-server for the upgrade and step 1b, product API for the
+  compatibility release and the issuance flip, and MCP for compatibility.
+- Rollback: set `OAUTH_LEGACY_TOKEN_ISSUANCE=true` and keep the compatible
+  API and MCP images. Old and new clients can redeem existing refresh
+  tokens during the roll. Migration 0050 adds `oauth_device_codes.resources`
+  and makes `resource` nullable. New codes still write `resource`; the
+  old refresh store and column go later in two releases (item 6).
 - Release notes: the one `grad_` behaviour that changes is
   `Authorization: Bearer <anything not grad_>` together with
   `x-api-key: grad_…` on workspace routes, which was accepted with the key and
   now answers 401: an `Authorization` header always decides (§4 step 1).
   A `grad_` key in either header alone works as before.
-- Canary: OAuth and MCP sessions can flap while old and new API pods both
-  serve (the canary steps route no traffic: an old pod refuses `grada_` and
-  `gradr_`, a new one `grado_`), so a fresh login may meet a random 401 or
-  `invalid_grant` until 100%; `grad_` keys are never affected. Run the staff
-  checks after the rollout reaches 100%: `grad login`, `grad whoami`, an MCP
-  tool call, and a refresh after 11 minutes, in prod with a staff account;
-  confirm a `grad_` key still trains and infers.
+- Canary: prove an opaque MCP token works against the compatibility
+  release before the issuance flip. After the flip reaches 100%, run the
+  staff checks: `grad login`, `grad whoami`, an MCP tool call, and a refresh
+  after 11 minutes. Confirm a `grad_` key still trains and infers.
 - Security tests: `gradr_` as bearer → 401 everywhere; another audience → 401;
   `exp - iat` = 601 → 401; HS256, none, EdDSA → 401; missing `typ` → 401;
   tampered payload → 401; a tampered, unknown-`kid`, wrong-`iss` or

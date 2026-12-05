@@ -20,7 +20,7 @@ const createTrainingTokenRoute = createRoute({
   operationId: "createTrainingToken",
   summary: "Create a training token",
   description:
-    "Signs a ten-minute access token (grada_ + an ES256 JWT for the training audience) with which the console calls the training API for this workspace as the signed-in member. Workspace credentials cannot call it.",
+    "Signs a ten-minute bearer token for the signed-in member to call the training API for this workspace. The rollout default (OAUTH_LEGACY_TOKEN_ISSUANCE=true) returns a bare JWT with aud training. With the flag false, the route returns a grada_ access token for the training resource URL. Workspace credentials cannot call it.",
   tags: ["Workspaces"],
   ...consoleOnly,
   request: { params: WorkspacePathSchema },

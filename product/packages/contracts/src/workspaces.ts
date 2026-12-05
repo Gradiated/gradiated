@@ -190,7 +190,7 @@ export const TrainingTokenSchema = z
     token: z
       .string()
       .describe(
-        "An access token for the training API: grada_ followed by an ES256 JWT (typ at+jwt) whose aud is the training resource (BETTER_AUTH_URL). It names the member (sub, a user ID), the workspace (ws), the organization (org), client_id gradiated-console and scope training, lives ten minutes, and verifies against the keys at /api/auth/jwks. Role and membership are checked per request, not carried in the token.",
+        "A ten-minute ES256 bearer token for the training API, verifiable with /api/auth/jwks. With OAUTH_LEGACY_TOKEN_ISSUANCE=true (the rollout default), it is a bare JWT with aud training, sub user:<user ID>, ws, org, and role. With the flag false, it is grada_ followed by an at+jwt whose aud is the training resource URL (BETTER_AUTH_URL). It carries the bare user ID as sub, ws, org, client_id gradiated-console, and scope training. The training API checks membership and role per request in that mode.",
       ),
     expires_at: TimestampSchema,
   })

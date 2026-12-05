@@ -175,7 +175,8 @@ POST /api/v1/workspaces/{workspace_id}/training-tokens   (session only; API keys
 → 201 {"token": "grada_<jwt>", "expires_at": "…"}
 ```
 
-- The token standard of docs/AUTH_TOKENS.md: `grada_` followed by an ES256 JWT with header `typ: at+jwt` and `kid`. Claims: `iss` = `BETTER_AUTH_URL` (`https://api.gradiated.com`), `aud` = the training resource (the same URL), `sub` = the user ID (a bare UUID), `ws`, `org`, `client_id: gradiated-console`, `scope: training`, `jti`, `iat`, `exp = iat + 600` (10 minutes). No `role`: grad reads the role with its membership check (`auth_members_v1`), per request.
+- During the rollout, `OAUTH_LEGACY_TOKEN_ISSUANCE=true` is the default. The route returns a bare ES256 JWT with `aud: training`, `sub: user:<user ID>`, `ws`, `org`, and `role`. Its lifetime is ten minutes.
+- With `OAUTH_LEGACY_TOKEN_ISSUANCE=false`, the route returns `grada_` followed by an ES256 JWT with header `typ: at+jwt` and `kid`. Claims include `iss` and `aud` set to `BETTER_AUTH_URL` (`https://api.gradiated.com`), the bare user ID as `sub`, `ws`, `org`, `client_id: gradiated-console`, `scope: training`, `jti`, `iat`, and `exp = iat + 600`. Grad reads the member's role from `auth_members_v1` per request.
 - JWKS at `GET https://api.gradiated.com/api/auth/jwks`. Keys live in the product DB, rotate every 90 days and stay published 30 days after.
 - grad accepts EdDSA, ES256 or RS256 (≥ 2048 bits) with a matching key type, requires `kid`, refuses `crit`, checks `iss`, `aud`, `exp` and `nbf` with 60 s skew, refuses an `exp` more than an hour ahead, and caches the JWKS 10 minutes (refetched on an unknown `kid` at most every 30 s). No DB read on the JWT path. Bearer only, never cookies.
 - Retiring hidden keys: console training pages never mint a hidden key; then the gateway accepts `aud=inference` JWTs for the playground and the OAuth/MCP credential; then `createHiddenCredential` and `api_keys.hidden` go.

@@ -349,6 +349,30 @@ mod tests {
     }
 
     #[test]
+    fn token_shapes_are_refused_credentials() {
+        let access = "grada_header.payload.signature";
+        let refresh = "gradr_refresh";
+        let bare = "header.payload.signature";
+
+        for token in [access, refresh, bare, "grado_abc.def"] {
+            let bearer = format!("Bearer {token}");
+            for pairs in [
+                vec![("authorization", bearer.as_str())],
+                vec![("x-api-key", token)],
+                vec![("x-gradiated-api-key", token)],
+                vec![("authorization", bearer.as_str()), ("x-api-key", "grad_a")],
+                vec![("authorization", "Bearer grad_a"), ("x-api-key", token)],
+                vec![
+                    ("authorization", bearer.as_str()),
+                    ("x-api-key", "sk-ant-api03-customer"),
+                ],
+            ] {
+                assert!(extract(&headers(&pairs)).is_err(), "{pairs:?}");
+            }
+        }
+    }
+
+    #[test]
     fn no_credentials_is_not_an_extraction_error() {
         let headers = HeaderMap::new();
         let credentials = extract(&headers).unwrap();

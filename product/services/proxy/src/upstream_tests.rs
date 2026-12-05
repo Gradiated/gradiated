@@ -268,6 +268,15 @@ fn only_gradiated_credentials_reach_the_gateway() {
         ("authorization", "BEARER  grad_customer", true),
         ("authorization", "bearer sk-ant-customer", false),
         ("x-api-key", "unknown-namespace", false),
+        (
+            "authorization",
+            "Bearer grada_header.payload.signature",
+            false,
+        ),
+        ("x-api-key", "grada_header.payload.signature", false),
+        ("authorization", "Bearer gradr_refresh", false),
+        ("x-api-key", "gradr_refresh", false),
+        ("authorization", "Bearer header.payload.signature", false),
     ] {
         let outbound = gateway_headers(&headers(&[(header, value)]));
 

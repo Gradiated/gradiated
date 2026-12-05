@@ -1210,4 +1210,31 @@ mod tests {
         assert!(value.get("settlement").is_none());
         assert_eq!(value.as_object().unwrap().len(), 14);
     }
+
+    #[test]
+    fn a_key_callers_generation_event_is_pinned_byte_for_byte() {
+        let priced =
+            PricedUsage::calculate(&prices(), NormalizedUsage::new(100, 40, 0, 20, 5).unwrap())
+                .unwrap();
+        let terminal =
+            TerminalOutcome::succeeded(FinishReason::parse("stop".to_owned()).unwrap(), true);
+        let properties = GenerationProperties::new(
+            identity(),
+            ServiceTier::Default,
+            true,
+            priced,
+            terminal,
+            timing(),
+        );
+
+        assert_eq!(
+            serde_json::to_string(&properties).unwrap(),
+            PINNED_KEY_EVENT
+        );
+    }
+
+    const PINNED_KEY_EVENT: &str = concat!(
+        r#"{"event_schema_version":2,"service_tier":"default","external_id":null,"organization_id":"00000000-0000-0000-0000-000000000002","workspace_id":"00000000-0000-0000-0000-000000000003","api_key_id":"00000000-0000-0000-0000-000000000001","model_id":"model-a","served_release_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"succeeded","streamed":true"#,
+        r#","pricing":{"schema_version":1,"components":[{"unit":"input_token","quantity":60,"unit_price":10,"amount":600},{"unit":"cached_input_token","quantity":40,"unit_price":2,"amount":80},{"unit":"cache_write_token","quantity":0,"unit_price":4,"amount":0},{"unit":"output_token","quantity":15,"unit_price":20,"amount":300},{"unit":"reasoning_token","quantity":5,"unit_price":5,"amount":25}]},"usage":{"charge":1005,"input_tokens":100,"cached_input_tokens":40,"cache_write_tokens":0,"output_tokens":20,"reasoning_tokens":5},"outcome":{"finish_reason":"stop","error_code":null,"usable_output_delivered":true,"cancellation_owner":null},"timing":{"received_at":"2026-08-19T12:00:00Z","started_at":"2026-08-19T12:00:00Z","first_token_at":null,"completed_at":"2026-08-19T12:00:01Z"}}"#
+    );
 }

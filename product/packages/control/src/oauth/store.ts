@@ -19,12 +19,6 @@ type OAuthDatabaseExecutor = ControlDatabase | ControlTransaction;
 
 const BufferSchema = z.instanceof(Buffer);
 
-// A code from an image before `resources` has only `resource`.
-const deviceCodeResources = sql<string[]>`case
-  when cardinality(${oauthDeviceCodes.resources}) > 0 then ${oauthDeviceCodes.resources}
-  when ${oauthDeviceCodes.resource} is not null then array[${oauthDeviceCodes.resource}]
-  else '{}'::text[] end`;
-
 const OAuthClientRecordSchema = z.object({
   clientId: z.string().min(1),
   name: z.string().nullable(),
@@ -215,10 +209,7 @@ const buildOAuthDeviceStore = (
   async insertDeviceCode(record) {
     const parsed = DeviceCodeInsertSchema.parse(record);
 
-    // `resource` too, for images from before `resources` during a rollout.
-    await database
-      .insert(oauthDeviceCodes)
-      .values({ ...parsed, resource: parsed.resources[0] });
+    await database.insert(oauthDeviceCodes).values(parsed);
   },
 
   async findPendingDeviceCodeByUserCodeHash(userCodeHash, now) {
@@ -229,7 +220,7 @@ const buildOAuthDeviceStore = (
       .select({
         clientName: oauthDeviceCodes.clientName,
         scopes: oauthDeviceCodes.scopes,
-        resources: deviceCodeResources,
+        resources: oauthDeviceCodes.resources,
         expiresAt: oauthDeviceCodes.expiresAt,
       })
       .from(oauthDeviceCodes)
@@ -310,7 +301,7 @@ const buildOAuthDeviceStore = (
     const [row] = await database
       .select({
         ...getTableColumns(oauthDeviceCodes),
-        resources: deviceCodeResources,
+        resources: oauthDeviceCodes.resources,
       })
       .from(oauthDeviceCodes)
       .where(eq(oauthDeviceCodes.deviceCodeHash, parsedHash))
@@ -381,7 +372,7 @@ const buildOAuthDeviceStore = (
         userId: oauthDeviceCodes.userId,
         workspaceId: oauthDeviceCodes.workspaceId,
         scopes: oauthDeviceCodes.scopes,
-        resources: deviceCodeResources,
+        resources: oauthDeviceCodes.resources,
       });
 
     return consumed

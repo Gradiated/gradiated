@@ -1,3 +1,4 @@
+import { LEGACY_OAUTH_ACCESS_TOKEN_PREFIX } from "@gradiated/contracts";
 import {
   extendOAuthProvider,
   oauthProvider,
@@ -24,6 +25,7 @@ import {
 
 export interface OAuthConfiguration {
   consoleUrl: string;
+  legacyTokenIssuance?: boolean | undefined;
   mcpResource: string;
   trainingResource?: string | undefined;
 }
@@ -103,10 +105,12 @@ const memberClaims =
 export const gradiatedOAuthProvider = ({
   consoleUrl,
   resources,
+  legacyTokenIssuance,
   describeMember,
 }: {
   consoleUrl: string;
   resources: OAuthResources;
+  legacyTokenIssuance: boolean;
   describeMember: DescribeMember;
 }): BetterAuthPlugin =>
   // The plugin's endpoint metadata types do not satisfy exactOptionalPropertyTypes.
@@ -128,8 +132,13 @@ export const gradiatedOAuthProvider = ({
       "refresh_token",
       OAUTH_DEVICE_CODE_GRANT_TYPE,
     ],
-    disableJwtPlugin: false,
-    prefix: { refreshToken: OAUTH_REFRESH_TOKEN_PREFIX },
+    disableJwtPlugin: legacyTokenIssuance,
+    prefix: {
+      opaqueAccessToken: LEGACY_OAUTH_ACCESS_TOKEN_PREFIX,
+      ...(legacyTokenIssuance
+        ? {}
+        : { refreshToken: OAUTH_REFRESH_TOKEN_PREFIX }),
+    },
     accessTokenExpiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
     refreshTokenExpiresIn: REFRESH_TOKEN_LIFETIME_SECONDS,
     refreshTokenReuseInterval: REFRESH_TOKEN_REUSE_INTERVAL_SECONDS,
@@ -140,7 +149,9 @@ export const gradiatedOAuthProvider = ({
     clientRegistrationDefaultScopes: MCP_SCOPES,
     // Dynamic registration is for MCP clients only: grad's CLI and the console
     // are the only clients that hold training tokens (docs/AUTH_TOKENS.md §5).
-    clientRegistrationAllowedScopes: MCP_SCOPES,
+    clientRegistrationAllowedScopes: legacyTokenIssuance
+      ? ALL_SCOPES
+      : MCP_SCOPES,
     resourceSeedMode: "overwrite",
     resources: [
       {
@@ -157,7 +168,9 @@ export const gradiatedOAuthProvider = ({
       },
     ],
     clientRegistrationDefaultResources: [resources.mcp],
-    clientRegistrationAllowedResources: [resources.mcp],
+    clientRegistrationAllowedResources: legacyTokenIssuance
+      ? [resources.mcp, resources.training]
+      : [resources.mcp],
   }) as unknown as BetterAuthPlugin;
 
 const oauthError = (error: string, description: string): APIError =>

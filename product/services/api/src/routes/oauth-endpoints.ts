@@ -6,6 +6,10 @@ import {
   OAUTH_WORKSPACE_SCOPE,
   type OAuthDeviceService,
 } from "@gradiated/control";
+import {
+  LEGACY_OAUTH_ACCESS_TOKEN_PREFIX,
+  readLegacyOAuthAccessToken,
+} from "@gradiated/contracts";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 
 import {
@@ -19,8 +23,6 @@ import { hasMixedScopes } from "../auth/oauth.js";
 // docs/AUTH_TOKENS.md §5: grad's CLI is the only OAuth client that holds
 // training tokens (the console's are signed from its session). This also
 // refuses clients registered before registration was limited to MCP.
-const mayHoldTraining = (clientId: string | undefined) =>
-  clientId === OAUTH_DEFAULT_CLI_CLIENT_ID;
 const trainingRefused = () =>
   oauthError(
     "invalid_target",
@@ -29,7 +31,7 @@ const trainingRefused = () =>
 import type { ApiEnvironment, AuthService } from "../types.js";
 
 export interface OAuthEndpointDependencies {
-  auth: Pick<AuthService, "handler">;
+  auth: Pick<AuthService, "handler" | "legacyTokenIssuance">;
   consoleUrl: string;
   resources: OAuthResources;
   oauthDevice: Pick<
@@ -171,7 +173,11 @@ const prefixTokenResponse = async (response: Response) => {
   }
 
   const token = body.access_token;
-  if (typeof token !== "string" || token.startsWith(OAUTH_ACCESS_TOKEN_PREFIX))
+  if (
+    typeof token !== "string" ||
+    token.startsWith(OAUTH_ACCESS_TOKEN_PREFIX) ||
+    token.startsWith(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX)
+  )
     return response;
 
   const headers = new Headers(response.headers);
@@ -183,6 +189,18 @@ const prefixTokenResponse = async (response: Response) => {
   );
 };
 
+const providerRefreshToken = (
+  token: string,
+  legacyIssuance: boolean,
+): string => {
+  if (token.startsWith(OAUTH_REFRESH_TOKEN_PREFIX)) {
+    return legacyIssuance
+      ? token.slice(OAUTH_REFRESH_TOKEN_PREFIX.length)
+      : token;
+  }
+  return legacyIssuance ? token : `${OAUTH_REFRESH_TOKEN_PREFIX}${token}`;
+};
+
 const isGradScope = (scope: string) => scope === OAUTH_TRAINING_SCOPE;
 
 export const registerOAuthEndpointRoutes = (
@@ -190,6 +208,8 @@ export const registerOAuthEndpointRoutes = (
   { auth, consoleUrl, resources, oauthDevice }: OAuthEndpointDependencies,
 ): void => {
   const gradResources = new Set([resources.training]);
+  const mayHoldTraining = (clientId: string | undefined) =>
+    auth.legacyTokenIssuance || clientId === OAUTH_DEFAULT_CLI_CLIENT_ID;
 
   // A client registered for one resource may omit it; one registered for several must name it.
   const resolveResource = async (
@@ -400,6 +420,13 @@ export const registerOAuthEndpointRoutes = (
         "Cannot combine the mcp scope with training in one request.",
       );
 
+    const refreshToken = first(params, "refresh_token");
+    if (grantType === "refresh_token" && refreshToken) {
+      params.refresh_token = [
+        providerRefreshToken(refreshToken, auth.legacyTokenIssuance ?? false),
+      ];
+    }
+
     return prefixTokenResponse(
       await forwardToBetterAuth(auth, context.req.raw, {
         body: encodeOAuthBody(contentType, params),
@@ -427,9 +454,14 @@ export const registerOAuthEndpointRoutes = (
       params.token = [
         presented.startsWith(OAUTH_ACCESS_TOKEN_PREFIX)
           ? stripAccessTokenPrefix(presented)
-          : presented.startsWith(OAUTH_REFRESH_TOKEN_PREFIX)
+          : presented.startsWith(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX)
             ? presented
-            : "not-a-gradiated-token",
+            : /^[A-Za-z0-9_-]+$/.test(presented)
+              ? providerRefreshToken(
+                  presented,
+                  auth.legacyTokenIssuance ?? false,
+                )
+              : "not-a-gradiated-token",
       ];
 
       return forwardToBetterAuth(auth, context.req.raw, {
@@ -440,6 +472,15 @@ export const registerOAuthEndpointRoutes = (
   app.on(["GET", "POST"], "/api/auth/oauth2/userinfo", async (context) => {
     // Only a grada_ bearer in the Authorization header: the provider also reads
     // a body access_token, which would skip the prefix rule.
+    if (
+      context.req.header("authorization") &&
+      readLegacyOAuthAccessToken(context.req.raw.headers)
+    ) {
+      return forwardToBetterAuth(auth, context.req.raw, {
+        body: await context.req.raw.text(),
+      });
+    }
+
     const bearer = context.req.header("authorization")
       ? readBearer(context.req.raw.headers)
       : undefined;

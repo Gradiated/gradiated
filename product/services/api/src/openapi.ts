@@ -147,6 +147,7 @@ export const unservedDependencies = (): AppDependencies => ({
         "workspaces.createPlaygroundCredential",
       ),
       revokeApiKey: unserved("workspaces.revokeApiKey"),
+      readLegacyAccessToken: unserved("workspaces.readLegacyAccessToken"),
       authenticateCredential: unserved("workspaces.authenticateCredential"),
       describeCredential: unserved("workspaces.describeCredential"),
       authenticateAccessToken: unserved("workspaces.authenticateAccessToken"),

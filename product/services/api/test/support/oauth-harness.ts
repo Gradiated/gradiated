@@ -66,29 +66,39 @@ export const createOAuthHarness = async () => {
   const organizations = createOrganizationService(db);
   const workspaces = createWorkspaceApiKeyService(db);
   const oauthDevice = createOAuthDeviceService(db, { now: () => clock.now });
-  const auth: AuthService = createAuthService(db, {
-    baseUrl,
-    oauth: { consoleUrl, mcpResource, trainingResource: baseUrl },
-    oauthDevice,
-    describeMember: (userId, workspaceId) =>
-      workspaces.describeTrainingMember(userId, workspaceId),
-    secret: authSecret,
-    trustedOrigins: [baseUrl, consoleUrl],
-    onUserCreated: async (created) => {
-      await organizations.ensureForNewUser(created);
-    },
-    sendMagicLink: async () => undefined,
-    sendOtp: async (message) => {
-      otpCode = message.code;
-    },
-  });
-  const app = createTestApp({
-    auth,
-    consoleUrl,
-    oauthResources: auth.resources,
-    services: { organizations, workspaces, oauthDevice },
-  });
+  const createAuth = (legacyTokenIssuance: boolean): AuthService =>
+    createAuthService(db, {
+      baseUrl,
+      oauth: {
+        consoleUrl,
+        mcpResource,
+        trainingResource: baseUrl,
+        legacyTokenIssuance,
+      },
+      oauthDevice,
+      describeMember: (userId, workspaceId) =>
+        workspaces.describeTrainingMember(userId, workspaceId),
+      secret: authSecret,
+      trustedOrigins: [baseUrl, consoleUrl],
+      onUserCreated: async (created) => {
+        await organizations.ensureForNewUser(created);
+      },
+      sendMagicLink: async () => undefined,
+      sendOtp: async (message) => {
+        otpCode = message.code;
+      },
+    });
+  const createApp = (auth: AuthService) =>
+    createTestApp({
+      auth,
+      consoleUrl,
+      oauthResources: auth.resources,
+      services: { organizations, workspaces, oauthDevice },
+    });
 
+  const auth = createAuth(false);
+  const app = createApp(auth);
+  const legacyApp = createApp(createAuth(true));
   await oauthDevice.ensureBuiltInClients(builtInOAuthClients(auth.resources));
 
   const request = (path: string, init?: RequestInit) =>
@@ -147,6 +157,8 @@ export const createOAuthHarness = async () => {
     workspaces,
     oauthDevice,
     request,
+    legacyRequest: (path: string, init?: RequestInit) =>
+      legacyApp.request(`${baseUrl}${path}`, init),
     signInNewUser,
     fetchJwks,
     pool: testDatabase.pool,

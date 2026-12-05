@@ -122,6 +122,8 @@ Email/password is the launch path, so the OAuth fields are initially null.
 
 Signing keys of Better Auth's JWT plugin, which signs every access token (docs/AUTH_TOKENS.md): the OAuth provider's and the console's training tokens (`POST /api/v1/workspaces/{workspace_id}/training-tokens`: `grada_` + an ES256 `at+jwt`, `aud` = the training resource URL, ten minutes, `sub` = the user ID, `ws`, `org`, `client_id: gradiated-console`, `scope: training`; no `role`, which grad reads per request) and the product's service tokens for grad's internal listener (five minutes, `sub = service:<name>`, `ws`, `scopes`). The plugin creates the first key on first use and a new one every 90 days; `GET /api/auth/jwks` publishes the public keys, including retired ones for 30 days.
 
+During the token rollout, the product API and MCP continue to accept live opaque OAuth access tokens through `oauth_access_tokens`. The API keeps issuing the legacy formats while `OAUTH_LEGACY_TOKEN_ISSUANCE=true`. Set it to `false` after both services are fully deployed. Older access tokens keep their original expiry and are subject to workspace membership checks.
+
 | Field         | Type        | Null | Rules                                            |
 | ------------- | ----------- | ---- | ------------------------------------------------ |
 | `id`          | uuid        | no   | Primary key; the JWT `kid`                       |

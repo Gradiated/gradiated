@@ -58,7 +58,10 @@ const createTrainingTokenRoute = createRoute({
 export const registerTrainingTokenRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   workspaces: Pick<WorkspaceApiKeyService, "describeTrainingMember">,
-  auth: Pick<AuthService, "signAccessToken" | "resources">,
+  auth: Pick<
+    AuthService,
+    "signAccessToken" | "signLegacyTrainingToken" | "resources"
+  >,
 ) => {
   app.openapi(createTrainingTokenRoute, async (context) => {
     const user = await requireUser(context);
@@ -68,14 +71,16 @@ export const registerTrainingTokenRoutes = (
       user.id,
       params.workspace_id,
     );
-    const { token, expiresAt } = await auth.signAccessToken({
-      userId: user.id,
-      organizationId: member.organizationId,
-      workspaceId: member.workspaceId,
-      audience: auth.resources.training,
-      scopes: [OAUTH_TRAINING_SCOPE],
-      clientId: CONSOLE_CLIENT_ID,
-    });
+    const { token, expiresAt } = auth.signLegacyTrainingToken
+      ? await auth.signLegacyTrainingToken({ userId: user.id, ...member })
+      : await auth.signAccessToken({
+          userId: user.id,
+          organizationId: member.organizationId,
+          workspaceId: member.workspaceId,
+          audience: auth.resources.training,
+          scopes: [OAUTH_TRAINING_SCOPE],
+          clientId: CONSOLE_CLIENT_ID,
+        });
 
     context.set("logResourceIds", { workspace_id: member.workspaceId });
     context.header("Cache-Control", "no-store");

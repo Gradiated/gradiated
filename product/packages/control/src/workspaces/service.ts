@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
+
 import { createWorkspaceStore, type CredentialOwnerRecord } from "./store.js";
 import {
   DEFAULT_EVALUATION_JUDGE,
+  LEGACY_OAUTH_ACCESS_TOKEN_PREFIX,
   type UpdateWorkspace,
 } from "@gradiated/contracts";
 import { and, asc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
@@ -97,6 +100,9 @@ export interface WorkspaceApiKeyService {
     workspaceId: string,
     apiKeyId: string,
   ): Promise<void>;
+  readLegacyAccessToken(
+    secret: string,
+  ): Promise<AccessTokenInferenceOwner | undefined>;
   authenticateCredential(
     secret: string,
   ): Promise<CredentialOwnerRecord | undefined>;
@@ -451,6 +457,12 @@ export const createWorkspaceApiKeyService = (
       };
     },
 
+    async readLegacyAccessToken(secret) {
+      const digest = createHash("sha256")
+        .update(secret.slice(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX.length))
+        .digest("base64url");
+      return records.findActiveLegacyAccessToken(digest, new Date());
+    },
     authenticateCredential,
     authenticateAccessToken,
 

@@ -219,3 +219,27 @@ export type PlaygroundCredential = z.infer<typeof PlaygroundCredentialSchema>;
 export type TrainingToken = z.infer<typeof TrainingTokenSchema>;
 export type CreateWorkspace = z.infer<typeof CreateWorkspaceSchema>;
 export type Workspace = z.infer<typeof WorkspaceSchema>;
+
+export const LEGACY_OAUTH_ACCESS_TOKEN_PREFIX = "grado_";
+
+export const readLegacyOAuthAccessToken = (
+  headers: Headers,
+): string | undefined => {
+  const authorization = headers.get("authorization");
+  if (authorization !== null) {
+    const token = /^Bearer[ \t]+(grado_[A-Za-z0-9_-]+)$/i.exec(
+      authorization,
+    )?.[1];
+    return token?.startsWith(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX)
+      ? token
+      : undefined;
+  }
+
+  const apiKey = headers.get("x-api-key");
+  const gatewayKey = headers.get("x-gradiated-api-key");
+  if (apiKey !== null && gatewayKey !== null && apiKey !== gatewayKey)
+    return undefined;
+
+  const token = apiKey ?? gatewayKey;
+  return token && /^grado_[A-Za-z0-9_-]+$/.test(token) ? token : undefined;
+};

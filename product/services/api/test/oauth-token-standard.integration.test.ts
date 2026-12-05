@@ -1059,6 +1059,82 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
     });
   });
 
+  it("accepts opaque MCP tokens before and after the issuance switch", async () => {
+    const user = await harness.signInNewUser("staged-mcp@example.test");
+    const clientId = await registerMcpClient();
+    const { code, verifier } = await authorize({
+      user,
+      clientId,
+      scope: "mcp offline_access",
+      resources: [mcpResource],
+      workspaceId: user.workspaceId,
+    });
+
+    const issued = await harness.legacyRequest("/api/auth/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form([
+        ["grant_type", "authorization_code"],
+        ["code", code],
+        ["redirect_uri", redirectUri],
+        ["client_id", clientId],
+        ["code_verifier", verifier],
+        ["resource", mcpResource],
+      ]),
+    });
+    expect(issued.status).toBe(200);
+    const credentials = (await issued.json()) as TokenBody;
+    expect(credentials.access_token).toMatch(/^grado_/);
+    expect(credentials.refresh_token).toBeTruthy();
+    expect(credentials.refresh_token).not.toMatch(/^gradr_/);
+
+    const legacyAuthorization = {
+      Authorization: `Bearer ${credentials.access_token}`,
+    };
+    for (const request of [harness.legacyRequest, harness.request]) {
+      const current = await request("/api/v1/credentials/current", {
+        headers: legacyAuthorization,
+      });
+      expect(current.status).toBe(200);
+      expect(await current.json()).toMatchObject({
+        type: "oauth_token",
+        client_id: clientId,
+        workspace_id: user.workspaceId,
+      });
+    }
+
+    const refreshFields: [string, string][] = [
+      ["grant_type", "refresh_token"],
+      ["refresh_token", credentials.refresh_token!],
+      ["client_id", clientId],
+      ["resource", mcpResource],
+    ];
+    const switched = await token(refreshFields);
+    expect(switched.status).toBe(200);
+    const newCredentials = (await switched.json()) as TokenBody;
+    expect(newCredentials.access_token).toMatch(/^grada_/);
+    expect(newCredentials.refresh_token).toMatch(/^gradr_/);
+    const newAuthorization = {
+      Authorization: `Bearer ${newCredentials.access_token}`,
+    };
+    const acceptedByLegacy = await harness.legacyRequest(
+      "/api/v1/credentials/current",
+      { headers: newAuthorization },
+    );
+    expect(acceptedByLegacy.status).toBe(200);
+
+    refreshFields[1] = ["refresh_token", newCredentials.refresh_token!];
+    const acceptedByLegacyIssuer = await harness.legacyRequest(
+      "/api/auth/oauth2/token",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form(refreshFields),
+      },
+    );
+    expect(acceptedByLegacyIssuer.status).toBe(200);
+  });
+
   describe("the API verifying its own access tokens", () => {
     const mcpToken = async (user: SignedInUser) => {
       const clientId = await registerMcpClient();

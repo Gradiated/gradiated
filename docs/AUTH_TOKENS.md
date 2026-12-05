@@ -638,9 +638,11 @@ stack's security review, adjusted for its fixes):
    (`application-deployment.yml`, one deployment at a time, never cancelled),
    so two PRs would ship the issuer without its verifiers in between. Only
    after 4: the API issues `grada_` tokens and a URI-audience console token
-   that only a `grada_`-aware grad-server accepts. Its migration 0050 is
-   additive. Then the grad release, then step 1b
-   (`GRAD_CLOUD_LEGACY_USER_JWTS=false`) at least 10 minutes later.
+   that only a `grada_`-aware grad-server accepts. The grad-server and CLI
+   release in item 4 must already be live. Migration 0050 preserves the old
+   device-code column through the canary and deletes the legacy OAuth access
+   and refresh token rows. Run step 1b (`GRAD_CLOUD_LEGACY_USER_JWTS=false`)
+   at least 10 minutes after #208 is live.
 6. The contract of 0050, in two releases, each after the previous one's
    canary: first a code-only PR (#217) that stops writing and reading
    `oauth_device_codes.resource` (the column stays in the database), then the

@@ -5,13 +5,21 @@ described Zod schemas and generate the OpenAPI document and browser clients.
 
 ## Training listener
 
-grad, the training platform, calls a private listener for training billing. It
-starts only when `TRAINING_INTERNAL_TOKEN` (at least 32 characters) is set and
-listens on `TRAINING_INTERNAL_HOST:TRAINING_INTERNAL_PORT` (default
-`0.0.0.0:3005`). Expose it on a ClusterIP Service only, never on the public ALB.
-Every route needs `Authorization: Bearer $TRAINING_INTERNAL_TOKEN`; during a
-rotation set the old value as `TRAINING_INTERNAL_TOKEN_PREVIOUS` until grad has
-the new one. It has no per-IP rate limit.
+Grad calls a private listener for training billing and integrations. It starts
+with `TRAINING_INTERNAL_TOKEN` (at least 32 characters) or with the service-account
+settings `SERVICE_ACCOUNT_ISSUER`, `SERVICE_ACCOUNT_JWKS_URL`, and
+`OAUTH_SERVICE_CLIENTS`. It listens on `TRAINING_INTERNAL_HOST:TRAINING_INTERNAL_PORT`
+(default `0.0.0.0:3005`). Expose it on a ClusterIP Service only. It has no
+per-IP rate limit.
+
+Grad can mint an internal-audience `grada_` token as `service:grad` on
+`/api/auth/oauth2/token` using its projected service-account assertion.
+The bearer token needs that route's scope: `billing:prices`, `billing:check`,
+`billing:usage`, or `integrations:resolve`. The current static token and
+`TRAINING_INTERNAL_TOKEN_PREVIOUS` remain valid on the four channels listed in
+`TRAINING_INTERNAL_STATIC_CHANNELS` by default. Remove a channel from that
+list after its service token is working. This requires a mapped
+`service:grad` account and `OAUTH_LEGACY_TOKEN_ISSUANCE=false`.
 
 - `GET /api/internal/v1/billing/prices?product=training[&price_version=…]`: the
   current or named price-list version, with the version as the ETag.

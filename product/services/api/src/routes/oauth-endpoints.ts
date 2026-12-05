@@ -1,11 +1,17 @@
 import {
+  ControlServiceError,
   OAUTH_ACCESS_TOKEN_PREFIX,
   OAUTH_DEFAULT_CLI_CLIENT_ID,
   OAUTH_REFRESH_TOKEN_PREFIX,
   OAUTH_TRAINING_SCOPE,
   OAUTH_WORKSPACE_SCOPE,
   type OAuthDeviceService,
+  type WorkspaceApiKeyService,
 } from "@gradiated/control";
+import {
+  LEGACY_OAUTH_ACCESS_TOKEN_PREFIX,
+  readLegacyOAuthAccessToken,
+} from "@gradiated/contracts";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 
 import {
@@ -14,13 +20,12 @@ import {
   type OAuthResources,
 } from "../auth/access-tokens.js";
 import { readBearer } from "../auth/credentials.js";
-import { hasMixedScopes } from "../auth/oauth.js";
+import { hasMixedScopes, TOKEN_EXCHANGE_GRANT_TYPE } from "../auth/oauth.js";
+import { SERVICE_ACCOUNT_ASSERTION_TYPE } from "../auth/service-accounts.js";
 
 // docs/AUTH_TOKENS.md §5: grad's CLI is the only OAuth client that holds
 // training tokens (the console's are signed from its session). This also
 // refuses clients registered before registration was limited to MCP.
-const mayHoldTraining = (clientId: string | undefined) =>
-  clientId === OAUTH_DEFAULT_CLI_CLIENT_ID;
 const trainingRefused = () =>
   oauthError(
     "invalid_target",
@@ -29,7 +34,14 @@ const trainingRefused = () =>
 import type { ApiEnvironment, AuthService } from "../types.js";
 
 export interface OAuthEndpointDependencies {
-  auth: Pick<AuthService, "handler">;
+  auth: Pick<
+    AuthService,
+    "handler" | "legacyTokenIssuance" | "signLegacyTrainingToken"
+  >;
+  workspaces: Pick<
+    WorkspaceApiKeyService,
+    "describeTrainingMember" | "readLegacyAccessToken"
+  >;
   consoleUrl: string;
   resources: OAuthResources;
   oauthDevice: Pick<
@@ -38,9 +50,13 @@ export interface OAuthEndpointDependencies {
   >;
 }
 
-// Token requests that issue a user token for one audience. The device-code
-// grant checks its own code's resources.
-const SINGLE_RESOURCE_GRANTS = new Set(["authorization_code", "refresh_token"]);
+// Token requests that issue a token for one audience. The device-code grant
+// checks its own code's resources.
+const SINGLE_RESOURCE_GRANTS = new Set([
+  "authorization_code",
+  "refresh_token",
+  "client_credentials",
+]);
 
 const NO_STORE_HEADERS = {
   "Content-Type": "application/json",
@@ -157,8 +173,11 @@ const forwardToBetterAuth = (
   );
 };
 
-// The provider signs a JWT access token; clients receive it as grada_ + JWT.
-const prefixTokenResponse = async (response: Response) => {
+const tokenResponse = async (
+  response: Response,
+  auth: OAuthEndpointDependencies["auth"],
+  workspaces: OAuthEndpointDependencies["workspaces"],
+) => {
   if (response.status !== 200) return response;
 
   let body: Record<string, unknown>;
@@ -174,22 +193,86 @@ const prefixTokenResponse = async (response: Response) => {
   if (typeof token !== "string" || token.startsWith(OAUTH_ACCESS_TOKEN_PREFIX))
     return response;
 
+  if (token.startsWith(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX)) {
+    const scopes = splitScope(
+      typeof body.scope === "string" ? body.scope : undefined,
+    );
+    if (!auth.signLegacyTrainingToken || !scopes.includes(OAUTH_TRAINING_SCOPE))
+      return response;
+
+    const owner = await workspaces.readLegacyAccessToken(
+      token,
+      OAUTH_TRAINING_SCOPE,
+    );
+    if (!owner)
+      return oauthError(
+        "invalid_grant",
+        "Workspace access is no longer active.",
+      );
+
+    let member;
+    try {
+      member = await workspaces.describeTrainingMember(
+        owner.userId,
+        owner.workspaceId,
+      );
+    } catch (error) {
+      if (
+        error instanceof ControlServiceError &&
+        (error.code === "forbidden" || error.code === "not_found")
+      )
+        return oauthError(
+          "invalid_grant",
+          "Workspace access is no longer active.",
+        );
+      throw error;
+    }
+
+    const signed = await auth.signLegacyTrainingToken({
+      userId: owner.userId,
+      ...member,
+    });
+    body.access_token = signed.token;
+  } else {
+    body.access_token = prefixAccessToken(token);
+  }
+
   const headers = new Headers(response.headers);
   headers.delete("content-length");
 
-  return new Response(
-    JSON.stringify({ ...body, access_token: prefixAccessToken(token) }),
-    { status: response.status, headers },
-  );
+  return new Response(JSON.stringify(body), {
+    status: response.status,
+    headers,
+  });
+};
+
+const providerRefreshToken = (
+  token: string,
+  legacyIssuance: boolean,
+): string => {
+  if (token.startsWith(OAUTH_REFRESH_TOKEN_PREFIX)) {
+    return legacyIssuance
+      ? token.slice(OAUTH_REFRESH_TOKEN_PREFIX.length)
+      : token;
+  }
+  return legacyIssuance ? token : `${OAUTH_REFRESH_TOKEN_PREFIX}${token}`;
 };
 
 const isGradScope = (scope: string) => scope === OAUTH_TRAINING_SCOPE;
 
 export const registerOAuthEndpointRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
-  { auth, consoleUrl, resources, oauthDevice }: OAuthEndpointDependencies,
+  {
+    auth,
+    consoleUrl,
+    resources,
+    oauthDevice,
+    workspaces,
+  }: OAuthEndpointDependencies,
 ): void => {
   const gradResources = new Set([resources.training]);
+  const mayHoldTraining = (clientId: string | undefined) =>
+    auth.legacyTokenIssuance || clientId === OAUTH_DEFAULT_CLI_CLIENT_ID;
 
   // A client registered for one resource may omit it; one registered for several must name it.
   const resolveResource = async (
@@ -228,10 +311,11 @@ export const registerOAuthEndpointRoutes = (
     if (context.req.method === "GET") {
       const url = new URL(context.req.url);
       if (
-        splitScope(url.searchParams.get("scope")).includes(
+        !auth.legacyTokenIssuance &&
+        (splitScope(url.searchParams.get("scope")).includes(
           OAUTH_TRAINING_SCOPE,
         ) ||
-        url.searchParams.getAll("resource").includes(resources.training)
+          url.searchParams.getAll("resource").includes(resources.training))
       )
         return trainingRefused();
       if (hasMixedScopes(splitScope(url.searchParams.get("scope"))))
@@ -264,6 +348,7 @@ export const registerOAuthEndpointRoutes = (
     );
     if (
       params &&
+      !auth.legacyTokenIssuance &&
       (splitScope(first(params, "scope")).includes(OAUTH_TRAINING_SCOPE) ||
         (params.resource ?? []).includes(resources.training))
     )
@@ -372,6 +457,35 @@ export const registerOAuthEndpointRoutes = (
     });
   });
 
+  // Token exchange is for the API's own service clients (docs/AUTH_TOKENS.md
+  // §5); a dynamically registered client may not declare it.
+  app.post("/api/auth/oauth2/register", async (context) => {
+    const rawBody = await context.req.raw.text();
+    let metadata: unknown;
+    try {
+      metadata = JSON.parse(rawBody || "{}");
+    } catch {
+      return oauthError(
+        "invalid_client_metadata",
+        "Malformed client metadata.",
+      );
+    }
+    const grantTypes =
+      metadata && typeof metadata === "object"
+        ? Reflect.get(metadata, "grant_types")
+        : undefined;
+    if (
+      Array.isArray(grantTypes) &&
+      grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)
+    )
+      return oauthError(
+        "invalid_client_metadata",
+        "Token exchange is not available to registered clients.",
+      );
+
+    return forwardToBetterAuth(auth, context.req.raw, { body: rawBody });
+  });
+
   app.post("/api/auth/oauth2/token", async (context) => {
     const contentType = context.req.header("content-type") ?? null;
     const params = parseOAuthBody(contentType, await context.req.raw.text());
@@ -382,6 +496,15 @@ export const registerOAuthEndpointRoutes = (
     const clientId =
       first(params, "client_id") ??
       basicClientId(context.req.header("authorization"));
+    if (
+      grantType === "client_credentials" &&
+      !clientId &&
+      !params.resource?.length &&
+      first(params, "client_assertion_type") === SERVICE_ACCOUNT_ASSERTION_TYPE
+    ) {
+      params.resource = [resources.internal];
+    }
+
     if (SINGLE_RESOURCE_GRANTS.has(grantType)) {
       const { resource, error } = await resolveResource(params, clientId);
       if (error) return error;
@@ -394,16 +517,36 @@ export const registerOAuthEndpointRoutes = (
     )
       return trainingRefused();
 
+    // A service names the one channel it needs (docs/AUTH_TOKENS.md §5): no
+    // token carries several, and a scope is never dropped silently.
+    if (
+      grantType === "client_credentials" &&
+      splitScope(first(params, "scope")).length !== 1
+    )
+      return oauthError(
+        "invalid_scope",
+        "Client credentials take exactly one scope: the one the channel needs.",
+      );
+
     if (hasMixedScopes(splitScope(first(params, "scope"))))
       return oauthError(
         "invalid_scope",
         "Cannot combine the mcp scope with training in one request.",
       );
 
-    return prefixTokenResponse(
+    const refreshToken = first(params, "refresh_token");
+    if (grantType === "refresh_token" && refreshToken) {
+      params.refresh_token = [
+        providerRefreshToken(refreshToken, auth.legacyTokenIssuance ?? false),
+      ];
+    }
+
+    return tokenResponse(
       await forwardToBetterAuth(auth, context.req.raw, {
         body: encodeOAuthBody(contentType, params),
       }),
+      auth,
+      workspaces,
     );
   });
 
@@ -427,9 +570,14 @@ export const registerOAuthEndpointRoutes = (
       params.token = [
         presented.startsWith(OAUTH_ACCESS_TOKEN_PREFIX)
           ? stripAccessTokenPrefix(presented)
-          : presented.startsWith(OAUTH_REFRESH_TOKEN_PREFIX)
+          : presented.startsWith(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX)
             ? presented
-            : "not-a-gradiated-token",
+            : /^[A-Za-z0-9_-]+$/.test(presented)
+              ? providerRefreshToken(
+                  presented,
+                  auth.legacyTokenIssuance ?? false,
+                )
+              : "not-a-gradiated-token",
       ];
 
       return forwardToBetterAuth(auth, context.req.raw, {
@@ -440,6 +588,15 @@ export const registerOAuthEndpointRoutes = (
   app.on(["GET", "POST"], "/api/auth/oauth2/userinfo", async (context) => {
     // Only a grada_ bearer in the Authorization header: the provider also reads
     // a body access_token, which would skip the prefix rule.
+    if (
+      context.req.header("authorization") &&
+      readLegacyOAuthAccessToken(context.req.raw.headers)
+    ) {
+      return forwardToBetterAuth(auth, context.req.raw, {
+        body: await context.req.raw.text(),
+      });
+    }
+
     const bearer = context.req.header("authorization")
       ? readBearer(context.req.raw.headers)
       : undefined;

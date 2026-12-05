@@ -1,3 +1,4 @@
+import { readLegacyOAuthAccessToken } from "@gradiated/contracts";
 import type { HttpBindings } from "@hono/node-server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { Hono, type Context } from "hono";
@@ -33,7 +34,12 @@ const SCOPES = ["mcp", "offline_access"];
 // A workspace API key, or a grada_ access token for this resource.
 const credential = (
   context: Context,
-): { kind: "api_key" | "access_token"; value: string } | undefined => {
+):
+  | { kind: "api_key" | "legacy_access_token" | "access_token"; value: string }
+  | undefined => {
+  const legacyToken = readLegacyOAuthAccessToken(context.req.raw.headers);
+  if (legacyToken) return { kind: "legacy_access_token", value: legacyToken };
+
   const bearer = parseBearer(context.req.raw.headers);
   if (bearer.kind === "api_key")
     return { kind: "api_key", value: bearer.secret };

@@ -371,6 +371,42 @@ describe("workspaces and API keys", () => {
     });
   });
 
+  describe("describeMemberWorkspace", () => {
+    it("names the member's workspace and organization", async () => {
+      const { userId, organizationId, workspaceId } =
+        await membership("member");
+
+      await expect(
+        service.describeMemberWorkspace(userId, workspaceId),
+      ).resolves.toMatchObject({
+        organizationId,
+        workspaceId,
+        role: "member",
+        workspaceName: expect.any(String),
+        organizationName: expect.any(String),
+        organizationSlug: expect.any(String),
+      });
+    });
+
+    it("refuses an archived workspace", async () => {
+      const { userId, workspaceId } = await membership("admin");
+      await archive(workspaceId);
+
+      await expect(
+        service.describeMemberWorkspace(userId, workspaceId),
+      ).rejects.toMatchObject({ code: "forbidden" });
+    });
+
+    it("hides another organization's workspace", async () => {
+      const { workspaceId } = await membership("admin");
+      const outsider = await seedUser(testDatabase.database);
+
+      await expect(
+        service.describeMemberWorkspace(outsider, workspaceId),
+      ).rejects.toMatchObject({ code: "not_found" });
+    });
+  });
+
   describe("createPlaygroundCredential", () => {
     it("creates an hour-long key that members cannot see", async () => {
       const admin = await membership("admin");

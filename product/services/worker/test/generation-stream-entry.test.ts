@@ -97,8 +97,15 @@ describe("generation stream entries", () => {
     );
   });
 
+  it("reports an extra field apart from a garbled entry", () => {
+    const message = { ...entry.message, prompt: "secret" };
+
+    expect(() => parseGenerationStreamEntry({ ...entry, message })).toThrow(
+      expect.objectContaining({ code: "EUNEXPECTED_STREAM_FIELD" }),
+    );
+  });
+
   it.each([
-    ["an extra field", { ...entry.message, prompt: "secret" }],
     ["a missing field", { generation_id: event.generation_id }],
     ["an empty field", { ...entry.message, generation_id: "" }],
   ])("rejects an entry with %s", (_case, message) => {

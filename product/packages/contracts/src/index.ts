@@ -154,6 +154,8 @@ export {
   type TrainingToken,
   type UpdateWorkspace,
   type Workspace,
+  LEGACY_OAUTH_ACCESS_TOKEN_PREFIX,
+  readLegacyOAuthAccessToken,
 } from "./workspaces.js";
 export {
   ProfilingEventBatchSchema,

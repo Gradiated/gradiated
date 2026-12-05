@@ -19,6 +19,7 @@ export const unservedDependencies = (): AppDependencies => ({
     resolveSession: unserved("auth.resolveSession"),
     resources: {
       training: "https://api.gradiated.com",
+      internal: "https://api.gradiated.com/internal",
       mcp: "https://mcp.gradiated.com/mcp",
     },
     signAccessToken: unserved("auth.signAccessToken"),
@@ -147,6 +148,7 @@ export const unservedDependencies = (): AppDependencies => ({
         "workspaces.createPlaygroundCredential",
       ),
       revokeApiKey: unserved("workspaces.revokeApiKey"),
+      readLegacyAccessToken: unserved("workspaces.readLegacyAccessToken"),
       authenticateCredential: unserved("workspaces.authenticateCredential"),
       describeCredential: unserved("workspaces.describeCredential"),
       authenticateAccessToken: unserved("workspaces.authenticateAccessToken"),
@@ -157,6 +159,7 @@ export const unservedDependencies = (): AppDependencies => ({
       selectOAuthWorkspace: unserved("workspaces.selectOAuthWorkspace"),
       requirePlaygroundAccess: unserved("workspaces.requirePlaygroundAccess"),
       describeTrainingMember: unserved("workspaces.describeTrainingMember"),
+      describeMemberWorkspace: unserved("workspaces.describeMemberWorkspace"),
     },
     workspaceIntegrations: {
       list: unserved("workspaceIntegrations.list"),

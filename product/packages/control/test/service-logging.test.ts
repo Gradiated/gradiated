@@ -181,4 +181,18 @@ describe("service logging", () => {
     });
     expect(entries()[15]).not.toHaveProperty("integration_id");
   });
+
+  it("keeps only well-formed stream entry IDs", () => {
+    const { log, entries } = recordingLogger();
+
+    log("error", "generation_entry_dead_lettered", {
+      stream_entry_id: "1786793460000-2",
+    });
+    log("error", "generation_entry_dead_lettered", {
+      stream_entry_id: "prompt=private",
+    });
+
+    expect(entries()[0]).toMatchObject({ stream_entry_id: "1786793460000-2" });
+    expect(entries()[1]).not.toHaveProperty("stream_entry_id");
+  });
 });

@@ -274,7 +274,7 @@ const promote = createRoute({
   },
 });
 
-const taskResponse = (task: TaskRecord): Task => ({
+export const taskResponse = (task: TaskRecord): Task => ({
   id: task.id,
   name: task.name,
   base_model_id: task.baseModelId,

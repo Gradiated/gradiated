@@ -2,7 +2,7 @@ import { WorkloadBenchmarkSchema } from "./workload-benchmark.js";
 import { z } from "@hono/zod-openapi";
 
 import { ModelIdSchema, TimestampSchema, UuidSchema } from "./common.js";
-
+import { OrganizationRoleSchema } from "./me.js";
 import { isEvaluationModelId } from "./model-catalog.js";
 import { SystemOneQuestionSchema } from "./systemone.js";
 
@@ -656,3 +656,26 @@ export const SharedReportSchema = z
   })
   .openapi("SharedReport");
 export type SharedReport = z.infer<typeof SharedReportSchema>;
+
+export const InternalTaskPathSchema = z.object({
+  ws: UuidSchema,
+  task: TaskNameSchema.describe("The model's name."),
+});
+
+export const InternalTaskVersionPathSchema = InternalTaskPathSchema.extend({
+  version_id: VersionReferenceSchema,
+});
+
+export const InternalMemberWorkspaceSchema = z
+  .object({
+    user_id: UuidSchema.describe("The acting user."),
+    role: OrganizationRoleSchema,
+    workspace_id: UuidSchema,
+    workspace_name: z.string(),
+    organization_id: UuidSchema,
+    organization_name: z.string(),
+    organization_slug: z
+      .string()
+      .describe("Prefixes the organization's served model IDs."),
+  })
+  .openapi("InternalMemberWorkspace");

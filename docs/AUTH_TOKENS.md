@@ -623,9 +623,9 @@ image pinned in Gradiated/infrastructure).
 **Merge and deploy order** (Gradiated/gradiated PRs unless named; from the
 stack's security review, adjusted for its fixes):
 
-1. Any time: #204 (better-auth 1.7.26); infrastructure #61 (grad-server's
-   projected token and the token URL on the private listener; inert until #211
-   and a grad release use it) and #62 (the `grad_auth_reader` grant).
+1. Any time: #204 (better-auth 1.7.26) and infrastructure #62
+   (the `grad_auth_reader` grant). Activate the projected service account in
+   item 7.
 2. #207 (`auth_members_v1`, the nullable `api_key_id` and the credential
    columns), deployed; confirm the view and the ClickHouse columns (checked on
    26.6, prod's version).
@@ -651,9 +651,16 @@ stack's security review, adjusted for its fixes):
    migration that drops the column and `oauth_device_refresh_tokens`. A drop
    in the same release would break the previous image during that release's
    own canary.
-7. #211 with `SERVICE_ACCOUNT_*` and `OAUTH_SERVICE_CLIENTS` in `api.yaml`.
-8. #214, then infrastructure #60 (the `/v1/deployments` route), then grad #88.
-9. #215, then grad #83, one channel at a time (step 4).
+7. Product #215 includes #211 and #214. Deploy the service issuer and its
+   protected routes with static credentials still enabled. After JWT issuance
+   and the product deployment are healthy, apply infrastructure #61 to enable
+   `service:grad` on the private token endpoint.
+8. Verify delegated deployment through grad-server, then apply infrastructure
+   #60 for the public `/v1/deployments` route. The grad-server support is in
+   `alpha.23`.
+9. Move the grad-to-product channels one at a time (step 4). Keep each
+   channel's static credential until its service-token traffic works in
+   production.
 
 **Step 1: cut OAuth clients over.** Product API and grad-server only; no
 serving component changes.

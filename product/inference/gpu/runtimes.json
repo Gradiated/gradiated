@@ -285,5 +285,32 @@
     "memory": "12Gi",
     "request_memory": "12Gi",
     "startup_timeout": 1800
+  },
+  "a79e0aee38084de2c179ee98c71916117c929d89f6560ce2df3fa90f29f615f8": {
+    "image": "gradiated/router-heads-bundle@sha256:a79e0aee38084de2c179ee98c71916117c929d89f6560ce2df3fa90f29f615f8",
+    "bundles": {
+      "ubuntu24-cuda13-amd64-v3": "a79e0aee38084de2c179ee98c71916117c929d89f6560ce2df3fa90f29f615f8"
+    },
+    "model_id": "gradiated/router-heads",
+    "release": {
+      "protocol": "system_one",
+      "schema_version": 1,
+      "model_path": "Qwen/Qwen3.5-2B",
+      "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+      "tokenizer_path": "Qwen/Qwen3.5-2B",
+      "tokenizer_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+      "runtime_revision": "router-heads-a79e0aee3808",
+      "head_formats": ["router_bundle"]
+    },
+    "gpus": 1,
+    "active_requests": 16,
+    "cpu": "8",
+    "memory": "48Gi",
+    "request_memory": "48Gi",
+    "startup_timeout": 1800,
+    "environment": {
+      "GRADIATED_API_BASE_URL": "http://127.0.0.1:3004",
+      "LORA_DOWNLOAD_HOSTS": "gradiated-prod-model-artifacts-873716897517.s3.us-east-1.amazonaws.com,gradiated-prod-training-873716897517.s3.us-east-1.amazonaws.com"
+    }
   }
 }

@@ -153,9 +153,11 @@ export const parseApiEnvironment = (
   const staticChannels = new Set(
     own.TRAINING_INTERNAL_STATIC_CHANNELS.split(","),
   );
-  const retiresStaticChannel = DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS.split(
-    ",",
-  ).some((channel) => !staticChannels.has(channel));
+  const retiresStaticChannel =
+    (serviceAccountSettings === 3 && !own.TRAINING_INTERNAL_TOKEN) ||
+    DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS.split(",").some(
+      (channel) => !staticChannels.has(channel),
+    );
   if (
     retiresStaticChannel &&
     (!Object.values(serviceClients ?? {}).includes("service:grad") ||

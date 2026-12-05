@@ -21,9 +21,53 @@ import { bodyLimit } from "hono/body-limit";
 import { requestId } from "hono/request-id";
 
 import { problemResponse, problems, toApiProblem } from "./http/problems.js";
+import {
+  AccessTokenKeysUnavailable,
+  readBearer,
+  servicePrincipal,
+  type VerifyAccessToken,
+} from "./auth/credentials.js";
+import { GRAD_SERVICE_CLIENT_ID } from "./auth/oauth.js";
+import {
+  isDelegatedPath,
+  registerInternalDeploymentRoutes,
+  type DeploymentsInternalDependencies,
+} from "./deployments-internal.js";
 import { registerInternalIntegrationRoutes } from "./integrations-internal.js";
+import { IN_CLUSTER_TOKEN_PATH } from "./auth/in-cluster.js";
 import { serviceLog } from "./logging.js";
 import type { ApiEnvironment } from "./types.js";
+
+// grad's channels on this listener, each with the service scope that admits it.
+export const SERVICE_CHANNELS = {
+  prices: "billing:prices",
+  "billing-check": "billing:check",
+  "usage-events": "billing:usage",
+  integrations: "integrations:resolve",
+} as const;
+export type ServiceChannel = keyof typeof SERVICE_CHANNELS;
+
+const channelOf = (path: string): ServiceChannel | undefined => {
+  if (path === "/api/internal/v1/billing/prices") return "prices";
+  if (path === "/api/internal/v1/billing/check") return "billing-check";
+  if (path === "/api/internal/v1/billing/usage-events") return "usage-events";
+  if (
+    /^\/api\/internal\/v1\/training\/workspaces\/[^/]+\/integrations(\/|$)/.test(
+      path,
+    )
+  )
+    return "integrations";
+
+  return undefined;
+};
+
+export interface ServiceTokenDependencies {
+  verifyAccessToken: VerifyAccessToken;
+  // The internal routes' audience.
+  audience: string;
+  // Channels that still take the static token beside service tokens.
+  staticChannels: ReadonlySet<ServiceChannel>;
+}
 
 export interface TrainingInternalDependencies {
   // The current token and, during a rotation, the previous one.
@@ -31,6 +75,14 @@ export interface TrainingInternalDependencies {
   billing: TrainingBillingService;
   // Workspace integrations grad proxies and resolves on Cloud.
   integrations?: WorkspaceIntegrationService["internal"];
+  // The OAuth token endpoint for in-cluster services, which authenticate with
+  // their service-account token (docs/AUTH_TOKENS.md §5). It forwards to the
+  // public token endpoint, marked as in-cluster.
+  tokenEndpoint?: ((request: Request) => Promise<Response>) | undefined;
+  // grad's service tokens beside the static token (docs/AUTH_TOKENS.md §7 step 4).
+  serviceTokens?: ServiceTokenDependencies;
+  // grad deploy and the handles: routes for delegated tokens (docs/AUTH_TOKENS.md §7 step 2).
+  deployments?: DeploymentsInternalDependencies;
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -54,7 +106,16 @@ export const createTokenCheck = (tokens: readonly string[]) => {
 
 const unauthorized = {
   401: {
-    description: "The service token is missing or wrong.",
+    description:
+      "The static service token or grad's service access token is missing or wrong.",
+    content: problemContent,
+  },
+  403: {
+    description: "grad's service access token lacks this route's scope.",
+    content: problemContent,
+  },
+  503: {
+    description: "The signing keys for service access tokens are unavailable.",
     content: problemContent,
   },
 };
@@ -157,6 +218,9 @@ export const createTrainingInternalApp = ({
   tokens,
   billing,
   integrations,
+  tokenEndpoint,
+  deployments,
+  serviceTokens,
 }: TrainingInternalDependencies) => {
   const authorized = createTokenCheck(tokens);
   const app = new OpenAPIHono<ApiEnvironment>({
@@ -177,11 +241,75 @@ export const createTrainingInternalApp = ({
 
   app.use("*", requestId());
   app.get("/health/live", (context) => context.text("ok\n"));
+  if (tokenEndpoint)
+    app.post(
+      IN_CLUSTER_TOKEN_PATH,
+      bodyLimit({
+        maxSize: 64 * 1024,
+        onError: (context) =>
+          problemResponse(context, problems.payloadTooLarge),
+      }),
+      (context) => tokenEndpoint(context.req.raw),
+    );
   app.use("/api/internal/*", async (context, next) => {
-    if (!authorized(context.req.header("authorization")))
-      return problemResponse(context, problems.unauthenticated);
+    // Delegated routes authenticate the member's exchanged token themselves.
+    if (deployments && isDelegatedPath(context.req.path)) return next();
 
-    await next();
+    const channel = channelOf(context.req.path);
+    const staticAllowed =
+      !serviceTokens || !channel || serviceTokens.staticChannels.has(channel);
+    // The static token is compared first, whatever it looks like.
+    if (staticAllowed && authorized(context.req.header("authorization"))) {
+      if (channel)
+        serviceLog("info", "training_internal_credential", {
+          route: channel,
+          reason: "static_token",
+        });
+      return next();
+    }
+
+    const bearer = readBearer(context.req.raw.headers);
+    if (serviceTokens && channel && bearer?.kind === "access_token") {
+      let claims;
+      try {
+        claims = await serviceTokens.verifyAccessToken(
+          bearer.value,
+          serviceTokens.audience,
+        );
+      } catch (error) {
+        if (!(error instanceof AccessTokenKeysUnavailable)) throw error;
+
+        return problemResponse(
+          context,
+          problems.unavailable("The signing keys are unavailable."),
+        );
+      }
+      const service = claims && servicePrincipal(claims);
+      if (service?.service !== GRAD_SERVICE_CLIENT_ID)
+        return problemResponse(context, problems.unauthenticated);
+
+      if (!service.scopes.includes(SERVICE_CHANNELS[channel]))
+        return problemResponse(
+          context,
+          problems.forbidden(
+            `This route needs the ${SERVICE_CHANNELS[channel]} scope.`,
+          ),
+        );
+
+      serviceLog("info", "training_internal_credential", {
+        route: channel,
+        reason: "service_token",
+      });
+      return next();
+    }
+
+    if (!staticAllowed)
+      return problemResponse(context, {
+        ...problems.unauthenticated,
+        detail: "This route takes a service access token.",
+      });
+
+    return problemResponse(context, problems.unauthenticated);
   });
   app.use(
     "/api/internal/*",
@@ -230,6 +358,7 @@ export const createTrainingInternalApp = ({
   });
 
   if (integrations) registerInternalIntegrationRoutes(app, integrations);
+  if (deployments) registerInternalDeploymentRoutes(app, deployments);
 
   app.onError((error, context) => {
     const problem = toApiProblem(error);

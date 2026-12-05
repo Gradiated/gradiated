@@ -13,6 +13,7 @@ import {
   type TestDatabase,
 } from "../../../../packages/control/test/support/postgres.js";
 import { builtInOAuthClients } from "../../src/auth/oauth.js";
+import type { ServiceAccountConfiguration } from "../../src/auth/service-accounts.js";
 import { createAuthService } from "../../src/auth/service.js";
 import type { AuthService } from "../../src/types.js";
 import { createTestApp } from "../support.js";
@@ -57,7 +58,12 @@ export interface SignedInUser {
 
 export const authSecret = "local-only-not-secret-change-in-production-0001";
 
-export const createOAuthHarness = async () => {
+export const createOAuthHarness = async (
+  options: {
+    serviceAccounts?: ServiceAccountConfiguration;
+    serviceAccountFetch?: typeof fetch;
+  } = {},
+) => {
   const testDatabase: TestDatabase = await createTestDatabase();
   const clock = { now: new Date() };
   let otpCode = "";
@@ -76,6 +82,7 @@ export const createOAuthHarness = async () => {
         legacyTokenIssuance,
       },
       oauthDevice,
+      ...options,
       describeMember: (userId, workspaceId) =>
         workspaces.describeTrainingMember(userId, workspaceId),
       secret: authSecret,

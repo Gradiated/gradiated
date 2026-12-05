@@ -1,6 +1,8 @@
 import { parseEnvironment, type Environment } from "@gradiated/config";
 import { z } from "@hono/zod-openapi";
 
+import { ServiceAccountClientsSchema } from "./auth/service-accounts.js";
+
 const PortSchema = z.coerce.number().int().min(1).max(65_535);
 const OptionalSecret = z.preprocess(
   (value) => (typeof value === "string" && !value.trim() ? undefined : value),
@@ -16,6 +18,9 @@ const Flag = (fallback: "true" | "false") =>
       .default(fallback)
       .transform((value) => value === "true"),
   );
+
+const DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS =
+  "prices,billing-check,usage-events,integrations";
 
 const ApiOnlyEnvironmentSchema = z.object({
   SLACK_BOT_TOKEN: OptionalSecret,
@@ -63,6 +68,12 @@ const ApiOnlyEnvironmentSchema = z.object({
   METRICS_PORT: PortSchema.default(9_464),
   OAUTH_LEGACY_TOKEN_ISSUANCE: Flag("true"),
   MCP_RESOURCE_URL: z.url().default("https://mcp.gradiated.com/mcp"),
+  // The cluster's OIDC issuer and its JWKS: services authenticate to the token
+  // endpoint with projected service-account tokens (docs/AUTH_TOKENS.md §5).
+  SERVICE_ACCOUNT_ISSUER: z.url().optional(),
+  SERVICE_ACCOUNT_JWKS_URL: z.url().optional(),
+  // {"system:serviceaccount:<ns>:<name>": "service:<client>"}
+  OAUTH_SERVICE_CLIENTS: z.string().min(2).optional(),
   PROFILING_INGEST_TOKEN: z.string().min(32).optional(),
   PROFILING_HOST: z.string().min(1).default("0.0.0.0"),
   PROFILING_PORT: PortSchema.default(3_003),
@@ -70,6 +81,14 @@ const ApiOnlyEnvironmentSchema = z.object({
   // the previous token keeps working during a rotation.
   TRAINING_INTERNAL_TOKEN: z.string().min(32).optional(),
   TRAINING_INTERNAL_TOKEN_PREVIOUS: z.string().min(32).optional(),
+  // grad's channels on the training listener that still take the static token
+  // beside service tokens; remove one to require its service token.
+  TRAINING_INTERNAL_STATIC_CHANNELS: z
+    .string()
+    .regex(
+      /^(prices|billing-check|usage-events|integrations)(,(prices|billing-check|usage-events|integrations))*$|^$/,
+    )
+    .default(DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS),
   TRAINING_INTERNAL_HOST: z.string().min(1).default("0.0.0.0"),
   TRAINING_INTERNAL_PORT: PortSchema.default(3_005),
   GPU_CONTROL_HOST: z.string().min(1).default("0.0.0.0"),
@@ -116,6 +135,38 @@ export const parseApiEnvironment = (
     throw new Error(
       "MCP_PROXY_ALLOW_PRIVATE_NETWORKS cannot be enabled in production.",
     );
+
+  const serviceAccountSettings = [
+    own.SERVICE_ACCOUNT_ISSUER,
+    own.SERVICE_ACCOUNT_JWKS_URL,
+    own.OAUTH_SERVICE_CLIENTS,
+  ].filter(Boolean).length;
+  if (serviceAccountSettings !== 0 && serviceAccountSettings !== 3)
+    throw new Error(
+      "SERVICE_ACCOUNT_ISSUER, SERVICE_ACCOUNT_JWKS_URL and OAUTH_SERVICE_CLIENTS go together.",
+    );
+
+  const serviceClients = own.OAUTH_SERVICE_CLIENTS
+    ? ServiceAccountClientsSchema.parse(JSON.parse(own.OAUTH_SERVICE_CLIENTS))
+    : undefined;
+
+  const staticChannels = new Set(
+    own.TRAINING_INTERNAL_STATIC_CHANNELS.split(","),
+  );
+  const retiresStaticChannel =
+    (serviceAccountSettings === 3 && !own.TRAINING_INTERNAL_TOKEN) ||
+    DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS.split(",").some(
+      (channel) => !staticChannels.has(channel),
+    );
+  if (
+    retiresStaticChannel &&
+    (!Object.values(serviceClients ?? {}).includes("service:grad") ||
+      own.OAUTH_LEGACY_TOKEN_ISSUANCE)
+  ) {
+    throw new Error(
+      "Retiring a training static-token channel requires service:grad service-account authentication and OAUTH_LEGACY_TOKEN_ISSUANCE=false.",
+    );
+  }
 
   if (own.TRAINING_INTERNAL_TOKEN_PREVIOUS && !own.TRAINING_INTERNAL_TOKEN)
     throw new Error(

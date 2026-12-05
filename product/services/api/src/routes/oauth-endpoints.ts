@@ -20,7 +20,8 @@ import {
   type OAuthResources,
 } from "../auth/access-tokens.js";
 import { readBearer } from "../auth/credentials.js";
-import { hasMixedScopes } from "../auth/oauth.js";
+import { hasMixedScopes, TOKEN_EXCHANGE_GRANT_TYPE } from "../auth/oauth.js";
+import { SERVICE_ACCOUNT_ASSERTION_TYPE } from "../auth/service-accounts.js";
 
 // docs/AUTH_TOKENS.md §5: grad's CLI is the only OAuth client that holds
 // training tokens (the console's are signed from its session). This also
@@ -49,9 +50,13 @@ export interface OAuthEndpointDependencies {
   >;
 }
 
-// Token requests that issue a user token for one audience. The device-code
-// grant checks its own code's resources.
-const SINGLE_RESOURCE_GRANTS = new Set(["authorization_code", "refresh_token"]);
+// Token requests that issue a token for one audience. The device-code grant
+// checks its own code's resources.
+const SINGLE_RESOURCE_GRANTS = new Set([
+  "authorization_code",
+  "refresh_token",
+  "client_credentials",
+]);
 
 const NO_STORE_HEADERS = {
   "Content-Type": "application/json",
@@ -452,6 +457,35 @@ export const registerOAuthEndpointRoutes = (
     });
   });
 
+  // Token exchange is for the API's own service clients (docs/AUTH_TOKENS.md
+  // §5); a dynamically registered client may not declare it.
+  app.post("/api/auth/oauth2/register", async (context) => {
+    const rawBody = await context.req.raw.text();
+    let metadata: unknown;
+    try {
+      metadata = JSON.parse(rawBody || "{}");
+    } catch {
+      return oauthError(
+        "invalid_client_metadata",
+        "Malformed client metadata.",
+      );
+    }
+    const grantTypes =
+      metadata && typeof metadata === "object"
+        ? Reflect.get(metadata, "grant_types")
+        : undefined;
+    if (
+      Array.isArray(grantTypes) &&
+      grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)
+    )
+      return oauthError(
+        "invalid_client_metadata",
+        "Token exchange is not available to registered clients.",
+      );
+
+    return forwardToBetterAuth(auth, context.req.raw, { body: rawBody });
+  });
+
   app.post("/api/auth/oauth2/token", async (context) => {
     const contentType = context.req.header("content-type") ?? null;
     const params = parseOAuthBody(contentType, await context.req.raw.text());
@@ -462,6 +496,15 @@ export const registerOAuthEndpointRoutes = (
     const clientId =
       first(params, "client_id") ??
       basicClientId(context.req.header("authorization"));
+    if (
+      grantType === "client_credentials" &&
+      !clientId &&
+      !params.resource?.length &&
+      first(params, "client_assertion_type") === SERVICE_ACCOUNT_ASSERTION_TYPE
+    ) {
+      params.resource = [resources.internal];
+    }
+
     if (SINGLE_RESOURCE_GRANTS.has(grantType)) {
       const { resource, error } = await resolveResource(params, clientId);
       if (error) return error;
@@ -473,6 +516,17 @@ export const registerOAuthEndpointRoutes = (
       !mayHoldTraining(clientId)
     )
       return trainingRefused();
+
+    // A service names the one channel it needs (docs/AUTH_TOKENS.md §5): no
+    // token carries several, and a scope is never dropped silently.
+    if (
+      grantType === "client_credentials" &&
+      splitScope(first(params, "scope")).length !== 1
+    )
+      return oauthError(
+        "invalid_scope",
+        "Client credentials take exactly one scope: the one the channel needs.",
+      );
 
     if (hasMixedScopes(splitScope(first(params, "scope"))))
       return oauthError(

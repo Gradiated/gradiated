@@ -13,6 +13,7 @@ export const publicRoutes = new Set([
   "POST /api/auth/oauth2/authorize",
   "POST /api/auth/oauth2/device/code",
   "POST /api/auth/oauth2/token",
+  "POST /api/auth/oauth2/register",
   "POST /api/auth/oauth2/revoke",
   "POST /api/auth/oauth2/introspect",
   "GET /api/auth/oauth2/userinfo",

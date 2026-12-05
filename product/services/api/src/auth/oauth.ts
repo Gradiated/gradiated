@@ -1,13 +1,18 @@
+import { randomUUID } from "node:crypto";
+
 import { LEGACY_OAUTH_ACCESS_TOKEN_PREFIX } from "@gradiated/contracts";
 import {
   extendOAuthProvider,
   oauthProvider,
+  type OAuthClientAuthenticationStrategy,
   type OAuthExtensionGrantHandler,
 } from "@better-auth/oauth-provider";
 import type { BetterAuthPlugin } from "better-auth";
+import { signJWT } from "better-auth/plugins";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import {
   ControlServiceError,
+  OAUTH_ACCESS_TOKEN_PREFIX,
   OAUTH_DEFAULT_CLI_CLIENT_ID,
   OAUTH_DEFAULT_CLI_CLIENT_NAME,
   OAUTH_DEVICE_CODE_GRANT_TYPE,
@@ -20,8 +25,15 @@ import {
 
 import {
   ACCESS_TOKEN_LIFETIME_SECONDS,
+  CONSOLE_CLIENT_ID,
   type OAuthResources,
 } from "./access-tokens.js";
+import {
+  AccessTokenKeysUnavailable,
+  userPrincipal,
+  type VerifyAccessToken,
+} from "./credentials.js";
+import { SERVICE_ACCOUNT_AUTH_METHOD } from "./service-accounts.js";
 
 export interface OAuthConfiguration {
   consoleUrl: string;
@@ -37,11 +49,35 @@ export const REFRESH_TOKEN_REUSE_INTERVAL_SECONDS = 30;
 const MCP_SCOPES = [OAUTH_WORKSPACE_SCOPE, "offline_access"];
 // grad logins hold training. Inference takes grad_ API keys only (docs/AUTH_TOKENS.md §8).
 const GRAD_SCOPES = [OAUTH_TRAINING_SCOPE, "offline_access"];
-export const ALL_SCOPES = [
+export const USER_SCOPES = [
   OAUTH_WORKSPACE_SCOPE,
   OAUTH_TRAINING_SCOPE,
   "offline_access",
 ];
+// The scopes a service asks for with its own identity (client credentials),
+// one per channel (docs/AUTH_TOKENS.md §5).
+export const CLIENT_CREDENTIALS_SCOPES = [
+  "billing:prices",
+  "billing:check",
+  "billing:usage",
+  "integrations:resolve",
+];
+// Service and delegated scopes (§4); never granted to a registered user client.
+export const SERVICE_SCOPES = [
+  "models:read",
+  "models:deploy",
+  "billing:check",
+  "billing:usage",
+  "billing:prices",
+  "integrations:resolve",
+];
+export const ALL_SCOPES = [...USER_SCOPES, ...SERVICE_SCOPES];
+export const GRAD_SERVICE_CLIENT_ID = "service:grad";
+// The first-party clients whose users' tokens grad-server may exchange.
+export const EXCHANGEABLE_SUBJECT_CLIENTS: ReadonlySet<string> = new Set([
+  OAUTH_DEFAULT_CLI_CLIENT_ID,
+  CONSOLE_CLIENT_ID,
+]);
 
 // No consent has this reference, so a session without a chosen workspace always reaches the consent page.
 const NO_WORKSPACE = "none";
@@ -130,7 +166,9 @@ export const gradiatedOAuthProvider = ({
     grantTypes: [
       "authorization_code",
       "refresh_token",
+      "client_credentials",
       OAUTH_DEVICE_CODE_GRANT_TYPE,
+      TOKEN_EXCHANGE_GRANT_TYPE,
     ],
     disableJwtPlugin: legacyTokenIssuance,
     prefix: {
@@ -140,6 +178,7 @@ export const gradiatedOAuthProvider = ({
         : { refreshToken: OAUTH_REFRESH_TOKEN_PREFIX }),
     },
     accessTokenExpiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
+    m2mAccessTokenExpiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
     refreshTokenExpiresIn: REFRESH_TOKEN_LIFETIME_SECONDS,
     refreshTokenReuseInterval: REFRESH_TOKEN_REUSE_INTERVAL_SECONDS,
     customAccessTokenClaims: memberClaims(describeMember),
@@ -164,6 +203,12 @@ export const gradiatedOAuthProvider = ({
         identifier: resources.training,
         name: "Gradiated Training",
         allowedScopes: GRAD_SCOPES,
+        accessTokenTtl: ACCESS_TOKEN_LIFETIME_SECONDS,
+      },
+      {
+        identifier: resources.internal,
+        name: "Gradiated internal routes",
+        allowedScopes: SERVICE_SCOPES,
         accessTokenTtl: ACCESS_TOKEN_LIFETIME_SECONDS,
       },
     ],
@@ -234,6 +279,7 @@ export const builtInOAuthClients = (resources: OAuthResources) => ({
   resources: [
     { identifier: resources.mcp, name: "Gradiated MCP" },
     { identifier: resources.training, name: "Gradiated Training" },
+    { identifier: resources.internal, name: "Gradiated internal routes" },
   ],
   clients: [
     {
@@ -246,16 +292,171 @@ export const builtInOAuthClients = (resources: OAuthResources) => ({
       resources: [resources.training],
       metadata: null,
     },
+    {
+      clientId: GRAD_SERVICE_CLIENT_ID,
+      name: "grad-server",
+      scopes: SERVICE_SCOPES,
+      grantTypes: ["client_credentials", TOKEN_EXCHANGE_GRANT_TYPE],
+      tokenEndpointAuthMethod: SERVICE_ACCOUNT_AUTH_METHOD,
+      // Never models:*: those act for a member, by exchange.
+      clientCredentialsScopes: CLIENT_CREDENTIALS_SCOPES,
+      resources: [resources.internal],
+      metadata: null,
+    },
   ],
 });
 
-export const gradiatedOAuthGrants = (
-  oauthDevice: OAuthDeviceService,
-): BetterAuthPlugin => ({
+export const TOKEN_EXCHANGE_GRANT_TYPE =
+  "urn:ietf:params:oauth:grant-type:token-exchange";
+const ACCESS_TOKEN_TYPE_URI = "urn:ietf:params:oauth:token-type:access_token";
+// Delegated tokens live at most this long, and never past the user's token.
+const DELEGATED_TOKEN_LIFETIME_SECONDS = 5 * 60;
+const DELEGATED_SCOPES = new Set(["models:read", "models:deploy"]);
+
+export interface TokenExchangeDependencies {
+  resources: OAuthResources;
+  verifyAccessToken: VerifyAccessToken;
+  describeMember: DescribeMember;
+  jwtOptions: Parameters<typeof signJWT>[1]["options"];
+}
+
+// RFC 8693: a service exchanges a member's training token for a token of the
+// internal audience with act = the service. The grant signs it itself, since
+// issueTokens cannot cap exp at the subject token's.
+const tokenExchangeGrant =
+  (exchange: TokenExchangeDependencies): OAuthExtensionGrantHandler =>
+  async ({ ctx, provider }) => {
+    const body = (ctx.body ?? {}) as Record<string, unknown>;
+    const scopes = splitScopes(body.scope);
+    const resources = resourcesOf(body.resource);
+    if (
+      typeof body.subject_token !== "string" ||
+      !body.subject_token ||
+      body.subject_token_type !== ACCESS_TOKEN_TYPE_URI
+    )
+      throw oauthError(
+        "invalid_request",
+        "subject_token and an access_token subject_token_type are required.",
+      );
+
+    if (resources.length !== 1 || resources[0] !== exchange.resources.internal)
+      throw oauthError(
+        "invalid_target",
+        "Exchanged tokens are only for the internal routes.",
+      );
+
+    if (
+      scopes.length === 0 ||
+      !scopes.every((scope) => DELEGATED_SCOPES.has(scope))
+    )
+      throw oauthError(
+        "invalid_scope",
+        "Request models:read and/or models:deploy.",
+      );
+
+    const { client } = await provider.authenticateClient({ scopes });
+    if (!client.grantTypes?.includes(TOKEN_EXCHANGE_GRANT_TYPE))
+      throw oauthError(
+        "unauthorized_client",
+        "This client may not exchange tokens.",
+      );
+
+    const subjectToken = body.subject_token.startsWith(
+      OAUTH_ACCESS_TOKEN_PREFIX,
+    )
+      ? body.subject_token
+      : `${OAUTH_ACCESS_TOKEN_PREFIX}${body.subject_token}`;
+    let claims;
+    try {
+      claims = await exchange.verifyAccessToken(
+        subjectToken,
+        exchange.resources.training,
+      );
+    } catch (error) {
+      if (error instanceof AccessTokenKeysUnavailable)
+        throw new APIError("SERVICE_UNAVAILABLE", {
+          error: "temporarily_unavailable",
+          error_description: "The signing keys are unavailable.",
+        });
+
+      throw error;
+    }
+    const user = claims && userPrincipal(claims, OAUTH_TRAINING_SCOPE);
+    if (!claims || !user)
+      throw invalidGrant(
+        "The subject token is not a member's valid training access token.",
+      );
+    // Deploy power reaches grad-server only through grad's own login and the
+    // console, never through a third-party app's training token (§5).
+    if (!EXCHANGEABLE_SUBJECT_CLIENTS.has(user.clientId))
+      throw invalidGrant(
+        "Only a token from grad's login or the console can be exchanged.",
+      );
+
+    const member = await memberClaims(exchange.describeMember)({
+      user: { id: user.userId },
+      referenceId: user.workspaceId,
+    });
+    const iat = Math.floor(Date.now() / 1000);
+    const exp = Math.min(
+      claims.expiresAt,
+      iat + DELEGATED_TOKEN_LIFETIME_SECONDS,
+    );
+    if (exp <= iat) throw invalidGrant("The subject token has expired.");
+
+    const scope = [...new Set(scopes)].join(" ");
+    const jwt = await signJWT(ctx, {
+      options: exchange.jwtOptions,
+      header: { typ: "at+jwt" },
+      payload: {
+        sub: user.userId,
+        aud: exchange.resources.internal,
+        client_id: client.clientId,
+        azp: client.clientId,
+        scope,
+        act: { sub: client.clientId },
+        ...member,
+        jti: randomUUID(),
+        iat,
+        exp,
+      },
+    });
+
+    return {
+      access_token: jwt,
+      issued_token_type: ACCESS_TOKEN_TYPE_URI,
+      token_type: "Bearer",
+      expires_in: exp - iat,
+      expires_at: exp,
+      refresh_token: undefined,
+      scope,
+      id_token: undefined,
+    };
+  };
+
+export const gradiatedOAuthGrants = (input: {
+  oauthDevice?: OAuthDeviceService | undefined;
+  serviceAccounts?: OAuthClientAuthenticationStrategy | undefined;
+  exchange?: TokenExchangeDependencies | undefined;
+}): BetterAuthPlugin => ({
   id: "gradiated-oauth-grants",
   init(ctx) {
     extendOAuthProvider(ctx, {
-      grants: { [OAUTH_DEVICE_CODE_GRANT_TYPE]: deviceCodeGrant(oauthDevice) },
+      grants: {
+        ...(input.oauthDevice
+          ? {
+              [OAUTH_DEVICE_CODE_GRANT_TYPE]: deviceCodeGrant(
+                input.oauthDevice,
+              ),
+            }
+          : {}),
+        ...(input.exchange
+          ? { [TOKEN_EXCHANGE_GRANT_TYPE]: tokenExchangeGrant(input.exchange) }
+          : {}),
+      },
+      clientAuthentication: input.serviceAccounts
+        ? { [SERVICE_ACCOUNT_AUTH_METHOD]: input.serviceAccounts }
+        : {},
     });
   },
 });

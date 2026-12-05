@@ -29,6 +29,10 @@ import {
 import { resolveOAuthResources, signAccessToken } from "./access-tokens.js";
 import { createAccessTokenVerifier } from "./credentials.js";
 import {
+  createServiceAccountStrategy,
+  type ServiceAccountConfiguration,
+} from "./service-accounts.js";
+import {
   ALL_SCOPES,
   gradiatedOAuthGrants,
   gradiatedOAuthProvider,
@@ -52,6 +56,9 @@ export interface AuthConfiguration {
   // Both are required to issue user tokens; tests of other auth flows omit them.
   oauthDevice?: OAuthDeviceService | undefined;
   describeMember?: DescribeMember | undefined;
+  // Services authenticating with Kubernetes service-account tokens (§5).
+  serviceAccounts?: ServiceAccountConfiguration | undefined;
+  serviceAccountFetch?: typeof fetch | undefined;
   github?: { clientId: string; clientSecret: string } | undefined;
   google?: { clientId: string; clientSecret: string } | undefined;
   onUserCreated: (user: {
@@ -214,9 +221,25 @@ export const createAuthService = (
             );
           }),
       }),
-      ...(configuration.oauthDevice
-        ? [gradiatedOAuthGrants(configuration.oauthDevice)]
-        : []),
+      gradiatedOAuthGrants({
+        oauthDevice: configuration.oauthDevice,
+        serviceAccounts: configuration.serviceAccounts
+          ? createServiceAccountStrategy(configuration.serviceAccounts, {
+              ...(configuration.serviceAccountFetch
+                ? { fetchImpl: configuration.serviceAccountFetch }
+                : {}),
+            })
+          : undefined,
+        exchange: configuration.describeMember
+          ? {
+              resources,
+              verifyAccessToken: (token, audience) =>
+                verifyAccessToken(token, audience),
+              describeMember: configuration.describeMember,
+              jwtOptions,
+            }
+          : undefined,
+      }),
       trainingJwt(configuration.baseUrl),
     ],
   });

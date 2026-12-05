@@ -1,8 +1,16 @@
+import { readLegacyOAuthAccessToken } from "@gradiated/contracts";
 import type { HttpBindings } from "@hono/node-server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+
+import {
+  ACCESS_TOKEN_PREFIX,
+  AuthError,
+  parseBearer,
+  type Verifier,
+} from "@gradiated/auth";
 
 import type { Caller } from "./api-client.js";
 import { renderIndexPage } from "./index-page.js";
@@ -14,20 +22,34 @@ export interface AppOptions extends ServerContext {
   publicUrl: string;
   consoleUrl: string;
   authorizationServer: string;
+  // Verifies a grada_ token for this resource (issuer, audience and JWKS of
+  // the API) before the API is asked who it names.
+  accessTokens: Verifier;
 }
 
 const SCOPES = ["mcp", "offline_access"];
 
-// A workspace API key or an OAuth access token from the API's authorization server.
-const CREDENTIAL = /^grado?_\S+$/;
+// docs/AUTH_TOKENS.md §4 step 1, by @gradiated/auth: an Authorization header
+// decides, even one that is not a bearer; x-api-key is read only without one.
+// A workspace API key, or a grada_ access token for this resource.
+const credential = (
+  context: Context,
+):
+  | { kind: "api_key" | "legacy_access_token" | "access_token"; value: string }
+  | undefined => {
+  const legacyToken = readLegacyOAuthAccessToken(context.req.raw.headers);
+  if (legacyToken) return { kind: "legacy_access_token", value: legacyToken };
 
-const credential = (context: Context): string | undefined => {
-  const bearer = context.req
-    .header("authorization")
-    ?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  const key = bearer ?? context.req.header("x-api-key");
+  const bearer = parseBearer(context.req.raw.headers);
+  if (bearer.kind === "api_key")
+    return { kind: "api_key", value: bearer.secret };
+  if (bearer.kind === "access")
+    return {
+      kind: "access_token",
+      value: `${ACCESS_TOKEN_PREFIX}${bearer.secret}`,
+    };
 
-  return key && CREDENTIAL.test(key) ? key : undefined;
+  return undefined;
 };
 
 // The load balancer appends the address it saw after any client-supplied ones.
@@ -48,10 +70,24 @@ const unauthorized = (
     },
   );
 
+const unavailable = (context: Context) =>
+  context.json(
+    {
+      jsonrpc: "2.0",
+      error: {
+        code: -32603,
+        message: "The credential could not be checked. Try again shortly.",
+      },
+      id: null,
+    },
+    503,
+  );
+
 export const createApp = ({
   publicUrl,
   consoleUrl,
   authorizationServer,
+  accessTokens,
   ...serverContext
 }: AppOptions) => {
   const { tools, credentials, metrics } = serverContext;
@@ -103,8 +139,8 @@ export const createApp = ({
   app.use("/mcp", bodyLimit({ maxSize: 1024 * 1024 }));
 
   app.all("/mcp", async (context) => {
-    const key = credential(context);
-    if (!key) {
+    const presented = credential(context);
+    if (!presented) {
       metrics?.authentication("missing");
       return unauthorized(
         context,
@@ -113,25 +149,51 @@ export const createApp = ({
       );
     }
 
+    // An access token is verified here, and its identity is cached under its
+    // verified claims, never its text (an ECDSA signature has two forms).
+    let cacheKey: string | undefined;
+    if (presented.kind === "access_token") {
+      let principal;
+      try {
+        principal = await accessTokens.verify(presented.value);
+      } catch (error) {
+        if (error instanceof AuthError && error.code === "keys_unavailable")
+          return unavailable(context);
+        metrics?.authentication("rejected");
+        return unauthorized(
+          context,
+          resourceMetadataUrl,
+          "The credential is unknown, expired or revoked.",
+        );
+      }
+      if (principal.kind !== "user" || principal.act) {
+        metrics?.authentication("rejected");
+        return unauthorized(
+          context,
+          resourceMetadataUrl,
+          "MCP takes a member's own access token.",
+        );
+      }
+      cacheKey = [
+        "access",
+        principal.clientId,
+        principal.sub,
+        principal.ws,
+        principal.iat,
+        principal.exp,
+        principal.jti ?? "",
+      ].join(":");
+    }
+
     const caller: Caller = {
-      credential: key,
+      credential: presented.value,
+      ...(cacheKey ? { cacheKey } : {}),
       forwardedFor: clientAddress(context),
     };
     const principal = await credentials
       .authenticate(caller)
       .catch(() => undefined);
-    if (principal === undefined)
-      return context.json(
-        {
-          jsonrpc: "2.0",
-          error: {
-            code: -32603,
-            message: "The credential could not be checked. Try again shortly.",
-          },
-          id: null,
-        },
-        503,
-      );
+    if (principal === undefined) return unavailable(context);
     if (!principal)
       return unauthorized(
         context,

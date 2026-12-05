@@ -1,16 +1,15 @@
 import { UuidSchema } from "@gradiated/contracts";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, gt, notInArray, sql } from "drizzle-orm";
+import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 
 import type { ControlDatabase } from "../db/client.js";
 import {
   OAUTH_DEVICE_CODE_STATUSES,
-  oauthAccessTokens,
   oauthClientResources,
   oauthClients,
   oauthDeviceCodes,
-  oauthDeviceRefreshTokens,
-  oauthRefreshTokens,
+  oauthResources,
 } from "../db/schema/index.js";
 
 type ControlTransaction = Parameters<
@@ -19,6 +18,12 @@ type ControlTransaction = Parameters<
 type OAuthDatabaseExecutor = ControlDatabase | ControlTransaction;
 
 const BufferSchema = z.instanceof(Buffer);
+
+// A code from an image before `resources` has only `resource`.
+const deviceCodeResources = sql<string[]>`case
+  when cardinality(${oauthDeviceCodes.resources}) > 0 then ${oauthDeviceCodes.resources}
+  when ${oauthDeviceCodes.resource} is not null then array[${oauthDeviceCodes.resource}]
+  else '{}'::text[] end`;
 
 const OAuthClientRecordSchema = z.object({
   clientId: z.string().min(1),
@@ -37,7 +42,7 @@ const DeviceCodeInsertSchema = z.object({
   clientId: z.string().min(1),
   clientName: z.string().min(1),
   scopes: z.array(z.string().min(1)),
-  resource: z.string().min(1),
+  resources: z.array(z.string().min(1)).min(1),
   status: z.enum(OAUTH_DEVICE_CODE_STATUSES),
   intervalSeconds: z.number().int().positive(),
   expiresAt: z.date(),
@@ -51,7 +56,7 @@ const DeviceCodeRecordSchema = z.object({
   clientId: z.string().min(1),
   clientName: z.string().min(1),
   scopes: z.array(z.string().min(1)),
-  resource: z.string().min(1),
+  resources: z.array(z.string().min(1)).min(1),
   status: z.enum(OAUTH_DEVICE_CODE_STATUSES),
   userId: UuidSchema.nullable(),
   workspaceId: UuidSchema.nullable(),
@@ -64,7 +69,7 @@ const DeviceCodeRecordSchema = z.object({
 const PendingDeviceCodeRecordSchema = DeviceCodeRecordSchema.pick({
   clientName: true,
   scopes: true,
-  resource: true,
+  resources: true,
   expiresAt: true,
 });
 
@@ -78,7 +83,7 @@ const ConsumedDeviceCodeRecordSchema = DeviceCodeRecordSchema.pick({
   userId: true,
   workspaceId: true,
   scopes: true,
-  resource: true,
+  resources: true,
 });
 
 const ApproveDeviceCodePatchSchema = z.object({
@@ -100,82 +105,24 @@ const PollDeviceCodePatchSchema = z.object({
   lastPolledAt: z.date(),
 });
 
-const DeviceRefreshTokenInsertSchema = z.object({
-  id: UuidSchema,
-  familyId: UuidSchema,
-  tokenHash: BufferSchema,
+const ResourceSeedSchema = z.object({
+  identifier: z.url(),
+  name: z.string().min(1),
+});
+
+const BuiltInClientSchema = z.object({
   clientId: z.string().min(1),
-  userId: UuidSchema,
-  workspaceId: UuidSchema,
-  scopes: z.array(z.string().min(1)),
-  resource: z.string().min(1),
-  expiresAt: z.date(),
-  createdAt: z.date(),
+  name: z.string().min(1),
+  scopes: z.array(z.string().min(1)).min(1),
+  grantTypes: z.array(z.string().min(1)).min(1),
+  tokenEndpointAuthMethod: z.string().min(1),
+  clientCredentialsScopes: z.array(z.string().min(1)),
+  resources: z.array(z.url()),
+  metadata: z.record(z.string(), z.unknown()).nullable(),
 });
 
-const DeviceRefreshTokenRecordSchema = z.object({
-  id: UuidSchema,
-  familyId: UuidSchema,
-  tokenHash: BufferSchema,
-  clientId: z.string().min(1),
-  userId: UuidSchema,
-  workspaceId: UuidSchema,
-  scopes: z.array(z.string().min(1)),
-  resource: z.string().min(1),
-  expiresAt: z.date(),
-  createdAt: z.date(),
-  rotatedAt: z.date().nullable(),
-  revokedAt: z.date().nullable(),
-});
-
-const DeviceRefreshTokenOwnerRecordSchema = DeviceRefreshTokenRecordSchema.pick(
-  {
-    familyId: true,
-    clientId: true,
-  },
-);
-
-const RotateRefreshTokenPatchSchema = z.object({
-  rotatedAt: z.date(),
-});
-
-const RevokeRefreshTokenPatchSchema = z.object({
-  revokedAt: z.date(),
-});
-
-const OAuthAccessTokenInsertSchema = z.object({
-  id: UuidSchema,
-  token: z.string().min(1),
-  clientId: z.string().min(1),
-  userId: UuidSchema,
-  referenceId: UuidSchema,
-  resources: z.array(z.string().min(1)),
-  scopes: z.array(z.string().min(1)),
-  createdAt: z.date(),
-  expiresAt: z.date(),
-});
-
-const ConsumedBetterAuthOpaqueTokenSchema = z.object({
-  id: UuidSchema,
-  clientId: z.string().min(1),
-  userId: UuidSchema.nullable(),
-  referenceId: z.string().nullable(),
-  refreshId: UuidSchema.nullable(),
-  scopes: z.array(z.string()),
-});
-
-const BetterAuthRefreshRevokePatchSchema = z.object({
-  revoked: z.date(),
-  rotatedAt: z.null(),
-  rotationReplayResponse: z.null(),
-  rotationReplayExpiresAt: z.null(),
-});
-
-const BetterAuthRefreshClearReplayPatchSchema = z.object({
-  rotationReplayResponse: z.null(),
-  rotationReplayExpiresAt: z.null(),
-});
-
+export type OAuthResourceSeed = z.infer<typeof ResourceSeedSchema>;
+export type BuiltInOAuthClient = z.infer<typeof BuiltInClientSchema>;
 export type OAuthClientRecord = z.infer<typeof OAuthClientRecordSchema>;
 export type DeviceCodeInsert = z.infer<typeof DeviceCodeInsertSchema>;
 export type DeviceCodeRecord = z.infer<typeof DeviceCodeRecordSchema>;
@@ -187,21 +134,6 @@ export type DeviceCodeStatusRecord = z.infer<
 >;
 export type ConsumedDeviceCodeRecord = z.infer<
   typeof ConsumedDeviceCodeRecordSchema
->;
-export type DeviceRefreshTokenInsert = z.infer<
-  typeof DeviceRefreshTokenInsertSchema
->;
-export type DeviceRefreshTokenRecord = z.infer<
-  typeof DeviceRefreshTokenRecordSchema
->;
-export type DeviceRefreshTokenOwnerRecord = z.infer<
-  typeof DeviceRefreshTokenOwnerRecordSchema
->;
-export type OAuthAccessTokenInsert = z.infer<
-  typeof OAuthAccessTokenInsertSchema
->;
-export type ConsumedBetterAuthOpaqueToken = z.infer<
-  typeof ConsumedBetterAuthOpaqueTokenSchema
 >;
 
 export interface OAuthDeviceStore {
@@ -239,28 +171,9 @@ export interface OAuthDeviceStore {
     id: string;
     now: Date;
   }): Promise<ConsumedDeviceCodeRecord | undefined>;
-  insertDeviceRefreshToken(record: DeviceRefreshTokenInsert): Promise<void>;
-  insertOAuthAccessToken(record: OAuthAccessTokenInsert): Promise<void>;
-  findDeviceRefreshTokenByHashForUpdate(
-    tokenHash: Buffer,
-  ): Promise<DeviceRefreshTokenRecord | undefined>;
-  markDeviceRefreshTokenRotated(input: {
-    id: string;
-    now: Date;
-  }): Promise<boolean>;
-  findDeviceRefreshTokenOwnerByHash(
-    tokenHash: Buffer,
-  ): Promise<DeviceRefreshTokenOwnerRecord | undefined>;
-  revokeDeviceRefreshTokenFamily(familyId: string, now: Date): Promise<void>;
-  takeBetterAuthOpaqueTokenByHash(
-    tokenHash: string,
-  ): Promise<ConsumedBetterAuthOpaqueToken | undefined>;
-  revokeBetterAuthRefreshToken(input: {
-    refreshId: string;
-    clientId: string;
-    userId: string;
-    now: Date;
-  }): Promise<void>;
+  releaseConsumedDeviceCode(input: { id: string; now: Date }): Promise<void>;
+  ensureResources(resources: readonly OAuthResourceSeed[]): Promise<void>;
+  upsertBuiltInClient(client: BuiltInOAuthClient, now: Date): Promise<void>;
 }
 
 const buildOAuthDeviceStore = (
@@ -302,7 +215,10 @@ const buildOAuthDeviceStore = (
   async insertDeviceCode(record) {
     const parsed = DeviceCodeInsertSchema.parse(record);
 
-    await database.insert(oauthDeviceCodes).values(parsed);
+    // `resource` too, for images from before `resources` during a rollout.
+    await database
+      .insert(oauthDeviceCodes)
+      .values({ ...parsed, resource: parsed.resources[0] });
   },
 
   async findPendingDeviceCodeByUserCodeHash(userCodeHash, now) {
@@ -313,7 +229,7 @@ const buildOAuthDeviceStore = (
       .select({
         clientName: oauthDeviceCodes.clientName,
         scopes: oauthDeviceCodes.scopes,
-        resource: oauthDeviceCodes.resource,
+        resources: deviceCodeResources,
         expiresAt: oauthDeviceCodes.expiresAt,
       })
       .from(oauthDeviceCodes)
@@ -392,7 +308,10 @@ const buildOAuthDeviceStore = (
     const parsedHash = BufferSchema.parse(deviceCodeHash);
 
     const [row] = await database
-      .select()
+      .select({
+        ...getTableColumns(oauthDeviceCodes),
+        resources: deviceCodeResources,
+      })
       .from(oauthDeviceCodes)
       .where(eq(oauthDeviceCodes.deviceCodeHash, parsedHash))
       .limit(1);
@@ -462,7 +381,7 @@ const buildOAuthDeviceStore = (
         userId: oauthDeviceCodes.userId,
         workspaceId: oauthDeviceCodes.workspaceId,
         scopes: oauthDeviceCodes.scopes,
-        resource: oauthDeviceCodes.resource,
+        resources: deviceCodeResources,
       });
 
     return consumed
@@ -470,136 +389,91 @@ const buildOAuthDeviceStore = (
       : undefined;
   },
 
-  async insertDeviceRefreshToken(record) {
-    const parsed = DeviceRefreshTokenInsertSchema.parse(record);
-
-    await database.insert(oauthDeviceRefreshTokens).values(parsed);
-  },
-
-  async insertOAuthAccessToken(record) {
-    const parsed = OAuthAccessTokenInsertSchema.parse(record);
-
-    await database.insert(oauthAccessTokens).values(parsed);
-  },
-
-  async findDeviceRefreshTokenByHashForUpdate(tokenHash) {
-    const parsedHash = BufferSchema.parse(tokenHash);
-
-    const [row] = await database
-      .select()
-      .from(oauthDeviceRefreshTokens)
-      .where(eq(oauthDeviceRefreshTokens.tokenHash, parsedHash))
-      .for("update")
-      .limit(1);
-
-    return row ? DeviceRefreshTokenRecordSchema.parse(row) : undefined;
-  },
-
-  async markDeviceRefreshTokenRotated(input) {
+  async releaseConsumedDeviceCode(input) {
     const parsedId = UuidSchema.parse(input.id);
-    const patch = RotateRefreshTokenPatchSchema.parse({
-      rotatedAt: input.now,
-    });
+    const parsedNow = z.date().parse(input.now);
 
-    const rotated = await database
-      .update(oauthDeviceRefreshTokens)
-      .set(patch)
+    await database
+      .update(oauthDeviceCodes)
+      .set({ status: "approved" })
       .where(
         and(
-          eq(oauthDeviceRefreshTokens.id, parsedId),
-          isNull(oauthDeviceRefreshTokens.rotatedAt),
-          isNull(oauthDeviceRefreshTokens.revokedAt),
+          eq(oauthDeviceCodes.id, parsedId),
+          eq(oauthDeviceCodes.status, "consumed"),
+          gt(oauthDeviceCodes.expiresAt, parsedNow),
         ),
-      )
-      .returning({ id: oauthDeviceRefreshTokens.id });
-
-    return rotated.length > 0;
+      );
   },
 
-  async findDeviceRefreshTokenOwnerByHash(tokenHash) {
-    const parsedHash = BufferSchema.parse(tokenHash);
+  // The provider seeds resource settings itself; rows must exist first for client links.
+  async ensureResources(resources) {
+    const parsed = z.array(ResourceSeedSchema).parse(resources);
+    if (parsed.length === 0) return;
 
-    const [row] = await database
-      .select({
-        familyId: oauthDeviceRefreshTokens.familyId,
-        clientId: oauthDeviceRefreshTokens.clientId,
+    await database
+      .insert(oauthResources)
+      .values(
+        parsed.map((resource) => ({
+          id: uuidv7(),
+          identifier: resource.identifier,
+          name: resource.name,
+        })),
+      )
+      .onConflictDoNothing({ target: oauthResources.identifier });
+  },
+
+  async upsertBuiltInClient(client, now) {
+    const parsed = BuiltInClientSchema.parse(client);
+    const parsedNow = z.date().parse(now);
+    const fields = {
+      name: parsed.name,
+      scopes: parsed.scopes,
+      grantTypes: parsed.grantTypes,
+      tokenEndpointAuthMethod: parsed.tokenEndpointAuthMethod,
+      clientCredentialsScopes: parsed.clientCredentialsScopes,
+      metadata: parsed.metadata,
+      redirectUris: [],
+      responseTypes: [],
+      skipConsent: true,
+      updatedAt: parsedNow,
+    };
+
+    await database
+      .insert(oauthClients)
+      .values({
+        id: uuidv7(),
+        clientId: parsed.clientId,
+        createdAt: parsedNow,
+        // Only a new client starts enabled: disabling one revokes it, and a
+        // restart must not undo that (docs/AUTH_TOKENS.md §5).
+        disabled: false,
+        ...fields,
       })
-      .from(oauthDeviceRefreshTokens)
-      .where(eq(oauthDeviceRefreshTokens.tokenHash, parsedHash))
-      .limit(1);
-
-    return row ? DeviceRefreshTokenOwnerRecordSchema.parse(row) : undefined;
-  },
-
-  async revokeDeviceRefreshTokenFamily(familyId, now) {
-    const parsedFamilyId = UuidSchema.parse(familyId);
-    const patch = RevokeRefreshTokenPatchSchema.parse({ revokedAt: now });
+      .onConflictDoUpdate({ target: oauthClients.clientId, set: fields });
 
     await database
-      .update(oauthDeviceRefreshTokens)
-      .set(patch)
+      .delete(oauthClientResources)
       .where(
         and(
-          eq(oauthDeviceRefreshTokens.familyId, parsedFamilyId),
-          isNull(oauthDeviceRefreshTokens.revokedAt),
+          eq(oauthClientResources.clientId, parsed.clientId),
+          parsed.resources.length > 0
+            ? notInArray(oauthClientResources.resourceId, parsed.resources)
+            : undefined,
         ),
       );
-  },
+    if (parsed.resources.length === 0) return;
 
-  async takeBetterAuthOpaqueTokenByHash(tokenHash) {
-    const parsedHash = z.string().min(1).parse(tokenHash);
-
-    const [deleted] = await database
-      .delete(oauthAccessTokens)
-      .where(
-        and(
-          eq(oauthAccessTokens.token, parsedHash),
-          isNull(oauthAccessTokens.revoked),
-        ),
+    await database
+      .insert(oauthClientResources)
+      .values(
+        parsed.resources.map((resourceId) => ({
+          id: uuidv7(),
+          clientId: parsed.clientId,
+          resourceId,
+          createdAt: parsedNow,
+        })),
       )
-      .returning({
-        id: oauthAccessTokens.id,
-        clientId: oauthAccessTokens.clientId,
-        userId: oauthAccessTokens.userId,
-        referenceId: oauthAccessTokens.referenceId,
-        refreshId: oauthAccessTokens.refreshId,
-        scopes: oauthAccessTokens.scopes,
-      });
-
-    return deleted
-      ? ConsumedBetterAuthOpaqueTokenSchema.parse(deleted)
-      : undefined;
-  },
-
-  async revokeBetterAuthRefreshToken(input) {
-    const parsedRefreshId = UuidSchema.parse(input.refreshId);
-    const parsedClientId = z.string().min(1).parse(input.clientId);
-    const parsedUserId = UuidSchema.parse(input.userId);
-    const revokePatch = BetterAuthRefreshRevokePatchSchema.parse({
-      revoked: input.now,
-      rotatedAt: null,
-      rotationReplayResponse: null,
-      rotationReplayExpiresAt: null,
-    });
-    const clearReplayPatch = BetterAuthRefreshClearReplayPatchSchema.parse({
-      rotationReplayResponse: null,
-      rotationReplayExpiresAt: null,
-    });
-
-    await database
-      .update(oauthRefreshTokens)
-      .set(revokePatch)
-      .where(eq(oauthRefreshTokens.id, parsedRefreshId));
-
-    await database
-      .update(oauthRefreshTokens)
-      .set(clearReplayPatch)
-      .where(
-        and(
-          eq(oauthRefreshTokens.clientId, parsedClientId),
-          eq(oauthRefreshTokens.userId, parsedUserId),
-        ),
-      );
+      .onConflictDoNothing();
   },
 });
 

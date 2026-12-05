@@ -1,7 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { describe, expect, it, vi } from "vitest";
+import { AuthError, type Principal, type Verifier } from "@gradiated/auth";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApiClient, MAX_RESULT_CHARACTERS } from "../src/api-client.js";
 import { createApp } from "../src/app.js";
@@ -13,12 +14,62 @@ import { buildTools } from "../src/tools/definitions.js";
 
 const workspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a94";
 const apiKey = `grad_${"a".repeat(43)}`;
-const oauthToken = `grado_${"t".repeat(32)}`;
-const tools = buildTools(loadApiDocument());
+const oauthToken = `grada_${"t".repeat(32)}`;
+// The same member's next access token after a refresh.
+const rolledOverToken = `grada_${"n".repeat(32)}`;
+// The same member's token from another OAuth client.
+const otherClientToken = `grada_${"o".repeat(32)}`;
+// Another encoding of oauthToken (the high-S form of its signature): the
+// verifier finds the same claims in it.
+const reencodedToken = `grada_${"r".repeat(32)}`;
+const delegatedToken = `grada_${"d".repeat(32)}`;
+let tokenLifetimeMs = 600_000;
 
-const identity = (type: "api_key" | "oauth_token") => ({
+const principal = (overrides: Partial<Principal> = {}): Principal => ({
+  kind: "user",
+  sub: "0198ae5a-2529-7c1a-801b-dc9d5f876a95",
+  ws: workspaceId,
+  org: "0198ae59-294a-73a9-9d2f-962449d34226",
+  scopes: ["mcp"],
+  clientId: "client-a",
+  act: null,
+  jti: "jti-t",
+  iat: 1_764_849_000,
+  exp: 1_764_849_600,
+  ...overrides,
+});
+
+// Stands in for @gradiated/auth's verifier over the API's keys.
+const verified: Record<string, Principal> = {
+  [oauthToken]: principal(),
+  [reencodedToken]: principal(),
+  [rolledOverToken]: principal({ jti: "jti-n" }),
+  [otherClientToken]: principal({ clientId: "client-b", jti: "jti-o" }),
+  [delegatedToken]: principal({ act: { sub: "service:grad" } }),
+};
+const fakeVerifier = (
+  verify: (token: string) => Promise<Principal> = async (token) => {
+    const found = verified[token];
+    if (!found) throw new AuthError("invalid_token", "signature", "refused");
+    return found;
+  },
+): Verifier => ({ verify });
+const tools = buildTools(loadApiDocument());
+const legacyToken = `grado_${"o".repeat(32)}`;
+
+const identity = (type: "api_key" | "oauth_token", authorization = "") => ({
   type,
-  id: "0198ae6f-68b0-7644-812d-c4bf16a926e3",
+  id: type === "api_key" ? "0198ae6f-68b0-7644-812d-c4bf16a926e3" : null,
+  client_id:
+    type === "api_key"
+      ? null
+      : authorization.includes(otherClientToken)
+        ? "client-b"
+        : "client-a",
+  expires_at:
+    type === "api_key"
+      ? null
+      : new Date(Date.now() + tokenLifetimeMs).toISOString(),
   organization_id: "0198ae59-294a-73a9-9d2f-962449d34226",
   workspace_id: workspaceId,
   workspace_name: "Default",
@@ -55,15 +106,22 @@ type Handler = (
   init: RequestInit | undefined,
 ) => Response | Promise<Response>;
 
+// Expires entries as Valkey's SET EX does, on the (fakeable) Date clock.
 const memoryStore = () => {
   const entries = new Map<string, string>();
+  const expiry = new Map<string, number>();
   const store: CacheStore = {
-    get: async (key) => entries.get(key) ?? null,
-    set: async (key, value) => {
+    get: async (key) =>
+      (expiry.get(key) ?? Infinity) > Date.now()
+        ? (entries.get(key) ?? null)
+        : null,
+    set: async (key, value, ttlSeconds) => {
       entries.set(key, value);
+      expiry.set(key, Date.now() + ttlSeconds * 1000);
     },
     delete: async (key) => {
       entries.delete(key);
+      expiry.delete(key);
     },
   };
 
@@ -74,10 +132,12 @@ const testApp = ({
   api = () => undefined,
   inference = () => Response.json({ id: "chatcmpl-1" }),
   credentialStatus = 200,
+  accessTokens = fakeVerifier(),
 }: {
   api?: (url: URL, init: RequestInit | undefined) => Response | undefined;
   inference?: Handler;
   credentialStatus?: number;
+  accessTokens?: Verifier;
 } = {}) => {
   let inferenceKeys = 0;
   const fetchApi = vi.fn(
@@ -89,7 +149,11 @@ const testApp = ({
 
       if (
         authorization !== `Bearer ${apiKey}` &&
-        authorization !== `Bearer ${oauthToken}`
+        authorization !== `Bearer ${oauthToken}` &&
+        authorization !== `Bearer ${rolledOverToken}` &&
+        authorization !== `Bearer ${otherClientToken}` &&
+        authorization !== `Bearer ${legacyToken}` &&
+        authorization !== `Bearer ${reencodedToken}`
       )
         return Response.json({ code: "unauthenticated" }, { status: 401 });
 
@@ -98,7 +162,8 @@ const testApp = ({
       if (url.pathname === "/api/v1/credentials/current")
         return Response.json(
           identity(
-            authorization.includes("grado_") ? "oauth_token" : "api_key",
+            /^Bearer grad[ao]_/.test(authorization) ? "oauth_token" : "api_key",
+            authorization,
           ),
         );
       if (url.pathname === "/api/v1/credentials/current/inference-keys")
@@ -139,6 +204,7 @@ const testApp = ({
     publicUrl: "https://mcp.gradiated.com",
     consoleUrl: "https://console.gradiated.com",
     authorizationServer: "https://api.gradiated.com/api/auth",
+    accessTokens,
   });
 
   return { app, fetchApi, entries, metrics };
@@ -209,6 +275,104 @@ describe("authentication", () => {
     expect(fetchApi).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a refresh token", `gradr_${"r".repeat(43)}`],
+    ["a bare JWT", "eyJhbGciOiJFUzI1NiJ9.e30.sig"],
+  ])("refuses %s without asking the API", async (_name, secret) => {
+    const { app, fetchApi } = testApp();
+
+    const response = await rpc(
+      app,
+      "tools/list",
+      {},
+      { Authorization: `Bearer ${secret}` },
+    );
+
+    expect(response.status).toBe(401);
+    expect(fetchApi).not.toHaveBeenCalled();
+  });
+
+  // docs/AUTH_TOKENS.md §4 step 1: Authorization decides; x-api-key only without it.
+  it.each([
+    ["a Basic header", `Basic ${Buffer.from("user:pass").toString("base64")}`],
+    ["an empty Authorization header", ""],
+    ["an unknown bearer", "Bearer opaque-token"],
+  ])(
+    "does not fall back to x-api-key under %s",
+    async (_name, authorization) => {
+      const { app, fetchApi } = testApp();
+
+      const response = await rpc(
+        app,
+        "tools/list",
+        {},
+        { Authorization: authorization, "X-Api-Key": apiKey },
+      );
+
+      expect(response.status).toBe(401);
+      expect(fetchApi).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reads x-api-key without an Authorization header", async () => {
+    const { app } = testApp();
+
+    expect(
+      (await rpc(app, "tools/list", {}, { "X-Api-Key": ` ${apiKey} ` })).status,
+    ).toBe(200);
+  });
+
+  it.each([
+    ["an access token the verifier refuses", `grada_${"x".repeat(32)}`],
+    ["a delegated token", delegatedToken],
+  ])("refuses %s without asking the API", async (_name, secret) => {
+    const { app, fetchApi } = testApp();
+
+    const response = await rpc(
+      app,
+      "tools/list",
+      {},
+      { Authorization: `Bearer ${secret}` },
+    );
+
+    expect(response.status).toBe(401);
+    expect(fetchApi).not.toHaveBeenCalled();
+  });
+
+  it("answers 503 while the API's signing keys are unavailable", async () => {
+    const { app, fetchApi } = testApp({
+      accessTokens: fakeVerifier(async () => {
+        throw new AuthError("keys_unavailable", "keys_unavailable", "down");
+      }),
+    });
+
+    const response = await rpc(
+      app,
+      "tools/list",
+      {},
+      { Authorization: `Bearer ${oauthToken}` },
+    );
+
+    expect(response.status).toBe(503);
+    expect(fetchApi).not.toHaveBeenCalled();
+  });
+
+  // The cache key is the verified claims, so another encoding of the same
+  // token (ECDSA signatures are malleable) shares its entry.
+  it("caches an access token's identity under its verified claims", async () => {
+    const { app, fetchApi } = testApp();
+
+    await rpc(app, "tools/list", {}, { Authorization: `Bearer ${oauthToken}` });
+    await rpc(
+      app,
+      "tools/list",
+      {},
+      { Authorization: `Bearer ${reencodedToken}` },
+    );
+
+    expect(calls(fetchApi, "/api/v1/credentials/current")).toHaveLength(1);
+  });
+
   it("rejects a key the API does not accept", async () => {
     const { app } = testApp();
 
@@ -242,6 +406,16 @@ describe("authentication", () => {
     expect(stored).not.toContain(workspaceId);
     expect(stored).not.toContain("ada@example.com");
     expect([...entries.keys()].join("")).not.toContain(apiKey.slice(5));
+  });
+
+  it("checks a legacy OAuth access token with the API during the rollout", async () => {
+    const { app, fetchApi } = testApp();
+    const result = await callTool(app, "list_tasks", {}, legacyToken);
+    expect(echoed(result).path).toBe(`/api/v1/workspaces/${workspaceId}/tasks`);
+    const [, init] = fetchApi.mock.calls.at(-1)!;
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      `Bearer ${legacyToken}`,
+    );
   });
 
   it("acts with an OAuth access token in its workspace", async () => {
@@ -524,6 +698,98 @@ describe("call_model", () => {
     );
     expect(exported).toContain(
       'gradiated_mcp_inference_credentials_total{result="cached",service="mcp"} 2',
+    );
+  });
+});
+
+describe("inference keys across a member's tokens", () => {
+  const messages = [{ role: "user", content: "Hello" }];
+
+  afterEach(() => {
+    vi.useRealTimers();
+    tokenLifetimeMs = 600_000;
+  });
+
+  it("keeps each OAuth client's key apart", async () => {
+    const { app, metrics } = testApp({
+      inference: () => Response.json({ id: "chatcmpl-1" }),
+    });
+    const call = (token: string) =>
+      callTool(app, "call_model", { model: "acme/support", messages }, token);
+
+    await call(oauthToken);
+    await call(otherClientToken);
+
+    expect(await metrics.registry.metrics()).toContain(
+      'gradiated_mcp_inference_credentials_total{result="minted",service="mcp"} 2',
+    );
+  });
+
+  it("checks an access token again once it has expired", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    tokenLifetimeMs = 60_000;
+    const { app, fetchApi } = testApp();
+    const identityChecks = () =>
+      fetchApi.mock.calls.filter(
+        ([input]) =>
+          new URL(String(input)).pathname === "/api/v1/credentials/current",
+      ).length;
+
+    await rpc(app, "tools/list", {}, { Authorization: `Bearer ${oauthToken}` });
+    await rpc(app, "tools/list", {}, { Authorization: `Bearer ${oauthToken}` });
+    expect(identityChecks()).toBe(1);
+
+    vi.setSystemTime(Date.now() + 61_000);
+    await rpc(app, "tools/list", {}, { Authorization: `Bearer ${oauthToken}` });
+    expect(identityChecks()).toBe(2);
+  });
+
+  it("checks an access token's member again after 15 s", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    const { app, fetchApi } = testApp();
+    const identityChecks = () =>
+      fetchApi.mock.calls.filter(
+        ([input]) =>
+          new URL(String(input)).pathname === "/api/v1/credentials/current",
+      ).length;
+    const list = (credential: string) =>
+      rpc(app, "tools/list", {}, { Authorization: `Bearer ${credential}` });
+
+    await list(oauthToken);
+    vi.setSystemTime(Date.now() + 14_000);
+    await list(oauthToken);
+    expect(identityChecks()).toBe(1);
+
+    vi.setSystemTime(Date.now() + 2_000);
+    await list(oauthToken);
+    expect(identityChecks()).toBe(2);
+
+    // An API key's identity is still cached for longer.
+    await list(apiKey);
+    vi.setSystemTime(Date.now() + 60_000);
+    await list(apiKey);
+    expect(identityChecks()).toBe(3);
+  });
+
+  it("shares one key between a member's overlapping access tokens", async () => {
+    const { app, fetchApi, metrics } = testApp({
+      inference: () => Response.json({ id: "chatcmpl-1" }),
+    });
+    const call = (token: string) =>
+      callTool(app, "call_model", { model: "acme/support", messages }, token);
+
+    await call(oauthToken);
+    await call(rolledOverToken);
+
+    const keys = fetchApi.mock.calls
+      .filter(([input]) => new URL(String(input)).host === "inference.internal")
+      .map(([, init]) => new Headers(init?.headers).get("authorization"));
+    expect(keys).toEqual([
+      `Bearer grad_${"1".repeat(43)}`,
+      `Bearer grad_${"1".repeat(43)}`,
+    ]);
+    expect(await metrics.registry.metrics()).toContain(
+      'gradiated_mcp_inference_credentials_total{result="minted",service="mcp"} 1',
     );
   });
 });

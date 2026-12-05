@@ -16,6 +16,9 @@ const INFERENCE_TIMEOUT_MS = 300_000;
 
 export interface Caller {
   credential: string;
+  // Where the identity is cached: an access token's verified claims, so two
+  // encodings of one token share it. API keys are cached under the key.
+  cacheKey?: string;
   // The end client's address, so the API's per-IP limits apply to it and not to this service.
   forwardedFor: string | undefined;
 }

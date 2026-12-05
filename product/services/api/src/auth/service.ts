@@ -2,15 +2,15 @@ import { APIError } from "better-auth/api";
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { emailOTP, magicLink, openAPI } from "better-auth/plugins";
+import { emailOTP, magicLink, openAPI, signJWT } from "better-auth/plugins";
 import { v7 as uuidv7 } from "uuid";
 
 import {
   betterAuthSchema,
+  ControlServiceError,
   OAUTH_DEVICE_CODE_GRANT_TYPE,
-  OAUTH_TRAINING_SCOPE,
-  OAUTH_WORKSPACE_SCOPE,
   type ControlDatabase,
+  type OAuthDeviceService,
 } from "@gradiated/control";
 
 import {
@@ -19,14 +19,21 @@ import {
 } from "./impersonation.js";
 import {
   DISABLED_JWT_PATHS,
+  jwtPluginOptions,
+  signLegacyTrainingToken,
   signServiceToken,
-  signTrainingToken,
   trainingJwt,
+  type LegacyTrainingTokenSubject,
 } from "./training-tokens.js";
 
+import { resolveOAuthResources, signAccessToken } from "./access-tokens.js";
+import { createAccessTokenVerifier } from "./credentials.js";
 import {
-  mcpOAuthProvider,
+  ALL_SCOPES,
+  gradiatedOAuthGrants,
+  gradiatedOAuthProvider,
   nativeLoopbackRegistration,
+  type DescribeMember,
   type OAuthConfiguration,
   type OAuthServerApi,
 } from "./oauth.js";
@@ -42,6 +49,9 @@ import type { AuthService } from "../types.js";
 export interface AuthConfiguration {
   baseUrl: string;
   oauth: OAuthConfiguration;
+  // Both are required to issue user tokens; tests of other auth flows omit them.
+  oauthDevice?: OAuthDeviceService | undefined;
+  describeMember?: DescribeMember | undefined;
   github?: { clientId: string; clientSecret: string } | undefined;
   google?: { clientId: string; clientSecret: string } | undefined;
   onUserCreated: (user: {
@@ -109,8 +119,11 @@ export const createAuthService = (
   database: ControlDatabase,
   configuration: AuthConfiguration,
 ): AuthService => {
-  const trainingResource =
-    configuration.oauth.trainingResource ?? configuration.baseUrl;
+  const resources = resolveOAuthResources({
+    baseUrl: configuration.baseUrl,
+    ...configuration.oauth,
+  });
+  const jwtOptions = jwtPluginOptions(configuration.baseUrl);
   const auth = betterAuth({
     appName: "Gradiated",
     basePath: "/api/auth",
@@ -187,8 +200,23 @@ export const createAuthService = (
         storeOTP: "hashed",
       }),
       openAPI({ disableDefaultReference: true }),
-      nativeLoopbackRegistration(trainingResource),
-      mcpOAuthProvider({ ...configuration.oauth, trainingResource }),
+      nativeLoopbackRegistration(resources),
+      gradiatedOAuthProvider({
+        consoleUrl: configuration.oauth.consoleUrl,
+        resources,
+        legacyTokenIssuance: configuration.oauth.legacyTokenIssuance ?? false,
+        describeMember:
+          configuration.describeMember ??
+          (async () => {
+            throw new ControlServiceError(
+              "forbidden",
+              "Token issuance is not configured.",
+            );
+          }),
+      }),
+      ...(configuration.oauthDevice
+        ? [gradiatedOAuthGrants(configuration.oauthDevice)]
+        : []),
       trainingJwt(configuration.baseUrl),
     ],
   });
@@ -223,11 +251,7 @@ export const createAuthService = (
           OAUTH_DEVICE_CODE_GRANT_TYPE,
         ]),
       ],
-      scopes_supported: [
-        OAUTH_WORKSPACE_SCOPE,
-        OAUTH_TRAINING_SCOPE,
-        "offline_access",
-      ],
+      scopes_supported: ALL_SCOPES,
     };
 
     const headers = new Headers(response.headers);
@@ -238,12 +262,46 @@ export const createAuthService = (
     });
   };
 
+  const verifyAccessToken = createAccessTokenVerifier({
+    issuer: configuration.baseUrl,
+    jwks: async () => {
+      const response = await auth.handler(
+        new Request(
+          `${configuration.baseUrl.replace(/\/+$/, "")}/api/auth/jwks`,
+        ),
+      );
+      if (!response.ok)
+        throw new Error(`The JWKS answered ${response.status}.`);
+
+      return (await response.json()) as { keys?: unknown };
+    },
+  });
+
   return {
+    verifyAccessToken,
+    legacyTokenIssuance: configuration.oauth.legacyTokenIssuance ?? false,
     githubAccessToken: async (headers) =>
       configuration.github ? readGithubAccessToken(auth.api, headers) : null,
     handler: (request) => auth.handler(request),
-    signTrainingToken: (subject) =>
-      signTrainingToken((input) => auth.api.signJWT(input), subject),
+    resources,
+    signAccessToken: async (subject) => {
+      const context = await auth.$context;
+
+      return signAccessToken(
+        (input) =>
+          signJWT({ context } as never, { options: jwtOptions, ...input }),
+        subject,
+      );
+    },
+    ...(configuration.oauth.legacyTokenIssuance
+      ? {
+          signLegacyTrainingToken: (subject: LegacyTrainingTokenSubject) =>
+            signLegacyTrainingToken(
+              (input) => auth.api.signJWT(input),
+              subject,
+            ),
+        }
+      : {}),
     signServiceToken: (subject) =>
       signServiceToken((input) => auth.api.signJWT(input), subject),
     authorizationServerMetadata,

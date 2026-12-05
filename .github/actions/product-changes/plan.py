@@ -82,6 +82,8 @@ JOB_PATHS = {
     ),
     "tooling": (
         "product/scripts/*",
+        "product/vendor/*",
+        "tools/vendor/*",
         "product/mprocs.yaml",
         "product/tsconfig.scripts.json",
         "tools/deployment/*",

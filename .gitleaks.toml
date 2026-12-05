@@ -98,3 +98,12 @@ stopwords = [
   "invalid",
   "test-only",
 ]
+
+# The shared auth-token test vectors from Gradiated/grad (spec/fixtures/auth/):
+# JWTs and a JWKS signed by a throwaway P-256 key generated for the fixture,
+# with no matching secret anywhere. They must stay byte-for-byte as published.
+[[allowlists]]
+description = "Throwaway-key auth token test vectors"
+targetRules = ["jwt", "generic-api-key"]
+# auth-tokens.json is the earlier copy, still in this branch's history.
+paths = ['''^product/services/api/test/fixtures/(auth-tokens|auth/(tokens|jwks))\.json$''']

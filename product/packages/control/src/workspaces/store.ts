@@ -1,4 +1,4 @@
-import { and, arrayContains, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, arrayContains, eq, gt, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import {
   WorkspaceSchema,
@@ -36,7 +36,8 @@ export const OAUTH_TRAINING_SCOPE = "training";
 
 const CredentialOwnerRecordSchema = z.object({
   credential: z.enum(["api_key", "oauth_token"]),
-  credentialId: UuidSchema,
+  // An API key's ID; access tokens have none.
+  credentialId: UuidSchema.nullable(),
   organizationId: UuidSchema,
   workspaceId: UuidSchema,
   // The OAuth client a token was issued to; API keys have none.
@@ -96,37 +97,50 @@ export const createWorkspaceStore = (database: ControlDatabase) => ({
       ? CredentialOwnerRecordSchema.parse({ ...record, credential: "api_key" })
       : undefined;
   },
-  // The OAuth provider stores a hash of the token and the consented workspace as its reference ID.
-  async findActiveOAuthTokenOwner(tokenHash: string, now: Date) {
+  async findActiveLegacyAccessToken(
+    tokenHash: string,
+    scope: string,
+    now: Date,
+  ) {
     const [record] = await database
       .select({
-        credentialId: oauthAccessTokens.id,
-        oauthClientId: oauthAccessTokens.clientId,
-        organizationId: workspaces.organizationId,
-        workspaceId: workspaces.id,
-        user: ownerColumns,
+        userId: oauthAccessTokens.userId,
+        workspaceId: oauthAccessTokens.referenceId,
+        clientId: oauthAccessTokens.clientId,
+        expiresAt: oauthAccessTokens.expiresAt,
       })
       .from(oauthAccessTokens)
-      .innerJoin(users, eq(users.id, oauthAccessTokens.userId))
-      .innerJoin(
-        workspaces,
-        eq(sql`${workspaces.id}::text`, oauthAccessTokens.referenceId),
-      )
       .where(
         and(
           eq(oauthAccessTokens.token, tokenHash),
           isNull(oauthAccessTokens.revoked),
           gt(oauthAccessTokens.expiresAt, now),
-          arrayContains(oauthAccessTokens.scopes, [OAUTH_WORKSPACE_SCOPE]),
+          arrayContains(oauthAccessTokens.scopes, [scope]),
         ),
       )
       .limit(1);
 
+    if (!record) return undefined;
+    const parsed = z
+      .object({
+        userId: UuidSchema,
+        workspaceId: UuidSchema,
+        clientId: z.string().min(1),
+        expiresAt: z.date(),
+      })
+      .safeParse(record);
+
+    return parsed.success ? parsed.data : undefined;
+  },
+  async findUser(userId: string) {
+    const [record] = await database
+      .select(ownerColumns)
+      .from(users)
+      .where(eq(users.id, UuidSchema.parse(userId)))
+      .limit(1);
+
     return record
-      ? CredentialOwnerRecordSchema.parse({
-          ...record,
-          credential: "oauth_token",
-        })
+      ? CredentialOwnerRecordSchema.shape.user.parse(record)
       : undefined;
   },
   async findWorkspaceNames(workspaceId: string) {

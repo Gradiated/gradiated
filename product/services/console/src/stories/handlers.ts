@@ -1046,7 +1046,7 @@ export const oauthDeviceHandlers = (currentUser: CurrentUser = user) => [
     HttpResponse.json({
       client_name: "grad CLI",
       scopes: ["training", "offline_access"],
-      resource: "https://api.gradiated.com/training",
+      resources: ["https://api.gradiated.com"],
       expires_at: "2030-01-01T00:00:00.000Z",
     }),
   ),

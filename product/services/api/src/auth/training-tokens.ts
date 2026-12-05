@@ -20,7 +20,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The plugin's session token endpoint signs a token without a workspace.
 export const DISABLED_JWT_PATHS = ["/token"];
 
-export interface TrainingTokenSubject {
+export interface LegacyTrainingTokenSubject {
   userId: string;
   organizationId: string;
   workspaceId: string;
@@ -43,23 +43,24 @@ export type SignJwt = (input: {
   body: { payload: Record<string, unknown> };
 }) => Promise<{ token: string }>;
 
-export const trainingJwt = (issuer: string) =>
-  jwt({
-    jwks: {
-      keyPairConfig: { alg: "ES256" },
-      rotationInterval: 90 * 24 * 60 * 60,
-    },
-    jwt: {
-      issuer,
-      audience: TRAINING_TOKEN_AUDIENCE,
-      expirationTime: `${TRAINING_TOKEN_LIFETIME_SECONDS}s`,
-    },
-    disableSettingJwtHeader: true,
-  });
+export const jwtPluginOptions = (issuer: string) => ({
+  jwks: {
+    keyPairConfig: { alg: "ES256" as const },
+    rotationInterval: 90 * 24 * 60 * 60,
+  },
+  jwt: {
+    issuer,
+    audience: TRAINING_TOKEN_AUDIENCE,
+    expirationTime: `${TRAINING_TOKEN_LIFETIME_SECONDS}s`,
+  },
+  disableSettingJwtHeader: true,
+});
 
-export const signTrainingToken = async (
+export const trainingJwt = (issuer: string) => jwt(jwtPluginOptions(issuer));
+
+export const signLegacyTrainingToken = async (
   sign: SignJwt,
-  subject: TrainingTokenSubject,
+  subject: LegacyTrainingTokenSubject,
   now = new Date(),
 ): Promise<TrainingToken> => {
   const iat = Math.floor(now.getTime() / 1000);

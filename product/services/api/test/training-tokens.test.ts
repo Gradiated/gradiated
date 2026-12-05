@@ -1,7 +1,7 @@
 import { ControlServiceError } from "@gradiated/control";
 import { describe, expect, it, vi } from "vitest";
 
-import type { TrainingTokenSubject } from "../src/auth/training-tokens.js";
+import type { AccessTokenSubject } from "../src/auth/access-tokens.js";
 import {
   apiKeyId,
   apiKeySecret,
@@ -26,48 +26,50 @@ const testApp = (
     role: "member" as const,
   })),
 ) => {
-  const signTrainingToken = vi.fn(async (_subject: TrainingTokenSubject) => ({
-    token: "header.payload.signature",
+  const signAccessToken = vi.fn(async (_subject: AccessTokenSubject) => ({
+    token: "grada_header.payload.signature",
     expiresAt,
   }));
   const app = createTestApp({
-    auth: { ...authenticated, signTrainingToken },
+    auth: { ...authenticated, signAccessToken },
     services: { workspaces: { describeTrainingMember } },
   });
 
-  return { app, describeTrainingMember, signTrainingToken };
+  return { app, describeTrainingMember, signAccessToken };
 };
 
 describe("training tokens", () => {
   it("signs a token for the signed-in member's workspace", async () => {
-    const { app, describeTrainingMember, signTrainingToken } = testApp();
+    const { app, describeTrainingMember, signAccessToken } = testApp();
 
     const response = await app.request(path, { method: "POST" });
 
     expect(response.status).toBe(201);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({
-      token: "header.payload.signature",
+      token: "grada_header.payload.signature",
       expires_at: expiresAt.toISOString(),
     });
     expect(describeTrainingMember).toHaveBeenCalledWith(user.id, workspaceId);
-    expect(signTrainingToken).toHaveBeenCalledWith({
+    expect(signAccessToken).toHaveBeenCalledWith({
       userId: user.id,
       organizationId,
       workspaceId,
-      role: "member",
+      audience: authenticated.resources.training,
+      scopes: ["training"],
+      clientId: "gradiated-console",
     });
   });
 
   it.each(controlServiceProblems)(
     "maps $code to $status and signs nothing",
     async (problem) => {
-      const { app, signTrainingToken } = testApp(
+      const { app, signAccessToken } = testApp(
         vi.fn(failWith(new ControlServiceError(problem.code, "Denied."))),
       );
 
       await expectProblem(await app.request(path, { method: "POST" }), problem);
-      expect(signTrainingToken).not.toHaveBeenCalled();
+      expect(signAccessToken).not.toHaveBeenCalled();
     },
   );
 

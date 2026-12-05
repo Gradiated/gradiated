@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { createValkeyClient } from "@gradiated/valkey";
 
+import { mcpAccessTokens } from "./access-tokens.js";
 import { createApiClient } from "./api-client.js";
 import { createApp } from "./app.js";
 import { createCredentialCache, type CacheStore } from "./cache.js";
@@ -50,7 +51,11 @@ const cache = createCredentialCache(
   valkey ? valkeyStore(valkey) : undefined,
   metrics.cache,
 );
+const accessTokens = mcpAccessTokens(environment);
+void accessTokens.jwks.prefetch();
+
 const app = createApp({
+  accessTokens: accessTokens.verifier,
   api,
   tools: buildTools(loadApiDocument()),
   credentials: createCredentials(api, cache, metrics),

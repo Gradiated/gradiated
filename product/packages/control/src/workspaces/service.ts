@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
 
-import { createWorkspaceStore, type CredentialOwnerRecord } from "./store.js";
+import {
+  createWorkspaceStore,
+  OAUTH_TRAINING_SCOPE,
+  OAUTH_WORKSPACE_SCOPE,
+  type CredentialOwnerRecord,
+} from "./store.js";
 import {
   DEFAULT_EVALUATION_JUDGE,
+  LEGACY_OAUTH_ACCESS_TOKEN_PREFIX,
   type UpdateWorkspace,
 } from "@gradiated/contracts";
 import { and, asc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
@@ -34,18 +40,22 @@ export type ApiKeyRecord = Omit<typeof apiKeys.$inferSelect, "digest">;
 const PLAYGROUND_CREDENTIAL_NAME = "Playground";
 const mcpCredentialName = (clientId: string) => `MCP ${clientId}`;
 
-// Better Auth's OAuth provider adds this prefix to the access tokens it issues.
-export const OAUTH_ACCESS_TOKEN_PREFIX = "grado_";
-
-// The provider's default token hash: unpadded base64url SHA-256 of the unprefixed token.
-const oauthTokenHash = (token: string) =>
-  createHash("sha256").update(token).digest("base64url");
-
 const PLAYGROUND_CREDENTIAL_LIFETIME_MS = 60 * 60 * 1000;
 
 export interface CreatedApiKey {
   apiKey: ApiKeyRecord;
   secret: string;
+}
+
+export interface AccessTokenOwner {
+  userId: string;
+  workspaceId: string;
+  clientId: string | undefined;
+}
+
+export interface AccessTokenInferenceOwner extends AccessTokenOwner {
+  // The access token's expiry: the derived key never outlives it.
+  expiresAt: Date;
 }
 
 export interface TrainingMemberRecord {
@@ -88,16 +98,32 @@ export interface WorkspaceApiKeyService {
     workspaceId: string,
   ): Promise<PlaygroundCredentialRecord>;
   createOAuthInferenceCredential(
-    secret: string,
+    owner: AccessTokenInferenceOwner,
   ): Promise<PlaygroundCredentialRecord | undefined>;
   revokeApiKey(
     userId: string,
     workspaceId: string,
     apiKeyId: string,
   ): Promise<void>;
+  readLegacyAccessToken(
+    secret: string,
+    scope?: typeof OAUTH_WORKSPACE_SCOPE | typeof OAUTH_TRAINING_SCOPE,
+  ): Promise<AccessTokenInferenceOwner | undefined>;
   authenticateCredential(
     secret: string,
   ): Promise<CredentialOwnerRecord | undefined>;
+  // The member a verified access token names, while they may use its workspace.
+  authenticateAccessToken(
+    owner: AccessTokenOwner,
+  ): Promise<CredentialOwnerRecord | undefined>;
+  describeAccessToken(owner: AccessTokenOwner): Promise<
+    | (CredentialOwnerRecord & {
+        workspaceName: string;
+        organizationName: string;
+        organizationSlug: string;
+      })
+    | undefined
+  >;
   describeCredential(secret: string): Promise<
     | (CredentialOwnerRecord & {
         workspaceName: string;
@@ -151,12 +177,16 @@ export const createWorkspaceApiKeyService = (
     userId: string,
     workspaceId: string,
     name: string,
+    notAfter?: Date,
   ): Promise<PlaygroundCredentialRecord> => {
     const workspace = await requirePlayground(database, userId, workspaceId);
 
     const now = new Date();
     const expiresAt = new Date(
-      now.getTime() + PLAYGROUND_CREDENTIAL_LIFETIME_MS,
+      Math.min(
+        now.getTime() + PLAYGROUND_CREDENTIAL_LIFETIME_MS,
+        notAfter?.getTime() ?? Infinity,
+      ),
     );
     const secret = generateApiKeySecret();
     const digest = apiKeyDigest(secret);
@@ -188,15 +218,41 @@ export const createWorkspaceApiKeyService = (
     return { apiKeyId: apiKey.id, secret, expiresAt };
   };
 
+  const authenticateAccessToken = async (owner: AccessTokenOwner) => {
+    let access;
+    try {
+      access = await requireWritableWorkspace(database, {
+        userId: owner.userId,
+        workspaceId: owner.workspaceId,
+      });
+    } catch (error) {
+      if (
+        error instanceof ControlServiceError &&
+        (error.code === "forbidden" || error.code === "not_found")
+      )
+        return undefined;
+
+      throw error;
+    }
+
+    const user = await records.findUser(owner.userId);
+
+    return (
+      user && {
+        credential: "oauth_token" as const,
+        credentialId: null,
+        organizationId: access.workspace.organizationId,
+        workspaceId: access.workspace.id,
+        ...(owner.clientId ? { oauthClientId: owner.clientId } : {}),
+        user,
+      }
+    );
+  };
+
   // Membership and workspace state are checked by each operation, as for a session.
   const authenticateCredential = async (secret: string) => {
     if (secret.startsWith("grad_"))
       return records.findActiveApiKeyOwner(apiKeyDigest(secret), new Date());
-    if (secret.startsWith(OAUTH_ACCESS_TOKEN_PREFIX))
-      return records.findActiveOAuthTokenOwner(
-        oauthTokenHash(secret.slice(OAUTH_ACCESS_TOKEN_PREFIX.length)),
-        new Date(),
-      );
 
     return undefined;
   };
@@ -332,15 +388,17 @@ export const createWorkspaceApiKeyService = (
       createHiddenCredential(userId, workspaceId, PLAYGROUND_CREDENTIAL_NAME),
 
     // The gateway takes only API keys, so an OAuth client gets a hidden key of its member's for itself.
-    async createOAuthInferenceCredential(secret) {
-      const owner = await authenticateCredential(secret);
-      if (owner?.credential !== "oauth_token" || !owner.oauthClientId)
-        return undefined;
+    async createOAuthInferenceCredential(input) {
+      const owner = await authenticateAccessToken(input);
+      if (!owner?.oauthClientId) return undefined;
+
+      if (input.expiresAt.getTime() <= Date.now()) return undefined;
 
       return createHiddenCredential(
         owner.user.id,
         owner.workspaceId,
         mcpCredentialName(owner.oauthClientId),
+        input.expiresAt,
       );
     },
 
@@ -405,7 +463,22 @@ export const createWorkspaceApiKeyService = (
       };
     },
 
+    async readLegacyAccessToken(secret, scope = OAUTH_WORKSPACE_SCOPE) {
+      const digest = createHash("sha256")
+        .update(secret.slice(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX.length))
+        .digest("base64url");
+      return records.findActiveLegacyAccessToken(digest, scope, new Date());
+    },
     authenticateCredential,
+    authenticateAccessToken,
+
+    async describeAccessToken(input) {
+      const owner = await authenticateAccessToken(input);
+      const names =
+        owner && (await records.findWorkspaceNames(owner.workspaceId));
+
+      return owner && names && { ...owner, ...names };
+    },
 
     async describeCredential(secret) {
       const owner = await authenticateCredential(secret);

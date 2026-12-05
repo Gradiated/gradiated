@@ -82,6 +82,8 @@ describe("organization-owned models in listings", () => {
         return Response.json({
           type: "api_key",
           id: randomUUID(),
+          client_id: null,
+          expires_at: null,
           organization_id: randomUUID(),
           workspace_id: randomUUID(),
           workspace_name: "Default",
@@ -103,7 +105,13 @@ describe("organization-owned models in listings", () => {
       credentials: createCredentials(client, createCredentialCache(undefined)),
       publicUrl: "https://mcp.gradiated.com",
       consoleUrl: "https://console.gradiated.com",
-      authorizationServer: "https://api.gradiated.com/api/auth",
+      authorizationServer: "https://api.gradiated.com",
+      // This test authenticates with an API key.
+      accessTokens: {
+        verify: async () => {
+          throw new Error("No access tokens in this test.");
+        },
+      },
     });
 
     const response = await mcp.request("/mcp", {

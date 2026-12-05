@@ -23,6 +23,8 @@ COPY services/worker/package.json ./services/worker/package.json
 COPY services/ops-mcp/package.json ./services/ops-mcp/package.json
 COPY services/mcp/package.json ./services/mcp/package.json
 COPY services/gpu-fleet/package.json ./services/gpu-fleet/package.json
+# Vendored first-party packages the manifests depend on by file (tools/vendor).
+COPY vendor ./vendor
 
 RUN pnpm install --frozen-lockfile
 

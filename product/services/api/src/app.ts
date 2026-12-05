@@ -39,7 +39,7 @@ import { registerGenerationRoutes } from "./routes/generations.js";
 import { registerTrainingRoutes } from "./routes/training.js";
 import { registerTrainingTokenRoutes } from "./routes/training-tokens.js";
 import { registerOAuthDeviceRoutes } from "./routes/oauth-device.js";
-import { registerOAuthTokenExchangeRoutes } from "./routes/oauth-token-exchange.js";
+import { registerOAuthEndpointRoutes } from "./routes/oauth-endpoints.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
 import { registerWorkspaceIntegrationRoutes } from "./routes/workspace-integrations.js";
 import { registerPlaygroundMcpRoutes } from "./routes/playground-mcp.js";
@@ -53,6 +53,7 @@ import type {
 } from "./types.js";
 import type { InvitationSender } from "./email/invitation.js";
 import type { WaitlistWelcomeSender } from "./email/waitlist-welcome.js";
+import type { OAuthResources } from "./auth/access-tokens.js";
 import type { EngineerOnboardingNotifier } from "./email/engineer-onboarding.js";
 
 export interface AppDependencies {
@@ -65,10 +66,7 @@ export interface AppDependencies {
   authTestMailbox?: AuthTestMailbox | undefined;
   checkDependencies: DependencyCheck;
   consoleUrl: string;
-  oauthResources?: {
-    mcpResource: string;
-    trainingResource: string;
-  };
+  oauthResources?: OAuthResources;
   metrics: ApiMetrics;
   sendInvitation: InvitationSender;
   sendWaitlistWelcome: WaitlistWelcomeSender;
@@ -96,8 +94,8 @@ export const createApp = ({
   checkDependencies,
   consoleUrl,
   oauthResources = {
-    mcpResource: "https://mcp.gradiated.com/mcp",
-    trainingResource: "https://api.gradiated.com",
+    mcp: "https://mcp.gradiated.com/mcp",
+    training: "https://api.gradiated.com",
   },
   metrics,
   sendInvitation,
@@ -169,6 +167,12 @@ export const createApp = ({
     }),
   );
 
+  const credentials = {
+    workspaces: services.workspaces,
+    verifyAccessToken: auth.verifyAccessToken,
+    audience: oauthResources.mcp,
+  };
+
   app.use("*", async (context, next) => {
     let session: Promise<SessionUser | null> | undefined;
     context.set("resolveUser", () => {
@@ -177,7 +181,7 @@ export const createApp = ({
         .then(
           (user) =>
             user ??
-            resolveCredentialUser(services.workspaces, {
+            resolveCredentialUser(credentials, {
               headers: context.req.raw.headers,
               path: context.req.path,
             }),
@@ -194,11 +198,10 @@ export const createApp = ({
   });
 
   if (authTestMailbox) registerAuthTestRoutes(app, authTestMailbox);
-  registerOAuthTokenExchangeRoutes(app, {
+  registerOAuthEndpointRoutes(app, {
     auth,
     consoleUrl,
-    mcpResource: oauthResources.mcpResource,
-    trainingResource: oauthResources.trainingResource,
+    resources: oauthResources,
     oauthDevice: services.oauthDevice,
     workspaces: services.workspaces,
   });
@@ -270,7 +273,7 @@ export const createApp = ({
     billingAccounts: services.catalogBilling,
     apiKeys: services.workspaces,
   });
-  registerWorkspaceRoutes(app, services.workspaces);
+  registerWorkspaceRoutes(app, services.workspaces, credentials);
   registerWorkspaceIntegrationRoutes(app, services.workspaceIntegrations);
   registerPlaygroundMcpRoutes(app, services.workspaces, mcpProxy);
   registerGenerationRoutes(app, services.usage, services.traces);

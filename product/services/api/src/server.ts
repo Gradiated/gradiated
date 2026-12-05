@@ -58,6 +58,7 @@ import { createValkeyClient } from "@gradiated/valkey";
 import { createApp } from "./app.js";
 import { createOutboundFetch } from "./mcp/outbound.js";
 import { createMcpProxy } from "./mcp/proxy.js";
+import { builtInOAuthClients } from "./auth/oauth.js";
 import {
   createAuthService,
   resolveAuthTrustedOrigins,
@@ -178,14 +179,20 @@ const {
   ...authEmail
 } = createEmailSenders();
 
+const oauthDevice = createOAuthDeviceService(database);
+
 const auth = createAuthService(database, {
   ...authEmail,
   baseUrl: environment.BETTER_AUTH_URL,
   oauth: {
     consoleUrl: environment.CONSOLE_URL,
+    legacyTokenIssuance: environment.OAUTH_LEGACY_TOKEN_ISSUANCE,
     mcpResource: environment.MCP_RESOURCE_URL,
     trainingResource: environment.BETTER_AUTH_URL,
   },
+  oauthDevice,
+  describeMember: (userId, workspaceId) =>
+    workspaces.describeTrainingMember(userId, workspaceId),
   github:
     environment.GITHUB_CLIENT_ID && environment.GITHUB_CLIENT_SECRET
       ? {
@@ -215,6 +222,9 @@ const auth = createAuthService(database, {
   secret: environment.BETTER_AUTH_SECRET,
   trustedOrigins,
 });
+
+// grad's device client and the resources it links to exist before the first token request.
+await oauthDevice.ensureBuiltInClients(builtInOAuthClients(auth.resources));
 const metrics = new ApiMetrics();
 metrics.initializeAdapterQualifications(
   MODEL_CATALOG.flatMap((model) =>
@@ -277,6 +287,11 @@ const externalModels = createExternalModelCatalog();
 const validateEvaluationModel = createEvaluationModelValidator(
   externalModels,
   catalogBilling,
+);
+
+const workspaces = createWorkspaceApiKeyService(
+  database,
+  validateEvaluationModel,
 );
 
 const training = createTrainingService(
@@ -349,10 +364,7 @@ const app = createApp({
   authTestMailbox,
   checkDependencies: createReadinessCheck({ pool, valkey, timeoutMs: 2_000 }),
   consoleUrl: environment.CONSOLE_URL,
-  oauthResources: {
-    mcpResource: environment.MCP_RESOURCE_URL,
-    trainingResource: environment.BETTER_AUTH_URL,
-  },
+  oauthResources: auth.resources,
   metrics,
   sendInvitation,
   sendWaitlistWelcome,
@@ -379,9 +391,9 @@ const app = createApp({
     organizations,
     usage: createUsageService(database, clickhouse),
     waitlist: createWaitlistService(database),
-    workspaces: createWorkspaceApiKeyService(database, validateEvaluationModel),
+    workspaces,
     workspaceIntegrations,
-    oauthDevice: createOAuthDeviceService(database),
+    oauthDevice,
     traces: createTraceService(database, contents),
     training,
   },

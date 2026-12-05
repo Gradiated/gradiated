@@ -1972,8 +1972,11 @@
               "type": "string"
             }
           },
-          "resource": {
-            "type": "string"
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "expires_at": {
             "type": "string",
@@ -1984,7 +1987,7 @@
         "required": [
           "client_name",
           "scopes",
-          "resource",
+          "resources",
           "expires_at"
         ]
       },
@@ -2927,9 +2930,31 @@
             "description": "A workspace API key or an OAuth access token."
           },
           "id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
+            "description": "The API key's ID; null for an access token."
+          },
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null,
+            "description": "The OAuth client an access token was issued to; null for an API key."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "default": null,
+            "example": "2026-08-16T12:00:00.000Z",
+            "description": "When an access token expires; null for an API key."
           },
           "organization_id": {
             "type": "string",
@@ -5135,7 +5160,7 @@
         "properties": {
           "token": {
             "type": "string",
-            "description": "An ES256 JWT for the training API with audience training. It names the member (sub user:<id>), organization (org), workspace (ws) and role, and is verified against the keys at /api/auth/jwks."
+            "description": "A ten-minute ES256 bearer token for the training API, verifiable with /api/auth/jwks. With OAUTH_LEGACY_TOKEN_ISSUANCE=true (the rollout default), it is a bare JWT with aud training, sub user:<user ID>, ws, org, and role. With the flag false, it is grada_ followed by an at+jwt whose aud is the training resource URL (BETTER_AUTH_URL). It carries the bare user ID as sub, ws, org, client_id gradiated-console, and scope training. The training API checks membership and role per request in that mode."
           },
           "expires_at": {
             "type": "string",

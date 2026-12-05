@@ -3,9 +3,13 @@ import {
   WorkspacePathSchema,
   problemContent,
 } from "@gradiated/contracts";
-import type { WorkspaceApiKeyService } from "@gradiated/control";
+import {
+  OAUTH_TRAINING_SCOPE,
+  type WorkspaceApiKeyService,
+} from "@gradiated/control";
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 
+import { CONSOLE_CLIENT_ID } from "../auth/access-tokens.js";
 import { consoleOnly } from "../http/audience.js";
 import { requireUser } from "../http/problems.js";
 import type { ApiEnvironment, AuthService } from "../types.js";
@@ -16,7 +20,7 @@ const createTrainingTokenRoute = createRoute({
   operationId: "createTrainingToken",
   summary: "Create a training token",
   description:
-    "Signs a ten-minute JWT with which the console calls the training API for this workspace as the signed-in member. Workspace credentials cannot call it.",
+    "Signs a ten-minute bearer token for the signed-in member to call the training API for this workspace. The rollout default (OAUTH_LEGACY_TOKEN_ISSUANCE=true) returns a bare JWT with aud training. With the flag false, the route returns a grada_ access token for the training resource URL. Workspace credentials cannot call it.",
   tags: ["Workspaces"],
   ...consoleOnly,
   request: { params: WorkspacePathSchema },
@@ -54,7 +58,10 @@ const createTrainingTokenRoute = createRoute({
 export const registerTrainingTokenRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   workspaces: Pick<WorkspaceApiKeyService, "describeTrainingMember">,
-  auth: Pick<AuthService, "signTrainingToken">,
+  auth: Pick<
+    AuthService,
+    "signAccessToken" | "signLegacyTrainingToken" | "resources"
+  >,
 ) => {
   app.openapi(createTrainingTokenRoute, async (context) => {
     const user = await requireUser(context);
@@ -64,10 +71,16 @@ export const registerTrainingTokenRoutes = (
       user.id,
       params.workspace_id,
     );
-    const { token, expiresAt } = await auth.signTrainingToken({
-      userId: user.id,
-      ...member,
-    });
+    const { token, expiresAt } = auth.signLegacyTrainingToken
+      ? await auth.signLegacyTrainingToken({ userId: user.id, ...member })
+      : await auth.signAccessToken({
+          userId: user.id,
+          organizationId: member.organizationId,
+          workspaceId: member.workspaceId,
+          audience: auth.resources.training,
+          scopes: [OAUTH_TRAINING_SCOPE],
+          clientId: CONSOLE_CLIENT_ID,
+        });
 
     context.set("logResourceIds", { workspace_id: member.workspaceId });
     context.header("Cache-Control", "no-store");

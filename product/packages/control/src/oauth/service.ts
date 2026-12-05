@@ -4,22 +4,18 @@ import { v7 as uuidv7 } from "uuid";
 
 import type { ControlDatabase } from "../db/client.js";
 import { ControlServiceError } from "../errors.js";
-import { OAUTH_ACCESS_TOKEN_PREFIX } from "../workspaces/service.js";
-import type { TrainingMemberRecord } from "../workspaces/service.js";
-import {
-  OAUTH_TRAINING_SCOPE,
-  OAUTH_WORKSPACE_SCOPE,
-} from "../workspaces/store.js";
 import {
   createOAuthDeviceStore,
-  type ConsumedBetterAuthOpaqueToken,
+  type BuiltInOAuthClient,
   type OAuthClientRecord,
   type OAuthDeviceStore,
+  type OAuthResourceSeed,
 } from "./store.js";
 
-export type { ConsumedBetterAuthOpaqueToken };
+export type { BuiltInOAuthClient, OAuthResourceSeed };
 
-export const OAUTH_DEVICE_REFRESH_TOKEN_PREFIX = "gradr_";
+export const OAUTH_ACCESS_TOKEN_PREFIX = "grada_";
+export const OAUTH_REFRESH_TOKEN_PREFIX = "gradr_";
 export const OAUTH_DEVICE_CODE_GRANT_TYPE =
   "urn:ietf:params:oauth:grant-type:device_code";
 export const OAUTH_DEFAULT_CLI_CLIENT_ID = "grad-cli";
@@ -31,19 +27,11 @@ export const DEVICE_CODE_TTL_SECONDS = 10 * 60;
 export const DEVICE_POLL_INTERVAL_SECONDS = 5;
 export const DEVICE_POLL_INTERVAL_INCREMENT_SECONDS = 5;
 export const DEVICE_POLL_INTERVAL_MAX_SECONDS = 30;
-export const DEVICE_REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
-export const MCP_ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
 
-const OPAQUE_TOKEN_ALPHABET =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-const OPAQUE_TOKEN_LENGTH = 32;
 const UNIQUE_VIOLATION = "23505";
 
 const sha256Buffer = (value: string): Buffer =>
   createHash("sha256").update(value).digest();
-
-const oauthTokenHash = (unprefixedToken: string): string =>
-  createHash("sha256").update(unprefixedToken).digest("base64url");
 
 export const normalizeDeviceUserCode = (value: string): string =>
   value.toUpperCase().replace(/[\s-]+/g, "");
@@ -72,9 +60,6 @@ const generateUniformString = (alphabet: string, length: number): string => {
 };
 
 const generateDeviceCode = (): string => randomBytes(32).toString("base64url");
-
-const generateDeviceRefreshToken = (): string =>
-  `${OAUTH_DEVICE_REFRESH_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
 
 const generateDeviceUserCode = (): {
   normalized: string;
@@ -127,17 +112,21 @@ export interface CreatedDeviceAuthorization {
 export interface PendingDeviceAuthorization {
   clientName: string;
   scopes: string[];
-  resource: string;
+  resources: string[];
   expiresAt: Date;
 }
 
 export type DevicePollResult =
   | {
       outcome: "approved";
+      // The consumed code: releaseDeviceCode puts it back if issuance fails.
+      codeId: string;
       clientId: string;
       userId: string;
       workspaceId: string;
       scopes: string[];
+      resources: string[];
+      // The one approved resource this token is for.
       resource: string;
     }
   | {
@@ -146,33 +135,20 @@ export type DevicePollResult =
         | "slow_down"
         | "access_denied"
         | "expired_token"
-        | "invalid_grant";
-      description: string;
-    };
-
-export type DeviceRefreshRotationResult =
-  | {
-      outcome: "rotated";
-      refreshToken: string;
-      clientId: string;
-      userId: string;
-      workspaceId: string;
-      scopes: string[];
-      resource: string;
-      member: TrainingMemberRecord;
-    }
-  | {
-      outcome: "invalid_grant" | "invalid_scope";
+        | "invalid_grant"
+        | "invalid_target";
       description: string;
     };
 
 export interface OAuthDeviceService {
   findPublicClient(clientId: string): Promise<OAuthPublicClient | undefined>;
+  // The resources an active client of any kind is registered for.
+  clientResources(clientId: string): Promise<string[] | undefined>;
   createDeviceAuthorization(input: {
     clientId: string;
     clientName: string;
     scopes: string[];
-    resource: string;
+    resources: string[];
     ttlSeconds?: number;
     intervalSeconds?: number;
   }): Promise<CreatedDeviceAuthorization>;
@@ -185,48 +161,19 @@ export interface OAuthDeviceService {
     userId: string;
     workspaceId?: string;
   }): Promise<{ status: "approved" | "denied" }>;
+  // `resources` are the token request's; an unusable target leaves the code unconsumed.
   pollDeviceCode(input: {
     deviceCode: string;
     clientId: string;
-    resource?: string;
+    resources?: readonly string[];
   }): Promise<DevicePollResult>;
-  issueDeviceRefreshToken(input: {
-    clientId: string;
-    userId: string;
-    workspaceId: string;
-    scopes: string[];
-    resource: string;
-    familyId?: string;
-  }): Promise<{ refreshToken: string; expiresAt: Date; familyId: string }>;
-  issueDeviceMcpAccessToken(input: {
-    clientId: string;
-    userId: string;
-    workspaceId: string;
-    scopes: string[];
-    resource: string;
-  }): Promise<{ accessToken: string; expiresIn: number } | undefined>;
-  rotateDeviceRefreshToken(input: {
-    refreshToken: string;
-    clientId: string;
-    resource?: string;
-    requestedScopes?: string[];
-    verifyMember: (
-      userId: string,
-      workspaceId: string,
-    ) => Promise<TrainingMemberRecord>;
-  }): Promise<DeviceRefreshRotationResult>;
-  revokeDeviceRefreshToken(input: {
-    token: string;
-    clientId?: string;
+  // A consumed code whose token issuance failed is approved again, so the
+  // client's next poll can still redeem it.
+  releaseDeviceCode(input: { codeId: string }): Promise<void>;
+  ensureBuiltInClients(input: {
+    resources: readonly OAuthResourceSeed[];
+    clients: readonly BuiltInOAuthClient[];
   }): Promise<void>;
-  takeBetterAuthOpaqueToken(
-    accessToken: string,
-  ): Promise<ConsumedBetterAuthOpaqueToken | undefined>;
-  revokeBetterAuthRefreshToken(
-    refreshId: string,
-    clientId: string,
-    userId: string,
-  ): Promise<void>;
 }
 
 export const createOAuthDeviceService = (
@@ -236,29 +183,11 @@ export const createOAuthDeviceService = (
   const clock = options.now ?? (() => new Date());
   const store = options.store ?? createOAuthDeviceStore(database);
 
-  const isClientAllowed = async (
-    targetStore: OAuthDeviceStore,
-    clientId: string,
-  ): Promise<boolean> => {
-    if (clientId === OAUTH_DEFAULT_CLI_CLIENT_ID) return true;
-
-    const client = await targetStore.findClientById(clientId);
-
-    return isActivePublicClient(client);
-  };
+  const isClientAllowed = async (clientId: string): Promise<boolean> =>
+    isActivePublicClient(await store.findClientById(clientId));
 
   return {
     async findPublicClient(clientId) {
-      if (clientId === OAUTH_DEFAULT_CLI_CLIENT_ID) {
-        return {
-          clientId: OAUTH_DEFAULT_CLI_CLIENT_ID,
-          clientName: OAUTH_DEFAULT_CLI_CLIENT_NAME,
-          isBuiltIn: true,
-          scopes: null,
-          resources: [],
-        };
-      }
-
       const client = await store.findClientById(clientId);
 
       if (!isActivePublicClient(client)) return undefined;
@@ -266,10 +195,16 @@ export const createOAuthDeviceService = (
       return {
         clientId: client.clientId,
         clientName: client.name?.trim() || client.clientId,
-        isBuiltIn: false,
+        isBuiltIn: client.clientId === OAUTH_DEFAULT_CLI_CLIENT_ID,
         scopes: client.scopes,
         resources: client.resources,
       };
+    },
+
+    async clientResources(clientId) {
+      const client = await store.findClientById(clientId);
+
+      return client && !client.disabled ? client.resources : undefined;
     },
 
     async createDeviceAuthorization(input) {
@@ -291,7 +226,7 @@ export const createOAuthDeviceService = (
             clientId: input.clientId,
             clientName: input.clientName,
             scopes: input.scopes,
-            resource: input.resource,
+            resources: input.resources,
             status: "pending",
             intervalSeconds,
             expiresAt,
@@ -397,18 +332,10 @@ export const createOAuthDeviceService = (
         };
       }
 
-      if (!(await isClientAllowed(store, row.clientId))) {
+      if (!(await isClientAllowed(row.clientId))) {
         return {
           outcome: "invalid_grant",
           description: "The OAuth client is disabled or no longer exists.",
-        };
-      }
-
-      if (input.resource !== undefined && row.resource !== input.resource) {
-        return {
-          outcome: "invalid_grant",
-          description:
-            "Requested resource does not match the device authorization.",
         };
       }
 
@@ -461,6 +388,25 @@ export const createOAuthDeviceService = (
         };
       }
 
+      const requested = input.resources ?? [];
+      const resource =
+        requested.length === 0 && row.resources.length === 1
+          ? row.resources[0]
+          : requested.length === 1 && row.resources.includes(requested[0]!)
+            ? requested[0]
+            : undefined;
+      if (!resource) {
+        return {
+          outcome: "invalid_target",
+          description:
+            requested.length > 1
+              ? "Name one resource per token request."
+              : requested.length === 1
+                ? "Requested resource was not authorized by the user."
+                : "This device code covers several resources; name one.",
+        };
+      }
+
       const consumed = await store.consumeApprovedDeviceCode({
         id: row.id,
         now,
@@ -475,248 +421,27 @@ export const createOAuthDeviceService = (
 
       return {
         outcome: "approved",
+        codeId: row.id,
         clientId: consumed.clientId,
         userId: consumed.userId,
         workspaceId: consumed.workspaceId,
         scopes: consumed.scopes,
-        resource: consumed.resource,
+        resources: consumed.resources,
+        resource,
       };
     },
 
-    async issueDeviceRefreshToken(input) {
+    async releaseDeviceCode(input) {
+      await store.releaseConsumedDeviceCode({ id: input.codeId, now: clock() });
+    },
+
+    async ensureBuiltInClients(input) {
       const now = clock();
-      const expiresAt = new Date(
-        now.getTime() + DEVICE_REFRESH_TOKEN_TTL_SECONDS * 1000,
-      );
-      const familyId = input.familyId ?? uuidv7();
-      const refreshToken = generateDeviceRefreshToken();
 
-      await store.insertDeviceRefreshToken({
-        id: uuidv7(),
-        familyId,
-        tokenHash: sha256Buffer(refreshToken),
-        clientId: input.clientId,
-        userId: input.userId,
-        workspaceId: input.workspaceId,
-        scopes: input.scopes,
-        resource: input.resource,
-        expiresAt,
-        createdAt: now,
-      });
-
-      return { refreshToken, expiresAt, familyId };
-    },
-
-    async issueDeviceMcpAccessToken(input) {
-      const client = await store.findClientById(input.clientId);
-
-      if (!isActivePublicClient(client)) return undefined;
-
-      const now = clock();
-      const expiresAt = new Date(
-        now.getTime() + MCP_ACCESS_TOKEN_TTL_SECONDS * 1000,
-      );
-      const rawToken = generateUniformString(
-        OPAQUE_TOKEN_ALPHABET,
-        OPAQUE_TOKEN_LENGTH,
-      );
-
-      await store.insertOAuthAccessToken({
-        id: uuidv7(),
-        token: oauthTokenHash(rawToken),
-        clientId: input.clientId,
-        userId: input.userId,
-        referenceId: input.workspaceId,
-        resources: [input.resource],
-        scopes: input.scopes,
-        createdAt: now,
-        expiresAt,
-      });
-
-      return {
-        accessToken: `${OAUTH_ACCESS_TOKEN_PREFIX}${rawToken}`,
-        expiresIn: MCP_ACCESS_TOKEN_TTL_SECONDS,
-      };
-    },
-
-    async rotateDeviceRefreshToken(input) {
-      const now = clock();
-      const tokenHash = sha256Buffer(input.refreshToken);
-
-      return store.withTransaction(async (txStore) => {
-        const row =
-          await txStore.findDeviceRefreshTokenByHashForUpdate(tokenHash);
-
-        if (!row || row.clientId !== input.clientId) {
-          return {
-            outcome: "invalid_grant",
-            description: "Invalid refresh token.",
-          };
-        }
-
-        // Reusing a rotated or revoked refresh token revokes the entire token family.
-        if (row.rotatedAt !== null || row.revokedAt !== null) {
-          await txStore.revokeDeviceRefreshTokenFamily(row.familyId, now);
-
-          return {
-            outcome: "invalid_grant",
-            description: "The refresh token has already been used or revoked.",
-          };
-        }
-
-        if (!(await isClientAllowed(txStore, row.clientId))) {
-          await txStore.revokeDeviceRefreshTokenFamily(row.familyId, now);
-
-          return {
-            outcome: "invalid_grant",
-            description: "The OAuth client is disabled or no longer exists.",
-          };
-        }
-
-        if (row.expiresAt <= now) {
-          return {
-            outcome: "invalid_grant",
-            description: "The refresh token has expired.",
-          };
-        }
-
-        if (input.resource !== undefined && row.resource !== input.resource) {
-          return {
-            outcome: "invalid_grant",
-            description:
-              "Requested resource does not match the refresh token grant.",
-          };
-        }
-
-        const requestedScopes = input.requestedScopes
-          ? [...new Set(input.requestedScopes)]
-          : undefined;
-
-        if (
-          requestedScopes &&
-          requestedScopes.length > 0 &&
-          !requestedScopes.every((scope) => row.scopes.includes(scope))
-        ) {
-          return {
-            outcome: "invalid_scope",
-            description:
-              "Requested scope exceeds the originally granted scopes.",
-          };
-        }
-
-        const effectiveScopes =
-          requestedScopes && requestedScopes.length > 0
-            ? requestedScopes
-            : row.scopes;
-
-        const retainsAccessScope =
-          (row.scopes.includes(OAUTH_TRAINING_SCOPE) &&
-            effectiveScopes.includes(OAUTH_TRAINING_SCOPE)) ||
-          (row.scopes.includes(OAUTH_WORKSPACE_SCOPE) &&
-            effectiveScopes.includes(OAUTH_WORKSPACE_SCOPE));
-
-        if (!retainsAccessScope) {
-          return {
-            outcome: "invalid_scope",
-            description:
-              "Requested scope must retain the granted resource access scope.",
-          };
-        }
-
-        let member: TrainingMemberRecord;
-
-        try {
-          member = await input.verifyMember(row.userId, row.workspaceId);
-        } catch (error) {
-          if (
-            error instanceof ControlServiceError &&
-            (error.code === "forbidden" || error.code === "not_found")
-          ) {
-            await txStore.revokeDeviceRefreshTokenFamily(row.familyId, now);
-
-            return {
-              outcome: "invalid_grant",
-              description: "Workspace access is no longer active.",
-            };
-          }
-
-          throw error;
-        }
-
-        const rotated = await txStore.markDeviceRefreshTokenRotated({
-          id: row.id,
-          now,
-        });
-
-        if (!rotated) {
-          await txStore.revokeDeviceRefreshTokenFamily(row.familyId, now);
-
-          return {
-            outcome: "invalid_grant",
-            description: "The refresh token has already been used or revoked.",
-          };
-        }
-
-        const nextRefreshToken = generateDeviceRefreshToken();
-        const nextExpiresAt = new Date(
-          now.getTime() + DEVICE_REFRESH_TOKEN_TTL_SECONDS * 1000,
-        );
-
-        await txStore.insertDeviceRefreshToken({
-          id: uuidv7(),
-          familyId: row.familyId,
-          tokenHash: sha256Buffer(nextRefreshToken),
-          clientId: row.clientId,
-          userId: row.userId,
-          workspaceId: row.workspaceId,
-          scopes: effectiveScopes,
-          resource: row.resource,
-          expiresAt: nextExpiresAt,
-          createdAt: now,
-        });
-
-        return {
-          outcome: "rotated",
-          refreshToken: nextRefreshToken,
-          clientId: row.clientId,
-          userId: row.userId,
-          workspaceId: row.workspaceId,
-          scopes: effectiveScopes,
-          resource: row.resource,
-          member,
-        };
-      });
-    },
-
-    async revokeDeviceRefreshToken(input) {
-      const now = clock();
-      const row = await store.findDeviceRefreshTokenOwnerByHash(
-        sha256Buffer(input.token),
-      );
-
-      if (!row) return;
-      if (input.clientId !== undefined && row.clientId !== input.clientId)
-        return;
-
-      await store.revokeDeviceRefreshTokenFamily(row.familyId, now);
-    },
-
-    async takeBetterAuthOpaqueToken(accessToken) {
-      if (!accessToken.startsWith(OAUTH_ACCESS_TOKEN_PREFIX)) return undefined;
-
-      const hashed = oauthTokenHash(
-        accessToken.slice(OAUTH_ACCESS_TOKEN_PREFIX.length),
-      );
-
-      return store.takeBetterAuthOpaqueTokenByHash(hashed);
-    },
-
-    async revokeBetterAuthRefreshToken(refreshId, clientId, userId) {
-      await store.revokeBetterAuthRefreshToken({
-        refreshId,
-        clientId,
-        userId,
-        now: clock(),
+      await store.withTransaction(async (txStore) => {
+        await txStore.ensureResources(input.resources);
+        for (const client of input.clients)
+          await txStore.upsertBuiltInClient(client, now);
       });
     },
   };

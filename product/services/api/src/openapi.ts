@@ -17,7 +17,12 @@ export const unservedDependencies = (): AppDependencies => ({
     handler: unserved("auth.handler"),
     authorizationServerMetadata: unserved("auth.authorizationServerMetadata"),
     resolveSession: unserved("auth.resolveSession"),
-    signTrainingToken: unserved("auth.signTrainingToken"),
+    resources: {
+      training: "https://api.gradiated.com",
+      mcp: "https://mcp.gradiated.com/mcp",
+    },
+    signAccessToken: unserved("auth.signAccessToken"),
+    verifyAccessToken: unserved("auth.verifyAccessToken"),
     signServiceToken: unserved("auth.signServiceToken"),
   },
   checkDependencies: unserved("checkDependencies"),
@@ -142,8 +147,11 @@ export const unservedDependencies = (): AppDependencies => ({
         "workspaces.createPlaygroundCredential",
       ),
       revokeApiKey: unserved("workspaces.revokeApiKey"),
+      readLegacyAccessToken: unserved("workspaces.readLegacyAccessToken"),
       authenticateCredential: unserved("workspaces.authenticateCredential"),
       describeCredential: unserved("workspaces.describeCredential"),
+      authenticateAccessToken: unserved("workspaces.authenticateAccessToken"),
+      describeAccessToken: unserved("workspaces.describeAccessToken"),
       createOAuthInferenceCredential: unserved(
         "workspaces.createOAuthInferenceCredential",
       ),
@@ -166,22 +174,9 @@ export const unservedDependencies = (): AppDependencies => ({
       lookupPendingDeviceCode: unserved("oauthDevice.lookupPendingDeviceCode"),
       decideDeviceCode: unserved("oauthDevice.decideDeviceCode"),
       pollDeviceCode: unserved("oauthDevice.pollDeviceCode"),
-      issueDeviceRefreshToken: unserved("oauthDevice.issueDeviceRefreshToken"),
-      issueDeviceMcpAccessToken: unserved(
-        "oauthDevice.issueDeviceMcpAccessToken",
-      ),
-      rotateDeviceRefreshToken: unserved(
-        "oauthDevice.rotateDeviceRefreshToken",
-      ),
-      revokeDeviceRefreshToken: unserved(
-        "oauthDevice.revokeDeviceRefreshToken",
-      ),
-      takeBetterAuthOpaqueToken: unserved(
-        "oauthDevice.takeBetterAuthOpaqueToken",
-      ),
-      revokeBetterAuthRefreshToken: unserved(
-        "oauthDevice.revokeBetterAuthRefreshToken",
-      ),
+      releaseDeviceCode: unserved("oauthDevice.releaseDeviceCode"),
+      clientResources: unserved("oauthDevice.clientResources"),
+      ensureBuiltInClients: unserved("oauthDevice.ensureBuiltInClients"),
     },
   },
 });

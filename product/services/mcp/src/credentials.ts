@@ -12,6 +12,9 @@ import type { McpMetrics } from "./metrics.js";
 
 // Revoking a credential takes effect at the API on every tool call; the cache only names the workspace.
 const IDENTITY_TTL_SECONDS = 300;
+// An access token's member is re-checked at least this often (docs/AUTH_TOKENS.md
+// §4 step 6), which also bounds reuse of the cached inference key below.
+const ACCESS_TOKEN_IDENTITY_TTL_SECONDS = 15;
 
 // Bounds how long a cached key outlives a revoked OAuth token, and keeps it well before its own expiry.
 const INFERENCE_KEY_TTL_SECONDS = 300;
@@ -32,9 +35,13 @@ export const createCredentials = (
   // Null when the credential is unknown; throws when the API cannot say.
   const authenticate = async (caller: Caller): Promise<Principal | null> => {
     const cached = CredentialIdentitySchema.safeParse(
-      await cache.read("identity", caller.credential),
+      await cache.read("identity", caller.cacheKey ?? caller.credential),
     );
-    if (cached.success) {
+    if (
+      cached.success &&
+      (!cached.data.expires_at ||
+        Date.parse(cached.data.expires_at) > Date.now())
+    ) {
       metrics?.authentication("accepted");
       return { caller, identity: cached.data };
     }
@@ -52,12 +59,20 @@ export const createCredentials = (
     }
 
     metrics?.authentication("accepted");
-    await cache.write(
-      "identity",
-      caller.credential,
-      identity,
-      IDENTITY_TTL_SECONDS,
-    );
+    // An access token's identity is cached no longer than the token lives.
+    const ttl = identity.expires_at
+      ? Math.min(
+          ACCESS_TOKEN_IDENTITY_TTL_SECONDS,
+          Math.floor((Date.parse(identity.expires_at) - Date.now()) / 1000),
+        )
+      : IDENTITY_TTL_SECONDS;
+    if (ttl > 0)
+      await cache.write(
+        "identity",
+        caller.cacheKey ?? caller.credential,
+        identity,
+        ttl,
+      );
 
     return { caller, identity };
   };
@@ -68,9 +83,13 @@ export const createCredentials = (
     async (renew) => {
       if (identity.type === "api_key") return caller.credential;
 
+      // One key per member, workspace and OAuth client: a client's overlapping
+      // access tokens (refresh rollover) share it instead of rotating it away.
+      const keyOwner = `${identity.user.id}:${identity.workspace_id}:${identity.client_id ?? ""}`;
+
       if (!renew) {
         const cached = InferenceKeySchema.safeParse(
-          await cache.read("inference-key", caller.credential),
+          await cache.read("inference-key", keyOwner),
         );
         if (
           cached.success &&
@@ -92,7 +111,7 @@ export const createCredentials = (
       metrics?.inferenceCredential("minted");
       await cache.write(
         "inference-key",
-        caller.credential,
+        keyOwner,
         key,
         Math.min(
           INFERENCE_KEY_TTL_SECONDS,

@@ -6,15 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   apiKeys,
-  oauthAccessTokens,
-  oauthClients,
   organizationMembers,
   sessions,
   workspaces,
 } from "../src/db/schema/index.js";
 import type { OrganizationRole } from "../src/organizations/service.js";
 import {
-  OAUTH_ACCESS_TOKEN_PREFIX,
   createWorkspaceApiKeyService,
   type WorkspaceApiKeyService,
 } from "../src/workspaces/service.js";
@@ -555,137 +552,95 @@ describe("workspaces and API keys", () => {
         ).resolves.toBeUndefined();
     });
 
-    const oauthToken = async (
-      userId: string,
-      referenceId: string | null,
-      overrides: Partial<typeof oauthAccessTokens.$inferInsert> = {},
-    ) => {
-      const clientId = overrides.clientId ?? randomUUID();
-      const token = randomUUID().replaceAll("-", "");
-      await testDatabase.database
-        .insert(oauthClients)
-        .values({
-          id: randomUUID(),
-          clientId,
-          redirectUris: ["http://localhost/cb"],
-        })
-        .onConflictDoNothing();
-      const [row] = await testDatabase.database
-        .insert(oauthAccessTokens)
-        .values({
-          id: randomUUID(),
-          token: createHash("sha256").update(token).digest("base64url"),
-          clientId,
-          userId,
-          referenceId,
-          scopes: ["mcp", "offline_access"],
-          createdAt: new Date(),
-          expiresAt: new Date(Date.now() + 60_000),
-          ...overrides,
-        })
-        .returning({ id: oauthAccessTokens.id });
+    it("authenticates only API keys, not OAuth tokens or other secrets", async () => {
+      for (const secret of [
+        "grado_legacyOpaqueAccessToken0000000000",
+        "grada_eyJhbGciOiJFUzI1NiJ9.e30.sig",
+        "gradr_refreshToken000000000000000000000",
+        "not-a-credential",
+      ])
+        await expect(service.authenticateCredential(secret)).resolves.toBe(
+          undefined,
+        );
+    });
+  });
 
-      return { secret: `${OAUTH_ACCESS_TOKEN_PREFIX}${token}`, id: row!.id };
-    };
-
-    it("finds the user and consented workspace of an OAuth token", async () => {
+  describe("authenticateAccessToken", () => {
+    it("finds an active member in the token's workspace", async () => {
       const { userId, organizationId, workspaceId } =
         await membership("member");
-      const { secret, id } = await oauthToken(userId, workspaceId);
 
       await expect(
-        service.authenticateCredential(secret),
+        service.authenticateAccessToken({
+          userId,
+          workspaceId,
+          clientId: "mcp-client",
+        }),
       ).resolves.toMatchObject({
         credential: "oauth_token",
-        credentialId: id,
+        credentialId: null,
         organizationId,
         workspaceId,
+        oauthClientId: "mcp-client",
         user: { id: userId },
       });
     });
 
-    it("rejects OAuth tokens that are expired, revoked, unscoped or without a workspace", async () => {
-      const { userId, workspaceId } = await membership("member");
-      const tokens = await Promise.all([
-        oauthToken(userId, workspaceId, {
-          createdAt: new Date(Date.now() - 120_000),
-          expiresAt: new Date(Date.now() - 1_000),
-        }),
-        oauthToken(userId, workspaceId, { revoked: new Date() }),
-        oauthToken(userId, workspaceId, { scopes: ["offline_access"] }),
-        oauthToken(userId, null),
-        oauthToken(userId, randomUUID()),
-      ]);
+    it("refuses an archived workspace, another organization and an unknown user", async () => {
+      const archived = await membership("admin");
+      await archive(archived.workspaceId);
+      const other = await membership("admin");
+      const outsider = await seedUser(testDatabase.database);
 
-      for (const { secret } of tokens)
+      for (const owner of [
+        { userId: archived.userId, workspaceId: archived.workspaceId },
+        { userId: outsider, workspaceId: other.workspaceId },
+        { userId: randomUUID(), workspaceId: other.workspaceId },
+      ])
         await expect(
-          service.authenticateCredential(secret),
+          service.authenticateAccessToken({ ...owner, clientId: "c" }),
         ).resolves.toBeUndefined();
     });
 
-    it("describes a credential with its workspace and organization names", async () => {
+    it("gives each OAuth client of a member its own hidden inference key", async () => {
       const { userId, workspaceId } = await membership("member");
-      const { secret } = await oauthToken(userId, workspaceId);
 
-      await expect(service.describeCredential(secret)).resolves.toMatchObject({
-        credential: "oauth_token",
-        workspaceId,
-        workspaceName: expect.any(String),
-        organizationName: expect.any(String),
-      });
-      await expect(
-        service.describeCredential(`grad_${"x".repeat(43)}`),
-      ).resolves.toBeUndefined();
-    });
-
-    it("gives each OAuth client its own hidden inference key beside the playground key", async () => {
-      const { userId, workspaceId } = await membership("member");
-      const clientId = randomUUID();
-      const { secret } = await oauthToken(userId, workspaceId, { clientId });
-      // A refreshed token for the same client.
-      const { secret: refreshed } = await oauthToken(userId, workspaceId, {
-        clientId,
-      });
-      const { secret: otherClient } = await oauthToken(userId, workspaceId);
-      const playground = await service.createPlaygroundCredential(
+      const tokenExpiry = new Date(Date.now() + 10 * 60_000);
+      const first = await service.createOAuthInferenceCredential({
         userId,
         workspaceId,
-      );
-
-      const first = await service.createOAuthInferenceCredential(secret);
-      const other = await service.createOAuthInferenceCredential(otherClient);
-      const second = await service.createOAuthInferenceCredential(refreshed);
-
-      expect(first).toBeDefined();
-      expect(second?.apiKeyId).toBe(first?.apiKeyId);
-      expect(other?.apiKeyId).not.toBe(first?.apiKeyId);
-      expect(second?.apiKeyId).not.toBe(playground.apiKeyId);
-      await expect(
-        service.authenticateCredential(second!.secret),
-      ).resolves.toMatchObject({ workspaceId, user: { id: userId } });
-      // Minting rotates the client's own key, and leaves other clients and the playground working.
-      await expect(
-        service.authenticateCredential(first!.secret),
-      ).resolves.toBeUndefined();
-      for (const key of [other!.secret, playground.secret])
-        await expect(
-          service.authenticateCredential(key),
-        ).resolves.toBeDefined();
-      await expect(
-        service.listApiKeys(userId, workspaceId),
-      ).resolves.toHaveLength(0);
-    });
-
-    it("gives API keys no inference key, since they call inference themselves", async () => {
-      const { userId, workspaceId } = await membership("member");
-      const { secret } = await service.createApiKey(userId, workspaceId, {
-        name: "Key",
-        expiresAt: null,
+        clientId: "client-a",
+        expiresAt: tokenExpiry,
+      });
+      const other = await service.createOAuthInferenceCredential({
+        userId,
+        workspaceId,
+        clientId: "client-b",
+        expiresAt: tokenExpiry,
+      });
+      const none = await service.createOAuthInferenceCredential({
+        userId,
+        workspaceId,
+        clientId: undefined,
+        expiresAt: tokenExpiry,
+      });
+      const expired = await service.createOAuthInferenceCredential({
+        userId,
+        workspaceId,
+        clientId: "client-a",
+        expiresAt: new Date(Date.now() - 1_000),
       });
 
+      expect(first?.secret).toMatch(/^grad_/);
+      expect(first!.expiresAt.getTime()).toBeLessThanOrEqual(
+        tokenExpiry.getTime(),
+      );
+      expect(expired).toBeUndefined();
+      expect(other?.apiKeyId).not.toBe(first?.apiKeyId);
+      expect(none).toBeUndefined();
       await expect(
-        service.createOAuthInferenceCredential(secret),
-      ).resolves.toBeUndefined();
+        service.authenticateCredential(first!.secret),
+      ).resolves.toMatchObject({ credential: "api_key", workspaceId });
     });
   });
 

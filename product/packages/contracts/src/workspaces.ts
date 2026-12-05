@@ -75,7 +75,21 @@ export const CredentialIdentitySchema = z
     type: z
       .enum(["api_key", "oauth_token"])
       .describe("A workspace API key or an OAuth access token."),
-    id: UuidSchema,
+    id: UuidSchema.nullable().describe(
+      "The API key's ID; null for an access token.",
+    ),
+    // Defaults keep a response from an API image before these fields readable
+    // while the API and MCP roll out separately.
+    client_id: z
+      .string()
+      .nullable()
+      .default(null)
+      .describe(
+        "The OAuth client an access token was issued to; null for an API key.",
+      ),
+    expires_at: TimestampSchema.nullable()
+      .default(null)
+      .describe("When an access token expires; null for an API key."),
     organization_id: UuidSchema,
     workspace_id: UuidSchema.describe(
       "The only workspace the credential can act in.",
@@ -116,7 +130,7 @@ export const OAuthDeviceInfoSchema = z
   .object({
     client_name: z.string(),
     scopes: z.array(z.string()),
-    resource: z.string(),
+    resources: z.array(z.string()),
     expires_at: TimestampSchema,
   })
   .openapi("OAuthDeviceInfo");
@@ -176,7 +190,7 @@ export const TrainingTokenSchema = z
     token: z
       .string()
       .describe(
-        "An ES256 JWT for the training API with audience training. It names the member (sub user:<id>), organization (org), workspace (ws) and role, and is verified against the keys at /api/auth/jwks.",
+        "A ten-minute ES256 bearer token for the training API, verifiable with /api/auth/jwks. With OAUTH_LEGACY_TOKEN_ISSUANCE=true (the rollout default), it is a bare JWT with aud training, sub user:<user ID>, ws, org, and role. With the flag false, it is grada_ followed by an at+jwt whose aud is the training resource URL (BETTER_AUTH_URL). It carries the bare user ID as sub, ws, org, client_id gradiated-console, and scope training. The training API checks membership and role per request in that mode.",
       ),
     expires_at: TimestampSchema,
   })
@@ -205,3 +219,27 @@ export type PlaygroundCredential = z.infer<typeof PlaygroundCredentialSchema>;
 export type TrainingToken = z.infer<typeof TrainingTokenSchema>;
 export type CreateWorkspace = z.infer<typeof CreateWorkspaceSchema>;
 export type Workspace = z.infer<typeof WorkspaceSchema>;
+
+export const LEGACY_OAUTH_ACCESS_TOKEN_PREFIX = "grado_";
+
+export const readLegacyOAuthAccessToken = (
+  headers: Headers,
+): string | undefined => {
+  const authorization = headers.get("authorization");
+  if (authorization !== null) {
+    const token = /^Bearer[ \t]+(grado_[A-Za-z0-9_-]+)$/i.exec(
+      authorization,
+    )?.[1];
+    return token?.startsWith(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX)
+      ? token
+      : undefined;
+  }
+
+  const apiKey = headers.get("x-api-key");
+  const gatewayKey = headers.get("x-gradiated-api-key");
+  if (apiKey !== null && gatewayKey !== null && apiKey !== gatewayKey)
+    return undefined;
+
+  const token = apiKey ?? gatewayKey;
+  return token && /^grado_[A-Za-z0-9_-]+$/.test(token) ? token : undefined;
+};

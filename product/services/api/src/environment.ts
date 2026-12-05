@@ -61,6 +61,7 @@ const ApiOnlyEnvironmentSchema = z.object({
   INTEGRATIONS_ENCRYPTION_KEY: OptionalSecret,
   CONTENTS_BUCKET: z.string().min(1).optional(),
   METRICS_PORT: PortSchema.default(9_464),
+  OAUTH_LEGACY_TOKEN_ISSUANCE: Flag("true"),
   MCP_RESOURCE_URL: z.url().default("https://mcp.gradiated.com/mcp"),
   PROFILING_INGEST_TOKEN: z.string().min(32).optional(),
   PROFILING_HOST: z.string().min(1).default("0.0.0.0"),

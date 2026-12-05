@@ -97,7 +97,11 @@ export const createWorkspaceStore = (database: ControlDatabase) => ({
       ? CredentialOwnerRecordSchema.parse({ ...record, credential: "api_key" })
       : undefined;
   },
-  async findActiveLegacyAccessToken(tokenHash: string, now: Date) {
+  async findActiveLegacyAccessToken(
+    tokenHash: string,
+    scope: string,
+    now: Date,
+  ) {
     const [record] = await database
       .select({
         userId: oauthAccessTokens.userId,
@@ -111,7 +115,7 @@ export const createWorkspaceStore = (database: ControlDatabase) => ({
           eq(oauthAccessTokens.token, tokenHash),
           isNull(oauthAccessTokens.revoked),
           gt(oauthAccessTokens.expiresAt, now),
-          arrayContains(oauthAccessTokens.scopes, [OAUTH_WORKSPACE_SCOPE]),
+          arrayContains(oauthAccessTokens.scopes, [scope]),
         ),
       )
       .limit(1);

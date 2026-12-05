@@ -1,10 +1,12 @@
 import {
+  ControlServiceError,
   OAUTH_ACCESS_TOKEN_PREFIX,
   OAUTH_DEFAULT_CLI_CLIENT_ID,
   OAUTH_REFRESH_TOKEN_PREFIX,
   OAUTH_TRAINING_SCOPE,
   OAUTH_WORKSPACE_SCOPE,
   type OAuthDeviceService,
+  type WorkspaceApiKeyService,
 } from "@gradiated/control";
 import {
   LEGACY_OAUTH_ACCESS_TOKEN_PREFIX,
@@ -31,7 +33,14 @@ const trainingRefused = () =>
 import type { ApiEnvironment, AuthService } from "../types.js";
 
 export interface OAuthEndpointDependencies {
-  auth: Pick<AuthService, "handler" | "legacyTokenIssuance">;
+  auth: Pick<
+    AuthService,
+    "handler" | "legacyTokenIssuance" | "signLegacyTrainingToken"
+  >;
+  workspaces: Pick<
+    WorkspaceApiKeyService,
+    "describeTrainingMember" | "readLegacyAccessToken"
+  >;
   consoleUrl: string;
   resources: OAuthResources;
   oauthDevice: Pick<
@@ -159,8 +168,11 @@ const forwardToBetterAuth = (
   );
 };
 
-// The provider signs a JWT access token; clients receive it as grada_ + JWT.
-const prefixTokenResponse = async (response: Response) => {
+const tokenResponse = async (
+  response: Response,
+  auth: OAuthEndpointDependencies["auth"],
+  workspaces: OAuthEndpointDependencies["workspaces"],
+) => {
   if (response.status !== 200) return response;
 
   let body: Record<string, unknown>;
@@ -173,20 +185,60 @@ const prefixTokenResponse = async (response: Response) => {
   }
 
   const token = body.access_token;
-  if (
-    typeof token !== "string" ||
-    token.startsWith(OAUTH_ACCESS_TOKEN_PREFIX) ||
-    token.startsWith(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX)
-  )
+  if (typeof token !== "string" || token.startsWith(OAUTH_ACCESS_TOKEN_PREFIX))
     return response;
+
+  if (token.startsWith(LEGACY_OAUTH_ACCESS_TOKEN_PREFIX)) {
+    const scopes = splitScope(
+      typeof body.scope === "string" ? body.scope : undefined,
+    );
+    if (!auth.signLegacyTrainingToken || !scopes.includes(OAUTH_TRAINING_SCOPE))
+      return response;
+
+    const owner = await workspaces.readLegacyAccessToken(
+      token,
+      OAUTH_TRAINING_SCOPE,
+    );
+    if (!owner)
+      return oauthError(
+        "invalid_grant",
+        "Workspace access is no longer active.",
+      );
+
+    let member;
+    try {
+      member = await workspaces.describeTrainingMember(
+        owner.userId,
+        owner.workspaceId,
+      );
+    } catch (error) {
+      if (
+        error instanceof ControlServiceError &&
+        (error.code === "forbidden" || error.code === "not_found")
+      )
+        return oauthError(
+          "invalid_grant",
+          "Workspace access is no longer active.",
+        );
+      throw error;
+    }
+
+    const signed = await auth.signLegacyTrainingToken({
+      userId: owner.userId,
+      ...member,
+    });
+    body.access_token = signed.token;
+  } else {
+    body.access_token = prefixAccessToken(token);
+  }
 
   const headers = new Headers(response.headers);
   headers.delete("content-length");
 
-  return new Response(
-    JSON.stringify({ ...body, access_token: prefixAccessToken(token) }),
-    { status: response.status, headers },
-  );
+  return new Response(JSON.stringify(body), {
+    status: response.status,
+    headers,
+  });
 };
 
 const providerRefreshToken = (
@@ -205,7 +257,13 @@ const isGradScope = (scope: string) => scope === OAUTH_TRAINING_SCOPE;
 
 export const registerOAuthEndpointRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
-  { auth, consoleUrl, resources, oauthDevice }: OAuthEndpointDependencies,
+  {
+    auth,
+    consoleUrl,
+    resources,
+    oauthDevice,
+    workspaces,
+  }: OAuthEndpointDependencies,
 ): void => {
   const gradResources = new Set([resources.training]);
   const mayHoldTraining = (clientId: string | undefined) =>
@@ -248,10 +306,11 @@ export const registerOAuthEndpointRoutes = (
     if (context.req.method === "GET") {
       const url = new URL(context.req.url);
       if (
-        splitScope(url.searchParams.get("scope")).includes(
+        !auth.legacyTokenIssuance &&
+        (splitScope(url.searchParams.get("scope")).includes(
           OAUTH_TRAINING_SCOPE,
         ) ||
-        url.searchParams.getAll("resource").includes(resources.training)
+          url.searchParams.getAll("resource").includes(resources.training))
       )
         return trainingRefused();
       if (hasMixedScopes(splitScope(url.searchParams.get("scope"))))
@@ -284,6 +343,7 @@ export const registerOAuthEndpointRoutes = (
     );
     if (
       params &&
+      !auth.legacyTokenIssuance &&
       (splitScope(first(params, "scope")).includes(OAUTH_TRAINING_SCOPE) ||
         (params.resource ?? []).includes(resources.training))
     )
@@ -427,10 +487,12 @@ export const registerOAuthEndpointRoutes = (
       ];
     }
 
-    return prefixTokenResponse(
+    return tokenResponse(
       await forwardToBetterAuth(auth, context.req.raw, {
         body: encodeOAuthBody(contentType, params),
       }),
+      auth,
+      workspaces,
     );
   });
 

@@ -18,6 +18,7 @@ describe("service-account clients", () => {
     "system:serviceaccount:training:grad-server",
     "system:serviceaccount:training:grad.server",
     "system:serviceaccount:kube-system:a.b-c.d",
+    `system:serviceaccount:${"n".repeat(63)}:${["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(61)].join(".")}`,
   ])("accepts %s", (account) => {
     expect(
       ServiceAccountClientsSchema.safeParse({ [account]: "service:grad" })
@@ -31,6 +32,7 @@ describe("service-account clients", () => {
     "system:serviceaccount:training:-grad",
     "system:serviceaccount:Training:grad",
     "system:node:training:grad",
+    `system:serviceaccount:training:${["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(62)].join(".")}`,
   ])("refuses %s", (account) => {
     expect(
       ServiceAccountClientsSchema.safeParse({ [account]: "service:grad" })

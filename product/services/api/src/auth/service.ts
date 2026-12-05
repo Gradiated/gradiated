@@ -20,8 +20,10 @@ import {
 import {
   DISABLED_JWT_PATHS,
   jwtPluginOptions,
+  signLegacyTrainingToken,
   signServiceToken,
   trainingJwt,
+  type LegacyTrainingTokenSubject,
 } from "./training-tokens.js";
 
 import { resolveOAuthResources, signAccessToken } from "./access-tokens.js";
@@ -209,6 +211,7 @@ export const createAuthService = (
       gradiatedOAuthProvider({
         consoleUrl: configuration.oauth.consoleUrl,
         resources,
+        legacyTokenIssuance: configuration.oauth.legacyTokenIssuance ?? false,
         describeMember:
           configuration.describeMember ??
           (async () => {
@@ -299,6 +302,7 @@ export const createAuthService = (
 
   return {
     verifyAccessToken,
+    legacyTokenIssuance: configuration.oauth.legacyTokenIssuance ?? false,
     githubAccessToken: async (headers) =>
       configuration.github ? readGithubAccessToken(auth.api, headers) : null,
     handler: (request) => auth.handler(request),
@@ -312,6 +316,15 @@ export const createAuthService = (
         subject,
       );
     },
+    ...(configuration.oauth.legacyTokenIssuance
+      ? {
+          signLegacyTrainingToken: (subject: LegacyTrainingTokenSubject) =>
+            signLegacyTrainingToken(
+              (input) => auth.api.signJWT(input),
+              subject,
+            ),
+        }
+      : {}),
     signServiceToken: (subject) =>
       signServiceToken((input) => auth.api.signJWT(input), subject),
     authorizationServerMetadata,

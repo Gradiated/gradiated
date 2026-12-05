@@ -205,6 +205,7 @@ const auth = createAuthService(database, {
   baseUrl: environment.BETTER_AUTH_URL,
   oauth: {
     consoleUrl: environment.CONSOLE_URL,
+    legacyTokenIssuance: environment.OAUTH_LEGACY_TOKEN_ISSUANCE,
     mcpResource: environment.MCP_RESOURCE_URL,
     trainingResource: environment.BETTER_AUTH_URL,
   },

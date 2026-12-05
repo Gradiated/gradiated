@@ -257,6 +257,8 @@ export const createTestApp = ({
       // Requests without a session are anonymous unless a test accepts their key.
       workspaces: {
         ...service("workspaces"),
+        readLegacyAccessToken:
+          services.workspaces?.readLegacyAccessToken ?? (async () => undefined),
         authenticateCredential:
           services.workspaces?.authenticateCredential ??
           (async () => undefined),

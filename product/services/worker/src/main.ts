@@ -25,6 +25,7 @@ import {
   readConsumerGroupProgress,
 } from "./consumer-group.js";
 import { parseWorkerEnvironment } from "./environment.js";
+import { deadLetterStreamKey } from "./generation-dead-letter.js";
 import { runGenerationIngestionLoop } from "./generation-ingestion-loop.js";
 import { observeReplicaReadiness } from "./deployment-reconciliation.js";
 import { createCatalogApply } from "./catalog-apply.js";
@@ -128,6 +129,9 @@ const supervisors = [
         writer: createGenerationWriter(clickhouse),
         config: {
           ...consumerGroup,
+          deadLetterStream: deadLetterStreamKey(
+            environment.GENERATION_STREAM_KEY,
+          ),
           consumer: environment.WORKER_CONSUMER_NAME,
           batchSize: environment.GENERATION_BATCH_SIZE,
           claimIdleMs: environment.GENERATION_CLAIM_IDLE_MS,

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import type { OrganizationRole } from "@gradiated/control";
 import { jwt } from "better-auth/plugins";
 
 export const TRAINING_TOKEN_AUDIENCE = "training";
@@ -18,6 +19,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // The plugin's session token endpoint signs a token without a workspace.
 export const DISABLED_JWT_PATHS = ["/token"];
+
+export interface LegacyTrainingTokenSubject {
+  userId: string;
+  organizationId: string;
+  workspaceId: string;
+  role: OrganizationRole;
+}
 
 export interface ServiceTokenSubject {
   // The calling product component, such as inference.
@@ -49,6 +57,31 @@ export const jwtPluginOptions = (issuer: string) => ({
 });
 
 export const trainingJwt = (issuer: string) => jwt(jwtPluginOptions(issuer));
+
+export const signLegacyTrainingToken = async (
+  sign: SignJwt,
+  subject: LegacyTrainingTokenSubject,
+  now = new Date(),
+): Promise<TrainingToken> => {
+  const iat = Math.floor(now.getTime() / 1000);
+  const exp = iat + TRAINING_TOKEN_LIFETIME_SECONDS;
+
+  const { token } = await sign({
+    body: {
+      payload: {
+        sub: `user:${subject.userId}`,
+        org: subject.organizationId,
+        ws: subject.workspaceId,
+        role: subject.role,
+        jti: randomUUID(),
+        iat,
+        exp,
+      },
+    },
+  });
+
+  return { token, expiresAt: new Date(exp * 1000) };
+};
 
 export const signServiceToken = async (
   sign: SignJwt,

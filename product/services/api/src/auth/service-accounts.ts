@@ -29,8 +29,8 @@ const DNS_SUBDOMAIN = `${DNS_LABEL}(?:\\.${DNS_LABEL})*`;
 export const ServiceAccountClientsSchema = z.record(
   z
     .string()
-    .max(300)
-    .regex(new RegExp(`^system:serviceaccount:${DNS_LABEL}:${DNS_SUBDOMAIN}$`)),
+    .regex(new RegExp(`^system:serviceaccount:${DNS_LABEL}:${DNS_SUBDOMAIN}$`))
+    .refine((subject) => (subject.split(":").at(-1)?.length ?? 0) <= 253),
   z.string().regex(/^service:[a-z][a-z0-9-]{0,62}$/),
 );
 
@@ -65,7 +65,9 @@ const rsaKeys = (jwks: unknown) => {
   const keys = new Map<string, KeyObject>();
   const entries = (jwks as { keys?: unknown } | null)?.keys;
   for (const jwk of Array.isArray(entries) ? entries : []) {
-    const kid: unknown = Reflect.get(jwk ?? {}, "kid");
+    if (!jwk || typeof jwk !== "object") continue;
+
+    const kid: unknown = Reflect.get(jwk, "kid");
     if (typeof kid !== "string" || Reflect.get(jwk, "kty") !== "RSA") continue;
 
     try {
@@ -100,7 +102,11 @@ export const createServiceAccountStrategy = (
         if (!response.ok)
           throw new Error(`The cluster JWKS answered ${response.status}.`);
 
-        keys = rsaKeys(await response.json());
+        const received = rsaKeys(await response.json());
+        if (!received.size)
+          throw new Error("The cluster JWKS has no usable RSA keys.");
+
+        keys = received;
         fetchedAt = now();
       })
       .finally(() => {
@@ -113,7 +119,8 @@ export const createServiceAccountStrategy = (
   const keyFor = async (kid: string) => {
     // After a failed fetch, retry at most every 30 s whatever callers send.
     const due = !keys || now() - fetchedAt >= JWKS_REFRESH_MS || !keys.has(kid);
-    if (due && now() - attemptedAt >= KID_REFETCH_MS)
+    if (due && inFlight) await inFlight.catch(() => undefined);
+    else if (due && now() - attemptedAt >= KID_REFETCH_MS)
       await refresh().catch(() => undefined);
     if (!keys)
       throw new APIError("SERVICE_UNAVAILABLE", {
@@ -168,7 +175,7 @@ export const createServiceAccountStrategy = (
 
       const claims = decode(rawPayload) ?? {};
       const seconds = Math.floor(now() / 1000);
-      const { iss, aud, sub, exp, iat } = claims;
+      const { iss, aud, sub, exp, iat, nbf } = claims;
       const audiences = Array.isArray(aud) ? aud : [aud];
       if (
         iss !== configuration.issuer ||
@@ -176,6 +183,9 @@ export const createServiceAccountStrategy = (
         !audiences.includes(expectedAudience) ||
         typeof exp !== "number" ||
         typeof iat !== "number" ||
+        typeof nbf !== "number" ||
+        nbf > seconds + SKEW_SECONDS ||
+        exp <= iat ||
         exp - iat > MAX_LIFETIME_SECONDS ||
         exp + SKEW_SECONDS <= seconds ||
         iat > seconds + SKEW_SECONDS

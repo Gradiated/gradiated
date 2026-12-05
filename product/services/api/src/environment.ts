@@ -19,6 +19,9 @@ const Flag = (fallback: "true" | "false") =>
       .transform((value) => value === "true"),
   );
 
+const DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS =
+  "prices,billing-check,usage-events,integrations";
+
 const ApiOnlyEnvironmentSchema = z.object({
   SLACK_BOT_TOKEN: OptionalSecret,
   PANDADOC_API_KEY: OptionalSecret,
@@ -63,6 +66,7 @@ const ApiOnlyEnvironmentSchema = z.object({
   INTEGRATIONS_ENCRYPTION_KEY: OptionalSecret,
   CONTENTS_BUCKET: z.string().min(1).optional(),
   METRICS_PORT: PortSchema.default(9_464),
+  OAUTH_LEGACY_TOKEN_ISSUANCE: Flag("true"),
   MCP_RESOURCE_URL: z.url().default("https://mcp.gradiated.com/mcp"),
   // The cluster's OIDC issuer and its JWKS: services authenticate to the token
   // endpoint with projected service-account tokens (docs/AUTH_TOKENS.md §5).
@@ -84,7 +88,7 @@ const ApiOnlyEnvironmentSchema = z.object({
     .regex(
       /^(prices|billing-check|usage-events|integrations)(,(prices|billing-check|usage-events|integrations))*$|^$/,
     )
-    .default("prices,billing-check,usage-events,integrations"),
+    .default(DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS),
   TRAINING_INTERNAL_HOST: z.string().min(1).default("0.0.0.0"),
   TRAINING_INTERNAL_PORT: PortSchema.default(3_005),
   GPU_CONTROL_HOST: z.string().min(1).default("0.0.0.0"),
@@ -142,8 +146,25 @@ export const parseApiEnvironment = (
       "SERVICE_ACCOUNT_ISSUER, SERVICE_ACCOUNT_JWKS_URL and OAUTH_SERVICE_CLIENTS go together.",
     );
 
-  if (own.OAUTH_SERVICE_CLIENTS)
-    ServiceAccountClientsSchema.parse(JSON.parse(own.OAUTH_SERVICE_CLIENTS));
+  const serviceClients = own.OAUTH_SERVICE_CLIENTS
+    ? ServiceAccountClientsSchema.parse(JSON.parse(own.OAUTH_SERVICE_CLIENTS))
+    : undefined;
+
+  const staticChannels = new Set(
+    own.TRAINING_INTERNAL_STATIC_CHANNELS.split(","),
+  );
+  const retiresStaticChannel = DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS.split(
+    ",",
+  ).some((channel) => !staticChannels.has(channel));
+  if (
+    retiresStaticChannel &&
+    (!Object.values(serviceClients ?? {}).includes("service:grad") ||
+      own.OAUTH_LEGACY_TOKEN_ISSUANCE)
+  ) {
+    throw new Error(
+      "Retiring a training static-token channel requires service:grad service-account authentication and OAUTH_LEGACY_TOKEN_ISSUANCE=false.",
+    );
+  }
 
   if (own.TRAINING_INTERNAL_TOKEN_PREVIOUS && !own.TRAINING_INTERNAL_TOKEN)
     throw new Error(

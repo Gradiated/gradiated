@@ -180,7 +180,36 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
     ).toMatchObject({ kind: "access_token" });
   });
 
+  it("uses the mapped service client's internal resource when both hints are omitted", async () => {
+    const body = form({});
+    body.delete("resource");
+
+    const response = await inCluster().request(IN_CLUSTER_TOKEN_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+
+    expect(response.status).toBe(200);
+    const { access_token } = (await response.json()) as {
+      access_token: string;
+    };
+    const claims = await harness.auth.verifyAccessToken(
+      access_token,
+      internalResource,
+    );
+    expect(claims?.clientId).toBe("service:grad");
+  });
+
   it.each([
+    [
+      "a token that is not yet valid",
+      {
+        client_assertion: serviceAccountToken({
+          nbf: Math.floor(Date.now() / 1000) + 120,
+        }),
+      },
+    ],
     [
       "another key",
       { client_assertion: serviceAccountToken({}, stranger.privateKey) },

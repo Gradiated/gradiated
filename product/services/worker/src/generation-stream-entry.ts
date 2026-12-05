@@ -19,20 +19,24 @@ export type GenerationStreamEntry = {
   slotId: string;
 };
 
+const knownStreamFields = new Set(["generation_id", "properties"]);
+
+// A missing or empty field is garbled; an additional field may come from a
+// newer gateway, so it is reported separately and never dead-lettered.
 const readFields = ({ id, message }: StreamMessage) => {
-  const fields = Object.keys(message).sort();
   const { generation_id: generationId, properties } = message;
 
-  if (
-    fields.length !== 2 ||
-    fields[0] !== "generation_id" ||
-    fields[1] !== "properties" ||
-    !generationId ||
-    !properties
-  ) {
+  if (!generationId || !properties) {
     throw new WorkerInvariantError(
       "EINVALID_STREAM_ENTRY",
       `Invalid generation stream fields at ${id}`,
+    );
+  }
+
+  if (Object.keys(message).some((field) => !knownStreamFields.has(field))) {
+    throw new WorkerInvariantError(
+      "EUNEXPECTED_STREAM_FIELD",
+      `Unexpected generation stream field at ${id}`,
     );
   }
 

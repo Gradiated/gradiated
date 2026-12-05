@@ -204,6 +204,7 @@ export const createApp = ({
     consoleUrl,
     resources: oauthResources,
     oauthDevice: services.oauthDevice,
+    workspaces: services.workspaces,
   });
   app.on(["GET", "POST"], "/api/auth/*", (context) =>
     auth.handler(context.req.raw),

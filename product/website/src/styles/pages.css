@@ -925,17 +925,6 @@
   margin-block-end: calc(0.4 * var(--u));
 }
 
-/* The tab row, as the docs set it: a light rule the full width of the
-   sample, with the dark indicator travelling along it. The quiet variant
-   already owns the moving rule — this adds the track it moves across. */
-.gr-model-snippet .gr-tabs {
-  /* Hugs the labels, as the docs set it — the track is the tabs' own, not
-     the sample's. */
-  width: max-content;
-  border-block-end: 1px solid var(--color-rule);
-  margin-block-end: calc(0.5 * var(--u));
-}
-
 @media (max-width: 900px) {
   /* The pre scrolls inside its box rather than sizing the page. */
   .gr-model-snippet pre {
@@ -3918,50 +3907,13 @@ a.gr-read-author-name:focus-visible {
 /* -- code ------------------------------------------------------------------ */
 
 .gr-doc-code {
-  position: relative;
   margin-block: calc(1.4 * var(--u));
-}
-
-/* Inside the block, and only on hover or focus — a control that is always
-   visible competes with the code it is attached to. It stays once focused, or
-   a keyboard reader would be tabbing to something invisible. */
-.gr-doc-copy {
-  position: absolute;
-  top: calc(0.5 * var(--u));
-  right: calc(0.5 * var(--u));
-  z-index: 1;
-  padding: 0.3em 0.6em;
-  border: 1px solid var(--color-code-border);
-  border-radius: var(--radius);
-  background: var(--color-code-surface);
-  color: var(--color-code-muted);
-  font-family: var(--font-caps);
-  font-size: var(--text-caps);
-  font-weight: var(--weight-caps);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  cursor: pointer;
-  opacity: 0;
-  transition:
-    opacity var(--dur-fast) var(--ease-response),
-    color var(--dur-fast) var(--ease-response);
-}
-
-.gr-doc-code:hover .gr-doc-copy,
-.gr-doc-copy:focus-visible {
-  opacity: 1;
-}
-
-.gr-doc-copy:hover {
-  color: var(--color-code-text);
 }
 
 .gr-doc-main pre {
   margin: 0;
   overflow-x: auto;
   padding: calc(0.9 * var(--u)) calc(1.1 * var(--u));
-  /* Room for the copy control, so a long first line never runs under it. */
-  padding-inline-end: calc(4 * var(--u));
   background: var(--color-code-surface);
   border: 1px solid var(--color-code-border);
   border-radius: var(--radius);
@@ -4123,54 +4075,25 @@ a.gr-read-author-name:focus-visible {
   border-block-end-color: var(--color-text);
 }
 
-.gr-doc-tabs > [role="tabpanel"] > .gr-doc-code,
-.gr-doc-tabs > [role="tabpanel"] > .gr-doc-variants {
+/* Tabs that could not go into one window: a rule under them, as the
+   window's bar would have given. Drawn inside the row (an inset shadow) so the
+   row can scroll sideways on a phone and the chosen tab's rule still lands on
+   it. */
+.gr-doc-tabs-head .gr-tabs--quiet {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--color-rule);
+}
+
+.gr-doc-tabs-head .gr-tabs--quiet::-webkit-scrollbar {
+  display: none;
+}
+
+.gr-doc-tabs > [role="tabpanel"] > .gr-doc-code {
   margin-block-start: calc(0.6 * var(--u));
   margin-block-end: 0;
-}
-
-/* Variants choose INSIDE the sample's surface, so the shell owns the frame and
-   the block inside it gives up its own — otherwise the sample is a bordered
-   box inside a bordered box. */
-.gr-doc-variants {
-  margin-block: calc(1.4 * var(--u));
-  overflow: hidden;
-  background: var(--color-code-surface);
-  border: 1px solid var(--color-code-border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-raise);
-}
-
-.gr-doc-variantlist {
-  display: flex;
-  gap: calc(1.2 * var(--u));
-  width: fit-content;
-  margin-inline: calc(1.1 * var(--u));
-  padding-block-start: calc(0.7 * var(--u));
-  border-block-end: 1px solid var(--color-code-border);
-}
-
-.gr-doc-variantlist .gr-doc-tab {
-  color: var(--color-code-muted);
-}
-
-.gr-doc-variantlist .gr-doc-tab:hover,
-.gr-doc-variantlist .gr-doc-tab[aria-selected="true"] {
-  color: var(--color-code-text);
-}
-
-.gr-doc-variantlist .gr-doc-tab[aria-selected="true"] {
-  border-block-end-color: var(--color-code-text);
-}
-
-.gr-doc-variants .gr-doc-code {
-  margin: 0;
-}
-
-.gr-doc-variants .gr-doc-code pre {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 
 /* -- what comes next ------------------------------------------------------- */

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
+import { CodeWindow } from "../../design/CodeWindow";
 import { useDocsLanguage } from "../DocsLanguage";
 import { SDK_LANGUAGES, isSdkLanguage } from "./data";
 import type { SdkLanguage } from "./data";
@@ -131,34 +132,14 @@ export const CodeSample = ({
   code: string;
   lang: string;
   label?: string;
-}): ReactElement => {
-  const [copied, setCopied] = useState(false);
-
-  const copy = () => {
-    void navigator.clipboard
-      .writeText(code)
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1600);
-      })
-      .catch(() => setCopied(false));
-  };
-
-  return (
-    <div className="gr-doc-code" data-lang={lang}>
-      <div className="gr-doc-code-bar">
-        <span className="gr-doc-code-lang">{label ?? lang}</span>
-        <button className="gr-doc-copy" onClick={copy} type="button">
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      {/* Focusable, so a sample that scrolls can be scrolled by keyboard. */}
-      <pre tabIndex={0}>
-        <code>{highlight(code, lang)}</code>
-      </pre>
-    </div>
-  );
-};
+}): ReactElement => (
+  <CodeWindow caption={label ?? lang} className="gr-doc-code" copyText={code}>
+    {/* Focusable, so a sample that scrolls can be scrolled by keyboard. */}
+    <pre data-lang={lang} tabIndex={0}>
+      <code>{highlight(code, lang)}</code>
+    </pre>
+  </CodeWindow>
+);
 
 const syntax: Record<SdkLanguage | "curl", string> = {
   Python: "python",

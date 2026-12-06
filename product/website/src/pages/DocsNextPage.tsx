@@ -1,25 +1,25 @@
 import {
   Children,
   isValidElement,
+  useContext,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import type {
-  ComponentPropsWithoutRef,
-  KeyboardEvent as ReactKeyboardEvent,
-  ReactElement,
-  ReactNode,
-} from "react";
+import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
 import {
   Band,
+  CodeWindow,
+  CodeWindowPills,
   Footer,
+  InCodeWindow,
   Module,
   Nav,
   SectionNavigation,
   Substrate,
+  Tabs,
 } from "../components/design";
 import type { SectionNavigationGroup } from "../components/design";
 import { PixelIcon } from "../components/design/PixelIcon";
@@ -122,37 +122,27 @@ const DocsPre = ({
 }: ComponentPropsWithoutRef<"pre"> & {
   "data-title"?: string;
 }): ReactElement => {
-  const [copied, setCopied] = useState(false);
+  const inWindow = useContext(InCodeWindow);
   const language = codeLanguage(children);
   const title = props["data-title"];
-  const label = title ?? (language ? LANGUAGE_NAMES[language] : undefined);
+  const pre = (
+    <pre data-lang={language ?? undefined} tabIndex={0} {...props}>
+      {children}
+    </pre>
+  );
 
-  const copy = () => {
-    void navigator.clipboard
-      .writeText(getText(children).trimEnd())
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1600);
-      })
-      .catch(() => setCopied(false));
-  };
+  // Inside a tabbed window the window already has the bar and the Copy.
+  if (inWindow) return pre;
 
   return (
-    <div
+    <CodeWindow
+      caption={title || !language ? undefined : LANGUAGE_NAMES[language]}
       className="gr-doc-code"
-      data-lang={language ?? undefined}
-      data-titled={title ? "true" : undefined}
+      copyText={getText(children).trimEnd()}
+      filename={title}
     >
-      <div className="gr-doc-code-bar">
-        {label ? <span className="gr-doc-code-lang">{label}</span> : <span />}
-        <button className="gr-doc-copy" onClick={copy} type="button">
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre tabIndex={0} {...props}>
-        {children}
-      </pre>
-    </div>
+      {pre}
+    </CodeWindow>
   );
 };
 
@@ -278,28 +268,27 @@ const useTabs = (children: ReactNode, syncLanguage = false) => {
     setLocalSelected(index);
   };
 
-  return { id: useId(), items, selected, setSelected };
+  return { items, selected, setSelected };
 };
 
-const onTabKeyDown = (
-  event: ReactKeyboardEvent<HTMLButtonElement>,
-  count: number,
-  selected: number,
-  setSelected: (index: number, anchor?: Element | null) => void,
-) => {
-  const step =
-    event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-  if (!step) return;
-
-  event.preventDefault();
-  const next = (selected + step + count) % count;
-  setSelected(next, event.currentTarget);
-  const sibling = event.currentTarget.parentElement?.children[next] as
-    HTMLElement | undefined;
-  sibling?.focus();
+/* A tab group goes into one window only when every tab is a single sample
+   (or a set of request formats that each are). A tab that also holds prose,
+   or two samples, keeps its tabs above and each sample in its own window. */
+const isSample = (node: ReactNode): boolean => {
+  const items = Children.toArray(node).filter(
+    (child) => !(typeof child === "string" && child.trim() === ""),
+  );
+  const only = items[0];
+  if (items.length !== 1 || !isValidElement<Labelled>(only)) return false;
+  if (only.type === DocsPre) return true;
+  if (only.type !== DocsCodeVariants) return false;
+  return Children.toArray(only.props.children).every(
+    (variant) =>
+      isValidElement<Labelled>(variant) && isSample(variant.props.children),
+  );
 };
 
-/** Language tabs, ruled off above the sample they choose. */
+/** Language tabs: in the bar of the sample's window when they can be. */
 export const DocsCodeTabs = ({
   action,
   children,
@@ -307,44 +296,41 @@ export const DocsCodeTabs = ({
   action?: ReactNode;
   children: ReactNode;
 }): ReactElement => {
-  const { id, items, selected, setSelected } = useTabs(children, true);
+  const { items, selected, setSelected } = useTabs(children, true);
+  const labels = items.map((item) => item.props.label);
   const active = items[selected] ?? items[0];
+  const choose = (label: string, target?: HTMLElement) =>
+    setSelected(labels.indexOf(label), target);
+
+  if (items.every((item) => isSample(item.props.children))) {
+    return (
+      <CodeWindow
+        action={action}
+        className="gr-doc-tabs"
+        label="Code examples"
+        onChange={choose}
+        tabs={labels}
+        value={labels[selected]}
+      >
+        {active?.props.children}
+      </CodeWindow>
+    );
+  }
 
   return (
     <div className="gr-doc-tabs">
       <div className="gr-doc-tabs-head">
-        <div
-          aria-label="Code examples"
-          className="gr-doc-tablist"
-          role="tablist"
-        >
-          {items.map((tab, index) => (
-            <button
-              aria-controls={`${id}-panel-${index}`}
-              aria-selected={selected === index}
-              className="gr-doc-tab"
-              id={`${id}-tab-${index}`}
-              key={tab.props.label}
-              onClick={(event) => setSelected(index, event.currentTarget)}
-              onKeyDown={(event) =>
-                onTabKeyDown(event, items.length, selected, setSelected)
-              }
-              role="tab"
-              tabIndex={selected === index ? 0 : -1}
-              type="button"
-            >
-              {tab.props.label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label="Code examples"
+          onChange={choose}
+          options={labels}
+          quiet
+          value={labels[selected]}
+        />
         {action ? <div className="gr-doc-tabs-action">{action}</div> : null}
       </div>
       {active ? (
-        <div
-          aria-labelledby={`${id}-tab-${selected}`}
-          id={`${id}-panel-${selected}`}
-          role="tabpanel"
-        >
+        <div aria-label={labels[selected]} role="tabpanel">
           {active.props.children}
         </div>
       ) : null}
@@ -352,51 +338,39 @@ export const DocsCodeTabs = ({
   );
 };
 
-/** Request formats, chosen from a row INSIDE the sample's own surface. */
+/** Request formats: pills in the bar of the window the sample is in, or of
+ *  a window of their own. */
 export const DocsCodeVariants = ({
   children,
 }: {
   children: ReactNode;
 }): ReactElement => {
-  const { id, items, selected, setSelected } = useTabs(children);
+  const inWindow = useContext(InCodeWindow);
+  const { items, selected, setSelected } = useTabs(children);
+  const labels = items.map((item) => item.props.label);
   const active = items[selected] ?? items[0];
+  const choose = (label: string) => setSelected(labels.indexOf(label));
+
+  const choice = {
+    label: "Request format",
+    onChange: choose,
+    options: labels,
+    value: labels[selected],
+  };
+
+  if (inWindow) {
+    return (
+      <>
+        <CodeWindowPills {...choice} slot={inWindow.slot} />
+        {active?.props.children}
+      </>
+    );
+  }
 
   return (
-    <div className="gr-doc-variants">
-      <div
-        aria-label="Request format"
-        className="gr-doc-variantlist"
-        role="tablist"
-      >
-        {items.map((variant, index) => (
-          <button
-            aria-controls={`${id}-panel-${index}`}
-            aria-selected={selected === index}
-            className="gr-doc-tab"
-            id={`${id}-tab-${index}`}
-            key={variant.props.label}
-            onClick={() => setSelected(index)}
-            onKeyDown={(event) =>
-              onTabKeyDown(event, items.length, selected, setSelected)
-            }
-            role="tab"
-            tabIndex={selected === index ? 0 : -1}
-            type="button"
-          >
-            {variant.props.label}
-          </button>
-        ))}
-      </div>
-      {active ? (
-        <div
-          aria-labelledby={`${id}-tab-${selected}`}
-          id={`${id}-panel-${selected}`}
-          role="tabpanel"
-        >
-          {active.props.children}
-        </div>
-      ) : null}
-    </div>
+    <CodeWindow className="gr-doc-code" pills={choice}>
+      {active?.props.children}
+    </CodeWindow>
   );
 };
 

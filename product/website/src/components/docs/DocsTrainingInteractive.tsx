@@ -1,6 +1,8 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 
+import { InCodeWindow } from "../design/CodeWindow";
+
 /* A note in the margin of the text, not a banner: a rule, a label, the words.
    "Coming soon" labels get their own quiet tone so unbuilt features read the
    same way on every page. */
@@ -66,7 +68,12 @@ export const DocsTerminal = ({
         </div>
       ) : null}
       <figcaption className="gr-doc-terminal-title">{title}</figcaption>
-      <div className="gr-doc-terminal-out">{children}</div>
+      {/* The terminal is the frame: its output renders bare. */}
+      <div className="gr-doc-terminal-out">
+        <InCodeWindow.Provider value={{ slot: null }}>
+          {children}
+        </InCodeWindow.Provider>
+      </div>
     </figure>
   );
 };

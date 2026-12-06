@@ -4076,17 +4076,19 @@ a.gr-read-author-name:focus-visible {
 }
 
 /* Tabs that could not go into one window: a rule under them, as the
-   window's bar would have given. */
-.gr-doc-tabs-head .gr-tabs {
-  border-block-end: 1px solid var(--color-rule);
-}
-
+   window's bar would have given. Drawn inside the row (an inset shadow) so the
+   row can scroll sideways on a phone and the chosen tab's rule still lands on
+   it. */
 .gr-doc-tabs-head .gr-tabs--quiet {
-  overflow: visible;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--color-rule);
 }
 
-.gr-doc-tabs-head .gr-tabs--quiet .gr-tab-indicator {
-  bottom: -1px;
+.gr-doc-tabs-head .gr-tabs--quiet::-webkit-scrollbar {
+  display: none;
 }
 
 .gr-doc-tabs > [role="tabpanel"] > .gr-doc-code {

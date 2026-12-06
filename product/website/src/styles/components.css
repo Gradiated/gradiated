@@ -502,8 +502,21 @@ select.gr-sys-input {
   padding-block: 0;
 }
 
+/* The row scrolls sideways when the labels outgrow the bar (five SDKs on a
+   phone). Its box reaches 1px down over the bar's border, so the rule can
+   still sit on that border inside a scroller that clips. */
 .gr-codewin-bar > .gr-tabs--quiet {
-  overflow: visible;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding-block-end: 1px;
+  margin-block-end: -1px;
+}
+
+.gr-codewin-bar > .gr-tabs--quiet::-webkit-scrollbar {
+  display: none;
 }
 
 .gr-codewin-bar > .gr-tabs--quiet .gr-tab {
@@ -511,7 +524,7 @@ select.gr-sys-input {
 }
 
 .gr-codewin-bar > .gr-tabs--quiet .gr-tab-indicator {
-  bottom: -1px;
+  bottom: 0;
 }
 
 .gr-codewin-bar:has(> .gr-tabs) > .gr-codewin-meta {

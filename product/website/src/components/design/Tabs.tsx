@@ -75,6 +75,13 @@ export const Tabs = ({
     const measure = () =>
       setBar({ left: active.offsetLeft, width: active.offsetWidth });
     measure();
+    // A row that scrolls sideways (many labels, a narrow bar) brings the
+    // chosen tab into view rather than leaving it clipped at the edge.
+    const right = active.offsetLeft + active.offsetWidth;
+    if (active.offsetLeft < list.scrollLeft)
+      list.scrollLeft = active.offsetLeft;
+    else if (right > list.scrollLeft + list.clientWidth)
+      list.scrollLeft = right - list.clientWidth;
     // Labels change width when the font loads and when the box is resized.
     const observer = new ResizeObserver(measure);
     observer.observe(list);

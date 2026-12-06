@@ -391,13 +391,13 @@ const PaperFacts = ({ paper }: { paper: PaperGuide }): ReactElement => (
 const ReadPaperButton = ({ paper }: { paper: PaperGuide }): ReactElement => (
   <a
     aria-label={`Read the ${paper.shortTitle} paper on arXiv (opens in a new tab)`}
-    className="gr-button gr-button--sm gr-paper-secondary-btn"
+    className="gr-button gr-button--white gr-paper-action"
     href={paper.arxivUrl}
     rel="noopener noreferrer"
     target="_blank"
   >
     Read the paper
-    <PixelIcon className="gr-paper-btn-icon" name="arrow-up-right" />
+    <Arrow />
   </a>
 );
 
@@ -507,7 +507,7 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
 
         <div className="gr-paper-rail-actions">
           <InlineCopyButton
-            className="gr-button gr-button--sm gr-paper-secondary-btn"
+            className="gr-button gr-button--white gr-paper-action"
             copiedLabel="Copied agent prompt"
             icon
             label="Copy agent prompt"
@@ -525,7 +525,7 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
       <div className="gr-paper-rail-actions">
         <ReadPaperButton paper={paper} />
         <InlineCopyButton
-          className="gr-button gr-button--sm gr-paper-secondary-btn"
+          className="gr-button gr-button--white gr-paper-action"
           copiedLabel="Copied agent prompt"
           icon
           label="Copy agent prompt"

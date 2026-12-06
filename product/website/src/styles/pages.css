@@ -394,8 +394,14 @@
   }
 }
 
-.gr-model-card-btn {
+.gr-model-actions {
+  display: grid;
+  gap: calc(0.5 * var(--u));
   margin-block-start: var(--u);
+}
+
+.gr-model-btn {
+  width: 100%;
 }
 
 /* The art well. */
@@ -616,7 +622,7 @@
 }
 
 .gr-model-overview .gr-body {
-  max-width: none;
+  max-width: 60ch;
 }
 
 /* Running copy takes the body colour the paper and job pages use. */

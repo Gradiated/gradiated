@@ -270,6 +270,20 @@
   color: var(--color-button-secondary-ink);
 }
 
+/* White with a hairline edge, for actions beside a primary one. Hover lands
+   on the secondary fill. */
+.gr-button--white {
+  background: var(--color-module);
+  color: var(--color-text);
+  border: 1px solid var(--color-rule);
+}
+
+.gr-button--white:hover {
+  opacity: 1;
+  background: var(--color-button-secondary);
+  color: var(--color-button-secondary-ink);
+}
+
 .gr-theme-rule {
   border: none;
   border-top: 1px solid var(--color-rule);

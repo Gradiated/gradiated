@@ -8,7 +8,6 @@ import {
   ModelArt,
   Module,
   Nav,
-  PixelIcon,
   Substrate,
   Tabs,
 } from "../components/design";
@@ -319,11 +318,6 @@ export const ModelDetailPage = ({
                   </p>
                 ))}
               </div>
-              {inPlayground ? (
-                <div className="gr-model-cta">
-                  <ActionLink href={playground} label="Try in Playground" />
-                </div>
-              ) : null}
             </header>
 
             <aside className="gr-model-side">
@@ -337,20 +331,30 @@ export const ModelDetailPage = ({
                 />
               </div>
               <SpecSheet size={model.size} specs={model.specs} />
-              {link ? (
-                <a
-                  aria-label={`${link.label} (opens in a new tab)`}
-                  className="gr-button gr-button--sm gr-paper-secondary-btn gr-model-card-btn"
-                  href={link.href}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  {link.label}
-                  <PixelIcon
-                    className="gr-paper-btn-icon"
-                    name="arrow-up-right"
-                  />
-                </a>
+              {inPlayground || link ? (
+                <div className="gr-model-actions">
+                  {inPlayground ? (
+                    <a
+                      className="gr-button gr-button--main gr-model-btn"
+                      href={playground}
+                    >
+                      Try in Playground
+                      <Arrow />
+                    </a>
+                  ) : null}
+                  {link ? (
+                    <a
+                      aria-label={`${link.label} (opens in a new tab)`}
+                      className="gr-button gr-button--white gr-model-btn"
+                      href={link.href}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      {link.label}
+                      <Arrow />
+                    </a>
+                  ) : null}
+                </div>
               ) : null}
             </aside>
           </div>

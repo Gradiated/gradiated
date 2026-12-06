@@ -111,6 +111,7 @@ export type PaperGuide = {
   shortTitle: string;
   title: string;
   authors: string;
+  organization?: string;
   year: number;
   arxivId: string;
   arxivUrl: string;

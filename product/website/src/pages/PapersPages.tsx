@@ -11,6 +11,7 @@ import {
   ListIcon,
   Module,
   Nav,
+  PixelIcon,
   Reveal,
   Substrate,
   Tabs,
@@ -19,14 +20,15 @@ import type { CodeLanguage } from "../components/design/CodeBlock";
 import { useRailBack } from "../components/design/RailShell";
 import { PaperBenchmarkCharts } from "../components/PaperBenchmarkChart";
 import { RichMathText } from "../components/RichMathText";
+import { DocsToc } from "../components/docs/DocsPageNav";
 import { papers, paperCategories } from "../papers";
+import { paperMeta } from "../papers/meta";
 import { paperComparison } from "../papers/paper-comparison";
 import {
   buildAgentPrompt,
   buildOneClickConsoleUrl,
-  buildPaperRunSteps,
+  paperByline,
   singleGpuModelsFor,
-  type PaperRunStep,
 } from "../papers/helpers";
 import {
   paperModelDisplayName,
@@ -95,11 +97,13 @@ const useCopyText = (): {
 const InlineCopyButton = ({
   className = "gr-paper-copy-btn",
   copiedLabel = "Copied",
+  icon = false,
   label,
   text,
 }: {
   className?: string;
   copiedLabel?: string;
+  icon?: boolean;
   label: string;
   text: string;
 }): ReactElement => {
@@ -109,6 +113,12 @@ const InlineCopyButton = ({
     <>
       <button className={className} onClick={() => copy(text)} type="button">
         {copied ? copiedLabel : label}
+        {icon ? (
+          <PixelIcon
+            className="gr-paper-btn-icon"
+            name={copied ? "check" : "copy"}
+          />
+        ) : null}
       </button>
       <span aria-live="polite" className="gr-visually-hidden">
         {copied ? `${label}: copied to clipboard` : ""}
@@ -285,7 +295,7 @@ const PaperCatalogListing = ({
                   <PaperTldr paper={paper} />
                 </p>
                 <div className="gr-papers-row-meta">
-                  <span>{paper.authors}</span>
+                  <span>{paperByline(paper)}</span>
                   <a
                     aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
                     className="gr-papers-arxiv"
@@ -347,7 +357,7 @@ const PaperCatalogListing = ({
 
             <PaperGuidance paper={paper} view={view} />
             <div className="gr-papers-card-foot">
-              <span className="gr-papers-authors">{paper.authors}</span>
+              <span className="gr-papers-authors">{paperByline(paper)}</span>
               {launchUrl ? (
                 <a className="gr-papers-launch-link" href={launchUrl}>
                   Launch
@@ -472,36 +482,32 @@ export const PapersIndexPage = ({
   );
 };
 
-const PaperRunStepsList = ({
-  steps,
-}: {
-  steps: readonly PaperRunStep[];
-}): ReactElement => (
-  <ol className="gr-paper-rail-steps">
-    {steps.map((step, index) => (
-      <li className="gr-paper-rail-step" key={step.title}>
-        <div className="gr-paper-rail-block-head">
-          <span className="gr-paper-rail-step-title">
-            <span className="gr-paper-rail-step-num">{index + 1}.</span>
-            <span>{step.title}</span>
-          </span>
-          <InlineCopyButton label="Copy" text={step.command} />
-        </div>
-        {step.note && step.linkLabel && step.href ? (
-          <p className="gr-paper-rail-note">
-            {step.note}{" "}
-            <a className="gr-link" href={step.href}>
-              {step.linkLabel}
-            </a>{" "}
-            from below, then run:
-          </p>
-        ) : null}
-        <pre className="gr-paper-cli">
-          <code>{step.command}</code>
-        </pre>
-      </li>
-    ))}
-  </ol>
+const PaperFacts = ({ paper }: { paper: PaperGuide }): ReactElement => (
+  <dl className="gr-job-facts gr-paper-facts">
+    <div>
+      <dt className="gr-label gr-muted">Authors</dt>
+      <dd>{paper.authors}</dd>
+    </div>
+    {paper.organization ? (
+      <div>
+        <dt className="gr-label gr-muted">Organization</dt>
+        <dd>{paper.organization}</dd>
+      </div>
+    ) : null}
+  </dl>
+);
+
+const ReadPaperButton = ({ paper }: { paper: PaperGuide }): ReactElement => (
+  <a
+    aria-label={`Read the ${paper.shortTitle} paper on arXiv (opens in a new tab)`}
+    className="gr-button gr-button--sm gr-paper-secondary-btn"
+    href={paper.arxivUrl}
+    rel="noopener noreferrer"
+    target="_blank"
+  >
+    Read the paper
+    <PixelIcon className="gr-paper-btn-icon" name="arrow-up-right" />
+  </a>
 );
 
 const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
@@ -543,10 +549,6 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
     () => buildAgentPrompt(paper, selectedModel),
     [paper, selectedModel],
   );
-  const runSteps = useMemo(
-    () => buildPaperRunSteps(paper, selectedModel),
-    [paper, selectedModel],
-  );
 
   if (paper.oneClick) {
     const oc = paper.oneClick;
@@ -561,6 +563,9 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
 
     return (
       <aside aria-label="Launch run" className="gr-paper-rail">
+        <PaperFacts paper={paper} />
+        <ReadPaperButton paper={paper} />
+
         <div className="gr-field">
           <label className="gr-label" htmlFor={modelSelectId}>
             Base model
@@ -609,15 +614,11 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
           </a>
         ) : null}
 
-        <div className="gr-paper-rail-block">
-          <span className="gr-label">Run with grad</span>
-          <PaperRunStepsList steps={runSteps} />
-        </div>
-
         <div className="gr-paper-rail-actions">
           <InlineCopyButton
             className="gr-button gr-button--sm gr-paper-secondary-btn"
             copiedLabel="Copied agent prompt"
+            icon
             label="Copy agent prompt"
             text={agentPrompt}
           />
@@ -627,16 +628,15 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
   }
 
   return (
-    <aside aria-label="Run with grad" className="gr-paper-rail">
-      <div className="gr-paper-rail-block gr-paper-rail-block--flush">
-        <span className="gr-label">Run with grad</span>
-        <PaperRunStepsList steps={runSteps} />
-      </div>
+    <aside aria-label="Paper details" className="gr-paper-rail">
+      <PaperFacts paper={paper} />
 
       <div className="gr-paper-rail-actions">
+        <ReadPaperButton paper={paper} />
         <InlineCopyButton
           className="gr-button gr-button--sm gr-paper-secondary-btn"
           copiedLabel="Copied agent prompt"
+          icon
           label="Copy agent prompt"
           text={agentPrompt}
         />
@@ -653,6 +653,8 @@ export const PaperDetailPage = ({
   paper: PaperGuide;
 }): ReactElement => {
   useRailBack({ href: "/papers/", label: "Papers" });
+
+  const articleRef = useRef<HTMLDivElement>(null);
 
   const codeTabs = useMemo(() => {
     const tabs: string[] = ["Python"];
@@ -715,12 +717,9 @@ export const PaperDetailPage = ({
     [paper.relatedPapers, paperLookup],
   );
 
-  const currentIndex = items.findIndex((entry) => entry.slug === paper.slug);
-  const prevPaper = currentIndex > 0 ? items[currentIndex - 1] : null;
-  const nextPaper =
-    currentIndex >= 0 && currentIndex < items.length - 1
-      ? items[currentIndex + 1]
-      : null;
+  const expandedName = paperMeta.find(
+    (entry) => entry.slug === paper.slug,
+  )?.expandedName;
 
   return (
     <Substrate>
@@ -728,98 +727,35 @@ export const PaperDetailPage = ({
 
       <Band>
         <Module className="gr-module--top" index={0}>
-          <header className="gr-paper-head">
-            <div className="gr-paper-kicker">
-              <span className="gr-label">{paper.category}</span>
-              <span aria-hidden="true" className="gr-paper-kicker-sep">
-                /
-              </span>
-              <span className="gr-label">{paper.year}</span>
-            </div>
+          <div className="gr-job-top gr-paper-top">
+            <header className="gr-paper-head">
+              <p className="gr-label gr-muted">
+                {paper.year} / {paper.category}
+              </p>
+              <h1 className="gr-job-title">
+                {expandedName
+                  ? `${expandedName} (${paper.shortTitle})`
+                  : paper.shortTitle}
+              </h1>
 
-            <h1 className="gr-paper-title">{paper.shortTitle}</h1>
+              <p className="gr-job-summary">
+                <PaperTldr paper={paper} />
+              </p>
+            </header>
 
-            <p className="gr-paper-citation">
-              {paper.title !== paper.shortTitle && <cite>{paper.title}</cite>}{" "}
-              <span>{paper.authors}</span>{" "}
-              <a
-                aria-label={`Open ${paper.shortTitle} on arXiv (${paper.arxivId})`}
-                className="gr-link gr-paper-arxiv-link"
-                href={paper.arxivUrl}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <span>arXiv</span>
-                <ExternalArrowIcon />
-              </a>
-            </p>
-
-            <p className="gr-lede gr-paper-lede">
-              <PaperTldr paper={paper} />
-            </p>
-          </header>
+            <PaperLaunchRail paper={paper} />
+          </div>
 
           <div className="gr-paper-layout">
-            <div className="gr-paper-main">
-              <section className="gr-paper-section" id="why-it-mattered">
-                <h2 className="gr-paper-section-title">Why it mattered</h2>
-                <p className="gr-paper-prose">
-                  <RichMathText text={paper.story} />
-                </p>
-
-                <blockquote className="gr-paper-insight">
-                  <span className="gr-label">Core insight</span>
-                  <p>
-                    <RichMathText text={paper.insight} />
-                  </p>
-                </blockquote>
-
-                <p className="gr-paper-prose">
-                  <RichMathText text={paper.whyGrad} />
-                </p>
-              </section>
-
-              <section className="gr-paper-section" id="when-to-use">
-                <h2 className="gr-paper-section-title">When to use</h2>
-                <p className="gr-paper-prose">
-                  <RichMathText text={paper.whenToUse} />
-                </p>
-              </section>
-
-              <section className="gr-paper-section" id="walkthrough">
-                <h2 className="gr-paper-section-title">
-                  Step-by-step walkthrough
-                </h2>
-
-                <ol className="gr-paper-steps">
-                  {paper.walkthrough.map((step, index) => (
-                    <li className="gr-paper-step" key={step.title}>
-                      <span className="gr-paper-step-num">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <div className="gr-paper-step-body">
-                        <h3 className="gr-paper-step-title">
-                          <RichMathText inline text={step.title} />
-                        </h3>
-                        <p className="gr-paper-prose">
-                          <RichMathText text={step.explanation} />
-                        </p>
-                        <div className="gr-paper-step-call">
-                          <code>{step.gradCall}</code>
-                          <InlineCopyButton label="Copy" text={step.gradCall} />
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-
+            <div className="gr-paper-main" ref={articleRef}>
               <section
                 className="gr-paper-section"
                 data-editor={paper.slug === "grpo" || undefined}
-                id="implementation"
               >
-                <h2 className="gr-paper-section-title">Implementation</h2>
+                <h2 className="gr-paper-section-title" id="implementation">
+                  Try {paper.shortTitle} with{" "}
+                  <code className="gr-code-inline">grad</code>
+                </h2>
 
                 <div className="gr-paper-code-head">
                   <Tabs
@@ -854,9 +790,27 @@ export const PaperDetailPage = ({
                 </div>
               </section>
 
+              <section className="gr-paper-section">
+                <h2 className="gr-paper-section-title" id="when-to-use">
+                  When to use
+                </h2>
+                <p className="gr-paper-prose">
+                  <RichMathText text={paper.whenToUse} />
+                </p>
+
+                <blockquote className="gr-paper-insight">
+                  <span className="gr-label">Core insight</span>
+                  <p>
+                    <RichMathText text={paper.insight} />
+                  </p>
+                </blockquote>
+              </section>
+
               {paper.benchmarkCharts.length > 0 ? (
-                <section className="gr-paper-section" id="benchmarks">
-                  <h2 className="gr-paper-section-title">Benchmarks</h2>
+                <section className="gr-paper-section">
+                  <h2 className="gr-paper-section-title" id="benchmarks">
+                    Benchmarks
+                  </h2>
                   <p className="gr-paper-prose">
                     Reported results from the original paper compared against
                     its baseline.
@@ -866,8 +820,8 @@ export const PaperDetailPage = ({
               ) : null}
 
               {paper.models.length > 0 || paper.datasets.length > 0 ? (
-                <section className="gr-paper-section" id="configurations">
-                  <h2 className="gr-paper-section-title">
+                <section className="gr-paper-section">
+                  <h2 className="gr-paper-section-title" id="configurations">
                     Models &amp; datasets
                   </h2>
 
@@ -936,8 +890,10 @@ export const PaperDetailPage = ({
               ) : null}
 
               {paper.gotchas.length > 0 ? (
-                <section className="gr-paper-section" id="gotchas">
-                  <h2 className="gr-paper-section-title">Practical gotchas</h2>
+                <section className="gr-paper-section">
+                  <h2 className="gr-paper-section-title" id="gotchas">
+                    Practical gotchas
+                  </h2>
                   <ul className="gr-paper-gotchas">
                     {paper.gotchas.map((gotcha) => (
                       <li key={gotcha}>
@@ -949,8 +905,10 @@ export const PaperDetailPage = ({
               ) : null}
 
               {paper.slug !== "grpo" && resolvedRelated.length > 0 ? (
-                <section className="gr-paper-section" id="related-papers">
-                  <h2 className="gr-paper-section-title">Related papers</h2>
+                <section className="gr-paper-section">
+                  <h2 className="gr-paper-section-title" id="related-papers">
+                    Related papers
+                  </h2>
                   <ul className="gr-paper-related-list">
                     {resolvedRelated.map(({ note, target }) => (
                       <li className="gr-paper-related-item" key={target.slug}>
@@ -976,8 +934,10 @@ export const PaperDetailPage = ({
               ) : null}
 
               {paper.primitives.length > 0 ? (
-                <section className="gr-paper-section" id="primitives">
-                  <h2 className="gr-paper-section-title">grad primitives</h2>
+                <section className="gr-paper-section">
+                  <h2 className="gr-paper-section-title" id="primitives">
+                    <code className="gr-code-inline">grad</code> primitives
+                  </h2>
                   <ul className="gr-paper-primitives">
                     {paper.primitives.map((primitive) => (
                       <li key={primitive.href}>
@@ -990,38 +950,11 @@ export const PaperDetailPage = ({
                   </ul>
                 </section>
               ) : null}
-
-              {prevPaper || nextPaper ? (
-                <nav aria-label="Adjacent papers" className="gr-paper-pager">
-                  {prevPaper ? (
-                    <Link
-                      className="gr-paper-pager-link"
-                      to={`/papers/${prevPaper.slug}/`}
-                    >
-                      <span className="gr-label">Previous</span>
-                      <span className="gr-paper-pager-title">
-                        {prevPaper.shortTitle}
-                      </span>
-                    </Link>
-                  ) : (
-                    <span />
-                  )}
-                  {nextPaper ? (
-                    <Link
-                      className="gr-paper-pager-link gr-paper-pager-link--next"
-                      to={`/papers/${nextPaper.slug}/`}
-                    >
-                      <span className="gr-label">Next</span>
-                      <span className="gr-paper-pager-title">
-                        {nextPaper.shortTitle}
-                      </span>
-                    </Link>
-                  ) : null}
-                </nav>
-              ) : null}
             </div>
 
-            <PaperLaunchRail paper={paper} />
+            <aside className="gr-paper-toc">
+              <DocsToc article={articleRef} fold={false} path={paper.slug} />
+            </aside>
           </div>
         </Module>
       </Band>

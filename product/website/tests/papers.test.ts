@@ -641,7 +641,7 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain('value="qwen/qwen3-32b"');
   });
 
-  it("renders all published paper pages with calm Run with grad sidebar, no Launch CTA, and zero KaTeX errors", () => {
+  it("renders all published paper pages with a paper details sidebar, no Launch CTA, and zero KaTeX errors", () => {
     const nonOneClick = papers.filter((p) => p.oneClick === null);
     expect(nonOneClick.length).toBe(10);
 
@@ -655,7 +655,7 @@ describe("papers pages SSR", () => {
       );
 
       expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
-      expectSummary(html, paper, "gr-lede gr-paper-lede");
+      expectSummary(html, paper, "gr-job-summary");
       expect(html, `katex-error in ${paper.slug}`).not.toContain("katex-error");
       expect(html).not.toContain("/training/runs/new?");
       expect(html).not.toContain("no managed one-click recipe");
@@ -664,10 +664,11 @@ describe("papers pages SSR", () => {
       expect(html).not.toContain(">Dry-run plan</button>");
       expect(html).not.toContain(">BibTeX</button>");
       expect(html).not.toContain("<th>Compute</th>");
-      expect(html).toContain("Run with grad");
-      expect(html).toContain("Install grad");
-      expect(html).toContain("Log in");
-      expect(html).toContain("brew install gradiated/tap/grad");
+      expect(html).not.toContain("Run with grad");
+      expect(html).not.toContain("brew install gradiated/tap/grad");
+      expect(html).toContain(">Authors</dt>");
+      expect(html).toContain("Read the paper");
+      expect(html).toContain(paper.arxivUrl);
       expect(html).toContain("When to use");
       if (paper.slug !== "grpo") {
         expect(html).toContain("Related papers");

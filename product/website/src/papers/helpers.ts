@@ -1,6 +1,11 @@
 import { CONSOLE_BASE_URL } from "../urls";
 import type { ManagedRecipeKind, PaperGuide, PaperModelOption } from "./types";
 
+export const paperByline = (paper: PaperGuide): string =>
+  paper.organization
+    ? `${paper.authors} (${paper.organization})`
+    : paper.authors;
+
 const LLM_SFT_DPO_REWARD_DISTILL = new Set<string>([
   "qwen/qwen3-0.6b",
   "qwen/qwen3-1.7b",
@@ -321,7 +326,7 @@ export const buildAgentPrompt = (
       ? `2. Import the public dataset once (\`${importSegment}\`), then run a dry-run plan first (\`${dryRunCommand}\`) and fix any warnings.`
       : `2. Import the public dataset \`${oc.hfDataset}\` into \`${oc.datasetName}\`, then run a dry-run plan first (\`${dryRunCommand}\`) and fix any warnings.`;
     return [
-      `Reproduce "${paper.shortTitle}" (${paper.authors}, ${paper.year}; arXiv:${paper.arxivId}) using grad.`,
+      `Reproduce "${paper.shortTitle}" (${paperByline(paper)}, ${paper.year}; arXiv:${paper.arxivId}) using grad.`,
       `Paper guide: https://gradiated.com/papers/${paper.slug}/`,
       "",
       "Steps:",
@@ -336,7 +341,7 @@ export const buildAgentPrompt = (
   }
 
   return [
-    `Implement and reproduce "${paper.shortTitle}" (${paper.authors}, ${paper.year}; arXiv:${paper.arxivId}) with grad.`,
+    `Implement and reproduce "${paper.shortTitle}" (${paperByline(paper)}, ${paper.year}; arXiv:${paper.arxivId}) with grad.`,
     `Paper guide: https://gradiated.com/papers/${paper.slug}/`,
     `Compute tier: ${paper.computeTier} (${paper.mode}, ${paper.entrypoint}).`,
     "",

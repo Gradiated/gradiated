@@ -70,6 +70,14 @@ grad artifacts download dpo-qwen3-8b@latest --output ./dpo-qwen3-8b`,
 const gkdPaper = paperBySlug("gkd")!;
 const trainerPaper = paperBySlug("cispo")!;
 
+const escapeHtml = (text: string): string =>
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#x27;");
+
 describe("papers catalog invariants", () => {
   it("contains the curated papers with strictly honest 1-GPU one-click eligibility", () => {
     expect(papers.length).toBe(10);
@@ -442,19 +450,16 @@ describe("papers pages SSR", () => {
     );
   };
 
-  const renderCatalog = (
-    items: readonly PaperGuide[] = papers,
-    initialView: "list" | "grid" = "list",
-  ) =>
+  const renderCatalog = (items: readonly PaperGuide[] = papers) =>
     renderToString(
       createElement(
         StaticRouter,
         { location: "/papers/" },
-        createElement(PapersIndexPage, { items, initialView }),
+        createElement(PapersIndexPage, { items }),
       ),
     );
 
-  it("opens on a flat comparison of the seven RL papers", () => {
+  it("opens on cards for all ten papers with All selected", () => {
     const html = renderCatalog();
 
     expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
@@ -462,24 +467,23 @@ describe("papers pages SSR", () => {
     expect(html).toContain(
       "Post-training papers, explained and implemented with",
     );
-    expect(html).toMatch(/<h2\b[^>]*>Reinforcement Learning<\/h2>/);
-    expect(html).toContain('aria-labelledby="paper-reinforcement-learning"');
+    expect(html).not.toMatch(/<h2\b/);
     expect(html).toMatch(
-      /<button\b[^>]*aria-pressed="true"[^>]*>(?:<span[^>]*>)?Reinforcement Learning/,
+      /<button\b[^>]*aria-pressed="true"[^>]*>(?:<span[^>]*>)?All</,
     );
-    expect(html).toMatch(
-      /<button\b[^>]*aria-pressed="false"[^>]*>(?:<span[^>]*>)?Distillation/,
-    );
-    for (const heading of [
-      "Year",
-      "Method",
-      "When to use it",
-      "Why it helps",
-    ]) {
-      expect(html).toContain(`>${heading}<`);
+    for (const label of ["Reinforcement Learning", "Distillation"]) {
+      expect(html).toMatch(
+        new RegExp(
+          `<button\\b[^>]*aria-pressed="false"[^>]*>(?:<span[^>]*>)?${label}`,
+        ),
+      );
     }
+    expect(html).toContain("Use this method when");
+    expect(html).not.toContain("When to use it");
+    expect(html).not.toContain("Why it helps");
+    expect(html).not.toContain('aria-label="Catalogue layout"');
+    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(10);
     expect(html).not.toContain(">Category<");
-    expect(html).not.toContain(">All<");
     expect(html).not.toContain("Search papers");
     expect(html).not.toContain("GRPO Family");
     expect(html).not.toContain("Other RL methods");
@@ -487,21 +491,12 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain("Inference-time reasoning");
     expect(html).not.toContain('href="/papers/s1/"');
 
-    for (const slug of [
-      "grpo",
-      "dr-grpo",
-      "dapo",
-      "cispo",
-      "gspo",
-      "rloo",
-      "vapo",
-    ]) {
-      expect(html).toContain(`href="/papers/${slug}/"`);
+    for (const paper of papers) {
+      expect(html).toContain(`href="/papers/${paper.slug}/"`);
     }
-    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(7);
-    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(7);
-    expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).not.toContain(`>${grpoPaper.arxivId}<`);
+    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(10);
+    expect(html).not.toContain("arXiv");
+    expect(html).not.toContain(grpoPaper.arxivUrl);
 
     expect(html).not.toContain(">Launch<svg");
     expect(html).not.toContain("Launch 1× GPU");
@@ -511,33 +506,28 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain("Effortless");
   });
 
-  it("shows a Distillation heading and comparison for GKD, MiniLLM, and SDFT", () => {
+  it("shows cards for GKD, MiniLLM, and SDFT", () => {
     const html = renderCatalog(
       papers.filter((paper) => paper.category === "Distillation"),
     );
 
-    expect(html).toMatch(/<h2\b[^>]*>Distillation<\/h2>/);
-    expect(html).toContain('aria-labelledby="paper-distillation"');
-    expect(html).toMatch(
-      /<button\b[^>]*aria-pressed="true"[^>]*>(?:<span[^>]*>)?Distillation/,
-    );
-    expect(html).toContain(">When to use it<");
-    expect(html).toContain(">Why it helps<");
+    expect(html).toContain("Use this method when");
+    expect(html).not.toContain("When to use it");
+    expect(html).not.toContain("Why it helps");
     for (const slug of ["gkd", "minillm", "sdft"]) {
       expect(html).toContain(`href="/papers/${slug}/"`);
     }
     expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(3);
   });
 
-  it("keeps whole-card links, authors, and arXiv links in the RL grid", () => {
-    const html = renderCatalog(papers, "grid");
+  it("shows year and organization on the cards, without authors", () => {
+    const html = renderCatalog(papers);
 
-    expect((html.match(/class="gr-papers-card"/g) ?? []).length).toBe(7);
-    expect((html.match(/gr-papers-stretched-link/g) ?? []).length).toBe(7);
-    expect((html.match(/<span>arXiv<\/span>/g) ?? []).length).toBe(7);
     expect((html.match(/class="gr-papers-launch-link"/g) ?? []).length).toBe(0);
-    expect(html).toContain(grpoPaper.authors);
-    expect(html).toContain(trainerPaper.authors);
+    expect(html).toContain(`${grpoPaper.year} / ${grpoPaper.organization}`);
+    for (const paper of papers) {
+      expect(html).not.toContain(paper.authors);
+    }
     expect(html).not.toContain("GRPO Family");
     expect(html).not.toContain("Other RL methods");
     expect(html).not.toContain("Launch 1× GPU");
@@ -545,39 +535,35 @@ describe("papers pages SSR", () => {
     expect(html).not.toContain("LoC");
   });
 
-  it("emphasizes one phrase in each summary and renders two guidance bullets per heading in both layouts", () => {
+  it("shows a plain summary and the first when-to-use point as one sentence", () => {
     for (const paper of papers) {
       const guidance = paperComparison.get(paper.slug)!;
-      const expectedLists = [guidance.useWhen, guidance.reason].map(
-        (bullets) => {
-          expect(bullets).toHaveLength(2);
-          return bullets
-            .map(({ before, emphasis, after }) =>
-              renderToString(
-                createElement(
-                  "li",
-                  null,
-                  before,
-                  createElement("strong", null, emphasis),
-                  after,
-                ),
-              ),
-            )
-            .join("");
-        },
-      );
+      expect(guidance.useWhen).toHaveLength(2);
 
-      for (const layout of ["list", "grid"] as const) {
-        const html = renderCatalog([paper], layout);
-        const lists = Array.from(
-          html.matchAll(
-            /<ul class="gr-papers-guidance-list">([\s\S]*?)<\/ul>/g,
-          ),
-          (match) => match[1],
-        );
-        expect(lists).toEqual(expectedLists);
-        expectSummary(html, paper, "gr-papers-oneliner");
+      const [first, second] = guidance.useWhen;
+      const html = renderCatalog([paper]);
+
+      const sentence = `${first.before}${first.emphasis}${first.after}`;
+      const useText = html
+        .match(/<p class="gr-papers-card-use">([\s\S]*?)<\/p>/)?.[1]
+        .replace(/<!-- -->|<[^>]+>/g, "");
+      expect(useText).toBe(
+        `Use this method when ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`,
+      );
+      expect(html).toContain(`<strong>`);
+      expect(html).not.toContain(second.emphasis);
+      for (const reason of guidance.reason) {
+        expect(html).not.toContain(reason.emphasis);
       }
+      expect(html).toContain(
+        renderToString(
+          createElement(
+            "p",
+            { className: "gr-papers-oneliner" },
+            paper.oneLiner,
+          ),
+        ),
+      );
     }
   });
 
@@ -657,6 +643,13 @@ describe("papers pages SSR", () => {
       expect((html.match(/<h1(?:\s|>)/g) ?? []).length).toBe(1);
       expectSummary(html, paper, "gr-job-summary");
       expect(html, `katex-error in ${paper.slug}`).not.toContain("katex-error");
+      expect(html).toContain('id="why-it-helps"');
+      for (const { before, emphasis, after } of paperComparison.get(paper.slug)
+        ?.reason ?? []) {
+        expect(html).toContain(
+          `<li>${escapeHtml(before)}<strong>${escapeHtml(emphasis)}</strong>${escapeHtml(after)}</li>`,
+        );
+      }
       expect(html).not.toContain("/training/runs/new?");
       expect(html).not.toContain("no managed one-click recipe");
       expect(html).not.toContain("grad primitives used");

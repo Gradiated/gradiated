@@ -19,19 +19,7 @@ const meta: Meta = {
 
 export default meta;
 
-export const IndexList: WebsitePageStory = {};
-
-export const IndexGrid: WebsitePageStory = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const gridButton = await canvas.findByRole("button", {
-      name: "Show as card grid",
-    });
-
-    await userEvent.click(gridButton);
-    await expect(gridButton).toHaveAttribute("aria-pressed", "true");
-  },
-};
+export const Index: WebsitePageStory = {};
 
 export const IndexFilteredCategory: WebsitePageStory = {
   play: async ({ canvasElement }) => {
@@ -42,18 +30,6 @@ export const IndexFilteredCategory: WebsitePageStory = {
 
     await userEvent.click(categoryButton);
     await expect(categoryButton).toHaveAttribute("aria-pressed", "true");
-  },
-};
-
-export const IndexEmptySearch: WebsitePageStory = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const search = await canvas.findByRole("searchbox", {
-      name: "Search papers",
-    });
-
-    await userEvent.type(search, "zzznonexistentpaper");
-    await canvas.findByText("No matching papers");
   },
 };
 

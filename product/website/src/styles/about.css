@@ -79,64 +79,6 @@
   margin-block-end: var(--u);
 }
 
-/* Six diamonds, each overlapping the next by a quarter, spanning the band.
-   Later layers sit on top, as they do in the package. */
-.gr-about-dies {
-  --die: calc(100% / 4.85);
-
-  display: flex;
-  margin-block-start: calc(4 * var(--u));
-}
-
-.gr-about-die {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--die);
-  aspect-ratio: 1;
-}
-
-.gr-about-die + .gr-about-die {
-  margin-inline-start: calc(var(--die) * -0.23);
-}
-
-.gr-about-die img {
-  width: 70.71%;
-  height: auto;
-  rotate: 45deg;
-}
-
-/* The lid's pins reach past the package, so its picture is drawn larger. */
-.gr-about-die:last-child img {
-  width: 82%;
-}
-
-/* Hidden only once the script is watching; the fade ends early so a die is
-   solid while it settles. */
-.gr-about-dies[data-reveal="waiting"] .gr-about-die {
-  opacity: 0;
-  translate: 0 35%;
-}
-
-.gr-about-dies[data-reveal="seen"] .gr-about-die {
-  animation:
-    gr-die-rise 1300ms var(--ease-open) both,
-    gr-die-fade 500ms ease-out both;
-  animation-delay: calc(var(--i) * 90ms);
-}
-
-@keyframes gr-die-rise {
-  from {
-    translate: 0 35%;
-  }
-}
-
-@keyframes gr-die-fade {
-  from {
-    opacity: 0;
-  }
-}
-
 .gr-about-silicon {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

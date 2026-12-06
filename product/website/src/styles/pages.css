@@ -381,51 +381,34 @@
 }
 
 /* -- the model page --------------------------------------------------------
-   Identity on the left — the art well and the factsheet — the argument
-   beside it, then a contents rail tracking four sections.                    */
+   The paper/job detail layout: the argument on the left, the art and the
+   factsheet beside it, then the sections with an On this page list.       */
 
-/* One module carries the whole page, so the left column is ONE column and
-   can float the full length of the scroll. The white plate of the first
-   fold is painted behind it — exactly one viewport of overlay, ending in
-   the band's rule. */
-.gr-module--model {
-  position: relative;
-  /* The head begins where a library piece begins — back link and art land
-     at the same heights as the library detail's (~188px and ~250px). */
-  padding-block-start: calc(7.2 * var(--u));
-  /* The first fold's plate and the rule under it, as background layers:
-     anything painted by an element inside .gr-module-inner lives under its
-     entrance transform, which clips absolutes to the band. A background
-     cannot be clipped by a descendant's transform. */
-  background-image:
-    linear-gradient(var(--color-overlay), var(--color-overlay)),
-    linear-gradient(var(--color-rule), var(--color-rule));
-  background-repeat: no-repeat;
-  background-size:
-    100% 100dvh,
-    100% 1px;
-  background-position:
-    0 0,
-    0 100dvh;
+/* The thumbnail and facts follow the reader down the head, and stop where
+   the head ends. */
+@media (min-width: 60.0625rem) {
+  .gr-model-side {
+    position: sticky;
+    top: calc(1.5 * var(--u));
+    align-self: start;
+  }
 }
 
-.gr-model-layout {
-  position: relative;
+.gr-model-actions {
   display: grid;
-  grid-template-columns: calc(12 * var(--u)) minmax(0, 44rem);
-  justify-content: space-between;
-  column-gap: calc(2 * var(--u));
+  gap: calc(0.5 * var(--u));
+  margin-block-start: var(--u);
 }
 
-.gr-model-left {
-  display: flex;
-  flex-direction: column;
+.gr-model-btn {
+  width: 100%;
 }
 
 /* The art well. */
 .gr-model-art {
   position: relative;
   overflow: hidden;
+  width: calc(3 * var(--u));
   aspect-ratio: 1 / 1;
   background: color-mix(in srgb, var(--color-text) 5%, var(--color-overlay));
   border-radius: var(--radius);
@@ -442,10 +425,6 @@
 .gr-model-sheet {
   display: grid;
   gap: var(--u);
-}
-
-.gr-root .gr-model-sheet-title {
-  margin: 0 0 calc(0.25 * var(--u));
 }
 
 .gr-model-sheet-rows {
@@ -588,15 +567,6 @@
   margin-block: 0 calc(1.2 * var(--u));
 }
 
-.gr-model-cta-link--quiet {
-  font-weight: 400;
-  color: var(--color-text-muted);
-}
-
-.gr-model-cta-link--quiet:hover {
-  color: var(--color-text);
-}
-
 .gr-model-cta-link:hover .gr-arrow {
   translate: 0.15em 0;
 }
@@ -625,15 +595,6 @@
   padding-block: calc(0.3 * var(--u));
 }
 
-.gr-model-intro {
-  max-width: 40rem;
-  /* Fills the first fold, so the sections start below the white plate. */
-  box-sizing: border-box;
-  min-height: calc(100dvh - 7.2 * var(--u));
-  padding-block-end: calc(2 * var(--u));
-  margin-block-end: calc(4.5 * var(--u));
-}
-
 /* 64px on a desktop — the name is the page's masthead, not a section title. */
 .gr-model-intro .gr-model-name {
   margin: 0;
@@ -647,10 +608,12 @@
 /* Two classes, so these beat `.gr-root p` / `.gr-root h2` — the same
    base-margin trap as every other page. */
 .gr-model-intro .gr-model-lede {
-  margin-block: calc(0.5 * var(--u)) calc(0.9 * var(--u));
-  max-width: 60ch;
-  font-size: 1.5rem;
-  line-height: 1.35;
+  margin-block-end: calc(0.9 * var(--u));
+  text-wrap: balance;
+}
+
+.gr-model-nowrap {
+  white-space: nowrap;
 }
 
 .gr-model-overview {
@@ -660,6 +623,13 @@
 
 .gr-model-overview .gr-body {
   max-width: 60ch;
+}
+
+/* Running copy takes the body colour the paper and job pages use. */
+.gr-model-overview .gr-body,
+.gr-model-section .gr-model-section-lede,
+.gr-model-section .gr-model-notes-body {
+  color: var(--color-text-muted);
 }
 
 /* Links inside running copy: the text's own colour, underlined. */
@@ -674,115 +644,6 @@
   text-decoration-thickness: 2px;
 }
 
-/* -- the body: rail and sections ------------------------------------------ */
-
-/* The section menu, sticky beside the sections. Its entries slide in one
-   after another once the reader scrolls; the square marks the current one. */
-.gr-model-rail {
-  position: sticky;
-  top: calc(1.5 * var(--u));
-  align-self: start;
-  pointer-events: none;
-}
-
-.gr-model-rail--shown {
-  pointer-events: auto;
-}
-
-.gr-model-rail li {
-  opacity: 0;
-  translate: calc(-0.6 * var(--u)) 0;
-  transition:
-    opacity var(--dur-base) var(--ease-response),
-    translate var(--dur-base) var(--ease-response);
-}
-
-.gr-model-rail--shown li {
-  opacity: 1;
-  translate: 0 0;
-}
-
-.gr-model-rail--shown li:nth-child(2) {
-  transition-delay: 60ms;
-}
-
-.gr-model-rail--shown li:nth-child(3) {
-  transition-delay: 120ms;
-}
-
-.gr-model-rail--shown li:nth-child(4) {
-  transition-delay: 180ms;
-}
-
-.gr-model-rail--shown li:nth-child(5) {
-  transition-delay: 240ms;
-}
-
-.gr-model-rail--shown li:nth-child(6) {
-  transition-delay: 300ms;
-}
-
-.gr-model-rail--shown li:nth-child(7) {
-  transition-delay: 360ms;
-}
-
-.gr-model-rail--shown li:nth-child(8) {
-  transition-delay: 420ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gr-model-rail li {
-    transition: none;
-    translate: 0 0;
-  }
-}
-
-.gr-model-rail ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: calc(0.45 * var(--u));
-}
-
-.gr-model-rail-link {
-  position: relative;
-  display: inline-block;
-  padding-inline-start: calc(0.9 * var(--u));
-  font-family: var(--font-body);
-  /* The factsheet's own value size — the two left columns speak in one
-     voice. */
-  font-size: 1rem;
-  text-decoration: none;
-  color: var(--color-text-muted);
-  transition: color var(--dur-fast) var(--ease-response);
-}
-
-.gr-model-rail-link::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  translate: 0 -50%;
-  width: 0.5em;
-  height: 0.5em;
-  background: var(--color-text);
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-response);
-}
-
-.gr-model-rail-link--active {
-  color: var(--color-text);
-}
-
-.gr-model-rail-link--active::before {
-  opacity: 1;
-}
-
-.gr-model-rail-link:hover {
-  color: var(--color-text);
-}
-
 .gr-model-sections {
   display: grid;
   /* minmax(0,1fr), never an implicit auto column: auto takes the widest
@@ -790,7 +651,6 @@
      that width — the mobile page was uniformly ~25% overwide. */
   grid-template-columns: minmax(0, 1fr);
   gap: calc(2.5 * var(--u));
-  max-width: 44rem;
 }
 
 .gr-model-section .gr-model-section-title {
@@ -895,10 +755,17 @@
 
 /* A fixed square, so every row's words start in the same column. */
 .gr-model-good-art {
+  box-sizing: border-box;
   width: 100%;
   aspect-ratio: 1 / 1;
+  border: 1px solid var(--color-rule);
   border-radius: var(--radius);
   background: var(--color-overlay);
+}
+
+/* The tile's dark ground is the rule's own colour, so the rule steps up. */
+[data-theme="dark"] .gr-model-good-art {
+  border-color: var(--color-zinc-700);
 }
 
 /* The claim's scene: a miniature in the hairline manner — the stroke is
@@ -1070,125 +937,14 @@
 }
 
 @media (max-width: 900px) {
-  /* The facts stay a sheet; the art well caps its own size. */
-  .gr-model-art {
-    width: calc(7 * var(--u));
-  }
-
-  /* The rail has no column of its own on a phone — it becomes a row of
-     links above the sections.
-
-     minmax(0, 1fr), NOT 1fr: bare 1fr means minmax(auto, 1fr), and the
-     snippet <pre>'s unwrappable lines set that auto minimum (~700px) —
-     one code block was widening the single column for the whole page,
-     which is why every section clipped at the right edge on phones. */
-  .gr-model-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   /* The pre scrolls inside its box rather than sizing the page. */
   .gr-model-snippet pre {
     overflow-x: auto;
     max-width: 100%;
   }
 
-  .gr-model-left {
-    position: static;
-    height: auto;
-    gap: var(--u);
-  }
-
-  /* No section nav on a phone: the sections simply follow. */
-  .gr-model-rail {
-    display: none;
-  }
-
-  /* The phone reads in one order — image, title + lede, the facts, then
-     the description and everything after — which crosses the desktop's
-     two-column DOM. The wrappers dissolve (display: contents) so the
-     pieces become items of the one-column grid, and order does the rest. */
-  .gr-model-left,
-  .gr-model-side,
-  .gr-model-intro {
-    display: contents;
-  }
-
-  .gr-model-layout {
-    row-gap: var(--u);
-  }
-
-  .gr-model-art {
-    order: -4;
-    margin-block-end: 0;
-  }
-
-  .gr-model-name,
-  .gr-model-lede {
-    order: -3;
-    margin: 0;
-  }
-
-  .gr-model-variants {
-    order: -3;
-  }
-
-  .gr-model-overview,
-  .gr-model-cta {
-    order: -2;
-  }
-
-  .gr-model-sheet {
-    order: -1;
-  }
-
   .gr-model-sections {
     min-width: 0;
-    margin-block-start: calc(2.5 * var(--u));
-  }
-
-  /* THE PLATE, resized for the stacked page. The desktop plate is a
-     100dvh background layer, which on a phone ends mid-facts. The page
-     measures the head (a ResizeObserver in ModelDetailPage writes
-     --model-plate-h = the copy-id box's bottom edge) and the same
-     full-bleed background simply ends there, hairline rule included. */
-  .gr-module--model {
-    background-size:
-      100% var(--model-plate-h, 100dvh),
-      100% 1px;
-    background-position:
-      0 0,
-      0 var(--model-plate-h, 100dvh);
-  }
-
-  .gr-model-layout {
-    row-gap: 0;
-  }
-
-  /* margin, not padding: the art's canvas paints the padding box too,
-     which swallowed the gap under the image */
-  .gr-model-art {
-    margin-block-end: calc(0.9 * var(--u));
-  }
-
-  .gr-model-name {
-    padding-block-end: calc(0.35 * var(--u));
-  }
-
-  .gr-model-lede {
-    margin: 0;
-  }
-
-  .gr-model-overview {
-    padding-block-end: calc(0.5 * var(--u));
-  }
-
-  .gr-model-cta {
-    margin: 0;
-    padding-block-end: calc(2 * var(--u));
-  }
-
-  .gr-model-sheet {
-    padding-block: calc(1.5 * var(--u)) 0;
   }
 }
 
@@ -2946,8 +2702,7 @@ a.gr-read-author-name:focus-visible {
 /* RELAUNCH, PHONES ONLY: every page's content starts on one 1.5u lead.
    Desktop keeps its own leads untouched. */
 @media (max-width: 60rem) {
-  .gr-root .gr-module.gr-module--top,
-  .gr-root .gr-module--model {
+  .gr-root .gr-module.gr-module--top {
     padding-block-start: calc(1.5 * var(--u));
   }
 
@@ -6514,6 +6269,11 @@ a.gr-read-author-name:focus-visible {
   border-radius: 4px;
 }
 
+.gr-model-art .gr-model-art-mark {
+  width: 45%;
+  height: 45%;
+}
+
 /* the artwork: a full-card gradient wash (ModelArt), the provider's mark
    top-left as a white overlay — the card IS the material. */
 .gr-models-card-art {
@@ -6701,8 +6461,7 @@ a.gr-read-author-name:focus-visible {
 /* RELAUNCH, PHONES ONLY — the one lead. Declared last so it outranks the
    narrow tier's own module padding above; every page's content starts
    1.5u under the strip. Desktop leads are untouched. */
-.gr-root[data-tier]:not([data-tier="wide"]) .gr-module.gr-module--top,
-.gr-root[data-tier]:not([data-tier="wide"]) .gr-module.gr-module--model {
+.gr-root[data-tier]:not([data-tier="wide"]) .gr-module.gr-module--top {
   padding-block-start: calc(1.5 * var(--u));
 }
 

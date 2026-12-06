@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   Arrow,
   Band,
@@ -12,6 +12,7 @@ import {
   Tabs,
 } from "../components/design";
 import { GoodForGlyph } from "../components/design/GoodForGlyphs";
+import { DocsToc } from "../components/docs/DocsPageNav";
 import { listModels } from "../api/queries";
 import type {
   ModelPageData,
@@ -24,75 +25,6 @@ import { SIZE_SCALE } from "../models";
 import { CONSOLE_BASE_URL } from "../urls";
 import { useRailBack } from "../components/design/RailShell";
 import "../styles/index.css";
-
-type Section = { id: string; label: string };
-
-const sectionsFor = (model: ModelPageData): Section[] => [
-  { id: "overview", label: "Overview" },
-  { id: "good-for", label: "What it’s good for" },
-  ...(model.notes ? [{ id: "notes", label: "Notes" }] : []),
-  { id: "pricing", label: "Pricing" },
-  { id: "getting-started", label: "Getting started" },
-  ...(model.hardware ? [{ id: "hardware", label: "Hardware" }] : []),
-  ...(model.license ? [{ id: "license", label: "License" }] : []),
-];
-
-/** The section menu. It appears once the reader starts scrolling, and marks
- *  a section as current when its title crosses the upper part of the
- *  viewport. */
-const ContentsRail = ({ sections }: { sections: Section[] }): ReactElement => {
-  const [active, setActive] = useState<string>(sections[0].id);
-  const [shown, setShown] = useState(false);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort(
-            (a, b) => a.boundingClientRect.top - b.boundingClientRect.top,
-          )[0];
-        if (visible) setActive(visible.target.id);
-      },
-      { rootMargin: "-15% 0px -70% 0px" },
-    );
-    for (const section of sections) {
-      const element = document.getElementById(section.id);
-      if (element) observer.observe(element);
-    }
-
-    const onScroll = () => setShown(window.scrollY > window.innerHeight * 0.1);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", onScroll);
-    };
-  }, [sections]);
-
-  return (
-    <nav
-      aria-label="On this page"
-      className={`gr-model-rail${shown ? " gr-model-rail--shown" : ""}`}
-    >
-      <ul>
-        {sections.map((section) => (
-          <li key={section.id}>
-            <a
-              className={`gr-model-rail-link${
-                active === section.id ? " gr-model-rail-link--active" : ""
-              }`}
-              href={`#${section.id}`}
-            >
-              {section.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-};
 
 type PriceRow = { name: string; id: string; vitals: ModelVitals };
 
@@ -208,30 +140,6 @@ const SnippetTabs = ({
   );
 };
 
-/** On phones the white top section ends below the hero links, a height CSS
- *  can't know, so this measures it into --model-plate-h. */
-const usePlateHeight = (): void => {
-  useEffect(() => {
-    const module = document.querySelector<HTMLElement>(".gr-module--model");
-    const links = document.querySelector<HTMLElement>(
-      ".gr-model-intro .gr-model-cta",
-    );
-    if (!module || !links) return;
-
-    const measure = (): void => {
-      const height =
-        links.getBoundingClientRect().bottom -
-        module.getBoundingClientRect().top;
-      module.style.setProperty("--model-plate-h", `${Math.round(height)}px`);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(module);
-    observer.observe(links);
-    return () => observer.disconnect();
-  }, []);
-};
-
 const SizeMeter = ({ level }: { level: number }): ReactElement => (
   <span className="gr-model-size-steps">
     {SIZE_SCALE.map((entry) => (
@@ -286,7 +194,6 @@ const SpecSheet = ({
   size?: SizeLevel;
 }): ReactElement => (
   <div className="gr-model-sheet">
-    <h2 className="gr-label gr-model-sheet-title">Model</h2>
     <dl className="gr-model-sheet-rows">
       {specs.map((spec) => (
         <div className="gr-model-sheet-row" key={spec.label}>
@@ -324,20 +231,27 @@ const InlineLinks = ({ text }: { text: string }): ReactElement => (
 const ActionLink = ({
   href,
   label,
-  quiet = false,
 }: {
   href: string;
   label: string;
-  quiet?: boolean;
 }): ReactElement => (
-  <a
-    className={`gr-model-cta-link${quiet ? " gr-model-cta-link--quiet" : ""}`}
-    href={href}
-  >
+  <a className="gr-model-cta-link" href={href}>
     <span>{label}</span>
     <Arrow />
   </a>
 );
+
+/** Hyphenated words stay whole, so a lede never breaks after "open-". */
+const keepHyphenated = (text: string): ReactNode[] =>
+  text.split(/(\S+-\S+)/).map((part, index) =>
+    index % 2 ? (
+      <span className="gr-model-nowrap" key={part}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
 
 export const ModelDetailPage = ({
   model,
@@ -345,9 +259,8 @@ export const ModelDetailPage = ({
   model: ModelPageData;
 }): ReactElement => {
   useRailBack({ href: "/models/", label: "Models" });
-  usePlateHeight();
 
-  const sections = useMemo(() => sectionsFor(model), [model]);
+  const articleRef = useRef<HTMLDivElement>(null);
   const ownTab = model.tabLabel ?? model.name;
   const [tab, setTab] = useState(ownTab);
   const variant = model.variants?.find((entry) => entry.label === tab);
@@ -377,28 +290,12 @@ export const ModelDetailPage = ({
       <Nav />
 
       <Band>
-        <Module bleed className="gr-module--model" index={0}>
-          {/* Two rows: the art and specs beside the intro, then the section
-              menu beside the sections, so the menu starts below the fold. */}
-          <div className="gr-model-layout">
-            <aside className="gr-model-left">
-              <div className="gr-model-side">
-                <div className="gr-model-art">
-                  <ModelArt
-                    gradiated={model.gradiated}
-                    icon={model.icon}
-                    name={model.name}
-                    slug={model.slug}
-                  />
-                </div>
-                <SpecSheet size={model.size} specs={model.specs} />
-              </div>
-            </aside>
-
-            <div className="gr-model-intro" id="overview">
+        <Module className="gr-module--top" index={0}>
+          <div className="gr-job-top gr-paper-top gr-model-top">
+            <header className="gr-model-intro">
               <h1 className="gr-model-name">{variant?.name ?? model.name}</h1>
-              <p className="gr-lede gr-muted gr-model-lede">
-                {variant?.oneLiner ?? model.oneLiner}
+              <p className="gr-job-summary gr-model-lede">
+                {keepHyphenated(variant?.oneLiner ?? model.oneLiner)}
               </p>
               {model.variants?.length ? (
                 <div className="gr-model-variants">
@@ -421,25 +318,51 @@ export const ModelDetailPage = ({
                   </p>
                 ))}
               </div>
-              <div className="gr-model-cta">
-                {inPlayground ? (
-                  <ActionLink href={playground} label="Gradiated Playground" />
-                ) : null}
-                {link ? (
-                  <ActionLink
-                    href={link.href}
-                    label={link.label}
-                    quiet={inPlayground}
-                  />
-                ) : null}
+            </header>
+
+            <aside className="gr-model-side">
+              <div className="gr-model-art">
+                <ModelArt
+                  gradiated={model.gradiated}
+                  icon={model.icon}
+                  name={model.name}
+                  slug={model.slug}
+                  small
+                />
               </div>
-            </div>
+              <SpecSheet size={model.size} specs={model.specs} />
+              {inPlayground || link ? (
+                <div className="gr-model-actions">
+                  {inPlayground ? (
+                    <a
+                      className="gr-button gr-button--main gr-model-btn"
+                      href={playground}
+                    >
+                      Try in Playground
+                      <Arrow />
+                    </a>
+                  ) : null}
+                  {link ? (
+                    <a
+                      aria-label={`${link.label} (opens in a new tab)`}
+                      className="gr-button gr-button--white gr-model-btn"
+                      href={link.href}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      {link.label}
+                      <Arrow />
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+            </aside>
+          </div>
 
-            <ContentsRail sections={sections} />
-
-            <div className="gr-model-sections">
-              <section className="gr-model-section" id="good-for">
-                <h2 className="gr-model-section-title">
+          <div className="gr-paper-layout">
+            <div className="gr-model-sections" ref={articleRef}>
+              <section className="gr-model-section">
+                <h2 className="gr-model-section-title" id="good-for">
                   What it&rsquo;s good for
                 </h2>
                 <div className="gr-model-good">
@@ -458,8 +381,10 @@ export const ModelDetailPage = ({
               </section>
 
               {model.notes ? (
-                <section className="gr-model-section" id="notes">
-                  <h2 className="gr-model-section-title">Notes</h2>
+                <section className="gr-model-section">
+                  <h2 className="gr-model-section-title" id="notes">
+                    Notes
+                  </h2>
                   <div className="gr-model-notes">
                     {model.notes.map((note) => (
                       <div className="gr-model-note" key={note.title}>
@@ -483,13 +408,17 @@ export const ModelDetailPage = ({
                 </section>
               ) : null}
 
-              <section className="gr-model-section" id="pricing">
-                <h2 className="gr-model-section-title">Pricing</h2>
+              <section className="gr-model-section">
+                <h2 className="gr-model-section-title" id="pricing">
+                  Pricing
+                </h2>
                 <PriceTable rows={priceRows} />
               </section>
 
-              <section className="gr-model-section" id="getting-started">
-                <h2 className="gr-model-section-title">Getting started</h2>
+              <section className="gr-model-section">
+                <h2 className="gr-model-section-title" id="getting-started">
+                  Getting started
+                </h2>
                 <p className="gr-body gr-model-section-lede">
                   {model.gettingStarted.lede}
                 </p>
@@ -505,8 +434,10 @@ export const ModelDetailPage = ({
               </section>
 
               {model.hardware ? (
-                <section className="gr-model-section" id="hardware">
-                  <h2 className="gr-model-section-title">Hardware</h2>
+                <section className="gr-model-section">
+                  <h2 className="gr-model-section-title" id="hardware">
+                    Hardware
+                  </h2>
                   <p className="gr-body gr-model-section-lede">
                     {model.hardware.summary}
                   </p>
@@ -527,8 +458,10 @@ export const ModelDetailPage = ({
               ) : null}
 
               {model.license ? (
-                <section className="gr-model-section" id="license">
-                  <h2 className="gr-model-section-title">License</h2>
+                <section className="gr-model-section">
+                  <h2 className="gr-model-section-title" id="license">
+                    License
+                  </h2>
                   {model.license.map((paragraph) => (
                     <p className="gr-body gr-model-notes-body" key={paragraph}>
                       {paragraph}
@@ -537,6 +470,10 @@ export const ModelDetailPage = ({
                 </section>
               ) : null}
             </div>
+
+            <aside className="gr-paper-toc">
+              <DocsToc article={articleRef} fold={false} path={model.slug} />
+            </aside>
           </div>
         </Module>
       </Band>

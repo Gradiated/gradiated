@@ -136,8 +136,6 @@ export const AboutPage = (): ReactElement => {
             members={team}
           />
 
-          <hr className="gr-about-rule" />
-
           <div className="gr-about-silicon">
             <h2 className="gr-section-title">
               Going down to silicon

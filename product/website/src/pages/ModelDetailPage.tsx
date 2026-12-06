@@ -8,6 +8,7 @@ import {
   ModelArt,
   Module,
   Nav,
+  PixelIcon,
   Substrate,
   Tabs,
 } from "../components/design";
@@ -231,16 +232,11 @@ const InlineLinks = ({ text }: { text: string }): ReactElement => (
 const ActionLink = ({
   href,
   label,
-  quiet = false,
 }: {
   href: string;
   label: string;
-  quiet?: boolean;
 }): ReactElement => (
-  <a
-    className={`gr-model-cta-link${quiet ? " gr-model-cta-link--quiet" : ""}`}
-    href={href}
-  >
+  <a className="gr-model-cta-link" href={href}>
     <span>{label}</span>
     <Arrow />
   </a>
@@ -323,18 +319,11 @@ export const ModelDetailPage = ({
                   </p>
                 ))}
               </div>
-              <div className="gr-model-cta">
-                {inPlayground ? (
-                  <ActionLink href={playground} label="Gradiated Playground" />
-                ) : null}
-                {link ? (
-                  <ActionLink
-                    href={link.href}
-                    label={link.label}
-                    quiet={inPlayground}
-                  />
-                ) : null}
-              </div>
+              {inPlayground ? (
+                <div className="gr-model-cta">
+                  <ActionLink href={playground} label="Try in Playground" />
+                </div>
+              ) : null}
             </header>
 
             <aside className="gr-model-side">
@@ -348,6 +337,21 @@ export const ModelDetailPage = ({
                 />
               </div>
               <SpecSheet size={model.size} specs={model.specs} />
+              {link ? (
+                <a
+                  aria-label={`${link.label} (opens in a new tab)`}
+                  className="gr-button gr-button--sm gr-paper-secondary-btn gr-model-card-btn"
+                  href={link.href}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  {link.label}
+                  <PixelIcon
+                    className="gr-paper-btn-icon"
+                    name="arrow-up-right"
+                  />
+                </a>
+              ) : null}
             </aside>
           </div>
 

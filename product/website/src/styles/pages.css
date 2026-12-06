@@ -394,6 +394,10 @@
   }
 }
 
+.gr-model-card-btn {
+  margin-block-start: var(--u);
+}
+
 /* The art well. */
 .gr-model-art {
   position: relative;
@@ -555,15 +559,6 @@
 /* The same links inside a section, between the lede and the code. */
 .gr-model-cta--inline {
   margin-block: 0 calc(1.2 * var(--u));
-}
-
-.gr-model-cta-link--quiet {
-  font-weight: 400;
-  color: var(--color-text-muted);
-}
-
-.gr-model-cta-link--quiet:hover {
-  color: var(--color-text);
 }
 
 .gr-model-cta-link:hover .gr-arrow {

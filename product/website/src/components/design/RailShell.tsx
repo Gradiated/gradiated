@@ -623,6 +623,7 @@ export const RailShell = ({
 
   const toggleStrip = (next: boolean) => {
     stripMoved.current = true;
+    if (next) setMenu(false);
     setStripHidden(next);
   };
   /* `doc` drives the rail's geometry (width, wordmark, nav). `shown`

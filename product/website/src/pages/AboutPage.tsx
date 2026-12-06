@@ -1,10 +1,4 @@
-import {
-  type CSSProperties,
-  type ReactElement,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import type { ReactElement } from "react";
 import {
   Arrow,
   Band,
@@ -85,38 +79,7 @@ const PRINCIPLES = [
   },
 ];
 
-const DIES = ["substrate", "solder", "silicon", "metal", "underfill", "cover"];
-
-/** "waiting" once the row is being watched, "seen" when it scrolls into view. */
-const useReveal = () => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<"seen" | "waiting">();
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    setState("waiting");
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        setState("seen");
-        observer.disconnect();
-      },
-      { rootMargin: "0px 0px -15% 0px" },
-    );
-    observer.observe(node);
-
-    return () => observer.disconnect();
-  }, []);
-
-  return { ref, state };
-};
-
 export const AboutPage = (): ReactElement => {
-  const dies = useReveal();
-
   return (
     <Substrate>
       <Nav />
@@ -173,23 +136,7 @@ export const AboutPage = (): ReactElement => {
             members={team}
           />
 
-          <div
-            aria-label="The layers of a chip package, from its substrate up to its lid"
-            className="gr-about-dies"
-            data-reveal={dies.state}
-            ref={dies.ref}
-            role="img"
-          >
-            {DIES.map((die, index) => (
-              <span
-                className="gr-about-die"
-                key={die}
-                style={{ "--i": index } as CSSProperties}
-              >
-                <img alt="" loading="lazy" src={`${ASSETS}/die-${die}.webp`} />
-              </span>
-            ))}
-          </div>
+          <hr className="gr-about-rule" />
 
           <div className="gr-about-silicon">
             <h2 className="gr-section-title">

@@ -363,6 +363,319 @@ select.gr-sys-input {
   color: var(--color-code-text);
 }
 
+/* -- pills -----------------------------------------------------------------
+   A row of choices with one raised pill that slides to the chosen one
+   (Pills.tsx): the papers library's filter, a code window's request format. */
+
+.gr-pills {
+  --pills-raised: var(--color-module);
+  --pills-shadow:
+    0 1px 2px color-mix(in srgb, var(--color-dark-000) 5%, transparent),
+    0 2px 5px -1px color-mix(in srgb, var(--color-dark-000) 9%, transparent);
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+[data-theme="dark"] .gr-pills,
+[data-theme="grove"] .gr-pills {
+  --pills-raised: var(--color-panel);
+  --pills-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+.gr-pills-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4em;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-ui);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-response),
+    border-color var(--dur-fast) var(--ease-response),
+    color var(--dur-fast) var(--ease-response);
+}
+
+@media (hover: hover) {
+  .gr-pills-option:not([aria-pressed="true"]):hover {
+    color: var(--color-text);
+    background: var(--color-panel);
+  }
+}
+
+.gr-pills-option[aria-pressed="true"] {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.gr-pills:not([data-sliding]) .gr-pills-option[aria-pressed="true"],
+.gr-pills-pill {
+  background: var(--pills-raised);
+  box-shadow: var(--pills-shadow);
+}
+
+.gr-pills[data-sliding] .gr-pills-option[aria-pressed="true"] {
+  background: transparent;
+}
+
+.gr-pills-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+
+.gr-pills-pill[data-animate] {
+  transition:
+    transform var(--dur-base) var(--ease-response),
+    width var(--dur-base) var(--ease-response),
+    height var(--dur-base) var(--ease-response);
+}
+
+.gr-pills-count {
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+/* In a toolbar: smaller, and tighter together. */
+.gr-pills--compact {
+  gap: 0.25rem;
+}
+
+/* Set in the caps face, like the tabs it sits beside. */
+.gr-pills--compact .gr-pills-option,
+.gr-pills--compact .gr-pills-option[aria-pressed="true"] {
+  padding: 0.25rem 0.5rem;
+  font-family: var(--font-caps);
+  font-size: var(--text-caps);
+  font-weight: var(--weight-caps);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-pills-pill[data-animate],
+  .gr-pills-option {
+    transition: none;
+  }
+}
+
+/* -- code window -----------------------------------------------------------
+   The default surface for a code sample (CodeWindow.tsx): a panel-coloured bar
+   holding the tabs, file name and Copy, over the code. The code inside gives
+   up its own frame — the window draws one. */
+
+.gr-codewin {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.gr-codewin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  background: var(--color-panel);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* The tabs run the bar's full height, so the chosen tab's rule lands ON the
+   bar's bottom border: one line, not a rule floating above another. */
+.gr-codewin-bar:has(> .gr-tabs) {
+  align-items: stretch;
+  padding-block: 0;
+}
+
+.gr-codewin-bar > .gr-tabs--quiet {
+  overflow: visible;
+}
+
+.gr-codewin-bar > .gr-tabs--quiet .gr-tab {
+  padding-block: 1rem;
+}
+
+.gr-codewin-bar > .gr-tabs--quiet .gr-tab-indicator {
+  bottom: -1px;
+}
+
+.gr-codewin-bar:has(> .gr-tabs) > .gr-codewin-meta {
+  align-self: center;
+  padding-block: 0.4rem;
+}
+
+.gr-codewin-meta {
+  /* Right-hand side even when nothing is shown on the left. */
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.gr-codewin-caption {
+  color: var(--color-text);
+  font-family: var(--font-caps);
+  font-size: var(--text-caps);
+  font-weight: var(--weight-caps);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.gr-codewin-file {
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.gr-codewin-copy {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-response),
+    color var(--dur-fast) var(--ease-response),
+    box-shadow var(--dur-fast) var(--ease-response);
+}
+
+.gr-codewin-copy:focus-visible {
+  color: var(--color-text);
+  border-color: var(--color-text);
+}
+
+.gr-codewin-copy[data-copied] {
+  color: var(--color-text);
+}
+
+.gr-codewin-copy .gr-pixel-icon {
+  --pixel: 0.75px;
+}
+
+/* The bar is already the panel colour, so in the dark themes the chosen pill
+   steps one shade lighter to stay visible on it. */
+.gr-codewin-bar {
+  --pills-raised: var(--color-module);
+  --pills-shadow:
+    0 1px 2px color-mix(in srgb, var(--color-dark-000) 5%, transparent),
+    0 2px 5px -1px color-mix(in srgb, var(--color-dark-000) 9%, transparent);
+}
+
+[data-theme="dark"] .gr-codewin-bar,
+[data-theme="grove"] .gr-codewin-bar,
+[data-theme="dark"] .gr-codewin-bar .gr-pills,
+[data-theme="grove"] .gr-codewin-bar .gr-pills {
+  --pills-raised: var(--color-zinc-700);
+  --pills-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+@media (hover: hover) {
+  /* Raised on hover, the same white pill the chosen SDK sits on. */
+  .gr-codewin-copy:hover {
+    background: var(--pills-raised, var(--color-module));
+    box-shadow: var(--pills-shadow);
+    color: var(--color-text);
+  }
+}
+
+/* An empty slot takes no room; a nested sample portals its pills into it. */
+.gr-codewin-slot {
+  display: contents;
+}
+
+/* Narrow, the bar would wrap with the tabs on top and their rule left
+   floating mid-bar. Instead the controls take the top row and the tabs the
+   bottom one, so the chosen tab's rule still lands on the bar's border. */
+@container (max-width: 34rem) {
+  .gr-codewin-bar:has(> .gr-tabs) {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .gr-codewin-bar:has(> .gr-tabs) > .gr-codewin-meta {
+    align-self: stretch;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    margin-inline-start: 0;
+  }
+
+  /* The request format starts the row; file name and Copy end it. */
+  .gr-codewin-meta .gr-pills {
+    flex-wrap: nowrap;
+    gap: 0;
+    margin-inline-end: auto;
+  }
+
+  .gr-codewin-meta .gr-pills .gr-pills-option {
+    padding-inline: 0.4rem;
+    white-space: nowrap;
+  }
+
+  .gr-codewin-bar > .gr-tabs--quiet .gr-tab {
+    padding-block: 0.6rem 0.7rem;
+  }
+}
+
+.gr-codewin-body {
+  display: grid;
+  /* minmax(0, ...) so a long line scrolls inside the code rather than
+     widening the window. */
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--color-code-surface);
+  border: 1px solid var(--color-rule);
+  border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.gr-codewin-body[data-gutter] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.gr-codewin-lines {
+  padding: var(--u) 0.65rem;
+  border-inline-end: 1px solid var(--color-rule);
+  color: var(--color-code-muted);
+  font: 13px/1.6 var(--font-code);
+  text-align: end;
+  white-space: pre;
+  user-select: none;
+}
+
+.gr-codewin .gr-codewin-body pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-codewin-copy {
+    transition: none;
+  }
+}
+
 .gr-copy:focus-visible {
   outline: 2px solid var(--color-code-text);
   outline-offset: 1px;

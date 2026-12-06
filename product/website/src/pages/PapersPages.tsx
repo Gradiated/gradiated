@@ -1,25 +1,19 @@
 import { Boxes } from "lucide-react";
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Link } from "react-router-dom";
 import {
   Arrow,
   Band,
   CodeBlock,
+  CodeWindow,
   Footer,
   Module,
   Nav,
+  Pills,
   PixelIcon,
   Reveal,
   Substrate,
-  Tabs,
 } from "../components/design";
 import type { CodeLanguage } from "../components/design/CodeBlock";
 import { useRailBack } from "../components/design/RailShell";
@@ -99,13 +93,13 @@ const useCopyText = (): {
 };
 
 const InlineCopyButton = ({
-  className = "gr-paper-copy-btn",
+  className,
   copiedLabel = "Copied",
   icon = false,
   label,
   text,
 }: {
-  className?: string;
+  className: string;
   copiedLabel?: string;
   icon?: boolean;
   label: string;
@@ -232,87 +226,6 @@ const PaperCatalogListing = ({
   </div>
 );
 
-const PaperFilters = <T extends string>({
-  active,
-  filters,
-  onSelect,
-}: {
-  active: T;
-  filters: readonly { label: T; count: number }[];
-  onSelect: (label: T) => void;
-}): ReactElement => {
-  const groupRef = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<{
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  } | null>(null);
-  const [animate, setAnimate] = useState(false);
-  const index = filters.findIndex((filter) => filter.label === active);
-
-  useLayoutEffect(() => {
-    const group = groupRef.current;
-    const button = group?.querySelectorAll("button")[index];
-    if (!group || !button) return;
-
-    const measure = () =>
-      setPill({
-        x: button.offsetLeft,
-        y: button.offsetTop,
-        width: button.offsetWidth,
-        height: button.offsetHeight,
-      });
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(group);
-    return () => observer.disconnect();
-  }, [index]);
-
-  useEffect(() => {
-    if (!pill || animate) return;
-
-    const frame = requestAnimationFrame(() => setAnimate(true));
-    return () => cancelAnimationFrame(frame);
-  }, [pill, animate]);
-
-  return (
-    <div
-      aria-label="Paper categories"
-      className="gr-papers-cats"
-      data-sliding={pill ? "" : undefined}
-      ref={groupRef}
-      role="group"
-    >
-      {pill ? (
-        <span
-          aria-hidden="true"
-          className="gr-papers-cat-pill"
-          data-animate={animate ? "" : undefined}
-          style={{
-            width: pill.width,
-            height: pill.height,
-            transform: `translate(${pill.x}px, ${pill.y}px)`,
-          }}
-        />
-      ) : null}
-      {filters.map(({ label, count }) => (
-        <button
-          aria-pressed={active === label}
-          className="gr-papers-cat"
-          key={label}
-          onClick={() => onSelect(label)}
-          type="button"
-        >
-          <span>{label}</span>
-          <span className="gr-papers-cat-count">{count}</span>
-        </button>
-      ))}
-    </div>
-  );
-};
-
 export const PapersIndexPage = ({
   items = papers,
 }: {
@@ -352,10 +265,11 @@ export const PapersIndexPage = ({
                 <code className="gr-code-inline">grad</code>.
               </p>
 
-              <PaperFilters
-                active={category}
-                filters={filters}
-                onSelect={setCategory}
+              <Pills
+                label="Paper categories"
+                onChange={setCategory}
+                options={filters}
+                value={category}
               />
             </div>
           </header>
@@ -641,46 +555,27 @@ export const PaperDetailPage = ({
 
           <div className="gr-paper-layout">
             <div className="gr-paper-main" ref={articleRef}>
-              <section
-                className="gr-paper-section"
-                data-editor={paper.slug === "grpo" || undefined}
-              >
+              <section className="gr-paper-section gr-paper-section--code">
                 <h2 className="gr-paper-section-title" id="implementation">
                   Try {paper.shortTitle} with{" "}
                   <code className="gr-code-inline">grad</code>
                 </h2>
 
-                <div className="gr-paper-code-head">
-                  <Tabs
-                    label="Implementation language"
-                    onChange={setActiveCodeTab}
-                    options={codeTabs}
-                    quiet
-                    value={activeCodeTab}
-                  />
-                  <div className="gr-paper-code-meta">
-                    <span className="gr-paper-code-file">
-                      {activeSnippet.filename}
-                    </span>
-                    <InlineCopyButton label="Copy" text={activeSnippet.code} />
-                  </div>
-                </div>
-
-                <div className="gr-paper-code-body">
-                  {paper.slug === "grpo" && (
-                    <span aria-hidden="true" className="gr-paper-line-numbers">
-                      {activeSnippet.code
-                        .split("\n")
-                        .map((_, index) => index + 1)
-                        .join("\n")}
-                    </span>
-                  )}
+                <CodeWindow
+                  copyText={activeSnippet.code}
+                  filename={activeSnippet.filename}
+                  label="Implementation language"
+                  lineNumbers
+                  onChange={setActiveCodeTab}
+                  tabs={codeTabs}
+                  value={activeCodeTab}
+                >
                   <CodeBlock
                     code={activeSnippet.code}
                     copyable={false}
                     language={activeSnippet.language}
                   />
-                </div>
+                </CodeWindow>
               </section>
 
               <section className="gr-paper-section">

@@ -46,7 +46,9 @@ export const Tabs = ({
 }: {
   /** Names the group for a screen reader — "Scheme family", not "Tabs". */
   label: string;
-  onChange?: (option: string) => void;
+  /** The element that made the choice comes too, for callers that keep it in
+   *  place while the page reflows. */
+  onChange?: (option: string, target?: HTMLElement) => void;
   options: string[];
   /** A rule under the label instead of a block behind it — see nav.css. */
   quiet?: boolean;
@@ -79,9 +81,9 @@ export const Tabs = ({
     return () => observer.disconnect();
   }, [index, quiet, options]);
 
-  const select = (option: string) => {
+  const select = (option: string, target?: HTMLElement) => {
     setInner(option);
-    onChange?.(option);
+    onChange?.(option, target);
   };
 
   /* Arrow keys move between tabs, which is the ARIA pattern for a tablist:
@@ -101,8 +103,9 @@ export const Tabs = ({
     else return;
 
     event.preventDefault();
-    select(options[next]);
-    listRef.current?.querySelectorAll("button")[next]?.focus();
+    const button = listRef.current?.querySelectorAll("button")[next];
+    select(options[next], button);
+    button?.focus();
   };
 
   return (
@@ -116,7 +119,7 @@ export const Tabs = ({
           <select
             aria-label={label}
             className="gr-tabselect-input"
-            onChange={(event) => select(event.target.value)}
+            onChange={(event) => select(event.target.value, event.target)}
             value={current}
           >
             {options.map((option) => (
@@ -153,7 +156,7 @@ export const Tabs = ({
             aria-selected={option === current}
             className="gr-tab"
             key={option}
-            onClick={() => select(option)}
+            onClick={(event) => select(option, event.currentTarget)}
             role="tab"
             // One tab stop for the group; the arrows do the rest.
             tabIndex={option === current ? 0 : -1}

@@ -4,6 +4,7 @@ import {
   Arrow,
   Band,
   CodeBlock,
+  CodeWindow,
   Footer,
   ModelArt,
   Module,
@@ -127,16 +128,20 @@ const SnippetTabs = ({
     snippets.find((snippet) => snippet.label === current) ?? snippets[0];
 
   return (
-    <div className="gr-model-snippet">
-      <Tabs
-        label="Code sample language"
-        onChange={setCurrent}
-        options={snippets.map((snippet) => snippet.label)}
-        quiet
-        value={current}
+    <CodeWindow
+      className="gr-model-snippet"
+      copyText={active.code}
+      label="Code sample language"
+      onChange={setCurrent}
+      tabs={snippets.map((snippet) => snippet.label)}
+      value={current}
+    >
+      <CodeBlock
+        code={active.code}
+        copyable={false}
+        language={active.language}
       />
-      <CodeBlock code={active.code} language={active.language} />
-    </div>
+    </CodeWindow>
   );
 };
 

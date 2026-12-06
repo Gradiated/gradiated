@@ -413,97 +413,6 @@
 
 /* -- code samples ---------------------------------------------------------- */
 
-/* The language sits in the corner the copy control uses; hovering or
-   focusing the sample swaps one for the other, so neither costs a line. */
-.gr-doc-code-bar {
-  position: absolute;
-  top: calc(0.5 * var(--u));
-  right: calc(0.5 * var(--u));
-  z-index: 1;
-  display: grid;
-  justify-items: end;
-}
-
-.gr-doc-code-bar > * {
-  grid-area: 1 / 1;
-}
-
-.gr-doc-code-lang {
-  padding: 0.3em 0.5em;
-  border-radius: var(--radius);
-  background: var(--color-code-surface);
-  color: var(--color-code-muted);
-  font-family: var(--font-caps);
-  font-size: var(--text-caps);
-  font-weight: var(--weight-caps);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  pointer-events: none;
-  transition: opacity var(--dur-fast) var(--ease-response);
-}
-
-.gr-doc-code-bar .gr-doc-copy {
-  position: static;
-}
-
-.gr-doc-code:hover .gr-doc-code-lang,
-.gr-doc-code:focus-within .gr-doc-code-lang {
-  opacity: 0;
-}
-
-.gr-doc-code:focus-within .gr-doc-copy {
-  opacity: 1;
-}
-
-/* No hover on a phone: the copy control is simply there. */
-@media (hover: none) {
-  .gr-doc-code-lang {
-    opacity: 0;
-  }
-
-  .gr-doc-copy {
-    opacity: 1;
-  }
-}
-
-/* A named file gets a real tab: the name is information, not decoration. */
-.gr-doc-code[data-titled] {
-  overflow: hidden;
-  border: 1px solid var(--color-code-border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-raise);
-  background: var(--color-code-surface);
-}
-
-.gr-doc-code[data-titled] .gr-doc-code-bar {
-  position: static;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.35em calc(0.5 * var(--u)) 0.35em calc(1.1 * var(--u));
-  border-block-end: 1px solid var(--color-code-border);
-}
-
-.gr-doc-code[data-titled] .gr-doc-code-lang {
-  color: var(--color-code-text);
-  font-family: var(--font-code);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  opacity: 1;
-}
-
-.gr-doc-code[data-titled] .gr-doc-copy {
-  opacity: 1;
-}
-
-.gr-doc-main .gr-doc-code[data-titled] pre {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
 /* Highlighted lines: ```python {3-5}. */
 .gr-doc-main pre[data-highlights] code {
   display: grid;
@@ -523,7 +432,7 @@
 }
 
 /* Output and other plain text: no syntax, a quieter ink. */
-.gr-doc-code[data-lang="text"] pre {
+.gr-doc-main pre[data-lang="text"] {
   color: color-mix(
     in srgb,
     var(--color-code-text) 82%,
@@ -668,10 +577,6 @@
   border-radius: 0;
   box-shadow: none;
   padding-block-start: calc(0.5 * var(--u));
-}
-
-.gr-doc-terminal-out .gr-doc-code-bar {
-  display: none;
 }
 
 /* -- on this page ---------------------------------------------------------- */
@@ -1099,14 +1004,9 @@
   letter-spacing: -0.02em;
 }
 
-/* Samples inside a widget sit flush with it, and their first line clears
-   the corner label, since these wrap instead of scrolling. */
+/* Samples inside a widget sit flush with it. */
 .gr-dx .gr-doc-code {
   margin: 0;
-}
-
-.gr-root .gr-dx .gr-doc-code pre {
-  padding-block-start: 2.4em;
 }
 
 .gr-root .gr-dx pre {
@@ -2470,8 +2370,8 @@
   text-transform: uppercase;
 }
 
-/* The toggle above names the language; the chip would cover long first lines. */
-.gr-api-sample .gr-doc-code-lang {
+/* The toggle above names the language; the window need not repeat it. */
+.gr-api-sample .gr-codewin-caption {
   display: none;
 }
 

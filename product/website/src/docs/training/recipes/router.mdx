@@ -12,7 +12,7 @@ Please gather the following.
 - A prompt set that reflects the diversity in your production work, we'd recommend using traces from production to construct this.
 
 In order to train your router, `grad` needs trace data from the models on your list running your work.
-We've prepared some agent skills to help with this. Each prompt in your dataset should be sent to every model, and the traces of those requests stored. Afterwards, the result of how well each model responded to the prompt needs to be scored.
+We've prepared some [agent skills]() to help with this. Each prompt in your dataset should be sent to every model, and the traces of those requests stored. Afterwards, the result of how well each model responded to the prompt needs to be scored.
 
 ### Trace structure
 
@@ -33,7 +33,71 @@ We've prepared some agent skills to help with this. Each prompt in your dataset 
 
 We are able to train your router to include any model, including frontier models, the router just decides which model to pick based on the task.
 
-## Recipe
+## Getting started
+
+In this tutorial we train a router to decide between Haiku, Sonnet and Opus on text-to-SQL tasks.
+
+<DocsSteps id="router-quickstart">
+<DocsStep title="Download the example traces">
+
+```bash
+curl -LO https://www.gradiated.com/examples/text-to-sql-traces.jsonl
+```
+
+</DocsStep>
+<DocsStep title="Import them to grad">
+
+```bash
+grad datasets push sql-examples text-to-sql-traces.jsonl
+```
+
+</DocsStep>
+<DocsStep title="Estimate training costs">
+
+```bash
+grad train --plan --dataset sql-examples --name sql-router --recipe router --rubric correct
+```
+
+The plan lists the models found in your dataset, how many prompts will be used, estimated cost and time, and warnings about your data.
+
+</DocsStep>
+<DocsStep title="Train your router">
+
+```bash
+grad train --dataset sql-examples --name sql-router --recipe router --rubric correct --max-cost-usd 1 --wait
+```
+
+grad sets aside 15% of your prompts to make a test set. It uses your test prompts to check the router and tune how much quality it trades for savings.
+
+</DocsStep>
+<DocsStep title="Read the result">
+
+- **Offload rate:** The share of prompts being sent to a cheaper model(s).
+- **Cost savings:** Compared with sending all requests to the best model in your dataset.
+
+```bash
+grad runs view latest
+```
+
+</DocsStep>
+<DocsStep title="Download or deploy">
+
+Deploy to Gradiated Cloud (`<run>` is the run ID `grad train` prints):
+
+```bash
+grad deploy <run> --model sql-router
+```
+
+Or download it:
+
+```bash
+grad artifacts download sql-router@latest --output ./sql-router
+```
+
+</DocsStep>
+</DocsSteps>
+
+## Training recipe
 
 You can use our SDK, or CLI to train and deploy your router.
 The Getting Started guide, walks you through the recipe with the CLI and Gradiated Cloud, but you can find the SDK script here.
@@ -120,69 +184,124 @@ const resp = await new Anthropic().messages.create({
 ```
 
   </DocsCodeTab>
-</DocsCodeTabs>
+  <DocsCodeTab label="Go">
 
-## Getting started
+```go
+package main
 
-In this tutorial we train a router to decide between Haiku, Sonnet and Opus on text-to-SQL tasks.
+import (
+	"context"
+	"log"
 
-<DocsSteps id="router-quickstart">
-<DocsStep title="Download the example traces">
+	grad "github.com/Gradiated/grad/sdks/go"
+)
 
-```bash
-curl -LO https://www.gradiated.com/examples/text-to-sql-traces.jsonl
+// The models the router chooses between
+type Model string
+
+func (Model) Values() []Model {
+	return []Model{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"}
+}
+
+func main() {
+	ctx := context.Background()
+	client := grad.NewClient() // GRADIATED_API_KEY
+
+	// 1. Push your traces
+	dataset, err := client.Datasets.PushFile(ctx, "sql-examples", "./text-to-sql-traces.jsonl")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// 2. Train
+	run, err := client.Runs.Create(ctx, grad.RunParams{
+		Dataset:    dataset,
+		Name:       "sql-router",
+		Recipe:     grad.RouterRecipe{Candidates: grad.CandidatesOf[Model](), Rubric: "correct"},
+		MaxCostUSD: 1,
+	}).Wait(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// 3. Deploy
+	if _, err := client.Deploy(ctx, run.ID, &grad.DeployOptions{Model: "sql-router"}); err != nil {
+		log.Fatal(err)
+	}
+
+	// 4. Use it in production: ask which model, then call it with your usual client
+	router := grad.Router[Model](client, "sql-router", grad.RouterOptions{})
+	pick, _ := router.Select(ctx, messages, nil) // never fails; falls back to the default model on errors
+	// pick.Model: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5"
+}
 ```
 
-</DocsStep>
-<DocsStep title="Import them to grad">
+  </DocsCodeTab>
+  <DocsCodeTab label="Rust">
+
+```rust
+use std::path::Path;
+
+use grad::{
+    Client, CreateOptions, DeployOptions, PlanRunRequest, PushOptions, RecipeKind, RecipeSpec,
+    RouterOptions, SelectOptions, WaitOptions,
+};
+use serde::{Deserialize, Serialize};
+
+// The models the router chooses between
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+enum Model {
+    #[serde(rename = "claude-haiku-5-5")]
+    Haiku,
+    #[serde(rename = "claude-sonnet-5-5")]
+    Sonnet,
+    #[serde(rename = "claude-opus-5-5")]
+    Opus,
+}
+
+#[tokio::main]
+async fn main() -> grad::Result<()> {
+    let client = Client::new(); // GRADIATED_API_KEY
+
+    // 1. Push your traces
+    let path = Path::new("./text-to-sql-traces.jsonl");
+    client.datasets().push_file("sql-examples", path, &PushOptions::default(), |_| {}).await?;
+
+    // 2. Train
+    let mut recipe = RecipeSpec::new(RecipeKind::Router).candidates::<Model>()?;
+    recipe.rubric = Some("correct".into());
+    let req = PlanRunRequest::new("sql-examples", "sql-router", recipe).max_cost_usd(1.0);
+    let run = client.runs().create(&req, &CreateOptions::default()).await?;
+    let run = client.runs().wait(&run.id, &WaitOptions::default()).await?;
+
+    // 3. Deploy
+    let options = DeployOptions { model: Some("sql-router".into()), ..Default::default() };
+    client.deploy(&run.id, options).await?;
+
+    // 4. Use it in production: ask which model, then call it with your usual client
+    let router = client.router::<Model>("sql-router", RouterOptions::default())?;
+    let pick = router.select(&messages, SelectOptions::default()).await?; // falls back to the default model on errors
+    // pick.model: Model::Haiku | Model::Sonnet | Model::Opus
+    Ok(())
+}
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="CLI">
 
 ```bash
+# 1. Push your traces
 grad datasets push sql-examples text-to-sql-traces.jsonl
-```
 
-</DocsStep>
-<DocsStep title="Estimate training costs">
-
-```bash
-grad train --plan --dataset sql-examples --name sql-router --recipe router --rubric correct
-```
-
-The plan lists the models found in your dataset, how many prompts will be used, estimated cost and time, and warnings about your data.
-
-</DocsStep>
-<DocsStep title="Train your router">
-
-```bash
+# 2. Train
 grad train --dataset sql-examples --name sql-router --recipe router --rubric correct --max-cost-usd 1 --wait
-```
 
-grad sets aside 15% of your prompts to make a test set. It uses your test prompts to check the router and tune how much quality it trades for savings.
-
-</DocsStep>
-<DocsStep title="Read the result">
-
-- **Offload rate:** The share of prompts being sent to a cheaper model(s).
-- **Cost savings:** Compared with sending all requests to the best model in your dataset.
-
-The full report can be found under the **Runs** tab in the grad UI.
-
-</DocsStep>
-<DocsStep title="Download or deploy">
-
-Deploy to Gradiated Cloud (`<run>` is the run ID `grad train` prints):
-
-```bash
+# 3. Deploy (<run> is the run ID grad train prints)
 grad deploy <run> --model sql-router
 ```
 
-Or download it:
-
-```bash
-grad artifacts download sql-router@latest --output ./sql-router
-```
-
-</DocsStep>
-</DocsSteps>
+  </DocsCodeTab>
+</DocsCodeTabs>
 
 ## Use the router
 

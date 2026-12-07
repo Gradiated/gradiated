@@ -2,8 +2,11 @@
 
 <DocsLead> Train high-performing small, specific models</DocsLead>
 
-Our training recipes, SDK and CLI are free to use and customize.
-Run them locally, self-host or connect to [Gradiated Cloud](https://api.gradiated.com). Keep your data, and own your models. We'll serve them for you if you like.
+Training large models requires incredibly large amounts of data, compute, time and expertise. The same is not true for small models.
+
+For reasonably sized data (thousands not millions), and a reasonable budget (hundreds not millions) you can continue training a small open model on your specific use case. Small specialized models can match or out perform large generic models on narrow tasks.
+
+Grad is our open-source platform for post-training small open models. Our training recipes, SDK and CLI are free to use and customize. Run them locally, self-host or connect to [Gradiated Cloud](https://api.gradiated.com). You own your models. We'll serve them for you if you like.
 
 ## Quickstart
 
@@ -59,14 +62,11 @@ grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-
 Use `--max-cost-usd` to set a price caps.
 
 </DocsStep>
-<DocsStep title="Chat with it">
+<DocsStep title="Deploy and chat">
 
 ```bash
-grad ui
+grad deploy run_id
 ```
-
-Find your training run in the **Runs** tab, and your trained model under **Artifacts**.
-Click **Chat in Playground**.
 
 Learned, you have. Your model, you must see. Chat in the playground you will.
 

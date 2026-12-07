@@ -65,7 +65,7 @@ export const distillationPapers: PaperGuide[] = [
       "**Test the teacher on a short student answer.** Check that it returns a log-probability for every supplied answer token.",
       "**Compare token IDs before training.** Run the same prompt and answer through both tokenizers. The IDs should match at every position.",
       "**Read a few student answers first.** If the student can barely attempt the task, start with supervised training on worked examples.",
-      "**Start with `mode='jsd'`.** `forward_kl` penalizes overlooking plausible teacher answers. `reverse_kl` penalizes answers the student favors but the teacher finds unlikely, which can narrow variety. JSD balances both with a bounded penalty.",
+      "**Start with Jensen–Shannon divergence (`mode='jsd'`).** It compares each model’s next-token probabilities with the average of the two, keeping the penalty bounded. `forward_kl` penalizes overlooking plausible teacher answers. `reverse_kl` penalizes answers the student favors but the teacher finds unlikely, which can narrow variety.",
     ],
     linesOfCode: 26,
     typicalBaselineLoc: "~950 LOC TRL GKDTrainer + custom teacher scorer",

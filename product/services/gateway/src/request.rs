@@ -2,7 +2,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use validator::Validate;
 
-use crate::{json::strict_json, GatewayError, ServiceTier};
+use crate::{json::strict_json, GatewayError, PrivateAdapter, ServiceTier};
 
 const MAX_SAFE_JSON_INTEGER: u64 = 9_007_199_254_740_991;
 
@@ -81,14 +81,22 @@ pub struct InferenceRequest {
 
 impl InferenceRequest {
     pub fn parse_kind(body: &[u8], kind: RequestKind) -> Result<Self, GatewayError> {
+        Self::parse_for_head(body, kind, None)
+    }
+
+    pub(crate) fn parse_for_head(
+        body: &[u8],
+        kind: RequestKind,
+        head: Option<&PrivateAdapter>,
+    ) -> Result<Self, GatewayError> {
         match kind {
             RequestKind::Chat => Self::parse(body),
-            RequestKind::SystemOne => Self::parse_decision(body),
+            RequestKind::SystemOne => Self::parse_decision(body, head),
         }
     }
 
-    fn parse_decision(body: &[u8]) -> Result<Self, GatewayError> {
-        let decision = crate::systemone::SystemOneRequest::parse(body)?;
+    fn parse_decision(body: &[u8], head: Option<&PrivateAdapter>) -> Result<Self, GatewayError> {
+        let decision = crate::systemone::SystemOneRequest::parse_for_head(body, head)?;
 
         Ok(Self {
             model: decision.model.clone(),

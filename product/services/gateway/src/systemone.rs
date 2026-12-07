@@ -1,7 +1,11 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
-use crate::{json::strict_json, GatewayError, ServiceTier};
+use crate::{
+    adapter::TrainedQuestion, json::strict_json, GatewayError, PrivateAdapter, ServiceTier,
+};
 
 const MAX_OPTIONS: usize = 255;
 /// Questions per request. Every runtime (Kev's `kev_http` adapter, which Decider,
@@ -27,7 +31,8 @@ pub struct SystemOneRequest {
 struct WireRequest {
     model: String,
     state: Value,
-    questions: Map<String, Value>,
+    #[serde(default)]
+    questions: Value,
     #[serde(default, deserialize_with = "deserialize_session_id")]
     session_id: Option<String>,
     #[serde(default)]
@@ -42,18 +47,8 @@ pub(crate) enum AnswerShape {
 }
 
 impl AnswerShape {
-    fn parse(value: &Value) -> Option<Self> {
-        let question = value.as_object()?;
-        // Instructions are optional, as in TypeSafe's API: its SDK omits them when a question has only criteria.
-        if question
-            .keys()
-            .any(|key| !matches!(key.as_str(), "type" | "instructions" | "criteria"))
-        {
-            return None;
-        }
-
-        let criteria = question.get("criteria");
-        match question.get("type")?.as_str()? {
+    fn parse(kind: &str, criteria: Option<&Value>) -> Option<Self> {
+        match kind {
             "choice" => {
                 let options = criteria?.as_object()?;
                 (1..=MAX_OPTIONS)
@@ -92,7 +87,15 @@ impl AnswerShape {
 }
 
 impl SystemOneRequest {
-    pub fn parse(body: &[u8]) -> Result<Self, GatewayError> {
+    #[cfg(test)]
+    pub(crate) fn parse(body: &[u8]) -> Result<Self, GatewayError> {
+        Self::parse_for_head(body, None)
+    }
+
+    pub(crate) fn parse_for_head(
+        body: &[u8],
+        head: Option<&PrivateAdapter>,
+    ) -> Result<Self, GatewayError> {
         let value = strict_json(body).map_err(|_| GatewayError::invalid_request(None))?;
         let wire: WireRequest =
             serde_json::from_value(value).map_err(|_| GatewayError::invalid_request(None))?;
@@ -120,9 +123,13 @@ impl SystemOneRequest {
             return Err(GatewayError::invalid_request(Some("session_id")));
         }
 
-        let mut questions = wire.questions;
-        let shapes = question_shapes(&mut questions)
-            .ok_or(GatewayError::invalid_request(Some("questions")))?;
+        let Value::Object(mut questions) = wire.questions else {
+            return Err(GatewayError::invalid_question(
+                "questions",
+                "Expected an object mapping question names to questions.",
+            ));
+        };
+        let shapes = question_shapes(&mut questions, head)?;
         Ok(Self {
             model: wire.model,
             state: wire.state,
@@ -130,7 +137,7 @@ impl SystemOneRequest {
             service_tier: wire.service_tier,
             questions,
             shapes,
-            independent_choices: false,
+            independent_choices: head.is_some_and(PrivateAdapter::is_router),
         })
     }
 
@@ -144,19 +151,199 @@ impl SystemOneRequest {
     }
 }
 
-fn question_shapes(questions: &mut Map<String, Value>) -> Option<Vec<(String, AnswerShape)>> {
+fn question_shapes(
+    questions: &mut Map<String, Value>,
+    head: Option<&PrivateAdapter>,
+) -> Result<Vec<(String, AnswerShape)>, GatewayError> {
+    let router = head.filter(|head| head.is_router());
+    if router.is_some() && questions.len() != 1 {
+        return Err(GatewayError::invalid_question(
+            "questions",
+            "A router requires exactly one choice question.",
+        ));
+    }
     if !(1..=MAX_QUESTIONS).contains(&questions.len()) {
-        return None;
+        return Err(GatewayError::invalid_question(
+            "questions",
+            format!("Expected 1 to {MAX_QUESTIONS} questions."),
+        ));
     }
 
+    let decision = head.filter(|head| head.is_decision());
     questions
         .iter_mut()
         .map(|(id, question)| {
-            normalize_choice_criteria(question)?;
-            let shape = AnswerShape::parse(question).filter(|_| bounded_name(id))?;
-            Some((id.clone(), shape))
+            let shape = prepare_question(id, question, decision, router)?;
+            Ok((id.clone(), shape))
         })
         .collect()
+}
+
+fn prepare_question(
+    id: &str,
+    question: &mut Value,
+    decision: Option<&PrivateAdapter>,
+    router: Option<&PrivateAdapter>,
+) -> Result<AnswerShape, GatewayError> {
+    if !bounded_name(id) {
+        return Err(GatewayError::invalid_question(
+            "questions",
+            "Question names must be 1 to 200 UTF-16 code units.",
+        ));
+    }
+
+    let question = question
+        .as_object_mut()
+        .filter(|question| {
+            question
+                .keys()
+                .all(|key| matches!(key.as_str(), "type" | "instructions" | "criteria"))
+        })
+        .ok_or_else(|| {
+            question_error(
+                id,
+                None,
+                "Expected a question object with a type and optional instructions or criteria.",
+            )
+        })?;
+
+    let trained = decision
+        .map(|head| {
+            head.questions.get(id).ok_or_else(|| {
+                question_error(
+                    id,
+                    None,
+                    format!(
+                        "Unknown question for this version. Trained questions: {}.",
+                        expected_names(head.questions.keys())
+                    ),
+                )
+            })
+        })
+        .transpose()?;
+
+    let kind = question.get("type").and_then(Value::as_str);
+    let expected_type = trained
+        .map(|trained| trained.kind.as_str())
+        .or(router.map(|_| "choice"));
+    if let Some(expected) = expected_type.filter(|expected| kind != Some(*expected)) {
+        return Err(question_error(
+            id,
+            Some("type"),
+            format!("Expected question type {expected:?} for this version."),
+        ));
+    }
+    let kind = match kind {
+        Some("choice") => "choice",
+        Some("score") => "score",
+        Some("noul") => "noul",
+        _ => {
+            return Err(question_error(
+                id,
+                Some("type"),
+                "Expected choice, score, or noul.",
+            ))
+        }
+    };
+
+    if let Some(trained) = trained {
+        for (key, value) in [
+            ("instructions", &trained.instructions),
+            ("criteria", &trained.criteria),
+        ] {
+            if let Some(value) = value.as_ref().filter(|_| !question.contains_key(key)) {
+                question.insert(key.to_owned(), value.clone());
+            }
+        }
+    }
+
+    let invalid_criteria = || {
+        let expected = match kind {
+            "choice" => {
+                format!("Expected an object or list of 1 to {MAX_OPTIONS} distinct choice options.")
+            }
+            "score" => format!("Expected a list of 1 to {MAX_OPTIONS} scoring levels."),
+            _ => "Expected null or an object whose keys are true and false.".to_owned(),
+        };
+        question_error(id, Some("criteria"), expected)
+    };
+    if kind == "choice" {
+        normalize_choice_criteria(question).ok_or_else(invalid_criteria)?;
+    }
+    let shape = AnswerShape::parse(kind, question.get("criteria")).ok_or_else(invalid_criteria)?;
+    validate_options(id, &shape, trained, router)?;
+
+    Ok(shape)
+}
+
+fn validate_options(
+    id: &str,
+    shape: &AnswerShape,
+    trained: Option<&TrainedQuestion>,
+    router: Option<&PrivateAdapter>,
+) -> Result<(), GatewayError> {
+    let expected = match (shape, trained, router) {
+        (AnswerShape::Choice { options }, _, Some(router))
+            if !options
+                .iter()
+                .all(|option| router.candidates.contains(option)) =>
+        {
+            format!(
+                "Expected a subset of the trained candidates: {}.",
+                expected_names(router.candidates.iter())
+            )
+        }
+        (AnswerShape::Choice { options }, Some(trained), _) => {
+            let allowed: HashSet<_> = trained.options.iter().collect();
+            if options.len() == trained.options.len()
+                && options.iter().all(|option| allowed.contains(option))
+            {
+                return Ok(());
+            }
+
+            format!(
+                "Expected the trained choice options: {}.",
+                expected_names(trained.options.iter())
+            )
+        }
+        (AnswerShape::Score { levels }, Some(trained), _) if *levels != trained.options.len() => {
+            format!("Expected {} trained scoring levels.", trained.options.len())
+        }
+        _ => return Ok(()),
+    };
+
+    Err(question_error(id, Some("criteria"), expected))
+}
+
+fn expected_names<'a>(mut names: impl ExactSizeIterator<Item = &'a String>) -> String {
+    let mut list = names
+        .by_ref()
+        .take(6)
+        .map(|name| format!("{name:?}"))
+        .collect::<Vec<_>>();
+    let remaining = names.len();
+    if remaining != 0 {
+        list.push(format!("{remaining} more"));
+    }
+
+    list.join(", ")
+}
+
+fn question_error(id: &str, field: Option<&str>, message: impl Into<String>) -> GatewayError {
+    let mut path = if id
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    {
+        format!("questions.{id}")
+    } else {
+        format!("questions[{}]", Value::from(id))
+    };
+    if let Some(field) = field {
+        path.push('.');
+        path.push_str(field);
+    }
+
+    GatewayError::invalid_question(path, message)
 }
 
 /// Rewrites list-form choice criteria (`["billing", "technical"]`, as PostHog's
@@ -164,13 +351,7 @@ fn question_shapes(questions: &mut Map<String, Value>) -> Option<Vec<(String, An
 /// (`{"billing": null, "technical": null}`), so that runtimes, answer validation
 /// and everything else see only the object form. A list must hold 1 to 255
 /// distinct, non-empty strings.
-fn normalize_choice_criteria(question: &mut Value) -> Option<()> {
-    let Some(question) = question.as_object_mut() else {
-        return Some(());
-    };
-    if question.get("type").and_then(Value::as_str) != Some("choice") {
-        return Some(());
-    }
+fn normalize_choice_criteria(question: &mut Map<String, Value>) -> Option<()> {
     let Some(Value::Array(labels)) = question.get("criteria") else {
         return Some(());
     };

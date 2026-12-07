@@ -290,7 +290,7 @@ describe("TypeSafe SDK request bounds", () => {
     expectSdkError(error, BadRequestError, {
       status: 400,
       code: "invalid_request",
-      param: "questions",
+      param: "questions.pick.criteria",
     });
     expect(instance.runtimes[0]!.calls).toHaveLength(1);
   });
@@ -487,13 +487,13 @@ describe("TypeSafe SDK state", () => {
         questions: { q: { type: "noul", instructions: "x", weight: 2 } },
       },
       code: "invalid_request",
-      param: "questions",
+      param: "questions.q",
     },
     {
       name: "an unknown question type",
       fields: { questions: { q: { type: "rank", instructions: "x" } } },
       code: "invalid_request",
-      param: "questions",
+      param: "questions.q.type",
     },
     {
       name: "an unknown noul outcome",
@@ -503,7 +503,7 @@ describe("TypeSafe SDK state", () => {
         },
       },
       code: "invalid_request",
-      param: "questions",
+      param: "questions.q.criteria",
     },
   ])(
     "rejects $name as a bad request without dispatching",
@@ -1295,7 +1295,10 @@ describe("List-form choice criteria", () => {
       pick: { type: "choice", instructions: "Choose.", criteria },
     });
 
-    expectRejected(response, { code: "invalid_request", param: "questions" });
+    expectRejected(response, {
+      code: "invalid_request",
+      param: "questions.pick.criteria",
+    });
     await instance.expectNotDispatched();
   });
 });

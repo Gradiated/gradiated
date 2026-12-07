@@ -118,7 +118,7 @@ impl HostedRequest {
             adapter,
         } = self;
 
-        let mut request = InferenceRequest::parse_kind(body, kind)?;
+        let mut request = InferenceRequest::parse_for_head(body, kind, adapter.as_ref())?;
         request.model = adapter
             .as_ref()
             .map_or_else(|| model.id.clone(), |adapter| adapter.model_id());
@@ -128,14 +128,6 @@ impl HostedRequest {
             .map_or(0, crate::PrivateAdapter::cartridge_tokens);
         if let Some(decision) = &mut request.decision {
             decision.model.clone_from(&model.id);
-            if let Some(head) = adapter.as_ref().filter(|adapter| adapter.is_head_bundle()) {
-                // Each head-bundle format checks its own questions before dispatch (400).
-                if !head.head_accepts(decision.answer_shapes()) {
-                    return Err(GatewayError::invalid_request(Some("questions")));
-                }
-                // A router's per-candidate probabilities are independent success estimates.
-                decision.independent_choices = head.is_router();
-            }
         }
 
         request.session_id = cache_key.as_ref().map(|key| key.value.clone());

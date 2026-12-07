@@ -1,4 +1,7 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     body::Bytes,
@@ -43,6 +46,7 @@ const GENERATION_ID_HEADER: HeaderName = HeaderName::from_static("x-gradiated-ge
 const TYPESAFE_REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-typesafe-request-id");
 const SERVICE_TIER_HEADER: HeaderName = HeaderName::from_static("x-gradiated-service-tier");
 const DEPLOYMENT_ID_HEADER: HeaderName = HeaderName::from_static("x-gradiated-deployment-id");
+const SERVER_TIMING_HEADER: HeaderName = HeaderName::from_static("server-timing");
 const STREAM_KEEP_ALIVE: Duration = Duration::from_secs(10);
 
 pub fn browser_cors(origins: Vec<HeaderValue>) -> CorsLayer {
@@ -60,6 +64,7 @@ pub fn browser_cors(origins: Vec<HeaderValue>) -> CorsLayer {
             TYPESAFE_REQUEST_ID_HEADER,
             SERVICE_TIER_HEADER,
             DEPLOYMENT_ID_HEADER,
+            SERVER_TIMING_HEADER,
             RETRY_AFTER,
         ])
         .max_age(Duration::from_secs(3600))
@@ -304,6 +309,7 @@ async fn inference(
     body: Result<Bytes, BytesRejection>,
     endpoint: &Endpoint,
 ) -> Response {
+    let started = (endpoint.kind == RequestKind::SystemOne).then(Instant::now);
     let metadata = request_metadata(&headers);
     let generation_id = metadata.generation_id;
 
@@ -319,7 +325,15 @@ async fn inference(
         )
         .await;
 
-        finish(&state, endpoint, generation_id, result, is_verification)
+        let mut response = finish(&state, endpoint, generation_id, result, is_verification);
+        if let Some(started) = started {
+            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+            let timing = HeaderValue::from_str(&format!("systemone;dur={elapsed_ms:.3}"))
+                .expect("a server timing duration is a valid header value");
+            response.headers_mut().insert(SERVER_TIMING_HEADER, timing);
+        }
+
+        response
     }
     .instrument(crate::diagnostics::request_span(generation_id, &headers))
     .await
@@ -426,10 +440,16 @@ fn record(
     let error_code = match &result {
         Ok(_) => "none",
         Err(error) => {
+            // Question identifiers and trained options belong in the caller's response only.
+            let (parameter, message) = if matches!(error, GatewayError::InvalidQuestion { .. }) {
+                (Some("questions"), "The request is invalid.")
+            } else {
+                (error.param(), error.message())
+            };
             crate::diagnostics::body::record_value(
                 "client_error",
                 &serde_json::json!({
-                    "error": {"code": error.code(), "type": error.error_type(), "param": error.param(), "message": error.message()}
+                    "error": {"code": error.code(), "type": error.error_type(), "param": parameter, "message": message}
                 }),
                 Some(error.status().as_u16()),
             );
@@ -438,7 +458,7 @@ fn record(
                 route,
                 status = error.status().as_u16(),
                 error_code = error.code(),
-                parameter = error.param(),
+                parameter,
                 "request rejected"
             );
             error.code()
@@ -655,6 +675,53 @@ mod tests {
 
     async fn error_code(response: Response) -> Value {
         json_body(response).await["error"]["code"].clone()
+    }
+
+    #[tokio::test]
+    async fn systemone_errors_include_elapsed_time_and_correlation_headers() {
+        let response = post_json(
+            application(),
+            "/v1/systemone",
+            r#"{"model":"model-a","state":{"text":"hi"},"questions":{"check":{"type":"noul"}}}"#,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()[GENERATION_ID_HEADER],
+            response.headers()[TYPESAFE_REQUEST_ID_HEADER]
+        );
+        let elapsed: f64 = response.headers()[SERVER_TIMING_HEADER]
+            .to_str()
+            .unwrap()
+            .strip_prefix("systemone;dur=")
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(elapsed.is_finite() && elapsed >= 0.0);
+    }
+
+    #[tokio::test]
+    async fn question_paths_are_returned_to_callers_and_omitted_from_logs() {
+        let logs = crate::diagnostics::capture::Logs::default();
+        let _guard = logs.start();
+        let response = router_for(true, Arc::new(TestServingState::ready()))
+            .oneshot(json_request(
+                "/v1/systemone",
+                &[("authorization", "Bearer grad_test")],
+                r#"{"model":"model-a","state":{"text":"hi"},"questions":{"private-question":{"type":"wrong"}}}"#,
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = json_body(response).await;
+        assert_eq!(body["error"]["code"], "invalid_request");
+        assert_eq!(body["error"]["param"], "questions.private-question.type");
+        assert_eq!(body["error"]["message"], "Expected choice, score, or noul.");
+
+        let logged = serde_json::to_string(&logs.events()).unwrap();
+        assert!(logged.contains("invalid_request"));
+        assert!(!logged.contains("private-question"));
     }
 
     #[tokio::test]
@@ -882,6 +949,7 @@ mod tests {
         assert!(exposed_headers.contains("x-gradiated-generation-id"));
         assert!(exposed_headers.contains("x-gradiated-service-tier"));
         assert!(exposed_headers.contains("x-gradiated-deployment-id"));
+        assert!(exposed_headers.contains("server-timing"));
         assert!(exposed_headers.contains("x-typesafe-request-id"));
         assert!(exposed_headers.contains("retry-after"));
 

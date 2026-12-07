@@ -1,10 +1,9 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
-
-use crate::systemone::AnswerShape;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -25,6 +24,14 @@ pub struct TrainedQuestion {
     #[serde(rename = "type")]
     pub kind: String,
     pub options: Vec<String>,
+    #[serde(default, deserialize_with = "present_json")]
+    pub(crate) instructions: Option<Value>,
+    #[serde(default, deserialize_with = "present_json")]
+    pub(crate) criteria: Option<Value>,
+}
+
+fn present_json<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
@@ -88,46 +95,10 @@ impl PrivateAdapter {
         self.format == AdapterFormat::RouterBundle
     }
 
-    /// Whether a router may answer this question: one `choice` whose options are all
-    /// candidates it was trained on. The runtime checks it too; this keeps the error a
-    /// clear `400` for the `questions` parameter instead of a runtime failure.
-    pub(crate) fn router_accepts(
-        &self,
-        shapes: &[(String, crate::systemone::AnswerShape)],
-    ) -> bool {
-        matches!(shapes, [(_, crate::systemone::AnswerShape::Choice { options })]
-            if options.iter().all(|option| self.candidates.contains(option)))
-    }
-
     /// A decision version: served only by its base model's SystemOne runtimes that
     /// declare decision heads, never by LoRA deployments.
     pub fn is_decision(&self) -> bool {
         self.format == AdapterFormat::DecisionBundle
-    }
-
-    /// Whether a decision version can answer these questions: every name is a trained
-    /// question of the same type, a choice offers exactly the trained options (in any
-    /// order; the runtime reorders them), and a score has the trained level count. The
-    /// runtime checks this too; checking here keeps the error a `400` for `questions`.
-    pub(crate) fn decision_accepts(&self, shapes: &[(String, AnswerShape)]) -> bool {
-        !shapes.is_empty()
-            && shapes.iter().all(|(name, shape)| {
-                self.questions.get(name).is_some_and(|trained| match shape {
-                    AnswerShape::Noul => trained.kind == "noul",
-                    AnswerShape::Choice { options } => {
-                        trained.kind == "choice" && options.len() == trained.options.len() && {
-                            let trained: HashSet<&str> =
-                                trained.options.iter().map(String::as_str).collect();
-                            options
-                                .iter()
-                                .all(|option| trained.contains(option.as_str()))
-                        }
-                    }
-                    AnswerShape::Score { levels } => {
-                        trained.kind == "score" && *levels == trained.options.len()
-                    }
-                })
-            })
     }
 
     /// A head bundle (router_bundle, decision_bundle): small heads on a frozen backbone,
@@ -143,17 +114,6 @@ impl PrivateAdapter {
             AdapterFormat::RouterBundle => Some("router_bundle"),
             AdapterFormat::DecisionBundle => Some("decision_bundle"),
             AdapterFormat::PeftLora | AdapterFormat::Cartridge => None,
-        }
-    }
-
-    /// Whether a head bundle can answer these questions, by its format's rule (a router's
-    /// one choice over its candidates, a decision model's trained questions). Other
-    /// adapters take any question.
-    pub(crate) fn head_accepts(&self, shapes: &[(String, AnswerShape)]) -> bool {
-        match self.format {
-            AdapterFormat::RouterBundle => self.router_accepts(shapes),
-            AdapterFormat::DecisionBundle => self.decision_accepts(shapes),
-            AdapterFormat::PeftLora | AdapterFormat::Cartridge => true,
         }
     }
 
@@ -271,6 +231,8 @@ mod tests {
         let question = |kind: &str, options: &[&str]| TrainedQuestion {
             kind: kind.to_owned(),
             options: options.iter().map(|option| (*option).to_owned()).collect(),
+            instructions: None,
+            criteria: None,
         };
         PrivateAdapter {
             source_kind: Some("grad".to_owned()),
@@ -305,41 +267,6 @@ mod tests {
             }
             .served_digest("sha256:base")
         );
-    }
-
-    #[test]
-    fn a_decision_version_accepts_any_subset_of_its_trained_questions() {
-        let decision = decision();
-        let choice = |options: &[&str]| AnswerShape::Choice {
-            options: options.iter().map(|option| (*option).to_owned()).collect(),
-        };
-        let accepts = |shapes: Vec<(&str, AnswerShape)>| {
-            decision.decision_accepts(
-                &shapes
-                    .into_iter()
-                    .map(|(name, shape)| (name.to_owned(), shape))
-                    .collect::<Vec<_>>(),
-            )
-        };
-
-        assert!(accepts(vec![
-            ("intent", choice(&["other", "refund", "billing"])),
-            ("urgent", AnswerShape::Noul),
-            ("quality", AnswerShape::Score { levels: 3 }),
-        ]));
-        assert!(accepts(vec![("urgent", AnswerShape::Noul)]));
-        for shapes in [
-            vec![],
-            vec![("unknown", AnswerShape::Noul)],
-            vec![("urgent", choice(&["true", "false"]))],
-            vec![("intent", choice(&["refund", "billing"]))],
-            vec![("intent", choice(&["refund", "billing", "sales"]))],
-            vec![("intent", choice(&["refund", "billing", "other", "sales"]))],
-            vec![("quality", AnswerShape::Score { levels: 5 })],
-            vec![("intent", AnswerShape::Noul)],
-        ] {
-            assert!(!accepts(shapes.clone()), "{shapes:?}");
-        }
     }
 
     #[test]

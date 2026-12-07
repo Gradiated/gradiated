@@ -229,6 +229,10 @@ body:has(.gr-waitlist-drawer[open]) {
 /* Two classes, so this beats `.gr-root p` — the same base-margin trap as
    every other page. */
 .gr-waitlist-head .gr-body,
+.gr-waitlist-done .gr-body {
+  margin-block: calc(0.4 * var(--u)) var(--u);
+}
+
 .gr-waitlist-chippy {
   position: relative;
   width: 9rem;
@@ -262,10 +266,6 @@ body:has(.gr-waitlist-drawer[open]) {
   to {
     opacity: 0;
   }
-}
-
-.gr-waitlist-done .gr-body {
-  margin-block: calc(0.4 * var(--u)) var(--u);
 }
 
 /* Proximity does the grouping: the space BETWEEN pairs is several times the

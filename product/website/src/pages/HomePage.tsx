@@ -41,7 +41,10 @@ export const HomePage = (): ReactElement => (
               <a className="gr-button gr-button--main" href={WAITLIST_URL}>
                 Join Waitlist <Arrow />
               </a>
-              <Link className="gr-button gr-button--secondary" to="/docs/">
+              <Link
+                className="gr-button gr-button--secondary"
+                to="/docs/training/"
+              >
                 View Docs <Arrow />
               </Link>
             </div>

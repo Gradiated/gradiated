@@ -299,23 +299,16 @@ export type DocsPageKey = keyof typeof documents;
 
 export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
   {
-    heading: "Get started",
-    items: ["index", "quickstart", "models-pricing"],
-  },
-  {
-    heading: "Inference",
-    items: [
-      "openai-sdk",
-      "anthropic-sdk",
-      "systemone-sdk",
-      "service-tiers",
-      "errors",
-    ],
-  },
-  {
     heading: "Training",
+    items: ["training-overview"],
+  },
+  {
+    heading: "Recipe guides",
+    items: ["recipe-router", "recipe-decision-model", "recipe-sft"],
+  },
+  {
+    heading: "Concepts",
     items: [
-      "training-overview",
       "training-trajectories",
       "training-recipes",
       "training-rubrics",
@@ -325,10 +318,6 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
       "training-deploying",
       "training-models",
     ],
-  },
-  {
-    heading: "Recipe guides",
-    items: ["recipe-router", "recipe-decision-model", "recipe-sft"],
   },
   {
     heading: "Import data",
@@ -343,6 +332,20 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
   {
     heading: "Advanced",
     items: ["training-self-hosting"],
+  },
+  {
+    heading: "Inference",
+    items: ["index", "quickstart", "models-pricing"],
+  },
+  {
+    heading: "Using the API",
+    items: [
+      "openai-sdk",
+      "anthropic-sdk",
+      "systemone-sdk",
+      "service-tiers",
+      "errors",
+    ],
   },
   { heading: "Integrations", items: ["opencode", "codex", "claude-code"] },
   {

@@ -196,7 +196,6 @@ describe("MDX remarkSafeMath + rehypeKatex across all site MDX files", () => {
       "src/docs/training/recipes/distillation.mdx",
       "src/docs/training/recipes/reward-models.mdx",
       "src/docs/training/recipes/embeddings.mdx",
-      "src/docs/training/recipes/router.mdx",
     ]);
 
     for (const filePath of mdxFiles) {

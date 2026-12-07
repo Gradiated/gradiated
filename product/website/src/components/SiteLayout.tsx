@@ -55,7 +55,7 @@ const SiteHeader = (): ReactElement => {
           </Link>
           <Link
             className={`transition-colors hover:text-accent max-[850px]:hidden ${active === "docs" ? "text-ink" : "text-muted"}`}
-            to="/docs/"
+            to="/docs/training/"
           >
             Docs
           </Link>
@@ -117,7 +117,7 @@ const SiteHeader = (): ReactElement => {
         >
           {[
             { label: "Home", to: "/" },
-            { label: "Docs", to: "/docs/" },
+            { label: "Docs", to: "/docs/training/" },
             { label: "Library", to: "/library/" },
             { label: "Handbook", to: "/handbook/" },
             { label: "Careers", to: "/careers/" },

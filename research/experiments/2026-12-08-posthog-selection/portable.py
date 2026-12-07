@@ -86,12 +86,14 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("data",type=Path)
     parser.add_argument("out",type=Path)
+    parser.add_argument("--cache",type=Path)
+    parser.add_argument("--history",type=Path)
     parser.add_argument("--workers",type=int,default=5)
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
     split_dirs=[args.data/"night/mining",args.data/"resume/qwen-ft/dev",args.data/"resume/allfiles"]
     splits=[sorted(json.loads((p/"cases.json").read_text()),key=lambda r:r["sha"]) for p in split_dirs]
-    cache=args.out/"cache"
+    cache=args.cache or args.out/"cache"
     cache.mkdir(exist_ok=True)
     inputs=[(p/"inputs"/(r["sha"]+".json.gz"),cache/(r["sha"]+".npz")) for p,rows in zip(split_dirs,splits) for r in rows]
     with ProcessPoolExecutor(args.workers) as pool:
@@ -99,7 +101,12 @@ def main():
             if i%50==0: print("features",i,len(inputs),flush=True)
     def load(r):
         with np.load(cache/(r["sha"]+".npz")) as a:
-            return a["x"],a["paths"]
+            x,paths=a["x"],a["paths"]
+        if args.history:
+            with np.load(args.history/(r["sha"]+".npz")) as extra:
+                assert np.array_equal(paths,extra["paths"])
+                x=np.column_stack([x,extra["x"]])
+        return x,paths
     train=[]
     for r in splits[0]:
         x,paths=load(r)

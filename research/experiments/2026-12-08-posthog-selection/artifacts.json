@@ -3,7 +3,9 @@
   "base_parameters": 595776512,
   "qwen_pointwise_adapter": {
     "runtime_path": ".agents/runtime/tsel/data/resume/qwen-ft/adapters/epoch-1/adapter_model.safetensors",
-    "sha256": "bd47a3351998a22e762c1470d48e1ae038c57d6a69e80c3dae0fdf88e5d49ad5"
+    "sha256": "bd47a3351998a22e762c1470d48e1ae038c57d6a69e80c3dae0fdf88e5d49ad5",
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/qwen-pointwise-epoch-1/",
+    "verified_bytes": 9189904
   },
   "replay_manifest_sha256": "cf5462b0997e93dfe8f14e8d900ccd2322ea9ed3558a6a71b7f68dad5d53409b",
   "base_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",

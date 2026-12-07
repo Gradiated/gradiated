@@ -17,28 +17,42 @@ def augmented(x,score):
     neural=np.column_stack([raw,rank,-np.log(np.maximum(1/len(x),1-rank)),(raw-top)/spread,
                             np.full(len(x),top),np.full(len(x),spread),np.full(len(x),np.max(raw)-top)])
     return np.column_stack([x,neural]).astype(np.float32)
-def load_case(data,cache,case):
+def load_case(data,cache,case,extra_cache=None,rich=None):
     s=case["sha"]
     r=json.loads((data/(s+".json")).read_text())
     with np.load(cache/(s+".npz")) as f:
         paths=f["paths"]
         assert paths.tolist()==r["paths"] and len(paths)==case["n_universe_run"]
-        x=augmented(f["x"],r["scores"])
+        raw=f["x"]
+    if extra_cache:
+        with np.load(extra_cache/(s+".npz")) as extra:
+            assert np.array_equal(paths,extra["paths"])
+            raw=np.column_stack([raw,extra["x"]])
+    x=augmented(raw,r["scores"])
+    baseline=r["scores"]
+    if rich:
+        second=json.loads((rich/(s+".json")).read_text())
+        assert second["paths"]==r["paths"]
+        x=augmented(x,second["scores"])
+        baseline=.33*rankdata(baseline)+.67*rankdata(second["scores"])
     y=np.isin(paths,case["gold"]).astype(int)
     assert y.sum()==len(case["gold"])
-    return x,y,paths,r["scores"]
+    return x,y,paths,baseline
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("data",type=Path)
     p.add_argument("oof",type=Path)
     p.add_argument("out",type=Path)
+    p.add_argument("--extra-cache",type=Path)
+    p.add_argument("--rich",nargs=3,type=Path,metavar=("OOF","DEV","RETRO"))
     a=p.parse_args()
+    views=a.rich or [None]*3
     a.out.mkdir(exist_ok=True,parents=True)
     inputs=a.data/"night/portable/cache"
     root=a.data/"resume/qwen-ft"
     groups=[json.loads(path.read_text()) for path in (a.data/"night/mining/cases.json",root/"dev/cases.json",a.data/"resume/allfiles/cases.json")]
     phases=[a.oof,root/"dev-1",root/"holdout"]
-    training=[load_case(phases[0],inputs,c)[:2] for c in groups[0]]
+    training=[load_case(phases[0],inputs,c,a.extra_cache,views[0])[:2] for c in groups[0]]
     X=np.concatenate([x for x,y in training])
     Y=np.concatenate([y for x,y in training])
     sizes=[len(y) for x,y in training]
@@ -57,7 +71,7 @@ def main():
     def evaluate(stage,configs):
         out={c:{} for c in configs}
         for c in groups[stage]:
-            x,_,paths,q=load_case(phases[stage],inputs,c)
+            x,_,paths,q=load_case(phases[stage],inputs,c,a.extra_cache,views[stage])
             qrank=rankdata(q)/len(q)
             trees={name:rankdata(m.predict(x,num_threads=2))/len(x) for name,m in models.items()}
             for name,alpha in configs:

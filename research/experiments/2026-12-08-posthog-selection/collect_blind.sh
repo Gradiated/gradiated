@@ -5,7 +5,7 @@ code=research/experiments/2026-12-08-posthog-selection
 root=.agents/runtime/tsel
 data="$root/data/night/fresh-blind"
 mkdir -p "$data/raw"
-tools/gradctl/gradctl compute ssh --provider nebius tsel-exec-js6 -- 'cd ~/night; find fresh-replay fresh-retry sampled-replay -name "*.inventory.json" -print0 | tar --null -T - -czf -' | tar xzf - -C "$data/raw"
+tools/gradctl/gradctl compute ssh --provider nebius tsel-exec-js6 -- 'cd ~/night; find . -maxdepth 2 -name "*.inventory.json" -print0 | tar --null -T - -czf -' | tar xzf - -C "$data/raw"
 python3 "$code/prepare_blind.py" "$root/ph-full" "$data/raw" "$data"
 if [[ -d "$data/inputs" ]]; then
     python3 "$code/astra_baseline.py" "$data/inputs" "$data/astra" --workers 4

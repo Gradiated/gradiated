@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { productApiBaseUrl } from "../api/client";
 import { PixelIcon } from "./design/PixelIcon";
+import StickerPeel from "./sticker-peel/StickerPeel";
 import "./waitlist.css";
 
 /**
@@ -57,9 +58,29 @@ const CLOSE_MS = 240;
 
 type Phase = "idle" | "submitting" | "done";
 
+const THANKS_MS = 4000;
+
+const thanks = (
+  <>
+    <div aria-hidden className="gr-waitlist-chippy">
+      <StickerPeel
+        draggable={false}
+        imageSrc="/brand/waitlist/sticker-chippy.webp"
+        rotate={-6}
+        width={120}
+      />
+    </div>
+    <h2 className="gr-heading">Thank you for your interest!</h2>
+    <p className="gr-body gr-muted">
+      We&rsquo;ll be in touch shortly on your registered email address.
+    </p>
+  </>
+);
+
 /** The signup itself, shared by the drawer and the /waitlist/ page. `head`
  *  sits above the fields and goes when the form is sent; `onDone` adds a
- *  Done button to the confirmation. */
+ *  Done button to the confirmation. Without it, the thanks covers the form
+ *  for a few seconds and an empty form comes back. */
 export const WaitlistForm = ({
   autoFocus = true,
   head,
@@ -72,6 +93,24 @@ export const WaitlistForm = ({
 }) => {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [round, setRound] = useState(0);
+
+  useEffect(() => {
+    if (phase !== "done" || onDone) return;
+
+    const leave = window.setTimeout(() => setLeaving(true), THANKS_MS);
+    const back = window.setTimeout(() => {
+      setRound((value) => value + 1);
+      setLeaving(false);
+      setPhase("idle");
+    }, THANKS_MS + CLOSE_MS);
+
+    return () => {
+      window.clearTimeout(leave);
+      window.clearTimeout(back);
+    };
+  }, [phase, onDone]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -108,22 +147,17 @@ export const WaitlistForm = ({
     }
   };
 
-  if (phase === "done")
+  if (phase === "done" && onDone)
     return (
       <div className="gr-waitlist-done" role="status">
-        <h2 className="gr-heading">Thank you for your interest!</h2>
-        <p className="gr-body gr-muted">
-          We&rsquo;ll be in touch shortly on your registered email address.
-        </p>
-        {onDone ? (
-          <button
-            className="gr-button gr-button--main gr-waitlist-submit"
-            type="button"
-            onClick={onDone}
-          >
-            Done
-          </button>
-        ) : null}
+        {thanks}
+        <button
+          className="gr-button gr-button--main gr-waitlist-submit"
+          type="button"
+          onClick={onDone}
+        >
+          Done
+        </button>
       </div>
     );
 
@@ -131,90 +165,106 @@ export const WaitlistForm = ({
     <>
       {head}
 
-      <form className="gr-waitlist-form" onSubmit={submit}>
-        <label>
-          <span className="gr-label">Full name</span>
-          <input
-            autoFocus={autoFocus}
-            name="fullName"
-            type="text"
-            required
-            maxLength={200}
-            placeholder="Ada Lovelace"
-            autoComplete="name"
-          />
-        </label>
-
-        <label>
-          <span className="gr-label">Work email</span>
-          <input
-            name="email"
-            type="email"
-            required
-            maxLength={320}
-            placeholder="name@example.com"
-            autoComplete="email"
-          />
-        </label>
-
-        <label>
-          <span className="gr-label">How big is your company?</span>
-          <select name="companySize" required defaultValue="">
-            <option value="" disabled>
-              Select company size
-            </option>
-            {COMPANY_SIZES.map((size) => (
-              <option key={size} value={size}>
-                {size} employees
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          <span className="gr-label">Estd monthly token spend (USD)</span>
-          <input
-            name="monthlyTokenSpendUsd"
-            type="text"
-            inputMode="decimal"
-            required
-            maxLength={100}
-            placeholder="2,500"
-          />
-        </label>
-
-        <fieldset className="gr-waitlist-choices">
-          <legend className="gr-label">I&rsquo;m interested in</legend>
-          {INTERESTS.map((interest) => (
-            <label className="gr-waitlist-choice" key={interest}>
-              <input
-                className="gr-visually-hidden"
-                name="interest"
-                type="checkbox"
-                value={interest}
-              />
-              <span aria-hidden className="gr-waitlist-box">
-                <PixelIcon name="check" />
-              </span>
-              <span>{interest}</span>
-            </label>
-          ))}
-        </fieldset>
-
-        {error ? (
-          <p className="gr-body gr-waitlist-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        <button
-          className="gr-button gr-button--main gr-waitlist-submit"
-          type="submit"
-          disabled={phase === "submitting"}
+      <div className="gr-waitlist-stage">
+        <form
+          key={round}
+          className="gr-waitlist-form"
+          onSubmit={submit}
+          inert={phase === "done"}
         >
-          {phase === "submitting" ? "Joining…" : "Join waitlist"}
-        </button>
-      </form>
+          <label>
+            <span className="gr-label">Full name</span>
+            <input
+              autoFocus={autoFocus}
+              name="fullName"
+              type="text"
+              required
+              maxLength={200}
+              placeholder="Ada Lovelace"
+              autoComplete="name"
+            />
+          </label>
+
+          <label>
+            <span className="gr-label">Work email</span>
+            <input
+              name="email"
+              type="email"
+              required
+              maxLength={320}
+              placeholder="name@example.com"
+              autoComplete="email"
+            />
+          </label>
+
+          <label>
+            <span className="gr-label">How big is your company?</span>
+            <select name="companySize" required defaultValue="">
+              <option value="" disabled>
+                Select company size
+              </option>
+              {COMPANY_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size} employees
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            <span className="gr-label">Estd monthly token spend (USD)</span>
+            <input
+              name="monthlyTokenSpendUsd"
+              type="text"
+              inputMode="decimal"
+              required
+              maxLength={100}
+              placeholder="2,500"
+            />
+          </label>
+
+          <fieldset className="gr-waitlist-choices">
+            <legend className="gr-label">I&rsquo;m interested in</legend>
+            {INTERESTS.map((interest) => (
+              <label className="gr-waitlist-choice" key={interest}>
+                <input
+                  className="gr-visually-hidden"
+                  name="interest"
+                  type="checkbox"
+                  value={interest}
+                />
+                <span aria-hidden className="gr-waitlist-box">
+                  <PixelIcon name="check" />
+                </span>
+                <span>{interest}</span>
+              </label>
+            ))}
+          </fieldset>
+
+          {error ? (
+            <p className="gr-body gr-waitlist-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          <button
+            className="gr-button gr-button--main gr-waitlist-submit"
+            type="submit"
+            disabled={phase === "submitting"}
+          >
+            {phase === "submitting" ? "Joining…" : "Join waitlist"}
+          </button>
+        </form>
+
+        {phase === "done" ? (
+          <div
+            className={`gr-waitlist-done gr-waitlist-thanks${leaving ? " gr-waitlist-thanks--leaving" : ""}`}
+            role="status"
+          >
+            {thanks}
+          </div>
+        ) : null}
+      </div>
     </>
   );
 };

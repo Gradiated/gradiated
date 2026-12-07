@@ -316,7 +316,7 @@ const SECTIONS: readonly Section[] = [
   {
     id: "docs",
     label: "Docs",
-    href: "/docs/",
+    href: "/docs/training/",
   },
 ];
 

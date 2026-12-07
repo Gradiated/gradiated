@@ -117,7 +117,7 @@ const NAV_ITEMS: NavItem[] = [
     ? [{ href: SAND_TO_THOUGHT_URL, label: "Sand to Thought" }]
     : []),
   { href: "/careers/", label: "Careers" },
-  { href: "/docs/", label: "Docs" },
+  { href: "/docs/training/", label: "Docs" },
 ];
 
 /** Where "Book a call" goes. One constant, because the bar and the drawer

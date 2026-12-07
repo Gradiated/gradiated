@@ -40,7 +40,7 @@ export const HomePage = (): ReactElement => (
               <a className="gr-button gr-button--main" href={CONSOLE_BASE_URL}>
                 Start Research <Arrow />
               </a>
-              <Link className="gr-button gr-button--secondary" to="/docs/">
+              <Link className="gr-button gr-button--secondary" to="/docs/training/">
                 View Docs <Arrow />
               </Link>
             </div>

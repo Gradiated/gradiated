@@ -240,7 +240,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     area: runs,
     means:
       "The base model can't train this recipe; the message lists the models that can.",
-    fix: "See [Supported models](/docs/training/models/).",
+    fix: "Use one of the models the message lists.",
   },
   recipe_deferred: {
     area: runs,
@@ -289,7 +289,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     area: runs,
     means:
       "The model (with its teacher, for distillation) needs more GPU memory than one training GPU has.",
-    fix: "Pick a smaller model or teacher; see the GPU memory column in [Supported models](/docs/training/models/).",
+    fix: "Pick a smaller model or teacher.",
   },
   cartridge_context_required: {
     area: runs,
@@ -529,7 +529,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     area: media,
     means:
       "The input carries a modality (image, audio or video) that this base model, recipe or eval target does not support, or `adapter.train_multimodal_projector` was enabled on a text-only base model.",
-    fix: "Use a multimodal base model (check `modalities` on `GET /v1/base-models` or [Supported models](/docs/training/models/)) with `SFTRecipe`, `DPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, the Trainer API, or multimodal evals.",
+    fix: "Use a multimodal base model (check `modalities` on `GET /v1/base-models` or Supported models) with `SFTRecipe`, `DPORecipe`, off-policy `DistillRecipe`, `RewardModelRecipe`, the Trainer API, or multimodal evals.",
   },
   unsupported_media_type: {
     area: media,

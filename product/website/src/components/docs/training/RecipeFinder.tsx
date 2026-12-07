@@ -178,9 +178,7 @@ export const RecipeFinder = (): ReactElement => {
             <div>
               <dt>Also trains</dt>
               <dd>
-                <Link to="/docs/training/models/">
-                  {others} other base{others === 1 ? "" : "s"}
-                </Link>
+                {others} other base{others === 1 ? "" : "s"}
               </dd>
             </div>
           ) : null}

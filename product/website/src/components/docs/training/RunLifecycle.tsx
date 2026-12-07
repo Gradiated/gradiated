@@ -14,7 +14,7 @@ type Station = {
   operation: string;
   output?: string;
   outputLabel?: string;
-  href: string;
+  href?: string;
 };
 
 const plan = recorded.responses.planRun.body;
@@ -69,7 +69,7 @@ const STATIONS: Station[] = [
     gives: "adapter",
     what: "The best checkpoint by held-out eval, as a versioned .grad bundle: a PEFT LoRA adapter, merged weights, or a task bundle for routers and decision models. Its manifest records the base model, template and training settings.",
     operation: "downloadArtifact",
-    href: "/docs/training/artifacts/",
+    href: "/docs/training/deploying/",
   },
   {
     id: "eval",
@@ -77,7 +77,6 @@ const STATIONS: Station[] = [
     gives: "scorecard",
     what: "Score the artifact against its base and any other model on held-out tasks, with confidence intervals, pass@k and cost per thousand tasks.",
     operation: "createEval",
-    href: "/docs/training/evaluations/",
   },
   {
     id: "serve",
@@ -245,9 +244,11 @@ export const RunLifecycle = ({
             >
               {playing ? "Pause" : "Walk through it"}
             </button>
-            <Link className="gr-dx-more" to={station.href}>
-              {station.name}: read more
-            </Link>
+            {station.href ? (
+              <Link className="gr-dx-more" to={station.href}>
+                {station.name}: read more
+              </Link>
+            ) : null}
           </div>
         </div>
 

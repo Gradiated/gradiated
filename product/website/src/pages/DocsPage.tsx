@@ -17,18 +17,13 @@ import DocsTrainingParametersReference from "../docs/reference/training-paramete
 import DocsServiceTiers from "../docs/service-tiers.mdx";
 import DocsSystemOneSdk from "../docs/systemone-sdk.mdx";
 import DocsTrainingAdvancedObjectives from "../docs/training/advanced-objectives.mdx";
-import DocsTrainingArtifacts from "../docs/training/artifacts.mdx";
 import DocsTrainingChangelog from "../docs/training/changelog.mdx";
 import DocsTrainingCustomLoops from "../docs/training/custom-loops.mdx";
 import DocsTrainingDeploying from "../docs/training/deploying.mdx";
-import DocsTrainingEnvironments from "../docs/training/environments.mdx";
 import DocsTrainingErrors from "../docs/training/errors.mdx";
-import DocsTrainingEvaluations from "../docs/training/evaluations.mdx";
-import DocsTrainingModels from "../docs/training/models.mdx";
 import DocsTrainingObservability from "../docs/training/observability.mdx";
 import DocsTrainingOverview from "../docs/training/index.mdx";
 import DocsTrainingRecipes from "../docs/training/recipes.mdx";
-import DocsTrainingRubrics from "../docs/training/rubrics.mdx";
 import DocsTrainingSelfHosting from "../docs/training/self-hosting.mdx";
 import DocsTrainingTuningTroubleshooting from "../docs/training/tuning-troubleshooting.mdx";
 import DocsRecipeCartridges from "../docs/training/recipes/cartridges.mdx";
@@ -127,35 +122,10 @@ export const documents = {
     path: "/docs/training/recipes/",
     Component: DocsTrainingRecipes,
   },
-  "training-rubrics": {
-    title: "Rubrics",
-    path: "/docs/training/rubrics/",
-    Component: DocsTrainingRubrics,
-  },
-  "training-environments": {
-    title: "Environments (soon)",
-    path: "/docs/training/environments/",
-    Component: DocsTrainingEnvironments,
-  },
-  "training-evaluations": {
-    title: "Evaluations",
-    path: "/docs/training/evaluations/",
-    Component: DocsTrainingEvaluations,
-  },
-  "training-artifacts": {
-    title: "Artifacts",
-    path: "/docs/training/artifacts/",
-    Component: DocsTrainingArtifacts,
-  },
   "training-deploying": {
     title: "Deploying",
     path: "/docs/training/deploying/",
     Component: DocsTrainingDeploying,
-  },
-  "training-models": {
-    title: "Supported models",
-    path: "/docs/training/models/",
-    Component: DocsTrainingModels,
   },
   "training-custom-loops": {
     title: "Custom loops (soon)",
@@ -308,16 +278,7 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
   },
   {
     heading: "Concepts",
-    items: [
-      "training-trajectories",
-      "training-recipes",
-      "training-rubrics",
-      "training-environments",
-      "training-evaluations",
-      "training-artifacts",
-      "training-deploying",
-      "training-models",
-    ],
+    items: ["training-trajectories", "training-recipes", "training-deploying"],
   },
   {
     heading: "Import data",

@@ -150,7 +150,7 @@ The SDK objects expose the wire fields as attributes, plus `.raw` (the JSON the 
 
 - An **`Artifact`** is immutable and versioned `name@YYYY-MM-DD-n`. Its `format` is `peft_lora` or `merged_safetensors` (SFT, DPO, distillation), `cartridge` (cartridges), `encoder_safetensors` (embeddings), `router_bundle`, `decision_bundle` or `reward_bundle` (reward models). `run.eval_report` and `artifact.eval_report` carry the held-out report: `metric_name`, `selected_step`, `best_step`, `final_step`, `train_records`, `eval_records`, `warnings` and the recipe's own metrics (for routers, `pareto_summary`).
 - `run.wait()`, `run.metrics(follow=True)`, `run.cancel()`, `run.resume(max_cost_usd=...)` and `run.checkpoints()` manage a run; `run.artifact` fetches its artifact.
-- **Serving:** download the weights with `artifact.download(path)` or `grad artifacts download` and serve them on vLLM or SGLang. See [Artifacts](/docs/training/artifacts/) and [Deploying](/docs/training/deploying/).
+- **Serving:** download the weights with `artifact.download(path)` or `grad artifacts download` and serve them on vLLM or SGLang. See [Deploying](/docs/training/deploying/).
 
 <DocsCallout label="Coming soon on Gradiated Cloud">
   Publishing an artifact as a model version is Gradiated Cloud's Models API, not

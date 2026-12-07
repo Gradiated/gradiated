@@ -6,13 +6,13 @@
   needed.
 </DocsLead>
 
-You don't need Docker sandboxes on day one. Progress through three levels using the same [`Task`, `Environment`](/docs/training/environments/), and [`Rubric`](/docs/training/rubrics/) primitives:
+You don't need Docker sandboxes on day one. Progress through three levels using the same `Task`, `Environment`, and `Rubric` primitives:
 
-| Level                                              | Best for                                                          | Setup time | How it works                                                                                                                                                                                                 |
-| -------------------------------------------------- | ----------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **1. Trace → `Task` + `Rubric` (or `GRPORecipe`)** | SQL, diff-merge, JSON extraction, math, single-turn tool calls    | Minutes    | Launch managed `GRPORecipe` (`--recipe grpo --validator ...`) for built-in validators, or pass a filtered `Dataset` directly to `Environment` + `Trainer` for custom Python scorers/unit tests.              |
-| **2. Trace → Mock tool sandbox**                   | Multi-turn tool agents (`get_order`, `search_kb`, `issue_refund`) | ~1 hour    | Seed an in-memory store on `Task.seed` from logged tool outputs; `Environment[H]` or `ToolsEnvironment` replays reads and records writes.                                                                    |
-| **3. Trace → Container harness**                   | Coding agents, CLI debugging, full-stack web apps                 | 1–2 days   | Run local Docker containers via `HarborEnvironment` / `HarnessEnvironment` or server-side [trainer endpoints (`snap.endpoint()`)](/docs/training/environments/#plug-in-an-existing-agent-trainer-endpoints). |
+| Level                                              | Best for                                                          | Setup time | How it works                                                                                                                                                                                    |
+| -------------------------------------------------- | ----------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Trace → `Task` + `Rubric` (or `GRPORecipe`)** | SQL, diff-merge, JSON extraction, math, single-turn tool calls    | Minutes    | Launch managed `GRPORecipe` (`--recipe grpo --validator ...`) for built-in validators, or pass a filtered `Dataset` directly to `Environment` + `Trainer` for custom Python scorers/unit tests. |
+| **2. Trace → Mock tool sandbox**                   | Multi-turn tool agents (`get_order`, `search_kb`, `issue_refund`) | ~1 hour    | Seed an in-memory store on `Task.seed` from logged tool outputs; `Environment[H]` or `ToolsEnvironment` replays reads and records writes.                                                       |
+| **3. Trace → Container harness**                   | Coding agents, CLI debugging, full-stack web apps                 | 1–2 days   | Run local Docker containers via `HarborEnvironment` / `HarnessEnvironment` or server-side trainer endpoints (`snap.endpoint()`).                                                                |
 
 ## Step 0: Filter to prompts with learning signal
 
@@ -258,7 +258,7 @@ Before training, validate every generated task with a two-point check:
 1. **Pre-fix fails (`reward == 0.0`):** `tests/test.sh` must fail on a fresh container before any agent edits.
 2. **Gold fix passes (`reward == 1.0`):** Running `solution/solve.sh` then `tests/test.sh` must pass within the timeout.
 
-Drive your existing coding-agent harness (Claude Code, Codex, OpenCode, or a custom Docker runner) against live trainer weights using server-side [trainer endpoints (`snap.endpoint()`)](/docs/training/environments/#plug-in-an-existing-agent-trainer-endpoints):
+Drive your existing coding-agent harness (Claude Code, Codex, OpenCode, or a custom Docker runner) against live trainer weights using server-side trainer endpoints (`snap.endpoint()`):
 
 ```python
 import grad

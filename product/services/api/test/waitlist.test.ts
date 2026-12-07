@@ -13,6 +13,7 @@ import {
 } from "./support.js";
 
 const submission = {
+  fullName: "Ada Lovelace",
   email: "Founder@Example.com ",
   companySize: "11-50",
   monthlyTokenSpendUsd: "2,500",
@@ -29,6 +30,7 @@ afterEach(() => {
 describe("waitlist route", () => {
   it("records a signup and sends one welcome email", async () => {
     const join = vi.fn(async (value: unknown) => ({
+      id: "signup",
       created: true,
       email: waitlistSignupSchema.parse(value).email,
     }));
@@ -55,7 +57,11 @@ describe("waitlist route", () => {
     const app = createTestApp({
       services: {
         waitlist: {
-          join: async () => ({ created: false, email: "founder@example.com" }),
+          join: async () => ({
+            id: "signup",
+            created: false,
+            email: "founder@example.com",
+          }),
         },
       },
       sendWaitlistWelcome,
@@ -72,7 +78,11 @@ describe("waitlist route", () => {
     const app = createTestApp({
       services: {
         waitlist: {
-          join: async () => ({ created: true, email: "founder@example.com" }),
+          join: async () => ({
+            id: "signup",
+            created: true,
+            email: "founder@example.com",
+          }),
         },
       },
       sendWaitlistWelcome: async () => {
@@ -107,6 +117,29 @@ describe("waitlist route", () => {
       }),
     ]);
     expect(logs.lines().join("\n")).not.toContain("founder@example.com");
+  });
+
+  it("passes the name on, and still accepts a form that does not send one", async () => {
+    const join = vi.fn(async (value: unknown) => ({
+      id: "signup",
+      created: true,
+      email: waitlistSignupSchema.parse(value).email,
+    }));
+    const app = createTestApp({
+      services: { waitlist: { join } },
+      sendWaitlistWelcome: async () => {},
+    });
+    const { fullName: _, ...withoutName } = submission;
+
+    expect((await post(app, { ...submission, fullName: " Ada " })).status).toBe(
+      200,
+    );
+    expect((await post(app, withoutName)).status).toBe(200);
+    expect(
+      join.mock.calls.map(
+        ([value]) => (value as { fullName?: string }).fullName,
+      ),
+    ).toEqual(["Ada", undefined]);
   });
 
   it("rejects an invalid submission via the app's validation problem", async () => {

@@ -93,6 +93,59 @@ describe("server-owned product events", () => {
     expect(JSON.stringify(events)).not.toContain("private workspace name");
   });
 
+  it("records each waitlist signup with the person's email for the #signups alert", async () => {
+    const { analytics, client, events } = setup();
+    let created = true;
+    const app = createTestApp({
+      analytics,
+      sendWaitlistWelcome: async () => {},
+      services: {
+        waitlist: {
+          join: async () => ({
+            id: "signup",
+            created,
+            email: "founder@example.com",
+          }),
+        },
+      },
+    });
+    const submission = {
+      fullName: "Ada Lovelace",
+      email: "Founder@Example.com ",
+      companySize: "11-50",
+      monthlyTokenSpendUsd: "2,500",
+      motivation: "Trying Gradiated's post-training tools",
+    };
+
+    expect((await postJson(app, "/api/v1/waitlist", submission)).status).toBe(
+      200,
+    );
+    created = false;
+    await postJson(app, "/api/v1/waitlist", submission);
+    await client.flush();
+
+    const signups = events.filter(
+      (event) => event.event === "waitlist_signed_up",
+    );
+    expect(signups).toEqual([
+      expect.objectContaining({
+        distinct_id: "signup",
+        properties: expect.objectContaining({
+          source: "api",
+          company_size: "11-50",
+          monthly_token_spend_usd: "2,500",
+          interests: "Trying Gradiated's post-training tools",
+          is_new: true,
+          $set: { email: "founder@example.com", name: "Ada Lovelace" },
+        }),
+      }),
+      expect.objectContaining({
+        distinct_id: "signup",
+        properties: expect.objectContaining({ is_new: false }),
+      }),
+    ]);
+  });
+
   it("does not record denied mutations", async () => {
     const { analytics, events } = setup();
     const app = createTestApp({

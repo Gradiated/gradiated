@@ -46,7 +46,20 @@ export const registerWaitlistRoutes = (
   },
 ): void => {
   app.openapi(joinWaitlistRoute, async (context) => {
-    const outcome = await waitlist.join(context.req.valid("json"));
+    const signup = context.req.valid("json");
+    const outcome = await waitlist.join(signup);
+
+    context.get("analytics")?.track(
+      outcome.id,
+      "waitlist_signed_up",
+      {
+        company_size: signup.companySize,
+        monthly_token_spend_usd: signup.monthlyTokenSpendUsd,
+        interests: signup.motivation,
+        is_new: outcome.created,
+      },
+      { email: signup.email, name: signup.fullName },
+    );
 
     if (outcome.created) {
       void sendWelcome({ email: outcome.email }).catch((error) => {

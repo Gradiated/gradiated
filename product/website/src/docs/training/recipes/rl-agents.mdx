@@ -8,7 +8,7 @@
 Use reinforcement learning when you can **programmatically grade whether an answer worked** (correct math, passing tests, valid SQL/JSON, right tool calls) and want the model to discover stronger solutions beyond your existing examples.
 
 - **Single-turn verifiable RL (`GRPORecipe` / `grad train --recipe grpo`):** Fire-and-forget server-managed GRPO, Dr. GRPO, DAPO Clip-Higher, and RLOO with single-GPU initial-weight KL regularization (`GRPOKL`) and 8 built-in deterministic validators (`math`, `exact_match`, `contains`, `final_number`, `choice`, `json`, `non_empty`, `regex`).
-- **Multi-turn tool agents & custom verifiers ([Trainer API](/docs/training/custom-loops/) + [Environments](/docs/training/environments/)):** Keep your tools, MCP servers, Docker/Harbor sandboxes, or custom Python scorers in your process or CI while `grad` handles colocated vLLM sampling, token-aligned log-probs, server-side OpenAI/Anthropic trainer endpoints (`trainer.endpoint()`), and LoRA gradient updates.
+- **Multi-turn tool agents & custom verifiers ([Trainer API](/docs/training/custom-loops/) + Environments):** Keep your tools, MCP servers, Docker/Harbor sandboxes, or custom Python scorers in your process or CI while `grad` handles colocated vLLM sampling, token-aligned log-probs, server-side OpenAI/Anthropic trainer endpoints (`trainer.endpoint()`), and LoRA gradient updates.
 
 If the base model doesn't reliably follow your output or tool-call format yet, run a short [SFT](/docs/training/recipes/sft/) warmup first and pass `model=sft.artifact` to `GRPORecipe(...)` or `client.trainers.create(...)`.
 
@@ -277,11 +277,11 @@ with client.trainers.create(model="qwen/qwen3-8b", name="rl-tools-calc", max_cos
 
 The same loop works with:
 
-- **[MCP servers](/docs/training/environments/#mcp-tool-binding):** `ToolsEnvironment(mcp=[MCP.stdio(...), MCP.http(...)])`.
+- **MCP servers:** `ToolsEnvironment(mcp=[MCP.stdio(...), MCP.http(...)])`.
 - **Context compaction:** `compaction=ContextCompactor(...)` keeps long multi-turn rollouts within the context window while preserving exact `TokenSegment` log-probs.
-- **[External agent harnesses](/docs/training/environments/#plug-in-an-existing-agent-trainer-endpoints):** Point Claude Code, Codex, OpenCode, or LangGraph at a scoped server-side endpoint from `snap.endpoint()` (`openai_base_url` / `anthropic_base_url` + `api_key`) and fetch token-aligned trajectories via `ep.trajectories()`.
-- **[Prime `verifiers.v1`](/docs/training/environments/#prime-intellect-verifiers-v1-environments):** Wrap any `verifiers.v1` environment with `from_verifiers(vf_env)` or `run_verifiers_via_proxy(...)`.
-- **[Custom stateful environments](/docs/training/environments/#writing-a-custom-environment):** Subclass `Environment[H]` with `setup`, `step`, `teardown`, and `StatefulScorer`.
+- **External agent harnesses:** Point Claude Code, Codex, OpenCode, or LangGraph at a scoped server-side endpoint from `snap.endpoint()` (`openai_base_url` / `anthropic_base_url` + `api_key`) and fetch token-aligned trajectories via `ep.trajectories()`.
+- **Prime `verifiers.v1`:** Wrap any `verifiers.v1` environment with `from_verifiers(vf_env)` or `run_verifiers_via_proxy(...)`.
+- **Custom stateful environments:** Subclass `Environment[H]` with `setup`, `step`, `teardown`, and `StatefulScorer`.
 
 ## Choosing RL losses and settings
 
@@ -314,9 +314,5 @@ For async snapshot overlap, custom PyTorch losses, and multi-language wire primi
   <a href="/docs/training/recipes/distillation/">
     <small>Next guide</small>
     <strong>Model distillation</strong>
-  </a>
-  <a href="/docs/training/environments/">
-    <small>Multi-turn RL</small>
-    <strong>Environments</strong>
   </a>
 </DocsNext>

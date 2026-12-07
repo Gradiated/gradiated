@@ -5,7 +5,7 @@
   custom PyTorch losses, live streaming, and warm adapter hot-swapping.
 </DocsLead>
 
-Start with a managed [recipe](/docs/training/recipes/) when standard SFT, DPO, GRPO, routing, decision models, cartridges, embeddings, or distillation fits your task. Use the **`Trainer` API** when you want direct control over each step: multi-turn RL with [client-side environments](/docs/training/environments/), server-side OpenAI/Anthropic trainer endpoints (`trainer.endpoint()`), [on-policy or self-distillation](/docs/training/recipes/distillation/#interactive-on-policy-prompt-and-self-distillation-grad-distillation), promoted server-side preference/unlearning losses (`SimPO`, `ORPO`, `KTO`, `NPO`, `KLAnchor`), custom PyTorch losses (`grad-sdk[torch]`), live token streaming, or warm sample-only sessions.
+Start with a managed [recipe](/docs/training/recipes/) when standard SFT, DPO, GRPO, routing, decision models, cartridges, embeddings, or distillation fits your task. Use the **`Trainer` API** when you want direct control over each step: multi-turn RL with client-side environments, server-side OpenAI/Anthropic trainer endpoints (`trainer.endpoint()`), [on-policy or self-distillation](/docs/training/recipes/distillation/#interactive-on-policy-prompt-and-self-distillation-grad-distillation), promoted server-side preference/unlearning losses (`SimPO`, `ORPO`, `KTO`, `NPO`, `KLAnchor`), custom PyTorch losses (`grad-sdk[torch]`), live token streaming, or warm sample-only sessions.
 
 Inspect, watch, and manage open sessions from the CLI anytime through the unified `grad runs` interface: `grad runs list --kind interactive`, `grad runs get <id>`, `grad runs watch <id>` (live TUI), `grad runs snapshots list|release <id>`, and `grad runs cancel <id>` (or `client.trainers.close(...)`).
 
@@ -15,7 +15,7 @@ Inspect, watch, and manage open sessions from the CLI anytime through the unifie
 - **`trainer.snapshot()`** freezes an immutable copy of the current adapter on the worker (`max_snapshots` 1–8, default 4). Rollouts sample concurrently on the sample lane (`snap.sample(...)`) using fast colocated vLLM decoding by default.
 - **`trainer.endpoint()` / `snap.endpoint()`** mints a short-lived trainer-scoped sample-only token (`POST /v1/trainers/{id}/endpoint-tokens`) and exposes server-side OpenAI (`/openai/v1/chat/completions`) and Anthropic (`/anthropic/v1/messages`) endpoints with automatic per-session token-aligned trajectory capture (`trainer.trajectories()`, `trainer.clear_sessions()`).
 - **`SamplingClient` (`client.open_sampler(...)`)** opens a sample-only session (`mode="sample"`) with no optimizer or gradient overhead, `sampler.wait_ready()`, support for eval-only bases (such as `qwen/qwen3-32b`), ~200 ms warm adapter hot-swapping via `weights="checkpoint:<id>"` or `"artifact:<id>"`, and `sampler.policy("base" | "artifact:<id>" | "checkpoint:<id>")` to plug directly into `env.rollout_groups(...)` or `client.evals.create(env=...)`.
-- **`trainer.save_state(...)`** saves resumable weights, AdamW moments, and step count as a bound `Checkpoint` (`format: "trainer_state"`, supporting `.update(...)` and `.promote(name=...)`). **`trainer.export(name=...)`** publishes a versioned, immutable `peft_lora` [`Artifact`](/docs/training/artifacts/) stamped with accurate `recipe_kind`.
+- **`trainer.save_state(...)`** saves resumable weights, AdamW moments, and step count as a bound `Checkpoint` (`format: "trainer_state"`, supporting `.update(...)` and `.promote(name=...)`). **`trainer.export(name=...)`** publishes a versioned, immutable `peft_lora` `Artifact` stamped with accurate `recipe_kind`.
 
 ### Futures and pipelining
 
@@ -381,14 +381,3 @@ try {
 | `losses.CustomLoss`                                                         | Local PyTorch autograd over `out.logprobs` (`grad-sdk[torch]`)                              | Arbitrary custom objectives (e.g., sequence-level GSPO, IPO).            |
 
 See the [runnable cookbook in `examples/`](https://github.com/Gradiated/grad/tree/main/examples) (`rl_math.py`, `rl_tools_calculator.py`, `rl_mcp_agent.py`, `on_policy_distillation.py`, `preference_dpo.py`, `proxy_coding_agent.py`, `vlm_multimodal.py`, `rl_numerics_check.py`) for complete scripts.
-
-<DocsNext>
-  <a href="/docs/training/environments/">
-    <small>Next</small>
-    <strong>Environments</strong>
-  </a>
-  <a href="/docs/training/artifacts/">
-    <small>Outputs</small>
-    <strong>Artifacts</strong>
-  </a>
-</DocsNext>

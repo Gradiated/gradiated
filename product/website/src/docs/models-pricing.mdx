@@ -16,6 +16,6 @@ Each model's `properties.supported_uses` lists what it can be used for. Only mod
 
 ## Training
 
-Training with managed [recipes](/docs/training/recipes/) follows the same token-metered model as inference: each base model has a fixed price per million tokens processed, listed in `grad models list`. Training on Gradiated Cloud is coming soon; see [Supported models](/docs/training/models/#usage-and-billing).
+Training with managed [recipes](/docs/training/recipes/) follows the same token-metered model as inference: each base model has a fixed price per million tokens processed, listed in `grad models list`. Training on Gradiated Cloud is coming soon.
 
 Run `grad train --dry-run` or `client.runs.plan()` before starting a managed run to preview `estimated_tokens`, `estimated_cost_usd` and `estimated_duration_s` at `$0`.

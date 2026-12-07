@@ -204,35 +204,10 @@ const pageMetadata: Record<string, PageMetadataContent> = {
     description:
       "Pick a recipe, check the cost with a dry run, and train routers, decision models, fine-tunes, cartridges and embedding models.",
   },
-  "/docs/training/rubrics/": {
-    title: "Rubrics",
-    description:
-      "Score model outputs with Python checks, validators, or an LLM judge.",
-  },
-  "/docs/training/environments/": {
-    title: "Environments",
-    description:
-      "Coming soon: run your agent against your own tools, databases, Harbor tasks, or Docker containers during reinforcement learning.",
-  },
-  "/docs/training/evaluations/": {
-    title: "Evaluations",
-    description:
-      "Compare base models and trained artifacts side by side on the same dataset and Rubric before you ship.",
-  },
-  "/docs/training/artifacts/": {
-    title: "Artifacts",
-    description:
-      "Inspect, download, and deploy versioned .grad model artifacts saved by training runs.",
-  },
   "/docs/training/deploying/": {
     title: "Deploying",
     description:
       "Host trained artifacts on Gradiated Cloud, or download standard weights to run on your own vLLM or SGLang servers.",
-  },
-  "/docs/training/models/": {
-    title: "Supported training models",
-    description:
-      "See which base models you can fine-tune, what each size is best at, and how token-based training billing works.",
   },
   "/docs/training/custom-loops/": {
     title: "Custom training loops",

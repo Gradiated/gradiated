@@ -5,7 +5,7 @@
   and train under a hard spend cap.
 </DocsLead>
 
-A **recipe** wires up a complete training workflow — data splitting, calibrated learning rate and schedule, checkpoints, held-out evaluation, and versioned [`Artifact`](/docs/training/artifacts/) export — with one call from any SDK, the CLI, or a YAML file.
+A **recipe** wires up a complete training workflow — data splitting, calibrated learning rate and schedule, checkpoints, held-out evaluation, and versioned `Artifact` export — with one call from any SDK, the CLI, or a YAML file.
 
 <DocsRecipeFinder />
 
@@ -23,7 +23,7 @@ A **recipe** wires up a complete training workflow — data splitting, calibrate
 | `DistillRecipe`       | [Model distillation](/docs/training/recipes/distillation/)  | Prompts (`messages` ending in a user turn) + a `teacher` model                                                                                                                                |
 | `RewardModelRecipe`   | [Reward models](/docs/training/recipes/reward-models/)      | `prompt` + `chosen` + `rejected` pairs, and/or scored answers (`rubric=`)                                                                                                                     |
 
-For multi-turn tool agents, MCP servers, Docker sandboxes, or custom Python scorers, use the [Trainer API](/docs/training/custom-loops/) with client-side [Environments](/docs/training/environments/) (see [RL for agents](/docs/training/recipes/rl-agents/)).
+For multi-turn tool agents, MCP servers, Docker sandboxes, or custom Python scorers, use the [Trainer API](/docs/training/custom-loops/) with client-side Environments (see [RL for agents](/docs/training/recipes/rl-agents/)).
 
 ## Plan and run with defaults
 
@@ -179,7 +179,7 @@ grad runs get run_01J9X --yaml > recipe.yaml
 Training runs execute on trainer workers, so closing your laptop or CI job never interrupts them. Check and filter execution depends on the kind of check:
 
 - **Server-side:** `Judge`, built-in `validators.*` (`JSON`, `NonEmpty`, `ExactMatch`, `Regex`, `MathEquivalence`, `IFEval`), and field filters (`dataset.filter(scores=...)`).
-- **Your local process:** Custom Python `Scorer`, `StatefulScorer`, and `GroupScorer` functions in [evaluations](/docs/training/evaluations/) and [RL environments](/docs/training/environments/), plus Python predicate filters (`dataset.filter(fn)`).
+- **Your local process:** Custom Python `Scorer`, `StatefulScorer`, and `GroupScorer` functions in evaluations and RL environments, plus Python predicate filters (`dataset.filter(fn)`).
 - **Managed recipes:** Accept server-side `Judge` / validator rubrics or precomputed score names (`rubric="resolved"`). Custom Python scorers inside managed recipes require hosted sandboxes (coming soon) — pre-score your dataset first and pass the score name.
 
 See the [training parameters reference](/docs/reference/training-parameters/#where-code-runs) for full details.
@@ -471,6 +471,6 @@ To plot an entire curve in one request (for notebooks or dashboards), use `GET /
 
 Use a built-in recipe whenever a standard train/eval workflow fits. Drop down to [Custom loops](/docs/training/custom-loops/) (the `Trainer` API) when you need:
 
-- Interactive multi-turn RL against [client-side environments](/docs/training/environments/), MCP tools, or server-side trainer endpoints (`trainer.endpoint()`).
+- Interactive multi-turn RL against client-side environments, MCP tools, or server-side trainer endpoints (`trainer.endpoint()`).
 - Server-side preference and unlearning losses (`losses.SimPO`, `losses.ORPO`, `losses.KTO`, `losses.NPO`, `losses.KLAnchor`), custom PyTorch loss functions (`losses.CustomLoss`), or on-policy / self-distillation (`grad.distillation`).
 - Manual batching, `trainer.train_step(...)`, mid-run `trainer.snapshot()` sampling, or decoupled hot-swapping samplers (`client.open_sampler`).

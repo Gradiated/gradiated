@@ -35,7 +35,7 @@ We are able to train your router to include any model, including frontier models
 
 ## Getting started
 
-In this tutorial we train a router to decide between Haiku, Sonnet and Opus on text-to-SQL tasks.
+In this tutorial we train a router to decide between Haiku and Sonnet on text-to-SQL tasks.
 
 <DocsSteps id="router-quickstart">
 <DocsStep title="Download the example traces">
@@ -114,7 +114,7 @@ from anthropic import Anthropic
 client = Grad()  # GRADIATED_API_KEY, or `grad login`
 
 # The models the router chooses between
-Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5"]
 
 # 1. Push your traces
 dataset = client.datasets.push("sql-examples", "./text-to-sql-traces.jsonl")
@@ -134,7 +134,7 @@ llm = Anthropic()
 messages = [{"role": "user", "content": "How many customers placed an order last month?"}]
 pick = router.select(messages)  # never throws; falls back to the default model on errors
 resp = llm.messages.create(model=pick.model, max_tokens=1024, messages=messages)
-# pick.model: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5"
+# pick.model: "claude-haiku-5-5" | "claude-sonnet-5-5"
 # pick.confidence, pick.probabilities, pick.id (log it next to your trace)
 ```
 
@@ -149,11 +149,7 @@ import { z } from "zod";
 const grad = new Grad();
 
 // The models the router chooses between
-const Models = z.enum([
-  "claude-haiku-5-5",
-  "claude-sonnet-5-5",
-  "claude-opus-5-5",
-]);
+const Models = z.enum(["claude-haiku-5-5", "claude-sonnet-5-5"]);
 
 // 1. Push your traces
 const dataset = await grad.datasets.push(
@@ -207,7 +203,7 @@ import (
 type Model string
 
 func (Model) Values() []Model {
-	return []Model{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"}
+	return []Model{"claude-haiku-5-5", "claude-sonnet-5-5"}
 }
 
 func main() {
@@ -240,7 +236,7 @@ func main() {
 	router := grad.Router[Model](client, "sql-router", grad.RouterOptions{})
 	messages := []map[string]any{{"role": "user", "content": "How many customers placed an order last month?"}}
 	pick, _ := router.Select(ctx, messages, nil) // never fails; falls back to the default model on errors
-	// pick.Model: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5"
+	// pick.Model: "claude-haiku-5-5" | "claude-sonnet-5-5"
 }
 ```
 
@@ -264,8 +260,6 @@ enum Model {
     Haiku,
     #[serde(rename = "claude-sonnet-5-5")]
     Sonnet,
-    #[serde(rename = "claude-opus-5-5")]
-    Opus,
 }
 
 #[tokio::main]
@@ -291,7 +285,7 @@ async fn main() -> grad::Result<()> {
     let router = client.router::<Model>("sql-router", RouterOptions::default())?;
     let messages = vec![json!({"role": "user", "content": "How many customers placed an order last month?"})];
     let pick = router.select(&messages, SelectOptions::default()).await?; // falls back to the default model on errors
-    // pick.model: Model::Haiku | Model::Sonnet | Model::Opus
+    // pick.model: Model::Haiku | Model::Sonnet
     Ok(())
 }
 ```
@@ -323,7 +317,7 @@ from typing import Literal
 from anthropic import Anthropic
 from grad import Grad
 
-Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5"]
 
 router = Grad().router("sql-router", candidates=Models)
 llm = Anthropic()  # your usual LLM client
@@ -341,11 +335,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Grad } from "@gradiated/grad";
 import { z } from "zod";
 
-const Models = z.enum([
-  "claude-haiku-5-5",
-  "claude-sonnet-5-5",
-  "claude-opus-5-5",
-]);
+const Models = z.enum(["claude-haiku-5-5", "claude-sonnet-5-5"]);
 
 const router = new Grad().router("sql-router", { candidates: Models });
 const llm = new Anthropic(); // your usual LLM client

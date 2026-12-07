@@ -2,13 +2,15 @@
 
 <DocsLead>Train a model to make accurate, fast decisions.</DocsLead>
 
-Language models were built to generate text. Generating text is a lovely way to answer a question if the reader is human, but what if the reader is a software system? Software systems that take action based on the result of a decision simply need to know the decision outcome and how likely it is that the outcome is correct. They don't need a free text story about it.
-
-Decision models are language models that have been adapted to output decision outcomes. They return a probability that each of the possible options is correct, and how confident the predicition is. This has many practical applications, for example, triage systems, content moderation, security checkers etc.
-
-We've trained a base decision model, and our recipe allows you to continue training it. Use it to make the best tool for your specific job.
+We trained a base decision model, and our recipe allows you train your own decision model on top. Use it to make the best tool for your specific job.
 
 ## Before getting started
+
+### What is a decision model
+
+Language models were built to generate text. Generating text is a lovely way to answer a question if the reader is human, but what if the reader is a software system? Software systems that take action based on the result of a decision simply need to know the decision outcome and how likely it is that the outcome is correct. They don't need a free text story about it.
+
+Decision models are language models that have been adapted to output decision outcomes. They return a probability that each of the possible options is correct, and how confident the predicition is. This has many practical applications, for example, triage systems, custom routers, and content moderation.
 
 ### Question Types
 
@@ -140,8 +142,6 @@ grad runs view latest
 ```bash
 grad deploy <run> --model injection-detector
 ```
-
-grad tests the model, then sends it production traffic.
 
 </DocsStep>
 </DocsSteps>

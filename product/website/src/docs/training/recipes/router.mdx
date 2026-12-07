@@ -12,7 +12,7 @@ Please gather the following.
 - A prompt set that reflects the diversity in your production work, we'd recommend using traces from production to construct this.
 
 In order to train your router, `grad` needs trace data from the models on your list running your work.
-We've prepared some [agent skills]() to help with this. Each prompt in your dataset should be sent to every model, and the traces of those requests stored. Afterwards, the result of how well each model responded to the prompt needs to be scored.
+We've prepared some agent skills to help with this. Each prompt in your dataset should be sent to every model, and the traces of those requests stored. Afterwards, the result of how well each model responded to the prompt needs to be scored.
 
 ### Trace structure
 
@@ -131,6 +131,7 @@ client.deploy(run, model="sql-router")  # or: grad deploy <run> --model sql-rout
 router = client.router("sql-router", candidates=Models)
 llm = Anthropic()
 
+messages = [{"role": "user", "content": "How many customers placed an order last month?"}]
 pick = router.select(messages)  # never throws; falls back to the default model on errors
 resp = llm.messages.create(model=pick.model, max_tokens=1024, messages=messages)
 # pick.model: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5"
@@ -175,6 +176,12 @@ await grad.deploy(run, { model: "sql-router" });
 
 // 4. Use it in production
 const router = grad.router("sql-router", { candidates: Models });
+const messages = [
+  {
+    role: "user" as const,
+    content: "How many customers placed an order last month?",
+  },
+];
 const pick = await router.select(messages); // pick.model is typed
 const resp = await new Anthropic().messages.create({
   model: pick.model,
@@ -231,6 +238,7 @@ func main() {
 
 	// 4. Use it in production: ask which model, then call it with your usual client
 	router := grad.Router[Model](client, "sql-router", grad.RouterOptions{})
+	messages := []map[string]any{{"role": "user", "content": "How many customers placed an order last month?"}}
 	pick, _ := router.Select(ctx, messages, nil) // never fails; falls back to the default model on errors
 	// pick.Model: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5"
 }
@@ -247,6 +255,7 @@ use grad::{
     RouterOptions, SelectOptions, WaitOptions,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 // The models the router chooses between
 #[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -280,6 +289,7 @@ async fn main() -> grad::Result<()> {
 
     // 4. Use it in production: ask which model, then call it with your usual client
     let router = client.router::<Model>("sql-router", RouterOptions::default())?;
+    let messages = vec![json!({"role": "user", "content": "How many customers placed an order last month?"})];
     let pick = router.select(&messages, SelectOptions::default()).await?; // falls back to the default model on errors
     // pick.model: Model::Haiku | Model::Sonnet | Model::Opus
     Ok(())
@@ -318,6 +328,7 @@ Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
 router = Grad().router("sql-router", candidates=Models)
 llm = Anthropic()  # your usual LLM client
 
+messages = [{"role": "user", "content": "How many customers placed an order last month?"}]
 pick = router.select(messages)
 resp = llm.messages.create(model=pick.model, max_tokens=1024, messages=messages)
 ```
@@ -339,6 +350,12 @@ const Models = z.enum([
 const router = new Grad().router("sql-router", { candidates: Models });
 const llm = new Anthropic(); // your usual LLM client
 
+const messages = [
+  {
+    role: "user" as const,
+    content: "How many customers placed an order last month?",
+  },
+];
 const pick = await router.select(messages);
 const resp = await llm.messages.create({
   model: pick.model,

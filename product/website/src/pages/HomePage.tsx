@@ -10,7 +10,7 @@ import {
   Substrate,
 } from "../components/design";
 import { libraryStories } from "../library-stories";
-import { CONSOLE_BASE_URL } from "../urls";
+import { WAITLIST_URL } from "../urls";
 import { ChipRunner } from "./ChipRunner";
 import { HeroCollage } from "./HeroCollage";
 import { ModelRoadmap } from "./ModelRoadmap";
@@ -38,8 +38,8 @@ export const HomePage = (): ReactElement => (
               the weights so you can run them yourself.
             </p>
             <div className="gr-home-actions">
-              <a className="gr-button gr-button--main" href={CONSOLE_BASE_URL}>
-                Start Research <Arrow />
+              <a className="gr-button gr-button--main" href={WAITLIST_URL}>
+                Join Waitlist <Arrow />
               </a>
               <Link className="gr-button gr-button--secondary" to="/docs/">
                 View Docs <Arrow />
@@ -86,8 +86,8 @@ export const HomePage = (): ReactElement => (
             task, and serve it for you through the API. You own the weights.
           </p>
           <div className="gr-home-actions">
-            <a className="gr-button gr-button--main" href={CONSOLE_BASE_URL}>
-              Start Research <Arrow />
+            <a className="gr-button gr-button--main" href={WAITLIST_URL}>
+              Join Waitlist <Arrow />
             </a>
           </div>
         </section>

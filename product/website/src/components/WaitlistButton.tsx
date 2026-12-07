@@ -45,11 +45,172 @@ const COMPANY_SIZES = [
   "5001+",
 ] as const;
 
+const INTERESTS = [
+  "Trying Gradiated's post-training tools",
+  "Talking to an AI researcher to help our strategy",
+  "Just curious about Gradiated",
+] as const;
+
 /** Matches the drawer's slide-out duration in waitlist.css. A timer rather
  *  than transitionend, which never fires under reduced motion. */
 const CLOSE_MS = 240;
 
 type Phase = "idle" | "submitting" | "done";
+
+/** The signup itself, shared by the drawer and the /waitlist/ page. `head`
+ *  sits above the fields and goes when the form is sent; `onDone` adds a
+ *  Done button to the confirmation. */
+export const WaitlistForm = ({
+  access = "access",
+  autoFocus = true,
+  head,
+  onDone,
+}: {
+  /** What the confirmation promises to write about. */
+  access?: string;
+  /** Off on a page, where a keyboard springing up on arrival is unasked. */
+  autoFocus?: boolean;
+  head?: ReactNode;
+  onDone?: () => void;
+}) => {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (phase === "submitting") return;
+    const form = new FormData(event.currentTarget);
+    const interests = form.getAll("interest").map(String);
+    if (interests.length === 0) {
+      setError("Pick at least one thing you're interested in.");
+      return;
+    }
+
+    const body = {
+      email: String(form.get("email") ?? "").trim(),
+      companySize: String(form.get("companySize") ?? ""),
+      monthlyTokenSpendUsd: String(
+        form.get("monthlyTokenSpendUsd") ?? "",
+      ).trim(),
+      motivation: interests.join("; "),
+    };
+    setPhase("submitting");
+    setError(null);
+    try {
+      const response = await fetch(`${productApiBaseUrl}/api/v1/waitlist`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setEmail(body.email);
+      setPhase("done");
+    } catch {
+      setPhase("idle");
+      setError("That didn't go through. Please try again in a moment.");
+    }
+  };
+
+  if (phase === "done")
+    return (
+      <div className="gr-waitlist-done" role="status">
+        <h2 className="gr-heading">Request received.</h2>
+        <p className="gr-body gr-muted">
+          Thanks — a confirmation is on its way to <strong>{email}</strong>.
+          We’ll contact you at the same address when {access} is available.
+        </p>
+        {onDone ? (
+          <button
+            className="gr-button gr-button--main gr-waitlist-submit"
+            type="button"
+            onClick={onDone}
+          >
+            Done
+          </button>
+        ) : null}
+      </div>
+    );
+
+  return (
+    <>
+      {head}
+
+      <form className="gr-waitlist-form" onSubmit={submit}>
+        <label>
+          <span className="gr-label">Work email</span>
+          <input
+            autoFocus={autoFocus}
+            name="email"
+            type="email"
+            required
+            maxLength={320}
+            placeholder="name@example.com"
+            autoComplete="email"
+          />
+        </label>
+
+        <label>
+          <span className="gr-label">How big is your company?</span>
+          <select name="companySize" required defaultValue="">
+            <option value="" disabled>
+              Select company size
+            </option>
+            {COMPANY_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size} employees
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          <span className="gr-label">Estd monthly token spend (USD)</span>
+          <input
+            name="monthlyTokenSpendUsd"
+            type="text"
+            inputMode="decimal"
+            required
+            maxLength={100}
+            placeholder="2,500"
+          />
+        </label>
+
+        <fieldset className="gr-waitlist-choices">
+          <legend className="gr-label">I&rsquo;m interested in</legend>
+          {INTERESTS.map((interest) => (
+            <label className="gr-waitlist-choice" key={interest}>
+              <input
+                className="gr-visually-hidden"
+                name="interest"
+                type="checkbox"
+                value={interest}
+              />
+              <span aria-hidden className="gr-waitlist-box">
+                <PixelIcon name="check" />
+              </span>
+              <span>{interest}</span>
+            </label>
+          ))}
+        </fieldset>
+
+        {error ? (
+          <p className="gr-body gr-waitlist-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        <button
+          className="gr-button gr-button--main gr-waitlist-submit"
+          type="submit"
+          disabled={phase === "submitting"}
+        >
+          {phase === "submitting" ? "Joining…" : "Join waitlist"}
+        </button>
+      </form>
+    </>
+  );
+};
 
 export const WaitlistDrawer = ({
   onExited,
@@ -66,9 +227,6 @@ export const WaitlistDrawer = ({
 }) => {
   const [closing, setClosing] = useState(false);
   const [returning, setReturning] = useState(false);
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   /* No JS scroll lock here: waitlist.css holds it via body:has(dialog[open]).
@@ -100,35 +258,6 @@ export const WaitlistDrawer = ({
     close();
   };
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (phase === "submitting") return;
-    const form = new FormData(event.currentTarget);
-    const body = {
-      email: String(form.get("email") ?? "").trim(),
-      companySize: String(form.get("companySize") ?? ""),
-      monthlyTokenSpendUsd: String(
-        form.get("monthlyTokenSpendUsd") ?? "",
-      ).trim(),
-      motivation: String(form.get("motivation") ?? "").trim(),
-    };
-    setPhase("submitting");
-    setError(null);
-    try {
-      const response = await fetch(`${productApiBaseUrl}/api/v1/waitlist`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      setEmail(body.email);
-      setPhase("done");
-    } catch {
-      setPhase("idle");
-      setError("That didn't go through. Please try again in a moment.");
-    }
-  };
-
   return createPortal(
     <dialog
       className={`gr-waitlist-drawer${closing ? " gr-waitlist-drawer--closing" : ""}${handoff ? " gr-waitlist-drawer--handoff" : ""}${returning ? " gr-waitlist-drawer--returning" : ""}`}
@@ -158,24 +287,9 @@ export const WaitlistDrawer = ({
             Menu
           </button>
         ) : null}
-        {phase === "done" ? (
-          <div className="gr-waitlist-done" role="status">
-            <h2 className="gr-heading">Request received.</h2>
-            <p className="gr-body gr-muted">
-              Thanks — a confirmation is on its way to <strong>{email}</strong>.
-              We’ll contact you at the same address when post-training access is
-              available.
-            </p>
-            <button
-              className="gr-button gr-button--main gr-waitlist-submit"
-              type="button"
-              onClick={close}
-            >
-              Done
-            </button>
-          </div>
-        ) : (
-          <>
+        <WaitlistForm
+          access="post-training access"
+          head={
             <header className="gr-waitlist-head">
               <h2 className="gr-heading">Join the post-training waitlist</h2>
               <p className="gr-body gr-muted">
@@ -184,75 +298,9 @@ export const WaitlistDrawer = ({
                 available.
               </p>
             </header>
-
-            <form className="gr-waitlist-form" onSubmit={submit}>
-              <label>
-                <span className="gr-label">Work email</span>
-                <input
-                  autoFocus
-                  name="email"
-                  type="email"
-                  required
-                  maxLength={320}
-                  placeholder="name@example.com"
-                  autoComplete="email"
-                />
-              </label>
-
-              <label>
-                <span className="gr-label">How big is your company?</span>
-                <select name="companySize" required defaultValue="">
-                  <option value="" disabled>
-                    Select company size
-                  </option>
-                  {COMPANY_SIZES.map((size) => (
-                    <option key={size} value={size}>
-                      {size} employees
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                <span className="gr-label">Estd monthly token spend (USD)</span>
-                <input
-                  name="monthlyTokenSpendUsd"
-                  type="text"
-                  inputMode="decimal"
-                  required
-                  maxLength={100}
-                  placeholder="2,500"
-                />
-              </label>
-
-              <label>
-                <span className="gr-label">
-                  What would you like to improve with post-training?
-                </span>
-                <textarea
-                  name="motivation"
-                  required
-                  maxLength={4000}
-                  rows={3}
-                />
-              </label>
-
-              {error ? (
-                <p className="gr-body gr-waitlist-error" role="alert">
-                  {error}
-                </p>
-              ) : null}
-
-              <button
-                className="gr-button gr-button--main gr-waitlist-submit"
-                type="submit"
-                disabled={phase === "submitting"}
-              >
-                {phase === "submitting" ? "Joining…" : "Join waitlist"}
-              </button>
-            </form>
-          </>
-        )}
+          }
+          onDone={close}
+        />
       </div>
     </dialog>,
     document.querySelector(".gr-root") ?? document.body,

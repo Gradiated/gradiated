@@ -40,6 +40,11 @@ const pageMetadata: Record<string, PageMetadataContent> = {
     description:
       "Learn how Gradiated began inside PostHog and why PostHog created a dedicated brand for inference research and infrastructure.",
   },
+  "/waitlist/": {
+    title: "Join the waitlist",
+    description:
+      "Join the Gradiated waitlist. Tell us about your workload and we'll be in touch when there's room.",
+  },
   "/team/": {
     title: "Team",
     description:

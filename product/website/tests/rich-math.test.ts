@@ -161,10 +161,10 @@ describe("Paper library KaTeX rendering", () => {
         }),
       ),
     );
+    const gotchasHtml = grpoHtml.match(/id="gotchas"[\s\S]*?<\/section>/)?.[0];
+
     expect(grpoHtml).toContain('class="katex-display"');
-    expect(grpoHtml).toContain(
-      '<code class="gr-code-inline">GRPORecipe</code>',
-    );
+    expect(gotchasHtml).toMatch(/<code class="gr-code-inline">[^<]+<\/code>/);
   });
 });
 

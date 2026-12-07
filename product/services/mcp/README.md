@@ -36,8 +36,8 @@ failed generations and usage.
 ## Training
 
 Configure a workspace API key as the MCP bearer credential to use the
-`grad_*` training tools. They use the same schema as `grad tools describe`
-and call the Grad training API at `GRADIATED_TRAINING_URL` (defaults to
+`grad_*` training tools. Their arguments come from the same API contract as
+`grad tools describe`. They call the Grad training API at `GRADIATED_TRAINING_URL` (defaults to
 `https://api.gradiated.com`). MCP OAuth credentials authorize the product
 tools for the consented workspace. Training credentials are forwarded
 only when the caller supplied a workspace API key.
@@ -54,6 +54,10 @@ only when the caller supplied a workspace API key.
 - Use `get_task` and `list_task_versions` for deployed models and versions.
   Use the CLI for local files, full dataset exports, terminal streaming, and
   publishing artifacts.
+- Each MCP request can carry up to 1 MiB, including its JSON-RPC envelope.
+  Dataset pushes accept up to 1,000 inline records per call. Training
+  recipes accept up to 128,000 characters of `context_text`. Use smaller
+  batches or the CLI for larger inputs.
 
 The training catalog is generated from Grad's OpenAPI, using the same operations,
 argument schemas, defaults, and read/write hints shipped in the CLI. To update the

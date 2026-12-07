@@ -101,7 +101,7 @@ ${
   tools.some((tool) => tool.upstream === "training")
     ? `
 <h2>Training tools</h2>
-<p>Connect with a workspace API key to use the training tools. <code>grad tools describe TOOL --json</code> shows the same input schema in the CLI.</p>
+<p>Connect with a workspace API key to use the training tools. <code>grad tools describe TOOL --json</code> shows the shared arguments in the CLI.</p>
 <p>Start with <code>grad_runs_list</code> or <code>grad_runs_get</code>. Use <code>grad_runs_examples</code> to inspect held-out predictions, or <code>grad_runs_metrics</code> for a chart in clients with MCP Apps support.</p>
 <table>
 ${tools

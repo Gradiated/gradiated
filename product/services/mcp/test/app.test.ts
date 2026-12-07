@@ -1,89 +1,28 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { AuthError, type Principal, type Verifier } from "@gradiated/auth";
+import { AuthError } from "@gradiated/auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createApiClient, MAX_RESULT_CHARACTERS } from "../src/api-client.js";
-import { createApp } from "../src/app.js";
-import { createCredentialCache, type CacheStore } from "../src/cache.js";
-import { createCredentials } from "../src/credentials.js";
-import { createMcpMetrics } from "../src/metrics.js";
-import { loadApiDocument } from "../src/openapi.js";
-import { buildTools } from "../src/tools/definitions.js";
-import trainingCatalog from "../src/tools/grad-tools.generated.json" with { type: "json" };
-import { trainingTools } from "../src/tools/training.js";
-import { trainingCurve } from "../src/training-curve.js";
-
-const workspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a94";
-const apiKey = `grad_${"a".repeat(43)}`;
-const oauthToken = `grada_${"t".repeat(32)}`;
-// The same member's next access token after a refresh.
-const rolledOverToken = `grada_${"n".repeat(32)}`;
-// The same member's token from another OAuth client.
-const otherClientToken = `grada_${"o".repeat(32)}`;
-// Another encoding of oauthToken (the high-S form of its signature): the
-// verifier finds the same claims in it.
-const reencodedToken = `grada_${"r".repeat(32)}`;
-const delegatedToken = `grada_${"d".repeat(32)}`;
-let tokenLifetimeMs = 600_000;
-
-const principal = (overrides: Partial<Principal> = {}): Principal => ({
-  kind: "user",
-  sub: "0198ae5a-2529-7c1a-801b-dc9d5f876a95",
-  ws: workspaceId,
-  org: "0198ae59-294a-73a9-9d2f-962449d34226",
-  scopes: ["mcp"],
-  clientId: "client-a",
-  act: null,
-  jti: "jti-t",
-  iat: 1_764_849_000,
-  exp: 1_764_849_600,
-  ...overrides,
-});
-
-// Stands in for @gradiated/auth's verifier over the API's keys.
-const verified: Record<string, Principal> = {
-  [oauthToken]: principal(),
-  [reencodedToken]: principal(),
-  [rolledOverToken]: principal({ jti: "jti-n" }),
-  [otherClientToken]: principal({ clientId: "client-b", jti: "jti-o" }),
-  [delegatedToken]: principal({ act: { sub: "service:grad" } }),
-};
-const fakeVerifier = (
-  verify: (token: string) => Promise<Principal> = async (token) => {
-    const found = verified[token];
-    if (!found) throw new AuthError("invalid_token", "signature", "refused");
-    return found;
-  },
-): Verifier => ({ verify });
-const tools = [...buildTools(loadApiDocument()), ...trainingTools];
-const legacyToken = `grado_${"o".repeat(32)}`;
-
-const identity = (type: "api_key" | "oauth_token", authorization = "") => ({
-  type,
-  id: type === "api_key" ? "0198ae6f-68b0-7644-812d-c4bf16a926e3" : null,
-  client_id:
-    type === "api_key"
-      ? null
-      : authorization.includes(otherClientToken)
-        ? "client-b"
-        : "client-a",
-  expires_at:
-    type === "api_key"
-      ? null
-      : new Date(Date.now() + tokenLifetimeMs).toISOString(),
-  organization_id: "0198ae59-294a-73a9-9d2f-962449d34226",
-  workspace_id: workspaceId,
-  workspace_name: "Default",
-  organization_name: "Acme",
-  organization_slug: "acme",
-  user: {
-    id: "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
-    name: "Ada Lovelace",
-    email: "ada@example.com",
-  },
-});
+import { MAX_RESULT_CHARACTERS } from "../src/api-client.js";
+import {
+  apiKey,
+  callTool,
+  calls,
+  delegatedToken,
+  echoed,
+  fakeVerifier,
+  legacyToken,
+  oauthToken,
+  otherClientToken,
+  reencodedToken,
+  rolledOverToken,
+  rpc,
+  setTokenLifetime,
+  testApp,
+  tools,
+  workspaceId,
+} from "./support/app.js";
 
 const version = {
   id: "0198ae70-0000-7000-8000-000000000001",
@@ -103,168 +42,6 @@ const version = {
   is_production: false,
   created_at: "2026-11-13T12:00:00.000Z",
 };
-
-type Handler = (
-  url: URL,
-  init: RequestInit | undefined,
-) => Response | Promise<Response>;
-
-// Expires entries as Valkey's SET EX does, on the (fakeable) Date clock.
-const memoryStore = () => {
-  const entries = new Map<string, string>();
-  const expiry = new Map<string, number>();
-  const store: CacheStore = {
-    get: async (key) =>
-      (expiry.get(key) ?? Infinity) > Date.now()
-        ? (entries.get(key) ?? null)
-        : null,
-    set: async (key, value, ttlSeconds) => {
-      entries.set(key, value);
-      expiry.set(key, Date.now() + ttlSeconds * 1000);
-    },
-    delete: async (key) => {
-      entries.delete(key);
-      expiry.delete(key);
-    },
-  };
-
-  return { entries, store };
-};
-
-const testApp = ({
-  api = () => undefined,
-  inference = () => Response.json({ id: "chatcmpl-1" }),
-  credentialStatus = 200,
-  accessTokens = fakeVerifier(),
-}: {
-  api?: (url: URL, init: RequestInit | undefined) => Response | undefined;
-  inference?: Handler;
-  credentialStatus?: number;
-  accessTokens?: Verifier;
-} = {}) => {
-  let inferenceKeys = 0;
-  const fetchApi = vi.fn(
-    async (input: URL | RequestInfo, init?: RequestInit) => {
-      const url = new URL(String(input));
-      const authorization = new Headers(init?.headers).get("authorization");
-
-      if (url.host === "inference.internal") return inference(url, init);
-
-      if (
-        authorization !== `Bearer ${apiKey}` &&
-        authorization !== `Bearer ${oauthToken}` &&
-        authorization !== `Bearer ${rolledOverToken}` &&
-        authorization !== `Bearer ${otherClientToken}` &&
-        authorization !== `Bearer ${legacyToken}` &&
-        authorization !== `Bearer ${reencodedToken}`
-      )
-        return Response.json({ code: "unauthenticated" }, { status: 401 });
-
-      if (credentialStatus !== 200)
-        return new Response(null, { status: credentialStatus });
-      if (url.pathname === "/api/v1/credentials/current")
-        return Response.json(
-          identity(
-            /^Bearer grad[ao]_/.test(authorization) ? "oauth_token" : "api_key",
-            authorization,
-          ),
-        );
-      if (url.pathname === "/api/v1/credentials/current/inference-keys")
-        return Response.json(
-          {
-            secret: `grad_${String(++inferenceKeys).repeat(43)}`,
-            expires_at: new Date(Date.now() + 3_600_000).toISOString(),
-          },
-          { status: 201 },
-        );
-
-      return (
-        api(url, init) ??
-        Response.json({
-          path: url.pathname,
-          query: url.search,
-          body: init?.body ?? null,
-        })
-      );
-    },
-  );
-  const { entries, store } = memoryStore();
-  const metrics = createMcpMetrics({ collectProcessMetrics: false });
-  const client = createApiClient(
-    "http://api.internal",
-    "http://inference.internal",
-    fetchApi as typeof fetch,
-    "http://training.internal",
-  );
-  const app = createApp({
-    api: client,
-    tools,
-    credentials: createCredentials(
-      client,
-      createCredentialCache(store, metrics.cache),
-      metrics,
-    ),
-    metrics,
-    publicUrl: "https://mcp.gradiated.com",
-    consoleUrl: "https://console.gradiated.com",
-    authorizationServer: "https://api.gradiated.com/api/auth",
-    accessTokens,
-  });
-
-  return { app, fetchApi, entries, metrics };
-};
-
-type App = ReturnType<typeof testApp>["app"];
-
-const rpc = (
-  app: App,
-  method: string,
-  params: unknown = {},
-  headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` },
-) =>
-  app.request("/mcp", {
-    method: "POST",
-    headers: {
-      Accept: "application/json, text/event-stream",
-      "Content-Type": "application/json",
-      "Mcp-Protocol-Version": "2025-06-18",
-      "X-Forwarded-For": "203.0.113.9",
-      ...headers,
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-
-const callTool = async (
-  app: App,
-  name: string,
-  args: Record<string, unknown> = {},
-  credential = apiKey,
-) =>
-  (
-    await (
-      await rpc(
-        app,
-        "tools/call",
-        { name, arguments: args },
-        { Authorization: `Bearer ${credential}` },
-      )
-    ).json()
-  ).result;
-
-const echoed = (result: { content: { text: string }[] }) =>
-  JSON.parse(result.content[0]!.text) as {
-    path: string;
-    query: string;
-    body: string | null;
-  };
-
-const calls = (
-  fetchApi: ReturnType<typeof testApp>["fetchApi"],
-  path: string,
-) =>
-  fetchApi.mock.calls.filter(
-    ([input]) => new URL(String(input)).pathname === path,
-  );
 
 describe("authentication", () => {
   it("points a client without a credential at the OAuth metadata", async () => {
@@ -711,7 +488,7 @@ describe("inference keys across a member's tokens", () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    tokenLifetimeMs = 600_000;
+    setTokenLifetime(600_000);
   });
 
   it("keeps each OAuth client's key apart", async () => {
@@ -731,7 +508,7 @@ describe("inference keys across a member's tokens", () => {
 
   it("checks an access token again once it has expired", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
-    tokenLifetimeMs = 60_000;
+    setTokenLifetime(60_000);
     const { app, fetchApi } = testApp();
     const identityChecks = () =>
       fetchApi.mock.calls.filter(
@@ -866,142 +643,5 @@ describe("the index page", () => {
     expect(await metrics.registry.metrics()).toContain(
       'gradiated_mcp_http_requests_total{method="GET",route="/",status="200",service="mcp"} 1',
     );
-  });
-});
-
-describe("shared Grad training tools", () => {
-  it("advertises the exact shared arguments and serves the chart as an MCP Apps resource", async () => {
-    const { app } = testApp();
-    const { result } = await (await rpc(app, "tools/list")).json();
-    const advertised = result.tools.filter(({ name }: { name: string }) =>
-      name.startsWith("grad_"),
-    );
-    expect(
-      advertised.map(
-        ({ name, inputSchema }: { name: string; inputSchema: unknown }) => ({
-          name,
-          inputSchema,
-        }),
-      ),
-    ).toEqual(
-      trainingCatalog.tools.map(({ name, inputSchema }) => ({
-        name,
-        inputSchema,
-      })),
-    );
-    const metrics = advertised.find(
-      ({ name }: { name: string }) => name === "grad_runs_metrics",
-    );
-    expect(metrics._meta.ui.resourceUri).toBe(trainingCurve.uri);
-
-    const list = await (await rpc(app, "resources/list")).json();
-    expect(list.result.resources).toEqual([trainingCurve]);
-    const read = await (
-      await rpc(app, "resources/read", { uri: trainingCurve.uri })
-    ).json();
-    const [resource] = read.result.contents;
-    expect(resource.mimeType).toBe("text/html;profile=mcp-app");
-    expect(resource._meta.ui.csp).toEqual({});
-    expect(resource.text).toContain("ui/notifications/tool-result");
-    expect(resource.text).toContain("Evaluation loss");
-  });
-
-  it("uses the caller's workspace key, sends the same filters and supports pagination", async () => {
-    const page = {
-      available: true,
-      data: [{ id: "e1", fold: "report" }],
-      next_cursor: "next",
-      total: 26,
-    };
-    const { app, fetchApi } = testApp({
-      api: (url) =>
-        url.host === "training.internal" ? Response.json(page) : undefined,
-    });
-    const args = {
-      id: "run_123",
-      fold: "report",
-      q: "a b",
-      filter: "disagree",
-    };
-    const result = await callTool(app, "grad_runs_examples", args);
-    expect(result.structuredContent).toEqual(page);
-    expect(echoed(result)).toEqual(page);
-
-    const [input, init] = calls(fetchApi, "/v1/runs/run_123/examples")[0]!;
-    const url = new URL(String(input));
-    expect(url.host).toBe("training.internal");
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      fold: "report",
-      q: "a b",
-      filter: "disagree",
-      limit: "10",
-    });
-    expect(new Headers(init?.headers).get("authorization")).toBe(
-      `Bearer ${apiKey}`,
-    );
-    expect(init?.redirect).toBe("error");
-
-    await callTool(app, "grad_runs_examples", {
-      ...args,
-      limit: 3,
-      cursor: "next",
-    });
-    const [next] = calls(fetchApi, "/v1/runs/run_123/examples")[1]!;
-    expect(new URL(String(next)).searchParams.get("limit")).toBe("3");
-    expect(new URL(String(next)).searchParams.get("cursor")).toBe("next");
-  });
-
-  it("leaves transport headroom for the longest trainer operation poll", async () => {
-    const { app, fetchApi } = testApp();
-    const timeout = vi.spyOn(AbortSignal, "timeout");
-    try {
-      const result = await callTool(app, "grad_trainers_operations", {
-        id: "trn_123",
-        wait: 30,
-      });
-      expect(result.isError).toBeUndefined();
-      const [input] = calls(fetchApi, "/v1/trainers/trn_123/ops")[0]!;
-      expect(new URL(String(input)).searchParams.get("wait")).toBe("30");
-      expect(timeout.mock.lastCall?.[0]).toBeGreaterThan(35_000);
-    } finally {
-      timeout.mockRestore();
-    }
-  });
-
-  it("forwards the write body and key and rejects OAuth or invalid paths before training", async () => {
-    const { app, fetchApi } = testApp();
-    const result = await callTool(app, "grad_runs_resume", {
-      id: "run_123",
-      max_cost_usd: 2,
-      idempotency_key: "resume-123",
-    });
-    expect(result.isError).toBeUndefined();
-    const [, init] = calls(fetchApi, "/v1/runs/run_123/resume")[0]!;
-    expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ max_cost_usd: 2 });
-    expect(new Headers(init?.headers).get("idempotency-key")).toBe(
-      "resume-123",
-    );
-
-    const oauth = await callTool(
-      app,
-      "grad_runs_get",
-      { id: "run_123" },
-      oauthToken,
-    );
-    expect(oauth.isError).toBe(true);
-    expect(oauth.content[0].text).toContain("workspace API key");
-    const path = await callTool(app, "grad_runs_get", { id: ".." });
-    expect(path.isError).toBe(true);
-    const workspace = await callTool(app, "grad_runs_get", {
-      id: "run_123",
-      workspace_id: workspaceId,
-    });
-    expect(workspace.isError).toBe(true);
-    expect(
-      fetchApi.mock.calls.filter(
-        ([url]) => new URL(String(url)).host === "training.internal",
-      ),
-    ).toHaveLength(1);
   });
 });

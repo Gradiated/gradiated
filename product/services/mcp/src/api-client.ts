@@ -7,6 +7,7 @@ import {
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import type { ToolOutcome } from "./metrics.js";
+import { trainingInputLimitError } from "./request-limits.js";
 import type { ToolDefinition } from "./tools/definitions.js";
 
 // Keeps one tool result within a model's context.
@@ -183,6 +184,11 @@ export const createApiClient = (
     );
     if (missing.length)
       return failure(`Missing arguments: ${missing.join(", ")}.`, "rejected");
+
+    if (tool.upstream === "training") {
+      const error = trainingInputLimitError(tool.name, input);
+      if (error) return failure(error, "rejected");
+    }
 
     const values = [
       ...tool.fixed,

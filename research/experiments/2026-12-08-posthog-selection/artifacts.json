@@ -1,0 +1,11 @@
+{
+  "base": "Qwen/Qwen3-Reranker-0.6B",
+  "base_parameters": 595776512,
+  "qwen_pointwise_adapter": {
+    "runtime_path": ".agents/runtime/tsel/data/resume/qwen-ft/adapters/epoch-1/adapter_model.safetensors",
+    "sha256": "bd47a3351998a22e762c1470d48e1ae038c57d6a69e80c3dae0fdf88e5d49ad5"
+  },
+  "replay_manifest_sha256": "cf5462b0997e93dfe8f14e8d900ccd2322ea9ed3558a6a71b7f68dad5d53409b",
+  "base_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+  "alternative_coder_revision": "ea3f2471cf1b1f0db85067f1ef93848e38e88c25"
+}

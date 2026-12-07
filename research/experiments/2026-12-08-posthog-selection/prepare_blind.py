@@ -1,0 +1,47 @@
+"""Reconstruct pending changes for prediction using only commit identities and stored inventories."""
+import argparse
+import gzip
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("repo",type=Path)
+    p.add_argument("inventories",type=Path)
+    p.add_argument("output",type=Path)
+    a=p.parse_args()
+    a.output.mkdir(exist_ok=True,parents=True)
+    records=[]
+    pools=[]
+    for f in sorted(a.inventories.rglob("*.inventory.json")):
+        data=json.loads(f.read_text())
+        s=data["sha"]
+        if any(c["sha"]==s for c in records): continue
+        base=data["base"]
+        assert re.fullmatch("[a-f0-9]{40}",s) and re.fullmatch("[a-f0-9]{40}",base)
+        missing=[]
+        for oid in (s,base):
+            probe=subprocess.run(["git","-C",str(a.repo),"cat-file","-e",oid+"^{commit}"],capture_output=True,timeout=60)
+            if probe.returncode:
+                missing.append(oid)
+        for oid in missing:
+            subprocess.run(["git","-C",str(a.repo),"fetch","--no-tags","--no-write-fetch-head","origin",oid],check=True,timeout=240)
+        non_test=[x for x in data["changed"] if not re.search(r"\.(?:test|spec)\.[jt]sx?$",x)]
+        records.append(dict(sha=s,merge_base=base,src=non_test,n_universe_run=len(data["paths"]),gold=[]))
+        pools.append(dict(sha=s,paths=data["paths"]))
+    case_file=a.output/"blind-cases.json"
+    inventories=a.output/"blind-inventories.jsonl"
+    case_file.write_text(json.dumps(records))
+    target=a.output/"inputs"
+    todo=[r for r in pools if not (target/(r["sha"]+".json.gz")).exists()]
+    inventories.write_text("".join(json.dumps(r)+"\n" for r in todo))
+    if todo:
+        subprocess.run([sys.executable,str(Path(__file__).with_name("compact_inputs.py")),str(a.repo),str(case_file),
+                        str(inventories),str(target)],check=True)
+    print("inventories",len(records),"inputs",len(list(target.glob("*.json.gz"))),flush=True)
+if __name__=="__main__":
+    main()

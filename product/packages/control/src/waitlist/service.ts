@@ -16,6 +16,7 @@ export const COMPANY_SIZES = [
 
 export const waitlistSignupSchema = z.strictObject({
   email: z.string().trim().toLowerCase().email().max(320),
+  fullName: z.string().trim().min(1).max(200).optional(),
   companySize: z.enum(COMPANY_SIZES),
   monthlyTokenSpendUsd: z.string().trim().min(1).max(100),
   motivation: z.string().trim().min(1).max(4000),
@@ -24,7 +25,9 @@ export const waitlistSignupSchema = z.strictObject({
 export type WaitlistSignupInput = z.infer<typeof waitlistSignupSchema>;
 
 export interface WaitlistService {
-  join(value: unknown): Promise<{ created: boolean; email: string }>;
+  join(
+    value: unknown,
+  ): Promise<{ id: string; created: boolean; email: string }>;
 }
 
 // The welcome email goes only to a first signup, so the insert and the update
@@ -40,18 +43,21 @@ export const createWaitlistService = (
       .values(input)
       .onConflictDoNothing({ target: waitlistSignups.email })
       .returning({ id: waitlistSignups.id });
-    if (inserted) return { created: true, email: input.email };
+    if (inserted) return { id: inserted.id, created: true, email: input.email };
 
-    await database
+    const [updated] = await database
       .update(waitlistSignups)
       .set({
+        fullName: input.fullName,
         companySize: input.companySize,
         monthlyTokenSpendUsd: input.monthlyTokenSpendUsd,
         motivation: input.motivation,
         updatedAt: new Date(),
       })
-      .where(eq(waitlistSignups.email, input.email));
+      .where(eq(waitlistSignups.email, input.email))
+      .returning({ id: waitlistSignups.id });
+    if (!updated) throw new Error("Waitlist signup disappeared during join");
 
-    return { created: false, email: input.email };
+    return { id: updated.id, created: false, email: input.email };
   },
 });

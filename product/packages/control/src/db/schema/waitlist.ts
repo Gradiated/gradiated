@@ -16,6 +16,7 @@ export const waitlistSignups = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
+    fullName: text("full_name"),
     companySize: text("company_size").notNull(),
     monthlyTokenSpendUsd: text("monthly_token_spend_usd").notNull(),
     motivation: text("motivation").notNull(),
@@ -31,6 +32,10 @@ export const waitlistSignups = pgTable(
     check(
       "waitlist_signups_email_check",
       sql`length(${t.email}) between 3 and 320`,
+    ),
+    check(
+      "waitlist_signups_full_name_check",
+      sql`length(${t.fullName}) between 1 and 200`,
     ),
     check(
       "waitlist_signups_motivation_check",

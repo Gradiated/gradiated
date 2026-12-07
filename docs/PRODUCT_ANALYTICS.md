@@ -25,7 +25,11 @@ Every product event has `schema_version: 1` and `source: api | console`.
 PostHog `distinct_id` is the persisted user ID for authenticated events.
 Sign-in initiation/link delivery use the browser's anonymous identity, joined
 by the existing user identification after authentication. Email is a person
-property, set at server signup and console identification.
+property, set at server signup and console identification. Website waitlist
+signups are not users: their `distinct_id` is the `waitlist_signups` row ID,
+unchanged on a repeat signup, and their email and full name are person
+properties. Their answers are event properties, as submitted (the interests are
+the form's checkbox labels joined with `; `).
 
 Group types are `organization` and `workspace`, keyed by persisted UUIDs.
 Workspace events include both `organization_id` and `workspace_id`, attaching
@@ -52,6 +56,7 @@ and `workspace_id`. Common properties above apply to every row.
 | ------------------------------------- | ------- | --------------------------------------- | ------------------------------------------------------------------------------ |
 | `user_signed_up`                      | API     | workspace, `user_id`                    | New-user hook after personal scope provisioning; stable event UUID is user ID. |
 | `user_signed_in`                      | API     | `user_id`, `session_id`                 | Auth session created; stable UUID is session ID. No selected group assumed.    |
+| `waitlist_signed_up`                  | API     | waitlist answers, `is_new`              | Website waitlist form accepted, new or repeat; distinct ID is the signup row.  |
 | `organization_created`                | API     | org, `default_workspace_id`             | Explicit org creation succeeds.                                                |
 | `organization_settings_updated`       | API     | org, `changed_fields`                   | PATCH succeeds; field names only.                                              |
 | `organization_members_invited`        | API     | org, `invitation_count`                 | Invitations created and emailed; no addresses.                                 |
@@ -200,8 +205,10 @@ separate development and production projects.
 
 Create a PostHog realtime destination or workflow filtered to `user_signed_up`
 and `source = api`, then choose Slack/email/webhook delivery. The person email
-and org/workspace IDs are available for the message. Key creation can use its
-API event. Checkout initiation must not
+and org/workspace IDs are available for the message. Waitlist signups can use
+`waitlist_signed_up` the same way: the person email and name plus `company_size`,
+`monthly_token_spend_usd`, `interests` and `is_new` (false for a repeat email).
+Key creation can use its API event. Checkout initiation must not
 trigger a payment-received notification: that follow-up event is not implemented.
 See [Slack destinations](https://posthog.com/docs/cdp/destinations/slack) and
 [Workflows](https://posthog.com/docs/workflows). No destinations or outbound

@@ -269,9 +269,9 @@ Exported  gkd-4b-from-32b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.35
       },
     ],
     gotchas: [
-      "**Score the student’s own answers.** Reverse KL averages over answers sampled from the student. Substituting teacher-generated answers changes the objective.",
-      "**Check token alignment on a short answer.** Verify that the teacher and student assign the same IDs to the answer before subtracting their token log-probabilities.",
-      "**Sample several answers to the same held-out prompt.** Compare their quality and variety across checkpoints using fixed decoding settings. A falling reverse KL can coincide with increasingly repetitive answers.",
+      "**Read student answers even when reverse KL falls.** A student can get a better score by giving a short, predictable reply or repeating the prompt. Keep a few held-out prompts that ask for several examples or a complete explanation. Check whether each checkpoint still delivers the whole answer.",
+      "**When held-out reverse KL flattens, check whether more training is helping.** Sample several answers to the same prompts from the current and an earlier checkpoint, using the same settings. If the newer answers are more repetitive and no more accurate, keep the earlier checkpoint.",
+      "**Check who picks the next token when comparing runs.** In this recipe, the student writes the answer and the teacher scores it. In the paper, both models help choose each next token during training. That difference mattered most when students began repeating phrases or copying the prompt.",
     ],
     linesOfCode: 25,
     typicalBaselineLoc: "~1,300 LOC policy-gradient reverse-KL trainer",

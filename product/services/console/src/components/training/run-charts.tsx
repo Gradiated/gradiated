@@ -71,7 +71,7 @@ export const LossPlot = ({ data }: { data: LossPoint[] }) => (
         type="monotone"
         stroke="var(--color-loss)"
         strokeWidth={1.5}
-        dot={false}
+        dot={data.length === 1 ? { r: 3 } : false}
         isAnimationActive={false}
       />
       <Line

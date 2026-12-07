@@ -1,8 +1,9 @@
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { ModelRunView } from "@/components/training/model-run-view";
+import { LossPlot } from "@/components/training/run-charts";
 import { RunProgress } from "@/components/training/run-progress";
 import {
   isRunStopping,
@@ -13,6 +14,24 @@ import type { Run } from "@/lib/grad/types";
 import { completedRun } from "@/stories/grad-fixtures";
 
 vi.mock("@/hooks/use-grad", () => ({ useRunExamples: vi.fn() }));
+vi.mock("recharts", async (importOriginal) => {
+  const passthrough = ({ children }: { children: ReactNode }) => children;
+
+  return {
+    ...(await importOriginal<typeof import("recharts")>()),
+    CartesianGrid: () => null,
+    Line: ({ dataKey, dot }: { dataKey: string; dot: boolean | object }) =>
+      createElement("span", {
+        "data-series": dataKey,
+        "data-marker": Boolean(dot),
+      }),
+    LineChart: passthrough,
+    ResponsiveContainer: passthrough,
+    Tooltip: () => null,
+    XAxis: () => null,
+    YAxis: () => null,
+  };
+});
 
 const cancelled: Run = { ...completedRun, status: "cancelled", phase: null };
 const stopping: Run = { ...cancelled, phase: "stopping", finishedAt: null };
@@ -88,6 +107,17 @@ describe("cancelled training runs", () => {
 });
 
 describe("router training chart", () => {
+  it("marks a lone training loss when there is no eval loss", () => {
+    const render = (data: { step: number; loss: number }[]) =>
+      renderToStaticMarkup(createElement(LossPlot, { data }));
+    const point = { step: 1, loss: 0.57 };
+
+    expect(render([point])).toContain('data-series="loss" data-marker="true"');
+    expect(render([point, { step: 2, loss: 0.49 }])).toContain(
+      'data-series="loss" data-marker="false"',
+    );
+  });
+
   it("distinguishes recorded step loss from a run with no loss history", () => {
     const render = (run: Run) =>
       renderToStaticMarkup(

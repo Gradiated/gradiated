@@ -5,7 +5,9 @@ import {
   emailButton,
   emailLinkFallback,
   emailNote,
+  emailNotes,
   emailParagraph,
+  emailStrong,
   escapeHtml,
   type EmailContent,
 } from "./layout.js";
@@ -47,14 +49,12 @@ const createInvitationEmailContent = (
     html: createEmailShell({
       title: `Join ${message.organizationName} on Gradiated`,
       preheader: `${message.invitedByEmail} invited you to join ${message.organizationName} on Gradiated.`,
-      body: `${emailParagraph(`<strong style="color:#000000;">${inviter}</strong> invited you to join <strong style="color:#000000;">${organization}</strong> on Gradiated as ${role}.`)}
+      body: `${emailParagraph(`${emailStrong(inviter)} invited you to join ${emailStrong(organization)} on Gradiated as ${role}.`)}
                 ${emailParagraph(`Gradiated serves open-weight models through an OpenAI-compatible API. Accept to use ${organization}'s workspaces, API keys and usage.`, "0 0 30px")}
                 ${emailButton(url, "Accept invitation")}
-                <div style="margin:36px 0 0;padding:24px 0 0;border-top:1px solid #d5ccbb;">
-                  ${emailNote(`This invitation is for ${email} and expires in 7 days.`)}
+                ${emailNotes(`${emailNote(`This invitation is for ${email} and expires in 7 days.`)}
                   ${emailLinkFallback(url)}
-                  ${emailNote("If you weren't expecting this, you can ignore it.", "20px 0 0")}
-                </div>`,
+                  ${emailNote("If you weren't expecting this, you can ignore it.", "20px 0 0")}`)}`,
     }),
     text: `Join ${message.organizationName} on Gradiated\n\n${message.invitedByEmail} invited you to join ${message.organizationName} on Gradiated as ${role}.\n\nAccept the invitation:\n${message.url}\n\nThis invitation is for ${message.email} and expires in 7 days.\n\nIf you weren't expecting this, you can ignore it.`,
   };

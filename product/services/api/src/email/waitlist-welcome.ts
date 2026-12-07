@@ -1,48 +1,54 @@
 import { serviceLog } from "../logging.js";
-import { createEmailShell, escapeHtml, type EmailContent } from "./layout.js";
+import {
+  createEmailShell,
+  emailParagraph,
+  escapeHtml,
+  type EmailContent,
+} from "./layout.js";
 import { sendResendEmail, type ResendConfiguration } from "./resend.js";
 
 export interface WaitlistWelcomeMessage {
   email: string;
+  fullName?: string | undefined;
 }
 
 export type WaitlistWelcomeSender = (
   message: WaitlistWelcomeMessage,
 ) => Promise<void>;
 
-const welcomeContent = (consoleUrl: string): EmailContent => {
-  const body = [
-    "Thanks for joining the Gradiated post-training waitlist — you're on the list for the private beta.",
-    "Post-training is not yet available for self serve. When access is available, we will contact you at this address.",
-    `You can already sign in and use hosted inference at ${consoleUrl}. If your post-training plans change, just reply to this email.`,
-  ];
+const title = "You're on the waitlist!";
+const body =
+  "Thank you for your interest in Gradiated. We'll be in touch with you real soon!";
+
+const greeting = (fullName: string | undefined) => {
+  const firstName = fullName?.trim().split(/\s+/)[0];
+
+  return firstName ? `Hey ${firstName}` : "Hey there";
+};
+
+export const waitlistWelcomeContent = ({
+  fullName,
+}: WaitlistWelcomeMessage): EmailContent => {
+  const hello = greeting(fullName);
 
   return {
     html: createEmailShell({
-      eyebrow: "Waitlist",
-      title: "You're on the list.",
-      preheader:
-        "Thanks for signing up — we will contact you about post-training access.",
-      body: body
-        .map(
-          (line) =>
-            `<p style="margin:0 0 20px;font-family:Arial,sans-serif;font-size:16px;line-height:1.65;color:#444444;">${escapeHtml(line)}</p>`,
-        )
-        .join("\n"),
+      eyebrow: hello,
+      title,
+      preheader: body,
+      body: emailParagraph(escapeHtml(body), "0"),
     }),
-    text: `You're on the list.\n\n${body.join("\n\n")}\n\n— Gradiated`,
+    text: `${hello}\n\n${title}\n\n${body}`,
   };
 };
 
 export const createResendWaitlistWelcomeSender =
-  (
-    configuration: ResendConfiguration & { consoleUrl: string },
-  ): WaitlistWelcomeSender =>
-  ({ email }) =>
+  (configuration: ResendConfiguration): WaitlistWelcomeSender =>
+  (message) =>
     sendResendEmail(configuration, {
-      to: email,
-      subject: "You're on the Gradiated post-training waitlist",
-      content: welcomeContent(configuration.consoleUrl),
+      to: message.email,
+      subject: "You're on the Gradiated waitlist",
+      content: waitlistWelcomeContent(message),
     });
 
 export const createLoggingWaitlistWelcomeSender =

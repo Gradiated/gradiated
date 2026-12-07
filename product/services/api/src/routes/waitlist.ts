@@ -62,7 +62,10 @@ export const registerWaitlistRoutes = (
     );
 
     if (outcome.created) {
-      void sendWelcome({ email: outcome.email }).catch((error) => {
+      void sendWelcome({
+        email: outcome.email,
+        fullName: signup.fullName,
+      }).catch((error) => {
         serviceLog("error", "welcome_email_failed", { error });
       });
     }

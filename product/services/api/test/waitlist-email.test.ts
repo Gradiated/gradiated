@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { emailParagraph } from "../src/email/layout.js";
 import { EmailDeliveryError } from "../src/email/resend.js";
-import { createResendWaitlistWelcomeSender } from "../src/email/waitlist-welcome.js";
+import {
+  createResendWaitlistWelcomeSender,
+  waitlistWelcomeContent,
+} from "../src/email/waitlist-welcome.js";
 
 const captureRequests = () => {
   const requests: { url: string; init: RequestInit }[] = [];
@@ -16,16 +20,16 @@ const captureRequests = () => {
 
 const configuration = {
   apiKey: "test-key",
-  consoleUrl: "https://console.gradiated.com",
   from: "Gradiated <hello@mail.gradiated.com>",
 };
 
 describe("waitlist welcome email", () => {
-  it("sends the branded welcome through Resend with a plain-text fallback", async () => {
+  it("greets the person by first name through Resend with a plain-text fallback", async () => {
     const { requests, fetch } = captureRequests();
 
     await createResendWaitlistWelcomeSender({ ...configuration, fetch })({
       email: "founder@example.com",
+      fullName: "  Ada   Lovelace ",
     });
 
     expect(requests).toHaveLength(1);
@@ -42,40 +46,32 @@ describe("waitlist welcome email", () => {
     expect(body).toMatchObject({
       from: configuration.from,
       to: ["founder@example.com"],
-      subject: "You're on the Gradiated post-training waitlist",
+      subject: "You're on the Gradiated waitlist",
+      text: "Hey Ada\n\nYou're on the waitlist!\n\nThank you for your interest in Gradiated. We'll be in touch with you real soon!",
     });
-    expect(body.text).toMatch(/^You're on the list\.\n\nThanks for joining/);
-    expect(body.text).toContain("post-training waitlist");
-    expect(body.text).toContain(
-      "Post-training is not yet available for self serve.",
-    );
-    expect(body.text).toContain("https://console.gradiated.com");
-    expect(body.text).toContain("— Gradiated");
-    expect(body.html).toContain("You&#39;re on the list.</h1>");
+    expect(body.html).toContain(">Hey Ada</p>");
+    expect(body.html).toContain("You&#39;re on the waitlist!</h1>");
     expect(body.html).toContain(
-      '<p style="margin:0 0 20px;font-family:Arial,sans-serif;font-size:16px;line-height:1.65;color:#444444;">Thanks for joining',
+      emailParagraph(
+        "Thank you for your interest in Gradiated. We&#39;ll be in touch with you real soon!",
+        "0",
+      ),
     );
-    expect(body.html).not.toContain("<p>");
+    expect(body.html).not.toContain("console");
   });
 
-  it("links to the configured console in preview deployments", async () => {
-    const { requests, fetch } = captureRequests();
-    const consoleUrl = "https://console.preview.example.com";
+  it("says hey there without a name and escapes a hostile one", () => {
+    expect(waitlistWelcomeContent({ email: "a@example.com" }).text).toMatch(
+      /^Hey there\n/,
+    );
 
-    await createResendWaitlistWelcomeSender({
-      ...configuration,
-      consoleUrl,
-      fetch,
-    })({
-      email: "founder@example.com",
+    const hostile = waitlistWelcomeContent({
+      email: "a@example.com",
+      fullName: "<script>alert(1)</script> Smith",
     });
 
-    const body = JSON.parse(String(requests[0]?.init.body));
-
-    expect(body.text).toContain(consoleUrl);
-    expect(body.html).toContain(consoleUrl);
-    expect(body.text).not.toContain("https://console.gradiated.com");
-    expect(body.html).not.toContain("https://console.gradiated.com");
+    expect(hostile.html).not.toContain("<script>");
+    expect(hostile.html).toContain("Hey &lt;script&gt;alert(1)&lt;/script&gt;");
   });
 
   it("reports a provider failure with a bounded code only", async () => {

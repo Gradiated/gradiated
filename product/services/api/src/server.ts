@@ -169,10 +169,7 @@ const createEmailSenders = () => {
     sendMagicLink: createResendMagicLinkSender(resend),
     sendOtp: createResendOtpSender(resend),
     sendInvitation: createResendInvitationSender(resend),
-    sendWaitlistWelcome: createResendWaitlistWelcomeSender({
-      ...resend,
-      consoleUrl: environment.CONSOLE_URL,
-    }),
+    sendWaitlistWelcome: createResendWaitlistWelcomeSender(resend),
     notifyEngineerOnboarding: createResendEngineerOnboardingNotifier(resend),
   };
 };

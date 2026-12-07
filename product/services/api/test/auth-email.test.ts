@@ -17,7 +17,7 @@ describe("magic-link email", () => {
     expect(content.text).toBe(
       "Sign in to Gradiated\n\nUse this link to sign in:\nhttps://api.example.com/verify?token=secret&next=/docs\n\nThis link expires in 10 minutes and can be used once.\n\nIf you did not request this email, you can ignore it.",
     );
-    expect(content.html).toContain('bgcolor="#f6f3ec"');
+    expect(content.html).toContain('bgcolor="#ffffff"');
     expect(content.html).toContain('<h1 class="email-title"');
     expect(content.html).toContain(">Sign in to Gradiated</h1>");
     expect(content.html).toContain(

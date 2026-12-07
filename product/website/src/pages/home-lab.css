@@ -786,10 +786,10 @@
 
 .gr-roadmap-head {
   display: grid;
-  justify-items: center;
-  gap: clamp(1.25rem, 2.2vw, 2rem);
+  justify-items: start;
+  gap: clamp(0.6rem, 1vw, 0.9rem);
   margin-block-end: calc(3 * var(--u));
-  text-align: center;
+  text-align: start;
 }
 
 .gr-root .gr-roadmap-eyebrow {
@@ -797,9 +797,145 @@
   /* A step back from the headline under it: the ink at reduced strength,
      so it holds in light and dark alike. */
   color: color-mix(in srgb, var(--color-text) 55%, transparent);
-  font: 700 clamp(0.875rem, 1.16vw, 1.25rem) / 1 var(--font-body);
+  font: 700 clamp(0.75rem, 0.9vw, 0.9375rem) / 1 var(--font-body);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+/* -- small, specialized models -------------------------------------------
+   Icons, title and the one action on the left; the case for it on the right.
+   The entrance runs once, when the section scrolls in: the icons rise and
+   settle into their overlap, then the words follow. */
+
+.gr-specialized {
+  --specialized-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: calc(2 * var(--u)) calc(4 * var(--u));
+  /* Room before the roadmap, so it doesn't read as the table's intro. */
+  margin-block-end: clamp(3rem, 8vw, 8rem);
+}
+
+.gr-specialized-lead {
+  display: grid;
+  justify-items: start;
+  gap: calc(1.25 * var(--u));
+}
+
+.gr-specialized-icons {
+  position: relative;
+  width: calc(5.5rem + 3.5rem);
+  height: 5.5rem;
+  margin-block-end: calc(0.25 * var(--u));
+}
+
+.gr-specialized-icon {
+  position: absolute;
+  top: 0;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 22%;
+  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.16));
+}
+
+.gr-specialized-icon--back {
+  left: 0;
+  rotate: -6deg;
+}
+
+.gr-specialized-icon--front {
+  left: 3.5rem;
+  rotate: 5deg;
+}
+
+.gr-root .gr-specialized-title {
+  max-width: 14ch;
+  margin: 0;
+  font-size: clamp(2.25rem, 3.25vw, 3.5rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.gr-specialized-actions {
+  margin-block-start: calc(0.5 * var(--u));
+}
+
+.gr-root .gr-specialized-copy {
+  max-width: 34rem;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 1.125rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+@media (max-width: 60rem) {
+  .gr-specialized {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gr-specialized-copy {
+    grid-row: 2;
+  }
+}
+
+/* The entrance. "waiting" is set only once the script runs, so without it (or
+   with reduced motion) the section simply shows. */
+.gr-specialized[data-reveal="waiting"] .gr-specialized-icon {
+  opacity: 0;
+  filter: blur(10px) drop-shadow(0 10px 18px rgb(0 0 0 / 0.16));
+  translate: 0 28px;
+  scale: 0.82;
+}
+
+.gr-specialized[data-reveal="waiting"] .gr-specialized-icon--back {
+  translate: 1.75rem 28px;
+  rotate: 0deg;
+}
+
+.gr-specialized[data-reveal="waiting"] .gr-specialized-icon--front {
+  translate: -1.75rem 28px;
+  rotate: 0deg;
+}
+
+.gr-specialized[data-reveal="waiting"]
+  :is(.gr-specialized-title, .gr-specialized-actions, .gr-specialized-copy) {
+  opacity: 0;
+  translate: 0 18px;
+}
+
+.gr-specialized[data-reveal="shown"] .gr-specialized-icon {
+  transition:
+    opacity 0.9s var(--specialized-ease),
+    filter 1.1s var(--specialized-ease),
+    translate 1.2s var(--specialized-ease),
+    scale 1.2s var(--specialized-ease),
+    rotate 1.4s var(--specialized-ease);
+}
+
+.gr-specialized[data-reveal="shown"] .gr-specialized-icon--front {
+  transition-delay: 0.12s;
+}
+
+.gr-specialized[data-reveal="shown"]
+  :is(.gr-specialized-title, .gr-specialized-actions, .gr-specialized-copy) {
+  transition:
+    opacity 0.9s var(--specialized-ease),
+    translate 1.1s var(--specialized-ease);
+}
+
+.gr-specialized[data-reveal="shown"] .gr-specialized-title {
+  transition-delay: 0.3s;
+}
+
+.gr-specialized[data-reveal="shown"] .gr-specialized-actions {
+  transition-delay: 0.42s;
+}
+
+.gr-specialized[data-reveal="shown"] .gr-specialized-copy {
+  transition-delay: 0.5s;
 }
 
 .gr-root .gr-roadmap-title {

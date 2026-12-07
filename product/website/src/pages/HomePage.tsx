@@ -14,6 +14,7 @@ import { CONSOLE_BASE_URL } from "../urls";
 import { ChipRunner } from "./ChipRunner";
 import { HeroCollage } from "./HeroCollage";
 import { ModelRoadmap } from "./ModelRoadmap";
+import { SpecializedModels } from "./SpecializedModels";
 import "../styles/index.css";
 import "./home-lab.css";
 
@@ -46,6 +47,12 @@ export const HomePage = (): ReactElement => (
             </div>
           </div>
         </div>
+      </Module>
+    </Band>
+
+    <Band>
+      <Module index={1}>
+        <SpecializedModels />
       </Module>
     </Band>
 

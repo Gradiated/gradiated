@@ -1,4 +1,5 @@
 import {
+  ApiKeySecretSchema,
   CredentialIdentitySchema,
   PlaygroundCredentialSchema,
   type CredentialIdentity,
@@ -97,6 +98,7 @@ export const createApiClient = (
   apiUrl: string,
   inferenceUrl: string,
   fetchApi: typeof fetch = fetch,
+  trainingUrl = "https://api.gradiated.com",
 ) => {
   const request = (
     caller: Caller,
@@ -158,6 +160,16 @@ export const createApiClient = (
     input: Record<string, unknown>,
     inferenceAuthorization: InferenceAuthorization,
   ): Promise<ToolCall> => {
+    if (
+      tool.upstream === "training" &&
+      (principal.identity.type !== "api_key" ||
+        !ApiKeySecretSchema.safeParse(principal.caller.credential).success)
+    )
+      return failure(
+        "Grad training tools require a workspace API key configured as the MCP bearer credential.",
+        "rejected",
+      );
+
     const unknown = Object.keys(input).filter(
       (name) => !tool.arguments.some((argument) => argument.name === name),
     );
@@ -172,50 +184,99 @@ export const createApiClient = (
 
     const values = [
       ...tool.fixed,
-      ...tool.arguments.flatMap(({ name, field, location }) =>
-        input[name] === undefined
-          ? []
-          : [{ field, location, value: input[name] }],
-      ),
+      ...tool.arguments.flatMap(({ name, field, location }) => {
+        const value =
+          input[name] === undefined ? tool.defaults?.[name] : input[name];
+        return value === undefined ? [] : [{ field, location, value }];
+      }),
     ];
-    const path = tool.path.replace(/\{(\w+)\}/g, (_, field: string) =>
-      encodeURIComponent(
-        String(
-          field === "workspace_id"
-            ? principal.identity.workspace_id
-            : (values.find((value) => value.field === field)?.value ?? ""),
-        ),
-      ),
-    );
-    const url = new URL(
-      path,
-      tool.upstream === "inference" ? inferenceUrl : apiUrl,
-    );
-    const body: Record<string, unknown> = {};
-
     for (const { field, location, value } of values) {
-      if (location === "query") appendQuery(url, field, value);
-      if (location === "body") body[field] = value;
+      if (
+        location === "path" &&
+        (typeof value !== "string" ||
+          value === "" ||
+          value === "." ||
+          value === "..")
+      )
+        return failure(
+          `${field} must be a non-empty path segment other than "." or "..".`,
+          "rejected",
+        );
+      if (tool.upstream === "training" && location === "query") {
+        const items = Array.isArray(value)
+          ? value
+          : value === null
+            ? []
+            : [value];
+        if (
+          items.some(
+            (item) => !["string", "number", "boolean"].includes(typeof item),
+          )
+        )
+          return failure(
+            `${field} must be a string, number or boolean.`,
+            "rejected",
+          );
+      }
     }
 
-    // A retry shares the first attempt's deadline, so one call never outlasts the pod's drain window.
-    const deadline =
-      Date.now() +
-      (tool.upstream === "inference" ? INFERENCE_TIMEOUT_MS : API_TIMEOUT_MS);
-    const send = async (authorization?: string) =>
-      request(principal.caller, url, {
-        method: tool.method.toUpperCase(),
-        ...(authorization ? { authorization } : {}),
-        timeoutMs: Math.max(deadline - Date.now(), 1),
-        ...(values.some(({ location }) => location === "body")
-          ? {
-              body: JSON.stringify(body),
-              headers: { "Content-Type": "application/json" },
-            }
-          : {}),
-      });
-
     try {
+      const path = tool.path.replace(/\{(\w+)\}/g, (_, field: string) =>
+        encodeURIComponent(
+          String(
+            field === "workspace_id"
+              ? principal.identity.workspace_id
+              : (values.find(
+                  (value) => value.field === field && value.location === "path",
+                )?.value ?? ""),
+          ),
+        ),
+      );
+      const upstreams = {
+        api: apiUrl,
+        inference: inferenceUrl,
+        training: trainingUrl,
+      };
+      const url = new URL(path, upstreams[tool.upstream]);
+      const body: Record<string, unknown> = {};
+      const headers: Record<string, string> = {};
+
+      for (const { field, location, value } of values) {
+        if (
+          location === "query" &&
+          (tool.upstream !== "training" || value !== null)
+        )
+          appendQuery(url, field, value);
+        if (location === "body") body[field] = value;
+        if (location === "header") {
+          if (
+            field !== "Idempotency-Key" ||
+            typeof value !== "string" ||
+            !/^[!-~]{1,255}$/.test(value)
+          )
+            return failure(
+              "idempotency_key must be 1 to 255 visible ASCII characters.",
+              "rejected",
+            );
+          headers[field] = value;
+        }
+      }
+      const hasBody = Object.keys(body).length > 0;
+      if (hasBody) headers["Content-Type"] = "application/json";
+
+      // A retry shares the first attempt's deadline, so one call never outlasts the pod's drain window.
+      const deadline =
+        Date.now() +
+        (tool.upstream === "inference" ? INFERENCE_TIMEOUT_MS : API_TIMEOUT_MS);
+      const send = async (authorization?: string) =>
+        request(principal.caller, url, {
+          method: tool.method.toUpperCase(),
+          ...(authorization ? { authorization } : {}),
+          timeoutMs: Math.max(deadline - Date.now(), 1),
+          ...(hasBody ? { body: JSON.stringify(body) } : {}),
+          headers,
+        });
+
       let response =
         tool.upstream === "inference"
           ? await send(await inferenceAuthorization(false))

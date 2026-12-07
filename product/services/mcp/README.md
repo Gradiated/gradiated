@@ -33,6 +33,38 @@ arguments or tools share a name. After adding an API route, run
 `src/prompts.ts` has the MCP prompts: task version reviews and comparisons,
 failed generations and usage.
 
+## Training
+
+Configure a workspace API key as the MCP bearer credential to use the
+`grad_*` training tools. They use the same schema as `grad tools describe`
+and call the Grad training API at `GRADIATED_TRAINING_URL` (defaults to
+`https://api.gradiated.com`). MCP OAuth credentials authorize the product
+tools for the consented workspace. Training credentials are forwarded
+only when the caller supplied a workspace API key.
+
+- Plan and start training with `grad_runs_plan` and `grad_runs_create`.
+  Preserve the idempotency key and input when retrying a create.
+- Use `grad_runs_get` for current status and results. Poll
+  `grad_runs_events` with its `tail_cursor` for progress.
+- Use `grad_runs_examples` with `{"id":"RUN_ID","fold":"report","limit":10}`.
+  Pass `next_cursor` for the next page, or `example_id` for a single prediction.
+- Call `grad_runs_metrics` with `{"id":"RUN_ID","max_points":200}` to
+  chart a whole run. MCP Apps hosts can switch between training loss, evaluation
+  metrics, spend, and throughput. Every host gets structured data and text.
+- Use `get_task` and `list_task_versions` for deployed models and versions.
+  Use the CLI for local files, full dataset exports, terminal streaming, and
+  publishing artifacts.
+
+The training catalog is generated from Grad's OpenAPI, using the same operations,
+argument schemas, defaults, and read/write hints shipped in the CLI. To update the
+checked-in snapshot, from a Grad checkout with the desired API changes, run:
+
+```sh
+node scripts/generate-sdks.mjs --agent-tools > /path/to/gradiated/product/services/mcp/src/tools/grad-tools.generated.json
+```
+
+Deploy API changes needed by new tool arguments before deploying the updated MCP catalog.
+
 ## Authentication
 
 Clients either sign in with OAuth or send a workspace API key. Both go in

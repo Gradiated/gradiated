@@ -11,6 +11,9 @@ import { createCredentials } from "../src/credentials.js";
 import { createMcpMetrics } from "../src/metrics.js";
 import { loadApiDocument } from "../src/openapi.js";
 import { buildTools } from "../src/tools/definitions.js";
+import trainingCatalog from "../src/tools/grad-tools.generated.json" with { type: "json" };
+import { trainingTools } from "../src/tools/training.js";
+import { trainingCurve } from "../src/training-curve.js";
 
 const workspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a94";
 const apiKey = `grad_${"a".repeat(43)}`;
@@ -54,7 +57,7 @@ const fakeVerifier = (
     return found;
   },
 ): Verifier => ({ verify });
-const tools = buildTools(loadApiDocument());
+const tools = [...buildTools(loadApiDocument()), ...trainingTools];
 const legacyToken = `grado_${"o".repeat(32)}`;
 
 const identity = (type: "api_key" | "oauth_token", authorization = "") => ({
@@ -191,6 +194,7 @@ const testApp = ({
     "http://api.internal",
     "http://inference.internal",
     fetchApi as typeof fetch,
+    "http://training.internal",
   );
   const app = createApp({
     api: client,
@@ -862,5 +866,125 @@ describe("the index page", () => {
     expect(await metrics.registry.metrics()).toContain(
       'gradiated_mcp_http_requests_total{method="GET",route="/",status="200",service="mcp"} 1',
     );
+  });
+});
+
+describe("shared Grad training tools", () => {
+  it("advertises the exact shared arguments and serves the chart as an MCP Apps resource", async () => {
+    const { app } = testApp();
+    const { result } = await (await rpc(app, "tools/list")).json();
+    const advertised = result.tools.filter(({ name }: { name: string }) =>
+      name.startsWith("grad_"),
+    );
+    expect(
+      advertised.map(
+        ({ name, inputSchema }: { name: string; inputSchema: unknown }) => ({
+          name,
+          inputSchema,
+        }),
+      ),
+    ).toEqual(
+      trainingCatalog.tools.map(({ name, inputSchema }) => ({
+        name,
+        inputSchema,
+      })),
+    );
+    const metrics = advertised.find(
+      ({ name }: { name: string }) => name === "grad_runs_metrics",
+    );
+    expect(metrics._meta.ui.resourceUri).toBe(trainingCurve.uri);
+
+    const list = await (await rpc(app, "resources/list")).json();
+    expect(list.result.resources).toEqual([trainingCurve]);
+    const read = await (
+      await rpc(app, "resources/read", { uri: trainingCurve.uri })
+    ).json();
+    const [resource] = read.result.contents;
+    expect(resource.mimeType).toBe("text/html;profile=mcp-app");
+    expect(resource._meta.ui.csp).toEqual({});
+    expect(resource.text).toContain("ui/notifications/tool-result");
+    expect(resource.text).toContain("Evaluation loss");
+  });
+
+  it("uses the caller's workspace key, sends the same filters and supports pagination", async () => {
+    const page = {
+      available: true,
+      data: [{ id: "e1", fold: "report" }],
+      next_cursor: "next",
+      total: 26,
+    };
+    const { app, fetchApi } = testApp({
+      api: (url) =>
+        url.host === "training.internal" ? Response.json(page) : undefined,
+    });
+    const args = {
+      id: "run_123",
+      fold: "report",
+      q: "a b",
+      filter: "disagree",
+    };
+    const result = await callTool(app, "grad_runs_examples", args);
+    expect(result.structuredContent).toEqual(page);
+    expect(echoed(result)).toEqual(page);
+
+    const [input, init] = calls(fetchApi, "/v1/runs/run_123/examples")[0]!;
+    const url = new URL(String(input));
+    expect(url.host).toBe("training.internal");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      fold: "report",
+      q: "a b",
+      filter: "disagree",
+      limit: "10",
+    });
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      `Bearer ${apiKey}`,
+    );
+    expect(init?.redirect).toBe("error");
+
+    await callTool(app, "grad_runs_examples", {
+      ...args,
+      limit: 3,
+      cursor: "next",
+    });
+    const [next] = calls(fetchApi, "/v1/runs/run_123/examples")[1]!;
+    expect(new URL(String(next)).searchParams.get("limit")).toBe("3");
+    expect(new URL(String(next)).searchParams.get("cursor")).toBe("next");
+  });
+
+  it("forwards the write body and key and rejects OAuth or invalid paths before training", async () => {
+    const { app, fetchApi } = testApp();
+    const result = await callTool(app, "grad_runs_resume", {
+      id: "run_123",
+      max_cost_usd: 2,
+      idempotency_key: "resume-123",
+    });
+    expect(result.isError).toBeUndefined();
+    const [, init] = calls(fetchApi, "/v1/runs/run_123/resume")[0]!;
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ max_cost_usd: 2 });
+    expect(new Headers(init?.headers).get("idempotency-key")).toBe(
+      "resume-123",
+    );
+
+    const oauth = await callTool(
+      app,
+      "grad_runs_get",
+      { id: "run_123" },
+      oauthToken,
+    );
+    expect(oauth.isError).toBe(true);
+    expect(oauth.content[0].text).toContain("workspace API key");
+    const path = await callTool(app, "grad_runs_get", { id: ".." });
+    expect(path.isError).toBe(true);
+    const workspace = await callTool(app, "grad_runs_get", {
+      id: "run_123",
+      workspace_id: workspaceId,
+    });
+    expect(workspace.isError).toBe(true);
+    expect(
+      fetchApi.mock.calls.filter(
+        ([url]) => new URL(String(url)).host === "training.internal",
+      ),
+    ).toHaveLength(1);
   });
 });

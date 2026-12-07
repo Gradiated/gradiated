@@ -10,6 +10,7 @@ import { parseMcpEnvironment } from "./environment.js";
 import { createMcpMetrics, startMetricsServer } from "./metrics.js";
 import { loadApiDocument } from "./openapi.js";
 import { buildTools } from "./tools/definitions.js";
+import { trainingTools } from "./tools/training.js";
 
 const environment = parseMcpEnvironment();
 const metrics = createMcpMetrics();
@@ -46,6 +47,8 @@ const valkeyStore = (client: NonNullable<typeof valkey>): CacheStore => {
 const api = createApiClient(
   environment.GRADIATED_API_URL,
   environment.GRADIATED_INFERENCE_URL,
+  fetch,
+  environment.GRADIATED_TRAINING_URL,
 );
 const cache = createCredentialCache(
   valkey ? valkeyStore(valkey) : undefined,
@@ -57,7 +60,7 @@ void accessTokens.jwks.prefetch();
 const app = createApp({
   accessTokens: accessTokens.verifier,
   api,
-  tools: buildTools(loadApiDocument()),
+  tools: [...buildTools(loadApiDocument()), ...trainingTools],
   credentials: createCredentials(api, cache, metrics),
   metrics,
   publicUrl: environment.MCP_PUBLIC_URL,

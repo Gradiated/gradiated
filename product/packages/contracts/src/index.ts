@@ -1,4 +1,5 @@
 export {
+  ApiKeySecretSchema,
   OpenRouterModelIdSchema,
   OrganizationIdParamsSchema,
   TimestampSchema,

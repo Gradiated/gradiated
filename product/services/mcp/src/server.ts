@@ -4,20 +4,23 @@ import {
   ErrorCode,
   GetPromptRequestSchema,
   ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
   ListToolsRequestSchema,
   McpError,
+  ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
 import type { ApiClient, Principal } from "./api-client.js";
 import type { Credentials } from "./credentials.js";
 import type { McpMetrics } from "./metrics.js";
 import { PROMPTS } from "./prompts.js";
+import { trainingCurve, trainingCurveHtml } from "./training-curve.js";
 import type { ToolDefinition } from "./tools/definitions.js";
 
 export const SERVER_INFO = { name: "gradiated", version: "0.2.0" };
 
 const INSTRUCTIONS =
-  "Tools for one Gradiated workspace: models, usage, generations, tasks, their trained versions and those versions' reports and files, and calling models. The workspace comes from the credential; tools never take a workspace ID. Tasks, versions and files are named by their names.";
+  "Tools for one Gradiated workspace: models, usage, generations, tasks, their trained versions and those versions' reports and files, and calling models. The workspace comes from the credential; tools never take a workspace ID. Tasks, versions and files are named by their names. Grad training tools use a workspace API key and share argument schemas with grad tools.";
 
 export interface ServerContext {
   tools: readonly ToolDefinition[];
@@ -30,8 +33,13 @@ export const createMcpServer = (
   { tools, api, credentials, metrics }: ServerContext,
   principal: Principal,
 ): Server => {
+  const hasTrainingCurve = tools.some((tool) => tool.view === "training-curve");
   const server = new Server(SERVER_INFO, {
-    capabilities: { tools: {}, prompts: {} },
+    capabilities: {
+      tools: {},
+      prompts: {},
+      ...(hasTrainingCurve ? { resources: {} } : {}),
+    },
     instructions: INSTRUCTIONS,
   });
 
@@ -44,6 +52,7 @@ export const createMcpServer = (
         inputSchema,
         outputSchema,
         annotations,
+        view,
       }) => ({
         name,
         title,
@@ -51,9 +60,35 @@ export const createMcpServer = (
         inputSchema,
         ...(outputSchema ? { outputSchema } : {}),
         annotations,
+        ...(view === "training-curve"
+          ? { _meta: { ui: { resourceUri: trainingCurve.uri } } }
+          : {}),
       }),
     ),
   }));
+
+  if (hasTrainingCurve) {
+    server.setRequestHandler(ListResourcesRequestSchema, () => ({
+      resources: [trainingCurve],
+    }));
+    server.setRequestHandler(ReadResourceRequestSchema, ({ params }) => {
+      if (params.uri !== trainingCurve.uri)
+        throw new McpError(
+          ErrorCode.InvalidParams,
+          `Unknown resource ${params.uri}.`,
+        );
+      return {
+        contents: [
+          {
+            uri: trainingCurve.uri,
+            mimeType: trainingCurve.mimeType,
+            text: trainingCurveHtml,
+            _meta: { ui: { csp: {} } },
+          },
+        ],
+      };
+    });
+  }
 
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const tool = tools.find(({ name }) => name === params.name);

@@ -11,6 +11,7 @@ const EnvironmentSchema = z.object({
   METRICS_PORT: z.coerce.number().int().min(1).max(65_535).default(9_464),
   // Where this service reaches the API and the inference proxy; in production, the in-cluster services.
   GRADIATED_API_URL: z.url().default("http://127.0.0.1:3001"),
+  GRADIATED_TRAINING_URL: z.url().default("https://api.gradiated.com"),
   GRADIATED_INFERENCE_URL: z.url().default("http://127.0.0.1:3003"),
   MCP_PUBLIC_URL: z.url().default("https://mcp.gradiated.com"),
   CONSOLE_URL: z.url().default("https://console.gradiated.com"),

@@ -188,10 +188,13 @@ export const gradHandlers = ({
         );
       const run = findRun(params.id);
       if (!run) return problem(404, "not_found", "Run not found");
-      const fallback =
-        typeof run.evalReport?.fallbackModel === "string"
-          ? run.evalReport.fallbackModel
-          : null;
+      // Story reports are grad's wire shape (snake_case), cast to EvalReport.
+      const report = run.evalReport as unknown as Record<
+        string,
+        unknown
+      > | null;
+      const reported = report?.fallbackModel ?? report?.fallback_model;
+      const fallback = typeof reported === "string" ? reported : null;
 
       return json(
         examplesPage(

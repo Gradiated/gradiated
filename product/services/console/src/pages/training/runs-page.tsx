@@ -29,6 +29,7 @@ import { useRuns, useTrainers } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatCost } from "@/lib/grad/format";
 import { RECIPE_LABEL } from "@/lib/grad/labels";
+import { runModelId } from "@/lib/grad/run-report";
 import {
   mergePaginatedUnifiedRuns,
   type RunsKindFilter,
@@ -396,7 +397,7 @@ export const UnifiedRunsTable = ({
                 </TableCell>
                 <TableCell className="max-w-56">
                   <ModelLabel
-                    id={run.resolvedConfig.model}
+                    id={runModelId(run)}
                     className="text-sm text-foreground"
                   />
                 </TableCell>

@@ -150,7 +150,6 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
     expect(TRAINING_ITEMS.map((item) => [item.label, item.to])).toEqual([
       ["Datasets", "/training/datasets"],
       ["Runs", "/training/runs"],
-      ["Artifacts", "/training/artifacts"],
       ["Deployed models", "/tasks"],
     ]);
 

@@ -222,27 +222,6 @@ export const useArtifact = (id: string | null) => {
   });
 };
 
-export const useArtifacts = (q?: string) => {
-  const { workspaceId, session } = useGrad();
-  const trimmed = q?.trim() || undefined;
-
-  return useInfiniteQuery({
-    queryKey: [...gradKeys.artifacts(workspaceId), trimmed ?? ""],
-    queryFn: ({ pageParam, signal }) =>
-      requireSession(session).listArtifacts(
-        {
-          limit: LIST_LIMIT,
-          ...(trimmed ? { q: trimmed } : {}),
-          ...(pageParam ? { cursor: pageParam } : {}),
-        },
-        { signal },
-      ),
-    initialPageParam: "",
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: Boolean(session),
-  });
-};
-
 /** True when any loaded trainers page contains a busy (`queued`, `loading`, or `ready`) trainer. */
 export const hasBusyTrainerInPages = (
   pages: ReadonlyArray<{ data: readonly Trainer[] }> | undefined,

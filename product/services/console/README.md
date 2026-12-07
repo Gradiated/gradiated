@@ -67,7 +67,7 @@ also cover incomplete streaming content and narrow screens.
 ## Training
 
 grad is the console's training experience. `/training/runs`,
-`/training/datasets`, `/training/artifacts` and Usage → Training are its pages;
+`/training/datasets` and Usage → Training are its pages;
 "Train a model" links in the console open `/training/runs/new`. No feature flag
 gates them: they exist whenever the build sets `VITE_GRAD_API_URL` (production
 builds set it to `https://api.gradiated.com`, which routes grad's `/v1` paths;

@@ -2,7 +2,9 @@ import { Grad } from "@gradiated/grad";
 import { describe, expect, it } from "vitest";
 
 import {
+  decisionGo,
   decisionPydantic,
+  decisionRust,
   decisionTypeScript,
   scoreScale,
   decisionReportOf,
@@ -10,6 +12,7 @@ import {
   isMissingExamplesRoute,
   noExamples,
   pyField,
+  yesNoAsConfidence,
   pyFields,
   decisionPython,
   formatPercent,
@@ -362,5 +365,105 @@ describe("run report", () => {
         calibration: null,
       } as never),
     ).toEqual({ kind: "ints", values: [1, 3, 5] });
+  });
+});
+
+describe("yesNoAsConfidence", () => {
+  const bin = (lo: number, count: number, p: number, y: number) => ({
+    lo,
+    hi: lo + 0.1,
+    count,
+    meanPredicted: p,
+    meanObserved: y,
+  });
+
+  it("folds each P(yes) bin below 0.5 onto its mirror, weighted by count", () => {
+    const folded = yesNoAsConfidence([
+      bin(0, 10, 0.05, 0.1),
+      bin(0.3, 0, 0.35, 0.4),
+      bin(0.6, 20, 0.65, 0.6),
+      bin(0.9, 30, 0.95, 0.9),
+    ] as never);
+
+    expect(folded.map((b) => [b.lo, b.count])).toEqual([
+      [0.6, 20],
+      [0.9, 40],
+    ]);
+    expect(folded[1]!.meanPredicted).toBeCloseTo(0.95);
+    expect(folded[1]!.meanObserved).toBeCloseTo(0.9);
+  });
+});
+
+describe("Go and Rust decision snippets", () => {
+  const yesNo = (text: string) =>
+    ({
+      type: "noul",
+      text,
+      options: ["true", "false"],
+      examples: { train: 1, selection: 0, report: 0 },
+      labels: { train: {}, report: {} },
+      training: null,
+      calibration: null,
+    }) as never;
+
+  it("never repeats a field name, even after numbering", () => {
+    const fields = decisionRust("m", {
+      foo: yesNo("a"),
+      foo2: yesNo("b"),
+      "foo!": yesNo("c"),
+    })
+      .split("\n")
+      .flatMap((l) => /^ {4}(\w+): bool,$/.exec(l)?.[1] ?? []);
+
+    expect(fields).toEqual(["foo", "foo2", "foo3"]);
+  });
+
+  it("never names a Rust enum after the schema struct", () => {
+    const choice = {
+      type: "choice",
+      text: "Which?",
+      options: ["a", "b"],
+      examples: { train: 1, selection: 0, report: 0 },
+      labels: { train: {}, report: {} },
+      training: null,
+      calibration: null,
+    } as never;
+
+    const code = decisionRust("category", { category: choice });
+
+    expect(code).toContain("struct Category {");
+    expect(code).toContain("enum Category2 {");
+  });
+
+  it("writes Rust string literals Rust accepts", () => {
+    const choice = {
+      type: "choice",
+      text: "Which?",
+      options: ["a\bb", 'say "hi"\\', "x\u0000"],
+      examples: { train: 1, selection: 0, report: 0 },
+      labels: { train: {}, report: {} },
+      training: null,
+      calibration: null,
+    } as never;
+
+    const code = decisionRust("m", { pick: choice });
+
+    expect(code).toContain('#[serde(rename = "a\\u{8}b")]');
+    expect(code).toContain('#[serde(rename = "say \\"hi\\"\\\\")]');
+    expect(code).toContain('#[serde(rename = "x\\u{0}")]');
+  });
+
+  it("renames Rust keywords and keeps the trained name", () => {
+    const code = decisionRust("m", { type: yesNo("Kind?") });
+
+    expect(code).toContain('#[serde(rename = "type")]');
+    expect(code).toContain("    type_: bool,");
+  });
+
+  it("keeps backslashes and backticks in Go tags", () => {
+    const code = decisionGo("m", { "path\\name": yesNo("Use `x`?") });
+
+    expect(code).toContain('json:\\"path\\\\\\\\name\\"');
+    expect(code).not.toContain("'x'");
   });
 });

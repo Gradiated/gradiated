@@ -11,7 +11,6 @@ import {
   LogOut,
   Logs,
   MessagesSquare,
-  Package,
   PackageOpen,
   Plus,
   Rocket,
@@ -86,7 +85,6 @@ export const TRAINING_ITEMS: NavGroup["items"] = [
     icon: FlaskRound,
     activeRoutes: ["/training/runs", "/training/trainers"],
   },
-  { to: "/training/artifacts", label: "Artifacts", icon: Package },
   DEPLOYED_MODELS_ITEM,
 ];
 

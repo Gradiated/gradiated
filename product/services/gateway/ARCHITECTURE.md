@@ -138,6 +138,15 @@ rejected, never silently dropped. Instructions and descriptions accept JSON valu
 Model and question names are 1..200 UTF-16 code units; an optional, non-null
 session ID is 1..256. Shared accepted/rejected fixtures test TypeScript parity.
 
+For a deployed decision version, the gateway validates each requested question
+against that version's trained names, types, choice options and score level
+counts. It fills omitted `instructions` and `criteria` from the saved training
+contract before dispatch. Supplied fields, including JSON `null` where the
+question type permits it, take precedence. Versions published before wording
+was stored continue to use caller-supplied wording. Question errors keep the
+`invalid_request` code and include a field path such as
+`questions.injection.type` and the expected value.
+
 The question bound is shared with every runtime through Kev's `kev_http` adapter
 (`MAX_QUESTIONS`), which Decider, Linden and the PostHog runtimes reuse. It is a
 backstop, not the work bound: each runtime's own token limits (Kev and Decider
@@ -160,7 +169,10 @@ two-decimal rounding; score indices and bounds are validated. Safe integer
 usage requires `cached_input_tokens <= input_tokens` and `output_tokens == 0`.
 Normalized cache-write and reasoning usage are also zero: this is prefill-only
 inference, and serializing answers creates no billable generated tokens.
-The returned model is rewritten to the requested public model ID.
+The returned model identifies the resolved public version. The body includes
+`latency_ms` when the runtime reports it. The `Server-Timing: systemone;dur=…`
+header reports elapsed gateway handling after body receipt in milliseconds and
+is exposed to browser clients.
 
 ### Atomic financial mutations
 
@@ -1058,7 +1070,9 @@ honour before their own backoff:
 
 Every inference response, successful or not, carries its generation ID in
 both `x-gradiated-generation-id` and `x-typesafe-request-id`, the header the
-TypeSafe SDK reads as `requestId`.
+TypeSafe SDK reads as `requestId`. Applications can associate this returned ID
+with their own correlation ID in client telemetry. The generation ID also keys
+settlement, while `session_id` controls runtime affinity across calls.
 
 Errors caused by caller input do not mark readiness unhealthy. Valkey
 unavailability, configured-runtime unavailability, invalid loaded catalog

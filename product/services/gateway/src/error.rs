@@ -10,6 +10,10 @@ pub enum GatewayError {
     InvalidRequest {
         param: Option<String>,
     },
+    InvalidQuestion {
+        param: String,
+        message: String,
+    },
     UnsupportedParameter {
         param: Option<String>,
     },
@@ -61,6 +65,13 @@ impl GatewayError {
         }
     }
 
+    pub(crate) fn invalid_question(param: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::InvalidQuestion {
+            param: param.into(),
+            message: message.into(),
+        }
+    }
+
     pub fn unsupported_parameter(param: &str) -> Self {
         Self::UnsupportedParameter {
             param: bounded_param(Some(param)),
@@ -76,6 +87,7 @@ impl GatewayError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::InvalidRequest { .. }
+            | Self::InvalidQuestion { .. }
             | Self::UnsupportedParameter { .. }
             | Self::ContextLengthExceeded { .. } => StatusCode::BAD_REQUEST,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
@@ -97,7 +109,7 @@ impl GatewayError {
 
     pub fn code(&self) -> &'static str {
         match self {
-            Self::InvalidRequest { .. } => "invalid_request",
+            Self::InvalidRequest { .. } | Self::InvalidQuestion { .. } => "invalid_request",
             Self::UnsupportedParameter { .. } => "unsupported_parameter",
             Self::ContextLengthExceeded { .. } => "context_length_exceeded",
             Self::PayloadTooLarge => "payload_too_large",
@@ -134,6 +146,7 @@ impl GatewayError {
             | Self::RuntimeUnavailable
             | Self::FinalizationUnavailable => "api_error",
             Self::InvalidRequest { .. }
+            | Self::InvalidQuestion { .. }
             | Self::UnsupportedParameter { .. }
             | Self::ContextLengthExceeded { .. }
             | Self::PayloadTooLarge
@@ -143,9 +156,10 @@ impl GatewayError {
         }
     }
 
-    pub(crate) fn message(&self) -> &'static str {
+    pub(crate) fn message(&self) -> &str {
         match self {
             Self::InvalidRequest { .. } => "The request is invalid.",
+            Self::InvalidQuestion { message, .. } => message,
             Self::UnsupportedParameter { .. } => {
                 "The requested model does not support this parameter."
             }
@@ -181,6 +195,7 @@ impl GatewayError {
             Self::InvalidRequest { param }
             | Self::UnsupportedParameter { param }
             | Self::ContextLengthExceeded { param } => param.as_deref(),
+            Self::InvalidQuestion { param, .. } => Some(param),
             Self::ModelNotFound | Self::ModelUnavailable => Some("model"),
             Self::PayloadTooLarge
             | Self::InvalidApiKey

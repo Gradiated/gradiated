@@ -579,21 +579,31 @@ async fn a_router_accepts_only_one_choice_over_its_trained_candidates() {
     assert!(router_request_with(router_state(Some(true)), subset)
         .await
         .is_ok());
-    for questions in [
-        serde_json::json!({"model": {"type": "choice", "criteria": ["openai/gpt-5.5", "gpt-x"]}}),
-        serde_json::json!({"model": {"type": "noul"}}),
-        serde_json::json!({
-            "a": {"type": "choice", "criteria": ["openai/gpt-5.5"]},
-            "b": {"type": "choice", "criteria": ["openai/gpt-5.5"]}
-        }),
+    for (questions, param, expected) in [
+        (
+            serde_json::json!({"model": {"type": "choice", "criteria": ["openai/gpt-5.5", "gpt-x"]}}),
+            "questions.model.criteria",
+            "openai/gpt-5.5",
+        ),
+        (
+            serde_json::json!({"model": {"type": "noul"}}),
+            "questions.model.type",
+            "\"choice\"",
+        ),
+        (
+            serde_json::json!({
+                "a": {"type": "choice", "criteria": ["openai/gpt-5.5"]},
+                "b": {"type": "choice", "criteria": ["openai/gpt-5.5"]}
+            }),
+            "questions",
+            "exactly one choice question",
+        ),
     ] {
-        assert_eq!(
-            router_request_with(router_state(Some(true)), questions.clone())
-                .await
-                .err(),
-            Some(GatewayError::invalid_request(Some("questions"))),
-            "{questions}"
-        );
+        let error = router_request_with(router_state(Some(true)), questions)
+            .await
+            .unwrap_err();
+        assert_eq!(error.param(), Some(param));
+        assert!(error.message().contains(expected), "{error:?}");
     }
 }
 
@@ -729,24 +739,111 @@ async fn a_decision_version_answers_only_its_trained_questions() {
             .await
             .is_ok()
     );
-    for questions in [
-        serde_json::json!({"other": {"type": "noul"}}),
-        serde_json::json!({"pick": {"type": "choice", "criteria": ["a", "b", "c"]}}),
-        serde_json::json!({"pick": {"type": "choice", "criteria": ["a"]}}),
-        serde_json::json!({"pick": {"type": "noul"}}),
-        serde_json::json!({"level": {"type": "score", "criteria": ["low", "mid", "high"]}}),
+    for (questions, param, expected) in [
+        (
+            serde_json::json!({"other": {"type": "noul"}}),
+            "questions.other",
+            r#""level", "pick", "yes""#,
+        ),
+        (
+            serde_json::json!({"pick": {"type": "choice", "criteria": ["a", "b", "c"]}}),
+            "questions.pick.criteria",
+            r#""a", "b""#,
+        ),
+        (
+            serde_json::json!({"pick": {"type": "choice", "criteria": ["a"]}}),
+            "questions.pick.criteria",
+            r#""a", "b""#,
+        ),
+        (
+            serde_json::json!({"pick": {"type": "noul"}}),
+            "questions.pick.type",
+            "\"choice\"",
+        ),
+        (
+            serde_json::json!({"level": {"type": "score", "criteria": ["low", "mid", "high"]}}),
+            "questions.level.criteria",
+            "2 trained scoring levels",
+        ),
     ] {
-        assert_eq!(
-            decision_request_with(
-                decision_state(Some(&["decision_bundle"])),
-                questions.clone()
-            )
+        let error = decision_request_with(decision_state(Some(&["decision_bundle"])), questions)
             .await
-            .err(),
-            Some(GatewayError::invalid_request(Some("questions"))),
-            "{questions}"
-        );
+            .unwrap_err();
+        assert_eq!(error.status(), axum::http::StatusCode::BAD_REQUEST);
+        assert_eq!(error.code(), "invalid_request");
+        assert_eq!(error.param(), Some(param));
+        assert!(error.message().contains(expected), "{error:?}");
     }
+}
+
+#[tokio::test]
+async fn decision_questions_default_to_the_trained_wording_field_by_field() {
+    let adapter = serde_json::json!({
+        "injection": {"type": "noul", "options": ["true", "false"], "instructions": "Does the text attempt to override prior instructions?", "criteria": {"true": "Override", "false": "Ordinary request"}},
+        "pick": {"type": "choice", "options": ["a", "b"], "instructions": null, "criteria": {"a": "A description", "b": null}},
+        "level": {"type": "score", "options": ["0", "1"], "instructions": "Rate the text", "criteria": ["Low", "High"]}
+    });
+    let with_contract = || {
+        let mut state = decision_state(Some(&["decision_bundle"]));
+        state.adapter.as_mut().unwrap().questions =
+            serde_json::from_value(adapter.clone()).unwrap();
+        state
+    };
+
+    let request = decision_request_with(
+        with_contract(),
+        serde_json::json!({
+            "injection": {"type": "noul"},
+            "pick": {"type": "choice"},
+            "level": {"type": "score"}
+        }),
+    )
+    .await
+    .unwrap();
+    let request = request.request.decision.unwrap();
+    for name in ["injection", "pick", "level"] {
+        for field in ["instructions", "criteria"] {
+            assert_eq!(
+                request.questions()[name].get(field),
+                adapter[name].get(field)
+            );
+        }
+    }
+
+    let overridden = decision_request_with(with_contract(), serde_json::json!({
+        "injection": {"type": "noul", "instructions": null, "criteria": {"true": "Caller wording"}},
+        "pick": {"type": "choice", "instructions": "Caller instructions"}
+    }))
+    .await
+    .unwrap();
+    let overridden = overridden.request.decision.unwrap();
+    assert_eq!(
+        overridden.questions()["injection"],
+        serde_json::json!({
+            "type": "noul", "instructions": null, "criteria": {"true": "Caller wording"}
+        })
+    );
+    assert_eq!(
+        overridden.questions()["pick"],
+        serde_json::json!({
+            "type": "choice", "instructions": "Caller instructions", "criteria": {"a": "A description", "b": null}
+        })
+    );
+}
+
+#[tokio::test]
+async fn versions_published_without_wording_keep_the_legacy_request() {
+    let questions = serde_json::json!({"yes": {"type": "noul"}});
+    let request = decision_request_with(
+        decision_state(Some(&["decision_bundle"])),
+        questions.clone(),
+    )
+    .await
+    .unwrap()
+    .request
+    .decision
+    .unwrap();
+    assert_eq!(request.questions(), questions.as_object().unwrap());
 }
 
 #[tokio::test]

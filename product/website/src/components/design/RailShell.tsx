@@ -10,7 +10,7 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Arrow } from "./icons";
-import { Logo } from "./Logo";
+import { ModelThumb } from "./ModelThumb";
 import { FEATURED_WRITING as WRITING_PICKS, NOTE_ART } from "../../library-art";
 import { models } from "../../models";
 import { paperMeta } from "../../papers/meta";
@@ -144,6 +144,7 @@ type Model = {
   icon?: string;
   /** One of our own models: the Gradiated mark instead of an icon. */
   gradiated?: boolean;
+  thumbnail?: string;
 };
 
 /* Every model with a page, in the models page's order. */
@@ -153,6 +154,7 @@ const RAIL_MODELS: readonly Model[] = models.map((model) => ({
   href: `/models/${model.slug}/`,
   icon: model.icon,
   gradiated: model.gradiated,
+  thumbnail: model.thumbnail,
 }));
 
 type Paper = {
@@ -395,38 +397,9 @@ const RailThemeToggle = ({
   );
 };
 
-const tileLuminance = (hex: string): number => {
-  const n = parseInt(hex.slice(1), 16);
-  return (
-    (0.2126 * ((n >> 16) & 255) +
-      0.7152 * ((n >> 8) & 255) +
-      0.0722 * (n & 255)) /
-    255
-  );
-};
-
-/* Model tiles carry a palette colour with the provider's mark struck
-   WHITE — never its brand colour. A model of ours with no mark wears
-   its initial in our face. (The texture pass joins with the shared
-   package; the lab renders these over EnergyField stills.) */
-const ModelTile = ({ color, gradiated, icon, name }: Model): ReactElement => (
-  <span className="gr-rail-model-tile" style={{ background: color }}>
-    {gradiated ? (
-      <span className="gr-rail-model-mark">
-        <Logo mark />
-      </span>
-    ) : icon ? (
-      <img alt="" src={icon} style={{ filter: "brightness(0) invert(1)" }} />
-    ) : (
-      <span
-        className="gr-rail-model-initial"
-        style={{
-          color: tileLuminance(color) > 0.55 ? "#ffffff" : "#ffffff",
-        }}
-      >
-        {name[0]}
-      </span>
-    )}
+const ModelTile = (model: Model): ReactElement => (
+  <span className="gr-rail-model-tile">
+    <ModelThumb {...model} />
   </span>
 );
 

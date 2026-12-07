@@ -114,8 +114,8 @@ export const ModelRoadmap = (): ReactElement => {
   return (
     <Band>
       <Module id="model-roadmap" index={1}>
-        {/* As designed (Figma "New Home"): a small capitals eyebrow over the
-            promise, centred. The eyebrow names the table. */}
+        {/* A small capitals eyebrow over the promise, left-aligned like the
+            sections above it. The eyebrow names the table. */}
         <header className="gr-roadmap-head">
           <p className="gr-roadmap-eyebrow" id="model-roadmap-title">
             Model roadmap

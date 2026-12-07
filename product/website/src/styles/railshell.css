@@ -746,9 +746,27 @@
   overflow: hidden;
 }
 
-.gr-rail-model-tile img {
-  width: 22px;
-  height: 22px;
+/* The tile is the shared ModelThumb, but in the menu it keeps the papers'
+   corner rather than the app-icon one. A finished icon draws its own
+   rounded corners, so it is cropped past them and clipped here instead. */
+.gr-rail-model-tile .gr-model-thumb {
+  border-radius: var(--radius);
+}
+
+.gr-rail-model-tile .gr-model-thumb--image {
+  scale: 1.2;
+  border-radius: 0;
+}
+
+/* Cropped, a dark icon loses its rim against the dark menu; a hairline
+   keeps it reading as a tile. */
+.gr-rail-model-tile:has(> .gr-model-thumb--image)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 /* A paper's tile carries its short name, set in the mono face like code,

@@ -37,6 +37,7 @@ export type { CollageLayer } from "./CollageHero";
 export { EnergyField } from "./EnergyField";
 export type { EnergyFieldProps } from "./EnergyField";
 export { LoopSection } from "./LoopSection";
+export { ModelThumb } from "./ModelThumb";
 export { ModelArt } from "./ModelArt";
 export { ModelMarquee } from "./ModelMarquee";
 export { PhoneFlow } from "./PhoneFlow";

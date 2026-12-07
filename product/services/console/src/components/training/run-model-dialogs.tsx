@@ -294,12 +294,16 @@ export const DeployRunDialog = ({
 }) => {
   const [lang, setLang] = useState<Language>("python");
   const name = deployment?.task ?? deployName(run);
+  const model =
+    deployment && !deployment.version.is_production
+      ? `${name}@${deployment.version.name}`
+      : name;
   const decision = decisionReportOf(run.evalReport);
   const code =
     shape === "router"
-      ? ROUTER_CODE[lang](name, routerCandidates(run))
+      ? ROUTER_CODE[lang](model, routerCandidates(run))
       : decision
-        ? DECISION_CODE[lang](name, decision.questions)
+        ? DECISION_CODE[lang](model, decision.questions)
         : null;
 
   return (

@@ -86,6 +86,7 @@ export const useArtifactDeployments = (
         (r.data ?? [])
           .filter(
             (v) =>
+              v.status === "available" &&
               "source" in v.adapter &&
               v.adapter.source?.artifact_id === artifactRef,
           )

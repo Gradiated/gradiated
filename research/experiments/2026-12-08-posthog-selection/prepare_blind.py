@@ -13,14 +13,24 @@ def main():
     p.add_argument("repo",type=Path)
     p.add_argument("inventories",type=Path)
     p.add_argument("output",type=Path)
+    p.add_argument("--states",nargs="*",type=Path,default=[])
     a=p.parse_args()
+    state={}
+    for file in a.states:
+        for record in map(json.loads,file.open()):
+            state[record["sha"]]={"branch":record["branch"],"day":record["created"][:10],"pr":record["pr"],"source":record["src"]}
     a.output.mkdir(exist_ok=True,parents=True)
     records=[]
     pools=[]
+    seen={}
     for f in sorted(a.inventories.rglob("*.inventory.json")):
         data=json.loads(f.read_text())
         s=data["sha"]
-        if any(c["sha"]==s for c in records): continue
+        if s in seen:
+            if seen[s]!=(data["base"],data["paths"]):
+                raise ValueError(f"Conflicting inventories for {s}")
+            continue
+        seen[s]=(data["base"],data["paths"])
         base=data["base"]
         assert re.fullmatch("[a-f0-9]{40}",s) and re.fullmatch("[a-f0-9]{40}",base)
         missing=[]
@@ -31,7 +41,7 @@ def main():
         for oid in missing:
             subprocess.run(["git","-C",str(a.repo),"fetch","--no-tags","--no-write-fetch-head","origin",oid],check=True,timeout=240)
         non_test=[x for x in data["changed"] if not re.search(r"\.(?:test|spec)\.[jt]sx?$",x)]
-        records.append(dict(sha=s,merge_base=base,src=non_test,n_universe_run=len(data["paths"]),gold=[]))
+        records.append(dict(sha=s,merge_base=base,src=non_test,n_universe_run=len(data["paths"]),gold=[],**state.get(s,{})))
         pools.append(dict(sha=s,paths=data["paths"]))
     case_file=a.output/"blind-cases.json"
     inventories=a.output/"blind-inventories.jsonl"

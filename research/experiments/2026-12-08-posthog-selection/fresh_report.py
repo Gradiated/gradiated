@@ -1,0 +1,88 @@
+"""Evaluate frozen, label-blind predictions against recent replay results, separated by ascertainment."""
+import argparse
+from collections import Counter,defaultdict
+import itertools
+import json
+from pathlib import Path
+import zlib
+
+import numpy as np
+from compare import measure
+
+def permutation(rows,cases):
+    grouped=defaultdict(list)
+    for count,case in zip(rows,cases,strict=True):
+        grouped[case["pr"]].append(count)
+    # The null swaps the methods together for every change in a PR.
+    effects=np.array([np.sum(v,axis=0) for v in grouped.values()])
+    p=[]
+    for col in effects.T:
+        nonzero=col[col!=0]
+        if len(nonzero)<=18:
+            vals=[abs(np.dot(s,nonzero)) for s in itertools.product((-1,1),repeat=len(nonzero))]
+            p.append(float(np.mean(np.array(vals)>=abs(col.sum()))))
+        else:
+            rng=np.random.default_rng(907)
+            vals=np.abs(rng.choice([-1,1],(25000,len(nonzero)))@nonzero)
+            p.append(float((1+sum(vals>=abs(col.sum())))/(1+len(vals))))
+    return p
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("lock",type=Path,help="Pre-outcome JSON with primary_candidate and reference directory keys")
+    p.add_argument("blind_cases",type=Path)
+    p.add_argument("results",type=Path)
+    p.add_argument("out",type=Path)
+    p.add_argument("methods",nargs="+",help="method=folder, both frozen primary methods are required")
+    a=p.parse_args()
+    lock=json.loads(a.lock.read_text())
+    labels={r["sha"]:r for r in json.loads(a.blind_cases.read_text())}
+    methods=dict((k,Path(v)) for k,v in (s.split("=",1) for s in a.methods))
+    primary,reference=lock["primary_candidate"],lock["reference"]
+    assert {primary,reference}<=methods.keys() and primary!=reference
+    ordered={reference:methods[reference],primary:methods[primary]}
+    records=defaultdict(dict)
+    rejected=defaultdict(Counter)
+    for f in sorted(a.results.rglob("*.result.json")):
+        r=json.loads(f.read_text())
+        name=("ci_full" if r["src"]=="ci_jest_fail" else
+              ("edit_targeted" if f.parent.name=="sampled-replay" else "edit_full"))
+        s=r["sha"]
+        if r.get("error"):
+            rejected[name]["replay_error_attempts"]+=1
+            continue
+        if s not in labels:
+            rejected[name]["missing_blind_inventory"]+=1
+            continue
+        c=labels[s]
+        assert c["merge_base"]==r["base"] and c["n_universe_run"]==r["n"]
+        if name!="edit_targeted" and r["tested"]!=r["n"]:
+            rejected[name]["incomplete_suite"]+=1
+            continue
+        gold=sorted(set(r["positive"]))
+        assert all(r["base_status"][test]=="pass" and test in r["stable"] for test in gold)
+        if s in records[name]:
+            assert records[name][s]["gold"]==gold
+        records[name][s]=dict(c,gold=gold,n_other=r["n_other"],pr=r["pr"],branch=r["branch"])
+    output={}
+    for name in sorted(set(records)|set(rejected)):
+        cases=list(records[name].values())
+        eligible=[c for c in cases if 1<=len(c["gold"])<=5]
+        paired=[c for c in eligible if all((f/(c["sha"]+".json")).is_file() for f in ordered.values())]
+        report={"completed_changes":len(cases),"completed_prs":len({c["pr"] for c in cases}),
+                "zero_confirmed":sum(not c["gold"] for c in cases),"over_five_confirmed":sum(len(c["gold"])>5 for c in cases),
+                "eligible":len(eligible),"paired":len(paired),"paired_prs":len({c["pr"] for c in paired}),
+                "eligible_without_predictions":[c["sha"] for c in eligible if c not in paired],
+                "sum_other_test_statuses":sum(c["n_other"] for c in cases),"exclusions":dict(rejected[name])}
+        if paired:
+            data,counts=measure(paired,ordered)
+            delta=(counts[primary]>0).astype(int)-(counts[reference]>0).astype(int)
+            report.update(data)
+            report["only_primary"]=(delta>0).sum(axis=0).tolist()
+            report["only_astra"]=(delta<0).sum(axis=0).tolist()
+            report["paired_pr_permutation_p"]=permutation(delta,paired)
+            report["per_change"]=[dict(sha=c["sha"],pr=c["pr"],gold=c["gold"],n=c["n_universe_run"],
+                                       files={k:v[i].tolist() for k,v in counts.items()}) for i,c in enumerate(paired)]
+        output[name]=report
+    a.out.write_text(json.dumps(output,indent=2))
+if __name__=="__main__":
+    main()

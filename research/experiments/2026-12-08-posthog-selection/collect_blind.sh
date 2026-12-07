@@ -6,7 +6,7 @@ root=.agents/runtime/tsel
 data="$root/data/night/fresh-blind"
 mkdir -p "$data/raw"
 tools/gradctl/gradctl compute ssh --provider nebius tsel-exec-js6 -- 'cd ~/night; find . -maxdepth 2 -name "*.inventory.json" -print0 | tar --null -T - -czf -' | tar xzf - -C "$data/raw"
-python3 "$code/prepare_blind.py" "$root/ph-full" "$data/raw" "$data"
+python3 "$code/prepare_blind.py" "$root/ph-full" "$data/raw" "$data" --states "$root/data/night/fresh-states.jsonl" "$root/data/night/fixup-states.jsonl"
 if [[ -d "$data/inputs" ]]; then
     python3 "$code/astra_baseline.py" "$data/inputs" "$data/astra" --workers 4
     python3 "$code/astra_baseline.py" "$data/inputs" "$data/astra-code" --refine-from "$data/astra" --workers 4

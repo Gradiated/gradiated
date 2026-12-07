@@ -62,9 +62,10 @@ export const distillationPapers: PaperGuide[] = [
       },
     ],
     gotchas: [
-      "**Test the teacher on a student completion.** The endpoint must return a log-probability for each supplied answer token. An endpoint that only generates new text cannot score that completion.",
-      "**Compare token IDs before training.** Encode the same prompt and answer with both tokenizers. A mismatch means the two scores at a position can refer to different tokens.",
-      "**Check the student’s sampling settings.** Use `temperature=1.0` and `top_p=1.0` with the example’s teacher scorer. Lowering either changes the distribution the student samples from.",
+      "**Test the teacher on an answer the student wrote.** Send a short student answer to the teacher and check that it returns a score for every answer token. The training loop needs those scores. A teacher that only writes its own reply can’t provide that feedback.",
+      "**Check that both models read the same tokens.** Run the same prompt and answer through both tokenizers and compare the token IDs. Even when the text looks identical, a mismatch can mean the teacher is scoring a different piece of the answer.",
+      "**Read a few student answers before starting.** GKD gives feedback along the path the student actually takes. If the student rarely makes a recognizable attempt at the task, start with a short round of supervised training on worked examples. The authors started with students that had already received supervised training.",
+      "**Start with `mode='jsd'`, then choose what you want to improve.** If the teacher considers two answers plausible and the student gives only one, `forward_kl` penalizes the student for overlooking the other. If the student often gives an answer the teacher considers unlikely, `reverse_kl` penalizes that choice. Reverse KL can therefore favor a narrower set of answers. JSD balances both concerns with a bounded penalty. When comparing modes, sample several answers to the same prompts and check both quality and variety.",
     ],
     linesOfCode: 26,
     typicalBaselineLoc: "~950 LOC TRL GKDTrainer + custom teacher scorer",

@@ -13,6 +13,8 @@ import type { ToolDefinition } from "./tools/definitions.js";
 export const MAX_RESULT_CHARACTERS = 100_000;
 
 const API_TIMEOUT_MS = 30_000;
+// Trainer operations can spend 30 seconds in the upstream long poll.
+const TRAINING_TIMEOUT_MS = 40_000;
 const INFERENCE_TIMEOUT_MS = 300_000;
 
 export interface Caller {
@@ -265,9 +267,12 @@ export const createApiClient = (
       if (hasBody) headers["Content-Type"] = "application/json";
 
       // A retry shares the first attempt's deadline, so one call never outlasts the pod's drain window.
-      const deadline =
-        Date.now() +
-        (tool.upstream === "inference" ? INFERENCE_TIMEOUT_MS : API_TIMEOUT_MS);
+      const timeoutByUpstream = {
+        api: API_TIMEOUT_MS,
+        training: TRAINING_TIMEOUT_MS,
+        inference: INFERENCE_TIMEOUT_MS,
+      };
+      const deadline = Date.now() + timeoutByUpstream[tool.upstream];
       const send = async (authorization?: string) =>
         request(principal.caller, url, {
           method: tool.method.toUpperCase(),

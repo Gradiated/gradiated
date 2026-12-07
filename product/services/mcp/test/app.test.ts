@@ -951,6 +951,23 @@ describe("shared Grad training tools", () => {
     expect(new URL(String(next)).searchParams.get("cursor")).toBe("next");
   });
 
+  it("leaves transport headroom for the longest trainer operation poll", async () => {
+    const { app, fetchApi } = testApp();
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const result = await callTool(app, "grad_trainers_operations", {
+        id: "trn_123",
+        wait: 30,
+      });
+      expect(result.isError).toBeUndefined();
+      const [input] = calls(fetchApi, "/v1/trainers/trn_123/ops")[0]!;
+      expect(new URL(String(input)).searchParams.get("wait")).toBe("30");
+      expect(timeout.mock.lastCall?.[0]).toBeGreaterThan(35_000);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it("forwards the write body and key and rejects OAuth or invalid paths before training", async () => {
     const { app, fetchApi } = testApp();
     const result = await callTool(app, "grad_runs_resume", {

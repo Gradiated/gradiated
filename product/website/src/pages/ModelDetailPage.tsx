@@ -6,7 +6,7 @@ import {
   CodeBlock,
   CodeWindow,
   Footer,
-  ModelArt,
+  ModelThumb,
   Module,
   Nav,
   Substrate,
@@ -327,12 +327,12 @@ export const ModelDetailPage = ({
 
             <aside className="gr-model-side">
               <div className="gr-model-art">
-                <ModelArt
+                <ModelThumb
+                  color={model.menuColor}
                   gradiated={model.gradiated}
                   icon={model.icon}
                   name={model.name}
-                  slug={model.slug}
-                  small
+                  thumbnail={model.thumbnail}
                 />
               </div>
               <SpecSheet size={model.size} specs={model.specs} />

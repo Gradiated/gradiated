@@ -59,6 +59,8 @@ export type ModelPageData = {
   /** The tile colour in the site menu. */
   menuColor: string;
   icon?: string;
+  /** A finished square icon, shown in place of the generated tile. */
+  thumbnail?: string;
   /** One of our own models: the art carries the Gradiated mark. */
   gradiated?: boolean;
   oneLiner: string;
@@ -261,6 +263,7 @@ export const models: ModelPageData[] = [
     name: "Linden-1",
     maker: "Gradiated",
     gradiated: true,
+    thumbnail: "/brand/home/icon-linden-1.webp",
     inPlayground: false,
     menuColor: "#9fd8b4",
     oneLiner: "Our first model, a fast and reliable decision maker",

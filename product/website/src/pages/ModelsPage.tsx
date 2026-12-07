@@ -6,12 +6,11 @@ import {
   Footer,
   GridIcon,
   ListIcon,
-  ModelArt,
+  ModelThumb,
   Module,
   Nav,
   Reveal,
   StoryList,
-  StoryRow,
   Substrate,
 } from "../components/design";
 import type { Story } from "../components/design";
@@ -23,12 +22,13 @@ const stories: Story[] = models.map((model) => ({
     .filter(Boolean)
     .join(" · "),
   href: `/models/${model.slug}/`,
-  illustration: (
-    <ModelArt
+  thumb: (
+    <ModelThumb
+      color={model.menuColor}
       gradiated={model.gradiated}
       icon={model.icon}
       name={model.name}
-      slug={model.slug}
+      thumbnail={model.thumbnail}
     />
   ),
   kind: "note",
@@ -37,7 +37,7 @@ const stories: Story[] = models.map((model) => ({
 }));
 
 export const ModelsPage = (): ReactElement => {
-  const [view, setView] = useState<"grid" | "list">("grid");
+  const [view, setView] = useState<"grid" | "list">("list");
 
   return (
     <Substrate>
@@ -71,12 +71,20 @@ export const ModelsPage = (): ReactElement => {
           {view === "list" ? (
             <StoryList stories={stories} />
           ) : (
-            <div className="gr-library-grid">
-              <StoryRow
-                columns="repeat(3, var(--card-narrow))"
-                stories={stories}
-                uniform
-              />
+            <div className="gr-papers-grid gr-models-grid">
+              {stories.map((story) => (
+                <article className="gr-papers-card" key={story.href}>
+                  <span className="gr-models-grid-thumb">{story.thumb}</span>
+                  <a
+                    className="gr-papers-card-title gr-papers-stretched-link"
+                    href={story.href}
+                  >
+                    {story.title}
+                  </a>
+                  <span className="gr-papers-card-meta">{story.date}</span>
+                  <p className="gr-papers-oneliner">{story.lede}</p>
+                </article>
+              ))}
             </div>
           )}
 

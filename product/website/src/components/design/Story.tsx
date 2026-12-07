@@ -27,6 +27,8 @@ export type StoryArt = {
 };
 
 export type Story = {
+  /** A small square mark that leads a list row. */
+  thumb?: ReactNode;
   /** A live illustration that fills the well. Wins over `art`. */
   illustration?: ReactNode;
   /** Real artwork, when a piece has it. Wins over `cover`. */
@@ -161,7 +163,16 @@ export const StoryList = ({ stories }: { stories: Story[] }): ReactElement => (
   <ul className="gr-storylist">
     {stories.map((story) => (
       <li key={story.href}>
-        <a className="gr-storylist-row" href={story.href}>
+        <a
+          className="gr-storylist-row"
+          data-thumb={story.thumb ? "" : undefined}
+          href={story.href}
+        >
+          {story.thumb ? (
+            <span aria-hidden className="gr-storylist-thumb">
+              {story.thumb}
+            </span>
+          ) : null}
           <span className="gr-storylist-meta gr-muted">
             {story.dateTime ? (
               <time dateTime={story.dateTime}>{story.date}</time>

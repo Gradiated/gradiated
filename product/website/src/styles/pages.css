@@ -415,10 +415,9 @@
   margin-block-end: var(--u);
 }
 
-.gr-model-art img {
-  width: 42%;
-  height: 42%;
-  object-fit: contain;
+.gr-model-art > .gr-model-thumb {
+  width: 100%;
+  height: 100%;
 }
 
 /* The sidebar's spec sheet: label/value rows ruled like the tables. */
@@ -2099,10 +2098,105 @@
   font-size: var(--text-note);
 }
 
+/* A row that leads with a thumbnail (the models list). */
+.gr-storylist-row[data-thumb] {
+  grid-template-columns: calc(2.5 * var(--u)) minmax(0, 10em) minmax(0, 1fr);
+  align-items: center;
+}
+
+/* A model's app-icon tile (ModelThumb): the same shape and colour in the
+   menu, the models list and the model page. */
+.gr-model-thumb {
+  container-type: inline-size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 22.5%;
+  color: #ffffff;
+  overflow: hidden;
+}
+
+.gr-model-thumb--image {
+  object-fit: contain;
+  border-radius: 0;
+}
+
+.gr-model-thumb-mark {
+  display: grid;
+  place-items: center;
+  width: 56%;
+  height: 56%;
+  object-fit: contain;
+}
+
+/* Makers' marks are struck white, never their brand colour. */
+img.gr-model-thumb-mark {
+  filter: brightness(0) invert(1);
+}
+
+.gr-model-thumb-mark svg {
+  width: 100%;
+  height: 100%;
+}
+
+.gr-model-thumb-initial {
+  font-family: var(--font-title);
+  font-size: 48cqi;
+  font-weight: var(--weight-heading);
+  line-height: 1;
+}
+
+.gr-storylist-thumb {
+  display: block;
+  aspect-ratio: 1 / 1;
+}
+
+/* Papers keep room under the one-liner for their "use this when" footer;
+   a model card has none. */
+.gr-models-grid .gr-papers-card .gr-papers-oneliner {
+  margin-block-end: 0;
+}
+
+.gr-models-grid-thumb {
+  display: block;
+  width: calc(2.5 * var(--u));
+  aspect-ratio: 1 / 1;
+  margin-block-end: calc(0.5 * var(--u));
+}
+
+.gr-storylist-thumb {
+  width: calc(2.5 * var(--u));
+}
+
+/* The tile paints itself; the frames around it on the model page and in the
+   menu give up their own ground and corners. */
+:is(.gr-model-art, .gr-nav-model-mark):has(> .gr-model-thumb) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+
 @media (max-width: 40rem) {
   .gr-storylist-row {
     grid-template-columns: minmax(0, 1fr);
     gap: calc(0.25 * var(--u));
+  }
+
+  .gr-storylist-row[data-thumb] {
+    grid-template-columns: calc(2.5 * var(--u)) minmax(0, 1fr);
+    column-gap: var(--u);
+  }
+
+  .gr-storylist-row[data-thumb] > .gr-storylist-thumb {
+    grid-row: span 2;
+    align-self: start;
+  }
+
+  .gr-storylist-row[data-thumb] > :not(.gr-storylist-thumb) {
+    grid-column: 2;
   }
 
   /* The title takes the card view's size.

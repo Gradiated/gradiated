@@ -21,6 +21,7 @@ describe("waitlist", () => {
 
   it("creates a signup once and updates the answers on a later join", async () => {
     const first = await waitlist.join({
+      fullName: " Ada Lovelace ",
       email: "ada@example.test",
       companySize: "1-10",
       monthlyTokenSpendUsd: "100",
@@ -38,14 +39,46 @@ describe("waitlist", () => {
       .from(waitlistSignups)
       .where(eq(waitlistSignups.email, "ada@example.test"));
 
-    expect(first).toEqual({ created: true, email: "ada@example.test" });
-    expect(second).toEqual({ created: false, email: "ada@example.test" });
+    expect(first).toEqual({
+      id: expect.any(String),
+      created: true,
+      email: "ada@example.test",
+    });
+    expect(second).toEqual({
+      id: first.id,
+      created: false,
+      email: "ada@example.test",
+    });
     expect(rows).toMatchObject([
       {
+        fullName: "Ada Lovelace",
         companySize: "11-50",
         monthlyTokenSpendUsd: "1000",
         motivation: "Faster inference.",
       },
     ]);
+  });
+
+  it("records a name sent on a later join by an earlier, nameless signup", async () => {
+    await waitlist.join({
+      email: "grace@example.test",
+      companySize: "1-10",
+      monthlyTokenSpendUsd: "100",
+      motivation: "Cheaper inference.",
+    });
+    await waitlist.join({
+      fullName: "Grace Hopper",
+      email: "grace@example.test",
+      companySize: "1-10",
+      monthlyTokenSpendUsd: "100",
+      motivation: "Cheaper inference.",
+    });
+
+    const rows = await testDatabase.database
+      .select()
+      .from(waitlistSignups)
+      .where(eq(waitlistSignups.email, "grace@example.test"));
+
+    expect(rows).toMatchObject([{ fullName: "Grace Hopper" }]);
   });
 });

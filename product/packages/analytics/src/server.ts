@@ -77,13 +77,23 @@ export const createPostHogServer = ({
       event: Event,
       properties: EventProperties<Event>,
       eventId?: string,
-      person?: { email: string },
+      person?: { email: string; name?: string | undefined },
     ) =>
       createAnalytics("api", (name, payload) =>
         enqueue(
           userId,
           name,
-          { ...payload, ...(person ? { $set: { email: person.email } } : {}) },
+          {
+            ...payload,
+            ...(person
+              ? {
+                  $set: {
+                    email: person.email,
+                    ...(person.name ? { name: person.name } : {}),
+                  },
+                }
+              : {}),
+          },
           eventId ?? crypto.randomUUID(),
         ),
       ).track(event, properties),

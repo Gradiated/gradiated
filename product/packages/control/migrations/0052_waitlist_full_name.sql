@@ -1,0 +1,2 @@
+ALTER TABLE "waitlist_signups" ADD COLUMN "full_name" text;--> statement-breakpoint
+ALTER TABLE "waitlist_signups" ADD CONSTRAINT "waitlist_signups_full_name_check" CHECK (length("waitlist_signups"."full_name") between 1 and 200);

@@ -42,7 +42,11 @@ describe("API request limits", () => {
 
   it("limits waitlist writes and email sends, ignores spoofed XFF prefixes, and resets", async () => {
     vi.useFakeTimers();
-    const join = vi.fn(async () => ({ created: true, email: signup.email }));
+    const join = vi.fn(async () => ({
+      id: "signup",
+      created: true,
+      email: signup.email,
+    }));
     const sendWaitlistWelcome = vi.fn(async () => {});
     const app = createTestApp({
       services: { waitlist: { join } },

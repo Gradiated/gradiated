@@ -8,6 +8,12 @@ const method = z.enum(["google", "github", "magic_link"]);
 export const eventSchemas = {
   user_signed_up: z.strictObject({ ...workspace, user_id: id }),
   user_signed_in: z.strictObject({ user_id: id, session_id: id }),
+  waitlist_signed_up: z.strictObject({
+    company_size: z.string().min(1).max(20),
+    monthly_token_spend_usd: z.string().min(1).max(100),
+    interests: z.string().min(1).max(4000),
+    is_new: z.boolean(),
+  }),
   sign_out_clicked: z.strictObject({ user_id: id }),
   organization_selected: z.strictObject({ ...organization }),
   workspace_selected: z.strictObject({ ...workspace }),

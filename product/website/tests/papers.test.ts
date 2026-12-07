@@ -567,6 +567,30 @@ describe("papers pages SSR", () => {
     }
   });
 
+  it("renders a gotcha’s bold lead and keeps inline code in both parts", () => {
+    const paper = {
+      ...grpoPaper,
+      gotchas: [
+        "**Check `clip_fraction`.** Compare with `clip_high`.",
+        "Check `max_tokens`.",
+      ],
+    };
+    const html = renderToString(
+      createElement(
+        StaticRouter,
+        { location: "/papers/grpo/" },
+        createElement(PaperDetailPage, { items: papers, paper }),
+      ),
+    );
+
+    expect(html).toContain(
+      '<li><strong>Check <code class="gr-code-inline">clip_fraction</code>.</strong> Compare with <code class="gr-code-inline">clip_high</code>.</li>',
+    );
+    expect(html).toContain(
+      '<li>Check <code class="gr-code-inline">max_tokens</code>.</li>',
+    );
+  });
+
   it("omits the library comparison from the GRPO guide", () => {
     const html = renderToString(
       createElement(

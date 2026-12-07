@@ -4,6 +4,7 @@ import { serviceLog } from "../logging.js";
 import {
   createEmailShell,
   emailParagraph,
+  emailStrong,
   escapeHtml,
   type EmailContent,
 } from "./layout.js";
@@ -48,7 +49,7 @@ const noticeContent = (notice: EngineerOnboardingNotice): EmailContent => {
       body: [
         ...lines.map(([label, value]) =>
           emailParagraph(
-            `<strong style="color:#000000;">${escapeHtml(label)}:</strong> ${escapeHtml(value)}`,
+            `${emailStrong(`${escapeHtml(label)}:`)} ${escapeHtml(value)}`,
             "0 0 8px",
           ),
         ),

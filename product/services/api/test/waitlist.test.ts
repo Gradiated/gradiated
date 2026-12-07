@@ -48,6 +48,7 @@ describe("waitlist route", () => {
     await vi.waitFor(() =>
       expect(sendWaitlistWelcome).toHaveBeenCalledWith({
         email: "founder@example.com",
+        fullName: "Ada Lovelace",
       }),
     );
   });

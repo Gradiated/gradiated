@@ -1,6 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import { http, HttpResponse } from "msw";
-import { userEvent, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import type { Artifact, EvalReport, Run } from "@/lib/grad/types";
 import { artifact, completedRun, runs } from "@/stories/grad-fixtures";
@@ -362,6 +362,22 @@ export const DecisionDeployed: PageStory = {
       ),
       ...handlers({ [decisionDone.id]: decisionExamples(90) }),
     ],
+  },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    const canvas = within(canvasElement);
+
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Deployed" }),
+    );
+
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = await body.findByRole("dialog");
+    await expect(dialog).toHaveTextContent(
+      "example/support-triage/2026-12-03-1",
+    );
+
+    await userEvent.keyboard("{Escape}");
   },
 };
 

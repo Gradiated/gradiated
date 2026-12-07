@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { useDownloadArtifact } from "@/hooks/use-grad";
+import { usePrivateModelName } from "@/hooks/use-private-model-name";
 import type { ArtifactDeployment } from "@/hooks/use-tasks";
 import { extractRouterDiagnostics, formatShare } from "@/lib/grad/eval-report";
 import { formatBytes } from "@/lib/grad/format";
@@ -293,11 +294,14 @@ export const DeployRunDialog = ({
   onClose: () => void;
 }) => {
   const [lang, setLang] = useState<Language>("python");
+  const modelName = usePrivateModelName();
   const name = deployment?.task ?? deployName(run);
-  const model =
-    deployment && !deployment.version.is_production
-      ? `${name}@${deployment.version.name}`
-      : name;
+  const model = modelName(
+    name,
+    deployment?.version.is_production === false
+      ? deployment.version.name
+      : undefined,
+  );
   const decision = decisionReportOf(run.evalReport);
   const code =
     shape === "router"

@@ -58,6 +58,10 @@ export const WaitlistSubmitted: WebsitePageStory = {
     await userEvent.click(triggers[0]);
 
     await userEvent.type(
+      await body.findByLabelText("Full name"),
+      "Ada Lovelace",
+    );
+    await userEvent.type(
       await body.findByLabelText("Work email"),
       "ada@acme.dev",
     );
@@ -69,14 +73,11 @@ export const WaitlistSubmitted: WebsitePageStory = {
       await body.findByLabelText("Estd monthly token spend (USD)"),
       "12,000",
     );
-    await userEvent.type(
-      await body.findByLabelText(
-        "What would you like to improve with post-training?",
-      ),
-      "Distill our code-review pipeline onto a faster open model.",
+    await userEvent.click(
+      await body.findByLabelText("Trying Gradiated's post-training tools"),
     );
     await userEvent.click(body.getByRole("button", { name: "Join waitlist" }));
-    await body.findByRole("heading", { name: "Request received." });
+    await body.findByRole("heading", { name: "Thank you for your interest!" });
   },
 };
 
@@ -92,6 +93,10 @@ export const WaitlistError: WebsitePageStory = {
     await userEvent.click(triggers[0]);
 
     await userEvent.type(
+      await body.findByLabelText("Full name"),
+      "Ada Lovelace",
+    );
+    await userEvent.type(
       await body.findByLabelText("Work email"),
       "ada@acme.dev",
     );
@@ -103,11 +108,8 @@ export const WaitlistError: WebsitePageStory = {
       await body.findByLabelText("Estd monthly token spend (USD)"),
       "5,000",
     );
-    await userEvent.type(
-      await body.findByLabelText(
-        "What would you like to improve with post-training?",
-      ),
-      "Reduce latency on ticket routing.",
+    await userEvent.click(
+      await body.findByLabelText("Trying Gradiated's post-training tools"),
     );
     await userEvent.click(body.getByRole("button", { name: "Join waitlist" }));
     await body.findByRole("alert");

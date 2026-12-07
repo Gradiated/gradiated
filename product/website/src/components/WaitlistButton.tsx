@@ -61,13 +61,10 @@ type Phase = "idle" | "submitting" | "done";
  *  sits above the fields and goes when the form is sent; `onDone` adds a
  *  Done button to the confirmation. */
 export const WaitlistForm = ({
-  access = "access",
   autoFocus = true,
   head,
   onDone,
 }: {
-  /** What the confirmation promises to write about. */
-  access?: string;
   /** Off on a page, where a keyboard springing up on arrival is unasked. */
   autoFocus?: boolean;
   head?: ReactNode;
@@ -75,7 +72,6 @@ export const WaitlistForm = ({
 }) => {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -88,6 +84,7 @@ export const WaitlistForm = ({
     }
 
     const body = {
+      fullName: String(form.get("fullName") ?? "").trim(),
       email: String(form.get("email") ?? "").trim(),
       companySize: String(form.get("companySize") ?? ""),
       monthlyTokenSpendUsd: String(
@@ -104,7 +101,6 @@ export const WaitlistForm = ({
         body: JSON.stringify(body),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      setEmail(body.email);
       setPhase("done");
     } catch {
       setPhase("idle");
@@ -115,10 +111,9 @@ export const WaitlistForm = ({
   if (phase === "done")
     return (
       <div className="gr-waitlist-done" role="status">
-        <h2 className="gr-heading">Request received.</h2>
+        <h2 className="gr-heading">Thank you for your interest!</h2>
         <p className="gr-body gr-muted">
-          Thanks — a confirmation is on its way to <strong>{email}</strong>.
-          We’ll contact you at the same address when {access} is available.
+          We&rsquo;ll be in touch shortly on your registered email address.
         </p>
         {onDone ? (
           <button
@@ -138,9 +133,21 @@ export const WaitlistForm = ({
 
       <form className="gr-waitlist-form" onSubmit={submit}>
         <label>
-          <span className="gr-label">Work email</span>
+          <span className="gr-label">Full name</span>
           <input
             autoFocus={autoFocus}
+            name="fullName"
+            type="text"
+            required
+            maxLength={200}
+            placeholder="Ada Lovelace"
+            autoComplete="name"
+          />
+        </label>
+
+        <label>
+          <span className="gr-label">Work email</span>
+          <input
             name="email"
             type="email"
             required
@@ -288,7 +295,6 @@ export const WaitlistDrawer = ({
           </button>
         ) : null}
         <WaitlistForm
-          access="post-training access"
           head={
             <header className="gr-waitlist-head">
               <h2 className="gr-heading">Join the post-training waitlist</h2>

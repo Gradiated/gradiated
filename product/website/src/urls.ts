@@ -5,3 +5,6 @@ export const CONSOLE_BASE_URL =
     : "https://console.gradiated.com");
 
 export const SAND_TO_THOUGHT_URL = "/library/sand-to-thought/";
+
+/* Sign-up is closed: every way into the console leads here instead. */
+export const WAITLIST_URL = "/waitlist/";

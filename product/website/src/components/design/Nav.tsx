@@ -1,4 +1,4 @@
-import { CONSOLE_BASE_URL, SAND_TO_THOUGHT_URL } from "../../urls";
+import { SAND_TO_THOUGHT_URL, WAITLIST_URL } from "../../urls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactElement } from "react";
 import { articles } from "../../articles";
@@ -435,8 +435,8 @@ const LegacyNav = (): ReactElement => {
           >
             Book a call
           </a>
-          <a className="gr-link gr-nav-action" href={CONSOLE_BASE_URL}>
-            Log in
+          <a className="gr-link gr-nav-action" href={WAITLIST_URL}>
+            Join Waitlist
             <Arrow />
           </a>
         </div>
@@ -595,11 +595,8 @@ const LegacyNav = (): ReactElement => {
                 >
                   Book a call
                 </a>
-                <a
-                  className="gr-button gr-button--main"
-                  href={CONSOLE_BASE_URL}
-                >
-                  Log in
+                <a className="gr-button gr-button--main" href={WAITLIST_URL}>
+                  Join Waitlist
                   <Arrow />
                 </a>
               </div>

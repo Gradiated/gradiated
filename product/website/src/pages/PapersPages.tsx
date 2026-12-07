@@ -23,11 +23,8 @@ import { DocsToc } from "../components/docs/DocsPageNav";
 import { papers, paperCategories } from "../papers";
 import { paperMeta } from "../papers/meta";
 import { paperComparison } from "../papers/paper-comparison";
-import {
-  buildAgentPrompt,
-  buildOneClickConsoleUrl,
-  singleGpuModelsFor,
-} from "../papers/helpers";
+import { buildAgentPrompt, singleGpuModelsFor } from "../papers/helpers";
+import { WAITLIST_URL } from "../urls";
 import {
   paperModelDisplayName,
   paperModelIcon,
@@ -357,7 +354,6 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
 
   if (paper.oneClick) {
     const oc = paper.oneClick;
-    const consoleUrl = buildOneClickConsoleUrl(paper, selectedModel);
     const datasetSummary = [
       oc.hfDataset,
       oc.hfConfig ? `config=${oc.hfConfig}` : null,
@@ -412,12 +408,10 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
           </div>
         </dl>
 
-        {consoleUrl ? (
-          <a className="gr-button gr-paper-rail-cta" href={consoleUrl}>
-            Launch
-            <Arrow />
-          </a>
-        ) : null}
+        <a className="gr-button gr-paper-rail-cta" href={WAITLIST_URL}>
+          Join Waitlist
+          <Arrow />
+        </a>
 
         <div className="gr-paper-rail-actions">
           <InlineCopyButton

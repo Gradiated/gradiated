@@ -23,7 +23,7 @@ import type {
   SizeLevel,
 } from "../models";
 import { SIZE_SCALE } from "../models";
-import { CONSOLE_BASE_URL } from "../urls";
+import { WAITLIST_URL } from "../urls";
 import { useRailBack } from "../components/design/RailShell";
 import "../styles/index.css";
 
@@ -288,7 +288,6 @@ export const ModelDetailPage = ({
     code: snippet.code.replaceAll(model.id, id),
   }));
   const inPlayground = model.inPlayground ?? true;
-  const playground = `${CONSOLE_BASE_URL}/playground?model=${encodeURIComponent(id)}`;
 
   return (
     <Substrate>
@@ -341,9 +340,9 @@ export const ModelDetailPage = ({
                   {inPlayground ? (
                     <a
                       className="gr-button gr-button--main gr-model-btn"
-                      href={playground}
+                      href={WAITLIST_URL}
                     >
-                      Try in Playground
+                      Join Waitlist
                       <Arrow />
                     </a>
                   ) : null}

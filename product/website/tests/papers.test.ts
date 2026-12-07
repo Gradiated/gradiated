@@ -595,8 +595,8 @@ describe("papers pages SSR", () => {
     expect(html).toContain("When to use");
     expect(html).toContain("Related papers");
     expect(html).not.toContain('id="paper-grpo-comparison"');
-    expect(html).toContain("/training/runs/new?");
-    expect(html).toContain(">Launch<svg");
+    expect(html).toContain('gr-paper-rail-cta" href="/waitlist/"');
+    expect(html).toContain(">Join Waitlist<svg");
     expect(html).toContain("Copy agent prompt");
 
     expect(html).not.toContain("Lines of grad");
@@ -650,7 +650,7 @@ describe("papers pages SSR", () => {
           `<li>${escapeHtml(before)}<strong>${escapeHtml(emphasis)}</strong>${escapeHtml(after)}</li>`,
         );
       }
-      expect(html).not.toContain("/training/runs/new?");
+      expect(html).not.toContain("gr-paper-rail-cta");
       expect(html).not.toContain("no managed one-click recipe");
       expect(html).not.toContain("grad primitives used");
       expect(html).not.toContain("gr-paper-related-link");

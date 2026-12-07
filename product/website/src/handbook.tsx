@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import BrandContent from "./handbook/brand.mdx";
+import CommunicationContent from "./handbook/communication.mdx";
 import CompensationContent from "./handbook/compensation.mdx";
 import FeedbackContent from "./handbook/feedback.mdx";
 import GoToMarketContent from "./handbook/getting-out-the-gate.mdx";
@@ -25,6 +26,7 @@ export type HandbookSlug =
   | "sequencing-and-depth"
   | "priorities"
   | "in-person"
+  | "communication"
   | "what-we-look-for"
   | "spending-company-money"
   | "hiring"
@@ -89,6 +91,14 @@ export const handbookPages: HandbookPageDefinition[] = [
     pageTitle: "In person",
     description: "Why Gradiated works in person.",
     Content: InPersonContent,
+  },
+  {
+    slug: "communication",
+    section: "How we work",
+    title: "Communication",
+    pageTitle: "Communication",
+    description: "How we share context and communicate at Gradiated.",
+    Content: CommunicationContent,
   },
   {
     slug: "what-we-look-for",
@@ -225,6 +235,7 @@ const handbookSectionOrder: Array<{
     label: "How we work",
     slugs: [
       "in-person",
+      "communication",
       "what-we-look-for",
       "working-with-posthog",
       "spending-company-money",

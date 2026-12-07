@@ -25,6 +25,7 @@ export const handbookCovers: Record<HandbookSlug, StoryCover> = {
   "sequencing-and-depth": artworkPresets.sequencing,
   priorities: artworkPresets.product,
   "in-person": artworkPresets.people,
+  communication: artworkPresets.people,
   "what-we-look-for": artworkPresets.judgement,
   "working-with-posthog": artworkPresets.people,
   "spending-company-money": artworkPresets.people,

@@ -1,5 +1,5 @@
 import { INTERRUPTION_LABEL, PHASE_LABEL, type Tone } from "@/lib/grad/labels";
-import type { RunEvent, RunPhase } from "@/lib/grad/types";
+import type { Run, RunEvent, RunPhase } from "@/lib/grad/types";
 
 export const MAX_CHART_POINTS = 400;
 
@@ -117,6 +117,23 @@ export const lossSeries = (
     (point) => point.evalLoss !== undefined,
     maxPoints,
   );
+
+export const recordedLossSeries = (
+  points: LossPoint[],
+  latest: Run["latestMetric"],
+): LossPoint[] => {
+  if (points.length || !latest || !Number.isFinite(latest.loss)) return points;
+
+  return [
+    {
+      step: latest.step,
+      loss: latest.loss,
+      ...(typeof latest.evalLoss === "number"
+        ? { evalLoss: latest.evalLoss }
+        : {}),
+    },
+  ];
+};
 
 export const evalSeries = (events: readonly RunEvent[]): EvalPoint[] =>
   metricPoints(events).flatMap((metric) => {

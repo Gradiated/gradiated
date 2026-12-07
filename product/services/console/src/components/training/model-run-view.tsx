@@ -12,6 +12,7 @@ import {
 } from "recharts";
 
 import { ModelLabel, resolvedModelDisplayName } from "@/components/model-label";
+import { LossPlot } from "@/components/training/run-charts";
 import { LoadMore, SectionCard } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -51,6 +52,7 @@ import {
 } from "@/lib/grad/eval-report";
 import { formatCount } from "@/lib/grad/format";
 import { isTerminalRun } from "@/lib/grad/labels";
+import { recordedLossSeries, type LossPoint } from "@/lib/grad/run-events";
 import {
   answerText,
   decisionReportOf,
@@ -151,14 +153,20 @@ const Section = ({
 export const ModelRunView = ({
   run,
   shape,
+  stepLoss = [],
   details,
 }: {
   run: Run;
   shape: ModelShape;
+  stepLoss?: LossPoint[];
   details?: ReactNode;
 }) => (
   <div className="space-y-5">
-    {shape === "router" ? <RouterView run={run} /> : <DecisionView run={run} />}
+    {shape === "router" ? (
+      <RouterView run={run} stepLoss={stepLoss} />
+    ) : (
+      <DecisionView run={run} />
+    )}
     {run.status === "completed" ? (
       <ExamplesCard run={run} shape={shape} />
     ) : null}
@@ -168,12 +176,12 @@ export const ModelRunView = ({
 
 // ---------------------------------------------------------------- router
 
-const RouterView = ({ run }: { run: Run }) => {
+const RouterView = ({ run, stepLoss }: { run: Run; stepLoss: LossPoint[] }) => {
   const report = run.evalReport;
   const diagnostics = report ? extractRouterDiagnostics(report) : null;
   const done = run.status === "completed" && Boolean(report);
 
-  if (!done) return <RouterTraining run={run} />;
+  if (!done) return <RouterTraining run={run} stepLoss={stepLoss} />;
 
   return (
     <>
@@ -216,7 +224,7 @@ const RouterView = ({ run }: { run: Run }) => {
         </Section>
       ) : null}
 
-      <RouterTraining run={run} />
+      <RouterTraining run={run} stepLoss={stepLoss} />
     </>
   );
 };
@@ -324,31 +332,50 @@ const CalibrationInfo = ({ title, line }: { title: string; line: string }) => (
   </>
 );
 
-const RouterTraining = ({ run }: { run: Run }) => {
+const RouterTraining = ({
+  run,
+  stepLoss,
+}: {
+  run: Run;
+  stepLoss: LossPoint[];
+}) => {
   const report = run.evalReport;
   const r = routerReportOf(report);
+  const training = r?.training;
+  const curves = r && training ? routerCurves(r) : null;
+  const recorded = recordedLossSeries(stepLoss, run.latestMetric);
 
   return (
     <Section title="Training">
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
-        <CurvesCard
-          title="Loss"
-          curves={r ? routerCurves(r) : null}
-          note={emptyChart(run)}
-          info={
-            r ? (
-              <LossInfo
-                who="router"
-                best={r.training.bestEpoch !== null}
-                discarded={
-                  r.training.lrGrid.length > 1
-                    ? "other learning rates tried"
-                    : null
-                }
-              />
-            ) : undefined
-          }
-        />
+        {curves?.rows.length || !recorded.length ? (
+          <CurvesCard
+            title="Loss"
+            curves={curves}
+            note={
+              isTerminalRun(run.status)
+                ? "No training loss was recorded for this run."
+                : "Waiting for training loss"
+            }
+            info={
+              training ? (
+                <LossInfo
+                  who="router"
+                  best={training.bestEpoch !== null}
+                  discarded={
+                    training.lrGrid.length > 1
+                      ? "other learning rates tried"
+                      : null
+                  }
+                />
+              ) : undefined
+            }
+          />
+        ) : (
+          <Block title="Loss" note="Recorded training steps">
+            <LossPlot data={recorded} />
+          </Block>
+        )}
         <Block
           title="Calibration"
           info={
@@ -900,7 +927,12 @@ const CurvesCard = ({
                   strokeOpacity={s.kept ? 1 : 0.3}
                   strokeDasharray={s.split === "selection" ? "5 4" : "0"}
                   strokeWidth={s.kept ? 2 : 1.25}
-                  dot={false}
+                  dot={
+                    curves.rows.filter((row) => typeof row[s.key] === "number")
+                      .length === 1
+                      ? { r: 3 }
+                      : false
+                  }
                   connectNulls
                   isAnimationActive={false}
                 />

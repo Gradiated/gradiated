@@ -2,13 +2,14 @@ import {
   isTerminalRun,
   PHASE_LABEL,
   INTERRUPTION_LABEL,
+  RUN_STATUS,
 } from "@/lib/grad/labels";
 import { formatCount, formatTime } from "@/lib/grad/format";
+import { isRunStopping } from "@/lib/grad/run-lifecycle";
 import type { Run } from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 
 const queueDetail = (run: Run) => {
-  if (run.phase === "stopping") return run.queueMessage || null;
   if (run.phase !== "queued" && run.phase !== "waiting_for_compute")
     return null;
   // grad words why the run waits ("Queued behind 3 runs", GPU size, limits).
@@ -33,13 +34,19 @@ const interruptionNote = (run: Run) => {
 };
 
 export const RunProgress = ({ run }: { run: Run }) => {
+  const stopping = isRunStopping(run);
   const terminal = isTerminalRun(run.status);
   const percent = run.totalSteps
     ? Math.min(100, (run.currentStep / run.totalSteps) * 100)
     : 0;
-  const waiting = terminal ? null : queueDetail(run);
+  const waiting = stopping
+    ? run.queueMessage ||
+      "Waiting for the training worker to stop. You can resume once it has stopped."
+    : terminal
+      ? null
+      : queueDetail(run);
   const meta = [
-    run.phaseSince && !terminal
+    run.phaseSince && (stopping || !terminal)
       ? `Since ${formatTime(run.phaseSince)} UTC`
       : null,
     run.attempt > 1 ? `Attempt ${run.attempt} of ${run.maxAttempts}` : null,
@@ -53,11 +60,11 @@ export const RunProgress = ({ run }: { run: Run }) => {
     >
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-base font-semibold">
-          {run.status === "completed"
-            ? "Completed"
-            : run.phase
-              ? PHASE_LABEL[run.phase]
-              : "Queued"}
+          {stopping
+            ? PHASE_LABEL.stopping
+            : terminal || !run.phase
+              ? RUN_STATUS[run.status].label
+              : PHASE_LABEL[run.phase]}
         </h2>
         <p className="text-sm text-muted-foreground tabular-nums">
           <span className="font-medium text-foreground">
@@ -87,7 +94,10 @@ export const RunProgress = ({ run }: { run: Run }) => {
       </div>
 
       {waiting || meta.length ? (
-        <p className="mt-3 text-sm text-muted-foreground">
+        <p
+          role={stopping ? "status" : undefined}
+          className="mt-3 text-sm text-muted-foreground"
+        >
           {[waiting, ...meta].filter(Boolean).join(" · ")}
         </p>
       ) : null}

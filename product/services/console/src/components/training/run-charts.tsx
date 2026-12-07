@@ -9,7 +9,12 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { formatMetric, metricLabel } from "@/lib/grad/eval-report";
-import { evalMetricNames, evalSeries, lossSeries } from "@/lib/grad/run-events";
+import {
+  evalMetricNames,
+  evalSeries,
+  lossSeries,
+  type LossPoint,
+} from "@/lib/grad/run-events";
 import type { RunEvent } from "@/lib/grad/types";
 
 const SERIES_COLORS = [
@@ -33,6 +38,55 @@ const EmptyChart = ({ children }: { children: string }) => (
   </div>
 );
 
+export const LossPlot = ({ data }: { data: LossPoint[] }) => (
+  <ChartContainer config={lossConfig} className="h-[240px] w-full">
+    <LineChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
+      <CartesianGrid vertical={false} />
+      <XAxis
+        dataKey="step"
+        type="number"
+        domain={["dataMin", "dataMax"]}
+        axisLine={false}
+        tickLine={false}
+        minTickGap={32}
+        tickFormatter={stepTick}
+      />
+      <YAxis
+        axisLine={false}
+        tickLine={false}
+        width={48}
+        domain={["auto", "auto"]}
+        tickFormatter={(value: number) => formatMetric(value)}
+      />
+      <ChartTooltip
+        content={
+          <ChartTooltipContent
+            labelFormatter={(label) => `Step ${stepTick(Number(label))}`}
+            valueFormatter={(value) => formatMetric(Number(value))}
+          />
+        }
+      />
+      <Line
+        dataKey="loss"
+        type="monotone"
+        stroke="var(--color-loss)"
+        strokeWidth={1.5}
+        dot={data.length === 1 ? { r: 3 } : false}
+        isAnimationActive={false}
+      />
+      <Line
+        dataKey="evalLoss"
+        type="monotone"
+        stroke="var(--color-evalLoss)"
+        strokeWidth={2}
+        dot={{ r: 3 }}
+        connectNulls
+        isAnimationActive={false}
+      />
+    </LineChart>
+  </ChartContainer>
+);
+
 export const LossChart = ({ events }: { events: readonly RunEvent[] }) => {
   const data = useMemo(() => lossSeries(events), [events]);
   const latest = data.at(-1);
@@ -47,52 +101,7 @@ export const LossChart = ({ events }: { events: readonly RunEvent[] }) => {
       }
     >
       {data.length ? (
-        <ChartContainer config={lossConfig} className="h-[240px] w-full">
-          <LineChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
-            <CartesianGrid vertical={false} />
-            <XAxis
-              dataKey="step"
-              type="number"
-              domain={["dataMin", "dataMax"]}
-              axisLine={false}
-              tickLine={false}
-              minTickGap={32}
-              tickFormatter={stepTick}
-            />
-            <YAxis
-              axisLine={false}
-              tickLine={false}
-              width={48}
-              domain={["auto", "auto"]}
-              tickFormatter={(value: number) => formatMetric(value)}
-            />
-            <ChartTooltip
-              content={
-                <ChartTooltipContent
-                  labelFormatter={(label) => `Step ${stepTick(Number(label))}`}
-                  valueFormatter={(value) => formatMetric(Number(value))}
-                />
-              }
-            />
-            <Line
-              dataKey="loss"
-              type="monotone"
-              stroke="var(--color-loss)"
-              strokeWidth={1.5}
-              dot={false}
-              isAnimationActive={false}
-            />
-            <Line
-              dataKey="evalLoss"
-              type="monotone"
-              stroke="var(--color-evalLoss)"
-              strokeWidth={2}
-              dot={{ r: 3 }}
-              connectNulls
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ChartContainer>
+        <LossPlot data={data} />
       ) : (
         <EmptyChart>No training steps yet.</EmptyChart>
       )}

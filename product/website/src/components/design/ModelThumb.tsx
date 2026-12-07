@@ -1,9 +1,6 @@
 import type { ReactElement } from "react";
 import { Logo } from "./Logo";
 
-/* A model's square app-icon tile: its menu colour with the maker's mark
-   struck white, or a finished icon where the model has one. The same tile
-   in the menu, the models list and the model page. */
 export const ModelThumb = ({
   className,
   color,

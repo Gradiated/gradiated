@@ -57,6 +57,7 @@ import { formatMetric } from "@/lib/grad/eval-report";
 import { formatCost, formatSci, formatTokens } from "@/lib/grad/format";
 import { canResumeRun, isTerminalRun, RECIPE_LABEL } from "@/lib/grad/labels";
 import { lossSeries } from "@/lib/grad/run-events";
+import { isRunStopping } from "@/lib/grad/run-lifecycle";
 import { modelShapeOf, runModelId } from "@/lib/grad/run-report";
 import type { Run } from "@/lib/grad/types";
 import { canManageOrganization } from "@/lib/roles";
@@ -144,6 +145,8 @@ const RunDetail = ({ run }: { run: Run }) => {
   const checkpoints = useCheckpoints(run.id);
   const artifact = useArtifact(run.artifactId);
   const { cancel, resume } = useRunActions(run.id);
+  const stopping = isRunStopping(run);
+  const resumable = canResumeRun(run.status);
   const [resumeOpen, setResumeOpen] = useState(false);
   const [dialog, setDialog] = useState<"download" | "deploy" | null>(null);
   const deployments = useArtifactDeployments(
@@ -254,7 +257,7 @@ const RunDetail = ({ run }: { run: Run }) => {
               ) : null}
             </>
           ) : null}
-          {!isTerminalRun(run.status) ? (
+          {!isTerminalRun(run.status) && !stopping ? (
             <Button
               variant="outline"
               disabled={cancel.isPending}
@@ -268,14 +271,18 @@ const RunDetail = ({ run }: { run: Run }) => {
               Cancel run
             </Button>
           ) : null}
-          {canResumeRun(run.status) ? (
+          {resumable ? (
             <Button
               variant="outline"
-              disabled={resume.isPending}
+              disabled={stopping || resume.isPending}
               onClick={() =>
                 run.status === "stopped_budget"
                   ? setResumeOpen(true)
-                  : resume.mutate(undefined, { onSuccess: stream.retry })
+                  : resume.mutate(undefined, {
+                      onSuccess: ({ resumed }) => {
+                        if (resumed) stream.retry();
+                      },
+                    })
               }
             >
               {resume.isPending ? (
@@ -291,11 +298,20 @@ const RunDetail = ({ run }: { run: Run }) => {
     >
       <div className="space-y-5">
         {shape && run.status === "completed" ? null : <RunProgress run={run} />}
+        {resume.data?.resumed === false &&
+        resume.data.run.attempt === run.attempt &&
+        run.status === "cancelled" &&
+        !stopping ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            The worker has stopped. Choose Resume to continue this run.
+          </p>
+        ) : null}
 
         {shape ? (
           <ModelRunView
             run={run}
             shape={shape}
+            stepLoss={series}
             details={
               checkpoints.data?.length || stream.events.length ? (
                 <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
@@ -410,14 +426,15 @@ const RunDetail = ({ run }: { run: Run }) => {
           onClose={() => setDialog(null)}
         />
       ) : null}
-      {resumeOpen ? (
+      {resumeOpen && run.status === "stopped_budget" && !stopping ? (
         <ResumeDialog
           run={run}
           pending={resume.isPending}
           onClose={() => setResumeOpen(false)}
           onResume={(maxCostUsd) =>
             resume.mutate(maxCostUsd, {
-              onSuccess: () => {
+              onSuccess: ({ resumed }) => {
+                if (!resumed) return;
                 setResumeOpen(false);
                 stream.retry();
               },

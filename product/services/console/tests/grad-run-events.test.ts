@@ -8,6 +8,7 @@ import {
   lastEventSeq,
   lossSeries,
   mergeRunEvents,
+  recordedLossSeries,
   runTimeline,
 } from "@/lib/grad/run-events";
 import type { RunEvent } from "@/lib/grad/types";
@@ -187,6 +188,18 @@ describe("lossSeries", () => {
     const points = [{ step: 1 }, { step: 2 }];
 
     expect(downsample(points, () => false, 10)).toEqual(points);
+  });
+
+  it("shows the previously recorded point when a resumed router recorded no new loss", () => {
+    const prior = metric(1, 1, 1, 0.57, 0.58);
+    const series = lossSeries([prior, phase(2, 2, "completing")]);
+
+    expect(series).toEqual([{ step: 1, loss: 0.57, evalLoss: 0.58 }]);
+    expect(
+      recordedLossSeries([], prior.type === "metric" ? prior.metric : null),
+    ).toEqual(series);
+    expect(recordedLossSeries(series, null)).toBe(series);
+    expect(recordedLossSeries([], null)).toEqual([]);
   });
 });
 

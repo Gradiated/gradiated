@@ -41,6 +41,11 @@ export { gradKeys };
 import { httpStatus } from "@/lib/errors";
 import { gradErrorMessage } from "@/lib/grad/errors";
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
+import {
+  isRunStopping,
+  resumeTrainingRun,
+  runRefetchInterval,
+} from "@/lib/grad/run-lifecycle";
 import { isBusyTrainer, isEndedTrainer } from "@/lib/grad/trainers";
 import type {
   CloseTrainerRequest,
@@ -132,7 +137,9 @@ export const useRuns = () => {
     enabled: Boolean(session),
     refetchInterval: (query) =>
       query.state.data?.pages.some((page) =>
-        page.data.some((run) => !isTerminalRun(run.status)),
+        page.data.some(
+          (run) => !isTerminalRun(run.status) || isRunStopping(run),
+        ),
       )
         ? ACTIVE_POLL_MS
         : false,
@@ -146,10 +153,7 @@ export const useRun = (id: string) => {
     queryKey: gradKeys.run(workspaceId, id),
     queryFn: ({ signal }) => requireSession(session).getRun(id, { signal }),
     enabled: Boolean(session && id),
-    refetchInterval: (query) =>
-      query.state.data && !isTerminalRun(query.state.data.status)
-        ? 30_000
-        : false,
+    refetchInterval: (query) => runRefetchInterval(query.state.data),
   });
 };
 
@@ -896,12 +900,9 @@ export const useRunActions = (id: string) => {
   const resume = useMutation({
     mutationKey: GRAD_KEY,
     mutationFn: (maxCostUsd: number | undefined) =>
-      requireSession(session).resumeRun(
-        id,
-        maxCostUsd === undefined ? {} : { maxCostUsd },
-      ),
+      resumeTrainingRun(requireSession(session), id, maxCostUsd),
     meta: { errorMessage: "Could not resume the run." },
-    onSuccess: (run) => {
+    onSuccess: ({ run }) => {
       queryClient.setQueryData(gradKeys.run(workspaceId, id), run);
     },
     onSettled: settle,

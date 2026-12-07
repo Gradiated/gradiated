@@ -1,5 +1,6 @@
 ---
 title: "Qwen 4 35B"
+description: "A new model to tune."
 author: Charley Carriero
 path: /library/qwen-4-35b/
 category: notes
@@ -13,32 +14,41 @@ import { QwenYear } from "../../src/components/articles/qwen4-35b/QwenYear";
 
 ## The latest
 
-The first open-weight model in the Qwen 4 family is here. It's a small model (35B) that accepts text, image and video, and it's long awaited. Models that you can run on a laptop or one GPU are becoming increasingly capable, and Qwen 35B appears to now lead this class of models. Details below.
+The first open-weight model in the Qwen 4 family is here. It's a small model (35B), and it accepts text, images and video. Models that you can run with limited compute are becoming increasingly capable, and Qwen 35B appears to now lead the class of models that can be run on one GPU. Somezing. Details below.
 
 ## Qwen in context
 
-There are so many Qwens.
+There have been so many Qwens this year (15 and counting). They're not all entirely different, but Qwen is one of the only model families to exist at pretty much every size.
+
+The smallest Qwen (0.6B), and a mid-sized Qwen (27B) are the most popular. Their performance for their size has made them the most fine-tuned model class. Small models can rely more on being resourceful than being inherently knowledgable. This new model is slightly larger, but architecturally efficient and we're eager to see what can be achieved by post-training it well.
+
+Alibaba Cloud is the producer of Qwen. They're earned the goodwill of the public by producing accessible model sizes, but also by involving the community in their development.
+"We are again releasing the architectural changes early, so that the community can examine them before the full Qwen4 model family is built on top of them"
+
+They've publicly focused their efforts towards ultimate cost efficiency. This new Qwen represents their commitment well. It's closest cometitor is Inkling 2 Mini, from Thinking Machines.
 
 ## Qwen in action
 
-<Expandable>
-
-</Expandable>
-
-&lt;graph>
+knowledge work
+"Throughout Qwen4's development, we went deep into the workflows of knowledge work, continually
+expanding the model's knowledge and capability boundaries, and achieved
+substantial progress in scenarios that demand sustained, long-term task delivery,
+with the goal of becoming a truly capable work assistant"
 
 ## Technically of note
 
-####
+#### N-gram
 
-####
+Its key advantage is that it can add a large number of parameters with almost no additional computation per token. Is the first model whose weights do not all live on the card.
 
 ## How to run it
 
-&lt;run-graph>
+Quantization.
 
 ## A practical frame
 
-&lt;landing-page>
+Compare Qwen, Inkling 2 Mini, Haiku, and Luna
 
 ## License summary
+
+Apache 2.0

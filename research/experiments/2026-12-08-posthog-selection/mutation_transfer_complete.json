@@ -1,0 +1,45 @@
+{
+  "snapshots": [
+    "may31",
+    "jun30",
+    "jul31",
+    "aug31"
+  ],
+  "stats": {
+    "attempted_file_pairs": 1830,
+    "confirmed_detections": 189,
+    "measured_non_detections": 1574,
+    "mutations": 320
+  },
+  "edges": 1185,
+  "positive_edges": 189,
+  "heldout_module_auc": 0.9501843352244957,
+  "transfer": {
+    "chosen_graph_fraction": 0.2,
+    "training_cases": 203,
+    "october": {
+      "caught": [
+        16,
+        16,
+        16
+      ],
+      "files": [
+        17,
+        17,
+        17
+      ]
+    },
+    "retrospective": {
+      "caught": [
+        58,
+        63,
+        65
+      ],
+      "files": [
+        69,
+        77,
+        80
+      ]
+    }
+  }
+}

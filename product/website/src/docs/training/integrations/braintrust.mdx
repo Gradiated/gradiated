@@ -24,7 +24,8 @@ The default host is `https://api.braintrust.dev`. If your project uses a separat
 Replace `PROJECT` with the project name or ID. Grad creates the `agent-traces` dataset if needed. Copy the source ID from the output. It starts with `src_`.
 
 ```bash
-grad sources add agent-traces --from braintrust --project "PROJECT"
+grad sources add agent-traces --from braintrust \
+  --project "PROJECT"
 ```
 
 Use your integration name after `--from` if it differs from `braintrust`. To test with a subset, add `--filter 'tags=["grad-training"]'` and use a tag present on the root spans.
@@ -35,7 +36,8 @@ Replace `SOURCE_ID` with the ID you copied.
 
 ```bash
 grad sources sync SOURCE_ID --wait
-grad datasets records agent-traces --table --limit 5
+grad datasets records agent-traces \
+  --table --limit 5
 ```
 
 Pick a record from the list and inspect the messages and feedback.
@@ -48,7 +50,7 @@ grad datasets record agent-traces RECORD_ID --json
 
 Grad imports one record per root span from the project's logs. If you use nested spans, log the input and final output on the root span.
 
-| In Braintrust                          | In the Grad record      |
+| In Braintrust                          | In Grad                 |
 | -------------------------------------- | ----------------------- |
 | Root log row ID                        | `id`                    |
 | `input` and `output`                   | `messages`              |
@@ -64,7 +66,8 @@ Braintrust gives a span a new transaction ID when feedback changes, so the next 
 Once the first sync brings in the records you expect, add a schedule. This syncs every 30 minutes in UTC.
 
 ```bash
-grad sources update SOURCE_ID --schedule '*/30 * * * *'
+grad sources update SOURCE_ID \
+  --schedule '*/30 * * * *'
 ```
 
 See [source filters and limits](/docs/training/integrations/#choose-which-traces-sync) to narrow what Grad imports.
@@ -74,9 +77,15 @@ See [source filters and limits](/docs/training/integrations/#choose-which-traces
 If your project logs a score called `resolved`, use it to keep the replies that resolved the request. Replace the score name and threshold with the ones you use.
 
 ```bash
-grad datasets filter agent-traces --score 'resolved>=1' --name agent-traces-reviewed
-grad datasets records agent-traces-reviewed --table --limit 5
-grad train --plan --dataset agent-traces-reviewed --name agent-traces-sft --recipe sft --thinking off
+grad datasets filter agent-traces \
+  --score 'resolved>=1' \
+  --name agent-traces-reviewed
+grad datasets records agent-traces-reviewed \
+  --table --limit 5
+grad train --plan \
+  --dataset agent-traces-reviewed \
+  --name agent-traces-sft \
+  --recipe sft --thinking off
 ```
 
 Check the assistant replies before training. The plan shows how many records the recipe can use and estimates the cost. See the [training overview](/docs/training/) to start the run.

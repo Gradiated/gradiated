@@ -278,7 +278,7 @@ export const DocsBottomBar = ({
               onClick={() => toggle("toc")}
               type="button"
             >
-              <span className="gr-doc-bar-pill-label">On this page</span>
+              <span className="gr-doc-bar-pill-label">Contents</span>
             </button>
           ) : null}
           <button

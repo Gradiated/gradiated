@@ -24,7 +24,8 @@ The default API host is `https://api.smith.langchain.com`. For EU Cloud, pass `-
 Replace `PROJECT` with the tracing project name or ID. Grad creates the `agent-traces` dataset if needed. Copy the source ID from the output. It starts with `src_`.
 
 ```bash
-grad sources add agent-traces --from langsmith --project "PROJECT"
+grad sources add agent-traces --from langsmith \
+  --project "PROJECT"
 ```
 
 Use your integration name after `--from` if it differs from `langsmith`. To test with a subset of runs, add `--filter 'tags=["grad-training"]'` and use a tag present on the root runs.
@@ -35,7 +36,8 @@ Replace `SOURCE_ID` with the ID you copied. For your first sync, pick a run that
 
 ```bash
 grad sources sync SOURCE_ID --wait
-grad datasets records agent-traces --table --limit 5
+grad datasets records agent-traces \
+  --table --limit 5
 ```
 
 Pick a record from the list and inspect the messages and feedback.
@@ -48,7 +50,7 @@ grad datasets record agent-traces RECORD_ID --json
 
 Grad imports one record per root run. Put the input and final reply on the root run so both are available for training.
 
-| In LangSmith                              | In the Grad record               |
+| In LangSmith                              | In Grad                          |
 | ----------------------------------------- | -------------------------------- |
 | Root run ID                               | `id`                             |
 | Run inputs and outputs                    | `messages`                       |
@@ -64,7 +66,8 @@ New feedback can update a run you synced earlier. If you edit existing feedback 
 Once the first sync brings in the records you expect, add a schedule. This syncs every 30 minutes in UTC.
 
 ```bash
-grad sources update SOURCE_ID --schedule '*/30 * * * *'
+grad sources update SOURCE_ID \
+  --schedule '*/30 * * * *'
 ```
 
 See [source filters and limits](/docs/training/integrations/#choose-which-traces-sync) to narrow what Grad imports.
@@ -74,9 +77,15 @@ See [source filters and limits](/docs/training/integrations/#choose-which-traces
 If your project logs a score called `resolved`, use it to keep the replies that resolved the request. Replace the score name and threshold with the ones you use.
 
 ```bash
-grad datasets filter agent-traces --score 'resolved>=1' --name agent-traces-reviewed
-grad datasets records agent-traces-reviewed --table --limit 5
-grad train --plan --dataset agent-traces-reviewed --name agent-traces-sft --recipe sft --thinking off
+grad datasets filter agent-traces \
+  --score 'resolved>=1' \
+  --name agent-traces-reviewed
+grad datasets records agent-traces-reviewed \
+  --table --limit 5
+grad train --plan \
+  --dataset agent-traces-reviewed \
+  --name agent-traces-sft \
+  --recipe sft --thinking off
 ```
 
 Check the assistant replies before training. The plan shows how many records the recipe can use and estimates the cost. See the [training overview](/docs/training/) to start the run.

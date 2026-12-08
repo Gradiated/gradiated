@@ -9,7 +9,7 @@
 
 Pick the tool where you already log your agent's conversations. Each guide walks through the first sync, shows what Grad imports, and ends with a training plan you can review for free.
 
-| Provider                                              | What you can bring into Grad                       |
+| Provider                                              | Imports                                            |
 | ----------------------------------------------------- | -------------------------------------------------- |
 | [Langfuse](/docs/training/integrations/langfuse/)     | Traces, scores, and corrections                    |
 | [LangSmith](/docs/training/integrations/langsmith/)   | Root runs, feedback scores, and corrections        |
@@ -52,7 +52,8 @@ Copy the `src_…` ID when you add a source. Use it to see the source's settings
 ```bash
 grad sources get SOURCE_ID
 grad sources sync SOURCE_ID --wait
-grad sources update SOURCE_ID --schedule '*/30 * * * *'
+grad sources update SOURCE_ID \
+  --schedule '*/30 * * * *'
 ```
 
 Scheduled syncs batch changes into new dataset versions, with a default interval of 15 minutes. A manual sync publishes pending changes immediately. Use `--version-interval 0` to publish changes on each scheduled sync.
@@ -66,7 +67,8 @@ Use `grad integrations list` to find a saved connection, or `grad integrations g
 For a regional or self-hosted provider, set its API host with `--host`. Import workers can reach public HTTPS hosts by default. If your provider is on a private network and you self-host Grad, allow the provider's CIDR with `GRAD_SOURCES_EGRESS_ALLOW`. If you use Helm, also allow it in `networkPolicy.workerEgress`. Then connect to the provider's private API host.
 
 ```bash
-grad integrations add langfuse --host https://langfuse.internal:3000
+grad integrations add langfuse \
+  --host https://langfuse.internal:3000
 ```
 
 ## Hugging Face imports
@@ -75,13 +77,15 @@ Import public Hugging Face datasets and models directly. For a gated or private 
 
 ```bash
 grad integrations add huggingface
-grad datasets import hf YOUR_ORG/YOUR_DATASET --integration huggingface
+grad datasets import hf YOUR_ORG/YOUR_DATASET \
+  --integration huggingface
 ```
 
 To import an adapter, pass its repo and base model.
 
 ```bash
-grad artifacts import hf://YOUR_ORG/YOUR_ADAPTER --base qwen/qwen3-8b --integration huggingface
+grad artifacts import hf://YOUR_ORG/YOUR_ADAPTER \
+  --base qwen/qwen3-8b --integration huggingface
 ```
 
 Imports pin the resolved Hugging Face commit. When there's only one Hugging Face integration in your workspace, you can omit `--integration`. See [dataset imports](/docs/training/trajectories/) for choosing splits and mapping columns.
@@ -94,7 +98,8 @@ For Weights &amp; Biases, Grad prompts for the API key. For MLflow, use the trac
 
 ```bash
 grad integrations add wandb
-grad integrations add mlflow --host https://mlflow.example.com
+grad integrations add mlflow \
+  --host https://mlflow.example.com
 ```
 
 For scripts, `--from-env` reads `WANDB_API_KEY` and optional `WANDB_BASE_URL` for Weights &amp; Biases, or `MLFLOW_TRACKING_URI` and optional `MLFLOW_TRACKING_TOKEN` for MLflow.

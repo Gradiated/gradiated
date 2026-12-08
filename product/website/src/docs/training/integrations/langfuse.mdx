@@ -26,7 +26,8 @@ For scripts, `grad integrations add langfuse --from-env` reads `LANGFUSE_PUBLIC_
 A source connects a Langfuse project to a dataset in Grad and decides which traces it should pull. This command creates the dataset if needed and limits the first sync to traces tagged `grad-training`.
 
 ```bash
-grad sources add agent-traces --from langfuse --filter 'tags=["grad-training"]'
+grad sources add agent-traces --from langfuse \
+  --filter 'tags=["grad-training"]'
 ```
 
 Use your integration name after `--from` if it differs from `langfuse`. Copy the source ID from the output. It starts with `src_`.
@@ -37,7 +38,8 @@ Replace `SOURCE_ID` with the ID you copied.
 
 ```bash
 grad sources sync SOURCE_ID --wait
-grad datasets records agent-traces --table --limit 5
+grad datasets records agent-traces \
+  --table --limit 5
 ```
 
 To check that the messages and feedback from langfuse imported correctly, you can view an individual record by running the following.
@@ -50,7 +52,7 @@ grad datasets record agent-traces RECORD_ID --json
 
 Each Langfuse trace becomes one Grad record. Grad uses the trace's root observation for input and output. Child observations do not become separate records.
 
-| In Langfuse                                | In the Grad record            |
+| In Langfuse                                | In Grad                       |
 | ------------------------------------------ | ----------------------------- |
 | Trace ID                                   | `id`                          |
 | Root observation input and output          | `messages`                    |
@@ -70,7 +72,8 @@ If you find that data did not sync properly or you want to resync from scratch, 
 Once you've verified the first sync, you can add a schedule to keep it syncing regularly. Add filters to the source when you want it to keep syncing a particular subset, such as only traces in your production environment or for a specific agent or task.
 
 ```bash
-grad sources update SOURCE_ID --schedule '*/30 * * * *'
+grad sources update SOURCE_ID \
+  --schedule '*/30 * * * *'
 ```
 
 See the [integration guide](/docs/training/integrations/#choose-which-traces-sync) for available filters, sampling, and record limits. For a private Langfuse instance, see [private and self-hosted providers](/docs/training/integrations/#private-self-hosted-providers).
@@ -80,9 +83,15 @@ See the [integration guide](/docs/training/integrations/#choose-which-traces-syn
 Suppose your project logs a numeric or boolean score called `resolved`. Save a filtered dataset and preview the training plan.
 
 ```bash
-grad datasets filter agent-traces --score 'resolved>=1' --name agent-traces-resolved
-grad datasets records agent-traces-resolved --table --limit 5
-grad train --plan --dataset agent-traces-resolved --name agent-traces-sft --recipe sft --thinking off
+grad datasets filter agent-traces \
+  --score 'resolved>=1' \
+  --name agent-traces-resolved
+grad datasets records agent-traces-resolved \
+  --table --limit 5
+grad train --plan \
+  --dataset agent-traces-resolved \
+  --name agent-traces-sft \
+  --recipe sft --thinking off
 ```
 
 Use the score name and threshold from your own project. For this SFT example, inspect the assistant messages in the filtered dataset to make sure they are answers you want the model to learn. The plan shows how many records the recipe can use and what training would cost. See the [training overview](/docs/training/) for starting the run.

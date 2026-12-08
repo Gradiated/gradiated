@@ -1,9 +1,11 @@
 import { Grad } from "@gradiated/grad";
 import { queryOptions } from "@tanstack/react-query";
+import createClient from "openapi-fetch";
 import { z } from "zod";
 
 import { ApiError, api, requireData } from "@/api/client";
 import type { components } from "@/api/schema";
+import type { paths as GradDatasetPaths } from "@/api/grad-dataset-schema";
 import { authorizedFetch, type TokenSource } from "@/lib/grad/authorized-fetch";
 
 const PRODUCT_API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -92,6 +94,12 @@ export const createGradSession = ({
     fetch: authorized,
   };
 };
+
+export const gradDatasetApi = (session: GradSession) =>
+  createClient<GradDatasetPaths>({
+    baseUrl: session.baseURL,
+    fetch: session.fetch,
+  });
 
 export type PublishedVersion = Pick<
   components["schemas"]["PublishedTaskVersion"],

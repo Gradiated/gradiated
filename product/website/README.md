@@ -176,6 +176,10 @@ copies the API reference, the error codes and the changelog from a grad checkout
 `src/docs/training/generated/` (`--check` fails on drift). grad's
 `scripts/check-docs-snippets.py` runs and compiles the code blocks.
 
+Regenerate the console's dataset history client with
+`node scripts/sync-grad-docs.mjs --grad GRAD --console-dataset-only`.
+It uses the same Grad OpenAPI document as the SDKs.
+
 At a grad release, with `V` the new version (for example `0.2.0-alpha.8`), `OLD` the
 version the pages name now, `GRAD` a checkout of tag `vV` and `DOCS` this site's
 `src/docs/training` (write the versions out, and escape their dots in the greps):

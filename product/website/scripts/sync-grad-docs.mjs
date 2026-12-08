@@ -13,6 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
 import { parse } from "yaml";
+import { syncGradDatasetConsole } from "./sync-grad-dataset-console.mjs";
 
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(websiteRoot, "src/docs/training/generated");
@@ -68,6 +69,12 @@ if (!args.includes("--grad") || !gradArg) {
 }
 const grad = resolve(gradArg);
 const check = args.includes("--check");
+const spec = parse(readFileSync(join(grad, "spec/openapi.yaml"), "utf8"));
+
+if (args.includes("--console-dataset-only")) {
+  syncGradDatasetConsole(spec, resolve(websiteRoot, ".."), check);
+  process.exit(0);
+}
 
 const refName = (ref) => ref.replace("#/components/schemas/", "");
 
@@ -103,7 +110,6 @@ const trim = (schema, uses) => {
 };
 
 const apiReference = () => {
-  const spec = parse(readFileSync(join(grad, "spec/openapi.yaml"), "utf8"));
   const parameters = spec.components.parameters ?? {};
   const uses = new Set();
   const operations = [];

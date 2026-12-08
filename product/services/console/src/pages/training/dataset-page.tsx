@@ -2,6 +2,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { FlaskConical, Plus, Terminal } from "lucide-react";
 import { useState } from "react";
 
+import type { components } from "@/api/grad-dataset-schema";
 import { OptionTabs } from "@/components/option-select";
 import { Timestamp } from "@/components/timestamp";
 import {
@@ -12,8 +13,10 @@ import { RecordsPreview } from "@/components/training/records-preview";
 import { AddSourceDialog } from "@/components/training/add-source-dialog";
 import {
   ImportsTable,
+  sourceSyncLabel,
   SourcesTable,
 } from "@/components/training/sources-table";
+import { StatusBadge } from "@/components/training/status-badge";
 import { BackLink, TableCard } from "@/components/training/training-ui";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,11 +29,16 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TabsContent } from "@/components/ui/tabs";
-import { useDataset, useImports, useSources } from "@/hooks/use-grad";
+import {
+  useDataset,
+  useDatasetImports,
+  useDatasetVersions,
+  useSources,
+} from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
-import type { Dataset, ImportJob } from "@/lib/grad/types";
+import type { Dataset } from "@/lib/grad/types";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -102,7 +110,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   });
   const { selectedOrganization } = useProductContext();
   const sources = useSources();
-  const imports = useImports();
+  const imports = useDatasetImports(dataset.name);
   const [pushOpen, setPushOpen] = useState(false);
   const [trainOpen, setTrainOpen] = useState(false);
   const [addSourceOpen, setAddSourceOpen] = useState(false);
@@ -110,13 +118,10 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const integrations = TRAINING_AVAILABLE;
   const canAddSource = canManage && integrations;
   const tab = search.tab ?? "records";
-  const version = search.version ?? dataset.version;
+  const version = search.version ?? dataset.readyVersion;
   const benchmarkName = benchmarkNameOf(dataset.metadata);
   const ownSources = (sources.data ?? []).filter(
     (source) => source.dataset === dataset.name,
-  );
-  const ownImports = (imports.data ?? []).filter(
-    (job) => job.dataset === dataset.name,
   );
 
   const show = (next: { tab?: DatasetTab; version?: number }) =>
@@ -156,15 +161,16 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         onValueChange={(next) => show({ tab: next })}
       >
         <TabsContent value="records">
-          {dataset.version === 0 ? (
+          {dataset.readyVersion === 0 ? (
             <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
-              No records yet. Push a file with the CLI or sync a source to
-              create the first version.
+              {dataset.version === 0
+                ? "No records yet. Push a file with the CLI or sync a source to create the first version."
+                : "The first version is being prepared. Check the Versions tab for its status."}
             </p>
           ) : (
             <RecordsPreview
               dataset={dataset.name}
-              versions={dataset.version}
+              versions={dataset.readyVersion}
               version={version}
               onVersionChange={(next) => show({ version: next })}
             />
@@ -174,7 +180,6 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         <TabsContent value="versions">
           <VersionsTable
             dataset={dataset}
-            imports={ownImports}
             onView={(next) => show({ tab: "records", version: next })}
           />
         </TabsContent>
@@ -232,8 +237,14 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         <TabsContent value="imports">
           {imports.isPending ? (
             <Skeleton className="h-40 w-full rounded-xl" />
-          ) : ownImports.length ? (
-            <ImportsTable imports={ownImports} />
+          ) : imports.isError ? (
+            <LoadFailed
+              subject="imports"
+              retrying={imports.isFetching}
+              onRetry={() => void imports.refetch()}
+            />
+          ) : imports.data.length ? (
+            <ImportsTable imports={imports.data} />
           ) : (
             <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
               No recent imports.
@@ -269,78 +280,130 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   );
 };
 
+type DatasetVersion = components["schemas"]["DatasetVersionSummary"];
+
+const VERSION_KIND: Record<DatasetVersion["kind"], string> = {
+  created: "Dataset created",
+  push: "Record push",
+  import: "Import",
+  sync: "Source sync",
+  score: "Scoring",
+  filter: "Filtered view",
+  unknown: "Unknown",
+};
+
+const VERSION_STATE = {
+  pending: { label: "Pending", tone: "active" },
+  ready: { label: "Ready", tone: "success" },
+  superseded: { label: "Superseded", tone: "neutral" },
+} as const;
+
+const VersionChanges = ({ counts }: { counts: DatasetVersion["counts"] }) => {
+  if (counts?.new_rows !== undefined || counts?.updated_rows !== undefined) {
+    return (
+      <>
+        {formatCount(counts.new_rows ?? 0)} new,{" "}
+        {formatCount(counts.updated_rows ?? 0)} updated
+      </>
+    );
+  }
+
+  return counts?.written_rows === undefined
+    ? "—"
+    : `${formatCount(counts.written_rows)} written`;
+};
+
 const VersionsTable = ({
   dataset,
-  imports,
   onView,
 }: {
   dataset: Dataset;
-  imports: readonly ImportJob[];
   onView: (version: number) => void;
 }) => {
-  const byVersion = new Map(
-    imports.flatMap((job) =>
-      job.datasetVersion ? [[job.datasetVersion, job] as const] : [],
-    ),
-  );
-  const versions = Array.from(
-    { length: dataset.version },
-    (_, index) => dataset.version - index,
-  );
+  const versions = useDatasetVersions(dataset.name);
 
-  return versions.length ? (
+  if (versions.isPending)
+    return <Skeleton className="h-40 w-full rounded-xl" />;
+  if (versions.isError && !versions.data) {
+    return (
+      <LoadFailed
+        subject="versions"
+        retrying={versions.isFetching}
+        onRetry={() => void versions.refetch()}
+      />
+    );
+  }
+  const data = versions.data?.pages.flatMap((page) => page.data) ?? [];
+
+  return data.length ? (
     <TableCard label="Versions">
       <Table>
         <TableHeader className="bg-muted/40">
           <TableRow className="hover:bg-transparent">
             <TableHead className="h-11 pl-5">Version</TableHead>
-            <TableHead className="h-11">Added by</TableHead>
-            <TableHead className="h-11 text-right">Records added</TableHead>
+            <TableHead className="h-11">Produced by</TableHead>
+            <TableHead className="h-11">Status</TableHead>
+            <TableHead className="h-11 text-right">Changes</TableHead>
+            <TableHead className="h-11 text-right">Total records</TableHead>
             <TableHead className="h-11">Created</TableHead>
             <TableHead className="h-11 pr-5 text-right" />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {versions.map((version) => {
-            const job = byVersion.get(version);
-
-            return (
-              <TableRow key={version}>
-                <TableCell className="h-12 pl-5 font-medium tabular-nums">
-                  v{version}
-                  {version === dataset.version ? (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      current
-                    </span>
-                  ) : null}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {job
-                    ? job.source.kind === "upload"
-                      ? "CLI / file push"
-                      : "Import or sync"
-                    : "—"}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {job ? formatCount(job.importedCount) : "—"}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  <Timestamp value={job?.updatedAt} />
-                </TableCell>
-                <TableCell className="pr-5 text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onView(version)}
-                  >
-                    View records
-                  </Button>
-                </TableCell>
-              </TableRow>
-            );
-          })}
+          {data.map((version) => (
+            <TableRow key={version.version}>
+              <TableCell className="h-12 pl-5 font-medium tabular-nums">
+                v{version.version}
+                {version.version === dataset.version ? (
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    {" current"}
+                  </span>
+                ) : null}
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                {version.kind === "sync"
+                  ? sourceSyncLabel(version.provider)
+                  : VERSION_KIND[version.kind]}
+              </TableCell>
+              <TableCell>
+                <StatusBadge {...VERSION_STATE[version.state]} />
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                <VersionChanges counts={version.counts} />
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {version.record_count === null
+                  ? "—"
+                  : `${version.record_count_exact ? "" : "~"}${formatCount(version.record_count)}`}
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                <Timestamp value={version.created_at} />
+              </TableCell>
+              <TableCell className="pr-5 text-right">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={version.state !== "ready" || version.version === 0}
+                  onClick={() => onView(version.version)}
+                >
+                  View records
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
         </TableBody>
       </Table>
+      {versions.hasNextPage ? (
+        <div className="p-4 text-center">
+          <Button
+            variant="outline"
+            disabled={versions.isFetchingNextPage}
+            onClick={() => void versions.fetchNextPage()}
+          >
+            {versions.isFetchingNextPage ? "Loading…" : "Load earlier versions"}
+          </Button>
+        </div>
+      ) : null}
     </TableCard>
   ) : (
     <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">

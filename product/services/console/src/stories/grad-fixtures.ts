@@ -939,10 +939,14 @@ export const sources: Source[] = [
   },
 ];
 
+type SyncStats =
+  import("@/api/grad-dataset-schema").components["schemas"]["SourceSyncStats"];
+type StoryImport = ImportJob & { sync?: SyncStats };
+
 const importJob = (
-  patch: Partial<ImportJob> &
+  patch: Partial<StoryImport> &
     Pick<ImportJob, "id" | "datasetVersion" | "importedCount" | "createdAt">,
-): ImportJob => ({
+): StoryImport => ({
   workspaceId,
   dataset: "support-traces",
   status: "completed",
@@ -957,22 +961,49 @@ const importJob = (
   ...patch,
 });
 
-export const imports: ImportJob[] = [
+const sourceStats = (newRows: number, updatedRows: number): SyncStats => ({
+  fetched_traces: newRows,
+  fetched_scores: updatedRows,
+  new_rows: newRows,
+  updated_rows: updatedRows,
+  filtered_rows: 0,
+  deferred_rows: 0,
+  sampled_out_rows: 0,
+  capped_rows: 0,
+  error_count: 0,
+  from: day("25"),
+  to: day("26"),
+  reconciled_from: null,
+  checkpoint: { traces: day("26") },
+  has_more: false,
+});
+
+export const imports: StoryImport[] = [
   importJob({
     id: "imp_sync_3",
     datasetVersion: 3,
-    importedCount: 1_380,
+    importedCount: 0,
     createdAt: day("26", "06:00:00"),
-    source: { kind: "source", source_id: "src_langfuse" },
+    source: {
+      kind: "provider",
+      provider: "langfuse",
+      source_id: "src_langfuse",
+    },
     connector: "langfuse",
+    sync: sourceStats(0, 1_380),
   }),
   importJob({
     id: "imp_sync_2",
     datasetVersion: 2,
-    importedCount: 2_100,
+    importedCount: 3_480,
     createdAt: day("20", "06:00:00"),
-    source: { kind: "source", source_id: "src_langfuse" },
+    source: {
+      kind: "provider",
+      provider: "langfuse",
+      source_id: "src_langfuse",
+    },
     connector: "langfuse",
+    sync: sourceStats(3_480, 0),
   }),
   importJob({
     id: "imp_upload_1",

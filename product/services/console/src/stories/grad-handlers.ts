@@ -100,6 +100,7 @@ export interface GradStoryOptions {
   runs?: readonly Run[];
   trainers?: typeof trainers;
   datasets?: typeof datasets;
+  imports?: typeof imports;
   evals?: typeof evals;
   deploy?: "unavailable" | "published";
   planError?: boolean;
@@ -119,6 +120,7 @@ export const gradHandlers = ({
   runs: runRows = runs,
   trainers: trainerRows = trainers,
   datasets: datasetRows = datasets,
+  imports: importRows = imports,
   evals: evalRows = evals,
   deploy = "unavailable",
   planError = false,
@@ -479,12 +481,55 @@ export const gradHandlers = ({
         nextCursor: null,
       });
     }),
+    http.get(`${API}/datasets/:name/versions`, ({ params }) => {
+      const dataset = datasetRows.find((row) => row.name === params.name);
+      if (!dataset) return problem(404, "not_found", "Dataset not found");
+
+      const history = importRows.filter((job) => job.dataset === dataset.name);
+
+      return page(
+        history.map((job) => ({
+          version: job.datasetVersion,
+          state: "ready",
+          createdAt: job.createdAt,
+          readyAt: job.updatedAt,
+          recordCount: history
+            .filter(
+              (entry) =>
+                (entry.datasetVersion ?? 0) <= (job.datasetVersion ?? 0),
+            )
+            .reduce(
+              (count, entry) =>
+                count + (entry.sync?.new_rows ?? entry.importedCount),
+              0,
+            ),
+          recordCountExact: true,
+          jobId: job.id,
+          kind: job.sync ? "sync" : "import",
+          provider: job.source.provider ?? null,
+          counts: job.sync
+            ? {
+                newRows: job.sync.new_rows,
+                updatedRows: job.sync.updated_rows,
+              }
+            : { writtenRows: job.importedCount },
+        })),
+      );
+    }),
     http.get(`${API}/sources`, () => page(sources)),
     http.post(`${API}/sources/:id/sync`, () => json(imports[0])),
     http.post(`${API}/datasets/:name/sources`, ({ params }) =>
       json({ ...sources[0]!, id: "src_new", dataset: String(params.name) }),
     ),
-    http.get(`${API}/imports`, () => page(imports)),
+    http.get(`${API}/imports`, ({ request }) => {
+      const dataset = new URL(request.url).searchParams.get("dataset");
+
+      return page(
+        dataset
+          ? importRows.filter((job) => job.dataset === dataset)
+          : importRows,
+      );
+    }),
     http.post(`${API}/uploads`, () =>
       json({
         uploadId: "f00d".padEnd(64, "0"),

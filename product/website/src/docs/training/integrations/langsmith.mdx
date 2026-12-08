@@ -126,7 +126,7 @@ _, _ = source.Sync(ctx).Wait(ctx)
 
 - **Hosts & project:** `https://api.smith.langchain.com` (US, default), `https://eu.api.smith.langchain.com` (EU), or self-hosted LangSmith ([Private hosts](/docs/training/integrations/#private-self-hosted-providers)). `--project` defaults to `default`.
 - **Server-side filters:** `tags`, `name`, `from`/`to`, and custom LangSmith `filter` expressions push down to LangSmith's query API; `environment`, `model`, `version`, `release`, and `user_id` filter after fetch.
-- **Late feedback:** New feedback on any historical run lands on the next incremental sync; edits older than 1 hour require `grad sources sync <id> --full`.
+- **Late feedback:** Incremental syncs pick up newly visible feedback on historical runs. Use `grad sources get <id>` to see the automatic reconciliation range. Repair older gaps with `grad sources sync <id> --from TIME --to TIME --wait`.
 
 ## Filter before training
 

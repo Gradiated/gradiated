@@ -17,10 +17,12 @@ import { useEffect, useMemo, useRef } from "react";
 import {
   createGradSession,
   gradBaseUrl,
+  gradDatasetApi,
   publishArtifactVersion,
   trainingTokenQuery,
   type GradSession,
 } from "@/api/grad";
+import { requireData } from "@/api/client";
 import {
   createIntegration,
   deleteIntegration,
@@ -783,6 +785,39 @@ export const useDatasetRecords = (
   });
 };
 
+export const useDatasetVersions = (name: string) => {
+  const { workspaceId, session } = useGrad();
+
+  return useInfiniteQuery({
+    queryKey: [...gradKeys.datasets(workspaceId), "versions", name],
+    queryFn: ({ pageParam, signal }) =>
+      requireData(
+        gradDatasetApi(requireGradSession(session)).GET(
+          "/v1/datasets/{name}/versions",
+          {
+            params: {
+              path: { name },
+              query: {
+                limit: LIST_LIMIT,
+                ...(pageParam ? { cursor: pageParam } : {}),
+              },
+            },
+            signal,
+          },
+        ),
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    enabled: Boolean(session && name),
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) =>
+        page.data.some((version) => version.state === "pending"),
+      )
+        ? ACTIVE_POLL_MS
+        : false,
+  });
+};
+
 export const useSources = () => {
   const { workspaceId, session } = useGrad();
 
@@ -803,15 +838,21 @@ export const useSources = () => {
   });
 };
 
-export const useImports = (enabled = true) => {
-  const { workspaceId, session } = useGrad();
+export const useDatasetImports = (dataset: string) => {
+  const { workspaceId, session, queryClient } = useGrad();
 
-  return useQuery({
-    queryKey: gradKeys.imports(workspaceId),
+  const imports = useQuery({
+    queryKey: [...gradKeys.imports(workspaceId), dataset],
     queryFn: async ({ signal }) =>
-      (await requireSession(session).listImports({ limit: 200 }, { signal }))
-        .data,
-    enabled: Boolean(session) && enabled,
+      (
+        await requireData(
+          gradDatasetApi(requireGradSession(session)).GET("/v1/imports", {
+            params: { query: { dataset, limit: 200 } },
+            signal,
+          }),
+        )
+      ).data,
+    enabled: Boolean(session && dataset),
     refetchInterval: (query) =>
       query.state.data?.some(
         (job) => job.status === "queued" || job.status === "running",
@@ -819,6 +860,19 @@ export const useImports = (enabled = true) => {
         ? ACTIVE_POLL_MS / 2
         : false,
   });
+
+  const version = Math.max(
+    0,
+    ...(imports.data ?? []).map((job) => job.dataset_version ?? 0),
+  );
+  useEffect(() => {
+    if (version > 0)
+      void queryClient.invalidateQueries({
+        queryKey: gradKeys.datasets(workspaceId),
+      });
+  }, [queryClient, workspaceId, version]);
+
+  return imports;
 };
 
 export const usePaperImports = (
@@ -943,7 +997,16 @@ export const useSyncSource = () => {
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: (id: string) => requireSession(session).syncSource(id, {}),
+    mutationFn: (id: string) =>
+      requireData(
+        gradDatasetApi(requireGradSession(session)).POST(
+          "/v1/sources/{id}/sync",
+          {
+            params: { path: { id } },
+            body: { full: false },
+          },
+        ),
+      ),
     meta: { errorMessage: "Could not start the sync." },
     onSettled: async () => {
       await queryClient.invalidateQueries({

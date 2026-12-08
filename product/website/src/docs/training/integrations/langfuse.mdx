@@ -1,148 +1,297 @@
 # Langfuse
 
 <DocsLead>
-  Sync Langfuse traces, scores, and `CORRECTION` feedback into a versioned
-  dataset.
+  Turn a tagged Langfuse trace and its feedback into a Grad dataset you can
+  inspect, train on, and update as more feedback arrives.
 </DocsLead>
 
-## Field mapping
+## Import one tagged trace
 
-Each Langfuse trace becomes one record. Numeric and boolean scores populate `scores`, and `CORRECTION` scores populate `expected_output` (categorical/text scores are skipped):
+### Connect your project
 
-| Langfuse                        | `grad` record                         |
-| ------------------------------- | ------------------------------------- |
-| Trace ID                        | `id` (merge key for late scores)      |
-| Trace input / output            | `messages`                            |
-| Scores (`name` → `value`)       | `scores`                              |
-| `CORRECTION` score              | `expected_output`                     |
-| `sessionId`                     | `session_id`                          |
-| `userId`                        | `metadata.user_id`                    |
-| `release`, `version`, `tags`    | `metadata.release`, `version`, `tags` |
-| Trace `metadata` (e.g. `model`) | `metadata`                            |
-
-## Tag traces and log feedback
-
-```python
-from langfuse import Langfuse, propagate_attributes
-
-langfuse = Langfuse(release="support-bot@2026-11-27")
-
-with langfuse.start_as_current_observation(as_type="span", name="answer", version="v42"):
-    with propagate_attributes(
-        session_id="sess_42",
-        user_id="user_7",
-        metadata={"model": "your-org/support-sft"},
-    ):
-        trace_id = langfuse.get_current_trace_id()
-        ...  # call the model
-
-# Later, when the outcome is known:
-langfuse.create_score(trace_id=trace_id, name="resolved", value=1.0, comment="Fixed my invoice")
-```
-
-You can also post scores from any backend via `POST /api/public/scores` using Basic Auth (`$LANGFUSE_PUBLIC_KEY:$LANGFUSE_SECRET_KEY`).
-
-## Connect Langfuse to `grad`
-
-Connect a Langfuse project with its public and secret keys (`pk-lf-...` and `sk-lf-...`), then add a source.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="CLI">
+In Langfuse, open the project that contains your traces and create project API keys. Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` in your shell. Set `LANGFUSE_HOST` for a US or self-hosted project. The default is `https://cloud.langfuse.com`.
 
 ```bash
-grad integrations add langfuse --from-env   # LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_HOST
-
-grad sources add support-prod --from langfuse --schedule "*/30 * * * *"
-grad sources sync src_01J9X --wait
+grad login
+grad integrations add langfuse --name langfuse-support --from-env
+grad integrations get langfuse-support
 ```
 
-  </DocsCodeTab>
+Reuse an existing connection by running `grad integrations list --provider langfuse` and using its name below. The integration should be `active`. `pending` means it has yet to pass a connection test. `failing` means the last connection test failed. Run `grad integrations test langfuse-support` after correcting the keys or host. The integration status describes the connection. Each sync has its own status and row counts.
+
+### Pick the trace and attach a source
+
+In Langfuse, open a trace with input and output and note its tag. Use `grad-first-sync` below, or substitute a tag on your trace. Use a unique tag if you want to import exactly one trace. Check that the trace is in the same project as the keys you configured.
+
+Create `support-prod` on the first run. If it already exists, skip creation. A source connects a named integration and a set of filters to that dataset.
+
+```bash
+grad datasets create support-prod
+grad sources list --dataset support-prod
+source_id=$(grad sources add support-prod --from langfuse-support \
+  --filter 'tags=["grad-first-sync"]' --json | jq -er '.data.id')
+```
+
+If a matching source already exists, set `source_id` to the `src_…` ID from `grad sources list` instead of adding it again. The create command also prints that ID in its human-readable output.
+
+### Run the sync and inspect the row
+
+```bash
+grad sources sync "$source_id" --wait
+grad datasets versions support-prod
+grad datasets records support-prod --version 1 --table --limit 5
+```
+
+For one newly visible trace, expect `1 new` and `0 updated`, with a dataset version in the completed sync. Use the actual version number printed by the sync in the commands above. If the version is `pending`, run `grad datasets versions support-prod` again after the fold makes it `ready`. Copy the record ID from the records table and inspect it in that version.
+
+```bash
+record_id=$(grad datasets records support-prod --version 1 --limit 1 --json | jq -er '.data.data[0].id')
+grad datasets record support-prod "$record_id" --version 1 --raw --json
+```
+
+Set `record_id` to the Grad record ID from the previous command. `--raw` includes the Langfuse IDs and source payloads. Omitting it shows the normalized record. To download a full version with raw data, run `grad datasets export support-prod --version 1 --raw`.
+
+If the first sync completes with no changes, inspect `grad sources sync "$source_id" --wait --json` and `grad sources get "$source_id"`. A recent request can return the previous job during cooldown. Check `sync_request.disposition` and `retry_after_seconds` before retrying. If the job fetched no traces, check the project, host, filter values, and time range. If it fetched traces but published no rows, check the filter, sampling, cap, and deferred counts. A replay of unchanged data also completes without a new version. A feedback-only sync can publish a version with `0 new` and one or more updates.
+
+## Schedule and recover syncs
+
+Set a schedule once the first import looks right. The cron expression is UTC.
+
+```bash
+grad sources update "$source_id" --schedule '*/15 * * * *'
+grad sources get "$source_id"
+```
+
+Grad reads Langfuse observations by start time and uses the API cursor only to finish that query. It also rereads a recent range to catch observations that became visible after the forward checkpoint. `grad sources get` reports the configured range. The default is one hour. Reconciliation runs during syncs, so scheduled syncs also reconcile while you are away. Completed jobs show their read range and reconciliation checkpoint.
+
+To recover a known gap, merge the range explicitly. The start is inclusive and the end is exclusive. Use the incident's actual UTC bounds.
+
+```bash
+grad sources sync "$source_id" --wait \
+  --from '2026-12-01T10:00:00Z' --to '2026-12-01T11:00:00Z'
+```
+
+A repeated repair that finds the same source objects writes no new dataset version. `--full` rescans the provider's available history with the same merge rules. A missing object in a response does not delete a record. If the job reports a backlog, run another sync after the cooldown or let the schedule continue. Sampling is stable per trace. Change filters, sample rate, or caps on the source, then repair the affected range to reconsider previously skipped traces.
+
+To reapply the current mapper to stored objects without reading Langfuse, use `grad sources sync "$source_id" --replay --wait`. A replay keeps the Grad record IDs and creates a version only when the stored result changes. Records created before raw data was saved need to be fetched again first.
+
+See [source filters and private hosts](/docs/training/integrations/#choose-which-traces-sync) for additional options. The US host is `https://us.cloud.langfuse.com`. Self-hosted Langfuse must expose Observations v2 and the v3 scores endpoint. [Langfuse Public API](https://langfuse.com/docs/api-and-data-platform/features/public-api)
+
+### Import a completed blob export
+
+If the Langfuse project exports to blob storage, wait for its completed manifest before importing. Upload the manifest and each file it lists through Grad's upload API with `purpose: "dataset_import"`. Then call `POST /v1/sources/{id}/sync` with `manifest.key` and `manifest.upload_id`, and include the exact export key and Grad upload ID for each file in `manifest.files`. Grad uses the same merge rules for those observations and scores and tracks manifest progress separately from the API checkpoint. [Langfuse blob exports](https://langfuse.com/docs/api-and-data-platform/features/export-to-blob-storage)
+
+## What the dataset stores
+
+| Langfuse                                                           | Grad                                                                                                                              |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Trace input and output                                             | `messages`                                                                                                                        |
+| Session, user, model, version, release, and tags                   | `session_id` and `metadata`                                                                                                       |
+| Numeric and boolean scores                                         | Named `scores`                                                                                                                    |
+| `CORRECTION` score                                                 | `expected_output`                                                                                                                 |
+| Usage and cost for a generation attributable to the record's model | `metrics.input_tokens`, `metrics.output_tokens`, `metrics.total_tokens`, `metrics.cost_usd` when reported                         |
+| Usage and cost summed across reported generations in a trace       | `metrics.trace_input_tokens`, `metrics.trace_output_tokens`, `metrics.trace_total_tokens`, `metrics.trace_cost_usd` when reported |
+| Observations, child spans, all score types, and mapper provenance  | Versioned `raw`, with original object IDs and available omission or truncation indicators                                         |
+
+For a tool-heavy trace with multiple generations, the trace total includes reported costs across generations. Grad only sets `metrics.cost_usd` for the routed candidate when it can identify the corresponding generation. Individual generation prices stay in `raw`. Categorical and text scores also stay in `raw`. Raw payloads are excluded from model inputs and default listings. Fields Langfuse omitted or truncated cannot be recovered by mapper replay.
+
+## Use an SDK
+
+Set `GRADIATED_API_KEY` to a Grad workspace API key. The CLI can authenticate through `grad login`. A separate SDK process should use the workspace key. The Langfuse project keys are used only when creating the integration. Use the same tag and integration name as in the walkthrough. Each example uses a separate destination dataset so you can run it alongside the CLI example.
+
+<DocsCodeTabs>
   <DocsCodeTab label="Python">
 
 ```python
 import os
-from grad import Grad
+from grad import Grad, NotFoundError
 
-client = Grad()
-integration = client.integrations.create(
-    "langfuse",
-    credentials={
-        "public_key": os.environ["LANGFUSE_PUBLIC_KEY"],
-        "secret_key": os.environ["LANGFUSE_SECRET_KEY"],
-    },
-)
-print(integration.test().status)
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
+try:
+    integration = client.integrations.get("langfuse-support")
+except NotFoundError:
+    integration = client.integrations.create(
+        "langfuse", name="langfuse-support", host=os.getenv("LANGFUSE_HOST"),
+        credentials={
+            "public_key": os.environ["LANGFUSE_PUBLIC_KEY"],
+            "secret_key": os.environ["LANGFUSE_SECRET_KEY"],
+        },
+    )
+if integration.test().status != "active":
+    raise RuntimeError("Langfuse connection test failed")
 
-source = client.datasets.get("support-prod").add_source(
-    integration="langfuse",
-    schedule="*/30 * * * *",
-)
-source.sync().wait()
+try:
+    dataset = client.datasets.get("support-python")
+except NotFoundError:
+    dataset = client.datasets.create("support-python")
+source = dataset.add_source(integration=integration, filters={"tags": ["grad-first-sync"]})
+job = source.sync().wait(timeout=120)
+print(job.status, job.dataset_version, job.sync)
+if job.dataset_version is not None:
+    for version in dataset.versions():
+        if version.version != job.dataset_version:
+            continue
+        if version.state == "ready":
+            for record in dataset.records(version=version.version):
+                print(record["id"], record.get("metrics"))
+        else:
+            print(f"Version {version.version} is {version.state}")
+        break
 ```
 
   </DocsCodeTab>
   <DocsCodeTab label="TypeScript">
 
 ```ts
-import { Grad } from "@gradiated/grad";
+import { Grad, NotFoundError } from "@gradiated/grad";
 
-const grad = new Grad();
-const integration = await grad.integrations.create({
-  provider: "langfuse",
-  credentials: {
-    publicKey: process.env.LANGFUSE_PUBLIC_KEY!,
-    secretKey: process.env.LANGFUSE_SECRET_KEY!,
-  },
-});
-console.log((await integration.test()).status);
+const required = (key: string) => {
+  const value = process.env[key];
+  if (!value) throw new Error(`Set ${key}`);
+  return value;
+};
+const grad = new Grad({ apiKey: required("GRADIATED_API_KEY") });
+const integration = await grad.integrations
+  .get("langfuse-support")
+  .catch((error: unknown) => {
+    if (!(error instanceof NotFoundError)) throw error;
+    const host = process.env.LANGFUSE_HOST;
+    return grad.integrations.create({
+      provider: "langfuse",
+      name: "langfuse-support",
+      ...(host ? { host } : {}),
+      credentials: {
+        publicKey: required("LANGFUSE_PUBLIC_KEY"),
+        secretKey: required("LANGFUSE_SECRET_KEY"),
+      },
+    });
+  });
+if ((await integration.test()).status !== "active")
+  throw new Error("Langfuse connection test failed");
 
-const dataset = await grad.datasets.get("support-prod");
+const dataset = await grad.datasets
+  .get("support-typescript")
+  .catch((error: unknown) => {
+    if (!(error instanceof NotFoundError)) throw error;
+    return grad.datasets.create("support-typescript");
+  });
 const source = await dataset.addSource({
-  integration: "langfuse",
-  schedule: "*/30 * * * *",
+  integration,
+  filters: { tags: ["grad-first-sync"] },
 });
-await source.sync().wait();
+const job = await source.sync().wait();
+console.log(job.status, job.datasetVersion, job.sync);
+if (job.datasetVersion != null) {
+  for await (const version of dataset.versions()) {
+    if (version.version !== job.datasetVersion) continue;
+    if (version.state === "ready") {
+      for await (const record of dataset.records({ version: version.version })) {
+        console.log(record.id, record.metrics);
+      }
+    } else {
+      console.log(`Version ${version.version} is ${version.state}`);
+    }
+    break;
+  }
+}
 ```
 
   </DocsCodeTab>
   <DocsCodeTab label="Go">
 
 ```go
-integration, _ := client.Integrations.Create(ctx, grad.IntegrationParams{
-	Provider:    "langfuse",
-	Credentials: grad.Credentials{PublicKey: os.Getenv("LANGFUSE_PUBLIC_KEY"), SecretKey: os.Getenv("LANGFUSE_SECRET_KEY")},
-})
-_ = integration.Test(ctx)
+package main
 
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Integration: grad.IntegrationName("langfuse"),
-	Schedule:    "*/30 * * * *",
-})
-_, _ = source.Sync(ctx).Wait(ctx)
+import (
+    "context"
+    "fmt"
+    "log"
+    "os"
+    "time"
+
+    grad "github.com/Gradiated/grad/sdks/go"
+)
+
+func main() {
+    ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+    defer cancel()
+    client := grad.NewClient()
+    integration, err := client.Integrations.Get(ctx, "langfuse-support")
+    if grad.IsNotFound(err) {
+        integration, err = client.Integrations.Create(ctx, grad.IntegrationParams{
+            Provider: "langfuse", Name: "langfuse-support", Host: os.Getenv("LANGFUSE_HOST"),
+            Credentials: grad.Credentials{
+                PublicKey: os.Getenv("LANGFUSE_PUBLIC_KEY"),
+                SecretKey: os.Getenv("LANGFUSE_SECRET_KEY"),
+            },
+        })
+    }
+    if err != nil { log.Fatal(err) }
+    if err := integration.Test(ctx); err != nil { log.Fatal(err) }
+    if integration.Status != "active" { log.Fatal("Langfuse connection test failed") }
+
+    dataset, err := client.Datasets.Get(ctx, "support-go")
+    if grad.IsNotFound(err) { dataset, err = client.Datasets.Create(ctx, "support-go") }
+    if err != nil { log.Fatal(err) }
+    source, err := dataset.AddSource(ctx, grad.SourceParams{
+        Integration: integration, Filters: map[string]any{"tags": []string{"grad-first-sync"}},
+    })
+    if err != nil { log.Fatal(err) }
+    job, err := source.Sync(ctx).Wait(ctx)
+    if err != nil { log.Fatal(err) }
+    fmt.Printf("%s %+v\n", job.Status, job.Sync)
+    for version, err := range dataset.Versions(ctx) {
+        if err != nil { log.Fatal(err) }
+        fmt.Printf("v%d %s\n", version.Version, version.State)
+    }
+}
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Rust">
+
+```rust
+use grad_sdk::{Client, CreateIntegration, Credentials, Error, ListParams, SourceProvider, WaitOptions};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let grad = Client::builder().api_key(std::env::var("GRADIATED_API_KEY")?).build()?;
+    let name = "langfuse-support";
+    match grad.integrations().get(name).await {
+        Ok(_) => {},
+        Err(Error::NotFound(_)) => {
+            let mut integration = CreateIntegration::new("langfuse").name(name).credentials(
+                Credentials::langfuse(std::env::var("LANGFUSE_PUBLIC_KEY")?, std::env::var("LANGFUSE_SECRET_KEY")?),
+            );
+            if let Ok(host) = std::env::var("LANGFUSE_HOST") {
+                integration = integration.host(host);
+            }
+            grad.integrations().create(&integration).await?;
+        }
+        Err(error) => return Err(error.into()),
+    }
+    if grad.integrations().test(name).await?.status != "active" {
+        return Err("Langfuse connection test failed".into());
+    }
+
+    let dataset = "support-rust";
+    match grad.datasets().get(dataset).await {
+        Ok(_) => {},
+        Err(Error::NotFound(_)) => { grad.datasets().create(dataset, None).await?; }
+        Err(error) => return Err(error.into()),
+    }
+    let provider = SourceProvider::from_integration(name).filter("tags", vec!["grad-first-sync"]);
+    let source = grad.sources().create(dataset, &provider, None).await?;
+    let queued = grad.sources().sync(&source.id, false).await?;
+    let job = grad.imports().wait(&queued.id, &WaitOptions::default()).await?;
+    println!("{} {:?}", job.status, job.sync);
+    let versions = grad.datasets().versions(dataset, &ListParams::default()).await?;
+    println!("{:?}", versions.data);
+    Ok(())
+}
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update langfuse`; that also resumes a source paused after failed syncs.
-
-## Provider details
-
-- **Hosts:** `https://cloud.langfuse.com` (EU, default), `https://us.cloud.langfuse.com` (US), or self-hosted Langfuse v4+ (uses `/api/public/v2/observations` and v3 scores; see [Private hosts](/docs/training/integrations/#private-self-hosted-providers)).
-- **Server-side filters:** `tags`, `environment`, `version`, `name`, `user_id`, `session_id`, `metadata`, and `from`/`to` push down to Langfuse's API; `model` and `release` filter after fetch. See [Choose which traces sync](/docs/training/integrations/#choose-which-traces-sync).
-- **Late feedback:** New scores on any historical trace land on the next incremental sync; in-place edits older than 1 hour require `grad sources sync <id> --full`.
-
-## Filter before training
-
-```python
-from grad import Grad
-
-client = Grad()
-good = client.datasets.get("support-prod").filter(
-    scores={"resolved": ">=1"},
-    metadata={"version": "v42"},
-    name="support-prod-v42-good",
-)
-print(good.count())
-```
+Use the dataset version to inspect a known Grad record ID with `dataset.record(record_id, version=version, include_raw=True)` in Python, `dataset.record(id, { version, includeRaw: true })` in TypeScript, `dataset.Record(ctx, id, grad.RecordOptions{Version: &version, IncludeRaw: true})` in Go, or `grad.datasets().record(dataset, id, Some(version), true)` in Rust. Reuse an existing source by listing the dataset's sources and storing its ID for subsequent syncs.

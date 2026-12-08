@@ -9,7 +9,7 @@ from freeze_campaign import digest, encode, predict_dir
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("night",type=Path);parser.add_argument("kind",choices=("followon","package"))
+    parser.add_argument("night",type=Path);parser.add_argument("kind",choices=("followon","package","stacked"))
     parser.add_argument("out",type=Path);a=parser.parse_args();n=a.night
     now=dt.datetime.now(dt.timezone.utc)
     if a.kind=="followon":
@@ -19,11 +19,14 @@ def main():
         methods=["portfolio-failure-focused","portfolio-initialized","trace-challenger","astra-code","astra-shard","ref-module-astra",
                  "astra-shard-module","mix-coverage-cpu","dependency_tree","ref-module-structural"]
     else:
-        assert now<dt.datetime(2026,12,8,6,15,tzinfo=dt.timezone.utc) and not (n/"package-panel/opened").exists()
-        f=n/"package-panel"; frame=f/"states.jsonl"
+        minute = 37 if a.kind == "stacked" else 15
+        f = n / ("stacked-ci" if a.kind == "stacked" else "package-panel")
+        assert now < dt.datetime(2026,12,8,6,minute,tzinfo=dt.timezone.utc) and not (f/"opened").exists()
+        frame=f/"states.jsonl"
         registry={r["sha"] for r in map(json.loads,frame.open())}
         if (f/"ci-supplement.jsonl").exists():registry.update(r["sha"] for r in map(json.loads,(f/"ci-supplement.jsonl").open()))
-        methods=["focused","package-model","astra-code","astra-module","package-astra"]
+        methods=(["focused","astra-code","astra-module","astra-shard-module"] if a.kind == "stacked" else
+                 ["focused","package-model","astra-code","astra-module","package-astra"])
     inputs={s:digest(f/"inputs"/(s+".json.gz")) for s in sorted(registry) if (f/"inputs"/(s+".json.gz")).is_file()}
     predictions={}
     for m in methods:

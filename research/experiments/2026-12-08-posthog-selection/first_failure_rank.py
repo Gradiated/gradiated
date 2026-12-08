@@ -7,6 +7,8 @@ import zlib
 
 import numpy as np
 
+from fresh_report import permutation
+
 
 def read(path):
     return json.loads(path.read_bytes())
@@ -68,7 +70,23 @@ def main():
                                   serial_file_count=sum(v["serial_files_to_hit_or_cap"] for v in values))
                 if len(ranks) == len(values) and ranks:
                     metrics[m]["median_first_rank"] = float(np.median(ranks))
-            reports[phase + "/" + group] = dict(changes=len(rows), known_files=sum(len(r["gold"]) for r in rows),
+            tests = {}
+            if detail:
+                by_pr = {}
+                for i, row in enumerate(detail):
+                    by_pr.setdefault(row["pr"], []).append(i)
+                blocks = list(by_pr.values())
+                differences = np.array([[int((r["methods"]["focused"]["first_known_rank"] or float("inf")) <= cap)
+                                         - int((r["methods"]["astra_sharded_coverage"]["first_known_rank"] or float("inf")) <= cap)
+                                         for cap in (1,5)] for r in detail])
+                rng = np.random.default_rng(907)
+                samples = [differences[np.concatenate([blocks[i] for i in rng.integers(len(blocks), size=len(blocks))])].mean(axis=0)
+                           for _ in range(5000)]
+                tests = dict(prefix_sizes=[1, 5], only_focused=(differences > 0).sum(axis=0).tolist(),
+                             only_astra=(differences < 0).sum(axis=0).tolist(),
+                             difference_95pp=np.percentile(np.asarray(samples)*100, [2.5, 97.5], axis=0).tolist(),
+                             pr_permutation_p=permutation(differences, detail))
+            reports[phase + "/" + group] = dict(changes=len(rows), exploratory_prefix_comparisons=tests, known_files=sum(len(r["gold"]) for r in rows),
                                                  total_1pct_slots=sum(r["cap"] for r in detail), methods=metrics, per_change=detail)
     args.out.write_text(json.dumps(reports, indent=2) + "\n")
 

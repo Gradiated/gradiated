@@ -1,0 +1,634 @@
+{
+  "dev": {
+    "changes": 16,
+    "branches": 16,
+    "known_failures": 17,
+    "denominator": "all Jest files enumerated at the commit",
+    "budgets": [
+      0.01,
+      0.05,
+      0.1
+    ],
+    "paired_reference": "astra_sharded_coverage",
+    "metrics": {
+      "astra_sharded_coverage": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "astra_sharded_text": {
+        "caught": [
+          15,
+          16,
+          16
+        ],
+        "files": [
+          16,
+          17,
+          17
+        ],
+        "seconds_p50_p95": [
+          309.05630610650405,
+          402.400848462712
+        ],
+        "difference_95pp": [
+          [
+            -18.75,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "astra_two_pass_coverage": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "focused": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "initialized": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "replay_only": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      }
+    },
+    "planned": 16,
+    "paired": 16,
+    "paired_sha": [
+      "79d9133de8d58cf0fd6e8c8873611869cc406e53",
+      "c960dff2a6878fe56239e6208d1de1761be6f5f2",
+      "0c9bfdfeede7b472302003a789addec007129304",
+      "d2bcbc04816e145468cb9f1ac6c8e13c406db1ae",
+      "446e457f7c8b19a806d8b247fa362f28eebb4d42",
+      "43cf0cdae90758b597bbb76cc15df0f102851bd1",
+      "62afc52b86ba1bb6f47a7d596b96bf1c7277d999",
+      "a82199dc119a7881f577e1e2d62b73908e85ea57",
+      "7c92207bbb7f11009ec60fb694a2556dad9222ba",
+      "f34286515df74585f1e5fe82d7016e80ba2f4cdd",
+      "7cc8ece962d8762289448e2d7421dda64fc4e53d",
+      "aa97254bddee50bac3f6a6af86df6ebbccee395f",
+      "08250d08e513716112598847764593c312ac3eb3",
+      "5f6dcb48379eedd4bc7b8d753d768fc8cec518f7",
+      "b9a008b73cab2d82ac1c86063bf1b496e4e865fd",
+      "a098e35033fa6c6baa1826fdb601b4d48428db52"
+    ],
+    "discordances": {
+      "astra_sharded_coverage": {
+        "only_candidate": [
+          0,
+          0,
+          0
+        ],
+        "only_reference": [
+          0,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "astra_sharded_text": {
+        "only_candidate": [
+          0,
+          0,
+          0
+        ],
+        "only_reference": [
+          1,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "astra_two_pass_coverage": {
+        "only_candidate": [
+          0,
+          0,
+          0
+        ],
+        "only_reference": [
+          0,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "focused": {
+        "only_candidate": [
+          0,
+          0,
+          0
+        ],
+        "only_reference": [
+          0,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "initialized": {
+        "only_candidate": [
+          0,
+          0,
+          0
+        ],
+        "only_reference": [
+          0,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "replay_only": {
+        "only_candidate": [
+          0,
+          0,
+          0
+        ],
+        "only_reference": [
+          0,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  },
+  "retro": {
+    "changes": 66,
+    "branches": 63,
+    "known_failures": 88,
+    "denominator": "all Jest files enumerated at the commit",
+    "budgets": [
+      0.01,
+      0.05,
+      0.1
+    ],
+    "paired_reference": "astra_sharded_coverage",
+    "metrics": {
+      "astra_sharded_coverage": {
+        "caught": [
+          58,
+          64,
+          66
+        ],
+        "files": [
+          70,
+          78,
+          81
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "astra_sharded_text": {
+        "caught": [
+          55,
+          60,
+          62
+        ],
+        "files": [
+          68,
+          75,
+          78
+        ],
+        "seconds_p50_p95": [
+          582.0334940557368,
+          1022.3034519676585
+        ],
+        "difference_95pp": [
+          [
+            -10.9375,
+            -12.307692307692308,
+            -12.307692307692308
+          ],
+          [
+            1.5384615384615385,
+            -1.4705882352941175,
+            -1.4705882352941175
+          ]
+        ]
+      },
+      "astra_two_pass_coverage": {
+        "caught": [
+          59,
+          64,
+          65
+        ],
+        "files": [
+          71,
+          78,
+          79
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            -3.076923076923077,
+            0.0,
+            -4.6875
+          ],
+          [
+            7.352941176470589,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "focused": {
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          69,
+          79,
+          81
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            -7.575757575757576,
+            -3.125,
+            0.0
+          ],
+          [
+            7.462686567164178,
+            6.349206349206349,
+            0.0
+          ]
+        ]
+      },
+      "initialized": {
+        "caught": [
+          61,
+          64,
+          66
+        ],
+        "files": [
+          72,
+          78,
+          81
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            -1.5384615384615385,
+            0.0,
+            0.0
+          ],
+          [
+            11.594202898550725,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "replay_only": {
+        "caught": [
+          59,
+          66,
+          66
+        ],
+        "files": [
+          70,
+          80,
+          81
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            -4.6875,
+            0.0,
+            0.0
+          ],
+          [
+            7.8125,
+            7.6923076923076925,
+            0.0
+          ]
+        ]
+      }
+    },
+    "planned": 66,
+    "paired": 66,
+    "paired_sha": [
+      "281c17816e4b16ab0551acdccf2c9cb1655cea7e",
+      "0439feeeb63c5ad919867aefd06355dcf50ee4d2",
+      "788474d1b5e90c1f7579da583a15d7fd15f44bb4",
+      "0a655638f99552e190510f4346e3f28850248f3c",
+      "73278226f9203996b13c88089e1feb2581506f7f",
+      "fffb9e42040f25c0202164d9fb267298765a4530",
+      "a52407b91c0fc211627fc64121a4ccfc27abb43a",
+      "f365c64fcb2c1a48b671ae80a3c6aa233cbbc897",
+      "64d2196efe81b63f1f02b34af2370dea8b938e4d",
+      "9e8ff44c1dd79998f38911bc94357dfae73a5278",
+      "49c62f0aadcbf69613133105d470e8ffa68ebd38",
+      "7b9716b9046a31d65fcb4a2d21acfbcff5caff53",
+      "fb2f8d64b64026bcd50adf814483fc503f9c4db1",
+      "83f4d1cc0c918018358798a651183fd3428db2b5",
+      "2dd0ed5e6513ca9ce5cd0b8df80b16ba9a7f7173",
+      "942f8b5d3b2cc59be569464fae5e9e166b8b37ed",
+      "25c029ad61a3c1271830acb8e58d82392b1ea21b",
+      "8e18462be5d56628f9ebc7d57ae59016ac70ae2d",
+      "88de676460a2e484577c22906d3e0a07a9eeb0a7",
+      "e18a0f2dcb5819141ab66bf838ddc610faaf538b",
+      "f7c7605c5e78a7e471830be94dbf4cf346f7345a",
+      "fbbfd62fa1b0293aa9d6297cbb60a78254d1af80",
+      "88372f0c8c58263f78443083f0d40ad4df55d617",
+      "e1cc735c7b4fba8d431b66dad926c10707b6c568",
+      "69b6aa87006f70fd6d18f939550a2b5b61f292c0",
+      "3853c63b694fde8b586fcb23527de1a518016c71",
+      "c1b58422b51e36b981b316b5d90f379c4b15acef",
+      "b0cf8a2e790771ff00a1dc4443496e18c87fd42b",
+      "25b6c349cd1995095251a75ef982a6ea749838a5",
+      "bbc44b526e8dd0eaa2f4e93d355bdc870ceb40be",
+      "79eb86de3359fbba240f768646d94dfdeaa5e0fd",
+      "d0a63d360bdcb0c7207afbfd2c6d275b96551c16",
+      "61ef004fe1db1cc4a3666bf65a30c448c1b35424",
+      "1f518106a6abff6c34ee5f7a420ec54204769552",
+      "87fd27c84e6a6e60f4e833af19cc8a864cc38ede",
+      "ba67cd168487acdc526bc4cc4589fb94fdfa1e6b",
+      "7743fd71962d75a2a82641009845ad291792d7e9",
+      "a5e97c24085bebafb2f7328568b2f87f17d8bb36",
+      "72d3c9b9330e2a7f4551a67186e59aae32334493",
+      "8dfe77c8b034648cc6daf7a90283d84d65ca51a1",
+      "a6f600789cf16b1684fefba751b18283770f9470",
+      "60f4884614cc8a66f6801d9d23cdfa8d37e8a184",
+      "725967052243efffb43e08bdbbe82252b7e92209",
+      "0e92fe91c1879c2f33a3fd423928e5f18635852d",
+      "fcbfb1f007a2fb8923c59a4db4ec9dfaa9b33448",
+      "c52ae5ec376c98bfbc75a93871956e4de3c73d57",
+      "02a889abad423ee9f66f8922832b71426eb31a03",
+      "8f7148f29335059ba6b451a0ef6648f9cd4d63db",
+      "9d6ae3ee39df91c82e9fed765bd62b86e6a6a926",
+      "dcd7aeb3d3ddcdbbcea300fbf6a310c716bd77a4",
+      "a239a3d42293d88a986965f5fa47e423ca768ff8",
+      "1a32af8a9563de8b93c1140fe8764561ed7f8be4",
+      "09f34453045fde0c8e8f0fa5c07f4cf712835e04",
+      "d7f36a612129778f923b800bc903d54ebdd5a995",
+      "c1d052d07e49ad43bf5543b80283a3c7f48c2e40",
+      "8e3a5010a440f5340b33e6d605c7a168ea8da543",
+      "7d383742bb3accd1e0692549a8a0282da7ec689b",
+      "46b5e0026586e7698b2d70b276dd5c1aece29463",
+      "ff9987613963b9cb747f8378b4d6e961aff5db9e",
+      "48daf2096a8d6274ed888813a0dd8850f1bbbae7",
+      "bc5577c6646ee23b5977c91c3ab3e32964375afd",
+      "cc2423b1c05d3cddafff6397217d2611eb4d5cec",
+      "4529f75b3ba7e072bf022d8a2879325542b91bc4",
+      "d709f4dac451d4934884a17337c2df35c5556819",
+      "53a69bef1d6540fd1b0c643f364ae17a5aba4ff0",
+      "ba54b6e50f481d115e165aee78efa79b9941fb22"
+    ],
+    "discordances": {
+      "astra_sharded_coverage": {
+        "only_candidate": [
+          0,
+          0,
+          0
+        ],
+        "only_reference": [
+          0,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "astra_sharded_text": {
+        "only_candidate": [
+          1,
+          0,
+          0
+        ],
+        "only_reference": [
+          4,
+          4,
+          4
+        ],
+        "paired_permutation_p": [
+          0.375,
+          0.125,
+          0.125
+        ]
+      },
+      "astra_two_pass_coverage": {
+        "only_candidate": [
+          2,
+          0,
+          0
+        ],
+        "only_reference": [
+          1,
+          0,
+          1
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "focused": {
+        "only_candidate": [
+          3,
+          2,
+          0
+        ],
+        "only_reference": [
+          3,
+          1,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "initialized": {
+        "only_candidate": [
+          4,
+          0,
+          0
+        ],
+        "only_reference": [
+          1,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          0.375,
+          1.0,
+          1.0
+        ]
+      },
+      "replay_only": {
+        "only_candidate": [
+          3,
+          2,
+          0
+        ],
+        "only_reference": [
+          2,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          0.5,
+          1.0
+        ]
+      }
+    }
+  }
+}

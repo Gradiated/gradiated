@@ -1,0 +1,429 @@
+{
+  "teacher": "Stock Qwen3-Reranker-0.6B revision e61197ed45024b0ed8a2d74b80b4d909f1255473",
+  "teacher_parameters": 595776512,
+  "student_parameters_including_adapter": 137174016,
+  "changes_scored_by_teacher": 203,
+  "training_slate_pairs": 25591,
+  "budgets_percent": [
+    1,
+    5,
+    10
+  ],
+  "results": {
+    "failure-focused": {
+      "september": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            61,
+            72,
+            76
+          ],
+          "files": [
+            69,
+            90,
+            98
+          ]
+        },
+        "standalone": {
+          "caught": [
+            51,
+            61,
+            68
+          ],
+          "files": [
+            59,
+            78,
+            85
+          ]
+        }
+      },
+      "october": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "standalone": {
+          "caught": [
+            13,
+            15,
+            16
+          ],
+          "files": [
+            13,
+            15,
+            17
+          ]
+        }
+      },
+      "retrospective": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            69,
+            79,
+            81
+          ]
+        },
+        "standalone": {
+          "caught": [
+            43,
+            62,
+            62
+          ],
+          "files": [
+            50,
+            75,
+            77
+          ]
+        }
+      }
+    },
+    "graph-negative": {
+      "september": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            61,
+            72,
+            76
+          ],
+          "files": [
+            70,
+            91,
+            98
+          ]
+        },
+        "standalone": {
+          "caught": [
+            51,
+            62,
+            68
+          ],
+          "files": [
+            60,
+            78,
+            85
+          ]
+        }
+      },
+      "october": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "standalone": {
+          "caught": [
+            13,
+            15,
+            16
+          ],
+          "files": [
+            13,
+            16,
+            17
+          ]
+        }
+      },
+      "retrospective": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            59,
+            66,
+            66
+          ],
+          "files": [
+            70,
+            80,
+            81
+          ]
+        },
+        "standalone": {
+          "caught": [
+            48,
+            60,
+            61
+          ],
+          "files": [
+            54,
+            74,
+            75
+          ]
+        }
+      }
+    },
+    "distill-30": {
+      "september": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            60,
+            74,
+            76
+          ],
+          "files": [
+            67,
+            93,
+            98
+          ]
+        },
+        "standalone": {
+          "caught": [
+            50,
+            62,
+            68
+          ],
+          "files": [
+            59,
+            78,
+            85
+          ]
+        }
+      },
+      "october": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "standalone": {
+          "caught": [
+            12,
+            15,
+            16
+          ],
+          "files": [
+            12,
+            15,
+            16
+          ]
+        }
+      },
+      "retrospective": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            70,
+            79,
+            81
+          ]
+        },
+        "standalone": {
+          "caught": [
+            48,
+            62,
+            63
+          ],
+          "files": [
+            55,
+            75,
+            78
+          ]
+        }
+      }
+    },
+    "distill-qwen": {
+      "september": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            60,
+            72,
+            76
+          ],
+          "files": [
+            68,
+            91,
+            98
+          ]
+        },
+        "standalone": {
+          "caught": [
+            52,
+            63,
+            69
+          ],
+          "files": [
+            60,
+            80,
+            86
+          ]
+        }
+      },
+      "october": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "standalone": {
+          "caught": [
+            12,
+            16,
+            16
+          ],
+          "files": [
+            12,
+            16,
+            16
+          ]
+        }
+      },
+      "retrospective": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            59,
+            64,
+            66
+          ],
+          "files": [
+            70,
+            78,
+            81
+          ]
+        },
+        "standalone": {
+          "caught": [
+            48,
+            62,
+            63
+          ],
+          "files": [
+            54,
+            75,
+            76
+          ]
+        }
+      }
+    },
+    "distill-nomic": {
+      "september": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            60,
+            73,
+            76
+          ],
+          "files": [
+            68,
+            92,
+            98
+          ]
+        },
+        "standalone": {
+          "caught": [
+            52,
+            63,
+            69
+          ],
+          "files": [
+            60,
+            80,
+            86
+          ]
+        }
+      },
+      "october": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "standalone": {
+          "caught": [
+            12,
+            16,
+            16
+          ],
+          "files": [
+            12,
+            16,
+            16
+          ]
+        }
+      },
+      "retrospective": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            59,
+            64,
+            66
+          ],
+          "files": [
+            70,
+            78,
+            81
+          ]
+        },
+        "standalone": {
+          "caught": [
+            47,
+            62,
+            63
+          ],
+          "files": [
+            53,
+            75,
+            76
+          ]
+        }
+      }
+    }
+  }
+}

@@ -18,7 +18,11 @@ def order(value):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("data",type=Path);parser.add_argument("out",type=Path)
-    a=parser.parse_args();d=a.data;n=d/"night";out=a.out;cache=out/"metadata";cache.mkdir(parents=True,exist_ok=True)
+    parser.add_argument("--overnight", action="store_true", help="Screen every newly failed PR workflow in the fixed campaign-night window")
+    parser.add_argument("--stacked", action="store_true", help="Separate sensitivity sample of non-default target branches")
+    a=parser.parse_args()
+    if a.stacked and not a.overnight:parser.error("--stacked requires the overnight time window")
+    d=a.data;n=d/"night";out=a.out;cache=out/"metadata";cache.mkdir(parents=True,exist_ok=True)
     rd=lambda p:json.loads(p.read_bytes())
     protected=historical_prs(n);aliases={v["branch"] for v in rd(n/"branch-audit.json")["details"].values()}
     protected.update(map(int,rd(n/"branch-audit.json")["details"]))
@@ -34,12 +38,25 @@ def main():
             if r.get("pr"):protected.add(int(r["pr"]))
             if r.get("branch"):aliases.add(r["branch"])
     seen={r["sha"] for r in map(json.loads,(d/"js_states.jsonl").open())}
-    raw=[r for r in map(json.loads,(d/"failed_frontend_runs.jsonl").open()) if r["day"]>="2026-10-01"]
+    if a.overnight:
+        raw = []
+        for page in range(1, 11):
+            query = urlencode(dict(event="pull_request", status="failure", created="2026-12-07T20:00:00Z..2026-12-08T05:30:00Z", per_page=100, page=page))
+            response = subprocess.run(["gh", "api", "repos/PostHog/posthog/actions/workflows/2111770/runs?" + query,
+                "--jq", "{total:.total_count,runs:[.workflow_runs[]|{run:.id,sha:.head_sha,attempt:.run_attempt,branch:.head_branch,created:.created_at}]}"],
+                capture_output=True, check=True, timeout=60)
+            data = json.loads(response.stdout)
+            raw.extend(data["runs"])
+            if len(data["runs"]) < 100:
+                break
+        assert len(raw) == len({r["run"] for r in raw}) == data["total"]
+    else:
+        raw=[r for r in map(json.loads,(d/"failed_frontend_runs.jsonl").open()) if r["day"]>="2026-10-01"]
     rows={}
     for r in sorted(raw,key=lambda v:order(v["sha"])):
         if r["sha"] not in seen and r["branch"] not in aliases and r["branch"] not in {"master","main"}:
-            rows.setdefault(r["branch"],r)
-    sample=list(rows.values())[:400]
+            rows.setdefault((r["run"],r["sha"]) if a.overnight else r["branch"],r)
+    sample=list(rows.values()) if a.overnight else list(rows.values())[:400]
     def api(key,endpoint,expr):
         p=cache/(key+".json")
         if p.exists():return rd(p)
@@ -65,20 +82,22 @@ def main():
         pr=ps[0];pid=int(pr["number"])
         if pid in protected:return "protected_pr",None
         info=api("pr-"+str(pid),"pulls/"+str(pid),"{ref:.head.ref,repo:.head.repo.full_name,base:.base.ref}")
-        if not info or info["repo"]!="PostHog/posthog" or info["base"]!="master" or info["ref"] in aliases or info["ref"]!=r["branch"]:
+        if not info or info["repo"]!="PostHog/posthog" or (info["base"]=="master") == a.stacked or info["ref"] in aliases or info["ref"]!=r["branch"]:
             return "pr_identity",None
+        if a.stacked and (pr["base"]["ref"] != info["base"] or info["base"] in aliases):return "stack_base_identity",None
         base=pr["base"]["sha"]
         if not re.fullmatch("[0-9a-f]{40}",base):return "missing_base",None
-        return "verified",dict(sha=s,sid="ci:"+ID,pr=pid,branch=r["branch"],created=r["created"],base_tip=base,src="late_direct_ci",failed_jobs=names)
+        return "verified",dict(sha=s,sid="ci:"+ID,pr=pid,branch=r["branch"],created=r["created"],base_tip=base,src="stacked_ci" if a.stacked else "late_direct_ci",failed_jobs=names,**({"base_branch":info["base"]} if a.stacked else {}))
     with ThreadPoolExecutor(5) as pool:results=list(pool.map(inspect,sample))
     unique={};stats=Counter()
     for why,r in results:
         stats[why]+=1
         if r is not None:unique.setdefault(r["pr"],r)
-    selected=list(unique.values())[:16];manifest=out/"states.jsonl"
+    selected=list(unique.values())[:8 if a.overnight else 16];manifest=out/"states.jsonl"
     manifest.write_text("".join(json.dumps(s)+"\n" for s in selected))
-    report=dict(workflows=len(raw),untouched_branches=len(rows),screened=len(sample),screening=stats,verified_distinct_prs=len(unique),
+    report=dict(workflows=len(raw),untouched_branches=len({r["branch"] for r in rows.values()}),screened=len(sample),screening=stats,verified_distinct_prs=len(unique),
                 registered=len(selected),protected_prs=len(protected),protected_aliases=len(aliases),frame_sha256=hashlib.sha256(manifest.read_bytes()).hexdigest())
+    if a.overnight:report["created_window_utc"]=["2026-12-07T20:00:00Z","2026-12-08T05:30:00Z"]
     (out/"frame.json").write_text(json.dumps(report,indent=2)+"\n");print(report,flush=True)
 
 

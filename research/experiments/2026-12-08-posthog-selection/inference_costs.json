@@ -86,46 +86,46 @@
     }
   },
   "astra-shard-retro": {
-    "completed": 38,
+    "completed": 66,
     "target": 66,
-    "inventory_files": 135085,
+    "inventory_files": 233877,
     "duration_scope": "serialized observed request durations for sharded harness, elapsed harness time for path/two-pass",
     "token_scope": "successful responses with reported usage",
     "seconds": {
-      "observations": 38,
-      "median": 497.4094823207706,
-      "p95": 832.1510607111265,
-      "total": 20941.73766199965
+      "observations": 66,
+      "median": 582.0334940557368,
+      "p95": 1022.3034519676585,
+      "total": 40227.65101268329
     },
     "api_responses": {
-      "observations": 38,
-      "median": 28.0,
+      "observations": 66,
+      "median": 27.0,
       "p95": 31.0,
-      "total": 1060.0
+      "total": 1830.0
     },
     "prompt_tokens": {
-      "observations": 38,
-      "median": 491187.5,
-      "p95": 555615.5,
-      "total": 18459493.0
+      "observations": 66,
+      "median": 474867.5,
+      "p95": 556950.5,
+      "total": 31728087.0
     },
     "completion_tokens": {
-      "observations": 38,
-      "median": 10441.0,
-      "p95": 13932.949999999999,
-      "total": 390148.0
+      "observations": 66,
+      "median": 10072.5,
+      "p95": 13857.0,
+      "total": 658884.0
     },
     "total_tokens": {
-      "observations": 38,
-      "median": 500519.5,
-      "p95": 566058.45,
-      "total": 18849641.0
+      "observations": 66,
+      "median": 483176.0,
+      "p95": 566600.25,
+      "total": 32386971.0
     },
     "cached_prompt_tokens": {
-      "observations": 38,
-      "median": 37696.0,
-      "p95": 83878.4,
-      "total": 1289600.0
+      "observations": 66,
+      "median": 36800.0,
+      "p95": 85536.0,
+      "total": 2060288.0
     }
   },
   "replay-only": {

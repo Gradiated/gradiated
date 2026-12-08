@@ -65,7 +65,7 @@ def nested(a,b,k):
 def main():
     parser=argparse.ArgumentParser()
     for arg in ("data","out"): parser.add_argument(arg,type=Path)
-    parser.add_argument("--encoder",choices=("replay-only","initialized","joint-replay","joint-warmed","interpolated","token","graph-negative","failure-focused","large-warm","distill-30","distill-70","inverse-initialized","shard-warm","archive-shard-warm","intent-subject","intent-path-placebo","qwen-retrieval","codet5-retrieval","verified-ci","rebuilt-ci","extended-ci","quill-ci","archive-mix-1","archive-mix-3","passage-guided","passage-hard-negative"),required=True)
+    parser.add_argument("--encoder",choices=("replay-only","initialized","joint-replay","joint-warmed","interpolated","token","graph-negative","failure-focused","large-warm","distill-30","distill-70","inverse-initialized","shard-warm","archive-shard-warm","intent-subject","intent-path-placebo","qwen-retrieval","codet5-retrieval","verified-ci","rebuilt-ci","extended-ci","quill-ci","archive-mix-1","archive-mix-3","passage-guided","passage-hard-negative","distill-qwen","distill-nomic"),required=True)
     parser.add_argument("--fresh",type=Path)
     parser.add_argument("--decision",type=Path)
     parser.add_argument("--dual",action="store_true",help="Use both query adapters with a shared test-document encoder")

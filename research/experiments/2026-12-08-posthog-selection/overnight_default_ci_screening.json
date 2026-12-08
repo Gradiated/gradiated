@@ -1,0 +1,18 @@
+{
+  "workflows": 55,
+  "untouched_branches": 18,
+  "screened": 55,
+  "screening": {
+    "no_failed_jest": 50,
+    "pr_identity": 5
+  },
+  "verified_distinct_prs": 0,
+  "registered": 0,
+  "protected_prs": 2189,
+  "protected_aliases": 903,
+  "frame_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "created_window_utc": [
+    "2026-12-07T20:00:00Z",
+    "2026-12-08T05:30:00Z"
+  ]
+}

@@ -12,13 +12,13 @@ import tempfile
 import time
 
 
-def plan(data, benchmark, out):
+def plan(data, benchmark, out, model_outputs=None):
     n=data/"night"
     brackets=[]
     for row in json.loads(benchmark.read_text())["rows"]:
         sha=row["sha"]
         native=json.loads((n/"native-sets"/(sha+".json")).read_text())
-        model=json.loads((n/"remote/cli/benchmark"/(sha+".json")).read_text())
+        model=json.loads(((model_outputs or n/"remote/cli/benchmark")/(sha+".json")).read_text())
         with gzip.open(data/"resume/allfiles/inputs"/(sha+".json.gz"),"rt") as fp: universe=set(json.load(fp)["paths"])
         assert len(universe)==row["inventory"]==model["inventory_files"] and "error" not in native
         actual=sorted(universe if native["mode"]=="full" else universe.intersection(native["paths"]))
@@ -33,7 +33,7 @@ def plan(data, benchmark, out):
     print([(r["sha"][:10],len(r["native"]),len(r["model"])) for r in selected])
 
 
-def run(frame,repo,out):
+def run(frame,repo,out,worktree_root=None):
     frame=json.loads(frame.read_text())
     out.mkdir(exist_ok=True,parents=True)
     env=dict(PATH=str(Path.home()/"node/bin")+":"+os.environ["PATH"],HOME=str(Path.home()),CI="1",TZ="UTC",
@@ -46,7 +46,8 @@ def run(frame,repo,out):
             if require and proc.returncode:raise ValueError(f"{argv[0]} {argv[1]} exited {proc.returncode}: "+error[-200:].decode(errors="replace"))
             return proc.returncode
     def worker(part):
-        worktree=Path.home()/("tsel-timing-matched-"+str(part))
+        worktree=(worktree_root or Path.home())/("tsel-timing-matched-"+str(part))
+        worktree.parent.mkdir(parents=True,exist_ok=True)
         lock=None
         for c in frame[part::2]:
             sha=c["sha"]
@@ -99,11 +100,13 @@ def main():
     args=parser.add_subparsers(dest="action",required=True)
     p=args.add_parser("plan")
     for x in ("data","benchmark","out"):p.add_argument(x,type=Path)
+    p.add_argument("--model-outputs",type=Path)
     p=args.add_parser("run")
     for x in ("frame","repo","out"):p.add_argument(x,type=Path)
+    p.add_argument("--scratch",type=Path)
     a=parser.parse_args()
-    if a.action=="plan":plan(a.data,a.benchmark,a.out)
-    else:run(a.frame,a.repo,a.out)
+    if a.action=="plan":plan(a.data,a.benchmark,a.out,a.model_outputs)
+    else:run(a.frame,a.repo,a.out,a.scratch)
 
 
 if __name__=="__main__":

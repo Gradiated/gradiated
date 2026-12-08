@@ -11,15 +11,15 @@ def read(path):return json.loads(path.read_bytes())
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("night",type=Path)
-    parser.add_argument("panel",choices=("followon","package"));parser.add_argument("report",type=Path);parser.add_argument("out",type=Path)
+    parser.add_argument("panel",choices=("followon","package","stacked"));parser.add_argument("report",type=Path);parser.add_argument("out",type=Path)
     a=parser.parse_args();n=a.night;checkpoint=n/(a.panel+"-preopening")
-    cutoff=dt.datetime(2026,12,8,5 if a.panel=="followon" else 6,45 if a.panel=="followon" else 15,tzinfo=dt.timezone.utc)
+    cutoff=dt.datetime(2026,12,8,5 if a.panel=="followon" else 6,{"followon":45,"package":15,"stacked":37}[a.panel],tzinfo=dt.timezone.utc)
     assert dt.datetime.now(dt.timezone.utc)>=cutoff
     audit=read(checkpoint/"audit.json");spec=read(checkpoint/"predictions.json")
     assert dt.datetime.fromisoformat(audit["locked_at"])<cutoff and audit["predictions_sha256"]==digest(checkpoint/"predictions.json")
     archive=read(n/(a.panel+"-preopening-archive")/"verified.json")
     assert archive["verified_bytes"]>0
-    f=n/("fresh-v2" if a.panel=="followon" else "package-panel")
+    f=n/{"followon":"fresh-v2","package":"package-panel","stacked":"stacked-ci"}[a.panel]
     for sha,sha256 in spec["inputs"].items():
         assert digest(f/"inputs"/(sha+".json.gz"))==sha256
     for m,objects in spec["predictions"].items():

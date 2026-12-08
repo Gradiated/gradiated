@@ -6,7 +6,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { ArrowRight, LoaderCircle } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { updateOrganization, type CurrentUser } from "@/api/queries";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
@@ -28,6 +28,7 @@ import {
   useFollowingSlug,
 } from "@/components/organization-slug-field";
 import { httpStatus } from "@/lib/errors";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import {
   organizationToOnboard,
   suggestedOrganizationName,
@@ -56,6 +57,9 @@ export const OnboardingPage = () => {
   const { user, signOut } = useSession();
   const me = useCurrentUser();
   const [onboarded, setOnboarded] = useState<string>();
+  const [welcomed, setWelcomed] = useState(false);
+  const finishWelcome = useCallback(() => setWelcomed(true), []);
+  const [setUp, setSetUp] = useState(false);
   /* Post-training sets up only the organization it will use: none until one
      is picked from several, and only an active one the user administers. */
   const choice =
@@ -98,18 +102,25 @@ export const OnboardingPage = () => {
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
         </main>
       );
-    return <Navigate to="/models" />;
+    return (
+      <Navigate to={setUp && TRAINING_AVAILABLE ? "/quickstart" : "/models"} />
+    );
   }
 
   return (
     <>
       <ImpersonationBanner user={user} />
-      {organization ? (
+      {organization && !postTraining && !welcomed ? (
+        <AuthCard>
+          <Welcome onContinue={finishWelcome} />
+        </AuthCard>
+      ) : organization ? (
         <AuthCard>
           <OrganizationSetup
             user={user}
             organization={organization}
             next={next}
+            onSetUp={() => setSetUp(true)}
             onOnboarded={postTraining ? setOnboarded : undefined}
             onSignOut={() => void signOut()}
           />
@@ -125,16 +136,45 @@ export const OnboardingPage = () => {
   );
 };
 
+const WELCOME_MS = 3_500;
+
+// Placeholder for the welcome animation.
+const Welcome = ({ onContinue }: { onContinue: () => void }) => {
+  useEffect(() => {
+    const timer = setTimeout(onContinue, WELCOME_MS);
+
+    return () => clearTimeout(timer);
+  }, [onContinue]);
+
+  return (
+    <div className="flex flex-col items-center gap-4 p-10 text-center">
+      <h1 className="text-2xl font-bold tracking-tight">
+        Welcome to Gradiated
+      </h1>
+      <p className="text-sm leading-6 text-muted-foreground">
+        Small models that do one thing really well. Let&apos;s train your first
+        one.
+      </p>
+      <Button variant="outline" onClick={onContinue}>
+        Continue
+        <ArrowRight className="size-4" />
+      </Button>
+    </div>
+  );
+};
+
 const OrganizationSetup = ({
   user,
   organization,
   next,
+  onSetUp,
   onSignOut,
   onOnboarded,
 }: {
   user: CurrentUser;
   organization: CurrentUser["organizations"][number];
   next?: string | undefined;
+  onSetUp: () => void;
   onSignOut: () => void;
   onOnboarded: ((organizationId: string) => void) | undefined;
 }) => {
@@ -157,6 +197,7 @@ const OrganizationSetup = ({
         onboarding_completed: true,
       }),
     onSuccess: async (updated) => {
+      onSetUp();
       onOnboarded?.(updated.id);
       client.setQueryData<CurrentUser>(
         queryKeys.me,
@@ -176,6 +217,8 @@ const OrganizationSetup = ({
         router.history.push(next);
         return;
       }
+
+      if (TRAINING_AVAILABLE) return;
 
       await navigate({ to: "/models", search: { welcome: true } });
     },

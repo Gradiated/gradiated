@@ -11,6 +11,7 @@ import {
 } from "@/components/training/status-badge";
 import {
   EmptyState,
+  QuickstartButton,
   LoadMore,
   SkeletonRows,
   TableCard,
@@ -307,7 +308,18 @@ export const RunsFeedContent = ({
             ? "Start an interactive training loop with client.trainers.create(...) in the Python SDK."
             : "Launch a managed run with grad runs create or open an interactive loop with the Python SDK."
         }
-        action={onNewRun ? <NewRunButton onClick={onNewRun} /> : undefined}
+        action={
+          kind === "interactive" ? (
+            onNewRun ? (
+              <NewRunButton onClick={onNewRun} />
+            ) : undefined
+          ) : (
+            <div className="flex flex-wrap justify-center gap-2">
+              <QuickstartButton />
+              {onNewRun ? <NewRunButton onClick={onNewRun} /> : null}
+            </div>
+          )
+        }
       />
     );
   }

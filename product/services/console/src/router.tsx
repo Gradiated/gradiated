@@ -207,6 +207,15 @@ const trainingIndexRoute = createRoute({
   },
 });
 
+const quickstartRoute = createRoute({
+  getParentRoute: () => trainingRoute,
+  path: "/quickstart",
+  component: lazyRouteComponent(
+    () => import("@/pages/quickstart-page"),
+    "QuickstartPage",
+  ),
+});
+
 const trainingRunsRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/runs",
@@ -435,6 +444,7 @@ const routeTree = rootRoute.addChildren([
     trainingIndexRoute,
     trainingDatasetsRoute,
     trainingDatasetRoute,
+    quickstartRoute,
     trainingRunsRoute,
     trainingNewRunRoute,
     trainingRunRoute,

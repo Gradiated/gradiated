@@ -27,6 +27,7 @@ import {
   organizationLabel,
 } from "@/lib/oauth";
 import { queryKeys } from "@/lib/query-keys";
+import { markCliSignedIn } from "@/lib/quickstart";
 import { useWorkspaceSelection } from "@/store/workspace-selection";
 
 const Loading = () => (
@@ -164,6 +165,7 @@ export const OAuthConsentPage = () => {
   const allow = useMutation({
     mutationFn: async (selected: string) => {
       await selectOAuthWorkspace(selected);
+      if (scopes.includes("training")) markCliSignedIn();
       await respond(query, true);
     },
   });
@@ -291,6 +293,8 @@ export const OAuthDevicePage = () => {
         workspace_id: selected,
       }),
     onSuccess: (response, selected) => {
+      if ((device.data?.scopes ?? []).includes("training")) markCliSignedIn();
+
       const selectedOption = options.find(
         (option) => option.value === selected,
       );

@@ -7,6 +7,7 @@ import { PushDatasetDialog } from "@/components/training/cli-command-dialogs";
 import { StatusBadge } from "@/components/training/status-badge";
 import {
   EmptyState,
+  QuickstartButton,
   LoadMore,
   SkeletonRows,
   TableCard,
@@ -65,7 +66,12 @@ const DatasetsPageBody = () => {
           icon={<Database />}
           title="No datasets yet"
           description="Push a JSONL, JSON, or Parquet file with the grad CLI or SDK, or connect an observability source."
-          action={pushButton}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <QuickstartButton />
+              {pushButton}
+            </div>
+          }
         />
       ) : (
         <TableCard

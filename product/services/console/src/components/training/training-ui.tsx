@@ -190,3 +190,9 @@ export const TableCard = ({
     {footer}
   </section>
 );
+
+export const QuickstartButton = () => (
+  <Button asChild>
+    <Link to="/quickstart">Start the quickstart</Link>
+  </Button>
+);

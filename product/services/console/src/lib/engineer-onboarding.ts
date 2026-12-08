@@ -102,8 +102,12 @@ export const signInCallbacks = (search: LoginSearch, consoleOrigin: string) => {
         (postTraining ? POST_TRAINING_ONBOARDING_PATH : "/api-keys"),
     ),
     newUserCallbackURL: callbackUrl(
-      required ??
-        (postTraining ? POST_TRAINING_ONBOARDING_PATH : newUserOnboardingPath),
+      !search.invitation && required
+        ? `/onboarding?${new URLSearchParams({ next: required }).toString()}`
+        : (required ??
+            (postTraining
+              ? POST_TRAINING_ONBOARDING_PATH
+              : newUserOnboardingPath)),
     ),
     errorCallbackURL: callbackUrl(retry ? `/login?${retry}` : "/login"),
   };

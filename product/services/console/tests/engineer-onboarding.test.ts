@@ -143,11 +143,11 @@ describe("post-training onboarding journey", () => {
     });
   });
 
-  it("sends a new account to an OAuth authorization too", () => {
+  it("sends a new account through onboarding before an OAuth authorization", () => {
     const next = "/oauth/login?client_id=abc";
     expect(signInCallbacks({ next }, origin)).toEqual({
       callbackURL: `${origin}${next}`,
-      newUserCallbackURL: `${origin}${next}`,
+      newUserCallbackURL: `${origin}/onboarding?next=${encodeURIComponent(next)}`,
       errorCallbackURL: `${origin}/login?next=${encodeURIComponent(next)}`,
     });
   });

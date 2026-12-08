@@ -62,10 +62,10 @@ export const TrainingEmptyState = ({
         )}
         {TRAINING_AVAILABLE ? (
           <Link
-            to="/training/runs/new"
+            to="/quickstart"
             className="text-sm text-muted-foreground underline underline-offset-4"
           >
-            Or train one yourself
+            Or train one yourself with the quickstart
           </Link>
         ) : null}
         <button

@@ -27,7 +27,7 @@ I’m a post-training researcher at Gradiated.
 
 Before joining Gradiated, I was a postdoctoral researcher in computer science at University College London. I also developed diffusion methods at the Technical University of Munich and helped guide a machine learning team working on Bayesian optimisation at Atinary.
 
-I came to machine learning through engineering at Imperial College London. I went on to complete a Master of Philosophy in Machine Learning and Machine Intelligence at the University of Cambridge and a doctorate at University College London, where I applied Bayesian deep learning to scientific computing.
+I came to machine learning through my MEng at Imperial College London. I went on to complete an MPhil in Machine Learning and Machine Intelligence at the University of Cambridge and a PhD at University College London, where I applied Bayesian deep learning to scientific computing.
 
 [Google Scholar](https://scholar.google.com/citations?user=6jYGiC0AAAAJ)
 

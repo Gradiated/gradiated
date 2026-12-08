@@ -57,5 +57,12 @@
     "verified_bytes": 11908304,
     "files": 13,
     "contents": "Post-release challenger rule, development metrics, reconstructed execution profiles and independent follow-on prediction commitments."
+  },
+  "alternative_query_encoders": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/alternate-encoders/e85a5bc910ab41e3.tar.gz",
+    "sha256": "e85a5bc910ab41e353cb64c50121f67085901c40c39eaf28ffe734408a8f0901",
+    "verified_bytes": 10760511,
+    "files": 22,
+    "contents": "Full-fit Qwen3-Embedding-0.6B and CodeT5+110M query adapters for both training horizons, base revisions and hashes, and the fitted retrieval and portfolio decisions."
   }
 }

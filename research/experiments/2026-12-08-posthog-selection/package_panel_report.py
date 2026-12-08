@@ -40,11 +40,14 @@ def main():
                 if dest.exists():assert dest.read_bytes()==content
                 else:dest.write_bytes(content)
     blind={c["sha"]:c for c in json.loads((f/"blind-cases.json").read_text())} if (f/"blind-cases.json").is_file() else {}
+    identity=json.loads((f/"identity-audit.json").read_bytes())["details"]
+    assert set(identity)==set(registry)
     output={};details=[]
     for src in ("package_ci_failure","package_uncertain_check"):
         subset=[c for c in states if c["src"]==src];count=Counter(registered=len(subset));samples=[]
         for c in subset:
             sha=c["sha"];dest=raw/(sha+".result.json")
+            if identity[sha]["issues"]:count["identity_excluded"]+=1;continue
             if not dest.is_file():count["pending"]+=1;continue
             r=json.loads(dest.read_bytes())
             assert r["sha"]==sha and int(r["pr"])==int(c["pr"]) and c["branch"]==r["branch"]

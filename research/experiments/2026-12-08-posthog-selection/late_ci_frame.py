@@ -1,0 +1,85 @@
+"""Find new known failed Jest runs by immutable workflow ID and attempt rather than a commit rollup."""
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+from urllib.parse import urlencode
+
+from weak_dense_corpus import historical_prs
+
+
+def order(value):
+    return hashlib.sha256(("direct-ci-20261208/"+str(value)).encode()).digest()
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("data",type=Path);parser.add_argument("out",type=Path)
+    a=parser.parse_args();d=a.data;n=d/"night";out=a.out;cache=out/"metadata";cache.mkdir(parents=True,exist_ok=True)
+    rd=lambda p:json.loads(p.read_bytes())
+    protected=historical_prs(n);aliases={v["branch"] for v in rd(n/"branch-audit.json")["details"].values()}
+    protected.update(map(int,rd(n/"branch-audit.json")["details"]))
+    aliases.update(r["branch"] for r in rd(d/"resume/expanded/cohort.json"))
+    for name in ("inverse-stress/states.jsonl","reverse-fixes/states.jsonl","training-expansion/states.jsonl","archived-shards/states.jsonl","package-panel/states.jsonl","package-panel/ci-supplement.jsonl"):
+        if (n/name).is_file():
+            for r in map(json.loads,(n/name).open()):
+                protected.add(int(r["pr"]))
+                if r.get("branch"):aliases.add(r["branch"])
+    for name in ("weak/cases.json","weak-shards/cases.json","weak-large/cases.json"):
+        if not (n/name).is_file():continue
+        for r in rd(n/name):
+            if r.get("pr"):protected.add(int(r["pr"]))
+            if r.get("branch"):aliases.add(r["branch"])
+    seen={r["sha"] for r in map(json.loads,(d/"js_states.jsonl").open())}
+    raw=[r for r in map(json.loads,(d/"failed_frontend_runs.jsonl").open()) if r["day"]>="2026-10-01"]
+    rows={}
+    for r in sorted(raw,key=lambda v:order(v["sha"])):
+        if r["sha"] not in seen and r["branch"] not in aliases and r["branch"] not in {"master","main"}:
+            rows.setdefault(r["branch"],r)
+    sample=list(rows.values())[:400]
+    def api(key,endpoint,expr):
+        p=cache/(key+".json")
+        if p.exists():return rd(p)
+        resp=subprocess.run(["gh","api","repos/PostHog/posthog/"+endpoint,"--jq",expr],capture_output=True,timeout=60)
+        if resp.returncode:return None
+        val=json.loads(resp.stdout);p.write_text(json.dumps(val));return val
+    def inspect(r):
+        ID=str(r["run"]);s=r["sha"];prefix="actions/runs/"+ID
+        jobs=api("jobs-"+ID,prefix+"/attempts/"+str(r["attempt"])+"/jobs?per_page=100",
+                 "{total:.total_count,jobs:[.jobs[]|{name,conclusion,head_sha}]}")
+        if jobs is None:return "unavailable_jobs",None
+        if not jobs["jobs"]:return "empty_jobs",None
+        if jobs["total"]!=len(jobs["jobs"]):return "incomplete_jobs",None
+        names=[j["name"] for j in jobs["jobs"] if j["head_sha"]==s and j["conclusion"]=="failure" and re.match(r"Jest test\s*\(",j["name"],re.I)]
+        if not names:return "no_failed_jest",None
+        run=api("run-"+ID,prefix,"{sha:.head_sha,branch:.head_branch,repo:.head_repository.full_name,prs:.pull_requests}")
+        if not run or (run["sha"],run["branch"],run["repo"])!=(s,r["branch"],"PostHog/posthog"):return "run_identity",None
+        ps=run["prs"]
+        if not ps:
+            refs=api("assoc-"+s,"commits/"+s+"/pulls","[.[]|{number,head,base}]") or []
+            ps=[v for v in refs if v["head"]["ref"]==r["branch"]]
+        if len(ps)!=1:return "ambiguous_pr",None
+        pr=ps[0];pid=int(pr["number"])
+        if pid in protected:return "protected_pr",None
+        info=api("pr-"+str(pid),"pulls/"+str(pid),"{ref:.head.ref,repo:.head.repo.full_name,base:.base.ref}")
+        if not info or info["repo"]!="PostHog/posthog" or info["base"]!="master" or info["ref"] in aliases or info["ref"]!=r["branch"]:
+            return "pr_identity",None
+        base=pr["base"]["sha"]
+        if not re.fullmatch("[0-9a-f]{40}",base):return "missing_base",None
+        return "verified",dict(sha=s,sid="ci:"+ID,pr=pid,branch=r["branch"],created=r["created"],base_tip=base,src="late_direct_ci",failed_jobs=names)
+    with ThreadPoolExecutor(5) as pool:results=list(pool.map(inspect,sample))
+    unique={};stats=Counter()
+    for why,r in results:
+        stats[why]+=1
+        if r is not None:unique.setdefault(r["pr"],r)
+    selected=list(unique.values())[:16];manifest=out/"states.jsonl"
+    manifest.write_text("".join(json.dumps(s)+"\n" for s in selected))
+    report=dict(workflows=len(raw),untouched_branches=len(rows),screened=len(sample),screening=stats,verified_distinct_prs=len(unique),
+                registered=len(selected),protected_prs=len(protected),protected_aliases=len(aliases),frame_sha256=hashlib.sha256(manifest.read_bytes()).hexdigest())
+    (out/"frame.json").write_text(json.dumps(report,indent=2)+"\n");print(report,flush=True)
+
+
+if __name__=="__main__":main()

@@ -25,6 +25,14 @@ def main():
                                        known_failures_observed=sorted(set(known[s])&failed),other_assertion_failures=sorted(failed-set(known[s])))
         if all("jest_seconds" in entry["arms"].get(m,{}) for m in ("model","native")):
             entry["native_to_model_jest_wall_ratio"]=entry["arms"]["native"]["jest_seconds"]/entry["arms"]["model"]["jest_seconds"]
+        native_latency=a.timings/"native-latency"/(s+".json")
+        if native_latency.is_file() and "native_to_model_jest_wall_ratio" in entry:
+            measured=json.loads(native_latency.read_bytes())
+            assert measured["sha"]==s and len(measured["seconds"])==2 and all(v>0 for v in measured["seconds"])
+            entry["native_selection_seconds_prepared_worktree"]=measured["seconds"]
+            entry["separately_measured_selection_plus_jest_seconds"]={
+                "native":measured["seconds"][0]+entry["arms"]["native"]["jest_seconds"],
+                "model":row["model_seconds"]+entry["arms"]["model"]["jest_seconds"]}
         result.append(entry)
     output=dict(registered_changes=len(rows),completed_pairs=sum("native_to_model_jest_wall_ratio" in r for r in result),
                 runner="Four Jest workers on the same spot VM, an empty separate Jest cache per arm, concurrent research load. Wall clock starts with pnpm exec jest. Dependency installation, provider scheduling and CI shards are outside the timed interval.",

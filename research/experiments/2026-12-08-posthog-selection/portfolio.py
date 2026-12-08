@@ -69,6 +69,7 @@ def main():
     parser.add_argument("--fresh",type=Path)
     parser.add_argument("--decision",type=Path)
     parser.add_argument("--dual",action="store_true",help="Use both query adapters with a shared test-document encoder")
+    parser.add_argument("--fold-decisions",type=Path,help="Save the branch-held-out mixture rules for independent inference ablations")
     parser.add_argument("--full-output",action="store_true",help="Extend the same learned ordering to every file")
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
@@ -159,6 +160,9 @@ def main():
     train=[(s,i) for s,i in items.items() if i["phase"]=="train"]
     folds=json.loads((n/"choice/folds.json").read_text())
     ids={fold:fit([i for s,i in train if folds[s]!=fold]) for fold in range(3)}
+    if args.fold_decisions:
+        rules={str(f):dict(prefix=specs[p],continuation=specs[t]) for f,(p,t) in ids.items()}
+        args.fold_decisions.write_text(json.dumps(rules,indent=2))
     fit_all=fit([i for _,i in train])
     rolling={}
     for month in sorted({i["day"] for _,i in train})[1:]:

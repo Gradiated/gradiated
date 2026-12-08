@@ -18,8 +18,13 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for k in ("data","adapter","out"):parser.add_argument(k,type=Path)
     parser.add_argument("--precision",choices=("fp32","int8"),required=True);parser.add_argument("--cores",type=int,default=4)
-    a=parser.parse_args();a.out.mkdir(parents=True,exist_ok=True)
-    aff=sorted(os.sched_getaffinity(0))[:a.cores];os.sched_setaffinity(0,aff);torch.set_num_threads(len(aff));torch.set_num_interop_threads(1)
+    parser.add_argument("--partition",type=int,default=0);parser.add_argument("--parts",type=int,default=1)
+    parser.add_argument("--core-offset",type=int,default=0)
+    parser.add_argument("--query-cap",type=int,help="Encode at most this many uniformly spaced original query windows")
+    parser.add_argument("--repeats-only",action="store_true",help="Warm up one chronological request, then time the ten prespecified requests")
+    a=parser.parse_args();assert 0<=a.partition<a.parts and a.core_offset>=0
+    a.out.mkdir(parents=True,exist_ok=True)
+    aff=sorted(os.sched_getaffinity(0))[a.core_offset:a.core_offset+a.cores];assert len(aff)==a.cores;os.sched_setaffinity(0,aff);torch.set_num_threads(len(aff));torch.set_num_interop_threads(1)
     assert not torch.cuda.is_available()
     clock=time.monotonic;start=clock();model_root=a.data/"models/nomic"
     tok=AutoTokenizer.from_pretrained(model_root,local_files_only=True)
@@ -45,6 +50,8 @@ def main():
     ready=clock();results=[]
     def invoke(sha):
         t0=clock();seqs=Queries(tok).chunks(a.data/"retro"/(sha+".json.gz"))
+        if a.query_cap and len(seqs)>a.query_cap:
+            seqs=[seqs[j] for j in np.linspace(0,len(seqs)-1,a.query_cap).round().astype(int)]
         tokenized=clock();queries=[]
         with torch.inference_mode():
             for i in range(0,len(seqs),24):
@@ -66,14 +73,15 @@ def main():
         done=clock()
         return value,dict(sha=sha,files=len(bank),query_windows=len(seqs),total=done-t0,
                           read_and_tokenize=tokenized-t0,query_forward=encoded-tokenized,all_file_comparison=done-encoded)
-    for record in records:
+    for record in ([] if a.repeats_only else records[a.partition::a.parts]):
         sha=record.name.split(".")[0];v,r=invoke(sha);results.append(r)
         np.savez_compressed(a.out/(sha+".npz"),values=v,seconds=r["total"])
     with gzip.open(Path.home()/"night/cli/cli-benchmark-plan.json.gz","rt") as fp:chron=json.load(fp)
     steady=[]
-    for c in chron:
+    if a.repeats_only:invoke(chron[0]["sha"])
+    for c in chron[a.partition::a.parts]:
         _,r=invoke(c["sha"]);steady.append(r)
-    result=dict(precision=a.precision,parameters_before_quantization=params,cores=aff,worker_cpu_model=next(
+    result=dict(precision=a.precision,query_cap=a.query_cap,partition=a.partition,parts=a.parts,parameters_before_quantization=params,cores=aff,worker_cpu_model=next(
           (v.split(":",1)[1].strip() for v in Path("/proc/cpuinfo").read_text().splitlines() if v.startswith("model name")),"unknown"),
           torch_version=torch.__version__,quantized_engine=torch.backends.quantized.engine,model_load_seconds=loaded-start,index_load_seconds=ready-loaded,
           resident_document_versions=len(docs),index_embedding_bytes=sum(v.numel()*v.element_size() for v in docs.values()),

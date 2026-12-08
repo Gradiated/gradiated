@@ -26,10 +26,14 @@ class Queries:
             return self.cache[path]
         with gzip.open(path,"rt") as fp:
             r=json.load(fp)
+        entries=[("",r["compact"]),("Changed files:\n","\n".join(r["changed_paths"])),*[(p+"\n",v) for p,v in r["diff"]]]
+        self.cache[path]=self.tokenize_entries(entries)
+        return self.cache[path]
+
+    def tokenize_entries(self, entries):
         instruction="Represent this query for searching relevant code: "
         if self.family=="qwen": instruction="Instruct: Retrieve a Jest test whose behavior could fail after this source change.\nQuery: "
         if self.family=="codet5": instruction=""
-        entries=[("",r["compact"]),("Changed files:\n","\n".join(r["changed_paths"])),*[(p+"\n",v) for p,v in r["diff"]]]
         output=[]
         for prefix,body in entries:
             lead=self.tok.encode(instruction+prefix,add_special_tokens=False,verbose=False)[:80]
@@ -38,7 +42,6 @@ class Queries:
             for i in range(0,max(1,len(payload)),width-48):
                 output.append(self.tok.build_inputs_with_special_tokens(lead+payload[i:i+width]))
                 if i+width>=len(payload): break
-        self.cache[path]=output
         return output
 
     def encode(self,model,rows):

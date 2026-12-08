@@ -1,0 +1,405 @@
+{
+  "temporal": {
+    "changes": 80,
+    "known_files": 107,
+    "windows_across_changes": {
+      "query_windows": {
+        "full": 4741,
+        "paths": 156,
+        "compact": 368
+      },
+      "test_windows": {
+        "code": 1143836,
+        "paths": 167668
+      }
+    },
+    "largest_absolute_recomputed_control_score_difference": 0.0,
+    "mean_recomputed_control_top1pct_overlap": 1.0,
+    "metrics": {
+      "archived_full_code": {
+        "retriever": {
+          "caught": [
+            51,
+            61,
+            68
+          ],
+          "files": [
+            59,
+            78,
+            85
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            61,
+            72,
+            76
+          ],
+          "files": [
+            69,
+            90,
+            98
+          ]
+        }
+      },
+      "full_code": {
+        "retriever": {
+          "caught": [
+            51,
+            61,
+            68
+          ],
+          "files": [
+            59,
+            78,
+            85
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            61,
+            72,
+            76
+          ],
+          "files": [
+            69,
+            90,
+            98
+          ]
+        }
+      },
+      "full_paths": {
+        "retriever": {
+          "caught": [
+            34,
+            52,
+            60
+          ],
+          "files": [
+            39,
+            63,
+            73
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            59,
+            70,
+            74
+          ],
+          "files": [
+            68,
+            87,
+            94
+          ]
+        }
+      },
+      "paths_code": {
+        "retriever": {
+          "caught": [
+            38,
+            52,
+            58
+          ],
+          "files": [
+            45,
+            66,
+            73
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            61,
+            71,
+            76
+          ],
+          "files": [
+            70,
+            89,
+            97
+          ]
+        }
+      },
+      "paths_paths": {
+        "retriever": {
+          "caught": [
+            31,
+            51,
+            57
+          ],
+          "files": [
+            35,
+            63,
+            71
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            60,
+            70,
+            74
+          ],
+          "files": [
+            69,
+            86,
+            94
+          ]
+        }
+      },
+      "compact_code": {
+        "retriever": {
+          "caught": [
+            41,
+            53,
+            60
+          ],
+          "files": [
+            44,
+            66,
+            76
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            58,
+            71,
+            75
+          ],
+          "files": [
+            67,
+            89,
+            96
+          ]
+        }
+      },
+      "compact_paths": {
+        "retriever": {
+          "caught": [
+            27,
+            47,
+            55
+          ],
+          "files": [
+            29,
+            58,
+            69
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            60,
+            70,
+            74
+          ],
+          "files": [
+            69,
+            87,
+            94
+          ]
+        }
+      }
+    }
+  },
+  "full": {
+    "changes": 66,
+    "known_files": 88,
+    "windows_across_changes": {
+      "query_windows": {
+        "full": 4044,
+        "paths": 151,
+        "compact": 301
+      },
+      "test_windows": {
+        "code": 1553348,
+        "paths": 233877
+      }
+    },
+    "largest_absolute_recomputed_control_score_difference": 0.0,
+    "mean_recomputed_control_top1pct_overlap": 1.0,
+    "metrics": {
+      "archived_full_code": {
+        "retriever": {
+          "caught": [
+            43,
+            62,
+            62
+          ],
+          "files": [
+            50,
+            75,
+            77
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            69,
+            79,
+            81
+          ]
+        }
+      },
+      "full_code": {
+        "retriever": {
+          "caught": [
+            43,
+            62,
+            62
+          ],
+          "files": [
+            50,
+            75,
+            77
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            69,
+            79,
+            81
+          ]
+        }
+      },
+      "full_paths": {
+        "retriever": {
+          "caught": [
+            31,
+            47,
+            54
+          ],
+          "files": [
+            33,
+            52,
+            63
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            59,
+            65,
+            66
+          ],
+          "files": [
+            71,
+            79,
+            81
+          ]
+        }
+      },
+      "paths_code": {
+        "retriever": {
+          "caught": [
+            33,
+            51,
+            56
+          ],
+          "files": [
+            35,
+            59,
+            67
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            57,
+            64,
+            65
+          ],
+          "files": [
+            68,
+            79,
+            80
+          ]
+        }
+      },
+      "paths_paths": {
+        "retriever": {
+          "caught": [
+            25,
+            41,
+            49
+          ],
+          "files": [
+            27,
+            44,
+            58
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            57,
+            64,
+            65
+          ],
+          "files": [
+            68,
+            78,
+            80
+          ]
+        }
+      },
+      "compact_code": {
+        "retriever": {
+          "caught": [
+            32,
+            51,
+            55
+          ],
+          "files": [
+            36,
+            61,
+            70
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            58,
+            64,
+            66
+          ],
+          "files": [
+            69,
+            78,
+            81
+          ]
+        }
+      },
+      "compact_paths": {
+        "retriever": {
+          "caught": [
+            25,
+            40,
+            48
+          ],
+          "files": [
+            27,
+            43,
+            55
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            59,
+            64,
+            66
+          ],
+          "files": [
+            70,
+            78,
+            81
+          ]
+        }
+      }
+    }
+  },
+  "design": "Fixed fitted failure-focused query encoder and portfolio. Rows name PR view and test representation. Full includes compact query, path list and eligible source diff windows. Compact keeps only the original summary. Paths is a changed-file list or a test path embedded with the original document encoder. Structural rank inputs stay fixed."
+}

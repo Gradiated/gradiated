@@ -88,14 +88,6 @@ export const ChristmasAscii = (): ReactElement => {
         ))}
       </div>
 
-      <div
-        aria-labelledby={`${modelId}-tab-${modelIndex}`}
-        id={`${modelId}-panel`}
-        role="tabpanel"
-      >
-        {model && <Response base={`${DIR}/${model.slug}`} key={model.slug} />}
-      </div>
-
       <div className="ca-compare">
         <button
           aria-expanded={comparing}
@@ -107,6 +99,14 @@ export const ChristmasAscii = (): ReactElement => {
           {comparing ? "Hide the comparison" : "Compare all five"}
         </button>
         {comparing && <Compare dir={DIR} />}
+      </div>
+
+      <div
+        aria-labelledby={`${modelId}-tab-${modelIndex}`}
+        id={`${modelId}-panel`}
+        role="tabpanel"
+      >
+        {model && <Response base={`${DIR}/${model.slug}`} key={model.slug} />}
       </div>
     </div>
   );

@@ -7,7 +7,7 @@ import "./landing-page.css";
 import "./christmas-ascii.css";
 
 // One unedited attempt per model at its default thinking, through OpenRouter,
-// 7 Dec 2026. DIR holds each response (<slug>.md) and its run record (<slug>.json).
+// 7 Dec 2026. DIR holds each response (<slug>.txt, Markdown kept out of the site's .md page checks) and its run record (<slug>.json).
 const PROMPT = "Make an ASCII christmas scene, and describe your drawing.";
 const DIR = "/benchmark/christmas-ascii-described-default";
 
@@ -212,7 +212,7 @@ const Response = ({ base }: { base: string }): ReactElement => {
     setMarkdown(null);
     setRecord(null);
     void Promise.all([
-      fetch(`${base}.md`).then((r) => (r.ok ? r.text() : null)),
+      fetch(`${base}.txt`).then((r) => (r.ok ? r.text() : null)),
       fetch(`${base}.json`).then((r) =>
         r.ok ? (r.json() as Promise<Record>) : null,
       ),

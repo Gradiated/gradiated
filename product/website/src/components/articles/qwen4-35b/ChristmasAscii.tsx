@@ -1,5 +1,6 @@
-import { ChartNoAxesColumn } from "lucide-react";
-import { marked } from "marked";
+import { ChartNoAxesColumn, ChevronDown } from "lucide-react";
+import { Marked } from "marked";
+import type { Token, Tokens } from "marked";
 import { useEffect, useId, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
 import "../kimi-k31-pro/landing-page.css";
@@ -60,36 +61,29 @@ const useTabs = (
 };
 
 export const ChristmasAscii = (): ReactElement => {
-  const [modelIndex, setModel, onModelKey, modelId] = useTabs(
-    MODELS.length + 1,
-  );
+  const [modelIndex, setModel, onModelKey, modelId] = useTabs(MODELS.length);
+  const [comparing, setComparing] = useState(false);
   const model = MODELS[modelIndex];
-  const tabs = [...MODELS.map((item) => item.model), "Compare"];
 
   return (
     <div className="lp lp--qwen">
-      <p className="lp-prompt">“{PROMPT}”</p>
+      <p className="lp-prompt ca-prompt">“{PROMPT}”</p>
 
-      <div aria-label="Model" className="lp-tabs" role="tablist">
-        {tabs.map((label, index) => (
+      <div aria-label="Model" className="lp-tabs ca-tabs" role="tablist">
+        {MODELS.map((item, index) => (
           <button
             aria-controls={`${modelId}-panel`}
             aria-selected={index === modelIndex}
-            className={
-              index === MODELS.length ? "lp-tab lp-tab--compare" : "lp-tab"
-            }
+            className="lp-tab"
             id={`${modelId}-tab-${index}`}
-            key={label}
+            key={item.slug}
             onClick={() => setModel(index)}
             onKeyDown={onModelKey}
             role="tab"
             tabIndex={index === modelIndex ? 0 : -1}
             type="button"
           >
-            {index === MODELS.length && (
-              <ChartNoAxesColumn aria-hidden="true" className="lp-tab__icon" />
-            )}
-            {label}
+            {item.model}
           </button>
         ))}
       </div>
@@ -99,11 +93,20 @@ export const ChristmasAscii = (): ReactElement => {
         id={`${modelId}-panel`}
         role="tabpanel"
       >
-        {model ? (
-          <Response base={`${DIR}/${model.slug}`} />
-        ) : (
-          <Compare dir={DIR} />
-        )}
+        {model && <Response base={`${DIR}/${model.slug}`} key={model.slug} />}
+      </div>
+
+      <div className="ca-compare">
+        <button
+          aria-expanded={comparing}
+          className="ca-toggle"
+          onClick={() => setComparing(!comparing)}
+          type="button"
+        >
+          <ChartNoAxesColumn aria-hidden="true" className="lp-tab__icon" />
+          {comparing ? "Hide the comparison" : "Compare all five"}
+        </button>
+        {comparing && <Compare dir={DIR} />}
       </div>
     </div>
   );
@@ -202,15 +205,49 @@ const Compare = ({ dir }: { dir: string }): ReactElement => {
   );
 };
 
+// Inline code renders as plain text, so the description reads as prose.
+const prose = new Marked({
+  renderer: {
+    codespan: ({ text }) =>
+      text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`),
+  },
+});
+
+// Splits an answer into its first code block (the drawing) and the rest.
+// The preview is the first paragraph or list after the drawing that says
+// more than a label like "Description:".
+const split = (
+  markdown: string,
+): { art: string | null; preview: string; full: string } => {
+  const tokens = prose.lexer(markdown);
+  const artIndex = tokens.findIndex((token) => token.type === "code");
+  const art = artIndex >= 0 ? (tokens[artIndex] as Tokens.Code).text : null;
+  const rest = tokens.filter((_, index) => index !== artIndex);
+  const after = artIndex >= 0 ? tokens.slice(artIndex + 1) : tokens;
+  const lead =
+    after.find(
+      (token) =>
+        (token.type === "paragraph" && token.text.length > 40) ||
+        token.type === "list",
+    ) ?? rest.find((token) => token.type === "paragraph");
+  const render = (list: Token[]): string =>
+    prose.parser(Object.assign(list, { links: Object.create(null) }));
+
+  return {
+    art,
+    preview: lead ? render([lead]) : "",
+    full: render(rest),
+  };
+};
+
 const Response = ({ base }: { base: string }): ReactElement => {
   const [markdown, setMarkdown] = useState<string | null>(null);
   const [record, setRecord] = useState<Record | null>(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
 
-    setMarkdown(null);
-    setRecord(null);
     void Promise.all([
       fetch(`${base}.txt`).then((r) => (r.ok ? r.text() : null)),
       fetch(`${base}.json`).then((r) =>
@@ -232,28 +269,43 @@ const Response = ({ base }: { base: string }): ReactElement => {
     };
   }, [base]);
 
-  if (markdown === null) return <p className="ca-note">Loading…</p>;
+  if (markdown === null)
+    return <div className="ca-art ca-art--empty">Loading…</div>;
 
   if (!record) return <p className="ca-note">Still running.</p>;
 
+  const { art, preview, full } = split(markdown);
+
   return (
     <>
-      <p className="lp-summary">
+      {art && (
+        <div className="ca-art">
+          <pre>{art}</pre>
+        </div>
+      )}
+
+      <p className="ca-stats">
         <span>{formatDuration(record.total_time_s)}</span>
         <span>{`${(record.cost_usd * 100).toFixed(2)}¢`}</span>
         <span>{`${record.output_tokens.toLocaleString("en-US")} tokens`}</span>
-        {record.reasoning_tokens !== null && (
-          <span>{`${record.reasoning_tokens.toLocaleString("en-US")} thinking`}</span>
-        )}
-        <span className="lp-summary__served">
-          Served by {record.provider}, via OpenRouter
-        </span>
+        <span>Served by {record.provider}, via OpenRouter</span>
       </p>
 
       <div
-        className="ca-response"
-        dangerouslySetInnerHTML={{ __html: marked.parse(markdown) as string }}
+        className="ca-desc"
+        dangerouslySetInnerHTML={{ __html: open ? full : preview }}
       />
+      {full !== preview && (
+        <button
+          aria-expanded={open}
+          className="ca-toggle"
+          onClick={() => setOpen(!open)}
+          type="button"
+        >
+          {open ? "Show less" : "Read the full answer"}
+          <ChevronDown aria-hidden="true" className="ca-chevron" />
+        </button>
+      )}
     </>
   );
 };

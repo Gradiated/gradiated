@@ -99,10 +99,7 @@ const handbook: Story[] = handbookPages.map((page) => ({
   art: handbookArt[page.slug],
   cover: handbookCovers[page.slug],
   excerpt: excerptFor(page.slug),
-  /* Brand leads to the living reference, not prose about it: the style
-     page IS the brand documentation. The MDX page stays routed but
-     unlisted (parked). */
-  href: page.slug === "brand" ? "/style/" : `/handbook/${page.slug}/`,
+  href: `/handbook/${page.slug}/`,
   kind: "handbook" as const,
   title: page.title,
 }));

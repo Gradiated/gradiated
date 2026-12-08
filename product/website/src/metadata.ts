@@ -81,17 +81,6 @@ const pageMetadata: Record<string, PageMetadataContent> = {
     description:
       "The Gradiated magazine: interactive journeys, essays, and films on how machine intelligence gets made, from sand to thought.",
   },
-  "/design/": {
-    title: "Design system",
-    description:
-      "The Gradiated design system: palette, roles, spacing, layout, type, and components, rendered live from the site's own tokens.",
-    index: false,
-  },
-  "/style/": {
-    title: "Style guide",
-    description: "The Gradiated brand style guide.",
-    index: false,
-  },
   "/careers/": {
     title: "Careers",
     description:

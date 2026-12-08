@@ -18,7 +18,6 @@ export const ogPages: Record<string, [name: string, line: string]> = {
   "/docs/api-reference/": ["API reference", "Docs · Reference"],
   "/dpa/": ["DPA", "Data processing agreement"],
   "/handbook/": ["Handbook", "How we work"],
-  "/handbook/brand/": ["Brand", "The Gradiated handbook"],
   "/handbook/compensation/": ["Compensation", "The Gradiated handbook"],
   "/handbook/feedback/": ["Feedback", "The Gradiated handbook"],
   "/handbook/getting-out-the-gate/": ["Out the gate", "The Gradiated handbook"],

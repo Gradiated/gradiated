@@ -100,7 +100,7 @@ it("walks the real route tree", () => {
   const paths = routePaths();
   expect(paths.length).toBeGreaterThan(40);
   expect(paths).toContain("/");
-  expect(paths).toContain("/design/");
+  expect(paths).toContain("/about/");
   expect(paths).toContain("/docs/quickstart/");
 });
 

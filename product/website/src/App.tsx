@@ -15,7 +15,6 @@ import { models } from "./models";
 import { paperMeta } from "./papers/meta";
 import { ModelsPage } from "./pages/ModelsPage";
 import { LibraryPage } from "./pages/LibraryPage";
-import { SystemPage } from "./pages/SystemPage";
 import { RailShell } from "./components/design/RailShell";
 import { PageMetadata } from "./components/PageMetadata";
 import { ModelDetailPage } from "./pages/ModelDetailPage";
@@ -34,7 +33,6 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { ArticleReadingPage } from "./pages/ReadingPages";
 import { SandLibraryPage } from "./pages/SandLibraryPage";
 import { SAND_TO_THOUGHT_URL } from "./urls";
-import { StylePage } from "./pages/StylePage";
 import { TrainingPage } from "./pages/TrainingPage";
 import { WaitlistPage } from "./pages/WaitlistPage";
 import { AboutPage } from "./pages/AboutPage";
@@ -142,7 +140,6 @@ export const AppRoutes = ({
       }
       path="/"
     />
-    <Route element={<SystemPage />} path="/design" />
     <Route
       element={
         <Shelled>
@@ -334,14 +331,6 @@ export const AppRoutes = ({
         path={`/papers/${paper.slug}/`}
       />
     ))}
-    <Route
-      element={
-        <Shelled>
-          <StylePage />
-        </Shelled>
-      }
-      path="/style/"
-    />
     <Route
       element={
         <Shelled>

@@ -1,5 +1,4 @@
 import type { ComponentType } from "react";
-import BrandContent from "./handbook/brand.mdx";
 import CommunicationContent from "./handbook/communication.mdx";
 import CompensationContent from "./handbook/compensation.mdx";
 import FeedbackContent from "./handbook/feedback.mdx";
@@ -38,7 +37,6 @@ export type HandbookSlug =
   | "time-off"
   | "getting-out-the-gate"
   | "values"
-  | "brand"
   | "model-announcements"
   | "working-with-posthog";
 
@@ -198,14 +196,6 @@ export const handbookPages: HandbookPageDefinition[] = [
     Content: ValuesContent,
   },
   {
-    slug: "brand",
-    section: "Going to market",
-    title: "Brand",
-    pageTitle: "Brand",
-    description: "The Gradiated brand principles.",
-    Content: BrandContent,
-  },
-  {
     slug: "model-announcements",
     section: "Content",
     title: "Model announcements",
@@ -257,7 +247,7 @@ const handbookSectionOrder: Array<{
   {
     artSlug: "getting-out-the-gate",
     label: "Going to market",
-    slugs: ["getting-out-the-gate", "brand"],
+    slugs: ["getting-out-the-gate"],
   },
   {
     artSlug: "model-announcements",

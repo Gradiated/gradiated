@@ -10,7 +10,7 @@ edges pulled to the viewport sides, its top and bottom edges to the fold — and
 what the cell housed is the first fold of the page. Modules rest on the opened
 surface like dies; the lattice draws itself in as you scroll.
 
-Reference implementation: `/style/` (`src/pages/StylePage.tsx`).
+Reference implementation: `src/pages/StylePage.tsx`. The `/style/` page is unpublished while the brand pages are rewritten; the file is kept for its content.
 
 ## Files
 

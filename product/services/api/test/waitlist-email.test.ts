@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { emailParagraph } from "../src/email/layout.js";
 import { EmailDeliveryError } from "../src/email/resend.js";
 import {
   createResendWaitlistWelcomeSender,
@@ -47,16 +46,19 @@ describe("waitlist welcome email", () => {
       from: configuration.from,
       to: ["founder@example.com"],
       subject: "You're on the Gradiated waitlist",
-      text: "Hey Ada\n\nYou're on the waitlist!\n\nThank you for your interest in Gradiated. We'll be in touch with you real soon!",
     });
-    expect(body.html).toContain(">Hey Ada</p>");
-    expect(body.html).toContain("You&#39;re on the waitlist!</h1>");
-    expect(body.html).toContain(
-      emailParagraph(
-        "Thank you for your interest in Gradiated. We&#39;ll be in touch with you real soon!",
-        "0",
-      ),
+    expect(body.text).toMatch(
+      /^Hey Ada\n\nYou’re on the waitlist!\n\nThanks for your interest/,
     );
+    expect(body.text).toContain(
+      "https://gradiated.com/library/sand-to-thought/fpga/",
+    );
+    expect(body.text).toMatch(/Best,\nJames$/);
+    expect(body.html).toContain(">Hey Ada</p>");
+    expect(body.html).toContain('href="https://gradiated.com/library/"');
+    expect(body.html).toContain("gradiated-wordmark-dark-1296.png");
+    expect(body.html).toContain("gradiated-wordmark-light-1296.png");
+    expect(body.html).toContain("prefers-color-scheme: dark");
     expect(body.html).not.toContain("console");
   });
 

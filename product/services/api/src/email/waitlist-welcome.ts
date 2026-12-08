@@ -52,6 +52,8 @@ export const waitlistWelcomeContent = ({
       }
       [data-ogsb] .page { background-color: #000000 !important; }
       [data-ogsc] .ink { color: #d4d4d8 !important; }
+      [data-ogsc] .logo-light { display: none !important; }
+      [data-ogsc] .logo-dark { display: block !important; max-height: none !important; overflow: visible !important; }
       @media only screen and (max-width: 480px) {
         .column { padding: 48px 24px !important; }
       }

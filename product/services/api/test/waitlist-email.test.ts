@@ -58,6 +58,9 @@ describe("waitlist welcome email", () => {
     expect(body.html).toContain("gradiated-wordmark-logo-dark.png");
     expect(body.html).toContain("gradiated-wordmark-logo-light.png");
     expect(body.html).toContain("prefers-color-scheme: dark");
+    expect(body.html).toContain(
+      "[data-ogsc] .logo-light { display: none !important; }",
+    );
     expect(body.html).not.toContain("console");
   });
 

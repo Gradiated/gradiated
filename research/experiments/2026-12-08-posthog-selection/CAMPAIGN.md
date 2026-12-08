@@ -241,3 +241,27 @@ All 64 archived heads and their retries finished at 06:06 Berlin. Start the fixe
 ### Interpreting inconclusive suites in the first CI confirmation
 
 The strict sensitivity analysis requires every listed suite to return a conclusive assertion outcome, leaving no qualifying initial CI head. Choose four of the 13 positive initial CI PRs by a fixed hash, one head per PR by the same rule, independent of either selector's result. Repeat the full suite with the original replay setup, retaining Jest's declared skipped/todo status, missing-module signal, unexpected suite status and exact repeat-head/base confirmation. Keep explicit skips and setup failures distinct. Measure original versus newly confirmed failing-file identities and report this as a small audit of label coverage. Use two new RAM-backed scratch worktrees for up to 75 minutes.
+
+### Recovering the remaining archive setup failures
+
+All nine residual suites sampled on three archive heads failed before assertions because the local `@posthog/quill` entry point was absent. Building the historical package and its workspace dependencies made the diagnostic test execute all five assertions. Retry still-inconclusive files across the two previously defined archive frames with HogVM plus the revision's own Quill dependency build. Preserve every prior conclusive status. Reassess the cumulative confirmed labels, train only if the second repair contributes at least one additional real failure, and report September and retrospective performance separately. Allow up to 65 minutes on four archive-only scratch worktrees.
+
+### Joint training on verified historical failures
+
+The first recovered-archive adapter improved the retrospective 1% score by one change but lost one on September after sequential pretraining and replay fine-tuning. The complete 98-head sample with the HogVM rebuild produced 24 verified failures on 22 PRs. Try presenting those changes throughout the original failure-focused training, each paired exclusively with its observed passing controls. Prespecify one or three copies per epoch, keep the same learning rate, hard-negative sampling on the original PRs, and full-file index. Use original three-fold branch-held-out prediction to choose the mixture and evaluate September and the retrospective panel. Qualify new blind predictions only on a strict September 1% improvement with at most one lost 5% catch. Allow up to 30 minutes per mixture on the existing GPUs.
+
+### Including the author's edited tests
+
+Measure the operational alternative of always running test files edited by the PR, alongside the 1% predictions. Resolve edited paths from the actual merge-base diff and historical Jest inventory. Compare three policies on the same known unchanged failures: the frozen shortlist; edited files taking slots inside the 1% cap; and edited files plus a full 1% allowance for unchanged tests. Count infeasible caps when edited tests alone exceed the allowance and measure the actual number of additional executions. Use stored predictions and the extant Git objects, ten minutes CPU. This is a supplemental harness comparison.
+
+### How many historical failures help the dependency tree?
+
+Fit the same 100-tree, 84-feature LightGBM model at 16, 32, 64 and all available training branches. Use four deterministic, nested, hash-based orders at each smaller size. Keep September's 80 failure-bearing changes disjoint from its 119 June–August training branches and repeat the design on the established November–December sample after fitting through September. Compare per-seed and mean-rank ensemble scores to the full fit and untuned import diffusion. Measure the effect of adding CI labels at a fixed feature set. Use at most 25 minutes of local CPU, with no new successful deployment or confirmation claim attached to selection of a subset size.
+
+### End-to-end timing for the frozen finalist
+
+Repeat the ten-PR chronological command-line timing sample with the actual failure-focused 137M portfolio. Start with an empty document and parser cache unique to this run, use a fresh process for every PR and share that cache across the ten consecutive jobs. Use the same inventories, bases and offline reference ranks. Verify every 1% shortlist against its offline result, record ordered agreement through 10%, and report the cold change separately from the other nine. Allow up to 55 minutes on one existing B300, including structural feature construction, tokenization and indexing newly seen test documents.
+
+### Training on the source hunks that distinguish the failing suite
+
+The original 137M query adapter samples two non-global windows uniformly from a PR while training. On long diffs it may rarely see the change responsible for a failure. Compare two training choices against the existing failure-focused model. Preserve the global query and one uniformly chosen non-global window; draw the other from the four most relevant windows according to the stock encoder. For guided training rank windows by the maximum similarity to a confirmed positive minus maximum similarity to the first eight structural or text hard negatives. For a control use only hard-negative similarity. Use labels strictly from each training fold. Both methods retain the full diff and every test window at inference, with the original architecture, update count, and evaluation settings. Use up to 30 minutes per arm on existing compute. Advancement requires exceeding 61/80 September catches at 1% with at least 71/80 at 5%; do not change the registered prospective finalist.

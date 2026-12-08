@@ -10,6 +10,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("plan",type=Path);parser.add_argument("outputs",type=Path)
     parser.add_argument("reference",type=Path);parser.add_argument("out",type=Path)
+    parser.add_argument("--model", default="co-edit-initialized portfolio")
     args=parser.parse_args()
     with gzip.open(args.plan,"rt") as fp:cases=json.load(fp)
     rows=[]
@@ -28,7 +29,7 @@ def main():
                          ten_percent=m,ordered_match_at_ten=sum(a==b for a,b in zip(order[:m],top[:m],strict=True)),
                          set_overlap_at_ten=len(set(order[:m])&set(top[:m]))))
     warm=np.array([r["seconds"] for r in rows[1:]])
-    artifact=dict(hardware="One B300, concurrent CPU and GPU replay/research jobs, fresh process per change",model="co-edit-initialized portfolio",
+    artifact=dict(hardware="One B300, concurrent CPU and GPU replay/research jobs, fresh process per change",model=args.model,
                   sample="Ten prespecified historical changes spaced chronologically; one empty document/parser cache then nine distinct changes",
                   cold_seconds=rows[0]["seconds"],warm_changes=len(warm),warm_seconds_min_median_p95_max=np.percentile(warm,[0,50,95,100]).tolist(),
                   one_percent_identical_sets=sum(r["k"]==r["set_overlap_at_one"] for r in rows),one_percent_identical_order=sum(r["k"]==r["ordered_match_at_one"] for r in rows),

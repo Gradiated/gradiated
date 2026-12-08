@@ -4,7 +4,7 @@ set -euo pipefail
 code=research/experiments/2026-12-08-posthog-selection;root=.agents/runtime/tsel;data="$root/data";n="$data/night";py="$root/.venv/bin/python"
 export OPENBLAS_NUM_THREADS=1
 stage=${1:?stage with verified pairs};name=${2:?model label}
-case "$name" in rebuilt-ci|extended-ci) ;; *) exit 2;; esac
+case "$name" in rebuilt-ci|extended-ci|quill-ci) ;; *) exit 2;; esac
 fit="$name-encoder"
 remote=(tools/gradctl/gradctl compute ssh --provider nebius tsel-exec-js6 --)
 tar czf - -C "$code" verified_observation_pretrain.py train_verified_observations.sh | "${remote[@]}" 'cd ~/night/cli/code && tar xzf -'

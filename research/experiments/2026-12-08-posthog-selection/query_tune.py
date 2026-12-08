@@ -67,8 +67,15 @@ def main():
     parser.add_argument("--structural-negatives",type=Path)
     parser.add_argument("--failure-focused",action="store_true")
     parser.add_argument("--distill-weight",type=float,default=0.)
+    parser.add_argument("--observed-replay",type=Path,help="Jointly train on archived positive files and their observed passing controls")
+    parser.add_argument("--observed-copies",type=int,choices=(1,3),default=1)
+    parser.add_argument("--passage-sampling", choices=("guided", "hard-negative"))
     parser.add_argument("--part",type=int,default=-1)
     args=parser.parse_args()
+    if args.passage_sampling and (args.mode != "replay" or not args.failure_focused or args.observed_replay):
+        parser.error("Passage sampling requires the original failure-focused replay training set")
+    if args.observed_replay and (args.mode!="replay" or not args.failure_focused or args.distill_weight):
+        parser.error("Joint observed replay requires supervised failure-focused training")
     if args.observed_controls and args.mode!="weak":parser.error("Observed controls are a pretraining option")
     args.out.mkdir(exist_ok=True,parents=True)
     logging.set_verbosity_error()
@@ -99,6 +106,7 @@ def main():
         parser.error("Distillation requires structural supervision and a weight between zero and one")
     hard_by_sha={}
     teacher_by_sha={}
+    passage_candidates={}
     if args.mode=="weak":
         bank=load_documents(args.weak/"encoded"/args.family)
         for f in sorted((args.weak/"corpus").glob("*.json.gz")):
@@ -137,6 +145,17 @@ def main():
                     teacher_by_sha[sha]={pairs[path]:rank for rank,path in enumerate(structural[sha]["teacher"],1)}
             assert len(pos)==len(gold[sha])
             pool[sha]=pos,neg
+            if args.passage_sampling:
+                q = torch.from_numpy(np.load(corpus.encoded / "train" / (sha + ".npy"))).to("cuda")
+                assert len(q) == len(queries.chunks(records[sha]))
+                hard = list(dict.fromkeys(hard_by_sha[sha] + neg))[:8]
+                negative_similarity = (q @ torch.cat([bank[key] for key in hard]).T).amax(dim=1).float()
+                if args.passage_sampling == "guided":
+                    positive_similarity = (q @ torch.cat([bank[key] for key in pos]).T).amax(dim=1).float()
+                    relevance = positive_similarity - negative_similarity
+                else:
+                    relevance = negative_similarity
+                passage_candidates[sha] = (torch.argsort(relevance[1:], descending=True, stable=True)[:4] + 1).tolist()
         epochs=(2,7)
     def evaluate(epoch,stage_filter):
         model.eval()
@@ -162,7 +181,18 @@ def main():
         return
     assert mutable>0 and pool
     opt=torch.optim.AdamW((p for p in model.parameters() if p.requires_grad),lr=8e-5 if args.mode=="weak" else 4e-5,weight_decay=.03)
-    order=sorted(pool)
+    observed=set()
+    observed_bank={}
+    if args.observed_replay:
+        observed_bank=load_documents(args.observed_replay/"encoded"/args.family)
+        for f in sorted((args.observed_replay/"corpus").glob("*.json.gz")):
+            with gzip.open(f,"rt") as fp:item=json.load(fp)
+            sha=item["sha"];assert sha not in records
+            positive=set(item["positive"]);pairs=list(zip(item["paths"],item["document_ids"],strict=True))
+            pos=[k for p,k in pairs if p in positive];neg=[k for p,k in pairs if p not in positive]
+            assert pos and neg and set(pos).isdisjoint(neg)
+            observed.add(sha);records[sha]=f;pool[sha]=pos,neg
+    order=sorted(pool)+sorted(observed)*(args.observed_copies-1)
     for epoch in range(1,max(epochs)+1):
         start=time.monotonic()
         model.train()
@@ -177,13 +207,18 @@ def main():
             soft_targets=[]
             for sha in group:
                 seqs=queries.chunks(records[sha])
-                ix=[0]+rng.sample(list(range(1,len(seqs))),min(2,len(seqs)-1))
+                if args.passage_sampling and len(seqs) > 2:
+                    first = rng.choice(passage_candidates[sha])
+                    second = rng.choice([j for j in range(1, len(seqs)) if j != first])
+                    ix = [0, first, second]
+                else:
+                    ix=[0]+rng.sample(list(range(1,len(seqs))),min(2,len(seqs)-1))
                 chunks.extend(seqs[i] for i in ix)
                 counts.append(len(ix))
                 pos,neg=pool[sha]
                 chosen=rng.sample(pos,min(3,len(pos)))
                 positives.append(len(chosen))
-                if args.observed_controls:
+                if args.observed_controls or sha in observed:
                     chosen+=neg
                 elif args.mode=="weak":
                     chosen+=rng.sample(neg[:12],8)+rng.sample(neg[12:],4)
@@ -203,7 +238,8 @@ def main():
                     if probabilities.sum():probabilities/=probabilities.sum()
                     else:probabilities[:]=1/len(chosen)
                     soft_targets.append(torch.as_tensor(.95*probabilities+.05/len(chosen),device="cuda",dtype=torch.float32))
-                docs.append([bank[k] for k in chosen])
+                source=observed_bank if sha in observed else bank
+                docs.append([source[k] for k in chosen])
             embeddings=queries.encode(model,chunks).split(counts)
             losses=[]
             for q,d,count in zip(embeddings,docs,positives,strict=True):
@@ -211,7 +247,8 @@ def main():
                 z=24*(.4*scores[:,0]+.6*scores[:,2])
                 if args.failure_focused:
                     loss=torch.logsumexp(z,0)-torch.logsumexp(z[:count],0)
-                    losses.append(loss*(2.5 if structural[group[len(losses)]]["difficult"] else 1.))
+                    source_sha=group[len(losses)]
+                    losses.append(loss*(2.5 if source_sha not in observed and structural[source_sha]["difficult"] else 1.))
                 else:
                     supervised=torch.logsumexp(z,0)-z[:count].mean()
                     if args.distill_weight:
@@ -230,7 +267,7 @@ def main():
             if args.mode=="replay":
                 evaluate(epoch,lambda sha,stage:(args.part==-1 and stage in ("dev","retro")) or
                                               (args.part>=0 and stage=="train" and folds[sha]==args.part))
-    (output/"completed.json").write_text(json.dumps(dict(parameters=total,trainable=mutable,training=len(order),epochs=epochs)))
+    (output/"completed.json").write_text(json.dumps(dict(parameters=total,trainable=mutable,training=len(order),epochs=epochs,**(dict(unique_original=len(pool)-len(observed),observed_archive=len(observed),archive_copies=args.observed_copies) if observed else {}))))
 
 
 if __name__=="__main__":

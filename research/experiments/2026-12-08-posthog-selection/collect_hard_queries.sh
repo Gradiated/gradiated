@@ -6,6 +6,7 @@ export OPENBLAS_NUM_THREADS=1
 r=(tools/gradctl/gradctl compute ssh --provider nebius tsel-exec-js6 --)
 case ${1:-hard} in
     hard) folder=hard-queries; opts=(); kinds=(graph-negative failure-focused);;
+    passages) folder=hard-queries; opts=(); kinds=(passage-guided passage-hard-negative);;
     distill) folder=teacher-queries; opts=(--teacher); kinds=(distill-30 distill-70);;
     *) exit 2;;
 esac

@@ -497,7 +497,7 @@ select.gr-sys-input {
 
 /* The tabs run the bar's full height, so the chosen tab's rule lands ON the
    bar's bottom border: one line, not a rule floating above another. */
-.gr-codewin-bar:has(> .gr-tabs) {
+.gr-codewin-bar:not([data-narrow]):has(> .gr-tabs) {
   align-items: stretch;
   padding-block: 0;
 }
@@ -527,7 +527,38 @@ select.gr-sys-input {
   bottom: 0;
 }
 
-.gr-codewin-bar:has(> .gr-tabs) > .gr-codewin-meta {
+/* The tabs, folded into a select when they no longer fit: the form
+   fields' select, sized to its label rather than stretched across the bar. */
+.gr-codewin-bar > .gr-codewin-select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+
+/* As tall a bar as the tabs give it (their padding plus a line), with the
+   field centred in it. */
+.gr-codewin-bar[data-narrow] {
+  position: relative;
+  min-height: 3rem;
+  padding-block: 0;
+}
+
+.gr-codewin-bar[data-narrow] > .gr-codewin-select {
+  padding-block: 0.3rem;
+}
+
+/* The tabs the select stands in for: still laid out, so the window can tell
+   when they fit again, but out of sight and out of the accessibility tree. */
+.gr-codewin-bar[data-narrow] > .gr-tabs {
+  position: absolute;
+  inset-inline-start: 0;
+  max-width: none;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.gr-codewin-bar:not([data-narrow]):has(> .gr-tabs) > .gr-codewin-meta {
   align-self: center;
   padding-block: 0.4rem;
 }
@@ -616,23 +647,9 @@ select.gr-sys-input {
   display: contents;
 }
 
-/* Narrow, the bar would wrap with the tabs on top and their rule left
-   floating mid-bar. Instead the controls take the top row and the tabs the
-   bottom one, so the chosen tab's rule still lands on the bar's border. */
+/* Narrow, tabs that no longer fit beside the controls become a select
+   (CodeWindow measures it), so the bar stays one row. */
 @container (max-width: 34rem) {
-  .gr-codewin-bar:has(> .gr-tabs) {
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  .gr-codewin-bar:has(> .gr-tabs) > .gr-codewin-meta {
-    align-self: stretch;
-    justify-content: flex-end;
-    gap: 0.25rem;
-    margin-inline-start: 0;
-  }
-
   /* The request format starts the row; file name and Copy end it. */
   .gr-codewin-meta .gr-pills {
     flex-wrap: nowrap;
@@ -647,6 +664,10 @@ select.gr-sys-input {
 
   .gr-codewin-bar > .gr-tabs--quiet .gr-tab {
     padding-block: 0.6rem 0.7rem;
+  }
+
+  .gr-codewin-bar[data-narrow] {
+    min-height: 2.7rem;
   }
 }
 

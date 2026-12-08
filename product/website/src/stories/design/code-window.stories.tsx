@@ -90,6 +90,29 @@ const Single = (): ReactElement => (
   </CodeWindow>
 );
 
+const LANGUAGES = ["Python", "TypeScript", "Go", "Rust", "CLI"];
+
+/** Five languages, at a width where they fit and one where they do not: the
+ *  narrow window folds them into a select styled like the form fields. */
+const Languages = ({ width }: { width?: number }): ReactElement => {
+  const [current, setCurrent] = useState(LANGUAGES[0]);
+  const code = `# ${current} sample`;
+
+  return (
+    <div style={{ maxWidth: width }}>
+      <CodeWindow
+        copyText={code}
+        label="Implementation language"
+        onChange={setCurrent}
+        tabs={LANGUAGES}
+        value={current}
+      >
+        <CodeBlock code={code} copyable={false} language="bash" />
+      </CodeWindow>
+    </div>
+  );
+};
+
 const Sheet = ({ theme }: { theme: ThemeId }): ReactElement => (
   <DesignFrame theme={theme}>
     <Tabbed lineNumbers />
@@ -113,3 +136,13 @@ export default meta;
 type Story = StoryObj<typeof Sheet>;
 
 export const CodeWindows: Story = {};
+
+/** The language tabs at full width, and folded into a select when narrow. */
+export const NarrowLanguages: Story = {
+  render: (_args, { globals }) => (
+    <DesignFrame theme={(globals.theme as ThemeId | undefined) ?? "taupe"}>
+      <Languages />
+      <Languages width={320} />
+    </DesignFrame>
+  ),
+};

@@ -5,7 +5,26 @@ const { execFileSync } = require('node:child_process')
 const repo = path.resolve(process.argv[2])
 const files = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'))
 const dest = process.argv[4]
-const policy = require(path.join(repo, '.github/scripts/jest-select.js'))
+const script = path.join(repo, '.github/scripts/jest-select.js')
+function earlyClassify(input) {
+    const config = input.files.some(p => /^(?:frontend\/jest\.|tsconfig(?:\.|$)|package\.json$|pnpm-lock\.yaml$|babel\.config|webpack\.config|\.nvmrc$)/.test(p))
+    if (config || input.files.length > 200) {
+        return { mode: input.isDraft ? 'skip' : 'full', reason: {category: config ? 'config_change' : 'over_ceiling'} }
+    }
+    const changedFiles = input.files.filter(p => /^(frontend|products|common|ee\/frontend)\/.+\.(?:tsx?|jsx?|mjs|cjs)$/.test(p))
+        .map(p => path.relative(path.join(repo,'frontend'),path.join(repo,p)))
+    return { mode: 'selective', changedFiles }
+}
+const policy = fs.existsSync(script) ? require(script) : {
+    classifyChanges: earlyClassify,
+    selectTests(input, find) {
+        const c = earlyClassify(input)
+        if (c.mode === 'selective' && c.changedFiles.length) {
+            try { find(c.changedFiles) } catch { return {mode:'full', reason:{category:'selector_crash'}} }
+        }
+        return c
+    }
+}
 const input = { files, diffOutcome: 'success', isDraft: false, forceFull: false, installOutcome: 'success' }
 const ready = policy.classifyChanges(input)
 const draft = policy.classifyChanges({ ...input, isDraft: true })

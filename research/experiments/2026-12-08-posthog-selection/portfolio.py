@@ -65,7 +65,7 @@ def nested(a,b,k):
 def main():
     parser=argparse.ArgumentParser()
     for arg in ("data","out"): parser.add_argument(arg,type=Path)
-    parser.add_argument("--encoder",choices=("replay-only","initialized","joint-replay","joint-warmed","interpolated","token"),required=True)
+    parser.add_argument("--encoder",choices=("replay-only","initialized","joint-replay","joint-warmed","interpolated","token","graph-negative","failure-focused"),required=True)
     parser.add_argument("--fresh",type=Path)
     parser.add_argument("--decision",type=Path)
     parser.add_argument("--dual",action="store_true",help="Use both query adapters with a shared test-document encoder")

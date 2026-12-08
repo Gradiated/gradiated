@@ -53,6 +53,8 @@ def main():
     parser.add_argument("out",type=Path)
     parser.add_argument("mode",choices=("weak","replay","predict"))
     parser.add_argument("--init",type=Path)
+    parser.add_argument("--structural-negatives",type=Path)
+    parser.add_argument("--failure-focused",action="store_true")
     parser.add_argument("--part",type=int,default=-1)
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
@@ -74,6 +76,12 @@ def main():
     print("parameters",total,"trainable",mutable,flush=True)
     pool={}
     records={}
+    structural={}
+    if args.structural_negatives:
+        if args.mode!="replay":parser.error("Structural negatives apply to supervised replay training")
+        with gzip.open(args.structural_negatives,"rt") as fp: structural=json.load(fp)
+    if args.failure_focused and not structural:parser.error("Failure-focused training requires structural negatives")
+    hard_by_sha={}
     if args.mode=="weak":
         bank=load_documents(args.weak/"encoded/nomic")
         for f in sorted((args.weak/"corpus").glob("*.json.gz")):
@@ -104,6 +112,10 @@ def main():
                 scores=f["values"][:,2]
             pos=[k for p,k in zip(paths,keys,strict=True) if p in gold[sha]]
             neg=[keys[i] for i in np.argsort(-scores,kind="stable") if paths[i] not in gold[sha]]
+            if structural:
+                pairs=dict(zip(paths,keys,strict=True))
+                hard_by_sha[sha]=[pairs[p] for p in structural[sha]["hard"]]
+                assert set(hard_by_sha[sha]).isdisjoint(pos)
             assert len(pos)==len(gold[sha])
             pool[sha]=pos,neg
         epochs=(2,7)
@@ -153,6 +165,13 @@ def main():
                 positives.append(len(chosen))
                 if args.mode=="weak":
                     chosen+=rng.sample(neg[:12],8)+rng.sample(neg[12:],4)
+                elif structural:
+                    hard=hard_by_sha[sha]
+                    hard=rng.sample(hard,min(8,len(hard)))
+                    seen=set(hard);near=[k for k in neg[:192] if k not in seen]
+                    dense=rng.sample(near,min(len(near),14-len(hard)))
+                    seen.update(dense)
+                    chosen+=hard+dense+rng.sample([k for k in neg if k not in seen],18-len(seen))
                 else:
                     chosen+=rng.sample(neg[:48],8)+rng.sample(neg[48:192],5)+rng.sample(neg[192:],5)
                 docs.append([bank[k] for k in chosen])
@@ -161,7 +180,11 @@ def main():
             for q,d,count in zip(embeddings,docs,positives,strict=True):
                 scores=compare_chunks(q,d)
                 z=24*(.4*scores[:,0]+.6*scores[:,2])
-                losses.append(torch.logsumexp(z,0)-z[:count].mean())
+                if args.failure_focused:
+                    loss=torch.logsumexp(z,0)-torch.logsumexp(z[:count],0)
+                    losses.append(loss*(2.5 if structural[group[len(losses)]]["difficult"] else 1.))
+                else:
+                    losses.append(torch.logsumexp(z,0)-z[:count].mean())
             loss=torch.stack(losses).mean()
             opt.zero_grad(set_to_none=True)
             loss.backward()

@@ -14,9 +14,13 @@ import time
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("states",type=Path);parser.add_argument("out",type=Path);parser.add_argument("--workers",type=int,default=4)
+    parser.add_argument("--prefix",default="tsel-reverse-fix")
+    parser.add_argument("--blind-inventory",type=Path)
     a=parser.parse_args();a.out.mkdir(exist_ok=True,parents=True)
     env=dict(PATH=str(Path.home()/"node/bin")+":"+os.environ["PATH"],HOME=str(Path.home()),CI="1",TZ="UTC",
              NODE_OPTIONS="--max-old-space-size=6144",GIT_TERMINAL_PROMPT="0")
+    if a.blind_inventory:a.blind_inventory.mkdir(exist_ok=True,parents=True)
+    if not re.fullmatch(r"tsel-[a-z-]+",a.prefix):parser.error("Use a campaign scratch worktree prefix")
     src=Path.home()/"ph";suite=re.compile(r"\.(?:test|spec)\.[jt]sx?$")
     def run(argv,cwd,timeout,check=True):
         with subprocess.Popen(argv,cwd=cwd,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True) as p:
@@ -44,7 +48,8 @@ def main():
         return rows
     rows=sorted(map(json.loads,a.states.open()),key=lambda r:(r["day"],r["sha"]))
     def worker(part):
-        group=rows[part::a.workers];wt=Path.home()/("tsel-reverse-fix-"+str(part))
+        group=rows[part::a.workers];wt=Path.home()/(a.prefix+"-"+str(part))
+        if not group:return
         if not (wt/".git").exists():run(["git","worktree","add","--detach",str(wt),group[0]["sha"]],src,360)
         lock=None
         for c in group:
@@ -61,6 +66,9 @@ def main():
                 listed=run(["pnpm","exec","jest","--listTests","--maxWorkers=2"],wt/"frontend",240).decode().splitlines()
                 inventory=sorted({Path(p).relative_to(wt).as_posix() for p in listed if p.startswith(str(wt)+"/") and suite.search(p)})
                 assert len(inventory)>100
+                if a.blind_inventory:
+                    blind=a.blind_inventory/(sha+".json")
+                    tmp=blind.with_suffix(".tmp");tmp.write_text(json.dumps(dict(fixed=sha,paths=inventory)));tmp.replace(blind)
                 rng=random.Random(int(sha[:12],16))
                 target=sorted(set(c["tests"])&set(inventory))
                 if not target:raise ValueError("No co-edited test enumerated by Jest")
@@ -85,7 +93,8 @@ def main():
                 row=dict(error=str(e)[:250])
             row.update(**c,seconds=round(time.monotonic()-start,2))
             temp=dest.with_suffix(".tmp");temp.write_text(json.dumps(row));temp.replace(dest)
-            print(sha[:10],len(row.get("positive",[])),row.get("error",""),flush=True)
+            if a.blind_inventory: print("completed",sha[:10],flush=True)
+            else: print(sha[:10],len(row.get("positive",[])),row.get("error",""),flush=True)
     with ThreadPoolExecutor(a.workers) as pool:list(pool.map(worker,range(a.workers)))
 
 

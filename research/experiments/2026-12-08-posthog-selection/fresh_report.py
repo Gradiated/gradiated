@@ -3,9 +3,9 @@ import argparse
 from collections import Counter,defaultdict
 import itertools
 import gzip
+import hashlib
 import json
 from pathlib import Path
-import zlib
 
 import numpy as np
 from compare import measure
@@ -37,6 +37,9 @@ def main():
     p.add_argument("--audit",required=True,type=Path,help="Label-free PR identity audit")
     p.add_argument("--state",action="append",default=[],help="cohort=state-manifest; repeated for multiple batches")
     p.add_argument("--identity",choices=("eligible","tree_eligible"),default="eligible")
+    p.add_argument("--panel",type=Path,help="Frozen cohort membership and identity audit")
+    p.add_argument("--commitments",type=Path,help="Pre-unseal input and prediction SHA256 manifest")
+    p.add_argument("--one-head-per-pr",action="store_true",help="Choose one registered head per PR by SHA hash before considering its outcome")
     p.add_argument("--max-other",type=int,help="Sensitivity analysis on initially unclassified tests")
     a=p.parse_args()
     audit=json.loads(a.audit.read_text())["details"]
@@ -44,6 +47,17 @@ def main():
     for spec in a.state:
         name,filename=spec.split("=",1)
         planned[name].update(r["sha"] for r in map(json.loads,Path(filename).open()))
+    registry=None; ordinal={}; representatives={}
+    if a.panel:
+        snapshot=json.loads(a.panel.read_text());audit=snapshot["audit"];registry=snapshot["cohorts"]
+        for name,group in registry.items():
+            planned[name].update(row["sha"] for row in group)
+            for row in group:
+                ordinal[name,row["sha"]]=row["pr"]
+                key=name,row["pr"]
+                representatives[key]=min(representatives.get(key,row["sha"]),row["sha"],key=lambda s:hashlib.sha256(s.encode()).digest())
+    if a.one_head_per_pr and registry is None:p.error("A frozen panel is required for one-head-per-PR evaluation")
+    commitments=json.loads(a.commitments.read_text()) if a.commitments else None
     attempts=defaultdict(set)
     lock=json.loads(a.lock.read_text())
     labels={r["sha"]:r for r in json.loads(a.blind_cases.read_text())}
@@ -58,7 +72,13 @@ def main():
         name=("repair_followon" if r["src"]=="later_test_repair_parent" else "october_checks" if r["src"]=="october_check_run" else "repair_parents" if r["src"]=="october_test_repair_parent" else "october_replication" if r["src"]=="october_unseen_ci_jest_fail" else "random_recent" if r["src"]=="random_recent_frontend" else "ci_forward_reserve" if r["src"]=="reserved_ci_jest_fail" else "ci_full" if r["src"]=="ci_jest_fail" else
               ("edit_targeted" if f.parent.name=="sampled-replay" else "edit_full"))
         s=r["sha"]
+        if registry is not None:
+            if name not in registry or s not in planned[name]:raise ValueError(f"Unregistered replay in this panel: {name}/{s}")
+            assert r["pr"]==ordinal[name,s]
         attempts[name].add(s)
+        if a.one_head_per_pr and representatives[name,r["pr"]]!=s:
+            rejected[name]["nonrepresentative_head_attempts"]+=1
+            continue
         if r.get("error"):
             rejected[name]["replay_error_attempts"]+=1
             continue
@@ -91,23 +111,36 @@ def main():
                 "eligible":len(eligible),"paired":len(paired),"paired_prs":len({c["pr"] for c in paired}),
                 "eligible_without_predictions":[c["sha"] for c in eligible if c not in paired],
                 "sum_other_test_statuses":sum(c["n_other"] for c in cases),"exclusions":dict(rejected[name])}
+        report["model_availability"]={k:sum((v/(c["sha"]+".json")).is_file() for c in eligible) for k,v in ordered.items()}
         if paired:
+            before_lock=Counter()
             for c in paired:
-                with gzip.open(a.blind_cases.parent/"inputs"/(c["sha"]+".json.gz"),"rt") as fp: universe=json.load(fp)["paths"]
+                source=a.blind_cases.parent/"inputs"/(c["sha"]+".json.gz")
+                if commitments and c["sha"] in commitments["inputs"]:
+                    assert hashlib.sha256(source.read_bytes()).hexdigest()==commitments["inputs"][c["sha"]]
+                with gzip.open(source,"rt") as fp: universe=json.load(fp)["paths"]
                 assert len(universe)==len(set(universe))==c["n_universe_run"] and set(c["gold"])<=set(universe)
                 for folder in ordered.values():
-                    pred=json.loads((folder/(c["sha"]+".json")).read_text())
+                    raw=(folder/(c["sha"]+".json")).read_bytes()
+                    pred=json.loads(raw)
+                    if commitments:
+                        method=next(k for k,v in ordered.items() if v==folder)
+                        checksum=commitments["predictions"].get(method,{}).get(c["sha"])
+                        if checksum:
+                            assert hashlib.sha256(raw).hexdigest()==checksum
+                            before_lock[method]+=1
                     assert pred["sha"]==c["sha"] and set(pred["paths"])<=set(universe)
                     if "scores" in pred: assert pred["paths"]==universe
-            data,counts=measure(paired,ordered)
+            data,counts=measure([dict(c,branch="pr-"+str(c["pr"])) for c in paired],ordered)
             delta=(counts[primary]>0).astype(int)-(counts[reference]>0).astype(int)
             report.update(data)
+            if commitments:report["paired_predictions_already_committed"]={k:before_lock[k] for k in ordered}
             report["only_primary"]=(delta>0).sum(axis=0).tolist()
             report["only_astra"]=(delta<0).sum(axis=0).tolist()
             report["paired_pr_permutation_p"]=permutation(delta,paired)
             report["per_change"]=[dict(sha=c["sha"],pr=c["pr"],gold=c["gold"],n=c["n_universe_run"],
                                        files={k:v[i].tolist() for k,v in counts.items()}) for i,c in enumerate(paired)]
-        report["paired_eligible_prs"]=len({c["pr"] for c in eligible})
+        report["eligible_prs"]=len({c["pr"] for c in eligible})
         report["eligible_known_failing_files"]=sum(len(c["gold"]) for c in eligible)
         report["eligible_zero_other"]=sum(c["n_other"]==0 for c in eligible)
         output[name]=report

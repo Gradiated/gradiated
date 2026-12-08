@@ -76,8 +76,12 @@ def main():
     src=sorted(p.decode(errors="surrogateescape") for p in changed.split(b"\0") if p and not SUITE.search(p.decode(errors="surrogateescape")))
     c=dict(sha=sha,merge_base=base,src=src,n_universe_run=len(paths),gold=[])
     if args.model!="tree":
-        commit_time=int(git(repo,"show","-s","--format=%ct",sha))
-        day=args.as_of or dt.datetime.fromtimestamp(commit_time,dt.timezone.utc).date()
+        day=args.as_of
+        if day is None:
+            # The commit header is available even in a clone with a shallow parent boundary.
+            header=git(repo,"cat-file","commit",sha).split(b"\n\n",1)[0].splitlines()
+            committer=next(line for line in header if line.startswith(b"committer "))
+            day=dt.datetime.fromtimestamp(int(committer.rsplit(b" ",2)[1]),dt.timezone.utc).date()
         if args.branch: branch=args.branch
         elif sha==git(repo,"rev-parse","HEAD").decode().strip(): branch=git(repo,"rev-parse","--abbrev-ref","HEAD").decode().strip()
         else: branch=sha

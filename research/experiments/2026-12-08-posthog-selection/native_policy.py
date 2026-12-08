@@ -12,7 +12,9 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("states",type=Path);parser.add_argument("out",type=Path)
     parser.add_argument("--workers",type=int,default=3)
+    parser.add_argument("--prefix",default="tsel-native-policy",help="Campaign scratch worktree prefix")
     args=parser.parse_args()
+    if not args.prefix.startswith("tsel-native-") or "/" in args.prefix: parser.error("Use a campaign worktree prefix")
     args.out.mkdir(exist_ok=True,parents=True)
     env=dict(PATH=str(Path.home()/"node/bin")+":"+os.environ["PATH"],HOME=str(Path.home()),CI="1",TZ="UTC",
              NODE_OPTIONS="--max-old-space-size=6144",GIT_TERMINAL_PROMPT="0")
@@ -22,7 +24,8 @@ def main():
     rows=sorted(map(json.loads,args.states.open()),key=lambda r:(r["created"],r["sha"]))
     def worker(part):
         group=rows[part::args.workers]
-        wt=Path.home()/("tsel-native-policy-"+str(part))
+        wt=Path.home()/(args.prefix+"-"+str(part))
+        if not group:return
         if not (wt/".git").exists(): run(["git","worktree","add","--detach",str(wt),group[0]["sha"]],src,360)
         lock=None; wrapper=Path(__file__).with_name("native_select.cjs").resolve()
         for state in group:
@@ -40,7 +43,9 @@ def main():
                 output=wt/".tsel-native-out.json";output.unlink(missing_ok=True)
                 run(["node",str(wrapper),str(wt),str(changes),str(output)],wt,200)
                 row=json.loads(output.read_text())
-                row["policy_blob"]=run(["git","rev-parse","HEAD:.github/scripts/jest-select.js"],wt,30).decode().strip()
+                if (wt/".github/scripts/jest-select.js").is_file():
+                    row["policy_blob"]=run(["git","rev-parse","HEAD:.github/scripts/jest-select.js"],wt,30).decode().strip()
+                else: row["policy_blob"]="pre-classifier-related-tests"
             except (subprocess.SubprocessError,ValueError,OSError) as exc:
                 row=dict(error=str(exc)[:240])
             row.update(sha=sha,seconds=round(time.monotonic()-start,3))

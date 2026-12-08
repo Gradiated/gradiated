@@ -51,13 +51,13 @@ def compare_chunks(q,d):
 
 
 class Corpus:
-    def __init__(self,data,family):
+    def __init__(self,data,family,stages=("train","dev","retro","fresh")):
         self.data=data
         self.encoded=data/"encoded"/family
         self.docs=load_documents(self.encoded)
         self.width=next(iter(self.docs.values())).shape[1]
         self.items={}
-        for stage in ("train","dev","retro","fresh"):
+        for stage in stages:
             for f in sorted((data/stage).glob("*.json.gz")):
                 sha=f.name.split(".")[0]
                 with gzip.open(f,"rt") as fp: item=json.load(fp)

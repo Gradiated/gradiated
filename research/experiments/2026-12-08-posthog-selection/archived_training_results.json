@@ -53,6 +53,18 @@
       "admitted_changes": 22,
       "errors": 1,
       "awaiting_result": 0
+    },
+    "hogvm_quill_combined_98": {
+      "registered": 98,
+      "finished": 98,
+      "valid_changes": 97,
+      "positive_changes": 26,
+      "positive_files": 28,
+      "passing_files": 2577,
+      "observed_pairs": 2651,
+      "admitted_changes": 26,
+      "errors": 1,
+      "awaiting_result": 0
     }
   },
   "neural_training_pairs": {
@@ -65,6 +77,11 @@
       "pre_june_prs": 22,
       "real_positive_files": 24,
       "measured_passing_files": 568
+    },
+    "quill-ci": {
+      "pre_june_prs": 26,
+      "real_positive_files": 28,
+      "measured_passing_files": 684
     }
   },
   "structural_ensembles": {
@@ -217,6 +234,44 @@
           65,
           75,
           80
+        ]
+      }
+    },
+    "hogvm_quill_combined_98": {
+      "september_80": {
+        "caught": [
+          58,
+          72,
+          74
+        ],
+        "files": [
+          66,
+          90,
+          95
+        ]
+      },
+      "october_16": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "november_december_66": {
+        "caught": [
+          56,
+          61,
+          65
+        ],
+        "files": [
+          65,
+          75,
+          81
         ]
       }
     }
@@ -549,6 +604,172 @@
           "files": [
             50,
             74,
+            77
+          ]
+        }
+      }
+    },
+    "archive-mix-3": {
+      "september_80": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            61,
+            73,
+            74
+          ],
+          "files": [
+            69,
+            93,
+            96
+          ]
+        },
+        "encoder": {
+          "caught": [
+            54,
+            61,
+            68
+          ],
+          "files": [
+            63,
+            78,
+            85
+          ]
+        }
+      },
+      "october_16": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "encoder": {
+          "caught": [
+            13,
+            15,
+            16
+          ],
+          "files": [
+            13,
+            15,
+            17
+          ]
+        }
+      },
+      "november_december_66": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            58,
+            63,
+            66
+          ],
+          "files": [
+            70,
+            77,
+            81
+          ]
+        },
+        "encoder": {
+          "caught": [
+            43,
+            59,
+            62
+          ],
+          "files": [
+            49,
+            73,
+            76
+          ]
+        }
+      }
+    },
+    "quill-ci": {
+      "september_80": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            57,
+            72,
+            75
+          ],
+          "files": [
+            64,
+            91,
+            97
+          ]
+        },
+        "encoder": {
+          "caught": [
+            51,
+            59,
+            68
+          ],
+          "files": [
+            58,
+            74,
+            85
+          ]
+        }
+      },
+      "october_16": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "encoder": {
+          "caught": [
+            12,
+            14,
+            15
+          ],
+          "files": [
+            12,
+            14,
+            16
+          ]
+        }
+      },
+      "november_december_66": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            59,
+            65,
+            66
+          ],
+          "files": [
+            70,
+            79,
+            81
+          ]
+        },
+        "encoder": {
+          "caught": [
+            41,
+            59,
+            62
+          ],
+          "files": [
+            48,
+            72,
             77
           ]
         }

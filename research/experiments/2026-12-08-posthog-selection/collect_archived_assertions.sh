@@ -16,7 +16,7 @@ for at in 04:35 05:15 06:25; do
     for target in temporal full; do
         if [[ "$target" == temporal ]]; then d="$night/temporal"; else d="$data"; fi
         if [[ ! -s "$stage/$target/metrics.json" ]]; then
-            timeout 1500 "$py" "$code/graph_bagging.py" "$d" "$stage/$target" --extra-pairs "$stage/pairs" --extra-weight .25 > "$stage/$target.log" 2>&1 &
+            timeout 1500 "$py" "$code/graph_bagging.py" "$d" "$stage/$target" --extra-source archived-ci --extra-pairs "$stage/pairs" --extra-weight .25 > "$stage/$target.log" 2>&1 &
         fi
     done
     wait

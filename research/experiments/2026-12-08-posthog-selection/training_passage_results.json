@@ -1,0 +1,296 @@
+{
+  "failure-focused": {
+    "september": {
+      "portfolio": {
+        "changes": 80,
+        "caught": [
+          61,
+          72,
+          76
+        ],
+        "files": [
+          69,
+          90,
+          98
+        ]
+      },
+      "standalone": {
+        "caught": [
+          51,
+          61,
+          68
+        ],
+        "files": [
+          59,
+          78,
+          85
+        ]
+      },
+      "encoder_configuration": [
+        7,
+        "max",
+        0.5
+      ]
+    },
+    "october": {
+      "portfolio": {
+        "changes": 16,
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "standalone": {
+        "caught": [
+          13,
+          15,
+          16
+        ],
+        "files": [
+          13,
+          15,
+          17
+        ]
+      },
+      "encoder_configuration": [
+        7,
+        "max",
+        0.5
+      ]
+    },
+    "retrospective": {
+      "portfolio": {
+        "changes": 66,
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          69,
+          79,
+          81
+        ]
+      },
+      "standalone": {
+        "caught": [
+          43,
+          62,
+          62
+        ],
+        "files": [
+          50,
+          75,
+          77
+        ]
+      },
+      "encoder_configuration": [
+        7,
+        "max",
+        0.5
+      ]
+    }
+  },
+  "passage-guided": {
+    "september": {
+      "portfolio": {
+        "changes": 80,
+        "caught": [
+          57,
+          73,
+          76
+        ],
+        "files": [
+          64,
+          92,
+          98
+        ]
+      },
+      "standalone": {
+        "caught": [
+          54,
+          62,
+          68
+        ],
+        "files": [
+          63,
+          78,
+          85
+        ]
+      },
+      "encoder_configuration": [
+        7,
+        "top3",
+        0.5
+      ]
+    },
+    "october": {
+      "portfolio": {
+        "changes": 16,
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "standalone": {
+        "caught": [
+          14,
+          15,
+          16
+        ],
+        "files": [
+          14,
+          15,
+          17
+        ]
+      },
+      "encoder_configuration": [
+        7,
+        "max",
+        0.5
+      ]
+    },
+    "retrospective": {
+      "portfolio": {
+        "changes": 66,
+        "caught": [
+          59,
+          66,
+          66
+        ],
+        "files": [
+          70,
+          80,
+          81
+        ]
+      },
+      "standalone": {
+        "caught": [
+          45,
+          62,
+          62
+        ],
+        "files": [
+          52,
+          75,
+          77
+        ]
+      },
+      "encoder_configuration": [
+        7,
+        "max",
+        0.5
+      ]
+    }
+  },
+  "passage-hard-negative": {
+    "september": {
+      "portfolio": {
+        "changes": 80,
+        "caught": [
+          58,
+          72,
+          76
+        ],
+        "files": [
+          65,
+          90,
+          97
+        ]
+      },
+      "standalone": {
+        "caught": [
+          51,
+          61,
+          68
+        ],
+        "files": [
+          60,
+          77,
+          85
+        ]
+      },
+      "encoder_configuration": [
+        7,
+        "top3",
+        0.5
+      ]
+    },
+    "october": {
+      "portfolio": {
+        "changes": 16,
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "standalone": {
+        "caught": [
+          13,
+          15,
+          16
+        ],
+        "files": [
+          13,
+          15,
+          17
+        ]
+      },
+      "encoder_configuration": [
+        7,
+        "max",
+        0.5
+      ]
+    },
+    "retrospective": {
+      "portfolio": {
+        "changes": 66,
+        "caught": [
+          59,
+          66,
+          66
+        ],
+        "files": [
+          70,
+          80,
+          81
+        ]
+      },
+      "standalone": {
+        "caught": [
+          46,
+          62,
+          62
+        ],
+        "files": [
+          52,
+          75,
+          77
+        ]
+      },
+      "encoder_configuration": [
+        7,
+        "max",
+        0.5
+      ]
+    }
+  }
+}

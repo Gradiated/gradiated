@@ -21,7 +21,7 @@ for at in 05:25 06:12 06:39; do
     if [[ "$at" != 06:39 ]];then
         for h in temporal full;do
             d="$data";if [[ "$h" = temporal ]];then d="$n/temporal";fi
-            timeout 1200 "$py" "$code/graph_bagging.py" "$d" "$stage/$h" --extra-pairs "$stage/pairs" --extra-weight .25 > "$stage/$h.log" 2>&1 &
+            timeout 1200 "$py" "$code/graph_bagging.py" "$d" "$stage/$h" --extra-source archived-ci --extra-pairs "$stage/pairs" --extra-weight .25 > "$stage/$h.log" 2>&1 &
         done
     fi
 done

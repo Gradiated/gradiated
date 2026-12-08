@@ -31,7 +31,7 @@ def main():
     raw=read(a.report);summary={}
     if a.panel=="followon":
         for key,group in raw.items():
-            paired={r["sha"] for r in group["per_change"]}
+            paired={r["sha"] for r in group.get("per_change", [])}
             eligible=paired|set(group["eligible_without_predictions"])
             m="portfolio-failure-focused";ref="astra-shard-module"
             summary[key]=dict(eligible=len(eligible),paired=len(paired),paired_both_preopening=len(paired&set(spec["predictions"][m])&set(spec["predictions"][ref])),

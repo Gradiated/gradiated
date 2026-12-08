@@ -123,7 +123,8 @@ def main():
         epochs=(2,7) if args.observed_controls else (1,3)
         output=args.out
     else:
-        corpus=Corpus(args.data,args.family)
+        stages = ("fresh",) if args.mode == "predict" else ("train", "dev", "retro")
+        corpus=Corpus(args.data,args.family,stages)
         folds=json.loads((args.data/"folds.json").read_text())
         gold=json.loads((args.data/"training-gold.json").read_text())
         bank=corpus.docs

@@ -14,7 +14,8 @@ def main():
     p.add_argument("data",type=Path)
     p.add_argument("out",type=Path)
     p.add_argument("--advanced",type=Path,help="Append an additional label-blind feature matrix per change")
-    p.add_argument("--extra-pairs",type=Path,help="Explicit measured synthetic file/PR feature pairs")
+    p.add_argument("--extra-pairs",type=Path,help="Observed additional per-file outcomes and feature vectors")
+    p.add_argument("--extra-source", choices=("inverse-fix", "archived-ci"), default="inverse-fix")
     p.add_argument("--extra-weight",type=float,default=.25)
     a=p.parse_args()
     a.out.mkdir(exist_ok=True,parents=True)
@@ -38,13 +39,13 @@ def main():
         arrays[s]=(x,y,paths)
     supplemental=[]
     if a.extra_pairs:
-        if a.advanced: p.error("The inverse-fix files contain lexical and dependency features only")
+        if a.advanced: p.error("Supplemental records contain lexical and dependency features only")
         for file in sorted(a.extra_pairs.glob("*.npz")):
             with np.load(file) as r: X,y=r["x"],r["y"]
             assert X.shape==(len(y),84) and y.any() and (~y).any() and np.isfinite(X).all()
             weight=a.extra_weight*np.where(y,.25/y.sum(),.75/(len(y)-y.sum()))
             supplemental.append((X,y,weight))
-        if not supplemental:raise ValueError("No qualified synthetic inverse changes")
+        if not supplemental:raise ValueError("No qualified supplemental changes")
     names=("full","graph")
     totals={k:{s:np.zeros(len(x),dtype=np.float64) for s,(x,_,_) in arrays.items()} for k in names}
     observations={k:{s:0 for s in cases} for k in names}
@@ -99,7 +100,10 @@ def main():
     oof={m:evaluate(phases[0],m) for m in configs}
     chosen=max(configs,key=lambda m:(summary(oof[m])["caught"][0],sum(summary(oof[m])["caught"][1:]),-m))
     report=dict(chosen_graph_fraction=chosen,training_cases=len(phases[0]),oof={m:summary(v) for m,v in oof.items()})
-    if a.extra_pairs: report.update(synthetic_inverse_changes=len(supplemental),weight_per_synthetic_change=a.extra_weight)
+    if a.extra_pairs and a.extra_source == "archived-ci":
+        report.update(verified_ci_changes=len(supplemental), weight_per_verified_ci_change=a.extra_weight)
+    elif a.extra_pairs:
+        report.update(synthetic_inverse_changes=len(supplemental), weight_per_synthetic_change=a.extra_weight)
     (a.out/"decision.json").write_text(json.dumps(report,indent=2))
     (a.out/"ensemble.json").write_text(json.dumps(dict(graph_fraction=chosen,members=manifest),indent=2))
     for stage,group in zip(("october","retrospective"),phases[1:],strict=True):

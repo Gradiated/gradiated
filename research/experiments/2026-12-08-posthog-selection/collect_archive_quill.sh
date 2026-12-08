@@ -23,7 +23,7 @@ PY
 if (( $(jq '.recovered_positive // 0' "$out/merged/recovery.json")==0 ));then exit 0;fi
 for h in temporal full;do
     d="$data";if [[ "$h" = temporal ]];then d="$n/temporal";fi
-    timeout 1100 "$py" "$code/graph_bagging.py" "$d" "$out/$h" --extra-pairs "$out/verified/pairs" --extra-weight .25 > "$out/$h.log" 2>&1 &
+    timeout 1100 "$py" "$code/graph_bagging.py" "$d" "$out/$h" --extra-source archived-ci --extra-pairs "$out/verified/pairs" --extra-weight .25 > "$out/$h.log" 2>&1 &
 done
 bash "$code/fit_observed_archive.sh" "$out/verified" quill-ci > "$out/encoder.log" 2>&1
 wait

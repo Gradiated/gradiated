@@ -33,7 +33,7 @@ PY
 if (( $(jq '.counts.positive_changes // 0' "$comp/verified/audit.json") == 0 ));then exit 0;fi
 for h in temporal full;do
     d="$data";if [[ "$h" = temporal ]];then d="$n/temporal";fi
-    timeout 1200 "$py" "$code/graph_bagging.py" "$d" "$all/$h" --extra-pairs "$all/verified/pairs" --extra-weight .25 > "$all/$h.log" 2>&1 &
+    timeout 1200 "$py" "$code/graph_bagging.py" "$d" "$all/$h" --extra-source archived-ci --extra-pairs "$all/verified/pairs" --extra-weight .25 > "$all/$h.log" 2>&1 &
 done
 bash "$code/fit_observed_archive.sh" "$all/verified" extended-ci > "$all/encoder.log" 2>&1
 wait

@@ -15,7 +15,7 @@ for scope in temporal full; do
     d="$data";if [[ "$scope" = temporal ]]; then d="$n/temporal"; fi
     "$py" "$code/structural_negatives.py" "$d" "$n/$folder/$scope.json.gz" "${opts[@]}"
 done
-tar czf - -C "$code" run_hard_queries.sh query_tune.py -C "$PWD/$n" "$folder" | "${r[@]}" 'cd ~/night && tar xzf -'
+tar czf - -C "$code" run_hard_queries.sh query_tune.py dense_rank.py -C "$PWD/$n" "$folder" | "${r[@]}" 'cd ~/night && tar xzf -'
 for kind in "${kinds[@]}"; do
     "${r[@]}" "cd ~/night && bash run_hard_queries.sh $kind"
     for scope in temporal full; do

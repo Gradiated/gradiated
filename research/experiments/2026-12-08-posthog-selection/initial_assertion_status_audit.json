@@ -1,0 +1,170 @@
+{
+  "registered": 4,
+  "complete": 4,
+  "changes": [
+    {
+      "sha": "1d7f9e106fcdb44e9f7edc0700b0ac6ac30c51f1",
+      "pr": 148958,
+      "original_positive": [
+        "frontend/src/scenes/hog-functions/configuration/HogFunctionConfiguration.test.tsx"
+      ],
+      "inventory": 4026,
+      "audited_positive": [
+        "frontend/src/scenes/hog-functions/configuration/HogFunctionConfiguration.test.tsx"
+      ],
+      "same_known_positives": true,
+      "inconclusive_counts": {
+        "other": 3
+      },
+      "inconclusive_suites": {
+        "frontend/src/scenes/dashboard/dashboardLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 293,
+            "pending": 1
+          }
+        },
+        "frontend/src/scenes/experiments/ExperimentForm/variantsPanelLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 12,
+            "pending": 1
+          }
+        },
+        "frontend/src/scenes/surveys/surveysLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 15,
+            "pending": 1
+          }
+        }
+      }
+    },
+    {
+      "sha": "0ae40b639bae10377ed852b1f4cf6cfceba1a156",
+      "pr": 137772,
+      "original_positive": [
+        "products/workflows/frontend/Transactional/sendFromCode/SendFromCodeSnippet.test.tsx"
+      ],
+      "inventory": 3477,
+      "audited_positive": [
+        "products/workflows/frontend/Transactional/sendFromCode/SendFromCodeSnippet.test.tsx"
+      ],
+      "same_known_positives": true,
+      "inconclusive_counts": {
+        "other": 3
+      },
+      "inconclusive_suites": {
+        "frontend/src/scenes/dashboard/dashboardLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 282,
+            "pending": 1
+          }
+        },
+        "frontend/src/scenes/experiments/ExperimentForm/variantsPanelLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 12,
+            "pending": 1
+          }
+        },
+        "frontend/src/scenes/surveys/surveysLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 15,
+            "pending": 1
+          }
+        }
+      }
+    },
+    {
+      "sha": "13b3a69d18bf048a16c497fd7f589db834d3ba77",
+      "pr": 148953,
+      "original_positive": [
+        "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts"
+      ],
+      "inventory": 4030,
+      "audited_positive": [
+        "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts"
+      ],
+      "same_known_positives": true,
+      "inconclusive_counts": {
+        "other": 3
+      },
+      "inconclusive_suites": {
+        "frontend/src/scenes/dashboard/dashboardLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 293,
+            "pending": 1
+          }
+        },
+        "frontend/src/scenes/experiments/ExperimentForm/variantsPanelLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 12,
+            "pending": 1
+          }
+        },
+        "frontend/src/scenes/surveys/surveysLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 15,
+            "pending": 1
+          }
+        }
+      }
+    },
+    {
+      "sha": "0e527893a93b8b78d9228f76f9a40ee0ffb97053",
+      "pr": 149173,
+      "original_positive": [
+        "products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelBuildDetail.test.tsx"
+      ],
+      "inventory": 4030,
+      "audited_positive": [
+        "products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelBuildDetail.test.tsx"
+      ],
+      "same_known_positives": true,
+      "inconclusive_counts": {
+        "other": 3
+      },
+      "inconclusive_suites": {
+        "frontend/src/scenes/dashboard/dashboardLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 293,
+            "pending": 1
+          }
+        },
+        "frontend/src/scenes/experiments/ExperimentForm/variantsPanelLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 12,
+            "pending": 1
+          }
+        },
+        "frontend/src/scenes/surveys/surveysLogic.test.ts": {
+          "kind": "other",
+          "suite_status": "focused",
+          "assertion_status_counts": {
+            "passed": 15,
+            "pending": 1
+          }
+        }
+      }
+    }
+  ]
+}

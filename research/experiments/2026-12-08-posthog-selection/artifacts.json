@@ -64,5 +64,12 @@
     "verified_bytes": 10760511,
     "files": 22,
     "contents": "Full-fit Qwen3-Embedding-0.6B and CodeT5+110M query adapters for both training horizons, base revisions and hashes, and the fitted retrieval and portfolio decisions."
+  },
+  "additional_ci_and_passage_training": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/additional-training/b0a9af10b4bc169a.tar.gz",
+    "sha256": "b0a9af10b4bc169affe14d6c805fc311c8bb8060bdd45aed781b4cc481676d62",
+    "verified_bytes": 23243179,
+    "files": 59,
+    "contents": "The 98 April\u2013May PRs, sampled file-level statuses, base and head observations, selected adapters and decisions for the historical CI and passage-selection experiments at both evaluation horizons."
   }
 }

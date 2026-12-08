@@ -12,7 +12,6 @@ export type WaitlistWelcomeSender = (
 ) => Promise<void>;
 
 const libraryUrl = "https://gradiated.com/library/";
-const fpgaUrl = "https://gradiated.com/library/sand-to-thought/fpga/";
 const logo = (tone: "dark" | "light") =>
   `https://gradiated.com/brand/png/gradiated-wordmark-logo-${tone}.png`;
 
@@ -26,7 +25,7 @@ const paragraph = (html: string, margin = "0 0 24px") =>
   `<p class="ink" style="margin:${margin};max-width:412px;font-family:Helvetica,Arial,sans-serif;font-size:23px;line-height:36px;color:#000000;">${html}</p>`;
 
 const link = (url: string, label: string) =>
-  `<a class="ink" href="${url}" style="color:#000000;text-decoration:none;">${label}</a>`;
+  `<a class="ink" href="${url}" style="color:#000000;text-decoration:underline;">${label}</a>`;
 
 export const waitlistWelcomeContent = ({
   fullName,
@@ -73,7 +72,7 @@ export const waitlistWelcomeContent = ({
                 <div style="height:96px;line-height:96px;font-size:0;">&nbsp;</div>
                 ${paragraph(escapeHtml(hello))}
                 ${paragraph("You’re on the waitlist!")}
-                ${paragraph(`Thanks for your interest in Gradiated. We’ll be in touch with you soon. In the mean time you can read more about our work in our ${link(libraryUrl, "Library")}, which includes a 72 minute piece on ${link(fpgaUrl, "How to Fit an LLM onto an FPGA")}, amongst other things :)`)}
+                ${paragraph(`Thanks for your interest in Gradiated. We’ll be in touch with you soon. In the mean time you can read more about our work in our ${link(libraryUrl, "Library")}, which includes a 72 minute piece on How to Fit an LLM onto an FPGA, amongst other things :)`)}
                 ${paragraph("Best,<br>James", "0")}
               </td>
             </tr>
@@ -87,7 +86,7 @@ export const waitlistWelcomeContent = ({
   const text = [
     hello,
     "You’re on the waitlist!",
-    `Thanks for your interest in Gradiated. We’ll be in touch with you soon. In the mean time you can read more about our work in our Library (${libraryUrl}), which includes a 72 minute piece on How to Fit an LLM onto an FPGA (${fpgaUrl}), amongst other things :)`,
+    `Thanks for your interest in Gradiated. We’ll be in touch with you soon. In the mean time you can read more about our work in our Library (${libraryUrl}), which includes a 72 minute piece on How to Fit an LLM onto an FPGA, amongst other things :)`,
     "Best,\nJames",
   ].join("\n\n");
 

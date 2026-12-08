@@ -50,9 +50,8 @@ describe("waitlist welcome email", () => {
     expect(body.text).toMatch(
       /^Hey Ada\n\nYou’re on the waitlist!\n\nThanks for your interest/,
     );
-    expect(body.text).toContain(
-      "https://gradiated.com/library/sand-to-thought/fpga/",
-    );
+    expect(body.text).toContain("Library (https://gradiated.com/library/)");
+    expect(body.html).not.toContain("sand-to-thought");
     expect(body.text).toMatch(/Best,\nJames$/);
     expect(body.html).toContain(">Hey Ada</p>");
     expect(body.html).toContain('href="https://gradiated.com/library/"');

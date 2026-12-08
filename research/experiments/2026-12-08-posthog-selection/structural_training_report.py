@@ -11,7 +11,7 @@ def main():
     a=parser.parse_args()
     roots={"trained_through_august":a.night/"temporal/night","trained_through_september":a.night}
     result={"budgets":[.01,.05,.10],"horizons":{},"inverse_training":{},"adaptive_batch":{}}
-    families=("replay-only","initialized","graph-negative","failure-focused","large-warm","distill-30","distill-70","inverse-initialized")
+    families=("replay-only","initialized","graph-negative","failure-focused","large-warm","distill-30","distill-70","inverse-initialized","shard-warm","archive-shard-warm")
     for period,root in roots.items():
         phases={}
         for family in families:

@@ -40,6 +40,12 @@ def main():
         trace_lock=json.loads(secondary.read_text())
         assert trace_lock["original_lock_sha256"]==digest(n/"finalist-lock/lock.json")
         methods.append("trace-challenger")
+    edited_lock=n/"diff-edits-lock/lock.json"
+    if edited_lock.exists():
+        spec=json.loads(edited_lock.read_bytes())
+        assert spec["model"]=="diff-edits" and digest(n/"query-eval-diff-edits/decision.json")==spec["files"]["query-eval-diff-edits/decision.json"]
+        assert (n/"diff-edits-archive/verified.json").is_file()
+        methods.append("portfolio-diff-edits")
     inventory={};meta=[]
     for sha,r in sorted(records.items()):
         row=dict(sha=sha,pr=r["pr"],branch=r["branch"],cohorts=assigned[sha])
@@ -78,7 +84,7 @@ def main():
             rows.append(dict(row,phase=mode,attempt_group=p.parent.name,source_sha256=digest(p)))
     write_jsonl(out/"replay-outcomes.jsonl.gz",rows)
     summary=dict(as_of=now.isoformat(),registered_changes=len(records),scorable_inventories=len(inventory),
-                 replay_attempts=len(rows),predictions=presence,secondary_lock_sha256=digest(secondary) if secondary.exists() else None,lock_sha256=digest(n/"finalist-lock/lock.json"),
+                 replay_attempts=len(rows),predictions=presence,edited_challenger_lock_sha256=digest(edited_lock) if edited_lock.exists() else None,secondary_lock_sha256=digest(secondary) if secondary.exists() else None,lock_sha256=digest(n/"finalist-lock/lock.json"),
                  format="Each ranking is an ordered list of zero-based indexes into the corresponding change's inventory_files. Ordered partial lists cover at least 10% of the inventory. Missing rows indicate unavailable predictions.")
     (out/"format.json").write_text(json.dumps(summary,indent=2))
     print(summary,flush=True)

@@ -48,6 +48,9 @@ def main():
     totals = dict(registered=len(cases), eligible_by_identity=0, completed=0, errors=0, pending=0, zero_confirmed=0,
                   over_five=0, eligible=0, currently_listed_eligible=0)
     methods = ["focused", "astra-code", "astra-module", "astra-shard-module"]
+    for variant in ("diff-edits", "diff-sides"):
+        if (f / variant).is_dir():
+            methods.append(variant)
     rows, exported = [], []
     for c in cases:
         s = c["sha"]
@@ -88,8 +91,15 @@ def main():
         sub = [r for r in rows if "focused" in r["files"] and ref in r["files"]]
         paired[ref] = dict(paired=len(sub), methods={m:dict(caught=[sum(r["files"][m][j]>0 for r in sub) for j in range(3)],
             files=[sum(r["files"][m][j] for r in sub) for j in range(3)]) for m in ("focused",ref)})
+    challengers = {}
+    for model in ("diff-edits", "diff-sides"):
+        if model not in methods:
+            continue
+        sub = [r for r in rows if model in r["files"] and "astra-shard-module" in r["files"]]
+        challengers[model] = dict(paired=len(sub), methods={m: dict(caught=[sum(r["files"][m][j]>0 for r in sub) for j in range(3)],
+            files=[sum(r["files"][m][j] for r in sub) for j in range(3)]) for m in (model, "astra-shard-module")})
     write_jsonl(f/"stacked-ci-export.jsonl.gz",exported)
-    result = dict(as_of=now.isoformat(), cohorts={"stacked":dict(flow=totals, comparisons=paired)}, per_change=rows,
+    result = dict(as_of=now.isoformat(), cohorts={"stacked":dict(flow=totals, comparisons=paired,qualified_challengers=challengers)}, per_change=rows,
                   interpretation="The registered head branches form one connected stack. Each target is the immutable workflow's base, including feature branches. Outcomes do not supply independent evidence across three stacks.")
     args.out.write_text(json.dumps(result, indent=2)+"\n")
     print(totals, paired, flush=True)

@@ -18,7 +18,7 @@ from dependency import ENV, git
 
 HERE=Path(__file__).resolve().parent
 QUERY_MODELS={"portfolio":"initialized","portfolio-replay":"replay-only","portfolio-focused":"failure-focused",
-              "portfolio-graph":"graph-negative","portfolio-large":"large-warm","portfolio-trace":"failure-focused"}
+              "portfolio-graph":"graph-negative","portfolio-large":"large-warm","portfolio-trace":"failure-focused","portfolio-diff-edits":"diff-edits","portfolio-diff-sides":"diff-sides"}
 SUITE=re.compile(r"\.(?:test|spec)\.[jt]sx?$")
 
 
@@ -165,7 +165,9 @@ def main():
                     if not needed: break
                 if needed: run("dense_encode.py",cache,"nomic",0,"--parts",1,"--documents-only")
                 predictions=work/"encoder"/"fold--1"/f"epoch-{epoch}"/"fresh"/(sha+".npz")
-                run("infer_code_query.py",cache,record,art/("remote/query-adapters/"+kind+"/fold--1")/f"adapter-{epoch}",predictions)
+                diff_view = kind.removeprefix("diff-") if kind.startswith("diff-") else "unified"
+                run("infer_code_query.py",cache,record,art/("remote/query-adapters/"+kind+"/fold--1")/f"adapter-{epoch}",predictions,
+                    "--diff-view",diff_view)
                 run("score_dense.py",cache,art/("query-eval-"+kind)/"decision.json",work/"encoder",work/"graph",work/"dense-scores")
             encoder=json.loads((work/"dense-scores"/(sha+".json")).read_text())
             assert encoder["paths"]==scored["paths"]==paths

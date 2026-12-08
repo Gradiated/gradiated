@@ -1012,7 +1012,7 @@
     ]
   },
   "followon/frontend_repair_full": {
-    "changes": 1,
+    "changes": 2,
     "exploratory_prefix_comparisons": {
       "prefix_sizes": [
         1,
@@ -1023,7 +1023,7 @@
         0
       ],
       "only_astra": [
-        1,
+        2,
         1
       ],
       "difference_95pp": [
@@ -1033,31 +1033,31 @@
         ],
         [
           -100.0,
-          -100.0
+          0.0
         ]
       ],
       "pr_permutation_p": [
-        1.0,
+        0.5,
         1.0
       ]
     },
-    "known_files": 2,
-    "total_1pct_slots": 28,
+    "known_files": 3,
+    "total_1pct_slots": 52,
     "methods": {
       "focused": {
         "first_file": 0,
-        "first_five": 0,
-        "exact_first_ranks": 1,
-        "full_orders": 1,
-        "serial_file_count": 6,
-        "median_first_rank": 6.0
+        "first_five": 1,
+        "exact_first_ranks": 2,
+        "full_orders": 2,
+        "serial_file_count": 8,
+        "median_first_rank": 4.0
       },
       "astra_sharded_coverage": {
-        "first_file": 1,
-        "first_five": 1,
-        "exact_first_ranks": 1,
-        "full_orders": 1,
-        "serial_file_count": 1,
+        "first_file": 2,
+        "first_five": 2,
+        "exact_first_ranks": 2,
+        "full_orders": 2,
+        "serial_file_count": 2,
         "median_first_rank": 1.0
       }
     },
@@ -1081,11 +1081,31 @@
             "serial_files_to_hit_or_cap": 1
           }
         }
+      },
+      {
+        "sha": "3e739fd8ac3fff232ed00b2ca4e03799491633bf",
+        "pr": 110219,
+        "inventory": 2495,
+        "cap": 24,
+        "methods": {
+          "focused": {
+            "first_known_rank": 2,
+            "ranked": 2495,
+            "complete": true,
+            "serial_files_to_hit_or_cap": 2
+          },
+          "astra_sharded_coverage": {
+            "first_known_rank": 1,
+            "ranked": 2495,
+            "complete": true,
+            "serial_files_to_hit_or_cap": 1
+          }
+        }
       }
     ]
   },
   "followon/frontend_repair_targeted": {
-    "changes": 1,
+    "changes": 2,
     "exploratory_prefix_comparisons": {
       "prefix_sizes": [
         1,
@@ -1096,7 +1116,7 @@
         0
       ],
       "only_astra": [
-        1,
+        2,
         1
       ],
       "difference_95pp": [
@@ -1106,35 +1126,55 @@
         ],
         [
           -100.0,
-          -100.0
+          0.0
         ]
       ],
       "pr_permutation_p": [
-        1.0,
+        0.5,
         1.0
       ]
     },
-    "known_files": 2,
-    "total_1pct_slots": 28,
+    "known_files": 3,
+    "total_1pct_slots": 52,
     "methods": {
       "focused": {
         "first_file": 0,
-        "first_five": 0,
-        "exact_first_ranks": 1,
-        "full_orders": 1,
-        "serial_file_count": 6,
-        "median_first_rank": 6.0
+        "first_five": 1,
+        "exact_first_ranks": 2,
+        "full_orders": 2,
+        "serial_file_count": 8,
+        "median_first_rank": 4.0
       },
       "astra_sharded_coverage": {
-        "first_file": 1,
-        "first_five": 1,
-        "exact_first_ranks": 1,
-        "full_orders": 1,
-        "serial_file_count": 1,
+        "first_file": 2,
+        "first_five": 2,
+        "exact_first_ranks": 2,
+        "full_orders": 2,
+        "serial_file_count": 2,
         "median_first_rank": 1.0
       }
     },
     "per_change": [
+      {
+        "sha": "3e739fd8ac3fff232ed00b2ca4e03799491633bf",
+        "pr": 110219,
+        "inventory": 2495,
+        "cap": 24,
+        "methods": {
+          "focused": {
+            "first_known_rank": 2,
+            "ranked": 2495,
+            "complete": true,
+            "serial_files_to_hit_or_cap": 2
+          },
+          "astra_sharded_coverage": {
+            "first_known_rank": 1,
+            "ranked": 2495,
+            "complete": true,
+            "serial_files_to_hit_or_cap": 1
+          }
+        }
+      },
       {
         "sha": "0fb054c146660321b1b1f5dd146b138d7d0f0a15",
         "pr": 119602,
@@ -1152,6 +1192,79 @@
             "ranked": 2835,
             "complete": true,
             "serial_files_to_hit_or_cap": 1
+          }
+        }
+      }
+    ]
+  },
+  "followon/repair_followon": {
+    "changes": 1,
+    "exploratory_prefix_comparisons": {
+      "prefix_sizes": [
+        1,
+        5
+      ],
+      "only_focused": [
+        0,
+        0
+      ],
+      "only_astra": [
+        0,
+        0
+      ],
+      "difference_95pp": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "pr_permutation_p": [
+        1.0,
+        1.0
+      ]
+    },
+    "known_files": 1,
+    "total_1pct_slots": 27,
+    "methods": {
+      "focused": {
+        "first_file": 0,
+        "first_five": 0,
+        "exact_first_ranks": 1,
+        "full_orders": 1,
+        "serial_file_count": 27,
+        "median_first_rank": 1122.0
+      },
+      "astra_sharded_coverage": {
+        "first_file": 0,
+        "first_five": 0,
+        "exact_first_ranks": 1,
+        "full_orders": 1,
+        "serial_file_count": 27,
+        "median_first_rank": 1091.0
+      }
+    },
+    "per_change": [
+      {
+        "sha": "5de72a6b71a7fc9b8ac796ff26c9070fe51b11eb",
+        "pr": 108112,
+        "inventory": 2719,
+        "cap": 27,
+        "methods": {
+          "focused": {
+            "first_known_rank": 1122,
+            "ranked": 2719,
+            "complete": true,
+            "serial_files_to_hit_or_cap": 27
+          },
+          "astra_sharded_coverage": {
+            "first_known_rank": 1091,
+            "ranked": 2719,
+            "complete": true,
+            "serial_files_to_hit_or_cap": 27
           }
         }
       }

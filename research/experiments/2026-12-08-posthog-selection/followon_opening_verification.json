@@ -35,7 +35,7 @@
   "eligible_coverage": {
     "frontend_repair_full": {
       "eligible": 2,
-      "paired": 1,
+      "paired": 2,
       "paired_both_preopening": 1,
       "eligible_preopening_by_method": {
         "astra-code": 2,
@@ -52,7 +52,7 @@
     },
     "frontend_repair_targeted": {
       "eligible": 2,
-      "paired": 1,
+      "paired": 2,
       "paired_both_preopening": 1,
       "eligible_preopening_by_method": {
         "astra-code": 2,
@@ -69,7 +69,7 @@
     },
     "repair_followon": {
       "eligible": 1,
-      "paired": 0,
+      "paired": 1,
       "paired_both_preopening": 0,
       "eligible_preopening_by_method": {
         "astra-code": 1,

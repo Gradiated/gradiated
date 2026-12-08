@@ -25,7 +25,7 @@ def main():
         frame=f/"states.jsonl"
         registry={r["sha"] for r in map(json.loads,frame.open())}
         if (f/"ci-supplement.jsonl").exists():registry.update(r["sha"] for r in map(json.loads,(f/"ci-supplement.jsonl").open()))
-        methods=(["focused","astra-code","astra-module","astra-shard-module"] if a.kind == "stacked" else
+        methods=(["focused","diff-edits","diff-sides","astra-code","astra-module","astra-shard-module"] if a.kind == "stacked" else
                  ["focused","package-model","astra-code","astra-module","package-astra"])
     inputs={s:digest(f/"inputs"/(s+".json.gz")) for s in sorted(registry) if (f/"inputs"/(s+".json.gz")).is_file()}
     predictions={}

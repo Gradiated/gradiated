@@ -16,9 +16,10 @@ from dense_rank import compare_chunks, Corpus, load_documents
 
 
 class Queries:
-    def __init__(self, tokenizer, family="nomic"):
+    def __init__(self, tokenizer, family="nomic", diff_view="unified"):
         self.tok=tokenizer
         self.family=family
+        self.diff_view=diff_view
         self.cache={}
 
     def chunks(self,path):
@@ -26,7 +27,20 @@ class Queries:
             return self.cache[path]
         with gzip.open(path,"rt") as fp:
             r=json.load(fp)
-        entries=[("",r["compact"]),("Changed files:\n","\n".join(r["changed_paths"])),*[(p+"\n",v) for p,v in r["diff"]]]
+        entries=[("",r["compact"]),("Changed files:\n","\n".join(r["changed_paths"]))]
+        for name, patch in r["diff"]:
+            if self.diff_view == "unified":
+                entries.append((name + "\n", patch))
+                continue
+            edits = [line for line in patch.splitlines() if line.startswith(("+", "-"))]
+            if self.diff_view == "edits":
+                if edits:
+                    entries.append((name + "\n", "\n".join(edits)))
+            else:
+                for prefix, label in (("-", "Before change"), ("+", "After change")):
+                    side = [line[1:] for line in edits if line.startswith(prefix)]
+                    if side:
+                        entries.append((label + ": " + name + "\n", "\n".join(side)))
         self.cache[path]=self.tokenize_entries(entries)
         return self.cache[path]
 
@@ -69,6 +83,7 @@ def main():
     parser.add_argument("--distill-weight",type=float,default=0.)
     parser.add_argument("--observed-replay",type=Path,help="Jointly train on archived positive files and their observed passing controls")
     parser.add_argument("--observed-copies",type=int,choices=(1,3),default=1)
+    parser.add_argument("--diff-view", choices=("unified", "edits", "sides"), default="unified")
     parser.add_argument("--passage-sampling", choices=("guided", "hard-negative"))
     parser.add_argument("--part",type=int,default=-1)
     args=parser.parse_args()
@@ -84,7 +99,7 @@ def main():
     torch.set_num_threads(2)
     base_path=args.data/"models"/args.family
     tok=AutoTokenizer.from_pretrained(base_path,local_files_only=True)
-    queries=Queries(tok,args.family)
+    queries=Queries(tok,args.family,args.diff_view)
     base=AutoModel.from_pretrained(base_path,trust_remote_code=True,torch_dtype=torch.bfloat16,local_files_only=True).cuda()
     if args.init:
         model=PeftModel.from_pretrained(base,args.init,is_trainable=args.mode!="predict")

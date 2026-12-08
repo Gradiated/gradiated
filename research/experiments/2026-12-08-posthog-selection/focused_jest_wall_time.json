@@ -1,0 +1,210 @@
+{
+  "registered_changes": 4,
+  "completed_pairs": 4,
+  "runner": "Four Jest workers on the same spot VM, an empty separate Jest cache per arm, concurrent research load. Wall clock starts with pnpm exec jest. Dependency installation, provider scheduling and CI shards are outside the timed interval.",
+  "selection": "Measured separately using the failure-focused portfolio CLI on the same PRs. Historical native lists are from the repository's ready-PR policy.",
+  "changes": [
+    {
+      "sha": "0e92fe91c1879c2f33a3fd423928e5f18635852d",
+      "inventory": 3115,
+      "model_selection_seconds": 176.67719257902354,
+      "run_first": "model",
+      "known_failing_files": [
+        "products/webmcp/frontend/logics/webmcpLogic.test.ts"
+      ],
+      "selected": {
+        "model": 31,
+        "native": 3
+      },
+      "arms": {
+        "model": {
+          "jest_seconds": 49.43182989198249,
+          "passed": 29,
+          "inconclusive": 1,
+          "known_failures_selected": [
+            "products/webmcp/frontend/logics/webmcpLogic.test.ts"
+          ],
+          "known_failures_observed": [
+            "products/webmcp/frontend/logics/webmcpLogic.test.ts"
+          ],
+          "other_assertion_failures": []
+        },
+        "native": {
+          "jest_seconds": 10.548376785998698,
+          "passed": 2,
+          "inconclusive": 0,
+          "known_failures_selected": [
+            "products/webmcp/frontend/logics/webmcpLogic.test.ts"
+          ],
+          "known_failures_observed": [
+            "products/webmcp/frontend/logics/webmcpLogic.test.ts"
+          ],
+          "other_assertion_failures": []
+        }
+      },
+      "native_to_model_jest_wall_ratio": 0.21339239937200008,
+      "native_selection_seconds_prepared_worktree": [
+        13.086643752991222,
+        8.898926646041218
+      ],
+      "separately_measured_selection_plus_jest_seconds": {
+        "native": 23.63502053898992,
+        "model": 226.10902247100603
+      }
+    },
+    {
+      "sha": "72d3c9b9330e2a7f4551a67186e59aae32334493",
+      "inventory": 3407,
+      "model_selection_seconds": 82.95078281202586,
+      "run_first": "native",
+      "known_failing_files": [
+        "products/signals/frontend/inbox/logics/inboxReportDetailLogic.test.ts"
+      ],
+      "selected": {
+        "model": 34,
+        "native": 754
+      },
+      "arms": {
+        "model": {
+          "jest_seconds": 44.32494980399497,
+          "passed": 33,
+          "inconclusive": 0,
+          "known_failures_selected": [
+            "products/signals/frontend/inbox/logics/inboxReportDetailLogic.test.ts"
+          ],
+          "known_failures_observed": [
+            "products/signals/frontend/inbox/logics/inboxReportDetailLogic.test.ts"
+          ],
+          "other_assertion_failures": []
+        },
+        "native": {
+          "jest_seconds": 346.7858741609962,
+          "passed": 751,
+          "inconclusive": 2,
+          "known_failures_selected": [
+            "products/signals/frontend/inbox/logics/inboxReportDetailLogic.test.ts"
+          ],
+          "known_failures_observed": [
+            "products/signals/frontend/inbox/logics/inboxReportDetailLogic.test.ts"
+          ],
+          "other_assertion_failures": []
+        }
+      },
+      "native_to_model_jest_wall_ratio": 7.823717244903471,
+      "native_selection_seconds_prepared_worktree": [
+        13.246902293001767,
+        8.260070778022055
+      ],
+      "separately_measured_selection_plus_jest_seconds": {
+        "native": 360.03277645399794,
+        "model": 127.27573261602083
+      }
+    },
+    {
+      "sha": "d7f36a612129778f923b800bc903d54ebdd5a995",
+      "inventory": 3993,
+      "model_selection_seconds": 85.22454345598817,
+      "run_first": "model",
+      "known_failing_files": [
+        "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts"
+      ],
+      "selected": {
+        "model": 39,
+        "native": 2689
+      },
+      "arms": {
+        "model": {
+          "jest_seconds": 37.887160297017545,
+          "passed": 38,
+          "inconclusive": 0,
+          "known_failures_selected": [
+            "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts"
+          ],
+          "known_failures_observed": [
+            "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts"
+          ],
+          "other_assertion_failures": []
+        },
+        "native": {
+          "jest_seconds": 573.0453684310196,
+          "passed": 2685,
+          "inconclusive": 3,
+          "known_failures_selected": [
+            "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts"
+          ],
+          "known_failures_observed": [
+            "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts"
+          ],
+          "other_assertion_failures": []
+        }
+      },
+      "native_to_model_jest_wall_ratio": 15.125054607909725,
+      "native_selection_seconds_prepared_worktree": [
+        17.900410894013476,
+        10.03714371699607
+      ],
+      "separately_measured_selection_plus_jest_seconds": {
+        "native": 590.9457793250331,
+        "model": 123.11170375300571
+      }
+    },
+    {
+      "sha": "a6f600789cf16b1684fefba751b18283770f9470",
+      "inventory": 3285,
+      "model_selection_seconds": 88.80320016900077,
+      "run_first": "native",
+      "known_failing_files": [
+        "frontend/src/scenes/notebooks/Nodes/components/NotebookCodeCellRunButton.test.tsx",
+        "frontend/src/scenes/notebooks/Notebook/notebookNodeStalenessLogic.test.ts",
+        "products/notebooks/frontend/notebookInsightDataframe.test.ts"
+      ],
+      "selected": {
+        "model": 32,
+        "native": 2298
+      },
+      "arms": {
+        "model": {
+          "jest_seconds": 37.22445096500451,
+          "passed": 29,
+          "inconclusive": 0,
+          "known_failures_selected": [
+            "frontend/src/scenes/notebooks/Nodes/components/NotebookCodeCellRunButton.test.tsx",
+            "frontend/src/scenes/notebooks/Notebook/notebookNodeStalenessLogic.test.ts",
+            "products/notebooks/frontend/notebookInsightDataframe.test.ts"
+          ],
+          "known_failures_observed": [
+            "frontend/src/scenes/notebooks/Nodes/components/NotebookCodeCellRunButton.test.tsx",
+            "frontend/src/scenes/notebooks/Notebook/notebookNodeStalenessLogic.test.ts",
+            "products/notebooks/frontend/notebookInsightDataframe.test.ts"
+          ],
+          "other_assertion_failures": []
+        },
+        "native": {
+          "jest_seconds": 611.3528273929842,
+          "passed": 2292,
+          "inconclusive": 3,
+          "known_failures_selected": [
+            "frontend/src/scenes/notebooks/Nodes/components/NotebookCodeCellRunButton.test.tsx",
+            "frontend/src/scenes/notebooks/Notebook/notebookNodeStalenessLogic.test.ts",
+            "products/notebooks/frontend/notebookInsightDataframe.test.ts"
+          ],
+          "known_failures_observed": [
+            "frontend/src/scenes/notebooks/Nodes/components/NotebookCodeCellRunButton.test.tsx",
+            "frontend/src/scenes/notebooks/Notebook/notebookNodeStalenessLogic.test.ts",
+            "products/notebooks/frontend/notebookInsightDataframe.test.ts"
+          ],
+          "other_assertion_failures": []
+        }
+      },
+      "native_to_model_jest_wall_ratio": 16.42342093823573,
+      "native_selection_seconds_prepared_worktree": [
+        18.13984136498766,
+        9.27936382801272
+      ],
+      "separately_measured_selection_plus_jest_seconds": {
+        "native": 629.4926687579718,
+        "model": 126.02765113400528
+      }
+    }
+  ]
+}

@@ -313,5 +313,151 @@
         "available_files": 128372
       }
     }
+  },
+  "followon/frontend_repair_full": {
+    "registered": 2,
+    "flow": {
+      "missing_or_failed_native": 1,
+      "matched": 1,
+      "matched_with_known_failure": 1
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 0,
+        "baseline_files": 24,
+        "shortcut_files": 24,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 0,
+        "baseline_files": 124,
+        "shortcut_files": 124,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 0,
+        "baseline_files": 249,
+        "shortcut_files": 249,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  },
+  "followon/frontend_repair_targeted": {
+    "registered": 2,
+    "flow": {
+      "matched": 1,
+      "matched_with_known_failure": 1,
+      "missing_or_failed_native": 1
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 0,
+        "baseline_files": 24,
+        "shortcut_files": 24,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 0,
+        "baseline_files": 124,
+        "shortcut_files": 124,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 0,
+        "baseline_files": 249,
+        "shortcut_files": 249,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  },
+  "followon/repair_followon": {
+    "registered": 1,
+    "flow": {
+      "matched": 1,
+      "matched_with_known_failure": 1
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 0,
+        "baseline_files": 27,
+        "shortcut_files": 27,
+        "available_files": 2719,
+        "known_files": 1,
+        "base_changes": 0,
+        "shortcut_changes": 0,
+        "base_failing_files": 0,
+        "shortcut_failing_files": 0,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 0,
+        "baseline_files": 135,
+        "shortcut_files": 135,
+        "available_files": 2719,
+        "known_files": 1,
+        "base_changes": 0,
+        "shortcut_changes": 0,
+        "base_failing_files": 0,
+        "shortcut_failing_files": 0,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 0,
+        "baseline_files": 271,
+        "shortcut_files": 271,
+        "available_files": 2719,
+        "known_files": 1,
+        "base_changes": 0,
+        "shortcut_changes": 0,
+        "base_failing_files": 0,
+        "shortcut_failing_files": 0,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
   }
 }

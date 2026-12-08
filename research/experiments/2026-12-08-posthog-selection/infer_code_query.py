@@ -15,6 +15,7 @@ from query_tune import Queries
 def main():
     parser=argparse.ArgumentParser()
     for arg in ("corpus","record","adapter","output"): parser.add_argument(arg,type=Path)
+    parser.add_argument("--diff-view",choices=("unified","edits","sides"),default="unified")
     args=parser.parse_args()
     base=args.corpus/"models/nomic"
     tok=AutoTokenizer.from_pretrained(base,local_files_only=True)
@@ -31,7 +32,7 @@ def main():
             need.difference_update(docs)
             if not need: break
     if need: raise ValueError(f"{len(need)} test file versions missing from the index")
-    queries=Queries(tok);tokens=queries.chunks(args.record)
+    queries=Queries(tok,diff_view=args.diff_view);tokens=queries.chunks(args.record)
     with torch.inference_mode():
         q=torch.cat([queries.encode(model,tokens[i:i+32]) for i in range(0,len(tokens),32)])
         scores=compare_chunks(q,[docs[k] for k in ids]).cpu().numpy()

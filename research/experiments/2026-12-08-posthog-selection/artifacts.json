@@ -71,5 +71,19 @@
     "verified_bytes": 23243179,
     "files": 59,
     "contents": "The 98 April\u2013May PRs, sampled file-level statuses, base and head observations, selected adapters and decisions for the historical CI and passage-selection experiments at both evaluation horizons."
+  },
+  "edited_line_adapter": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/diff-edits/7bf0d37b4223456a.tar.gz",
+    "sha256": "7bf0d37b4223456acf0c30694caeff951ec0ba23c024d43e84bbbe8f8597d459",
+    "verified_bytes": 1657105,
+    "files": 5,
+    "contents": "The 137M edited-line query adapter, fitted portfolio decisions and preopening lock. Extract alongside the main retrieval and structural hard-negative archives."
+  },
+  "package_prediction_checkpoint": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/package-preopening/37d380ea033927f1.tar.gz",
+    "sha256": "37d380ea033927f1d23049accdfbd37b4695842143954ae8d5ed6982b4f58eb5",
+    "verified_bytes": 4051,
+    "files": 2,
+    "contents": "Preopening commitments to all twelve package-panel inputs and all five method rankings."
   }
 }

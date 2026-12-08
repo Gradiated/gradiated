@@ -6,6 +6,7 @@ from pathlib import Path
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("data",type=Path);parser.add_argument("timings",type=Path);parser.add_argument("out",type=Path)
+    parser.add_argument("--model-label",default="co-edit-initialized portfolio")
     a=parser.parse_args();rows=json.loads((a.timings/"frame.json").read_text())
     known={r["sha"]:r["gold"] for r in json.loads((a.data/"resume/allfiles/cases.json").read_text())}
     result=[]
@@ -36,7 +37,7 @@ def main():
         result.append(entry)
     output=dict(registered_changes=len(rows),completed_pairs=sum("native_to_model_jest_wall_ratio" in r for r in result),
                 runner="Four Jest workers on the same spot VM, an empty separate Jest cache per arm, concurrent research load. Wall clock starts with pnpm exec jest. Dependency installation, provider scheduling and CI shards are outside the timed interval.",
-                selection="Measured separately using the co-edit-initialized portfolio CLI on the same PRs. Historical native lists are from the repository's ready-PR policy.",
+                selection=f"Measured separately using the {a.model_label} CLI on the same PRs. Historical native lists are from the repository's ready-PR policy.",
                 changes=result)
     a.out.write_text(json.dumps(output,indent=2)+"\n")
     print(output["completed_pairs"],"of",len(rows),"paired executions",flush=True)

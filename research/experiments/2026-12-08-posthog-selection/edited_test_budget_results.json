@@ -1,0 +1,1300 @@
+{
+  "retrospective": {
+    "focused": {
+      "flow": {
+        "registered": 66,
+        "with_edited_tests": 55,
+        "edited_files": 227,
+        "edited_already_in_original": 177,
+        "infeasible_edited_inside": 1
+      },
+      "policies": {
+        "original": {
+          "changes": 66,
+          "selected": 2304,
+          "eligible_files": 233877,
+          "known_failing_files": 88,
+          "changes_with_known_failure": 66,
+          "caught": 58,
+          "failing_files_selected": 69
+        },
+        "edited_inside": {
+          "changes": 65,
+          "selected": 2266,
+          "eligible_files": 230043,
+          "known_failing_files": 87,
+          "changes_with_known_failure": 65,
+          "caught": 57,
+          "failing_files_selected": 68
+        },
+        "edited_plus_one_percent": {
+          "changes": 66,
+          "selected": 2531,
+          "eligible_files": 233877,
+          "known_failing_files": 88,
+          "changes_with_known_failure": 66,
+          "caught": 58,
+          "failing_files_selected": 70
+        },
+        "original_on_feasible": {
+          "changes": 65,
+          "selected": 2266,
+          "eligible_files": 230043,
+          "known_failing_files": 87,
+          "changes_with_known_failure": 65,
+          "caught": 57,
+          "failing_files_selected": 68
+        }
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 66,
+        "with_edited_tests": 55,
+        "edited_files": 227,
+        "edited_already_in_original": 165,
+        "infeasible_edited_inside": 1
+      },
+      "policies": {
+        "original": {
+          "changes": 66,
+          "selected": 2304,
+          "eligible_files": 233877,
+          "known_failing_files": 88,
+          "changes_with_known_failure": 66,
+          "caught": 59,
+          "failing_files_selected": 71
+        },
+        "edited_inside": {
+          "changes": 65,
+          "selected": 2266,
+          "eligible_files": 230043,
+          "known_failing_files": 87,
+          "changes_with_known_failure": 65,
+          "caught": 58,
+          "failing_files_selected": 70
+        },
+        "edited_plus_one_percent": {
+          "changes": 66,
+          "selected": 2531,
+          "eligible_files": 233877,
+          "known_failing_files": 88,
+          "changes_with_known_failure": 66,
+          "caught": 59,
+          "failing_files_selected": 71
+        },
+        "original_on_feasible": {
+          "changes": 65,
+          "selected": 2266,
+          "eligible_files": 230043,
+          "known_failing_files": 87,
+          "changes_with_known_failure": 65,
+          "caught": 58,
+          "failing_files_selected": 70
+        }
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 66,
+        "with_edited_tests": 55,
+        "edited_files": 227,
+        "edited_already_in_original": 165,
+        "infeasible_edited_inside": 1
+      },
+      "policies": {
+        "original": {
+          "changes": 66,
+          "selected": 2304,
+          "eligible_files": 233877,
+          "known_failing_files": 88,
+          "changes_with_known_failure": 66,
+          "caught": 58,
+          "failing_files_selected": 70
+        },
+        "edited_inside": {
+          "changes": 65,
+          "selected": 2266,
+          "eligible_files": 230043,
+          "known_failing_files": 87,
+          "changes_with_known_failure": 65,
+          "caught": 58,
+          "failing_files_selected": 70
+        },
+        "edited_plus_one_percent": {
+          "changes": 66,
+          "selected": 2531,
+          "eligible_files": 233877,
+          "known_failing_files": 88,
+          "changes_with_known_failure": 66,
+          "caught": 58,
+          "failing_files_selected": 70
+        },
+        "original_on_feasible": {
+          "changes": 65,
+          "selected": 2266,
+          "eligible_files": 230043,
+          "known_failing_files": 87,
+          "changes_with_known_failure": 65,
+          "caught": 58,
+          "failing_files_selected": 70
+        }
+      }
+    }
+  },
+  "initial/ci_forward_reserve": {
+    "focused": {
+      "flow": {
+        "registered": 9,
+        "with_edited_tests": 7,
+        "edited_files": 27,
+        "edited_already_in_original": 24
+      },
+      "policies": {
+        "original": {
+          "changes": 9,
+          "selected": 270,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 8,
+          "failing_files_selected": 8
+        },
+        "edited_inside": {
+          "changes": 9,
+          "selected": 270,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 8,
+          "failing_files_selected": 8
+        },
+        "edited_plus_one_percent": {
+          "changes": 9,
+          "selected": 297,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 8,
+          "failing_files_selected": 8
+        },
+        "original_on_feasible": {
+          "changes": 9,
+          "selected": 270,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 8,
+          "failing_files_selected": 8
+        }
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 9,
+        "with_edited_tests": 7,
+        "edited_files": 27,
+        "edited_already_in_original": 24
+      },
+      "policies": {
+        "original": {
+          "changes": 9,
+          "selected": 270,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_inside": {
+          "changes": 9,
+          "selected": 270,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_plus_one_percent": {
+          "changes": 9,
+          "selected": 297,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "original_on_feasible": {
+          "changes": 9,
+          "selected": 270,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        }
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 9,
+        "with_edited_tests": 7,
+        "edited_files": 27,
+        "edited_already_in_original": 22
+      },
+      "policies": {
+        "original": {
+          "changes": 9,
+          "selected": 270,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_inside": {
+          "changes": 9,
+          "selected": 270,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_plus_one_percent": {
+          "changes": 9,
+          "selected": 297,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "original_on_feasible": {
+          "changes": 9,
+          "selected": 270,
+          "eligible_files": 27572,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        }
+      }
+    }
+  },
+  "initial/ci_full": {
+    "focused": {
+      "flow": {
+        "registered": 9,
+        "with_edited_tests": 7,
+        "edited_files": 37,
+        "edited_already_in_original": 37
+      },
+      "policies": {
+        "original": {
+          "changes": 9,
+          "selected": 360,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_inside": {
+          "changes": 9,
+          "selected": 360,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_plus_one_percent": {
+          "changes": 9,
+          "selected": 397,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "original_on_feasible": {
+          "changes": 9,
+          "selected": 360,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        }
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 9,
+        "with_edited_tests": 7,
+        "edited_files": 37,
+        "edited_already_in_original": 37
+      },
+      "policies": {
+        "original": {
+          "changes": 9,
+          "selected": 360,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_inside": {
+          "changes": 9,
+          "selected": 360,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_plus_one_percent": {
+          "changes": 9,
+          "selected": 397,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "original_on_feasible": {
+          "changes": 9,
+          "selected": 360,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        }
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 9,
+        "with_edited_tests": 7,
+        "edited_files": 37,
+        "edited_already_in_original": 37
+      },
+      "policies": {
+        "original": {
+          "changes": 9,
+          "selected": 360,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_inside": {
+          "changes": 9,
+          "selected": 360,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "edited_plus_one_percent": {
+          "changes": 9,
+          "selected": 397,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        },
+        "original_on_feasible": {
+          "changes": 9,
+          "selected": 360,
+          "eligible_files": 36240,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 9,
+          "caught": 9,
+          "failing_files_selected": 9
+        }
+      }
+    }
+  },
+  "initial/edit_full": {
+    "focused": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    }
+  },
+  "initial/edit_targeted": {
+    "focused": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    }
+  },
+  "initial/october_checks": {
+    "focused": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    }
+  },
+  "initial/october_replication": {
+    "focused": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    }
+  },
+  "initial/random_recent": {
+    "focused": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 0
+      },
+      "policies": {
+        "original": {},
+        "edited_inside": {},
+        "edited_plus_one_percent": {},
+        "original_on_feasible": {}
+      }
+    }
+  },
+  "initial/repair_parents": {
+    "focused": {
+      "flow": {
+        "registered": 4,
+        "with_edited_tests": 4,
+        "edited_files": 30,
+        "edited_already_in_original": 29
+      },
+      "policies": {
+        "original": {
+          "changes": 4,
+          "selected": 109,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 1,
+          "failing_files_selected": 3
+        },
+        "edited_inside": {
+          "changes": 4,
+          "selected": 109,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 1,
+          "failing_files_selected": 3
+        },
+        "edited_plus_one_percent": {
+          "changes": 4,
+          "selected": 139,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 2,
+          "failing_files_selected": 4
+        },
+        "original_on_feasible": {
+          "changes": 4,
+          "selected": 109,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 1,
+          "failing_files_selected": 3
+        }
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 4,
+        "with_edited_tests": 4,
+        "edited_files": 30,
+        "edited_already_in_original": 29
+      },
+      "policies": {
+        "original": {
+          "changes": 4,
+          "selected": 109,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 3,
+          "failing_files_selected": 3
+        },
+        "edited_inside": {
+          "changes": 4,
+          "selected": 109,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 3,
+          "failing_files_selected": 3
+        },
+        "edited_plus_one_percent": {
+          "changes": 4,
+          "selected": 139,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 3,
+          "failing_files_selected": 3
+        },
+        "original_on_feasible": {
+          "changes": 4,
+          "selected": 109,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 3,
+          "failing_files_selected": 3
+        }
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 4,
+        "with_edited_tests": 4,
+        "edited_files": 30,
+        "edited_already_in_original": 26
+      },
+      "policies": {
+        "original": {
+          "changes": 4,
+          "selected": 109,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 4,
+          "failing_files_selected": 4
+        },
+        "edited_inside": {
+          "changes": 4,
+          "selected": 109,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 4,
+          "failing_files_selected": 4
+        },
+        "edited_plus_one_percent": {
+          "changes": 4,
+          "selected": 139,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 4,
+          "failing_files_selected": 4
+        },
+        "original_on_feasible": {
+          "changes": 4,
+          "selected": 109,
+          "eligible_files": 10965,
+          "known_failing_files": 9,
+          "changes_with_known_failure": 4,
+          "caught": 4,
+          "failing_files_selected": 4
+        }
+      }
+    }
+  },
+  "initial/unique_ci_changes": {
+    "focused": {
+      "flow": {
+        "registered": 18,
+        "with_edited_tests": 14,
+        "edited_files": 64,
+        "edited_already_in_original": 61
+      },
+      "policies": {
+        "original": {
+          "changes": 18,
+          "selected": 630,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 17,
+          "failing_files_selected": 17
+        },
+        "edited_inside": {
+          "changes": 18,
+          "selected": 630,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 17,
+          "failing_files_selected": 17
+        },
+        "edited_plus_one_percent": {
+          "changes": 18,
+          "selected": 694,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 17,
+          "failing_files_selected": 17
+        },
+        "original_on_feasible": {
+          "changes": 18,
+          "selected": 630,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 17,
+          "failing_files_selected": 17
+        }
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 18,
+        "with_edited_tests": 14,
+        "edited_files": 64,
+        "edited_already_in_original": 61
+      },
+      "policies": {
+        "original": {
+          "changes": 18,
+          "selected": 630,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 18,
+          "failing_files_selected": 18
+        },
+        "edited_inside": {
+          "changes": 18,
+          "selected": 630,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 18,
+          "failing_files_selected": 18
+        },
+        "edited_plus_one_percent": {
+          "changes": 18,
+          "selected": 694,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 18,
+          "failing_files_selected": 18
+        },
+        "original_on_feasible": {
+          "changes": 18,
+          "selected": 630,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 18,
+          "failing_files_selected": 18
+        }
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 18,
+        "with_edited_tests": 14,
+        "edited_files": 64,
+        "edited_already_in_original": 59
+      },
+      "policies": {
+        "original": {
+          "changes": 18,
+          "selected": 630,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 18,
+          "failing_files_selected": 18
+        },
+        "edited_inside": {
+          "changes": 18,
+          "selected": 630,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 18,
+          "failing_files_selected": 18
+        },
+        "edited_plus_one_percent": {
+          "changes": 18,
+          "selected": 694,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 18,
+          "failing_files_selected": 18
+        },
+        "original_on_feasible": {
+          "changes": 18,
+          "selected": 630,
+          "eligible_files": 63812,
+          "known_failing_files": 18,
+          "changes_with_known_failure": 18,
+          "caught": 18,
+          "failing_files_selected": 18
+        }
+      }
+    }
+  },
+  "followon/frontend_repair_full": {
+    "focused": {
+      "flow": {
+        "registered": 2,
+        "with_edited_tests": 1,
+        "edited_files": 1,
+        "edited_already_in_original": 1
+      },
+      "policies": {
+        "original": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_inside": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_plus_one_percent": {
+          "changes": 2,
+          "selected": 53,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "original_on_feasible": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        }
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 2,
+        "with_edited_tests": 1,
+        "edited_files": 1,
+        "edited_already_in_original": 1
+      },
+      "policies": {
+        "original": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_inside": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_plus_one_percent": {
+          "changes": 2,
+          "selected": 53,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "original_on_feasible": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        }
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 2,
+        "with_edited_tests": 1,
+        "edited_files": 1,
+        "edited_already_in_original": 1
+      },
+      "policies": {
+        "original": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_inside": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_plus_one_percent": {
+          "changes": 2,
+          "selected": 53,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "original_on_feasible": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        }
+      }
+    }
+  },
+  "followon/frontend_repair_targeted": {
+    "focused": {
+      "flow": {
+        "registered": 2,
+        "with_edited_tests": 1,
+        "edited_files": 1,
+        "edited_already_in_original": 1
+      },
+      "policies": {
+        "original": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_inside": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_plus_one_percent": {
+          "changes": 2,
+          "selected": 53,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "original_on_feasible": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        }
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 2,
+        "with_edited_tests": 1,
+        "edited_files": 1,
+        "edited_already_in_original": 1
+      },
+      "policies": {
+        "original": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_inside": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_plus_one_percent": {
+          "changes": 2,
+          "selected": 53,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "original_on_feasible": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        }
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 2,
+        "with_edited_tests": 1,
+        "edited_files": 1,
+        "edited_already_in_original": 1
+      },
+      "policies": {
+        "original": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_inside": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "edited_plus_one_percent": {
+          "changes": 2,
+          "selected": 53,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        },
+        "original_on_feasible": {
+          "changes": 2,
+          "selected": 52,
+          "eligible_files": 5330,
+          "known_failing_files": 3,
+          "changes_with_known_failure": 2,
+          "caught": 2,
+          "failing_files_selected": 3
+        }
+      }
+    }
+  },
+  "followon/repair_followon": {
+    "focused": {
+      "flow": {
+        "registered": 1,
+        "with_edited_tests": 1,
+        "edited_files": 2,
+        "edited_already_in_original": 2
+      },
+      "policies": {
+        "original": {
+          "changes": 1,
+          "selected": 27,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        },
+        "edited_inside": {
+          "changes": 1,
+          "selected": 27,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        },
+        "edited_plus_one_percent": {
+          "changes": 1,
+          "selected": 29,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        },
+        "original_on_feasible": {
+          "changes": 1,
+          "selected": 27,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        }
+      }
+    },
+    "astra_two_pass_coverage": {
+      "flow": {
+        "registered": 1,
+        "with_edited_tests": 1,
+        "edited_files": 2,
+        "edited_already_in_original": 2
+      },
+      "policies": {
+        "original": {
+          "changes": 1,
+          "selected": 27,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        },
+        "edited_inside": {
+          "changes": 1,
+          "selected": 27,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        },
+        "edited_plus_one_percent": {
+          "changes": 1,
+          "selected": 29,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        },
+        "original_on_feasible": {
+          "changes": 1,
+          "selected": 27,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        }
+      }
+    },
+    "astra_all_file_coverage": {
+      "flow": {
+        "registered": 1,
+        "with_edited_tests": 1,
+        "edited_files": 2,
+        "edited_already_in_original": 2
+      },
+      "policies": {
+        "original": {
+          "changes": 1,
+          "selected": 27,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        },
+        "edited_inside": {
+          "changes": 1,
+          "selected": 27,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        },
+        "edited_plus_one_percent": {
+          "changes": 1,
+          "selected": 29,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        },
+        "original_on_feasible": {
+          "changes": 1,
+          "selected": 27,
+          "eligible_files": 2719,
+          "known_failing_files": 1,
+          "changes_with_known_failure": 1,
+          "caught": 0,
+          "failing_files_selected": 0
+        }
+      }
+    }
+  }
+}

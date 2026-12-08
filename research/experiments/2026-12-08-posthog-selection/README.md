@@ -2,6 +2,8 @@
 
 Given a public PostHog PR diff, the selector produces a sorted list of frontend Jest files to execute. The research question is whether a model below one billion parameters can match or exceed zero-shot Astra at the same execution budget. See [measured results](RESULTS.md) and the [evaluation contract](CAMPAIGN.md).
 
+The frozen 137M model selected a failing file on 17 of 18 fresh CI-identified changes at a 1% budget. All-file zero-shot Astra caught 18 of 18. On a separate sample of four October repair-parent PRs, the counts were 1 of 4 and 4 of 4. The end-to-end finalist CLI took 79 seconds at the median across nine successive PRs after its first cold run. [Full results](RESULTS.md), [timing protocol](focused_cli_latency.json)
+
 The primary metric asks whether the first 1% of all eligible test files contains at least one reproducible failure on a change known to have such a failure. The number of selected files is the integer part of the budget fraction times the commit's full inventory, with a minimum of one. The retrospective cohort consists of 66 failing changes with one to five unedited failing files. It does not estimate failures per typical PR or actual CI wall-clock savings.
 
 The five frontend CI metadata archives contain 43,958 distinct workflow runs on 238 dates between 2026-04-01 and 2026-12-04. Metadata coverage varies by date. Training requires file-level outcomes verified by replay. [CI history inventory](ci_history_inventory.json)
@@ -24,7 +26,7 @@ The original reranker revision was `e61197ed45024b0ed8a2d74b80b4d909f1255473`. R
 
 `score_pairs.py` writes one JSON file per PR with aligned `paths`, `scores` and elapsed seconds. Sort by descending score and take the requested count. `compare.py` uses a fixed per-SHA random seed for tied scores and resamples whole branches for confidence intervals. The checkpoint identity is in [artifacts.json](artifacts.json).
 
-[October controls](october_reference.json), [retrospective controls](retrospective_reference.json), [history fusion](history_fusion.json), [portable lexical trees](portable_tree.json), [hard-negative checkpoint selection](listwise_selection.json), and [two-view development selection](multiview_development.json) give the measured counts. Additional candidates and fresh replays are in progress.
+[October controls](october_reference.json), [retrospective controls](retrospective_reference.json), [history fusion](history_fusion.json), [portable lexical trees](portable_tree.json), [hard-negative checkpoint selection](listwise_selection.json), and [two-view development selection](multiview_development.json) give the measured counts. The full campaign and fresh replay outcomes are in [the results](RESULTS.md).
 
 ## Frozen dependency model
 
@@ -71,14 +73,16 @@ For the 137M portfolio, supply the pinned CodeRankEmbed base at revision `3c4b60
 
 ```bash
 python select_tests.py --repo /path/to/posthog --base origin/master --percent 1 \
-  --model portfolio --encoder /models/CodeRankEmbed --artifacts /path/to/extracted/archive \
+  --model portfolio-focused --encoder /models/CodeRankEmbed --artifacts /path/to/extracted/archive \
   --cache /path/to/selector-cache --paths-only
 ```
 
 Use `--model portfolio-replay` for the encoder initialized directly on failure replays. The weakly initialized portfolio matched all 398 benchmark rank positions through 10% on the 3,984-file verification change, including the first 39 in order. With the original CLI caching only the document embeddings, this took 416 seconds cold and 211 seconds on the same PR with an indexed corpus under concurrent campaign load. Cross-PR timing with persistent parser caches is measured separately. [CLI verification](portfolio_cli_verification.json)
 
-Use `--model portfolio-focused` for the failure-focused query adapter. Extract the `structural_hard_negative_adapters` archive alongside the main retrieval archive. The same supplement supplies `--model portfolio-graph`. For `--model portfolio-large`, extract `large_warm_adapter`. The fitted allocations and code encoder are revision-specific. Every option supports `--paths-only` for a runnable shortlist and `--scores` for every candidate in order. Across ten verified PRs, the co-edit-initialized CLI exactly reproduced its offline top 1%. [Cross-PR timings](cli_cross_pr_latency.json), [focused selector verification](focused_cli_verification.json), [artifact hashes](artifacts.json)
+The example uses the frozen failure-focused query adapter. Extract the `structural_hard_negative_adapters` archive alongside the main retrieval archive and use a CUDA-capable PyTorch environment for this command. Use `--model portfolio` to reproduce the co-edit-initialized selector. The same supplement supplies `--model portfolio-graph`. For `--model portfolio-large`, extract `large_warm_adapter`. The fitted allocations and code encoder are revision-specific. Every option supports `--paths-only` for a runnable shortlist and `--scores` for every candidate in order. Across ten verified PRs, the co-edit-initialized CLI exactly reproduced its offline top 1%. [Cross-PR timings](cli_cross_pr_latency.json), [focused selector verification](focused_cli_verification.json), [artifact hashes](artifacts.json)
 
 A measured CLI example shows the exact input source paths and the 32 test paths it returned on a historical change that removed the Today home composer flag. The known failing file was ranked first. [Example input and selected paths](selection_example.json)
 
 Use `--model portfolio-trace` with the focused model artifacts to run the secondary selector frozen at 05:12 Berlin. It combines the focused model with exact import and prior passing coverage ranks at equal weight. Only the focused model and its usual structural inputs are needed at inference. The selected rule omits the experimental semantic trace index. [Challenger decision](challenger_lock.json), [CLI verification](trace_cli_verification.json)
+
+The edited-line challenger uses the same cached test embeddings. Extract the additional `edited_line_adapter` archive and pass `--model portfolio-diff-edits`. Its checkpoint was selected on September changes and frozen before the stacked-PR comparison. [Challenger lock](diff_edits_lock.json), [artifact hashes](artifacts.json)

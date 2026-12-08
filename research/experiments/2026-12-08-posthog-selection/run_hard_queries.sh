@@ -6,7 +6,7 @@ export OMP_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false HF_HUB_OFFLINE=1
 py="$HOME/allfiles/.venv/bin/python"
 variant=${1:?graph-negative or failure-focused}
 neg_dir=hard-queries
-case "$variant" in distill-qwen|distill-nomic) flags=(--distill-weight .3); neg_dir="teacher-${variant#distill-}";; passage-guided) flags=(--failure-focused --passage-sampling guided);; passage-hard-negative) flags=(--failure-focused --passage-sampling hard-negative);; distill-30) flags=(--distill-weight .3); neg_dir=teacher-queries;; distill-70) flags=(--distill-weight .7); neg_dir=teacher-queries;; graph-negative) flags=();; failure-focused) flags=(--failure-focused);; *) exit 2;; esac
+case "$variant" in diff-edits|diff-sides) flags=(--failure-focused --diff-view "${variant#diff-}");; distill-qwen|distill-nomic) flags=(--distill-weight .3); neg_dir="teacher-${variant#distill-}";; passage-guided) flags=(--failure-focused --passage-sampling guided);; passage-hard-negative) flags=(--failure-focused --passage-sampling hard-negative);; distill-30) flags=(--distill-weight .3); neg_dir=teacher-queries;; distill-70) flags=(--distill-weight .7); neg_dir=teacher-queries;; graph-negative) flags=();; failure-focused) flags=(--failure-focused);; *) exit 2;; esac
 jobs=()
 for scope in full temporal; do
     if [[ "$scope" == full ]]; then corpus=dense; offset=0; else corpus=temporal/dense; offset=4; fi

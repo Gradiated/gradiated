@@ -20,7 +20,12 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("data",type=Path);parser.add_argument("out",type=Path)
     parser.add_argument("--overnight", action="store_true", help="Screen every newly failed PR workflow in the fixed campaign-night window")
     parser.add_argument("--stacked", action="store_true", help="Separate sensitivity sample of non-default target branches")
+    parser.add_argument("--morning-extension", action="store_true", help="Screen the separately registered 05:30:01 to 06:20:00 UTC default-target extension")
     a=parser.parse_args()
+    if a.morning_extension and (not a.overnight or a.stacked):
+        parser.error("--morning-extension requires --overnight with default-target PRs")
+    window = (["2026-12-08T05:30:01Z", "2026-12-08T06:20:00Z"] if a.morning_extension else
+              ["2026-12-07T20:00:00Z", "2026-12-08T05:30:00Z"])
     if a.stacked and not a.overnight:parser.error("--stacked requires the overnight time window")
     d=a.data;n=d/"night";out=a.out;cache=out/"metadata";cache.mkdir(parents=True,exist_ok=True)
     rd=lambda p:json.loads(p.read_bytes())
@@ -38,10 +43,15 @@ def main():
             if r.get("pr"):protected.add(int(r["pr"]))
             if r.get("branch"):aliases.add(r["branch"])
     seen={r["sha"] for r in map(json.loads,(d/"js_states.jsonl").open())}
+    if a.morning_extension:
+        for record in map(json.loads,(n/"stacked-ci/states.jsonl").open()):
+            protected.add(record["pr"])
+            aliases.update((record["branch"], record["base_branch"]))
+            seen.add(record["sha"])
     if a.overnight:
         raw = []
         for page in range(1, 11):
-            query = urlencode(dict(event="pull_request", status="failure", created="2026-12-07T20:00:00Z..2026-12-08T05:30:00Z", per_page=100, page=page))
+            query = urlencode(dict(event="pull_request", status="failure", created="..".join(window), per_page=100, page=page))
             response = subprocess.run(["gh", "api", "repos/PostHog/posthog/actions/workflows/2111770/runs?" + query,
                 "--jq", "{total:.total_count,runs:[.workflow_runs[]|{run:.id,sha:.head_sha,attempt:.run_attempt,branch:.head_branch,created:.created_at}]}"],
                 capture_output=True, check=True, timeout=60)
@@ -97,7 +107,7 @@ def main():
     manifest.write_text("".join(json.dumps(s)+"\n" for s in selected))
     report=dict(workflows=len(raw),untouched_branches=len({r["branch"] for r in rows.values()}),screened=len(sample),screening=stats,verified_distinct_prs=len(unique),
                 registered=len(selected),protected_prs=len(protected),protected_aliases=len(aliases),frame_sha256=hashlib.sha256(manifest.read_bytes()).hexdigest())
-    if a.overnight:report["created_window_utc"]=["2026-12-07T20:00:00Z","2026-12-08T05:30:00Z"]
+    if a.overnight:report["created_window_utc"]=window
     (out/"frame.json").write_text(json.dumps(report,indent=2)+"\n");print(report,flush=True)
 
 

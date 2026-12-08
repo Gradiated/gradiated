@@ -1,0 +1,105 @@
+{
+  "edited_line_weights": [
+    0.0,
+    0.125,
+    0.25,
+    0.375,
+    0.5,
+    0.625,
+    0.75,
+    0.875,
+    1.0
+  ],
+  "order": "low overlap then high overlap; each index selects an edited-line weight",
+  "temporal": {
+    "fit": {
+      "threshold": 0.9,
+      "constant": [
+        4,
+        4
+      ],
+      "overlap": [
+        6,
+        4
+      ],
+      "earlier_low_high": [
+        61,
+        62
+      ]
+    },
+    "evaluation": {
+      "constant": {
+        "changes": 80,
+        "caught": [
+          62,
+          72,
+          75
+        ],
+        "files": [
+          69,
+          91,
+          97
+        ]
+      },
+      "overlap": {
+        "changes": 80,
+        "caught": [
+          62,
+          72,
+          75
+        ],
+        "files": [
+          69,
+          91,
+          97
+        ]
+      }
+    }
+  },
+  "full": {
+    "fit": {
+      "threshold": 0.8888888888888888,
+      "constant": [
+        8,
+        8
+      ],
+      "overlap": [
+        1,
+        8
+      ],
+      "earlier_low_high": [
+        97,
+        106
+      ]
+    },
+    "evaluation": {
+      "constant": {
+        "changes": 66,
+        "caught": [
+          61,
+          66,
+          66
+        ],
+        "files": [
+          72,
+          80,
+          81
+        ]
+      },
+      "overlap": {
+        "changes": 66,
+        "caught": [
+          59,
+          66,
+          66
+        ],
+        "files": [
+          70,
+          80,
+          81
+        ]
+      }
+    }
+  },
+  "qualified_mode": null
+}

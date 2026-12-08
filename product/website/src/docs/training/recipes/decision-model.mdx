@@ -2,7 +2,7 @@
 
 <DocsLead>Train a model to make accurate, fast decisions.</DocsLead>
 
-We trained a <a href="https://huggingface.co/gradiated/linden-1" target="_blank" rel="noopener noreferrer">base decision model</a>. This is a recipe for how to to train a specialized decision model on top. Use it to make the best tool for your specific job.
+We trained a <a href="https://huggingface.co/gradiated/linden-1" target="_blank" rel="noopener noreferrer">base decision model</a>. This is a recipe for how to train a specialized decision model on top. Use it to make the best tool for your specific job.
 
 ## Before getting started
 
@@ -10,7 +10,7 @@ We trained a <a href="https://huggingface.co/gradiated/linden-1" target="_blank"
 
 Language models were built to generate text. Generating text is a lovely way to answer a question if the reader is human, but what if the reader is a software system? Software systems that take action based on the result of a decision simply need to know the decision outcome and how likely it is that the outcome is correct. They don't need a free text story about it.
 
-Decision models are language models that have been adapted to output decision outcomes. They return a probability that each of the possible options is correct, and how confident the predicition is. This has many practical applications, for example, triage systems, custom routers, and content moderation.
+Decision models are language models that have been adapted to output decision outcomes. They return a probability that each of the possible options is correct, and how confident the prediction is. This has many practical applications, for example, triage systems, custom routers, and content moderation.
 
 ### Question Types
 
@@ -91,7 +91,7 @@ Records with no expected output are skipped. Records with more than 8,192 tokens
 
 ## Getting started
 
-In this tutorial we'll train a decision model to identifiy prompt injection attempts.
+In this tutorial we'll train a decision model to identify prompt injection attempts.
 
 <DocsSteps id="decision-model-quickstart">
 <DocsStep title="Download the example records">
@@ -129,7 +129,7 @@ grad sets aside 15% of your records to test with, and it uses the rest to train.
 <DocsStep title="Read the result">
 
 - **Accuracy:** The share of test records your trained model got correct.
-- **Against linden-1:** The share of test records linden-1's answered correctly before training.
+- **Against linden-1:** The share of test records linden-1 answered correctly before training.
 - **Calibration (`ece`):** How well confidence matches reality; aim for under `0.05`.
 
 ```bash

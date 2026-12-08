@@ -43,5 +43,12 @@
     "verified_bytes": 2876891,
     "files": 5,
     "contents": "Full-fit scaled co-edit query adapter, data plan, pooling and portfolio allocations."
+  },
+  "pre_unseal_lock": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/freeze/d3badfd67e3e05aa.tar.gz",
+    "sha256": "d3badfd67e3e05aade224286eba7288892b369220a3a86219a9b967326f67b2e",
+    "verified_bytes": 151161,
+    "files": 6,
+    "contents": "Cohorts, frozen eligibility and selection decisions, and SHA256 commitments for the blind inputs and predictions present at 05:00 Berlin."
   }
 }

@@ -56,8 +56,8 @@ describe("waitlist welcome email", () => {
     expect(body.text).toMatch(/Best,\nJames$/);
     expect(body.html).toContain(">Hey Ada</p>");
     expect(body.html).toContain('href="https://gradiated.com/library/"');
-    expect(body.html).toContain("gradiated-wordmark-dark-1296.png");
-    expect(body.html).toContain("gradiated-wordmark-light-1296.png");
+    expect(body.html).toContain("gradiated-wordmark-logo-dark.png");
+    expect(body.html).toContain("gradiated-wordmark-logo-light.png");
     expect(body.html).toContain("prefers-color-scheme: dark");
     expect(body.html).not.toContain("console");
   });

@@ -14,7 +14,7 @@ export type WaitlistWelcomeSender = (
 const libraryUrl = "https://gradiated.com/library/";
 const fpgaUrl = "https://gradiated.com/library/sand-to-thought/fpga/";
 const logo = (tone: "dark" | "light") =>
-  `https://gradiated.com/brand/png/gradiated-wordmark-${tone}-1296.png`;
+  `https://gradiated.com/brand/png/gradiated-wordmark-logo-${tone}.png`;
 
 const greeting = (fullName: string | undefined) => {
   const firstName = fullName?.trim().split(/\s+/)[0];
@@ -66,9 +66,9 @@ export const waitlistWelcomeContent = ({
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:532px;border-collapse:collapse;">
             <tr>
               <td class="column" style="padding:104px 48px 104px;">
-                <img class="logo-light" src="${logo("dark")}" width="432" height="48" alt="Gradiated" style="display:block;border:0;width:100%;max-width:432px;height:auto;">
+                <img class="logo-light" src="${logo("dark")}" width="432" height="47" alt="Gradiated" style="display:block;border:0;width:100%;max-width:432px;height:auto;">
                 <div class="logo-dark" style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
-                  <img src="${logo("light")}" width="432" height="48" alt="Gradiated" style="display:block;border:0;width:100%;max-width:432px;height:auto;">
+                  <img src="${logo("light")}" width="432" height="47" alt="Gradiated" style="display:block;border:0;width:100%;max-width:432px;height:auto;">
                 </div>
                 <div style="height:96px;line-height:96px;font-size:0;">&nbsp;</div>
                 ${paragraph(escapeHtml(hello))}

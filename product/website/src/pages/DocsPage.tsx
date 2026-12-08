@@ -45,6 +45,7 @@ import DocsIntegrationPostHog from "../docs/training/integrations/posthog.mdx";
 
 type DocsDocument = {
   title: string;
+  sidebarLabel?: string;
   path: string;
   Component: ComponentType<Record<string, unknown>>;
   /** Reference pages whose samples sit beside the text need the room. */
@@ -214,6 +215,7 @@ export const documents = {
   },
   "integrations-overview": {
     title: "Integrations",
+    sidebarLabel: "Overview",
     path: "/docs/training/integrations/",
     Component: DocsIntegrationsOverview,
   },

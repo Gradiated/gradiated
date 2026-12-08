@@ -1,151 +1,84 @@
 # PostHog
 
 <DocsLead>
-  Sync PostHog LLM Analytics `$ai_generation` events and linked survey feedback
-  into a versioned dataset.
+  Bring PostHog LLM Analytics generations and survey feedback into a Grad
+  dataset you can inspect and train on.
 </DocsLead>
 
-## Field mapping
+## Sync your first generations
 
-PostHog `$ai_generation` events group by `$ai_trace_id` into one record per trace, and `survey sent` events carrying the same `$ai_trace_id` become scores:
+In PostHog, find a `$ai_generation` event with an input, an output, and an `$ai_trace_id`. If you collect feedback through a survey, check that its `survey sent` event carries the same trace ID.
 
-| PostHog                                    | `grad` record                                                      |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| `$ai_trace_id`                             | `id` (merge key for late feedback)                                 |
-| `$ai_input` / `$ai_output_choices`         | `messages`                                                         |
-| `survey sent` with matching `$ai_trace_id` | `scores.thumbs` (up = `1`, down = `0`) and numeric question scores |
-| `$ai_session_id`                           | `session_id`                                                       |
-| `$ai_model`, `distinct_id`                 | `metadata.model`, `metadata.user_id`                               |
-| Custom properties (e.g. `model_version`)   | `metadata`                                                         |
+### 1. Connect PostHog
 
-## Tag generations and log feedback
-
-```python
-from posthog import Posthog
-
-posthog = Posthog("<ph_project_api_key>", host="https://us.i.posthog.com")
-
-posthog.capture(
-    distinct_id="user_7",
-    event="$ai_generation",
-    properties={
-        "$ai_trace_id": trace_id,
-        "$ai_model": "your-org/support-sft",
-        "$ai_provider": "gradiated",
-        "model_version": "v42",
-    },
-)
-
-# Later: thumbs survey response tied by $ai_trace_id (1 = up, 2 = down)
-posthog.capture(
-    distinct_id="user_7",
-    event="survey sent",
-    properties={
-        "$survey_id": survey_id,
-        f"$survey_response_{question_id}": 1,
-        "$ai_trace_id": trace_id,
-    },
-)
-```
-
-## Connect PostHog to `grad`
-
-Connect PostHog with a **personal API key** that has **Query Read** permission (project ingestion keys cannot query), then add a source with your numeric project ID.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="CLI">
+Create a personal API key with **Query Read** (`query:read`) permission and access to the project. Grad prompts for the key. [PostHog Query API](https://posthog.com/docs/sql#query-api)
 
 ```bash
-grad integrations add posthog --from-env    # POSTHOG_PERSONAL_API_KEY, POSTHOG_HOST
-
-grad sources add support-prod --from posthog --project 12345 --schedule "*/30 * * * *"
-grad sources sync src_01J9X --wait
+grad integrations add posthog
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Python">
+Grad queries the PostHog app host. The default is `https://us.posthog.com`. For EU Cloud, pass `--host https://eu.posthog.com`. For scripts, `--from-env` reads `POSTHOG_PERSONAL_API_KEY` and the optional `POSTHOG_HOST`.
 
-```python
-import os
-from grad import Grad
+### 2. Choose a project
 
-client = Grad()
-integration = client.integrations.create(
-    "posthog",
-    credentials={"personal_api_key": os.environ["POSTHOG_PERSONAL_API_KEY"]},
-)
-print(integration.test().status)
+Find the numeric project ID in PostHog project settings and replace `PROJECT_ID` below. Grad creates the `agent-traces` dataset if needed. Copy the source ID from the output. It starts with `src_`.
 
-source = client.datasets.get("support-prod").add_source(
-    integration="posthog",
-    project="12345",
-    schedule="*/30 * * * *",
-)
-source.sync().wait()
+```bash
+grad sources add agent-traces --from posthog --project PROJECT_ID
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
+Use your integration name after `--from` if it differs from `posthog`. To test with one model, add `--filter model=MODEL_ID` using the event's `$ai_model` value.
 
-```ts
-import { Grad } from "@gradiated/grad";
+### 3. Run a sync and check the dataset
 
-const grad = new Grad();
-const integration = await grad.integrations.create({
-  provider: "posthog",
-  credentials: { personalApiKey: process.env.POSTHOG_PERSONAL_API_KEY! },
-});
-console.log((await integration.test()).status);
+Replace `SOURCE_ID` with the ID you copied. For your first sync, pick a generation logged at least 10 minutes ago. Newer events can be deferred to the next sync.
 
-const dataset = await grad.datasets.get("support-prod");
-const source = await dataset.addSource({
-  integration: "posthog",
-  project: "12345",
-  schedule: "*/30 * * * *",
-});
-await source.sync().wait();
+```bash
+grad sources sync SOURCE_ID --wait
+grad datasets records agent-traces --table --limit 5
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
+Pick a record from the list and inspect the messages and feedback.
 
-```go
-integration, _ := client.Integrations.Create(ctx, grad.IntegrationParams{
-	Provider:    "posthog",
-	Credentials: grad.Credentials{PersonalAPIKey: os.Getenv("POSTHOG_PERSONAL_API_KEY")},
-})
-_ = integration.Test(ctx)
-
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Integration: grad.IntegrationName("posthog"),
-	Project:     "12345",
-	Schedule:    "*/30 * * * *",
-})
-_, _ = source.Sync(ctx).Wait(ctx)
+```bash
+grad datasets record agent-traces RECORD_ID --json
 ```
 
-  </DocsCodeTab>
-</DocsCodeTabs>
+## What ends up in the dataset
 
-`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update posthog`; that also resumes a source paused after failed syncs.
+Grad reads `$ai_generation` events and uses `$ai_trace_id` as the record ID. It joins survey feedback using the same trace ID, including feedback sent after the original sync.
 
-## Provider details
+| In PostHog                                              | In the Grad record                            |
+| ------------------------------------------------------- | --------------------------------------------- |
+| `$ai_trace_id`                                          | `id`                                          |
+| `$ai_input` and `$ai_output_choices`                    | `messages`                                    |
+| Thumbs response on a matching `survey sent` event       | `scores.thumbs` (up = `1`, down = `0`)        |
+| Other numeric survey responses                          | `scores`, keyed by question ID when available |
+| `$ai_session_id`                                        | `session_id`                                  |
+| `$ai_model`, `distinct_id`, and custom event properties | `metadata`                                    |
 
-- **Hosts:** Use the app host (`https://us.posthog.com` default, `https://eu.posthog.com`, or self-hosted PostHog — not the `i.posthog.com` ingestion host).
-- **Server-side filters:** `model`, `name`, `session_id`, `user_id`, `environment`, `release`, `metadata`, and `from`/`to` push down into HogQL; `tags` and `version` filter after fetch.
-- **Rate pacing:** `grad` paces PostHog Query API calls at 40/min automatically.
+If you send survey events yourself, include the trace ID and the numeric thumbs answer. PostHog sends `1` for thumbs-up and `2` for thumbs-down. Grad converts these to `1` and `0` for filtering.
 
-## Filter before training
+## Keep the dataset up to date
 
-```python
-from grad import Grad
+Once the first sync brings in the records you expect, add a schedule. This syncs every 30 minutes in UTC.
 
-client = Grad()
-good = client.datasets.get("support-prod").filter(
-    scores={"thumbs": ">=1"},
-    metadata={"version": "v42"},
-    name="support-prod-v42-good",
-)
-print(good.count())
+```bash
+grad sources update SOURCE_ID --schedule '*/30 * * * *'
 ```
+
+See [source filters and limits](/docs/training/integrations/#choose-which-traces-sync) to narrow what Grad imports.
+
+## Choose records to train on
+
+If you collect thumbs feedback, keep traces that received a thumbs-up.
+
+```bash
+grad datasets filter agent-traces --score 'thumbs>=1' --name agent-traces-reviewed
+grad datasets records agent-traces-reviewed --table --limit 5
+grad train --plan --dataset agent-traces-reviewed --name agent-traces-sft --recipe sft --thinking off
+```
+
+Check the assistant replies before training. The plan shows how many records the recipe can use and estimates the cost. See the [training overview](/docs/training/) to start the run.
+
+To automate sync and training from your application, use the [SDK examples](/docs/training/integrations/langfuse/#sync-and-train-from-an-sdk) with your PostHog source ID. The examples train on the source dataset directly.

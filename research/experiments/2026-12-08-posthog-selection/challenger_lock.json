@@ -1,0 +1,57 @@
+{
+  "locked_at": "2026-12-08T04:12:45.326375+00:00",
+  "decision": {
+    "spec": {
+      "view": "exact",
+      "weight": 0.5
+    },
+    "index": 4,
+    "key": [
+      77.5,
+      154,
+      84.5,
+      -1,
+      -0.5
+    ],
+    "initial_label_source_sha256": "e9aa7f33d9f3ed4fa2f7caf15fafd499d7d68a1bcfafebb921ba5fba3defd947",
+    "incumbent": "portfolio-failure-focused",
+    "profile_id_sha256": "21a3dd885f105bba7005d59b2f5eed5552c24e358c51f18469b0c71850da5ea9"
+  },
+  "original_lock_sha256": "a9eec830591a7223ee53156afd5fa5d3f66bdb93c3ab4ddd6bbbe40d1799aa74",
+  "followon_sha256": "758639c60c7d341b17fed94a73287c48ea39f3aa62f82a326f9847d43fd4cd94",
+  "registered_heads": 105,
+  "registered_prs": 105,
+  "scored_inputs": 43,
+  "method_counts": {
+    "trace-challenger": 40,
+    "portfolio-failure-focused": 40,
+    "astra-shard-module": 3,
+    "ref-module-astra": 21
+  },
+  "primary_comparator": "astra-shard-module",
+  "alternate_comparators": [
+    "portfolio-failure-focused",
+    "ref-module-astra"
+  ],
+  "predictions_sha256": "3e7f0f3ec90bcd31296f36d70c99a7fb56894daac808ef939a285cbe8def2fb5",
+  "policy_metrics_sha256": "2c46646cbca6eba4a3ba0e326e68098d6daa2bd51e11ccd073b66ed6585eef20",
+  "profile_inputs": {
+    "ids.json": "21a3dd885f105bba7005d59b2f5eed5552c24e358c51f18469b0c71850da5ea9",
+    "corpus.sqlite": "e7de1ea99d797e0be3f7dd23dce078f08a3bff985ce26c71768953469d1b57f7",
+    "aug31.json.gz": "a46e028344b71cd7d0c325047c5488cdd68d84581b5c8bead4f44fbec9629804",
+    "jul31.json.gz": "8b9bbdc70538a4933a08e83123753be01ac228df48ceae64755276ab65dcf5d9",
+    "jun30.json.gz": "303e6fa34d5fbd280c9b9b9e454975c811e6fbabca67582b6b9e5d2b964b9ef8",
+    "may31.json.gz": "701ed151cd191369e6687ccf8d1ef43e0780660b3513c62b73eb890160224db5",
+    "nov30.json.gz": "381095783efe29a6dc09ec9b9f15086631300276562efdced992e1517bb2e392",
+    "oct31.json.gz": "5ae24ef6e45956fd7a60558ddcbf2cd26b21005ff5d80bc0f4acdcafc0ee536a",
+    "sep30.json.gz": "de6e73b8730e5370a85c5c99640a8c5df0301ea6105bc9e0e2fd94ab4317298e"
+  },
+  "scripts": {
+    "trace_retrieval_policy.py": "9367c1c4de558cf3d7a1ae7a6ba4395c3bb5b4b06125b01fcf336a2147771188",
+    "trace_retrieval_inputs.py": "a86d144a7530e1604895094b39669910b7b92c6e2026af851f06afa20aabfad1",
+    "trace_retrieval_corpus.py": "1483b3d28e68cfba59d64d12b3e466259d55641f2ae3aabc6053ad6a69735d93",
+    "trace_dense_score.py": "0cd8e16724d0629fadd99f79bc9aa0c5431dfdac0aa6868e18b9b11b52b3d885",
+    "trace_challenger_lock.py": "097b267cd1a195f072e7abc50c054de4ca16c1fbac8ff636c58742fb46ae4fa0"
+  },
+  "interpretation": "First release and September were used to select this secondary rule. Only the untouched follow-on panel is prospective for it."
+}

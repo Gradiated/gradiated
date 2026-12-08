@@ -287,6 +287,264 @@
             }
           }
         }
+      },
+      "archived_shard": {
+        "weak_changes": 158,
+        "training_changes": 123,
+        "choices": {
+          "joint": [
+            0.0,
+            0.0625
+          ],
+          "no_extra": [
+            0.0,
+            0.0625
+          ],
+          "standalone": [
+            1.0,
+            1.0
+          ]
+        },
+        "results": {
+          "dev": {
+            "joint": {
+              "caught": [
+                62,
+                72,
+                75
+              ],
+              "files": [
+                70,
+                91,
+                97
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                62,
+                72,
+                75
+              ],
+              "files": [
+                70,
+                91,
+                97
+              ]
+            },
+            "standalone": {
+              "caught": [
+                55,
+                68,
+                74
+              ],
+              "files": [
+                60,
+                82,
+                94
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                54,
+                68,
+                72
+              ],
+              "files": [
+                61,
+                82,
+                92
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                61,
+                72,
+                76
+              ],
+              "files": [
+                69,
+                90,
+                98
+              ]
+            }
+          },
+          "retro": {
+            "joint": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone": {
+              "caught": [
+                15,
+                16,
+                16
+              ],
+              "files": [
+                16,
+                17,
+                17
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                14,
+                16,
+                16
+              ],
+              "files": [
+                15,
+                17,
+                17
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            }
+          }
+        }
+      },
+      "shard-warm": {
+        "train": {
+          "caught": [
+            101,
+            120,
+            120
+          ],
+          "files": [
+            120,
+            149,
+            151
+          ]
+        },
+        "dev": {
+          "caught": [
+            61,
+            73,
+            75
+          ],
+          "files": [
+            69,
+            92,
+            96
+          ]
+        },
+        "retro": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        }
+      },
+      "archive-shard-warm": {
+        "train": {
+          "caught": [
+            102,
+            117,
+            118
+          ],
+          "files": [
+            117,
+            148,
+            150
+          ]
+        },
+        "dev": {
+          "caught": [
+            58,
+            72,
+            75
+          ],
+          "files": [
+            65,
+            91,
+            98
+          ]
+        },
+        "retro": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        }
+      },
+      "failure-focused": {
+        "train": {
+          "caught": [
+            98,
+            120,
+            120
+          ],
+          "files": [
+            117,
+            148,
+            151
+          ]
+        },
+        "dev": {
+          "caught": [
+            61,
+            72,
+            76
+          ],
+          "files": [
+            69,
+            90,
+            98
+          ]
+        },
+        "retro": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        }
       }
     },
     "through_september": {
@@ -519,7 +777,272 @@
             }
           }
         }
+      },
+      "archived_shard": {
+        "weak_changes": 158,
+        "training_changes": 203,
+        "choices": {
+          "joint": [
+            0.0,
+            0.0
+          ],
+          "no_extra": [
+            0.0,
+            0.0
+          ],
+          "standalone": [
+            1.0,
+            1.0
+          ]
+        },
+        "results": {
+          "dev": {
+            "joint": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            }
+          },
+          "retro": {
+            "joint": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ]
+            },
+            "standalone": {
+              "caught": [
+                56,
+                65,
+                65
+              ],
+              "files": [
+                67,
+                78,
+                79
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                58,
+                64,
+                65
+              ],
+              "files": [
+                69,
+                77,
+                79
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ]
+            }
+          }
+        }
+      },
+      "shard-warm": {
+        "train": {
+          "caught": [
+            163,
+            191,
+            196
+          ],
+          "files": [
+            189,
+            239,
+            248
+          ]
+        },
+        "dev": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "retro": {
+          "caught": [
+            59,
+            65,
+            66
+          ],
+          "files": [
+            71,
+            79,
+            81
+          ]
+        }
+      },
+      "archive-shard-warm": {
+        "train": {
+          "caught": [
+            159,
+            189,
+            195
+          ],
+          "files": [
+            184,
+            235,
+            247
+          ]
+        },
+        "dev": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "retro": {
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            70,
+            79,
+            81
+          ]
+        }
+      },
+      "failure-focused": {
+        "train": {
+          "caught": [
+            164,
+            191,
+            197
+          ],
+          "files": [
+            190,
+            240,
+            249
+          ]
+        },
+        "dev": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "retro": {
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            69,
+            79,
+            81
+          ]
+        }
       }
+    }
+  },
+  "archived_reconstruction": {
+    "submitted": 102,
+    "enumerated": 98,
+    "omitted": {
+      "source_width_outside_range": 4
     }
   }
 }

@@ -50,5 +50,12 @@
     "verified_bytes": 151161,
     "files": 6,
     "contents": "Cohorts, frozen eligibility and selection decisions, and SHA256 commitments for the blind inputs and predictions present at 05:00 Berlin."
+  },
+  "secondary_trace_challenger": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/trace-challenger/b602a6de4154bb1d.tar.gz",
+    "sha256": "b602a6de4154bb1d9ccb0fc34a49b3fba1627d1841c9b30a00ea61a7aaf9baaf",
+    "verified_bytes": 11908304,
+    "files": 13,
+    "contents": "Post-release challenger rule, development metrics, reconstructed execution profiles and independent follow-on prediction commitments."
   }
 }

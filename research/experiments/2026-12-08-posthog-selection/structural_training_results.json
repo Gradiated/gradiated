@@ -1707,6 +1707,195 @@
           "p": 8
         }
       },
+      "query-eval-archive-shard-warm": {
+        "results": {
+          "train": {
+            "blend": {
+              "caught": [
+                100,
+                116,
+                118
+              ],
+              "files": [
+                115,
+                144,
+                149
+              ]
+            },
+            "standalone": {
+              "caught": [
+                90,
+                112,
+                117
+              ],
+              "files": [
+                106,
+                137,
+                144
+              ]
+            },
+            "stock": {
+              "caught": [
+                74,
+                93,
+                101
+              ],
+              "files": [
+                89,
+                117,
+                128
+              ]
+            }
+          },
+          "dev": {
+            "blend": {
+              "caught": [
+                57,
+                73,
+                75
+              ],
+              "files": [
+                66,
+                90,
+                93
+              ]
+            },
+            "standalone": {
+              "caught": [
+                52,
+                63,
+                65
+              ],
+              "files": [
+                61,
+                80,
+                82
+              ]
+            },
+            "stock": {
+              "caught": [
+                49,
+                67,
+                70
+              ],
+              "files": [
+                56,
+                83,
+                89
+              ]
+            }
+          },
+          "retro": {
+            "blend": {
+              "caught": [
+                15,
+                16,
+                16
+              ],
+              "files": [
+                16,
+                17,
+                17
+              ]
+            },
+            "standalone": {
+              "caught": [
+                12,
+                16,
+                16
+              ],
+              "files": [
+                12,
+                16,
+                17
+              ]
+            },
+            "stock": {
+              "caught": [
+                13,
+                16,
+                16
+              ],
+              "files": [
+                13,
+                16,
+                16
+              ]
+            }
+          }
+        },
+        "selected": [
+          7,
+          "global",
+          0.5
+        ],
+        "standalone": [
+          7,
+          "max",
+          1.0
+        ]
+      },
+      "portfolio-archive-shard-warm": {
+        "results": {
+          "train": {
+            "changes": 123,
+            "caught": [
+              102,
+              117,
+              118
+            ],
+            "files": [
+              117,
+              148,
+              150
+            ]
+          },
+          "dev": {
+            "changes": 80,
+            "caught": [
+              58,
+              72,
+              75
+            ],
+            "files": [
+              65,
+              91,
+              98
+            ]
+          },
+          "retro": {
+            "changes": 16,
+            "caught": [
+              16,
+              16,
+              16
+            ],
+            "files": [
+              17,
+              17,
+              17
+            ]
+          }
+        },
+        "prefix": {
+          "kind": "mean",
+          "w": [
+            0.875,
+            0.125,
+            0.0
+          ],
+          "p": 8
+        },
+        "continuation": {
+          "kind": "quota",
+          "w": [
+            0.625,
+            0.25,
+            0.125
+          ],
+          "p": 0
+        }
+      },
       "cochange-portfolio": {
         "results": {
           "train": {
@@ -3451,6 +3640,195 @@
             0.5,
             0.5,
             0.0
+          ],
+          "p": 0
+        }
+      },
+      "query-eval-archive-shard-warm": {
+        "results": {
+          "train": {
+            "blend": {
+              "caught": [
+                162,
+                189,
+                195
+              ],
+              "files": [
+                186,
+                237,
+                245
+              ]
+            },
+            "standalone": {
+              "caught": [
+                142,
+                173,
+                182
+              ],
+              "files": [
+                167,
+                215,
+                227
+              ]
+            },
+            "stock": {
+              "caught": [
+                127,
+                158,
+                170
+              ],
+              "files": [
+                145,
+                200,
+                217
+              ]
+            }
+          },
+          "dev": {
+            "blend": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone": {
+              "caught": [
+                13,
+                16,
+                16
+              ],
+              "files": [
+                13,
+                17,
+                17
+              ]
+            },
+            "stock": {
+              "caught": [
+                12,
+                16,
+                16
+              ],
+              "files": [
+                12,
+                17,
+                17
+              ]
+            }
+          },
+          "retro": {
+            "blend": {
+              "caught": [
+                57,
+                64,
+                66
+              ],
+              "files": [
+                67,
+                78,
+                81
+              ]
+            },
+            "standalone": {
+              "caught": [
+                43,
+                58,
+                62
+              ],
+              "files": [
+                50,
+                72,
+                76
+              ]
+            },
+            "stock": {
+              "caught": [
+                46,
+                58,
+                63
+              ],
+              "files": [
+                53,
+                68,
+                77
+              ]
+            }
+          }
+        },
+        "selected": [
+          7,
+          "max",
+          0.5
+        ],
+        "standalone": [
+          7,
+          "max",
+          1.0
+        ]
+      },
+      "portfolio-archive-shard-warm": {
+        "results": {
+          "train": {
+            "changes": 203,
+            "caught": [
+              159,
+              189,
+              195
+            ],
+            "files": [
+              184,
+              235,
+              247
+            ]
+          },
+          "dev": {
+            "changes": 16,
+            "caught": [
+              16,
+              16,
+              16
+            ],
+            "files": [
+              17,
+              17,
+              17
+            ]
+          },
+          "retro": {
+            "changes": 66,
+            "caught": [
+              58,
+              65,
+              66
+            ],
+            "files": [
+              70,
+              79,
+              81
+            ]
+          }
+        },
+        "prefix": {
+          "kind": "mean",
+          "w": [
+            0.125,
+            0.75,
+            0.125
+          ],
+          "p": 1
+        },
+        "continuation": {
+          "kind": "mean",
+          "w": [
+            0.125,
+            0.75,
+            0.125
           ],
           "p": 0
         }

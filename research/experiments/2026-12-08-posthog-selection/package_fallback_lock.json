@@ -1,0 +1,12 @@
+{
+  "locked_at": "2026-12-08T04:27:57.306586+00:00",
+  "spec": {
+    "view": "combined",
+    "weight": 0.5,
+    "mixed": "same"
+  },
+  "rule": "No changed JS/TS source in frontend, common or products/**/frontend",
+  "source_sha256": "b57173814deeb7caf0ab830d13bcb2e09d16870568420450a12fc29097997cb3",
+  "parent_sha256": "896775496598ee26346a52f280330f79c468a18b9b68535994afa8f250b354b1",
+  "feature_sha256": "db7eb388e43052f66b6e3a4ada8289530efcf40cdbd64e7d93579fa277cf3423"
+}

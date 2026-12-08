@@ -18,7 +18,7 @@ from dependency import ENV, git
 
 HERE=Path(__file__).resolve().parent
 QUERY_MODELS={"portfolio":"initialized","portfolio-replay":"replay-only","portfolio-focused":"failure-focused",
-              "portfolio-graph":"graph-negative","portfolio-large":"large-warm"}
+              "portfolio-graph":"graph-negative","portfolio-large":"large-warm","portfolio-trace":"failure-focused"}
 SUITE=re.compile(r"\.(?:test|spec)\.[jt]sx?$")
 
 
@@ -171,6 +171,13 @@ def main():
             joint=np.column_stack([scored["scores"],encoder["scores"],graph])
             prefix,tail=orders(joint,sha,[locked["prefix"],locked["continuation"]],full=True)
             arrangement=nested(prefix,tail,max(1,int(.01*len(paths))))
+            if args.model=="portfolio-trace":
+                from trace_exact import exact_order
+                rule=json.loads((HERE/"challenger_lock.json").read_text())["decision"]["spec"]
+                assert rule==dict(view="exact",weight=.5)
+                with np.load(work/"coverage-features"/(sha+".npz")) as coverage:
+                    assert coverage["paths"].tolist()==paths
+                    arrangement=exact_order(sha,arrangement,graph,coverage["x"])
             ranks=np.empty(len(paths),dtype=int)
             ranks[arrangement]=np.arange(len(paths),0,-1)
             scored["scores"]=ranks.tolist()
@@ -184,6 +191,7 @@ def main():
     else:
         out=dict(sha=sha,merge_base=base,model=(QUERY_MODELS[args.model].replace("-","_")+"_portfolio" if uses_encoder else {"tree":"dependency_tree","cpu":"coverage_cpu_mixture"}[args.model]),inventory_files=len(paths),percent=args.percent,
                  selected_count=count,files=selected,seconds=time.monotonic()-started)
+        if args.model=="portfolio-trace": out["model"]="execution_profile_portfolio"
         if args.scores: out["ranking"]=[dict(path=paths[i],score=scored["scores"][i]) for i in indices]
         print(json.dumps(out,indent=2))
 

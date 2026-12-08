@@ -1,0 +1,239 @@
+{
+  "June\u2013August": {
+    "intent-subject": {
+      "portfolio": {
+        "train": [
+          101,
+          119,
+          120
+        ],
+        "dev": [
+          61,
+          73,
+          76
+        ],
+        "retro": [
+          16,
+          16,
+          16
+        ]
+      },
+      "standalone": {
+        "train": [
+          88,
+          112,
+          116
+        ],
+        "dev": [
+          50,
+          62,
+          68
+        ],
+        "retro": [
+          13,
+          16,
+          16
+        ]
+      }
+    },
+    "intent-path-placebo": {
+      "portfolio": {
+        "train": [
+          98,
+          119,
+          120
+        ],
+        "dev": [
+          58,
+          74,
+          76
+        ],
+        "retro": [
+          16,
+          16,
+          16
+        ]
+      },
+      "standalone": {
+        "train": [
+          87,
+          114,
+          117
+        ],
+        "dev": [
+          53,
+          62,
+          68
+        ],
+        "retro": [
+          13,
+          16,
+          16
+        ]
+      }
+    },
+    "failure-focused": {
+      "portfolio": {
+        "train": [
+          98,
+          120,
+          120
+        ],
+        "dev": [
+          61,
+          72,
+          76
+        ],
+        "retro": [
+          16,
+          16,
+          16
+        ]
+      },
+      "standalone": {
+        "train": [
+          88,
+          111,
+          116
+        ],
+        "dev": [
+          51,
+          61,
+          68
+        ],
+        "retro": [
+          12,
+          15,
+          16
+        ]
+      }
+    }
+  },
+  "June\u2013September": {
+    "intent-subject": {
+      "portfolio": {
+        "train": [
+          161,
+          192,
+          196
+        ],
+        "dev": [
+          16,
+          16,
+          16
+        ],
+        "retro": [
+          59,
+          64,
+          66
+        ]
+      },
+      "standalone": {
+        "train": [
+          141,
+          172,
+          181
+        ],
+        "dev": [
+          13,
+          16,
+          16
+        ],
+        "retro": [
+          43,
+          61,
+          62
+        ]
+      }
+    },
+    "intent-path-placebo": {
+      "portfolio": {
+        "train": [
+          162,
+          192,
+          196
+        ],
+        "dev": [
+          16,
+          16,
+          16
+        ],
+        "retro": [
+          59,
+          65,
+          66
+        ]
+      },
+      "standalone": {
+        "train": [
+          142,
+          173,
+          182
+        ],
+        "dev": [
+          13,
+          16,
+          16
+        ],
+        "retro": [
+          47,
+          62,
+          62
+        ]
+      }
+    },
+    "failure-focused": {
+      "portfolio": {
+        "train": [
+          164,
+          191,
+          197
+        ],
+        "dev": [
+          16,
+          16,
+          16
+        ],
+        "retro": [
+          58,
+          65,
+          66
+        ]
+      },
+      "standalone": {
+        "train": [
+          142,
+          171,
+          181
+        ],
+        "dev": [
+          13,
+          15,
+          16
+        ],
+        "retro": [
+          43,
+          62,
+          62
+        ]
+      }
+    }
+  },
+  "subject_coverage": {
+    "train": {
+      "changes": 203,
+      "with_subject": 202,
+      "words": 8564
+    },
+    "dev": {
+      "changes": 16,
+      "with_subject": 16,
+      "words": 451
+    },
+    "retro": {
+      "changes": 66,
+      "with_subject": 66,
+      "words": 3185
+    }
+  }
+}

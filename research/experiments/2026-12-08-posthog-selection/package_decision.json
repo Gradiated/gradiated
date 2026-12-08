@@ -1,0 +1,768 @@
+{
+  "spec": {
+    "view": "incumbent",
+    "weight": 0.0,
+    "mixed": "same"
+  },
+  "candidate": "portfolio-failure-focused",
+  "fitted_at": "2026-12-08T04:27:19.253910+00:00",
+  "earlier_manifest_heads": 18,
+  "earlier_manifest_branches": 16,
+  "all_earlier_heads": 203,
+  "controls": {
+    "incumbent": [
+      14,
+      16,
+      17
+    ],
+    "chosen": [
+      14,
+      16,
+      17
+    ]
+  },
+  "files": {
+    "incumbent": [
+      16,
+      21,
+      22
+    ],
+    "chosen": [
+      16,
+      21,
+      22
+    ]
+  },
+  "grid": [
+    {
+      "spec": {
+        "view": "incumbent",
+        "weight": 0.0,
+        "mixed": "same"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "direct",
+        "weight": 0.125,
+        "mixed": "same"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "direct",
+        "weight": 0.125,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "magnitude",
+        "weight": 0.125,
+        "mixed": "same"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "magnitude",
+        "weight": 0.125,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "lock",
+        "weight": 0.125,
+        "mixed": "same"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "lock",
+        "weight": 0.125,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "combined",
+        "weight": 0.125,
+        "mixed": "same"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "combined",
+        "weight": 0.125,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "direct",
+        "weight": 0.25,
+        "mixed": "same"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "direct",
+        "weight": 0.25,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "magnitude",
+        "weight": 0.25,
+        "mixed": "same"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "magnitude",
+        "weight": 0.25,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "lock",
+        "weight": 0.25,
+        "mixed": "same"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "lock",
+        "weight": 0.25,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "combined",
+        "weight": 0.25,
+        "mixed": "same"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "combined",
+        "weight": 0.25,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        21,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "direct",
+        "weight": 0.5,
+        "mixed": "same"
+      },
+      "caught": [
+        11,
+        16,
+        17
+      ],
+      "files": [
+        12,
+        20,
+        22
+      ],
+      "weighted": [
+        10.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "direct",
+        "weight": 0.5,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "magnitude",
+        "weight": 0.5,
+        "mixed": "same"
+      },
+      "caught": [
+        11,
+        16,
+        17
+      ],
+      "files": [
+        12,
+        20,
+        22
+      ],
+      "weighted": [
+        10.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "magnitude",
+        "weight": 0.5,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "lock",
+        "weight": 0.5,
+        "mixed": "same"
+      },
+      "caught": [
+        11,
+        16,
+        17
+      ],
+      "files": [
+        13,
+        19,
+        22
+      ],
+      "weighted": [
+        10.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "lock",
+        "weight": 0.5,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "combined",
+        "weight": 0.5,
+        "mixed": "same"
+      },
+      "caught": [
+        11,
+        16,
+        17
+      ],
+      "files": [
+        12,
+        20,
+        22
+      ],
+      "weighted": [
+        10.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "combined",
+        "weight": 0.5,
+        "mixed": "half"
+      },
+      "caught": [
+        14,
+        16,
+        17
+      ],
+      "files": [
+        16,
+        20,
+        22
+      ],
+      "weighted": [
+        13.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "direct",
+        "weight": 0.75,
+        "mixed": "same"
+      },
+      "caught": [
+        3,
+        16,
+        16
+      ],
+      "files": [
+        3,
+        18,
+        19
+      ],
+      "weighted": [
+        3.0,
+        14.5,
+        14.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "direct",
+        "weight": 0.75,
+        "mixed": "half"
+      },
+      "caught": [
+        13,
+        16,
+        17
+      ],
+      "files": [
+        15,
+        20,
+        22
+      ],
+      "weighted": [
+        12.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "magnitude",
+        "weight": 0.75,
+        "mixed": "same"
+      },
+      "caught": [
+        3,
+        16,
+        16
+      ],
+      "files": [
+        3,
+        18,
+        19
+      ],
+      "weighted": [
+        3.0,
+        14.5,
+        14.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "magnitude",
+        "weight": 0.75,
+        "mixed": "half"
+      },
+      "caught": [
+        13,
+        16,
+        17
+      ],
+      "files": [
+        15,
+        20,
+        22
+      ],
+      "weighted": [
+        12.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "lock",
+        "weight": 0.75,
+        "mixed": "same"
+      },
+      "caught": [
+        10,
+        15,
+        16
+      ],
+      "files": [
+        12,
+        17,
+        19
+      ],
+      "weighted": [
+        9.0,
+        13.5,
+        14.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "lock",
+        "weight": 0.75,
+        "mixed": "half"
+      },
+      "caught": [
+        12,
+        16,
+        17
+      ],
+      "files": [
+        14,
+        20,
+        22
+      ],
+      "weighted": [
+        11.0,
+        14.5,
+        15.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "combined",
+        "weight": 0.75,
+        "mixed": "same"
+      },
+      "caught": [
+        3,
+        16,
+        16
+      ],
+      "files": [
+        3,
+        18,
+        19
+      ],
+      "weighted": [
+        3.0,
+        14.5,
+        14.5
+      ]
+    },
+    {
+      "spec": {
+        "view": "combined",
+        "weight": 0.75,
+        "mixed": "half"
+      },
+      "caught": [
+        13,
+        16,
+        17
+      ],
+      "files": [
+        15,
+        20,
+        22
+      ],
+      "weighted": [
+        12.0,
+        14.5,
+        15.5
+      ]
+    }
+  ],
+  "source_sha256": {
+    "package_impact.py": "db7eb388e43052f66b6e3a4ada8289530efcf40cdbd64e7d93579fa277cf3423",
+    "package_policy.py": "896775496598ee26346a52f280330f79c468a18b9b68535994afa8f250b354b1"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "metadata_prs": 288,
+  "unique_heads": 1524,
+  "screened": 1524,
+  "complete_check_metadata": 935,
+  "unavailable_check_metadata": 0,
+  "observed_failed_jest_heads": 0,
+  "observed_failed_jest_prs": 0,
+  "ci_registered": 0,
+  "supplemental_registered": 12,
+  "protected_prs": 2177,
+  "protected_branches": 891,
+  "frame_sha256": "5f69e4af86391bb6f18fac4fcb9cf93949724cec9a5033f40f1a6019b9110769"
+}

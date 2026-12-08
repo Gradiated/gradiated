@@ -1,0 +1,454 @@
+{
+  "earlier": {
+    "all": {
+      "changes": 203,
+      "incumbent": {
+        "caught": [
+          164,
+          191,
+          197
+        ],
+        "files": [
+          190,
+          240,
+          249
+        ]
+      },
+      "fallback": {
+        "caught": [
+          164,
+          191,
+          197
+        ],
+        "files": [
+          190,
+          240,
+          249
+        ]
+      }
+    },
+    "manifest": {
+      "changes": 18,
+      "incumbent": {
+        "caught": [
+          14,
+          16,
+          17
+        ],
+        "files": [
+          16,
+          21,
+          22
+        ]
+      },
+      "fallback": {
+        "caught": [
+          14,
+          16,
+          17
+        ],
+        "files": [
+          16,
+          21,
+          22
+        ]
+      }
+    },
+    "triggered": {
+      "changes": 2,
+      "incumbent": {
+        "caught": [
+          0,
+          1,
+          1
+        ],
+        "files": [
+          0,
+          1,
+          1
+        ]
+      },
+      "fallback": {
+        "caught": [
+          0,
+          1,
+          1
+        ],
+        "files": [
+          0,
+          1,
+          1
+        ]
+      }
+    },
+    "changed": []
+  },
+  "september": {
+    "all": {
+      "changes": 80,
+      "incumbent": {
+        "caught": [
+          61,
+          72,
+          76
+        ],
+        "files": [
+          69,
+          90,
+          98
+        ]
+      },
+      "fallback": {
+        "caught": [
+          61,
+          72,
+          76
+        ],
+        "files": [
+          69,
+          90,
+          98
+        ]
+      }
+    },
+    "manifest": {
+      "changes": 7,
+      "incumbent": {
+        "caught": [
+          3,
+          4,
+          6
+        ],
+        "files": [
+          3,
+          4,
+          6
+        ]
+      },
+      "fallback": {
+        "caught": [
+          3,
+          4,
+          6
+        ],
+        "files": [
+          3,
+          4,
+          6
+        ]
+      }
+    },
+    "triggered": {
+      "changes": 2,
+      "incumbent": {
+        "caught": [
+          0,
+          0,
+          1
+        ],
+        "files": [
+          0,
+          0,
+          1
+        ]
+      },
+      "fallback": {
+        "caught": [
+          0,
+          0,
+          1
+        ],
+        "files": [
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    "changed": []
+  },
+  "october": {
+    "all": {
+      "changes": 16,
+      "incumbent": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "fallback": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      }
+    },
+    "manifest": {
+      "changes": 2,
+      "incumbent": {
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          2,
+          2,
+          2
+        ]
+      },
+      "fallback": {
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    "triggered": {
+      "changes": 0,
+      "incumbent": {
+        "caught": [
+          0,
+          0,
+          0
+        ],
+        "files": [
+          0,
+          0,
+          0
+        ]
+      },
+      "fallback": {
+        "caught": [
+          0,
+          0,
+          0
+        ],
+        "files": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "changed": []
+  },
+  "retrospective": {
+    "all": {
+      "changes": 66,
+      "incumbent": {
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          69,
+          79,
+          81
+        ]
+      },
+      "fallback": {
+        "caught": [
+          58,
+          65,
+          65
+        ],
+        "files": [
+          69,
+          79,
+          80
+        ]
+      }
+    },
+    "manifest": {
+      "changes": 4,
+      "incumbent": {
+        "caught": [
+          2,
+          3,
+          4
+        ],
+        "files": [
+          2,
+          3,
+          4
+        ]
+      },
+      "fallback": {
+        "caught": [
+          2,
+          3,
+          3
+        ],
+        "files": [
+          2,
+          3,
+          3
+        ]
+      }
+    },
+    "triggered": {
+      "changes": 1,
+      "incumbent": {
+        "caught": [
+          0,
+          0,
+          1
+        ],
+        "files": [
+          0,
+          0,
+          1
+        ]
+      },
+      "fallback": {
+        "caught": [
+          0,
+          0,
+          0
+        ],
+        "files": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "changed": [
+      {
+        "sha": "49c62f0aadcbf69613133105d470e8ffa68ebd38",
+        "active": true,
+        "manifest": true,
+        "incumbent": [
+          0,
+          0,
+          1
+        ],
+        "fallback": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "initial": {
+    "all": {
+      "changes": 22,
+      "incumbent": {
+        "caught": [
+          18,
+          20,
+          21
+        ],
+        "files": [
+          20,
+          24,
+          25
+        ]
+      },
+      "fallback": {
+        "caught": [
+          19,
+          21,
+          22
+        ],
+        "files": [
+          21,
+          25,
+          26
+        ]
+      }
+    },
+    "manifest": {
+      "changes": 2,
+      "incumbent": {
+        "caught": [
+          1,
+          1,
+          1
+        ],
+        "files": [
+          1,
+          1,
+          1
+        ]
+      },
+      "fallback": {
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    "triggered": {
+      "changes": 1,
+      "incumbent": {
+        "caught": [
+          0,
+          0,
+          0
+        ],
+        "files": [
+          0,
+          0,
+          0
+        ]
+      },
+      "fallback": {
+        "caught": [
+          1,
+          1,
+          1
+        ],
+        "files": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "changed": [
+      {
+        "sha": "d1c0f88d219a500b26d24bfc7660f7e660b0e59a",
+        "active": true,
+        "manifest": true,
+        "incumbent": [
+          0,
+          0,
+          0
+        ],
+        "fallback": [
+          1,
+          1,
+          1
+        ]
+      }
+    ]
+  }
+}

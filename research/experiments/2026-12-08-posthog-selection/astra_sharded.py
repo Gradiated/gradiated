@@ -70,7 +70,11 @@ with ThreadPoolExecutor(a.workers) as pool:
         with gzip.open(source,"rt") as fp: case=json.load(fp)
         paths=case["paths"]
         n=len(paths)
-        ref=json.loads((a.path_reference/(sha+".json")).read_text())
+        ref_file=a.path_reference/(sha+".json")
+        if not ref_file.exists():
+            print("awaiting path reference",sha[:10],flush=True)
+            continue
+        ref=json.loads(ref_file.read_text())
         assert ref["n"]==n
         excerpts=[excerpt(d) for d in case["docs"]]
         index=list(range(n))

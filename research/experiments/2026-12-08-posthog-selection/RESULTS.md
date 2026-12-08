@@ -52,3 +52,25 @@ On 12 chronologically spaced changes with local Git objects and prepared compact
 Fresh branch auditing covered 113 distinct PRs against 304 historical heads and 292 branch names. The older 53-state CI reserve comprises 47 independently held-out PRs first replayed tonight; its dates follow training and overlap the older evaluation period. Report it separately from the truly recent failed-CI heads and pre-edit audits. An audit of 418 recent PR commits across check suites found one additional qualifying CI failure. Fresh prediction version 2 excludes deleted sources exactly as the historical builder did. The canonical collector reuses Astra results only after verifying identical model inputs.
 
 The compact/rich Qwen stacks, budget interleaving, balanced branch bagging, and cached runtime coverage are additional experiments. Model-mined negatives and weakly supervised code-model tuning have not beaten the static dependency tree in development. Fresh outcome files remain sealed.
+
+## 01:39 Berlin — how much did training add?
+
+Each cell gives the number of failing changes caught at 1%, 5%, and 10% of all enumerated frontend Jest files. The retrospective set contains 88 failing files across 66 changes and 63 branches. All 203 training, 16 October, and 66 retrospective changes used full-suite replays. The initial CI failure was a condition for inclusion.
+
+| Method | October, 16 changes | Retrospective, 66 changes |
+| --- | --- | --- |
+| Untuned shortest import distance | 10 / 11 / 12 | 38 / 51 / 58 |
+| Untuned symbol-weighted import diffusion | 16 / 16 / 16 | 56 / 64 / 65 |
+| One trained dependency tree | 15 / 16 / 16 | 56 / 61 / 65 |
+| Branch-bagged dependency trees | 16 / 16 / 16 | 57 / 63 / 64 |
+| Zero-shot Astra with two-pass test code | 14 / 16 / 16 | 52 / 56 / 61 |
+| Same Astra ranks plus untuned import diffusion | 16 / 16 / 16 | **58 / 64 / 65** |
+| Zero-shot Astra with code from every file | 15 / 16 / 16 | Running |
+| Qwen reranker after co-edit pretraining and replay tuning | 13 / 16 / 16 | 40 / 59 / 60 |
+| Qwen2.5-Coder after co-edit pretraining and replay tuning | 11 / 13 / 13 | 32 / 48 / 53 |
+| Qwen reranker fine-tuned with import traces in test text | 12 / 16 / 16 | 39 / 57 / 61 |
+| Two-view Qwen and out-of-fold history stack | 15 / 16 / 16 | 41 / 58 / 62 |
+
+The 32-tree-model ensemble used training branches held out from each member to choose its mix. At 1%, nine retrospective changes were caught only by the ensemble and four only by two-pass Astra. The difference of +7.6 percentage points has a 95% branch-bootstrap interval of −3.0 to +17.9. The untrained structural rule tied the single tree and trailed the ensemble by one change. Giving two-pass Astra the same untrained signal raised it to 58, one ahead of the ensemble. The retrospective comparison supports the value of the import information. The gain attributable to fitting the small model is uncertain. Both graph-aware controls can use the same local static analysis.
+
+The all-code Astra service temporarily returned 503 with a retry interval. Completed shards are cached. Its retry wrapper shares the server-provided cooldown and a four-request cap. The frozen prompts and selection algorithm are identical. Timing from a retried run includes waiting. An additional Astra prompt that explicitly reads dependency chains is also under measurement. The early neural comparisons and import-graph numbers above use complete matched retrospective cohorts.

@@ -37,3 +37,7 @@ python compare.py work/retro/cases.json work/tree-metrics.json tree=work/tree-sc
 ```
 
 Per-file coverage is cached only from mainline revisions predating the evaluation split. Fresh reports distinguish newly dated CI failures, independently reserved historical CI heads and PRs sampled by a later edit to a test. No new PR labels are used to choose the frozen model.
+
+## Untuned graph and stronger comparisons
+
+The untuned symbol diffusion rule ranks test files by import evidence from the changed code. It costs no model inference and caught 56 of 66 retrospective changes at 1%. A two-pass Astra control combined with exactly that evidence reached 58 of 66. The 32-member learned tree ensemble reached 57 of 66. [Untuned graph measurements](heuristic_retrospective.json), [graph-aware Astra comparison](astra_graph_fusion_retro.json), and [ensemble development and retrospective results](graph_bag_metrics.json) contain the counts at all three budgets. The all-file code-reading Astra prompt and its October selection are fixed in the [all-code control record](astra_allcode_lock.json).

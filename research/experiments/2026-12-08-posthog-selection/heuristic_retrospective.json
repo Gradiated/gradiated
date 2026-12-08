@@ -1,0 +1,30 @@
+{
+  "changes": 66,
+  "known_failing_files": 88,
+  "metrics": {
+    "symbol_diffusion": {
+      "caught": [
+        56,
+        64,
+        65
+      ],
+      "files": [
+        66,
+        78,
+        79
+      ]
+    },
+    "import_distance": {
+      "caught": [
+        38,
+        51,
+        58
+      ],
+      "files": [
+        45,
+        61,
+        70
+      ]
+    }
+  }
+}

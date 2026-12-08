@@ -1,0 +1,24 @@
+{
+  "locked_at": "2026-12-08T00:39:55.862557+00:00",
+  "reference": "astra_graph_fusion",
+  "selection": "Additional graph-informed zero-shot control. This explicitly tests whether any lead survives giving the baseline the same structural evidence. It is always included alongside the original two-pass and sharded controls.",
+  "model": "gpt-6.2-astra, high, zero-shot; equal reciprocal-rank fusion with untrained import diffusion, regularizer floor(1% inventory)",
+  "october": [
+    16,
+    16,
+    16
+  ],
+  "retrospective": [
+    58,
+    64,
+    65
+  ],
+  "fresh_outcomes_opened": false,
+  "hashes": {
+    "astra_graph.py": "77e3d7051c62256ae39467685b9a77159771526ab8a282373d2cbda7c820c7b7",
+    "graph_heuristic.py": "a3ac5d3a4bb49f1bdd52474c24ce4f6d21712abdd8d243b810b3c92d611b059d",
+    "dependency.py": "20350e6e1b4d9af1bf96e7f8d8bd15858e1e84a9df08935df42d06db310e9e9b",
+    "astra_baseline.py": "5665564be4f6a7ae922695a848fa14f6ca094d34ac66055280d7686a4520019a",
+    "astra_graph_fusion_dev.json": "84c8b43ffceca50579eb4765f7720fda98ee6cc2bcf7483cceffce1879573f2b"
+  }
+}

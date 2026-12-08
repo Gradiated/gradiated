@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--epochs",type=int,nargs="+",default=[4,16])
     parser.add_argument("--raw-root",type=Path,help="Root containing stock cached embedding scores")
     parser.add_argument("--path-generation",action="store_true",help="Evaluate conditional filename log likelihoods")
+    parser.add_argument("--token-interaction",action="store_true",help="Evaluate mean, IDF and exact-boosted token MaxSim")
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
     data=args.data
@@ -27,6 +28,7 @@ def main():
     weights=(0.,.125,.25,.5,.75,1.)
     views=(("raw_full","raw_basename","raw_sqrt","delta_full","delta_basename","delta_sqrt")
            if args.path_generation else ("global","max","top3","global_top3"))
+    if args.token_interaction: views=("mean_maxsim","idf_maxsim","exact_boost","mean_exact")
     grid=[(epoch,view,w) for epoch in [0,*args.epochs] for view in views for w in weights]
     def run(stage,choices,write=False):
         result={key:[] for key in choices}

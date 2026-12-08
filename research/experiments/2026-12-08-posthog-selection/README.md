@@ -64,3 +64,13 @@ python select_tests.py --repo /path/to/posthog --base origin/master --model cpu 
 ```
 
 On the same 3,984-file PR, preparing the cold CPU features and scoring took 89.2 seconds. It reproduced the retrospective top 39 files in order. Two adjacent ranks below position 2,600 exchanged places on the cold run.
+
+For the 137M portfolio, supply the pinned CodeRankEmbed base at revision `3c4b60807d71f79b43f3c4363786d9493691f8b1`. The base-weight hash is checked before use. This variant needs a CUDA GPU, PyTorch, Transformers, PEFT and einops in addition to the CPU dependencies. The cache holds content-keyed parses and reusable test-document windows. Each invocation computes the PR query and emits the ranked repository paths.
+
+```bash
+python select_tests.py --repo /path/to/posthog --base origin/master --percent 1 \
+  --model portfolio --encoder /models/CodeRankEmbed --artifacts /path/to/extracted/archive \
+  --cache /path/to/selector-cache --paths-only
+```
+
+Use `--model portfolio-replay` for the encoder initialized directly on failure replays. The weakly initialized portfolio matched all 398 benchmark rank positions through 10% on the 3,984-file verification change, including the first 39 in order. With the original CLI caching only the document embeddings, this took 416 seconds cold and 211 seconds on the same PR with an indexed corpus under concurrent campaign load. Cross-PR timing with persistent parser caches is measured separately. [CLI verification](portfolio_cli_verification.json)

@@ -1,5 +1,9 @@
 # Experiment results
 
+The highest observed 1% file-budget result so far is **61 of 66 failing changes** with the 137M code encoder and CPU portfolio. Coverage-aware zero-shot Astra catches **59 of 66**. The paired 95% difference interval runs from −3 to +9 percentage points. The 66 changes are retrospective. The fresh confirmation is still sealed.
+
+The budget is 1% of the entire frontend Jest inventory at each revision. At the same **estimated worker-time** budget on the 51 changes with a timed failing file, this portfolio catches 33 and Astra catches 35. The [forward reconstruction](september_forward_results.json), [file-budget comparison](portfolio_vs_coverage_astra.json), and [worker-time comparison](worker_time_budget.json) provide the denominators and measured counts.
+
 ## 00:28 Berlin — Qwen LoRA holdout
 
 The October-selected first epoch trained on 203 earlier changes with 263 positive files. It scored every one of 233,877 file/change pairs in the 66-case retrospective set. At 1%, 5% and 10% it caught 42, 59 and 60 changes. Stock Qwen caught 36, 57 and 61. The paired branch-bootstrap interval for the 1% lift spans −1.5 to +19.7 percentage points. Median merged-model scoring time was 19.1 seconds per change. Full case data and adapter are in the qwen-ft runtime. Fresh evaluation and Astra remain outstanding at this entry.
@@ -130,3 +134,29 @@ Line-level historical coverage produced 58 / 63 / 63 with the learned ensemble a
 The causal-code filename model scores every possible test path as a token continuation of the PR diff. The untuned 494M checkpoint found 25 / 30 / 39 changes and the replay-only fine-tune found 22 / 38 / 41. The 1% operating point favored the retrieval encoder. [Filename generation](path_generation_results.json)
 
 A forward reconstruction fits every learned weight in the two encoder-plus-graph variants on the 123 June–August changes, drawn from 119 branches with zero overlap against September or October. Across 80 September changes, the replay-only query adapter plus graph caught 59 / 72 / 75. The co-edit-initialized adapter plus graph caught 55 / 69 / 73. Both caught 15 / 16 / 16 on October. This reversal at 1% is evidence of sensitivity to the training period. The fitted six-channel mixtures and portfolios are a separate forward comparison. [Split audit](september_split.json), [forward results](september_forward_results.json)
+
+## 03:20 Berlin — forward validation and an equal-time comparison
+
+The complete pre-September reconstruction selected the replay-only portfolio on the larger forward panel. It caught 61 / 73 / 75 out of 80 September changes, against 58 / 72 / 75 for the co-edit-initialized portfolio and 60 / 70 / 75 for the CPU mixture. Both portfolios caught 16 / 16 October changes at all budgets. Every component, including the historical profiles, mixture weights, numeric network and allocator, was fitted or filtered using the pre-September horizon. The relative performance of the two training recipes reverses between September and the later retrospective panel. [Forward results](september_forward_results.json)
+
+On a **worker-time budget**, the counts are lower. Two uninstrumented passing timings from an earlier ancestor were available for 69 of 88 known failing files. That leaves 51 eligible retrospective changes, with 15 excluded because no known failing file had an observed duration. File order was truncated or amended to fit 1%, 5% or 10% of the sum of all timed suite durations for that PR. A cheap-file penalty was selected on earlier data, with the CPU penalty also applied to Astra.
+
+| Selector | 1% worker time (51) | 5% | 10% |
+| --- | ---: | ---: | ---: |
+| Coverage-aware Astra | 35 | 45 | 49 |
+| CPU coverage mixture | 34 | 45 | 48 |
+| Co-edit-initialized code encoder with graph | 35 | 46 | 49 |
+| Co-edit-initialized portfolio | 33 | 46 | 49 |
+| Replay-only portfolio | 34 | 45 | 50 |
+
+The observed 1% file-count lead for the co-edit-initialized portfolio does not transfer to this measured-duration subset. [Worker-budget comparison](worker_time_budget.json)
+
+Learning propagation along six import hops gave 55 / 65 / 65 alone and 59 / 65 / 65 when combined with the earlier graph ensemble. A separate allocator that rewarded coverage of different changed source files selected a zero reward in both training horizons. The first 80 mutation experiments produced 51 confirmed detections and 237 measured non-detections in 352 attempted mutation/test pairs. The resulting estimator distinguished detections among held-out source modules (ROC AUC 0.933 on the observed covered edges). Transferring its scores to real changes yielded 57 / 63 / 65. [Learned graph](graph_network_results.json), [diversification](diversification_results.json), [mutation transfer](mutation_may_results.json)
+
+The fresh identity audit now covers the historical profile corpus as well as supervised PRs and co-edit training. Two October repair-parent PRs share a branch with the profile lookup data. Exclude them from the portfolio confirmation. The original tree has a separately recorded audit against its own supervised training and evaluation inputs. The later repair-parent panel remains independently sealed until 06:45 Berlin.
+
+## 03:30 Berlin — shared encoders and interpolation
+
+Jointly fitting the test-file and query representations improved standalone retrieval to 47 / 59 / 64 retrospective changes. Its replay-trained blend with the earlier graph ensemble caught 60 / 65 / 66, including 71 of 88 failing files in the first 1%. A portfolio that adds the CPU model to those ranks reached 60 / 66 / 66. Scoring uses one shared adapter on the 137M base. Complete test documents are re-indexed under the fitted model.
+
+Combining the two query-only adapters at inference reached 60 / 66 / 66 in a single portfolio and 58 / 73 / 75 in the September reconstruction. Interpolating their actual low-rank weight updates instead selected 25% co-edit initialization at the full training horizon, yielding 59 / 66 / 66. The earlier horizon selected a 50% interpolation and yielded 56 / 69 / 75 with the graph on September. The original replay-only portfolio retains the stronger forward primary result. [Shared-encoder comparisons](shared_encoder_results.json)

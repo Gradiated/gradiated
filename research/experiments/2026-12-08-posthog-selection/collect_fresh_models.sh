@@ -56,4 +56,5 @@ if [[ -s "$night/bag-line/metrics.json" ]]; then
     "$py" "$code/line_features.py" "$root/ph-full" "$fresh" "$night/line-final/line-coverage" "$fresh/line-features" --snapshots "$night/line-final/snapshots.json" --cases "$name"
     "$py" "$code/score_graph_bag.py" "$fresh/inputs" "$fresh/dependencies" "$night/bag-line" "$fresh/line" --lexical-cache "$fresh/lexical" --advanced "$fresh/line-features"
     "$py" "$code/coverage_reference.py" "$fresh/inputs" "$fresh/dependencies" "$fresh/coverage-features" "$fresh/astra-code" "$fresh/ref-lines-astra" --lines "$fresh/line-features"
+    "$py" "$code/coverage_reference.py" "$fresh/inputs" "$fresh/dependencies" "$fresh/coverage-features" "$fresh/astra-shard" "$fresh/astra-shard-lines" --lines "$fresh/line-features"
 fi

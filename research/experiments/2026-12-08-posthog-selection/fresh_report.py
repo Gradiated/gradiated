@@ -36,6 +36,8 @@ def main():
     p.add_argument("methods",nargs="+",help="method=folder, both frozen primary methods are required")
     p.add_argument("--audit",required=True,type=Path,help="Label-free PR identity audit")
     p.add_argument("--state",action="append",default=[],help="cohort=state-manifest; repeated for multiple batches")
+    p.add_argument("--identity",choices=("eligible","tree_eligible"),default="eligible")
+    p.add_argument("--max-other",type=int,help="Sensitivity analysis on initially unclassified tests")
     a=p.parse_args()
     audit=json.loads(a.audit.read_text())["details"]
     planned=defaultdict(set)
@@ -53,14 +55,14 @@ def main():
     rejected=defaultdict(Counter)
     for f in sorted(a.results.rglob("*.result.json")):
         r=json.loads(f.read_text())
-        name=("october_checks" if r["src"]=="october_check_run" else "repair_parents" if r["src"]=="october_test_repair_parent" else "october_replication" if r["src"]=="october_unseen_ci_jest_fail" else "random_recent" if r["src"]=="random_recent_frontend" else "ci_forward_reserve" if r["src"]=="reserved_ci_jest_fail" else "ci_full" if r["src"]=="ci_jest_fail" else
+        name=("repair_followon" if r["src"]=="later_test_repair_parent" else "october_checks" if r["src"]=="october_check_run" else "repair_parents" if r["src"]=="october_test_repair_parent" else "october_replication" if r["src"]=="october_unseen_ci_jest_fail" else "random_recent" if r["src"]=="random_recent_frontend" else "ci_forward_reserve" if r["src"]=="reserved_ci_jest_fail" else "ci_full" if r["src"]=="ci_jest_fail" else
               ("edit_targeted" if f.parent.name=="sampled-replay" else "edit_full"))
         s=r["sha"]
         attempts[name].add(s)
         if r.get("error"):
             rejected[name]["replay_error_attempts"]+=1
             continue
-        if not audit.get(str(r["pr"]),{}).get("eligible"):
+        if not audit.get(str(r["pr"]),{}).get(a.identity):
             rejected[name]["unverified_branch_identity"]+=1
             continue
         if s not in labels:
@@ -70,6 +72,9 @@ def main():
         assert c["merge_base"]==r["base"] and c["n_universe_run"]==r["n"]
         if name!="edit_targeted" and r["tested"]!=r["n"]:
             rejected[name]["incomplete_suite"]+=1
+            continue
+        if a.max_other is not None and r["n_other"]>a.max_other:
+            rejected[name]["unknown_suite_statuses"]+=1
             continue
         gold=sorted(set(r["positive"]))
         assert all(r["base_status"][test]=="pass" and test in r["stable"] for test in gold)
@@ -102,6 +107,9 @@ def main():
             report["paired_pr_permutation_p"]=permutation(delta,paired)
             report["per_change"]=[dict(sha=c["sha"],pr=c["pr"],gold=c["gold"],n=c["n_universe_run"],
                                        files={k:v[i].tolist() for k,v in counts.items()}) for i,c in enumerate(paired)]
+        report["paired_eligible_prs"]=len({c["pr"] for c in eligible})
+        report["eligible_known_failing_files"]=sum(len(c["gold"]) for c in eligible)
+        report["eligible_zero_other"]=sum(c["n_other"]==0 for c in eligible)
         output[name]=report
     a.out.write_text(json.dumps(output,indent=2))
 if __name__=="__main__":

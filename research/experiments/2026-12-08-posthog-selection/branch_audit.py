@@ -1,5 +1,6 @@
 """Audit fresh PR identities without opening outcomes or model predictions."""
 from concurrent.futures import ThreadPoolExecutor
+import gzip
 import json
 from pathlib import Path
 import re
@@ -18,16 +19,36 @@ for path in (night/"run-metadata").glob("*.json"):
     if not isinstance(row,dict) or row.get("branch") not in historic_branches: continue
     assoc=path.parent/("associated-"+row["sha"]+".json")
     historic_ids.update(p["number"] for p in row["prs"]+(json.loads(assoc.read_text()) if assoc.exists() else []))
+# Audit the broader portfolios' supervision and historical lookup sources separately.
+with gzip.open(night/"profile-history.jsonl.gz","rt") as fp: profiles=list(map(json.loads,fp))
+profile_branches={r["branch"] for r in profiles}
+profile_heads={r["sha"] for r in profiles}
+with gzip.open(night/"coedit-history.jsonl.gz","rt") as fp: coedit_ids={r["pr"] for r in map(json.loads,fp)}
+weak_ids={r["pr"] for f in (night/"weak/cases.json",night/"weak-query/planned.json")
+          for r in json.loads(f.read_text()) if r.get("pr")}
+expansion_ids={r["pr"] for r in map(json.loads,(night/"training-expansion/states.jsonl").open())}
 states={}
-for file in ("fresh-states.jsonl","fixup-states.jsonl","fresh-rollup.jsonl","forward-reserve.jsonl","random-recent.jsonl","october-replication.jsonl","repair-parents.jsonl","october-check-states.jsonl"):
+for file in ("fresh-states.jsonl","fixup-states.jsonl","fresh-rollup.jsonl","forward-reserve.jsonl","random-recent.jsonl","october-replication.jsonl","repair-parents.jsonl","october-check-states.jsonl","repair-followon-parents.jsonl"):
     path=night/file
     if path.exists():
         for r in map(json.loads,path.open()):
             states.setdefault(r["pr"],[]).append(r)
 cache=night/"pr-identity"
 cache.mkdir(exist_ok=True)
+archived={}
+for folder in (night/"repair-metadata",night/"repair-followon-metadata"):
+    for source in folder.glob("*.json"):
+        for pr in json.loads(source.read_text())["nodes"]:
+            if pr["number"] in states and len(pr["commits"]["nodes"])==pr["commits"]["totalCount"]:
+                archived[pr["number"]]=pr
 def get(pr):
     dest=cache/f"{pr}.json"
+    if not dest.exists() and pr in archived:
+        item=archived[pr]
+        meta={k:item[k] for k in ("number","headRefName","headRepository","commits")}
+        meta["createdAt"]=None
+        meta["identity_source"]="cached merged PR metadata"
+        dest.write_text(json.dumps(meta))
     if not dest.exists():
         q="""query { repository(owner:"PostHog",name:"posthog") { pullRequest(number:%d) {
                number createdAt headRefName headRepository { nameWithOwner }
@@ -50,8 +71,14 @@ def get(pr):
     if (commits|all_heads) & historic_shas: issue.append("shared training or evaluation commit")
     if refs!={meta["headRefName"]}: issue.append("branch identity changed")
     if not meta["headRepository"] or meta["headRepository"]["nameWithOwner"]!="PostHog/posthog": issue.append("uncertain head repository")
-    return pr,dict(eligible=not issue,reasons=issue,created=meta["createdAt"],branch=meta["headRefName"],
-                   created_after_previous_holdout=meta["createdAt"]>"2026-12-04T17:06:07Z",
+    original=list(issue)
+    if (refs|{meta["headRefName"]}) & profile_branches or (commits|all_heads) & profile_heads: issue.append("historical test profile")
+    if pr in coedit_ids: issue.append("co-edit history PR")
+    if pr in weak_ids: issue.append("weak training PR")
+    if pr in expansion_ids: issue.append("training expansion PR")
+    if len(commits)!=meta["commits"]["totalCount"]: issue.append("incomplete PR commit identity history")
+    return pr,dict(eligible=not issue,tree_eligible=not original,reasons=issue,created=meta["createdAt"],branch=meta["headRefName"],
+                   created_after_previous_holdout=bool(meta["createdAt"] and meta["createdAt"]>"2026-12-04T17:06:07Z"),
                    all_current_commits_inspected=len(commits)==meta["commits"]["totalCount"],
                    manifest_heads_in_current_pr=len(all_heads & commits),manifest_heads=len(all_heads))
 with ThreadPoolExecutor(5) as pool:

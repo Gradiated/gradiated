@@ -18,6 +18,7 @@ if [[ -f "$night/random-recent.jsonl" ]]; then state_files+=("$night/random-rece
 if [[ -f "$night/october-replication.jsonl" ]]; then state_files+=("$night/october-replication.jsonl"); fi
 if [[ -f "$night/repair-parents.jsonl" ]]; then state_files+=("$night/repair-parents.jsonl"); fi
 if [[ -f "$night/october-check-states.jsonl" ]]; then state_files+=("$night/october-check-states.jsonl"); fi
+if [[ -f "$night/repair-followon-parents.jsonl" ]]; then state_files+=("$night/repair-followon-parents.jsonl"); fi
 python3 "$code/prepare_blind.py" "$root/ph-full" "$data/raw" "$data" --states "${state_files[@]}"
 if [[ -d "$data/inputs" ]]; then
     python3 "$code/reuse_blind.py" "$night/fresh-blind" "$data"

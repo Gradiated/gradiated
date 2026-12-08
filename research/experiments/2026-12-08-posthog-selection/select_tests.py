@@ -48,7 +48,7 @@ def main():
     parser.add_argument("--model",choices=("tree","cpu","portfolio","portfolio-replay"),default="tree")
     parser.add_argument("--artifacts",type=Path,help="Extracted research artifact directory for the CPU ensemble")
     parser.add_argument("--encoder",type=Path,help="Local pinned CodeRankEmbed base snapshot")
-    parser.add_argument("--cache",type=Path,help="Reusable document cache for the portfolio model")
+    parser.add_argument("--cache",type=Path,help="Reusable Git-blob and document caches; required by the portfolio")
     parser.add_argument("--as-of",type=dt.date.fromisoformat,help="PR opening/CI day in UTC, defaults to the head commit date")
     parser.add_argument("--branch",help="PR branch identity for excluding matching historical changes")
     parser.add_argument("--paths-only",action="store_true",help="Emit one selected repository-relative path per line")
@@ -97,13 +97,26 @@ def main():
             # Git diff with an empty pathspec includes every changed test. Suppress that query.
             item["query"]="Changed files: "
             with gzip.open(prepared,"wt") as fp: json.dump(item,fp)
-        run("dependency.py",repo,work,work/"dependencies")
+        ast_cache=work/"symbols.sqlite"
+        if args.cache:
+            shared=args.cache.resolve()
+            shared.mkdir(exist_ok=True,parents=True)
+            parser_key=hashlib.sha256((HERE/"dependency.py").read_bytes()).hexdigest()[:16]
+            symbol_key=hashlib.sha256((HERE/"symbol_graph.py").read_bytes()).hexdigest()[:16]
+            ast_cache=shared/("symbols-"+symbol_key+".sqlite")
+            with (shared/"imports.lock").open("a") as lock:
+                fcntl.flock(lock,fcntl.LOCK_EX)
+                run("cached_dependency.py",repo,work,work/"dependencies",shared/("imports-"+parser_key+".sqlite"))
+        else:
+            run("dependency.py",repo,work,work/"dependencies")
         if args.model=="tree":
             run("score_tree.py",work/"inputs",work/"dependencies",HERE/"dependency_tree.txt",work/"scores")
         else:
             art=args.artifacts.resolve()
             run("score_graph_bag.py",work/"inputs",work/"dependencies",art/"graph-bag",work/"graph","--lexical-cache",work/"lexical")
-            run("symbol_graph.py",repo,work,work/"symbol-features",work/"symbols.sqlite")
+            with ast_cache.with_suffix(".lock").open("a") as lock:
+                fcntl.flock(lock,fcntl.LOCK_EX)
+                run("symbol_graph.py",repo,work,work/"symbol-features",ast_cache)
             run("retrieve_history.py",work,work/"retrieved","--fresh",work/"cases.json","--references",art/"retrieval-references.json.gz")
             run("test_profile.py","features",repo,work,art/"profile-history.jsonl.gz",work/"profile-features","--coedit",work/"retrieved")
             run("coverage_features.py",repo,work,art/"coverage-final/coverage",work/"coverage-features","--snapshots",art/"coverage-final/snapshots.json")
@@ -138,7 +151,11 @@ def main():
                 link=cache/"models/nomic"
                 if not link.exists(): link.symlink_to(args.encoder.resolve(),target_is_directory=True)
                 run("dense_corpus.py",repo,work,cache,"--fresh",work)
-                run("dense_encode.py",cache,"nomic",0,"--parts",1,"--documents-only")
+                with gzip.open(record,"rt") as fp: needed=set(json.load(fp)["document_ids"])
+                for shard in (cache/"encoded/nomic").glob("test-*.npz"):
+                    with np.load(shard) as data: needed.difference_update(data["keys"].tolist())
+                    if not needed: break
+                if needed: run("dense_encode.py",cache,"nomic",0,"--parts",1,"--documents-only")
                 predictions=work/"encoder"/"fold--1"/f"epoch-{epoch}"/"fresh"/(sha+".npz")
                 run("infer_code_query.py",cache,record,art/("remote/query-adapters/"+kind+"/fold--1")/f"adapter-{epoch}",predictions)
                 run("score_dense.py",cache,art/("query-eval-"+kind)/"decision.json",work/"encoder",work/"graph",work/"dense-scores")

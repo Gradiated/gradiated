@@ -10,10 +10,10 @@ from scipy.special import logsumexp
 from scipy.stats import rankdata
 
 
-def proposals():
+def proposals(dual=False):
     specs=[]
     for enc in (0.,.125,.25,.375,.5,.75,1.):
-        for graph in (0.,.125,.25):
+        for graph in ((0.,.125,.25,.375,.5,.75,1.) if dual else (0.,.125,.25)):
             if enc+graph>1: continue
             w=[1-enc-graph,enc,graph]
             if max(w)==1: specs.append(dict(kind="mean",w=w,p=0));continue
@@ -65,18 +65,26 @@ def nested(a,b,k):
 def main():
     parser=argparse.ArgumentParser()
     for arg in ("data","out"): parser.add_argument(arg,type=Path)
-    parser.add_argument("--encoder",choices=("replay-only","initialized"),required=True)
+    parser.add_argument("--encoder",choices=("replay-only","initialized","joint-replay","joint-warmed","interpolated","token"),required=True)
     parser.add_argument("--fresh",type=Path)
     parser.add_argument("--decision",type=Path)
+    parser.add_argument("--dual",action="store_true",help="Use both query adapters with a shared test-document encoder")
+    parser.add_argument("--full-output",action="store_true",help="Extend the same learned ordering to every file")
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
     data=args.data;n=data/"night"
     roots={"train":n/"mining","dev":data/"resume/qwen-ft/dev","retro":data/"resume/allfiles"}
     if args.fresh: roots={"fresh":args.fresh}
-    specs=proposals()
+    if args.dual and args.encoder not in ("replay-only","initialized"): parser.error("Dual mode requires the two query-only adapters")
+    source_name={"joint-replay":"eval-joint-replay","joint-warmed":"eval-joint-warmed","interpolated":"interpolated","token":"eval-token"}.get(args.encoder,"query-eval-"+args.encoder)
+    specs=proposals(args.dual)
+    other="replay-only" if args.encoder=="initialized" else "initialized"
+    def secondary(phase):
+        if not args.dual:return None
+        return args.fresh/("nomic-"+other) if phase=="fresh" else n/("query-eval-"+other)/phase
     def folder(phase):
         if phase=="fresh": return [args.fresh/"mix-coverage-cpu",args.fresh/("nomic-"+args.encoder),args.fresh/"dependencies"]
-        return [n/"mix-coverage-cpu"/phase,n/("query-eval-"+args.encoder)/phase,n/"dependencies"]
+        return [n/"mix-coverage-cpu"/phase,n/source_name/phase,n/"dependencies"]
     items={}
     from graph_heuristic import score
     for phase,root in roots.items():
@@ -85,16 +93,23 @@ def main():
             sha=c["sha"];cpu,enc,graph=folder(phase)
             if args.fresh and ((args.out/"fresh"/(sha+".json")).exists() or not all((p/(sha+".json")).exists() for p in (cpu,enc))):
                 continue
+            other_dir=secondary(phase)
+            if args.fresh and other_dir and not (other_dir/(sha+".json")).is_file(): continue
             first=json.loads((cpu/(sha+".json")).read_text()); second=json.loads((enc/(sha+".json")).read_text())
             with np.load(graph/(sha+".npz")) as f:
                 paths=f["paths"]
                 assert paths.tolist()==first["paths"]==second["paths"]
                 diffusion=score(f["x"])["symbol_diffusion"]
-            v=np.column_stack([first["scores"],second["scores"],diffusion])
+            third=diffusion
+            if other_dir:
+                other_scores=json.loads((other_dir/(sha+".json")).read_text())
+                assert other_scores["paths"]==first["paths"]
+                third=other_scores["scores"]
+            v=np.column_stack([first["scores"],second["scores"],third])
             orders_all=orders(v,sha,specs)
             targets=np.isin(paths,c.get("gold",[]))
             items[sha]=dict(phase=phase,day=c.get("day","")[:7],branch=c.get("branch"),paths=paths.tolist(),order=orders_all,target=targets,
-                            k=[max(1,int(len(paths)*b)) for b in (.01,.05,.10)])
+                            k=[max(1,int(len(paths)*b)) for b in (.01,.05,.10)],values=v if args.full_output else None)
     def fit(sub):
         # First choose the best prefix. All possible continuation policies must respect it.
         q=np.zeros((len(specs),3),dtype=int)
@@ -122,14 +137,22 @@ def main():
             if write:
                 dest=args.out/i["phase"];dest.mkdir(exist_ok=True)
                 tmp=dest/(sha+".tmp")
-                tmp.write_text(json.dumps(dict(sha=sha,n=len(i["paths"]),paths=[i["paths"][j] for j in rank],
-                                               seconds=0,latency_measured=False)))
+                r=dict(sha=sha,n=len(i["paths"]),seconds=0,latency_measured=False)
+                if args.full_output:
+                    a,b=orders(i["values"],sha,[specs[p],specs[t]],full=True)
+                    full=nested(a,b,i["k"][0])
+                    assert np.array_equal(full[:len(rank)],rank) and len(set(full))==len(i["paths"])
+                    scores=np.empty(len(full),dtype=int);scores[full]=np.arange(len(full),0,-1)
+                    r.update(paths=i["paths"],scores=scores.tolist())
+                else:
+                    r["paths"]=[i["paths"][j] for j in rank]
+                tmp.write_text(json.dumps(r))
                 tmp.replace(dest/(sha+".json"))
         a=np.asarray(result)
         return dict(changes=len(a),caught=(a>0).sum(axis=0).tolist(),files=a.sum(axis=0).tolist()) if len(a) else dict(changes=0)
     if args.fresh:
         locked=json.loads(args.decision.read_text())
-        assert locked["encoder"]==args.encoder
+        assert locked["encoder"]==args.encoder and locked.get("dual",False)==args.dual
         stable=specs.index(locked["prefix"]),specs.index(locked["continuation"])
         measure(list(items.items()),lambda _:stable,True)
         return
@@ -145,6 +168,7 @@ def main():
         selected=fit(earlier)
         rolling[month]=measure(test,lambda _:selected)
     decision=dict(encoder=args.encoder,grid=len(specs),prefix=specs[fit_all[0]],continuation=specs[fit_all[1]],rolling=rolling)
+    if args.dual: decision["dual"]=True
     (args.out/"decision.json").write_text(json.dumps(decision,indent=2))
     report=dict(**decision,results={"train":measure(train,lambda s:ids[folds[s]],True)})
     for phase in ("dev","retro"):

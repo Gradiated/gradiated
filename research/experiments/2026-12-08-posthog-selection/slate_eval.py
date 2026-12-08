@@ -21,6 +21,8 @@ def main():
     parser=argparse.ArgumentParser()
     for arg in ("data","models","out"):
         parser.add_argument(arg,type=Path)
+    parser.add_argument("--forms",nargs="+",default=["linear","residual","budget"])
+    parser.add_argument("--epochs",type=int,nargs="+",default=[8,20,45])
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
     data=args.data
@@ -29,7 +31,7 @@ def main():
     phases={k:json.loads((d/"cases.json").read_text()) for k,d in roots.items()}
     mapping=json.loads((night/"choice/folds.json").read_text())
     weights=(0.,.125,.25,.5,.75,1.)
-    grid=[(name,e,w) for name in ("linear","residual","budget") for e in (8,20,45) for w in weights]
+    grid=[(name,e,w) for name in args.forms for e in args.epochs for w in weights]
     def run(stage,configs,write=False):
         totals={c:[] for c in configs}
         for c in sorted(phases[stage],key=lambda r:r["sha"]):
@@ -58,6 +60,9 @@ def main():
     selected=max(grid,key=lambda c:(oof[c]["caught"][0],oof[c]["files"][0],oof[c]["caught"][1],-c[2],-c[1]))
     report={"selection":list(selected),"oof":{str(k):v for k,v in oof.items()}}
     (args.out/"decision.json").write_text(json.dumps(report,indent=2))
+    standalone=max((k for k in grid if k[2]==1),key=lambda c:(oof[c]["caught"][0],oof[c]["files"][0],oof[c]["caught"][1],-c[1]))
+    report["standalone_selection"]=list(standalone)
+    report["standalone"]={stage:run(stage,[standalone])[standalone] for stage in roots}
     for stage in roots:
         report[stage]=run(stage,[selected],write=True)[selected]
     (args.out/"metrics.json").write_text(json.dumps(report,indent=2))

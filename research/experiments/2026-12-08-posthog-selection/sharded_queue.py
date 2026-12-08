@@ -12,7 +12,7 @@ def main():
     args.queue.mkdir(exist_ok=True,parents=True)
     n=args.night;f=n/"fresh-v2"
     ids=set()
-    for name in ("fresh-states","fresh-rollup","forward-reserve","random-recent","fresh-edit-full","repair-parents","october-check-states"):
+    for name in ("fresh-states","fresh-rollup","forward-reserve","random-recent","fresh-edit-full","repair-parents","october-check-states","repair-followon-parents"):
         path=n/(name+".jsonl")
         if path.exists(): ids.update(row["sha"] for row in map(json.loads,path.open()))
     targets={r["sha"]:r["sampled_tests"] for r in map(json.loads,(n/"fixup-states.jsonl").open())}

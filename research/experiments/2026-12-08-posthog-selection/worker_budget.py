@@ -27,6 +27,7 @@ def select(order,cost,limits,positives):
 def main():
     parser=argparse.ArgumentParser()
     for arg in ("repo","data","timings","out"): parser.add_argument(arg,type=Path)
+    parser.add_argument("--portfolio",action="store_true")
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
     data=args.data;n=data/"night"
@@ -37,10 +38,12 @@ def main():
     cost={k:summarize_snapshot(args.timings/k,sha)[0] for k,sha in shas.items()}
     alphas=(0.,.125,.25,.5,.75,1.)
     methods=["cpu","code_encoder","graph","astra"]
+    if args.portfolio: methods[-1:-1]=["portfolio-initialized","portfolio-replay-only"]
     def ranking(method,phase,sha):
         if method=="cpu": folder=n/"mix-coverage-cpu"/phase
         elif method=="code_encoder": folder=n/"query-eval-initialized"/phase
         elif method=="graph": folder=n/"graph-bag"/{"train":"oof-scores","retro":"retro-scores","dev":"dev-scores"}[phase]
+        elif method.startswith("portfolio-"): folder=n/(method+"-full")/phase
         else: folder=n/("ref-module-astra-"+phase)
         return json.loads((folder/(sha+".json")).read_text())
     def evaluate(phase,settings):
@@ -56,6 +59,7 @@ def main():
             y=np.isin(valid,c["gold"])
             overall.update(inventory_files=len(paths),timed_files=len(valid),gold_files=len(c["gold"]),timed_gold_files=int(y.sum()))
             if not np.any(y): continue
+            overall["evaluable_timed_gold_files"]+=int(y.sum())
             overall["evaluable_changes"]+=1
             limits=t.sum()*np.array([.01,.05,.10])
             tie=np.random.default_rng(zlib.crc32(c["sha"].encode())).random(len(paths))[covered]

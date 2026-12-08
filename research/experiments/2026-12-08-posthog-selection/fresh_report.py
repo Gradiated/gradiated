@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter,defaultdict
 import itertools
+import gzip
 import json
 from pathlib import Path
 import zlib
@@ -33,7 +34,15 @@ def main():
     p.add_argument("results",type=Path)
     p.add_argument("out",type=Path)
     p.add_argument("methods",nargs="+",help="method=folder, both frozen primary methods are required")
+    p.add_argument("--audit",required=True,type=Path,help="Label-free PR identity audit")
+    p.add_argument("--state",action="append",default=[],help="cohort=state-manifest; repeated for multiple batches")
     a=p.parse_args()
+    audit=json.loads(a.audit.read_text())["details"]
+    planned=defaultdict(set)
+    for spec in a.state:
+        name,filename=spec.split("=",1)
+        planned[name].update(r["sha"] for r in map(json.loads,Path(filename).open()))
+    attempts=defaultdict(set)
     lock=json.loads(a.lock.read_text())
     labels={r["sha"]:r for r in json.loads(a.blind_cases.read_text())}
     methods=dict((k,Path(v)) for k,v in (s.split("=",1) for s in a.methods))
@@ -44,11 +53,15 @@ def main():
     rejected=defaultdict(Counter)
     for f in sorted(a.results.rglob("*.result.json")):
         r=json.loads(f.read_text())
-        name=("ci_full" if r["src"]=="ci_jest_fail" else
+        name=("ci_forward_reserve" if r["src"]=="reserved_ci_jest_fail" else "ci_full" if r["src"]=="ci_jest_fail" else
               ("edit_targeted" if f.parent.name=="sampled-replay" else "edit_full"))
         s=r["sha"]
+        attempts[name].add(s)
         if r.get("error"):
             rejected[name]["replay_error_attempts"]+=1
+            continue
+        if not audit.get(str(r["pr"]),{}).get("eligible"):
+            rejected[name]["unverified_branch_identity"]+=1
             continue
         if s not in labels:
             rejected[name]["missing_blind_inventory"]+=1
@@ -64,16 +77,23 @@ def main():
             assert records[name][s]["gold"]==gold
         records[name][s]=dict(c,gold=gold,n_other=r["n_other"],pr=r["pr"],branch=r["branch"])
     output={}
-    for name in sorted(set(records)|set(rejected)):
+    for name in sorted(set(records)|set(rejected)|set(planned)):
         cases=list(records[name].values())
         eligible=[c for c in cases if 1<=len(c["gold"])<=5]
         paired=[c for c in eligible if all((f/(c["sha"]+".json")).is_file() for f in ordered.values())]
-        report={"completed_changes":len(cases),"completed_prs":len({c["pr"] for c in cases}),
+        report={"planned":len(planned[name]),"reported_attempts":len(attempts[name]),"without_final_attempt":sorted(planned[name]-attempts[name]),"completed_changes":len(cases),"completed_prs":len({c["pr"] for c in cases}),
                 "zero_confirmed":sum(not c["gold"] for c in cases),"over_five_confirmed":sum(len(c["gold"])>5 for c in cases),
                 "eligible":len(eligible),"paired":len(paired),"paired_prs":len({c["pr"] for c in paired}),
                 "eligible_without_predictions":[c["sha"] for c in eligible if c not in paired],
                 "sum_other_test_statuses":sum(c["n_other"] for c in cases),"exclusions":dict(rejected[name])}
         if paired:
+            for c in paired:
+                with gzip.open(a.blind_cases.parent/"inputs"/(c["sha"]+".json.gz"),"rt") as fp: universe=json.load(fp)["paths"]
+                assert len(universe)==len(set(universe))==c["n_universe_run"] and set(c["gold"])<=set(universe)
+                for folder in ordered.values():
+                    pred=json.loads((folder/(c["sha"]+".json")).read_text())
+                    assert pred["sha"]==c["sha"] and set(pred["paths"])<=set(universe)
+                    if "scores" in pred: assert pred["paths"]==universe
             data,counts=measure(paired,ordered)
             delta=(counts[primary]>0).astype(int)-(counts[reference]>0).astype(int)
             report.update(data)

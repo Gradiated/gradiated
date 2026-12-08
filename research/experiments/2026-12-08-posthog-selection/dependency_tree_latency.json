@@ -1,0 +1,157 @@
+{
+  "environment": "x86_64",
+  "cases": 12,
+  "tree_threads": 2,
+  "scope": "Prepared compact test excerpts and local Git objects on disk. Includes reading texts, rebuilding the revision graph, lexical features and sorting. Excludes remote fetch and creating compact excerpts.",
+  "cold_parser_first": 11.494303562678397,
+  "subsequent_p50_p95": [
+    3.39574449788779,
+    4.137480298988521
+  ],
+  "per_change": [
+    {
+      "sha": "0e92fe91c1879c2f33a3fd423928e5f18635852d",
+      "n": 3115,
+      "nodes": 24883,
+      "edges": 91553,
+      "read_seconds": 0.026540005579590797,
+      "graph_seconds": 10.072547739371657,
+      "lexical_seconds": 1.3895274372771382,
+      "rank_seconds": 0.0056883804500103,
+      "total_seconds": 11.494303562678397,
+      "cached_blobs": 24835
+    },
+    {
+      "sha": "d709f4dac451d4934884a17337c2df35c5556819",
+      "n": 3202,
+      "nodes": 25397,
+      "edges": 93647,
+      "read_seconds": 0.027341721579432487,
+      "graph_seconds": 2.897618212737143,
+      "lexical_seconds": 0.32805685605853796,
+      "rank_seconds": 0.005217231810092926,
+      "total_seconds": 3.2582340221852064,
+      "cached_blobs": 27314
+    },
+    {
+      "sha": "9d6ae3ee39df91c82e9fed765bd62b86e6a6a926",
+      "n": 3254,
+      "nodes": 25793,
+      "edges": 95281,
+      "read_seconds": 0.02352395746856928,
+      "graph_seconds": 2.200147422030568,
+      "lexical_seconds": 0.2831343924626708,
+      "rank_seconds": 0.0074407197535037994,
+      "total_seconds": 2.514246491715312,
+      "cached_blobs": 29074
+    },
+    {
+      "sha": "48daf2096a8d6274ed888813a0dd8850f1bbbae7",
+      "n": 3346,
+      "nodes": 26743,
+      "edges": 99313,
+      "read_seconds": 0.025573134422302246,
+      "graph_seconds": 2.949744080193341,
+      "lexical_seconds": 0.3184500541538,
+      "rank_seconds": 0.01817625854164362,
+      "total_seconds": 3.3119435273110867,
+      "cached_blobs": 32204
+    },
+    {
+      "sha": "60f4884614cc8a66f6801d9d23cdfa8d37e8a184",
+      "n": 3436,
+      "nodes": 27330,
+      "edges": 101641,
+      "read_seconds": 0.034169791266322136,
+      "graph_seconds": 3.014665233902633,
+      "lexical_seconds": 0.3416949035599828,
+      "rank_seconds": 0.0052145691588521,
+      "total_seconds": 3.39574449788779,
+      "cached_blobs": 34720
+    },
+    {
+      "sha": "87fd27c84e6a6e60f4e833af19cc8a864cc38ede",
+      "n": 3537,
+      "nodes": 27946,
+      "edges": 104142,
+      "read_seconds": 0.026196861639618874,
+      "graph_seconds": 3.443869604729116,
+      "lexical_seconds": 0.4041774021461606,
+      "rank_seconds": 0.005549311637878418,
+      "total_seconds": 3.879793180152774,
+      "cached_blobs": 37069
+    },
+    {
+      "sha": "61ef004fe1db1cc4a3666bf65a30c448c1b35424",
+      "n": 3588,
+      "nodes": 28757,
+      "edges": 108276,
+      "read_seconds": 0.033413746394217014,
+      "graph_seconds": 3.0423050886020064,
+      "lexical_seconds": 0.3703160649165511,
+      "rank_seconds": 0.008565379306674004,
+      "total_seconds": 3.4546002792194486,
+      "cached_blobs": 39687
+    },
+    {
+      "sha": "fb2f8d64b64026bcd50adf814483fc503f9c4db1",
+      "n": 3596,
+      "nodes": 28795,
+      "edges": 108381,
+      "read_seconds": 0.026269190944731236,
+      "graph_seconds": 1.285773752257228,
+      "lexical_seconds": 0.2917665112763643,
+      "rank_seconds": 0.007308263331651688,
+      "total_seconds": 1.6111177178099751,
+      "cached_blobs": 40053
+    },
+    {
+      "sha": "88372f0c8c58263f78443083f0d40ad4df55d617",
+      "n": 3720,
+      "nodes": 29381,
+      "edges": 110692,
+      "read_seconds": 0.02760931197553873,
+      "graph_seconds": 3.1709121111780405,
+      "lexical_seconds": 0.41437427420169115,
+      "rank_seconds": 0.005710912868380547,
+      "total_seconds": 3.618606610223651,
+      "cached_blobs": 42601
+    },
+    {
+      "sha": "0a655638f99552e190510f4346e3f28850248f3c",
+      "n": 3861,
+      "nodes": 30224,
+      "edges": 114467,
+      "read_seconds": 0.03754942677915096,
+      "graph_seconds": 3.240652211010456,
+      "lexical_seconds": 0.5217187581583858,
+      "rank_seconds": 0.009419322945177555,
+      "total_seconds": 3.8093397188931704,
+      "cached_blobs": 45340
+    },
+    {
+      "sha": "e18a0f2dcb5819141ab66bf838ddc610faaf538b",
+      "n": 3895,
+      "nodes": 30376,
+      "edges": 115208,
+      "read_seconds": 0.03942673373967409,
+      "graph_seconds": 1.9090402172878385,
+      "lexical_seconds": 0.40639444347471,
+      "rank_seconds": 0.00668718945235014,
+      "total_seconds": 2.3615485839545727,
+      "cached_blobs": 46269
+    },
+    {
+      "sha": "d7f36a612129778f923b800bc903d54ebdd5a995",
+      "n": 3993,
+      "nodes": 30931,
+      "edges": 117425,
+      "read_seconds": 0.03198481164872646,
+      "graph_seconds": 3.888944713398814,
+      "lexical_seconds": 0.4676260557025671,
+      "rank_seconds": 0.006611837074160576,
+      "total_seconds": 4.395167417824268,
+      "cached_blobs": 49626
+    }
+  ]
+}

@@ -1,0 +1,266 @@
+{
+  "fixed_tree_ablation": {
+    "lexical_only": {
+      "dev": {
+        "caught": [
+          13,
+          15,
+          16
+        ],
+        "files": [
+          13,
+          16,
+          17
+        ]
+      },
+      "retro": {
+        "caught": [
+          40,
+          54,
+          60
+        ],
+        "files": [
+          48,
+          65,
+          74
+        ]
+      }
+    },
+    "graph_only": {
+      "dev": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "retro": {
+        "caught": [
+          52,
+          63,
+          63
+        ],
+        "files": [
+          60,
+          76,
+          77
+        ]
+      }
+    },
+    "lexical_graph_degrees": {
+      "dev": {
+        "caught": [
+          13,
+          14,
+          15
+        ],
+        "files": [
+          13,
+          15,
+          16
+        ]
+      },
+      "retro": {
+        "caught": [
+          42,
+          55,
+          59
+        ],
+        "files": [
+          50,
+          66,
+          72
+        ]
+      }
+    },
+    "lexical_graph_1hop": {
+      "dev": {
+        "caught": [
+          14,
+          16,
+          16
+        ],
+        "files": [
+          14,
+          17,
+          17
+        ]
+      },
+      "retro": {
+        "caught": [
+          49,
+          57,
+          64
+        ],
+        "files": [
+          58,
+          72,
+          81
+        ]
+      }
+    },
+    "lexical_graph_2hops": {
+      "dev": {
+        "caught": [
+          15,
+          16,
+          16
+        ],
+        "files": [
+          16,
+          17,
+          17
+        ]
+      },
+      "retro": {
+        "caught": [
+          55,
+          61,
+          65
+        ],
+        "files": [
+          65,
+          76,
+          81
+        ]
+      }
+    },
+    "lexical_ordinary_diffusion": {
+      "dev": {
+        "caught": [
+          15,
+          15,
+          16
+        ],
+        "files": [
+          16,
+          16,
+          17
+        ]
+      },
+      "retro": {
+        "caught": [
+          51,
+          61,
+          64
+        ],
+        "files": [
+          60,
+          75,
+          79
+        ]
+      }
+    },
+    "lexical_symbol_diffusion": {
+      "dev": {
+        "caught": [
+          15,
+          16,
+          16
+        ],
+        "files": [
+          16,
+          17,
+          17
+        ]
+      },
+      "retro": {
+        "caught": [
+          56,
+          62,
+          65
+        ],
+        "files": [
+          66,
+          77,
+          80
+        ]
+      }
+    },
+    "all_features": {
+      "dev": {
+        "caught": [
+          15,
+          16,
+          16
+        ],
+        "files": [
+          16,
+          17,
+          17
+        ]
+      },
+      "retro": {
+        "caught": [
+          56,
+          61,
+          65
+        ],
+        "files": [
+          65,
+          75,
+          80
+        ]
+      }
+    }
+  },
+  "coverage": {
+    "dev": [
+      {
+        "hops": 1,
+        "changes_with_reachable_target": 10,
+        "reachable_targets": 10,
+        "mean_inventory_reached": 0.09968204518309476
+      },
+      {
+        "hops": 2,
+        "changes_with_reachable_target": 16,
+        "reachable_targets": 17,
+        "mean_inventory_reached": 0.23025721286458212
+      },
+      {
+        "hops": 3,
+        "changes_with_reachable_target": 16,
+        "reachable_targets": 17,
+        "mean_inventory_reached": 0.29797057576103925
+      },
+      {
+        "hops": 6,
+        "changes_with_reachable_target": 16,
+        "reachable_targets": 17,
+        "mean_inventory_reached": 0.4688259161158268
+      }
+    ],
+    "retro": [
+      {
+        "hops": 1,
+        "changes_with_reachable_target": 42,
+        "reachable_targets": 53,
+        "mean_inventory_reached": 0.04924221261612284
+      },
+      {
+        "hops": 2,
+        "changes_with_reachable_target": 61,
+        "reachable_targets": 79,
+        "mean_inventory_reached": 0.19810926123000686
+      },
+      {
+        "hops": 3,
+        "changes_with_reachable_target": 65,
+        "reachable_targets": 87,
+        "mean_inventory_reached": 0.29546689565615963
+      },
+      {
+        "hops": 6,
+        "changes_with_reachable_target": 65,
+        "reachable_targets": 87,
+        "mean_inventory_reached": 0.501537452899645
+      }
+    ]
+  }
+}

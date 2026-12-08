@@ -9,5 +9,12 @@
   },
   "replay_manifest_sha256": "cf5462b0997e93dfe8f14e8d900ccd2322ea9ed3558a6a71b7f68dad5d53409b",
   "base_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
-  "alternative_coder_revision": "ea3f2471cf1b1f0db85067f1ef93848e38e88c25"
+  "alternative_coder_revision": "ea3f2471cf1b1f0db85067f1ef93848e38e88c25",
+  "published_replay_manifest": {
+    "file": "replay_manifest.json",
+    "sha256": "908a5e7d88d0f4bf16fd97584f0245569258d8e322ccaa1fc412a3ab222b4cb9",
+    "cases": 285,
+    "distinct_paths": 4771,
+    "verified_identical_to_original": true
+  }
 }

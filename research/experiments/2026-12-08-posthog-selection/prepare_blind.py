@@ -39,8 +39,12 @@ def main():
             if probe.returncode:
                 missing.append(oid)
         for oid in missing:
-            subprocess.run(["git","-C",str(a.repo),"fetch","--no-tags","--no-write-fetch-head","origin",oid],check=True,timeout=240)
-        non_test=[x for x in data["changed"] if not re.search(r"\.(?:test|spec)\.[jt]sx?$",x)]
+            subprocess.run(["git","-C",str(a.repo),"fetch","--no-tags","--no-write-fetch-head","origin",oid+":refs/tsel/snapshots/"+oid],check=True,timeout=240)
+        for oid in (s,base):
+            subprocess.run(["git","-C",str(a.repo),"update-ref","refs/tsel/snapshots/"+oid,oid],check=True,timeout=30)
+        changed=subprocess.check_output(["git","-C",str(a.repo),"diff","--name-only","--no-renames","--diff-filter=d","-z",base,s],timeout=90)
+        present=[path.decode("utf8","surrogateescape") for path in changed.split(b"\0") if path]
+        non_test=sorted(x for x in present if not re.search(r"\.(?:test|spec)\.[jt]sx?$",x))
         records.append(dict(sha=s,merge_base=base,src=non_test,n_universe_run=len(data["paths"]),gold=[],**state.get(s,{})))
         pools.append(dict(sha=s,paths=data["paths"]))
     case_file=a.output/"blind-cases.json"

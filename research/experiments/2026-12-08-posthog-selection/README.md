@@ -6,7 +6,7 @@ The primary metric asks whether the first 1% of all eligible test files contains
 
 ## Reproducing the first fine-tune
 
-The compressed manifest contains public PR and merge-base SHAs, changed source paths, failing paths, candidate universes, and the original sampled training paths. Training and evaluation require access to the historical PR commit objects. A checkout of the current default branch alone can lack them. Supply the historical PostHog repository as the first argument.
+The tracked [replay manifest](replay_manifest.json) contains public PR and merge-base SHAs, changed source paths, failing paths, candidate universes, and the original sampled training paths. Training and evaluation require access to the historical PR commit objects. A checkout of the current default branch alone can lack them. Supply the historical PostHog repository as the first argument.
 
 ```bash
 python unpack_manifest.py /path/to/posthog work/train --split pointwise
@@ -23,3 +23,17 @@ The original reranker revision was `e61197ed45024b0ed8a2d74b80b4d909f1255473`. R
 `score_pairs.py` writes one JSON file per PR with aligned `paths`, `scores` and elapsed seconds. Sort by descending score and take the requested count. `compare.py` uses a fixed per-SHA random seed for tied scores and resamples whole branches for confidence intervals. The checkpoint identity is in [artifacts.json](artifacts.json).
 
 [October controls](october_reference.json), [retrospective controls](retrospective_reference.json), [history fusion](history_fusion.json), [portable lexical trees](portable_tree.json), [hard-negative checkpoint selection](listwise_selection.json), and [two-view development selection](multiview_development.json) give the measured counts. Additional candidates and fresh replays are in progress.
+
+## Frozen dependency model
+
+The 151,741-byte [dependency tree](dependency_tree.txt) ranks the complete eligible inventory using lexical overlap and the import graph at the PR revision. Training and model selection precede the fresh outcomes. Its locked identity and inclusion rules are in [the confirmation record](dependency_tree_lock.json). The [paired retrospective comparison](dependency_tree_vs_astra.json) reports 56 of 66 failing changes at a 1% budget versus 52 for code-aware Astra.
+
+After reconstructing the retrospective inputs with the command above, run the following from this experiment directory.
+
+```bash
+python dependency.py /path/to/posthog work/retro work/graph
+python score_tree.py work/retro/inputs work/graph dependency_tree.txt work/tree-scores
+python compare.py work/retro/cases.json work/tree-metrics.json tree=work/tree-scores
+```
+
+Per-file coverage is cached only from mainline revisions predating the evaluation split. Fresh reports distinguish newly dated CI failures, independently reserved historical CI heads and PRs sampled by a later edit to a test. No new PR labels are used to choose the frozen model.

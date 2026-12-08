@@ -20,7 +20,7 @@ export const roadmapEntries: readonly RoadmapEntry[] = [
     release: {
       date: "2026-11-18",
       links: [
-        { label: "API", href: "/docs/systemone-sdk/" },
+        { label: "Details", href: "/models/linden-1/" },
         { label: "Weights", href: "https://huggingface.co/gradiated/linden-1" },
       ],
     },

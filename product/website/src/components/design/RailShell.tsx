@@ -483,7 +483,8 @@ const RevealList = ({
         <a className="gr-rail-model" href={model.href} key={model.href}>
           <ModelTile {...model} />
           <span className="gr-rail-model-name">
-            {model.name} <Arrow />
+            <span className="gr-rail-model-text">{model.name}</span>
+            <Arrow />
           </span>
         </a>
       ))}
@@ -497,7 +498,8 @@ const RevealList = ({
           </span>
           <span className="gr-rail-paper-text">
             <span className="gr-rail-model-name">
-              {paper.name} <Arrow />
+              <span className="gr-rail-model-text">{paper.name}</span>
+              <Arrow />
             </span>
             <span className="gr-rail-paper-expanded">{paper.expanded}</span>
           </span>

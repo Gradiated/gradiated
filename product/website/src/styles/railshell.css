@@ -774,8 +774,29 @@
   clip-path: inset(0);
 }
 
+/* A name stays on one line with its arrow: a long one is cut short with
+   an ellipsis rather than leaving the arrow on a line of its own. */
 .gr-rail-model-name {
-  display: inline-block;
+  display: flex;
+  align-items: center;
+  /* The word space the arrow had when it followed the name inline. */
+  gap: 0.25em;
+  min-width: 0;
+}
+
+.gr-rail-model-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gr-rail-model-name .gr-arrow {
+  flex: none;
+}
+
+.gr-rail-paper-text {
+  min-width: 0;
 }
 
 /* The arrow as a glyph in the line: the flex gap it used to get, set as

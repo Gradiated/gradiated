@@ -17,7 +17,7 @@ from transformers.utils import logging
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("data",type=Path)
-    parser.add_argument("family",choices=("qwen","nomic"))
+    parser.add_argument("family",choices=("qwen","nomic","codet5"))
     parser.add_argument("partition",type=int)
     parser.add_argument("--parts",type=int,default=4)
     parser.add_argument("--batch",type=int,default=72)
@@ -31,7 +31,7 @@ def main():
     output.mkdir(exist_ok=True,parents=True)
     tok=AutoTokenizer.from_pretrained(path,local_files_only=True)
     opts={"local_files_only":True,"torch_dtype":torch.bfloat16}
-    if args.family=="nomic":
+    if args.family in ("nomic","codet5"):
         opts.update(trust_remote_code=True)
     else:
         opts.update(attn_implementation="sdpa")
@@ -62,8 +62,12 @@ def main():
             width=max(map(len,part))
             ids=torch.tensor([s+[tok.pad_token_id]*(width-len(s)) for s in part],device="cuda")
             masks=torch.tensor([[1]*len(s)+[0]*(width-len(s)) for s in part],device="cuda")
-            hidden=model(input_ids=ids,attention_mask=masks).last_hidden_state
-            pooled=(hidden[:,0] if args.family=="nomic" else hidden[torch.arange(len(ix),device="cuda"),masks.sum(1)-1])
+            output=model(input_ids=ids,attention_mask=masks)
+            if args.family=="codet5":
+                pooled=output
+            else:
+                hidden=output.last_hidden_state
+                pooled=(hidden[:,0] if args.family=="nomic" else hidden[torch.arange(len(ix),device="cuda"),masks.sum(1)-1])
             arr=normalize(pooled.float(),dim=-1).half().cpu().numpy()
             if outputs is None:
                 outputs=np.empty((len(seqs),arr.shape[1]),np.float16)
@@ -102,6 +106,7 @@ def main():
     sec=time.monotonic()-started
     instruction=("Represent this query for searching relevant code: " if args.family=="nomic" else
                  "Instruct: Retrieve a Jest test whose behavior could fail after this source change.\nQuery: ")
+    if args.family=="codet5":instruction=""
     q_count=0
     for stage in (() if args.documents_only else ("train","dev","retro","fresh")):
         folder=output/stage

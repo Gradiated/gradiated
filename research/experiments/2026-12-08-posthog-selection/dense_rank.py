@@ -76,7 +76,7 @@ class Corpus:
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("data",type=Path)
-    parser.add_argument("family",choices=("qwen","nomic"))
+    parser.add_argument("family",choices=("qwen","nomic","codet5"))
     parser.add_argument("mode",choices=("raw","fit","predict"))
     parser.add_argument("part",type=int)
     args=parser.parse_args()

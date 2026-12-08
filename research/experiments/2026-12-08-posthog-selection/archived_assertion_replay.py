@@ -14,9 +14,10 @@ def main():
     p=argparse.ArgumentParser()
     for arg in ("repo","frame","out","worktrees"):p.add_argument(arg,type=Path)
     p.add_argument("--workers",type=int,default=3)
+    p.add_argument("--retry-inconclusive",type=Path,help="Previous result directory. Rebuild historical hogvm and retry inconclusive observations only.")
     a=p.parse_args();a.out.mkdir(exist_ok=True,parents=True);a.worktrees.mkdir(exist_ok=True,parents=True)
     env=dict(PATH=str(Path.home()/"node/bin")+":"+os.environ["PATH"],HOME=str(Path.home()),CI="1",TZ="UTC",
-             NODE_OPTIONS="--max-old-space-size=6144",GIT_TERMINAL_PROMPT="0",LANG="C.UTF-8")
+             NODE_OPTIONS="--max-old-space-size=6144",GIT_TERMINAL_PROMPT="0",LANG="C.UTF-8",PARCEL_WORKERS="2",RAYON_NUM_THREADS="2")
     rows=list(map(json.loads,a.frame.open()))
     def run(args,cwd,timeout,check=True):
         with subprocess.Popen(list(map(str,args)),cwd=cwd,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True) as proc:
@@ -54,14 +55,24 @@ def main():
             if pin!=lock:
                 run(["pnpm","install","--frozen-lockfile","--prefer-offline","--ignore-scripts"],wt,900);lock=pin
             run(["pnpm","run","build:products"],wt/"frontend",400)
+            if a.retry_inconclusive and (wt/"common/hogvm/typescript/package.json").is_file():
+                run(["pnpm","--filter=@posthog/hogvm","run","build"],wt,360)
         for c in queue:
             s=c["sha"];dest=a.out/(s+".json")
             if dest.exists():continue
             t=time.monotonic();result={}
+            candidates=c["sampled_tests"]
+            if a.retry_inconclusive:
+                original=a.retry_inconclusive/(s+".json")
+                if not original.is_file():continue
+                previous=json.loads(original.read_bytes())
+                assert previous["sha"]==s
+                if "error" not in previous:
+                    candidates=[p for p,v in previous["first"].items() if v=="other"]
             try:
-                prepare(s)
-                changed=set(run(["git","diff","--name-only","--no-renames","-z",c["merge_base"],s],wt,90).decode().split("\0"))
-                samples=[p for p in c["sampled_tests"] if p not in changed]
+                if candidates:prepare(s)
+                changed=set(run(["git","diff","--name-only","--no-renames","-z",c["merge_base"],s],wt,90).decode().split("\0")) if candidates else set()
+                samples=[p for p in candidates if p not in changed]
                 first=tests(wt,samples);failed=[p for p,v in first.items() if v=="fail"]
                 second=tests(wt,failed);stable=[p for p in failed if second[p]=="fail"]
                 if stable:prepare(c["merge_base"])

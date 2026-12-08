@@ -16,8 +16,9 @@ from dense_rank import compare_chunks, Corpus, load_documents
 
 
 class Queries:
-    def __init__(self, tokenizer):
+    def __init__(self, tokenizer, family="nomic"):
         self.tok=tokenizer
+        self.family=family
         self.cache={}
 
     def chunks(self,path):
@@ -26,6 +27,8 @@ class Queries:
         with gzip.open(path,"rt") as fp:
             r=json.load(fp)
         instruction="Represent this query for searching relevant code: "
+        if self.family=="qwen": instruction="Instruct: Retrieve a Jest test whose behavior could fail after this source change.\nQuery: "
+        if self.family=="codet5": instruction=""
         entries=[("",r["compact"]),("Changed files:\n","\n".join(r["changed_paths"])),*[(p+"\n",v) for p,v in r["diff"]]]
         output=[]
         for prefix,body in entries:
@@ -42,8 +45,11 @@ class Queries:
         n=max(map(len,rows))
         ids=torch.tensor([v+[self.tok.pad_token_id]*(n-len(v)) for v in rows],device="cuda")
         mask=torch.tensor([[1]*len(v)+[0]*(n-len(v)) for v in rows],device="cuda")
-        hidden=model(input_ids=ids,attention_mask=mask).last_hidden_state
-        return normalize(hidden[:,0].float(),dim=-1)
+        output=model(input_ids=ids,attention_mask=mask)
+        if self.family=="codet5":return normalize(output.float(),dim=-1)
+        hidden=output.last_hidden_state
+        pooled=hidden[torch.arange(len(rows),device="cuda"),mask.sum(1)-1] if self.family=="qwen" else hidden[:,0]
+        return normalize(pooled.float(),dim=-1)
 
 
 def main():
@@ -53,6 +59,7 @@ def main():
     parser.add_argument("out",type=Path)
     parser.add_argument("mode",choices=("weak","replay","predict"))
     parser.add_argument("--init",type=Path)
+    parser.add_argument("--family",choices=("nomic","qwen","codet5"),default="nomic")
     parser.add_argument("--observed-controls",action="store_true",help="Pretrain only against tested passing inverse-fix controls")
     parser.add_argument("--structural-negatives",type=Path)
     parser.add_argument("--failure-focused",action="store_true")
@@ -65,14 +72,15 @@ def main():
     rng=random.Random(3107)
     torch.manual_seed(249)
     torch.set_num_threads(2)
-    base_path=args.data/"models/nomic"
+    base_path=args.data/"models"/args.family
     tok=AutoTokenizer.from_pretrained(base_path,local_files_only=True)
-    queries=Queries(tok)
+    queries=Queries(tok,args.family)
     base=AutoModel.from_pretrained(base_path,trust_remote_code=True,torch_dtype=torch.bfloat16,local_files_only=True).cuda()
     if args.init:
         model=PeftModel.from_pretrained(base,args.init,is_trainable=args.mode!="predict")
     else:
-        model=get_peft_model(base,LoraConfig(r=8,lora_alpha=16,lora_dropout=.05,target_modules=["Wqkv","out_proj"]))
+        modules={"nomic":["Wqkv","out_proj"],"qwen":["q_proj","v_proj"],"codet5":["q","v"]}[args.family]
+        model=get_peft_model(base,LoraConfig(r=8,lora_alpha=16,lora_dropout=.05,target_modules=modules))
     total=sum(p.numel() for p in model.parameters())
     mutable=sum(p.numel() for p in model.parameters() if p.requires_grad)
     assert total < 1_000_000_000
@@ -89,7 +97,7 @@ def main():
     hard_by_sha={}
     teacher_by_sha={}
     if args.mode=="weak":
-        bank=load_documents(args.weak/"encoded/nomic")
+        bank=load_documents(args.weak/"encoded"/args.family)
         for f in sorted((args.weak/"corpus").glob("*.json.gz")):
             with gzip.open(f,"rt") as fp: item=json.load(fp)
             sha=item["sha"]
@@ -104,7 +112,7 @@ def main():
         epochs=(2,7) if args.observed_controls else (1,3)
         output=args.out
     else:
-        corpus=Corpus(args.data,"nomic")
+        corpus=Corpus(args.data,args.family)
         folds=json.loads((args.data/"folds.json").read_text())
         gold=json.loads((args.data/"training-gold.json").read_text())
         bank=corpus.docs
@@ -114,7 +122,7 @@ def main():
             records[sha]=args.data/phase/(sha+".json.gz")
             if phase!="train" or folds[sha]==args.part:
                 continue
-            with np.load(args.data/"rank/nomic/raw/train"/(sha+".npz")) as f:
+            with np.load(args.data/"rank"/args.family/"raw/train"/(sha+".npz")) as f:
                 scores=f["values"][:,2]
             pos=[k for p,k in zip(paths,keys,strict=True) if p in gold[sha]]
             neg=[keys[i] for i in np.argsort(-scores,kind="stable") if paths[i] not in gold[sha]]

@@ -232,6 +232,13 @@ const DocsH3 = (props: ComponentPropsWithoutRef<"h3">): ReactElement => (
   <DocsHeading {...props} as="h3" />
 );
 
+const DocsLink = (props: ComponentPropsWithoutRef<"a">): ReactElement =>
+  props.href?.startsWith("#") ? (
+    <a {...props} />
+  ) : (
+    <a {...props} rel="noreferrer" target="_blank" />
+  );
+
 type Labelled = { children: ReactNode; label: string };
 
 export const DocsCodeTab = ({ children }: Labelled): ReactElement => (
@@ -545,6 +552,7 @@ const DocsBody = (): ReactElement => {
               <article className="gr-doc-main gr-prose" ref={article}>
                 <Content
                   components={{
+                    a: DocsLink,
                     h2: DocsH2,
                     h3: DocsH3,
                     pre: DocsPre,

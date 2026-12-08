@@ -185,7 +185,9 @@ if (job.datasetVersion != null) {
   for await (const version of dataset.versions()) {
     if (version.version !== job.datasetVersion) continue;
     if (version.state === "ready") {
-      for await (const record of dataset.records({ version: version.version })) {
+      for await (const record of dataset.records({
+        version: version.version,
+      })) {
         console.log(record.id, record.metrics);
       }
     } else {

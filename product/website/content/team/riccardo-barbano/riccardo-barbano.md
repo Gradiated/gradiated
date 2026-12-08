@@ -25,7 +25,7 @@ is not shown, so delete nothing: fill in what you want. -->
 
 I’m a post-training researcher at Gradiated. Before that, I was a postdoctoral researcher in computer science at University College London.
 
-My research is in probabilistic machine learning and generative modelling. I focus on post-training diffusion models and adapting pre-trained models to new data. I explore how reinforcement learning, efficient fine-tuning and inference-time steering can improve what models can do and guide their behaviour to meet specific goals and constraints. This builds on my earlier research in Bayesian deep learning, uncertainty estimation and methods for adapting and coordinating diffusion and flow models.
+My research interests are in probabilistic machine learning and generative modelling. I focus on post-training diffusion models and adapting pre-trained models to new data. I’m particularly interested in how reinforcement learning, efficient fine-tuning and inference-time steering can improve what models can do and guide their behaviour to meet specific goals and constraints. This builds on my earlier research in Bayesian deep learning, uncertainty estimation and methods for adapting and coordinating diffusion and flow models.
 
 I came to machine learning through my MEng at Imperial College London. I went on to complete an MPhil in Machine Learning and Machine Intelligence at the University of Cambridge and a PhD at University College London, where I applied Bayesian deep learning to scientific computing.
 

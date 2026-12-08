@@ -1,4 +1,10 @@
-import { createContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import type { ReactElement, ReactNode } from "react";
 
@@ -19,6 +25,11 @@ import { Tabs } from "./Tabs";
  * Copy takes `copyText` when the caller has the source as a string, and
  * otherwise the text of the visible <pre>, so a sample rendered from Markdown
  * copies exactly what is on screen.
+ *
+ * When the tabs no longer fit beside the bar's other controls, they become a
+ * select styled like the site's form fields: a scrolling row of half-hidden
+ * languages hides the choice it exists to offer. Whether they fit depends on
+ * the labels as much as the width, so it is measured, not set at a breakpoint.
  */
 
 type Choice = {
@@ -116,10 +127,66 @@ export const CodeWindow = ({
   value?: string;
 }): ReactElement => {
   const body = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const meta = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLSpanElement | null>(null);
   const [copied, copy] = useCopied();
+  const [inner, setInner] = useState(tabs?.[0]);
+  const [narrow, setNarrow] = useState(false);
   const hasTabs = Boolean(tabs && tabs.length > 0);
+  const current = value ?? inner;
   const gutter = lineNumbers && copyText !== undefined;
+  const tabsKey = tabs?.join("\n") ?? "";
+
+  const choose = (option: string, target?: HTMLElement) => {
+    setInner(option);
+    onChange?.(option, target);
+  };
+
+  /* The tabs stay laid out (hidden, when the select stands in) so they can
+     always be measured, and the choice never depends on which is showing. */
+  useLayoutEffect(() => {
+    const barEl = bar.current;
+    if (!hasTabs || !barEl) return;
+
+    const fit = () => {
+      /* From the first label to the last: the row itself stretches to the
+         bar, so its own width says nothing about what the labels need. */
+      const labels = barEl.querySelectorAll<HTMLElement>(
+        ":scope > .gr-tabs .gr-tab",
+      );
+      if (labels.length === 0) return;
+      const needed =
+        labels[labels.length - 1].getBoundingClientRect().right -
+        labels[0].getBoundingClientRect().left;
+
+      /* The controls by what they hold, not their box, which can stretch. */
+      const controls = [...(meta.current?.children ?? [])]
+        .map((child) => child.getBoundingClientRect())
+        .filter((box) => box.width > 1);
+      const controlsWidth =
+        controls.length > 0
+          ? Math.max(...controls.map((box) => box.right)) -
+            Math.min(...controls.map((box) => box.left))
+          : 0;
+
+      const style = getComputedStyle(barEl);
+      const room =
+        barEl.clientWidth -
+        parseFloat(style.paddingInlineStart) -
+        parseFloat(style.paddingInlineEnd) -
+        parseFloat(style.columnGap || "0") -
+        controlsWidth;
+      setNarrow(needed > room);
+    };
+
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(barEl);
+    void document.fonts?.ready.then(fit);
+
+    return () => observer.disconnect();
+  }, [hasTabs, tabsKey]);
 
   const onCopy = () => {
     const text =
@@ -129,21 +196,39 @@ export const CodeWindow = ({
 
   return (
     <div className={`gr-codewin${className ? ` ${className}` : ""}`}>
-      <div className="gr-codewin-bar">
+      <div
+        className="gr-codewin-bar"
+        data-narrow={(hasTabs && narrow) || undefined}
+        ref={bar}
+      >
+        {hasTabs && narrow ? (
+          <select
+            aria-label={label}
+            className="gr-select gr-codewin-select"
+            onChange={(event) => choose(event.target.value, event.target)}
+            value={current}
+          >
+            {tabs!.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        ) : null}
         {hasTabs ? (
           <Tabs
             label={label}
-            onChange={onChange}
+            onChange={choose}
             options={tabs!}
             quiet
-            value={value}
+            value={current}
           />
         ) : caption ? (
           <span className="gr-codewin-caption">{caption}</span>
         ) : (
           <span />
         )}
-        <div className="gr-codewin-meta">
+        <div className="gr-codewin-meta" ref={meta}>
           {filename ? (
             <span className="gr-codewin-file">{filename}</span>
           ) : null}
@@ -176,11 +261,11 @@ export const CodeWindow = ({
         </div>
       </div>
       <div
-        aria-label={hasTabs ? value : undefined}
+        aria-label={hasTabs ? current : undefined}
         className="gr-codewin-body"
         data-gutter={gutter || undefined}
         ref={body}
-        role={hasTabs ? "tabpanel" : undefined}
+        role={hasTabs && !narrow ? "tabpanel" : undefined}
       >
         {gutter ? (
           <span aria-hidden="true" className="gr-codewin-lines">

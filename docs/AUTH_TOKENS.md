@@ -134,15 +134,12 @@ better-auth's `oauthProvider` itself rather than by our own token code.
   reuse detection, revocable, 30 days.
 - **One token endpoint**, `/api/auth/oauth2/token`, for every client: the CLI
   (`grad login`, the device flow), MCP clients and our services.
-- **Two user clients hold training tokens:** grad's CLI (`grad-cli`) and the
-  console (its tokens are signed from the session). Dynamic registration is
-  for MCP clients only: a registered client cannot ask for the training scope
-  or resource, and the token, device and authorize endpoints refuse the
-  training resource to any other client, so a third-party app a workspace
-  admin consents to never gets grad rights. grad-server keeps a matching
-  client allowlist. Each request names its audience
-  with an RFC 8707 `resource`. A refresh may name another resource the grant
-  consented to.
+- **The CLI and console hold direct training tokens.** Dynamic registration is
+  for MCP clients. They request the MCP resource and scope to work in the
+  workspace the user consents to. The hosted MCP service exchanges that access
+  token privately for a delegated training token when a training tool needs it.
+  Grad verifies the service delegation and the member's current workspace role.
+  Each access token has one resource audience.
 - **`grad_` API keys** stay the long-lived machine credential, verified exactly
   as today by every service. They are never exchanged for JWTs, and nothing in
   this plan changes how a `grad_` key is accepted.
@@ -153,7 +150,7 @@ better-auth's `oauthProvider` itself rather than by our own token code.
 
 | `resource` | `aud` | Verifier | Granted to |
 | --- | --- | --- | --- |
-| `https://api.gradiated.com` (today's `BETTER_AUTH_URL`) | `https://api.gradiated.com` | grad-server | `grad-cli` and the console only (scope `training`) |
+| `https://api.gradiated.com` (today's `BETTER_AUTH_URL`) | `https://api.gradiated.com` | grad-server | `grad-cli` and the console (scope `training`), hosted MCP by delegation (scope `training:mcp`) |
 | `https://mcp.gradiated.com/mcp` (today's `MCP_RESOURCE_URL`) | same | Product API public routes | MCP clients, registered dynamically (scope `mcp`) |
 | `https://api.gradiated.com/internal` | same | Product API internal routes | Service clients only |
 
@@ -322,7 +319,7 @@ scanning partner program, and `grada_` once issued in volume:
 | `client_id`, `azp` | The OAuth client that obtained the token. `client_id` is required and non-empty: every verifier (both libraries and the gateway) refuses a token without it. |
 | `act` | Only on delegated tokens (RFC 8693 §4.1): `{"sub": "service:grad"}`. Nested `act` is refused. |
 | `org`, `ws` | UUIDs. Required on user and delegated tokens. Service tokens carry none; a service names the workspace per request (as `X-Gradiated-Workspace` does today) and its scope says it may. |
-| `scope` | Space-separated: `training`, `mcp`, `models:deploy`, `models:read`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`. The product-to-grad channel migration adds `artifacts:resolve` and `integrations:callback` for issuer-signed `service:api` tokens with the training audience. `traces:pull` comes with the route that accepts it. `inference` and `inference:eval` come with the gateway (open question 13). |
+| `scope` | Space-separated: `training`, `mcp`, `training:mcp`, `models:deploy`, `models:read`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`. The product-to-grad channel migration adds `artifacts:resolve` and `integrations:callback` for issuer-signed `service:api` tokens with the training audience. `traces:pull` comes with the route that accepts it. `inference` and `inference:eval` come with the gateway (open question 13). |
 | `iat`, `exp` | Required; `exp - iat` ≤ 600. |
 | `jti`, `sid` | Audit only; not tracked for replay. |
 
@@ -371,10 +368,9 @@ device-code grant) as the built-in client `grad-cli`: resource
 `https://api.gradiated.com`, scope `training offline_access`, and refreshes
 for that resource. MCP clients register dynamically (MCP scopes and the MCP
 resource only) and use auth code + PKCE. Only `grad-cli` and the console hold
-training tokens: registering for the training scope or resource is
-`invalid_scope`, and `/authorize`, `/device/code` and `/token` answer
-`invalid_target` to any other client that names the training resource, even
-one registered before this rule. A client names one `resource` per
+direct training tokens. Registration and direct grants reject the training
+scope or resource for other user clients. The hosted MCP service has a
+separate delegated grant. A client names one `resource` per
 audience it needs (RFC 8707 allows repeating it). Every token request (code,
 refresh) names exactly one `resource` when the client is registered for
 several, so `aud` is always one value; a client registered for one resource
@@ -420,6 +416,20 @@ user's token. No refresh token is issued. `models:deploy` does not imply
 obtained (an app registered dynamically with the `training` scope) is refused
 with `invalid_grant`: deploy power reaches grad-server only through grad's
 own login and the console.
+
+**MCP acting for a user** (training tools). The hosted server exchanges the
+member's MCP-audience access token, with the `mcp` scope, at the same private
+token endpoint. It authenticates as `service:mcp` using the projected token
+for `system:serviceaccount:gradiated:mcp`. The client can exchange only for
+the training audience and `training:mcp` scope. The issuer rechecks
+membership and keeps the subject, organization and workspace from the user's
+grant. It caps expiry at five minutes and at the subject token's expiry.
+
+Grad requires both the `service:mcp` client and its matching actor claim.
+It intersects the current workspace role with dataset read/write, run
+read/write and artifact read permissions. The hosted server keeps the
+delegated token internally and the client continues to use its original
+MCP connection for all tool calls.
 
 **A service with no user** (billing, prices, integrations, traces, evals).
 `grant_type=client_credentials` with the same client authentication,

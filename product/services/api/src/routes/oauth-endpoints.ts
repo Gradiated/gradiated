@@ -20,7 +20,12 @@ import {
   type OAuthResources,
 } from "../auth/access-tokens.js";
 import { readBearer } from "../auth/credentials.js";
-import { hasMixedScopes, TOKEN_EXCHANGE_GRANT_TYPE } from "../auth/oauth.js";
+import { isInCluster } from "../auth/in-cluster.js";
+import {
+  hasMixedScopes,
+  MCP_SERVICE_CLIENT_ID,
+  TOKEN_EXCHANGE_GRANT_TYPE,
+} from "../auth/oauth.js";
 import { SERVICE_ACCOUNT_ASSERTION_TYPE } from "../auth/service-accounts.js";
 
 // docs/AUTH_TOKENS.md §5: grad's CLI is the only OAuth client that holds
@@ -511,9 +516,16 @@ export const registerOAuthEndpointRoutes = (
 
       params.resource = [resource];
     }
+    const mcpExchange =
+      grantType === TOKEN_EXCHANGE_GRANT_TYPE &&
+      clientId === MCP_SERVICE_CLIENT_ID &&
+      first(params, "client_assertion_type") ===
+        SERVICE_ACCOUNT_ASSERTION_TYPE &&
+      isInCluster(context.req.raw.headers);
     if (
       (params.resource ?? []).includes(resources.training) &&
-      !mayHoldTraining(clientId)
+      !mayHoldTraining(clientId) &&
+      !mcpExchange
     )
       return trainingRefused();
 

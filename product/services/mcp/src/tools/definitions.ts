@@ -18,7 +18,7 @@ export type ContextParameter = (typeof CONTEXT_PARAMETERS)[number];
 export interface ToolArgument {
   name: string;
   field: string;
-  location: "path" | "query" | "body";
+  location: "path" | "query" | "body" | "header";
 }
 
 export interface FixedArgument {
@@ -40,7 +40,9 @@ export interface ToolDefinition {
   description: string;
   method: Method;
   path: string;
-  upstream: "api" | "inference";
+  upstream: "api" | "inference" | "training";
+  view?: "training-curve";
+  defaults?: Record<string, unknown>;
   inputSchema: ObjectSchema & {
     properties: Record<string, JsonSchema>;
     required: string[];

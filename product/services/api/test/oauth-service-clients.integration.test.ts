@@ -39,6 +39,7 @@ const jwksUrl = `${clusterIssuer}/keys`;
 const tokenEndpoint = `${baseUrl}/api/auth/oauth2/token`;
 const internalResource = `${baseUrl}/internal`;
 const gradAccount = "system:serviceaccount:training:grad-server";
+const mcpAccount = "system:serviceaccount:gradiated:mcp";
 
 const cluster = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const stranger = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -82,6 +83,16 @@ const serviceAccountToken = (
   return `${signed}.${sign("RSA-SHA256", Buffer.from(signed), key).toString("base64url")}`;
 };
 
+const mcpAssertion = () =>
+  serviceAccountToken({
+    sub: mcpAccount,
+    "kubernetes.io": {
+      namespace: "gradiated",
+      pod: { name: "mcp-fixture", uid: randomUUID() },
+      serviceaccount: { name: "mcp", uid: randomUUID() },
+    },
+  });
+
 describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
   let harness: OAuthHarness;
   let jwksFetches = 0;
@@ -91,7 +102,7 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
       serviceAccounts: {
         issuer: clusterIssuer,
         jwksUrl,
-        clients: { [gradAccount]: "service:grad" },
+        clients: { [gradAccount]: "service:grad", [mcpAccount]: "service:mcp" },
       },
       serviceAccountFetch: (async (input: string | URL | Request) => {
         expect(String(input)).toBe(jwksUrl);
@@ -483,6 +494,133 @@ describe("service clients on PostgreSQL (docs/AUTH_TOKENS.md §5)", () => {
         workspace_id: user.workspaceId,
         organization_id: user.organizationId,
       });
+    });
+
+    const mcpToken = async (
+      user: SignedInUser,
+      workspaceId = user.workspaceId,
+    ) =>
+      (
+        await harness.auth.signAccessToken({
+          userId: user.userId,
+          organizationId: user.organizationId,
+          workspaceId,
+          audience: harness.auth.resources.mcp,
+          scopes: ["mcp"],
+          clientId: "mcp-client",
+        })
+      ).token;
+
+    const trainingExchange = (
+      subject: string,
+      fields: Record<string, string> = {},
+    ) =>
+      exchange({
+        subject_token: subject,
+        client_id: "service:mcp",
+        client_assertion: mcpAssertion(),
+        resource: trainingResource,
+        scope: "training:mcp",
+        ...fields,
+      });
+
+    it("exchanges an MCP login for a workspace-bound training token", async () => {
+      const user = await harness.signInNewUser("mcp-training@example.test");
+      const subject = await mcpToken(user);
+      const response = await trainingExchange(subject);
+      expect(
+        response.status,
+        response.ok ? undefined : await response.text(),
+      ).toBe(200);
+      const body = (await response.json()) as {
+        access_token: string;
+        refresh_token?: string;
+      };
+      expect(body.refresh_token).toBeUndefined();
+      const claims = await harness.auth.verifyAccessToken(
+        body.access_token,
+        trainingResource,
+      );
+      const original = await harness.auth.verifyAccessToken(
+        subject,
+        harness.auth.resources.mcp,
+      );
+      expect(claims).toMatchObject({
+        subject: user.userId,
+        workspaceId: user.workspaceId,
+        organizationId: user.organizationId,
+        clientId: "service:mcp",
+        actor: { sub: "service:mcp" },
+        scopes: ["training:mcp"],
+      });
+      expect(claims!.expiresAt).toBeLessThanOrEqual(original!.expiresAt);
+      expect(
+        await harness.auth.verifyAccessToken(
+          body.access_token,
+          internalResource,
+        ),
+      ).toBeUndefined();
+      expect((await trainingExchange(await userToken(user))).status).toBe(400);
+      expect((await trainingExchange(body.access_token)).status).toBe(400);
+    });
+
+    it("separates the MCP and Grad service account capabilities", async () => {
+      const user = await harness.signInNewUser(
+        "mcp-training-isolation@example.test",
+      );
+      const subject = await mcpToken(user);
+      expect(
+        (
+          await trainingExchange(subject, {
+            client_assertion: serviceAccountToken(),
+          })
+        ).status,
+      ).toBeGreaterThanOrEqual(400);
+      expect(
+        (
+          await exchange({
+            subject_token: await userToken(user),
+            client_assertion: mcpAssertion(),
+          })
+        ).status,
+      ).toBeGreaterThanOrEqual(400);
+      expect(
+        (
+          await trainingExchange(subject, {
+            scope: "training:mcp models:deploy",
+          })
+        ).status,
+      ).toBe(400);
+
+      const publicExchange = await harness.request("/api/auth/oauth2/token", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          [IN_CLUSTER_HEADER]: "a".repeat(43),
+        },
+        body: form({
+          grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+          subject_token_type: "urn:ietf:params:oauth:token-type:access_token",
+          subject_token: subject,
+          client_id: "service:mcp",
+          client_assertion: mcpAssertion(),
+          resource: trainingResource,
+          scope: "training:mcp",
+        }),
+      });
+      expect(await publicExchange.json()).toMatchObject({
+        error: "invalid_target",
+      });
+      const workspace = await harness.workspaces.createWorkspace(
+        user.userId,
+        user.organizationId,
+        { name: "Archived MCP" },
+      );
+      const revoked = await mcpToken(user, workspace.id);
+      await harness.workspaces.archiveWorkspace(user.userId, workspace.id);
+      const failure = await trainingExchange(revoked);
+      expect(failure.status).toBe(400);
+      expect(await failure.json()).toMatchObject({ error: "invalid_grant" });
     });
 
     it("accepts the subject token with or without its grada_ prefix", async () => {

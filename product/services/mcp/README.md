@@ -33,12 +33,53 @@ arguments or tools share a name. After adding an API route, run
 `src/prompts.ts` has the MCP prompts: task version reviews and comparisons,
 failed generations and usage.
 
+## Training
+
+Use the same OAuth connection or workspace API key for the product and
+`grad_*` training tools. Their arguments come from the same API contract as
+`grad tools describe`. The tools call the Grad training API at
+`GRADIATED_TRAINING_URL` (defaults to `https://api.gradiated.com`).
+
+With OAuth, MCP exchanges the caller's access token at the API's private
+token endpoint (`MCP_TRAINING_TOKEN_URL`) using the projected service-account
+assertion at `MCP_SERVICE_ACCOUNT_TOKEN_FILE`. The exchange preserves the
+consented user and workspace. Grad checks the member's role and grants
+the training permissions needed for the tools. Workspace API keys are
+forwarded directly and use their existing permissions.
+
+- Plan and start training with `grad_runs_plan` and `grad_runs_create`.
+  Preserve the idempotency key and input when retrying a create.
+- Use `grad_runs_get` for current status and results. Poll
+  `grad_runs_events` with its `tail_cursor` for progress.
+- Use `grad_runs_examples` with `{"id":"RUN_ID","fold":"report","limit":10}`.
+  Pass `next_cursor` for the next page, or `example_id` for a single prediction.
+- Call `grad_runs_metrics` with `{"id":"RUN_ID","max_points":200}` to
+  chart a whole run. MCP Apps hosts can switch between training loss, evaluation
+  metrics, spend, and throughput. Every host gets structured data and text.
+- Use `get_task` and `list_task_versions` for deployed models and versions.
+  Use the CLI for local files, full dataset exports, terminal streaming, and
+  publishing artifacts.
+- Each MCP request can carry up to 1 MiB, including its JSON-RPC envelope.
+  Dataset pushes accept up to 1,000 inline records per call. Training
+  recipes accept up to 128,000 characters of `context_text`. Use smaller
+  batches or the CLI for larger inputs.
+
+The training catalog is generated from Grad's OpenAPI, using the same operations,
+argument schemas, defaults, and read/write hints shipped in the CLI. To update the
+checked-in snapshot, from a Grad checkout with the desired API changes, run:
+
+```sh
+node scripts/generate-sdks.mjs --agent-tools > /path/to/gradiated/product/services/mcp/src/tools/grad-tools.generated.json
+```
+
+Deploy API changes needed by new tool arguments before deploying the updated MCP catalog.
+
 ## Authentication
 
 Clients either sign in with OAuth or send a workspace API key. Both go in
 `Authorization: Bearer`; a key may also use `x-api-key`. The server identifies
 the credential's workspace with `GET /api/v1/credentials/current`, then
-forwards the credential on each call. The API lets either act as its member,
+forwards the credential to the product API. The API lets either act as its member,
 the key's creator or the user who consented, under
 `/api/v1/workspaces/{its workspace}`, except credential management and changes
 to the workspace itself. The server forwards the client's address so the API's

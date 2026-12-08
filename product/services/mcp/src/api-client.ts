@@ -1,4 +1,6 @@
+import { OAuthError } from "@gradiated/auth";
 import {
+  ApiKeySecretSchema,
   CredentialIdentitySchema,
   PlaygroundCredentialSchema,
   type CredentialIdentity,
@@ -6,12 +8,15 @@ import {
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import type { ToolOutcome } from "./metrics.js";
+import { trainingInputLimitError } from "./request-limits.js";
 import type { ToolDefinition } from "./tools/definitions.js";
 
 // Keeps one tool result within a model's context.
 export const MAX_RESULT_CHARACTERS = 100_000;
 
 const API_TIMEOUT_MS = 30_000;
+// Trainer operations can spend 30 seconds in the upstream long poll.
+const TRAINING_TIMEOUT_MS = 40_000;
 const INFERENCE_TIMEOUT_MS = 300_000;
 
 export interface Caller {
@@ -97,6 +102,8 @@ export const createApiClient = (
   apiUrl: string,
   inferenceUrl: string,
   fetchApi: typeof fetch = fetch,
+  trainingUrl = "https://api.gradiated.com",
+  exchangeTrainingToken?: (subject: string) => Promise<string>,
 ) => {
   const request = (
     caller: Caller,
@@ -158,6 +165,13 @@ export const createApiClient = (
     input: Record<string, unknown>,
     inferenceAuthorization: InferenceAuthorization,
   ): Promise<ToolCall> => {
+    if (
+      tool.upstream === "training" &&
+      principal.identity.type === "api_key" &&
+      !ApiKeySecretSchema.safeParse(principal.caller.credential).success
+    )
+      return failure("The workspace API key is invalid.", "rejected");
+
     const unknown = Object.keys(input).filter(
       (name) => !tool.arguments.some((argument) => argument.name === name),
     );
@@ -170,62 +184,144 @@ export const createApiClient = (
     if (missing.length)
       return failure(`Missing arguments: ${missing.join(", ")}.`, "rejected");
 
-    const values = [
-      ...tool.fixed,
-      ...tool.arguments.flatMap(({ name, field, location }) =>
-        input[name] === undefined
-          ? []
-          : [{ field, location, value: input[name] }],
-      ),
-    ];
-    const path = tool.path.replace(/\{(\w+)\}/g, (_, field: string) =>
-      encodeURIComponent(
-        String(
-          field === "workspace_id"
-            ? principal.identity.workspace_id
-            : (values.find((value) => value.field === field)?.value ?? ""),
-        ),
-      ),
-    );
-    const url = new URL(
-      path,
-      tool.upstream === "inference" ? inferenceUrl : apiUrl,
-    );
-    const body: Record<string, unknown> = {};
-
-    for (const { field, location, value } of values) {
-      if (location === "query") appendQuery(url, field, value);
-      if (location === "body") body[field] = value;
+    if (tool.upstream === "training") {
+      const error = trainingInputLimitError(tool.name, input);
+      if (error) return failure(error, "rejected");
     }
 
-    // A retry shares the first attempt's deadline, so one call never outlasts the pod's drain window.
-    const deadline =
-      Date.now() +
-      (tool.upstream === "inference" ? INFERENCE_TIMEOUT_MS : API_TIMEOUT_MS);
-    const send = async (authorization?: string) =>
-      request(principal.caller, url, {
-        method: tool.method.toUpperCase(),
-        ...(authorization ? { authorization } : {}),
-        timeoutMs: Math.max(deadline - Date.now(), 1),
-        ...(values.some(({ location }) => location === "body")
-          ? {
-              body: JSON.stringify(body),
-              headers: { "Content-Type": "application/json" },
-            }
-          : {}),
-      });
+    const values = [
+      ...tool.fixed,
+      ...tool.arguments.flatMap(({ name, field, location }) => {
+        const value =
+          input[name] === undefined ? tool.defaults?.[name] : input[name];
+        return value === undefined ? [] : [{ field, location, value }];
+      }),
+    ];
+    for (const { field, location, value } of values) {
+      if (
+        location === "path" &&
+        (typeof value !== "string" ||
+          value === "" ||
+          value === "." ||
+          value === "..")
+      )
+        return failure(
+          `${field} must be a non-empty path segment other than "." or "..".`,
+          "rejected",
+        );
+      if (tool.upstream === "training" && location === "query") {
+        const items = Array.isArray(value)
+          ? value
+          : value === null
+            ? []
+            : [value];
+        if (
+          items.some(
+            (item) => !["string", "number", "boolean"].includes(typeof item),
+          )
+        )
+          return failure(
+            `${field} must be a string, number or boolean.`,
+            "rejected",
+          );
+      }
+    }
 
     try {
-      let response =
-        tool.upstream === "inference"
-          ? await send(await inferenceAuthorization(false))
-          : await send();
+      const path = tool.path.replace(/\{(\w+)\}/g, (_, field: string) =>
+        encodeURIComponent(
+          String(
+            field === "workspace_id"
+              ? principal.identity.workspace_id
+              : (values.find(
+                  (value) => value.field === field && value.location === "path",
+                )?.value ?? ""),
+          ),
+        ),
+      );
+      const upstreams = {
+        api: apiUrl,
+        inference: inferenceUrl,
+        training: trainingUrl,
+      };
+      const url = new URL(path, upstreams[tool.upstream]);
+      const body: Record<string, unknown> = {};
+      const headers: Record<string, string> = {};
+
+      for (const { field, location, value } of values) {
+        if (
+          location === "query" &&
+          (tool.upstream !== "training" || value !== null)
+        )
+          appendQuery(url, field, value);
+        if (location === "body") body[field] = value;
+        if (location === "header") {
+          if (
+            field !== "Idempotency-Key" ||
+            typeof value !== "string" ||
+            !/^[!-~]{1,255}$/.test(value)
+          )
+            return failure(
+              "idempotency_key must be 1 to 255 visible ASCII characters.",
+              "rejected",
+            );
+          headers[field] = value;
+        }
+      }
+      const hasBody = Object.keys(body).length > 0;
+      if (hasBody) headers["Content-Type"] = "application/json";
+
+      // A retry shares the first attempt's deadline, so one call never outlasts the pod's drain window.
+      const timeoutByUpstream = {
+        api: API_TIMEOUT_MS,
+        training: TRAINING_TIMEOUT_MS,
+        inference: INFERENCE_TIMEOUT_MS,
+      };
+      const deadline = Date.now() + timeoutByUpstream[tool.upstream];
+      const send = async (authorization?: string) =>
+        request(principal.caller, url, {
+          method: tool.method.toUpperCase(),
+          ...(authorization ? { authorization } : {}),
+          timeoutMs: Math.max(deadline - Date.now(), 1),
+          ...(hasBody ? { body: JSON.stringify(body) } : {}),
+          headers,
+        });
+
+      let authorization;
+      if (tool.upstream === "inference") {
+        authorization = await inferenceAuthorization(false);
+      } else if (
+        tool.upstream === "training" &&
+        principal.identity.type === "oauth_token"
+      ) {
+        if (!exchangeTrainingToken)
+          return failure(
+            "Training is temporarily unavailable on this MCP server.",
+            "failed",
+          );
+        authorization = await exchangeTrainingToken(
+          principal.caller.credential,
+        );
+      }
+
+      let response = await send(authorization);
       // A cached inference key may have been rotated by another connection of the same member.
       if (tool.upstream === "inference" && response.status === 401)
         response = await send(await inferenceAuthorization(true));
 
       return toolResult(tool, response, await response.text());
     } catch (error) {
+      if (tool.upstream === "training" && error instanceof OAuthError) {
+        if (error.error === "invalid_grant")
+          return failure(
+            "Training could not verify your OAuth session. Reconnect and verify workspace access.",
+            "rejected",
+          );
+        return failure(
+          "Training authorization is temporarily unavailable. Try again shortly.",
+          "failed",
+        );
+      }
       return failure(
         error instanceof Error && error.name === "TimeoutError"
           ? "The request timed out."

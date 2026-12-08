@@ -14,6 +14,7 @@ import {
 
 import type { Caller } from "./api-client.js";
 import { renderIndexPage } from "./index-page.js";
+import { MAX_MCP_REQUEST_BYTES, MCP_REQUEST_LIMIT } from "./request-limits.js";
 import { createMcpServer, type ServerContext } from "./server.js";
 
 type Environment = { Bindings: Partial<HttpBindings> };
@@ -136,7 +137,24 @@ export const createApp = ({
       exposeHeaders: ["Mcp-Session-Id", "WWW-Authenticate"],
     }),
   );
-  app.use("/mcp", bodyLimit({ maxSize: 1024 * 1024 }));
+  app.use(
+    "/mcp",
+    bodyLimit({
+      maxSize: MAX_MCP_REQUEST_BYTES,
+      onError: (context) =>
+        context.json(
+          {
+            jsonrpc: "2.0",
+            error: {
+              code: -32600,
+              message: `${MCP_REQUEST_LIMIT} Send a smaller batch or use the Grad CLI for larger training inputs.`,
+            },
+            id: null,
+          },
+          413,
+        ),
+    }),
+  );
 
   app.all("/mcp", async (context) => {
     const presented = credential(context);

@@ -63,6 +63,9 @@ export const CLIENT_CREDENTIALS_SCOPES = [
   "integrations:resolve",
 ];
 // Service and delegated scopes (§4); never granted to a registered user client.
+export const MCP_SERVICE_CLIENT_ID = "service:mcp";
+export const MCP_TRAINING_SCOPE = "training:mcp";
+
 export const SERVICE_SCOPES = [
   "models:read",
   "models:deploy",
@@ -71,7 +74,11 @@ export const SERVICE_SCOPES = [
   "billing:prices",
   "integrations:resolve",
 ];
-export const ALL_SCOPES = [...USER_SCOPES, ...SERVICE_SCOPES];
+export const ALL_SCOPES = [
+  ...USER_SCOPES,
+  ...SERVICE_SCOPES,
+  MCP_TRAINING_SCOPE,
+];
 export const GRAD_SERVICE_CLIENT_ID = "service:grad";
 // The first-party clients whose users' tokens grad-server may exchange.
 export const EXCHANGEABLE_SUBJECT_CLIENTS: ReadonlySet<string> = new Set([
@@ -187,7 +194,7 @@ export const gradiatedOAuthProvider = ({
     clientRegistrationRequirePKCE: true,
     clientRegistrationDefaultScopes: MCP_SCOPES,
     // Dynamic registration is for MCP clients only: grad's CLI and the console
-    // are the only clients that hold training tokens (docs/AUTH_TOKENS.md §5).
+    // are the only clients that hold direct training user tokens (docs/AUTH_TOKENS.md §5).
     clientRegistrationAllowedScopes: legacyTokenIssuance
       ? ALL_SCOPES
       : MCP_SCOPES,
@@ -202,7 +209,7 @@ export const gradiatedOAuthProvider = ({
       {
         identifier: resources.training,
         name: "Gradiated Training",
-        allowedScopes: GRAD_SCOPES,
+        allowedScopes: [...GRAD_SCOPES, MCP_TRAINING_SCOPE],
         accessTokenTtl: ACCESS_TOKEN_LIFETIME_SECONDS,
       },
       {
@@ -303,6 +310,16 @@ export const builtInOAuthClients = (resources: OAuthResources) => ({
       resources: [resources.internal],
       metadata: null,
     },
+    {
+      clientId: MCP_SERVICE_CLIENT_ID,
+      name: "Gradiated MCP",
+      scopes: [MCP_TRAINING_SCOPE],
+      grantTypes: [TOKEN_EXCHANGE_GRANT_TYPE],
+      tokenEndpointAuthMethod: SERVICE_ACCOUNT_AUTH_METHOD,
+      clientCredentialsScopes: [],
+      resources: [resources.training],
+      metadata: null,
+    },
   ],
 });
 
@@ -320,9 +337,8 @@ export interface TokenExchangeDependencies {
   jwtOptions: Parameters<typeof signJWT>[1]["options"];
 }
 
-// RFC 8693: a service exchanges a member's training token for a token of the
-// internal audience with act = the service. The grant signs it itself, since
-// issueTokens cannot cap exp at the subject token's.
+// Exchange a member's token for one of the service's delegated capabilities.
+// Sign it here to cap its expiry at the subject token's.
 const tokenExchangeGrant =
   (exchange: TokenExchangeDependencies): OAuthExtensionGrantHandler =>
   async ({ ctx, provider }) => {
@@ -339,26 +355,47 @@ const tokenExchangeGrant =
         "subject_token and an access_token subject_token_type are required.",
       );
 
-    if (resources.length !== 1 || resources[0] !== exchange.resources.internal)
+    const resource = resources.length === 1 ? resources[0] : undefined;
+    const training = resource === exchange.resources.training;
+    if (!training && resource !== exchange.resources.internal)
       throw oauthError(
         "invalid_target",
-        "Exchanged tokens are only for the internal routes.",
+        "Choose the internal routes or training resource.",
       );
 
-    if (
+    if (training) {
+      // A training grant for the first-party MCP server is a separate capability.
+      if (scopes.some((scope) => DELEGATED_SCOPES.has(scope)))
+        throw oauthError(
+          "invalid_target",
+          "Deployment scopes are only for internal routes.",
+        );
+      if (scopes.length !== 1 || scopes[0] !== MCP_TRAINING_SCOPE)
+        throw oauthError(
+          "invalid_scope",
+          `Request ${MCP_TRAINING_SCOPE} for training calls.`,
+        );
+    } else if (
       scopes.length === 0 ||
       !scopes.every((scope) => DELEGATED_SCOPES.has(scope))
-    )
+    ) {
       throw oauthError(
         "invalid_scope",
         "Request models:read and/or models:deploy.",
       );
+    }
 
     const { client } = await provider.authenticateClient({ scopes });
-    if (!client.grantTypes?.includes(TOKEN_EXCHANGE_GRANT_TYPE))
+    const allowedClient = training
+      ? MCP_SERVICE_CLIENT_ID
+      : GRAD_SERVICE_CLIENT_ID;
+    if (
+      client.clientId !== allowedClient ||
+      !client.grantTypes?.includes(TOKEN_EXCHANGE_GRANT_TYPE)
+    )
       throw oauthError(
         "unauthorized_client",
-        "This client may not exchange tokens.",
+        "This client may not exchange tokens for this resource.",
       );
 
     const subjectToken = body.subject_token.startsWith(
@@ -370,7 +407,7 @@ const tokenExchangeGrant =
     try {
       claims = await exchange.verifyAccessToken(
         subjectToken,
-        exchange.resources.training,
+        training ? exchange.resources.mcp : exchange.resources.training,
       );
     } catch (error) {
       if (error instanceof AccessTokenKeysUnavailable)
@@ -381,22 +418,29 @@ const tokenExchangeGrant =
 
       throw error;
     }
-    const user = claims && userPrincipal(claims, OAUTH_TRAINING_SCOPE);
+    const user =
+      claims &&
+      userPrincipal(
+        claims,
+        training ? OAUTH_WORKSPACE_SCOPE : OAUTH_TRAINING_SCOPE,
+      );
     if (!claims || !user)
       throw invalidGrant(
-        "The subject token is not a member's valid training access token.",
+        "The subject token is not a valid member access token for this exchange.",
       );
-    // Deploy power reaches grad-server only through grad's own login and the
-    // console, never through a third-party app's training token (§5).
-    if (!EXCHANGEABLE_SUBJECT_CLIENTS.has(user.clientId))
+    if (!training && !EXCHANGEABLE_SUBJECT_CLIENTS.has(user.clientId))
       throw invalidGrant(
-        "Only a token from grad's login or the console can be exchanged.",
+        "Only a token from grad's login or the console can be exchanged for internal routes.",
       );
 
     const member = await memberClaims(exchange.describeMember)({
       user: { id: user.userId },
       referenceId: user.workspaceId,
     });
+    if (member.org !== user.organizationId)
+      throw invalidGrant(
+        "The workspace no longer belongs to the token's organization.",
+      );
     const iat = Math.floor(Date.now() / 1000);
     const exp = Math.min(
       claims.expiresAt,
@@ -410,7 +454,7 @@ const tokenExchangeGrant =
       header: { typ: "at+jwt" },
       payload: {
         sub: user.userId,
-        aud: exchange.resources.internal,
+        aud: resource,
         client_id: client.clientId,
         azp: client.clientId,
         scope,
@@ -492,6 +536,7 @@ export const nativeLoopbackRegistration = (
           const scopes = splitScopes(Reflect.get(body, "scope"));
           if (
             scopes.includes(OAUTH_TRAINING_SCOPE) ||
+            scopes.includes(MCP_TRAINING_SCOPE) ||
             resourcesOf(Reflect.get(body, "resources")).includes(
               resources.training,
             )

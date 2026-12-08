@@ -469,8 +469,14 @@ const RevealCard = ({
   );
 };
 
-const RevealList = ({ list }: { list: RailList }): ReactElement => (
-  <div className="gr-rail-list">
+const RevealList = ({
+  list,
+  moreInHead = false,
+}: {
+  list: RailList;
+  moreInHead?: boolean;
+}): ReactElement => (
+  <div className="gr-rail-list" data-more={moreInHead ? "head" : undefined}>
     <p className="gr-label gr-rail-list-label">{list.label}</p>
     <div className="gr-rail-models">
       {list.models?.map((model) => (
@@ -518,7 +524,10 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
       </div>
     )}
     {section.cards && (
-      <div className="gr-rail-list">
+      <div
+        className="gr-rail-list"
+        data-more={section.cardsMore ? "head" : undefined}
+      >
         {section.cardsLabel && (
           <p className="gr-label gr-rail-list-label">{section.cardsLabel}</p>
         )}
@@ -537,7 +546,7 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
     {section.list && (
       <>
         <hr className="gr-rail-under-rule" />
-        <RevealList list={section.list} />
+        <RevealList list={section.list} moreInHead />
       </>
     )}
   </>

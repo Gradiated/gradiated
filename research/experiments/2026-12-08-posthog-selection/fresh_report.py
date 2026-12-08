@@ -66,6 +66,7 @@ def main():
     p.add_argument("--commitments",type=Path,help="Pre-unseal input and prediction SHA256 manifest")
     p.add_argument("--require-current-heads",action="store_true",help="Require all planned heads for each PR to appear in the currently listed PR commits")
     p.add_argument("--one-head-per-pr",action="store_true",help="Choose one registered head per PR by SHA hash before considering its outcome")
+    p.add_argument("--newly-created-only",action="store_true",help="Require PR creation after the previous retrospective window")
     p.add_argument("--max-other",type=int,help="Sensitivity analysis on initially unclassified tests")
     a=p.parse_args()
     audit=json.loads(a.audit.read_text())["details"]
@@ -111,6 +112,9 @@ def main():
             continue
         if not audit.get(str(r["pr"]),{}).get(a.identity):
             rejected[name]["unverified_branch_identity"]+=1
+            continue
+        if a.newly_created_only and not audit[str(r["pr"])].get("created_after_previous_holdout"):
+            rejected[name]["older_pr_creation"]+=1
             continue
         if a.require_current_heads:
             identity=audit[str(r["pr"])]

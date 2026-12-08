@@ -47,6 +47,7 @@ def main():
     pairs=[("primary",primary,ref,"eligible",[]),("primary-strict",primary,ref,"eligible",["--max-other","0"]),
            ("one-head-per-pr",primary,ref,"eligible",["--one-head-per-pr"]),
            ("listed-current-heads",primary,ref,"eligible",["--require-current-heads"]),
+           ("newly-created",primary,ref,"eligible",["--newly-created-only"]),
            ("earlier-tree","dependency_tree","astra-code","tree_eligible",[]),
            ("retrospective-challenger",challenger,ref,"eligible",[]),
            ("cpu-control","mix-coverage-cpu",ref,"eligible",[])]
@@ -57,6 +58,9 @@ def main():
              model+"="+str(predict_dir(f,model)),against+"="+str(predict_dir(f,against)),"--panel",str(args.lock/(args.panel+".json")),
              "--commitments",str(args.lock/"predictions.json"),"--audit",str(n/"branch-audit.json"),"--identity",identity,*extra]
         subprocess.run(cmd,check=True,timeout=420)
+    if args.panel=="initial":
+        subprocess.run([sys.executable,str(code/"ci_paired_summary.py"),str(out/"primary.json"),str(out/"ci-unique-paired.json")],
+                       check=True,timeout=240)
     (out/"as-of.json").write_text(json.dumps(dict(collected_at=utc.isoformat(),panel=args.panel,lock_sha256=digest(args.lock/"lock.json"))))
     summary=json.loads((out/"primary.json").read_text())
     # Only change IDs enter the provider queue. Test paths and replay outcomes stay in this evaluator.

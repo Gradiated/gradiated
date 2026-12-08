@@ -23,9 +23,13 @@ is not shown, so delete nothing: fill in what you want. -->
 
 ## Bio
 
-<!-- Who you are and how you got here, in your own words. A few short
-paragraphs read better than one long one. Until you write this, your summary
-above is shown as your bio. -->
+I’m a post-training researcher at Gradiated. Before that, I was a postdoctoral researcher in computer science at University College London.
+
+My research interests are in probabilistic machine learning and generative modelling. I focus on post-training diffusion models and adapting pre-trained models to new data. I’m particularly interested in how reinforcement learning, efficient fine-tuning and inference-time steering can improve what models can do and guide their behaviour to meet specific goals and constraints. This builds on my earlier research in Bayesian deep learning, uncertainty estimation and methods for adapting and coordinating diffusion and flow models.
+
+I came to machine learning through my MEng at Imperial College London. I went on to complete an MPhil in Machine Learning and Machine Intelligence at the University of Cambridge and a PhD at University College London, where I applied Bayesian deep learning to scientific computing.
+
+[Google Scholar](https://scholar.google.com/citations?user=6jYGiC0AAAAJ)
 
 ## Working on
 

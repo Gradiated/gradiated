@@ -29,5 +29,19 @@
     "verified_bytes": 137334429,
     "files": 14154,
     "contents": "Frozen co-edit and replay history, four tree ensembles, CPU slate and rank mixture, seven prior module coverage captures, CodeRank query adapters, pinned base checksums and both portfolio decisions."
+  },
+  "structural_hard_negative_adapters": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/hard-query-adapters/7aa1c180ab3d307e.tar.gz",
+    "sha256": "7aa1c180ab3d307e50e18c66ec01af30022f204b1cf9586aa57116c0f7c7f558",
+    "verified_bytes": 3834108,
+    "files": 10,
+    "contents": "Full-fit failure-focused and graph-negative query adapters, their training negative manifests and portfolio decisions. Extract alongside the main retrieval bundle."
+  },
+  "large_warm_adapter": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/large-warm/90e2c1cf37b32f52.tar.gz",
+    "sha256": "90e2c1cf37b32f525ffa490c10d72d13b085b5ce773e11d17bbe0fa5099595df",
+    "verified_bytes": 2876891,
+    "files": 5,
+    "contents": "Full-fit scaled co-edit query adapter, data plan, pooling and portfolio allocations."
   }
 }

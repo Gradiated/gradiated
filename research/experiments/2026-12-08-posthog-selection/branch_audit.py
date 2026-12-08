@@ -28,7 +28,7 @@ weak_ids={r["pr"] for f in (night/"weak/cases.json",night/"weak-query/planned.js
           for r in json.loads(f.read_text()) if r.get("pr")}
 expansion_ids={r["pr"] for r in map(json.loads,(night/"training-expansion/states.jsonl").open())}
 states={}
-for file in ("fresh-states.jsonl","fixup-states.jsonl","fresh-rollup.jsonl","forward-reserve.jsonl","random-recent.jsonl","october-replication.jsonl","repair-parents.jsonl","october-check-states.jsonl","repair-followon-parents.jsonl"):
+for file in ("fresh-states.jsonl","fixup-states.jsonl","fresh-rollup.jsonl","forward-reserve.jsonl","random-recent.jsonl","october-replication.jsonl","repair-parents.jsonl","october-check-states.jsonl","repair-followon-parents.jsonl","frontend-repair-parents.jsonl"):
     path=night/file
     if path.exists():
         for r in map(json.loads,path.open()):

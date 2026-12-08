@@ -1,0 +1,8 @@
+{
+  "merged_prs": 16842,
+  "message_eligible_prs": 337,
+  "chosen": 9,
+  "states_sha256": "c55528e7064bb076c596aa39249dcb330b296af690623c4c5d3b233dc35c1b78",
+  "later_commits_checked": 435,
+  "ambiguous_parent": 1
+}

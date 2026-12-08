@@ -14,7 +14,7 @@ while (( $(date -u +%s) < $(date -u -d '2026-12-08 06:43:00 UTC' +%s) )); do
     if [[ "$count" -gt "$ready" && -s "$n/eval-joint-warmed/metrics.json" ]]; then
         # The corpus writer holds its own lock until the local and remote SQLite snapshot transfer has finished.
         (
-            flock -x 9
+            flock -s 9
             "${remote[@]}" 'cd ~/night && OMP_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false HF_HUB_OFFLINE=1 "$HOME/allfiles/.venv/bin/python" joint_doc_tokens.py dense joint/tokens.sqlite'
         ) 9>"$n/dense/fresh-collect.lock"
         for kind in replay warmed; do

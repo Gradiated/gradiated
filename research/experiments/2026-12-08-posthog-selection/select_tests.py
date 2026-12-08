@@ -17,6 +17,8 @@ import numpy as np
 from dependency import ENV, git
 
 HERE=Path(__file__).resolve().parent
+QUERY_MODELS={"portfolio":"initialized","portfolio-replay":"replay-only","portfolio-focused":"failure-focused",
+              "portfolio-graph":"graph-negative","portfolio-large":"large-warm"}
 SUITE=re.compile(r"\.(?:test|spec)\.[jt]sx?$")
 
 
@@ -45,7 +47,7 @@ def main():
     parser.add_argument("--head",default="HEAD",help="PR revision")
     parser.add_argument("--inventory",type=Path,help="Pinned Jest file list in JSON or newline format")
     parser.add_argument("--percent",type=float,default=1.,help="Percentage of the entire eligible Jest inventory")
-    parser.add_argument("--model",choices=("tree","cpu","portfolio","portfolio-replay"),default="tree")
+    parser.add_argument("--model",choices=("tree","cpu",*QUERY_MODELS),default="tree")
     parser.add_argument("--artifacts",type=Path,help="Extracted research artifact directory for the CPU ensemble")
     parser.add_argument("--encoder",type=Path,help="Local pinned CodeRankEmbed base snapshot")
     parser.add_argument("--cache",type=Path,help="Reusable Git-blob and document caches; required by the portfolio")
@@ -135,7 +137,7 @@ def main():
         if uses_encoder:
             from graph_heuristic import score
             from portfolio import nested, orders
-            kind="initialized" if args.model=="portfolio" else "replay-only"
+            kind=QUERY_MODELS[args.model]
             decision=json.loads((art/("query-eval-"+kind)/"decision.json").read_text())
             epoch=decision["selected"][0]
             locked=json.loads((art/("portfolio-"+kind)/"decision.json").read_text())
@@ -180,7 +182,7 @@ def main():
     if args.paths_only:
         print("\n".join(selected))
     else:
-        out=dict(sha=sha,merge_base=base,model={"tree":"dependency_tree","cpu":"coverage_cpu_mixture","portfolio":"initialized_portfolio","portfolio-replay":"replay_only_portfolio"}[args.model],inventory_files=len(paths),percent=args.percent,
+        out=dict(sha=sha,merge_base=base,model=(QUERY_MODELS[args.model].replace("-","_")+"_portfolio" if uses_encoder else {"tree":"dependency_tree","cpu":"coverage_cpu_mixture"}[args.model]),inventory_files=len(paths),percent=args.percent,
                  selected_count=count,files=selected,seconds=time.monotonic()-started)
         if args.scores: out["ranking"]=[dict(path=paths[i],score=scored["scores"][i]) for i in indices]
         print(json.dumps(out,indent=2))

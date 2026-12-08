@@ -97,6 +97,8 @@ def main():
     parser=argparse.ArgumentParser()
     for name in ("repo","night","out"):
         parser.add_argument(name,type=Path)
+    parser.add_argument("--all-before-june",action="store_true",help="Include every eligible pre-June PR")
+    parser.add_argument("--exclude-frame",type=Path,action="append",default=[],help="Additional protected PR manifests")
     parser.add_argument("--object-source",type=Path,help="Existing local clone with the public historical blobs")
     args=parser.parse_args()
     if args.object_source:
@@ -107,12 +109,14 @@ def main():
     corpus.mkdir(exist_ok=True)
     if not (args.out/"needed.json").exists():
         blocked=historical_prs(args.night)
+        for frame in args.exclude_frame:
+            blocked.update(r["pr"] for r in map(json.loads,frame.open()))
         with gzip.open(args.night/"coedit-history.jsonl.gz","rt") as fp:
             raw=[r for r in map(json.loads,fp) if 1735689600<=r["ts"]<1780272000 and r["pr"] and r["pr"] not in blocked]
         unique={}
         for r in sorted(raw,key=lambda v:hashlib.sha256(("nomic-weak-2026/"+v["sha"]).encode()).digest()):
             unique.setdefault(r["pr"],r)
-        selected=list(unique.values())[:1536]
+        selected=list(unique.values()) if args.all_before_june else list(unique.values())[:1536]
         assert len({r["pr"] for r in selected})==len(selected)
         prepare(args.repo,selected,args.out)
     planned=json.loads((args.out/"planned.json").read_text())

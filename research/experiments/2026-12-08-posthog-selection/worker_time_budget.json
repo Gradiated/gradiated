@@ -1,5 +1,6 @@
 {
   "selected": {
+    "portfolio-failure-focused": 0.0,
     "cpu": 0.0,
     "code_encoder": 0.125,
     "graph": 0.0,
@@ -17,6 +18,138 @@
     "evaluable_changes": 138
   },
   "training_grid": {
+    "('portfolio-failure-focused', 0.0)": {
+      "caught": [
+        88,
+        115,
+        120
+      ],
+      "files": [
+        99,
+        135,
+        148
+      ],
+      "median_selected_files": [
+        9.0,
+        27.0,
+        51.0
+      ],
+      "time_used_over_cap": [
+        0.9964044870004093,
+        0.9992314283484762,
+        0.9996983265821753
+      ]
+    },
+    "('portfolio-failure-focused', 0.125)": {
+      "caught": [
+        88,
+        114,
+        123
+      ],
+      "files": [
+        99,
+        136,
+        152
+      ],
+      "median_selected_files": [
+        11.5,
+        33.0,
+        59.5
+      ],
+      "time_used_over_cap": [
+        0.9964694264836984,
+        0.9993002127335732,
+        0.9996094245809266
+      ]
+    },
+    "('portfolio-failure-focused', 0.25)": {
+      "caught": [
+        86,
+        117,
+        122
+      ],
+      "files": [
+        97,
+        141,
+        151
+      ],
+      "median_selected_files": [
+        13.0,
+        41.0,
+        72.0
+      ],
+      "time_used_over_cap": [
+        0.9963982806628455,
+        0.9993013934514512,
+        0.9996917720842117
+      ]
+    },
+    "('portfolio-failure-focused', 0.5)": {
+      "caught": [
+        81,
+        117,
+        125
+      ],
+      "files": [
+        94,
+        143,
+        155
+      ],
+      "median_selected_files": [
+        19.0,
+        59.0,
+        110.0
+      ],
+      "time_used_over_cap": [
+        0.9965092378685586,
+        0.9992124763127938,
+        0.9996363540309898
+      ]
+    },
+    "('portfolio-failure-focused', 0.75)": {
+      "caught": [
+        79,
+        115,
+        123
+      ],
+      "files": [
+        92,
+        139,
+        151
+      ],
+      "median_selected_files": [
+        24.0,
+        85.5,
+        156.5
+      ],
+      "time_used_over_cap": [
+        0.9961152111203033,
+        0.9993270362217755,
+        0.9996039297015714
+      ]
+    },
+    "('portfolio-failure-focused', 1.0)": {
+      "caught": [
+        76,
+        105,
+        118
+      ],
+      "files": [
+        87,
+        126,
+        145
+      ],
+      "median_selected_files": [
+        29.0,
+        118.0,
+        232.5
+      ],
+      "time_used_over_cap": [
+        0.996192411904633,
+        0.9992618848147647,
+        0.9995715053721529
+      ]
+    },
     "('cpu', 0.0)": {
       "caught": [
         86,
@@ -690,6 +823,28 @@
         "evaluable_changes": 15
       },
       "methods": {
+        "('portfolio-failure-focused', 0.0)": {
+          "caught": [
+            15,
+            15,
+            15
+          ],
+          "files": [
+            15,
+            15,
+            15
+          ],
+          "median_selected_files": [
+            11.0,
+            43.0,
+            70.0
+          ],
+          "time_used_over_cap": [
+            0.9979313644381979,
+            0.9994437961132686,
+            0.9998016881453289
+          ]
+        },
         "('cpu', 0.0)": {
           "caught": [
             15,
@@ -857,6 +1012,28 @@
         "evaluable_changes": 51
       },
       "methods": {
+        "('portfolio-failure-focused', 0.0)": {
+          "caught": [
+            34,
+            46,
+            48
+          ],
+          "files": [
+            43,
+            57,
+            59
+          ],
+          "median_selected_files": [
+            13.0,
+            49.0,
+            89.0
+          ],
+          "time_used_over_cap": [
+            0.9975817219030779,
+            0.9995744797965539,
+            0.9997289401832513
+          ]
+        },
         "('cpu', 0.0)": {
           "caught": [
             34,

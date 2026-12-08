@@ -22,6 +22,7 @@ def main():
     parser.add_argument("night",type=Path);parser.add_argument("out",type=Path)
     parser.add_argument("--bucket",default="gradiated-dev-training-873716897517")
     parser.add_argument("--prefix",default="posthog-test-selection/2026-12-08-overnight/retrieval")
+    parser.add_argument("--include",action="append",help="Archive only these explicit relative research artifact globs")
     args=parser.parse_args(); n=args.night
     args.out.mkdir(exist_ok=True,parents=True)
     files={}
@@ -29,15 +30,20 @@ def main():
         found=sorted(p for p in n.glob(pattern) if p.is_file())
         if not found: raise ValueError(f"No artifact matches {pattern}")
         files.update({p.relative_to(n).as_posix():p for p in found})
-    for family in ("graph-bag","bag-symbol","bag-profile","bag-coverage"):
-        for pat in ("*.txt","ensemble.json"): add(family+"/"+pat)
-    for pat in ("retrieval-references.json.gz","profile-history.jsonl.gz","slate-eval/budget-45.npz","slate-eval/decision.json","mix-coverage-cpu/decision.json",
-                "mix-base-cpu/decision.json","portfolio-*/decision.json","query-eval-*/decision.json",
-                "remote/dense/models/*/snapshot.json","remote/query-adapters/*/fold--1/adapter-7/adapter_config.json",
-                "remote/query-adapters/*/fold--1/adapter-7/adapter_model.safetensors",
-                "coverage-final/snapshots.json","coverage-final/capture.json","coverage-final/coverage/*/inventory.json",
-                "coverage-final/coverage/*/suites/*.json.gz"):
-        add(pat)
+    if args.include:
+        for pattern in args.include:
+            if Path(pattern).is_absolute() or ".." in Path(pattern).parts:parser.error("Use a relative artifact path inside the research runtime")
+            add(pattern)
+    else:
+        for family in ("graph-bag","bag-symbol","bag-profile","bag-coverage"):
+            for pat in ("*.txt","ensemble.json"): add(family+"/"+pat)
+        for pat in ("retrieval-references.json.gz","profile-history.jsonl.gz","slate-eval/budget-45.npz","slate-eval/decision.json","mix-coverage-cpu/decision.json",
+                    "mix-base-cpu/decision.json","portfolio-*/decision.json","query-eval-*/decision.json",
+                    "remote/dense/models/*/snapshot.json","remote/query-adapters/*/fold--1/adapter-7/adapter_config.json",
+                    "remote/query-adapters/*/fold--1/adapter-7/adapter_model.safetensors",
+                    "coverage-final/snapshots.json","coverage-final/capture.json","coverage-final/coverage/*/inventory.json",
+                    "coverage-final/coverage/*/suites/*.json.gz"):
+            add(pat)
     checks={k:digest(v) for k,v in sorted(files.items())}
     manifest=json.dumps(checks,indent=2).encode()
     archive=args.out/"retrieval-and-coverage.tar.gz"

@@ -5,7 +5,8 @@ export PYTHONPATH="$HOME/night/dense/python"
 export OMP_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false HF_HUB_OFFLINE=1
 py="$HOME/allfiles/.venv/bin/python"
 variant=${1:?graph-negative or failure-focused}
-case "$variant" in graph-negative) flags=();; failure-focused) flags=(--failure-focused);; *) exit 2;; esac
+neg_dir=hard-queries
+case "$variant" in distill-30) flags=(--distill-weight .3); neg_dir=teacher-queries;; distill-70) flags=(--distill-weight .7); neg_dir=teacher-queries;; graph-negative) flags=();; failure-focused) flags=(--failure-focused);; *) exit 2;; esac
 jobs=()
 for scope in full temporal; do
     if [[ "$scope" == full ]]; then corpus=dense; offset=0; else corpus=temporal/dense; offset=4; fi
@@ -14,7 +15,7 @@ for scope in full temporal; do
         part="$i";if [[ "$i" = 3 ]]; then part=-1; fi
         if [[ -s "$dir/fold-$part/completed.json" ]]; then continue; fi
         CUDA_VISIBLE_DEVICES=$((offset+i)) timeout 2700 "$py" query_tune.py "$corpus" weak-embed "$dir" replay \
-            --part "$part" --structural-negatives "hard-queries/$scope.json.gz" "${flags[@]}" > "$dir/fold-$part.log" 2>&1 &
+            --part "$part" --structural-negatives "$neg_dir/$scope.json.gz" "${flags[@]}" > "$dir/fold-$part.log" 2>&1 &
         jobs+=("$!")
     done
 done

@@ -28,6 +28,8 @@ def main():
     parser=argparse.ArgumentParser()
     for arg in ("repo","data","timings","out"): parser.add_argument(arg,type=Path)
     parser.add_argument("--portfolio",action="store_true")
+    parser.add_argument("--focused", action="store_true")
+    parser.add_argument("--sharded", action="store_true")
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
     data=args.data;n=data/"night"
@@ -39,11 +41,17 @@ def main():
     alphas=(0.,.125,.25,.5,.75,1.)
     methods=["cpu","code_encoder","graph","astra"]
     if args.portfolio: methods[-1:-1]=["portfolio-initialized","portfolio-replay-only"]
+    if args.focused: methods.insert(0,"portfolio-failure-focused")
+    baselines=["astra"]
+    if args.sharded:
+        methods.append("astra-shard-module")
+        baselines.append("astra-shard-module")
     def ranking(method,phase,sha):
         if method=="cpu": folder=n/"mix-coverage-cpu"/phase
         elif method=="code_encoder": folder=n/"query-eval-initialized"/phase
         elif method=="graph": folder=n/"graph-bag"/{"train":"oof-scores","retro":"retro-scores","dev":"dev-scores"}[phase]
         elif method.startswith("portfolio-"): folder=n/(method+"-full")/phase
+        elif method=="astra-shard-module": folder=n/("astra-shard-module-"+phase)
         else: folder=n/("ref-module-astra-"+phase)
         return json.loads((folder/(sha+".json")).read_text())
     def evaluate(phase,settings):
@@ -79,10 +87,10 @@ def main():
                              median_selected_files=np.median(a[:,:,1],axis=0).tolist(),
                              time_used_over_cap=(a[:,:,2].sum(axis=0)/a[:,:,3].sum(axis=0)).tolist())
         return report,dict(overall)
-    train_methods=methods[:-1]
+    train_methods=[m for m in methods if m not in baselines]
     measured,training_basis=evaluate("train",[(m,a) for m in train_methods for a in alphas])
     chosen={m:max(alphas,key=lambda a:(measured[m,a]["caught"][0],measured[m,a]["files"][0],measured[m,a]["caught"][1],-a)) for m in train_methods}
-    chosen["astra"]=chosen["cpu"]
+    for method in baselines: chosen[method]=chosen["cpu"]
     (args.out/"decision.json").write_text(json.dumps(dict(alphas=chosen,training_basis=training_basis),indent=2))
     report=dict(selected=chosen,train_basis=training_basis,training_grid={str(k):v for k,v in measured.items()},results={})
     for phase in ("dev","retro"):

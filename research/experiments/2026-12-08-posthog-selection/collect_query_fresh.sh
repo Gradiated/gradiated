@@ -5,7 +5,7 @@ code=research/experiments/2026-12-08-posthog-selection
 root=.agents/runtime/tsel
 night="$root/data/night"
 kind=${1:?replay-only or initialized}
-[[ "$kind" = replay-only || "$kind" = initialized ]]
+case "$kind" in replay-only|initialized|graph-negative|failure-focused|large-warm);; *) exit 2;; esac
 end=$((SECONDS+8100))
 until [[ -s "$night/query-eval-$kind/metrics.json" ]] || (( SECONDS > end )); do sleep 25; done
 epoch=$(jq -er '.selected[0]' "$night/query-eval-$kind/decision.json")

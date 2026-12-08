@@ -39,6 +39,7 @@ def main():
     for name in ("repo","dataset","timings","out"):
         parser.add_argument(name,type=Path)
     parser.add_argument("methods",nargs="+",help="method=folder")
+    parser.add_argument("--native",type=Path,help="Historical ready-PR selector outputs at each replay head")
     args = parser.parse_args()
     pinned=json.loads(Path(__file__).with_name("coverage_snapshots.json").read_text())
     shas={f.name:pinned[f.name] for f in args.timings.iterdir() if f.is_dir() and f.name in pinned}
@@ -49,6 +50,9 @@ def main():
     folders={name:Path(path) for name,path in (m.split("=",1) for m in args.methods)}
     out={m:defaultdict(Counter) for m in folders}
     per={m:defaultdict(list) for m in folders}
+    if args.native:
+        out["native"]=defaultdict(Counter)
+        per["native"]=defaultdict(list)
     snapshots=Counter()
     for c in json.loads((args.dataset/"cases.json").read_text()):
         sha=c["sha"]
@@ -64,6 +68,14 @@ def main():
         total=sum(times[p] for p in matched)
         if not matched:
             continue
+        if args.native:
+            native=json.loads((args.native/(sha+".json")).read_text())
+            assert native["mode"] in ("selective","full","skip")
+            selected=set(paths if native["mode"]=="full" else native["paths"]) & set(paths)
+            elapsed=sum(times[p] for p in selected & matched)
+            out["native"]["policy"].update(changes=1,selected_files=len(selected),timed_selected_files=len(selected & matched),
+                inventory_files=len(paths),timed_inventory_files=len(matched),selected_worker_ms=elapsed,inventory_worker_ms=total)
+            per["native"]["policy"].append(elapsed/total)
         for method,folder in folders.items():
             r=json.loads((folder/(sha+".json")).read_text())
             if "scores" in r:
@@ -92,7 +104,7 @@ def main():
                 basis="Median of two passing uninstrumented Jest file timings on the latest measured ancestor. Unmatched files omitted on both sides.")
     args.out.write_text(json.dumps(result,indent=2)+"\n")
     for method,budgets in out.items():
-        print(method,[round(budgets[p]["pooled_worker_percent"],3) for p in (1,5,10)],flush=True)
+        print(method,{p:round(row["pooled_worker_percent"],3) for p,row in budgets.items()},flush=True)
 
 
 if __name__=="__main__":

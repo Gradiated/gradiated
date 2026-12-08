@@ -16,6 +16,8 @@ SOURCES={
     "edit_full":["fresh-edit-full"],
     "edit_targeted":["fixup-states"],
     "repair_followon":["repair-followon-parents"],
+    "frontend_repair_targeted":["frontend-repair-parents"],
+    "frontend_repair_full":["frontend-repair-parents"],
 }
 REFERENCE="astra-shard-module"
 
@@ -36,7 +38,7 @@ def dataset(n,phase):
     audit=json.loads((n/"branch-audit.json").read_text())["details"]
     cohorts={}
     for name,sources in SOURCES.items():
-        if (phase=="followon")!=(name=="repair_followon"):continue
+        if (phase=="followon")!=(name in {"repair_followon","frontend_repair_targeted","frontend_repair_full"}):continue
         rows={}
         for src in sources:
             for r in map(json.loads,(n/(src+".jsonl")).open()):
@@ -58,7 +60,7 @@ def main():
     candidates={}
     for p in sorted(t.glob("*/metrics.json")):
         name=p.parent.name
-        if not (name.startswith(("portfolio-","expert-","native-prior-")) or name=="mix-coverage-cpu") or name.endswith("-full"):continue
+        if not (name.startswith(("portfolio-","expert-","native-prior-")) or name in {"cochange-portfolio","mix-coverage-cpu"}) or name.endswith("-full"):continue
         complete=n/name/"metrics.json"
         if not complete.exists():continue
         before=json.loads(p.read_text()).get("results",{})
@@ -69,6 +71,13 @@ def main():
         columns=[before["dev"]["caught"][0]+before["retro"]["caught"][0],full["train"]["caught"][0],before["dev"]["caught"][1]]
         # Only candidates independently reproducible from the supplied model bundle and CLI qualify.
         deployable=name in {"portfolio-replay-only","portfolio-initialized","mix-coverage-cpu"}
+        if name in {"portfolio-failure-focused","portfolio-graph-negative","portfolio-large-warm"}:
+            kind=name.removeprefix("portfolio-")
+            encoder=n/("query-eval-"+kind)/"decision.json"
+            if encoder.exists():
+                epoch=json.loads(encoder.read_text())["selected"][0]
+                weights=n/"remote/query-adapters"/kind/"fold--1"/f"adapter-{epoch}"/"adapter_model.safetensors"
+                deployable=weights.is_file() and (n/name/"decision.json").is_file()
         candidates[name]=dict(selection_key=columns,deployable=deployable,forward_september=before["dev"]["caught"],
             forward_october=before["retro"]["caught"],full_training_oof=full["train"]["caught"],original_retrospective=full["retro"]["caught"],
             metrics_sha256=[digest(p),digest(complete)])
@@ -86,16 +95,21 @@ def main():
         files=list(n.glob(pat));assert files
         for p in files:weights[str(p.relative_to(n))]=digest(p)
     weights["base_model"]=json.loads((n/"remote/dense/models/nomic/snapshot.json").read_text())["weights"]["model.safetensors"]
-    artifact=json.loads((HERE/"artifacts.json").read_text())["retrieval_and_coverage_models"]
+    catalog=json.loads((HERE/"artifacts.json").read_text())
+    artifact=catalog["retrieval_and_coverage_models"]
+    additional={k:v for k,v in catalog.items() if isinstance(v,dict) and k in {"structural_hard_negative_adapters","large_warm_adapter","cochange_models"}}
     scripts={p.name:digest(p) for p in sorted(HERE.glob("*.py"))}
     inputs={p.name.split(".")[0]:digest(p) for p in (f/"inputs").glob("*.json.gz")}
     preds={m:{p.stem:digest(p) for p in sorted(predict_dir(f,m).glob("*.json")) if p.stem in inputs} for m in set(methods)}
-    commitments=dict(inputs=inputs,predictions=preds)
+    stress=n/"inverse-stress"
+    stress_preds={method:{p.stem:digest(p) for p in (stress/method).glob("*.json")} for method in
+                  ("portfolio-focused","portfolio-replay","coverage-astra","dependency_tree-control","structural-control")}
+    commitments=dict(inputs=inputs,predictions=preds,stress_predictions=stress_preds)
     args.out.mkdir(parents=True)
     for name,obj in [("initial",initial),("followon",follow),("predictions",commitments)]:
         (args.out/(name+".json")).write_bytes(encode(obj))
     result=dict(locked_at=now.isoformat(),preview=args.preview,primary_candidate=primary,reference=REFERENCE,
-        retrospective_challenger=secondary,original_candidate="dependency_tree",original_reference="astra-code",
+        retrospective_challenger=secondary,original_candidate="dependency_tree",original_reference="astra-code",supplemental_artifacts=additional,
         budgets=[.01,.05,.10],selection_evidence=candidates,artifact=artifact,weights=weights,scoring_scripts=scripts,
         denominator="Historical frontend Jest inventory at each PR head; budgets are max(1,floor(n*fraction)).",
         eligibility="1-5 unchanged test files fail by assertion twice at head and pass at merge base, PR/branch identity verified.",
@@ -103,6 +117,8 @@ def main():
         reference_harness="Untuned Astra code excerpts for every file plus the same fixed current import diffusion and prior module coverage.",
         panels={k:digest(args.out/(k+".json")) for k in ("initial","followon","predictions")},
         references_also_reported=["astra-shard","astra-code","ref-module-astra"],
+        stress_frame_sha256=digest(HERE/"inverse_stress_frame.json"),
+        stress_eligibility_sha256=digest(n/"inverse-stress/eligible-prs.json"),
         prediction_commitments={m:len(v) for m,v in preds.items()})
     (args.out/"lock.json").write_text(json.dumps(result,indent=2))
     print(primary,secondary,eligible[primary]["selection_key"],"method availability",result["prediction_commitments"],flush=True)

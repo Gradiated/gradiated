@@ -53,10 +53,13 @@ def main():
     parser.add_argument("out",type=Path)
     parser.add_argument("mode",choices=("weak","replay","predict"))
     parser.add_argument("--init",type=Path)
+    parser.add_argument("--observed-controls",action="store_true",help="Pretrain only against tested passing inverse-fix controls")
     parser.add_argument("--structural-negatives",type=Path)
     parser.add_argument("--failure-focused",action="store_true")
+    parser.add_argument("--distill-weight",type=float,default=0.)
     parser.add_argument("--part",type=int,default=-1)
     args=parser.parse_args()
+    if args.observed_controls and args.mode!="weak":parser.error("Observed controls are a pretraining option")
     args.out.mkdir(exist_ok=True,parents=True)
     logging.set_verbosity_error()
     rng=random.Random(3107)
@@ -81,7 +84,10 @@ def main():
         if args.mode!="replay":parser.error("Structural negatives apply to supervised replay training")
         with gzip.open(args.structural_negatives,"rt") as fp: structural=json.load(fp)
     if args.failure_focused and not structural:parser.error("Failure-focused training requires structural negatives")
+    if args.distill_weight and (not structural or args.failure_focused or not 0<args.distill_weight<1):
+        parser.error("Distillation requires structural supervision and a weight between zero and one")
     hard_by_sha={}
+    teacher_by_sha={}
     if args.mode=="weak":
         bank=load_documents(args.weak/"encoded/nomic")
         for f in sorted((args.weak/"corpus").glob("*.json.gz")):
@@ -91,11 +97,11 @@ def main():
             pset=set(item["positive"])
             pos=[i for i,p in zip(keys,item["paths"],strict=True) if p in pset]
             neg=[i for i,p in zip(keys,item["paths"],strict=True) if p not in pset]
-            assert pos and len(neg)==20
+            assert pos and (len(neg)>0 if args.observed_controls else len(neg)==20)
             pool[sha]=pos,neg
             records[sha]=f
         # The whole query-side adapter is trained only on data from before the first replay month.
-        epochs=(1,3)
+        epochs=(2,7) if args.observed_controls else (1,3)
         output=args.out
     else:
         corpus=Corpus(args.data,"nomic")
@@ -116,6 +122,8 @@ def main():
                 pairs=dict(zip(paths,keys,strict=True))
                 hard_by_sha[sha]=[pairs[p] for p in structural[sha]["hard"]]
                 assert set(hard_by_sha[sha]).isdisjoint(pos)
+                if args.distill_weight:
+                    teacher_by_sha[sha]={pairs[path]:rank for rank,path in enumerate(structural[sha]["teacher"],1)}
             assert len(pos)==len(gold[sha])
             pool[sha]=pos,neg
         epochs=(2,7)
@@ -155,6 +163,7 @@ def main():
             counts=[]
             docs=[]
             positives=[]
+            soft_targets=[]
             for sha in group:
                 seqs=queries.chunks(records[sha])
                 ix=[0]+rng.sample(list(range(1,len(seqs))),min(2,len(seqs)-1))
@@ -163,7 +172,9 @@ def main():
                 pos,neg=pool[sha]
                 chosen=rng.sample(pos,min(3,len(pos)))
                 positives.append(len(chosen))
-                if args.mode=="weak":
+                if args.observed_controls:
+                    chosen+=neg
+                elif args.mode=="weak":
                     chosen+=rng.sample(neg[:12],8)+rng.sample(neg[12:],4)
                 elif structural:
                     hard=hard_by_sha[sha]
@@ -174,6 +185,13 @@ def main():
                     chosen+=hard+dense+rng.sample([k for k in neg if k not in seen],18-len(seen))
                 else:
                     chosen+=rng.sample(neg[:48],8)+rng.sample(neg[48:192],5)+rng.sample(neg[192:],5)
+                if args.distill_weight:
+                    teacher=teacher_by_sha[sha];cut=structural[sha]["cut"]
+                    # Unlisted candidates have only the explicit uniform-smoothing probability.
+                    probabilities=np.array([1/(cut+teacher[k]) if k in teacher else 0. for k in chosen])
+                    if probabilities.sum():probabilities/=probabilities.sum()
+                    else:probabilities[:]=1/len(chosen)
+                    soft_targets.append(torch.as_tensor(.95*probabilities+.05/len(chosen),device="cuda",dtype=torch.float32))
                 docs.append([bank[k] for k in chosen])
             embeddings=queries.encode(model,chunks).split(counts)
             losses=[]
@@ -184,7 +202,11 @@ def main():
                     loss=torch.logsumexp(z,0)-torch.logsumexp(z[:count],0)
                     losses.append(loss*(2.5 if structural[group[len(losses)]]["difficult"] else 1.))
                 else:
-                    losses.append(torch.logsumexp(z,0)-z[:count].mean())
+                    supervised=torch.logsumexp(z,0)-z[:count].mean()
+                    if args.distill_weight:
+                        distillation=-(soft_targets[len(losses)]*torch.log_softmax(z,0)).sum()
+                        supervised=(1-args.distill_weight)*supervised+args.distill_weight*distillation
+                    losses.append(supervised)
             loss=torch.stack(losses).mean()
             opt.zero_grad(set_to_none=True)
             loss.backward()

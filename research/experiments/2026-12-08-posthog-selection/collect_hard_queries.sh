@@ -4,13 +4,18 @@ code=research/experiments/2026-12-08-posthog-selection;root=.agents/runtime/tsel
 data="$root/data";n="$data/night";py="$root/.venv/bin/python"
 export OPENBLAS_NUM_THREADS=1
 r=(tools/gradctl/gradctl compute ssh --provider nebius tsel-exec-js6 --)
-mkdir -p "$n/hard-queries"
+case ${1:-hard} in
+    hard) folder=hard-queries; opts=(); kinds=(graph-negative failure-focused);;
+    distill) folder=teacher-queries; opts=(--teacher); kinds=(distill-30 distill-70);;
+    *) exit 2;;
+esac
+mkdir -p "$n/$folder"
 for scope in temporal full; do
     d="$data";if [[ "$scope" = temporal ]]; then d="$n/temporal"; fi
-    "$py" "$code/structural_negatives.py" "$d" "$n/hard-queries/$scope.json.gz"
+    "$py" "$code/structural_negatives.py" "$d" "$n/$folder/$scope.json.gz" "${opts[@]}"
 done
-tar czf - -C "$code" run_hard_queries.sh query_tune.py -C "$PWD/$n" hard-queries | "${r[@]}" 'cd ~/night && tar xzf -'
-for kind in graph-negative failure-focused; do
+tar czf - -C "$code" run_hard_queries.sh query_tune.py -C "$PWD/$n" "$folder" | "${r[@]}" 'cd ~/night && tar xzf -'
+for kind in "${kinds[@]}"; do
     "${r[@]}" "cd ~/night && bash run_hard_queries.sh $kind"
     for scope in temporal full; do
         dir="hard-queries/$scope-$kind"

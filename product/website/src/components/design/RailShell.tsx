@@ -255,7 +255,7 @@ const SECTIONS: readonly Section[] = [
       {
         card: {
           title: "Inference",
-          blurb: "Open-model inference, pay based on your latency requirement.",
+          blurb: "Open-model inference priced on latency.",
           href: "/inference/",
           image: "/brand/nav/inference.webp",
         },
@@ -263,7 +263,7 @@ const SECTIONS: readonly Section[] = [
           label: "Models",
           href: "/models/",
           more: "More models",
-          models: RAIL_MODELS.slice(0, 4),
+          models: RAIL_MODELS.slice(0, 3),
         },
       },
     ],

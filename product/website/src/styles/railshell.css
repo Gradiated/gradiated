@@ -504,10 +504,12 @@
   gap: clamp(14px, 3vh, 40px);
 }
 
-/* The same rule as the one above the models list. */
+/* The same rule as the one above the models list. The space under it is
+   short by the heading's leading above its capitals, so the rule sits
+   midway between the text above and below it. */
 .gr-rail-under-row + .gr-rail-under-row {
   border-top: 1px solid #27272a;
-  padding-top: clamp(14px, 3vh, 40px);
+  padding-top: calc(clamp(14px, 3vh, 40px) - 6px);
 }
 
 .gr-rail-under-row {
@@ -568,6 +570,12 @@
 .gr-rail-root .gr-rail-list-label {
   margin: 0 0 clamp(10px, 1.6vh, 16px);
   color: #71717a;
+}
+
+/* The site gives whatever follows a label its own space above
+   (.gr-label + *); in a row's list the label's margin is the whole gap. */
+.gr-rail-under-row > .gr-rail-list > .gr-rail-list-label + * {
+  margin-top: 0;
 }
 
 .gr-rail-list-more {

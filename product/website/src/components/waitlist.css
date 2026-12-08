@@ -177,7 +177,7 @@ body:has(.gr-waitlist-drawer[open]) {
   margin-block-start: auto;
 }
 
-.gr-waitlist-form {
+.gr-waitlist-stage {
   margin-block-end: auto;
 }
 
@@ -231,6 +231,41 @@ body:has(.gr-waitlist-drawer[open]) {
 .gr-waitlist-head .gr-body,
 .gr-waitlist-done .gr-body {
   margin-block: calc(0.4 * var(--u)) var(--u);
+}
+
+.gr-waitlist-chippy {
+  position: relative;
+  width: 9rem;
+  height: 9rem;
+}
+
+/* On the page the thanks covers the form instead of replacing it, so the
+   form column keeps its width and the layout beside it stays put. */
+.gr-waitlist-stage {
+  position: relative;
+}
+
+.gr-waitlist-stage:has(.gr-waitlist-thanks) .gr-waitlist-form {
+  visibility: hidden;
+}
+
+.gr-waitlist-thanks {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.gr-waitlist-thanks--leaving {
+  animation: gr-waitlist-thanks-out 240ms var(--ease-response) both;
+}
+
+@keyframes gr-waitlist-thanks-out {
+  to {
+    opacity: 0;
+  }
 }
 
 /* Proximity does the grouping: the space BETWEEN pairs is several times the

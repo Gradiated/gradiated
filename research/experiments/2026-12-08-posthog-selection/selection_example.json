@@ -1,5 +1,5 @@
 {
-  "description": "Illustrative historical PR chosen for its small, three-file source change. Actual replay-only CLI output.",
+  "description": "Illustrative historical PR chosen for its three-file source change. Actual co-edit-initialized CLI output.",
   "commit": "4529f75b3ba7e072bf022d8a2879325542b91bc4",
   "merge_base": "857d54c2e2f72fd425dd2d84febfa4259801a8a7",
   "source_files": [

@@ -1,0 +1,206 @@
+{
+  "dev": {
+    "changes": 16,
+    "inventory_pairs": 44962,
+    "metrics": {
+      "focused": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "initialized": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "replay_only": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "edited_line": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "astra_sharded_coverage": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "astra_sharded_text": {
+        "caught": [
+          15,
+          16,
+          16
+        ],
+        "files": [
+          16,
+          17,
+          17
+        ]
+      },
+      "astra_two_pass_coverage": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "qwen_finetuned": {
+        "caught": [
+          11,
+          16,
+          16
+        ],
+        "files": [
+          12,
+          17,
+          17
+        ]
+      }
+    }
+  },
+  "retro": {
+    "changes": 66,
+    "inventory_pairs": 233877,
+    "metrics": {
+      "focused": {
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          69,
+          79,
+          81
+        ]
+      },
+      "initialized": {
+        "caught": [
+          61,
+          64,
+          66
+        ],
+        "files": [
+          72,
+          78,
+          81
+        ]
+      },
+      "replay_only": {
+        "caught": [
+          59,
+          66,
+          66
+        ],
+        "files": [
+          70,
+          80,
+          81
+        ]
+      },
+      "edited_line": {
+        "caught": [
+          61,
+          66,
+          66
+        ],
+        "files": [
+          72,
+          80,
+          81
+        ]
+      },
+      "astra_sharded_coverage": {
+        "caught": [
+          58,
+          64,
+          66
+        ],
+        "files": [
+          70,
+          78,
+          81
+        ]
+      },
+      "astra_sharded_text": {
+        "caught": [
+          55,
+          60,
+          62
+        ],
+        "files": [
+          68,
+          75,
+          78
+        ]
+      },
+      "astra_two_pass_coverage": {
+        "caught": [
+          59,
+          64,
+          65
+        ],
+        "files": [
+          71,
+          78,
+          79
+        ]
+      },
+      "qwen_finetuned": {
+        "caught": [
+          42,
+          59,
+          60
+        ],
+        "files": [
+          50,
+          69,
+          73
+        ]
+      }
+    }
+  }
+}

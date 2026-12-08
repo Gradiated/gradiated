@@ -99,5 +99,24 @@
     "verified_bytes": 1432,
     "files": 2,
     "contents": "Inputs and per-method prediction checksums before revealing the registered stacked-PR comparison."
+  },
+  "confirmation_replays_and_rankings": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/confirmation/2fff03343b20cf98.tar.gz",
+    "sha256": "2fff03343b20cf984e066aafa660970809ddcbad2d7359efdb419d4a4044febb",
+    "verified_bytes": 25891898,
+    "files": 64,
+    "contents": "305 natural inventories, 340 replay attempts, ranked test indexes, assertion controls, synthetic and stacked-PR replays, and matched historic test rankings for 82 October and November\u2013December changes. Includes independent aggregate reconstruction and public source checksums."
+  },
+  "public_frontend_workflow_census": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/workflow-census/f38705b90d077c3f.tar.gz",
+    "sha256": "f38705b90d077c3febcd8f562d687b652a8a8207fc9bcb5c2cdf0075fd3dcb58",
+    "verified_bytes": 22813442,
+    "files": 7,
+    "contents": "Public frontend pull_request workflow run metadata, the separate failure census, the first acquisition cutoff and a preliminary count report. Each run includes the attempt number reported at acquisition.",
+    "final_count_reconciliation": {
+      "file": "workflow_census_results.json",
+      "sha256": "f4d9f73f6967154d7426c4b74a1a3f1d7807c4f70a7111e908ca7f7cb064c3c5",
+      "method": "Recounts remaining intervals in disjoint windows containing at most 900 publicly reported runs to avoid API count saturation."
+    }
   }
 }

@@ -1,0 +1,15 @@
+{
+  "start_utc": "2026-12-07T23:27:16+00:00",
+  "release_requested": "2026-12-08T06:50:41Z",
+  "absence_verified": "2026-12-08T06:54:16.359327+00:00",
+  "campaign_window_hours": 7.4501,
+  "provider": "Nebius",
+  "region": "uk-south1",
+  "gpus": 8,
+  "device": "gpu-b300-sxm",
+  "term": "spot",
+  "provider_quote_usd_per_gpu_hour": 8.144,
+  "provider_quote_usd_per_host_hour": 65.152,
+  "derived_overnight_host_exposure_usd": 485.39,
+  "scope": "Derived from the campaign start through verified release at the quoted rate. The VM already existed before this window. This is a host-capacity estimate, excludes gateway and storage, and is not an invoice."
+}

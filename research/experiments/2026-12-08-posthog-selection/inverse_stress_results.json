@@ -1,0 +1,707 @@
+{
+  "as_of": "2026-12-08T06:49:36.125856+00:00",
+  "primary": "portfolio-focused",
+  "reference": "two-pass untuned Astra with import graph and prior module coverage",
+  "construction": "Only production files reverted. Actual executed tests comprise the fix's enumerated co-edited tests, three nearby and three random controls. Candidate ranks cover the whole inventory.",
+  "availability": {
+    "planned": 39,
+    "completed": 39,
+    "observed_test_files": 282,
+    "observed_failures": 41,
+    "observed_failures_in_fix_tests": 41,
+    "positive_changes": 35,
+    "zero_confirmed": 4
+  },
+  "by_method": {
+    "portfolio-focused": {
+      "changes": 35,
+      "known_failing_files": 41,
+      "caught": [
+        35,
+        35,
+        35
+      ],
+      "files": [
+        41,
+        41,
+        41
+      ],
+      "before_primary_freeze": 13
+    },
+    "portfolio-replay": {
+      "changes": 35,
+      "known_failing_files": 41,
+      "caught": [
+        35,
+        35,
+        35
+      ],
+      "files": [
+        41,
+        41,
+        41
+      ],
+      "before_primary_freeze": 13
+    },
+    "coverage-astra": {
+      "changes": 35,
+      "known_failing_files": 41,
+      "caught": [
+        35,
+        35,
+        35
+      ],
+      "files": [
+        41,
+        41,
+        41
+      ],
+      "before_primary_freeze": 5
+    },
+    "dependency_tree-control": {
+      "changes": 35,
+      "known_failing_files": 41,
+      "caught": [
+        34,
+        34,
+        34
+      ],
+      "files": [
+        40,
+        40,
+        40
+      ],
+      "before_primary_freeze": 13
+    },
+    "structural-control": {
+      "changes": 35,
+      "known_failing_files": 41,
+      "caught": [
+        35,
+        35,
+        35
+      ],
+      "files": [
+        41,
+        41,
+        41
+      ],
+      "before_primary_freeze": 13
+    }
+  },
+  "comparisons": {
+    "portfolio-focused": {
+      "changes": 35,
+      "branches": 35,
+      "known_failures": 41,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "coverage-astra",
+      "metrics": {
+        "coverage-astra": {
+          "caught": [
+            35,
+            35,
+            35
+          ],
+          "files": [
+            41,
+            41,
+            41
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-focused": {
+          "caught": [
+            35,
+            35,
+            35
+          ],
+          "files": [
+            41,
+            41,
+            41
+          ],
+          "seconds_p50_p95": [
+            58.3232801000122,
+            96.8724579497764
+          ],
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "only_candidate": [
+        0,
+        0,
+        0
+      ],
+      "only_reference": [
+        0,
+        0,
+        0
+      ],
+      "paired_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "portfolio-replay": {
+      "changes": 35,
+      "branches": 35,
+      "known_failures": 41,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "coverage-astra",
+      "metrics": {
+        "coverage-astra": {
+          "caught": [
+            35,
+            35,
+            35
+          ],
+          "files": [
+            41,
+            41,
+            41
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-replay": {
+          "caught": [
+            35,
+            35,
+            35
+          ],
+          "files": [
+            41,
+            41,
+            41
+          ],
+          "seconds_p50_p95": [
+            83.3224315510015,
+            159.7387875368178
+          ],
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "only_candidate": [
+        0,
+        0,
+        0
+      ],
+      "only_reference": [
+        0,
+        0,
+        0
+      ],
+      "paired_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "dependency_tree-control": {
+      "changes": 35,
+      "branches": 35,
+      "known_failures": 41,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "coverage-astra",
+      "metrics": {
+        "coverage-astra": {
+          "caught": [
+            35,
+            35,
+            35
+          ],
+          "files": [
+            41,
+            41,
+            41
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "dependency_tree-control": {
+          "caught": [
+            34,
+            34,
+            34
+          ],
+          "files": [
+            40,
+            40,
+            40
+          ],
+          "seconds_p50_p95": [
+            1.3768569100648165,
+            1.6148389198817312
+          ],
+          "difference_95pp": [
+            [
+              -8.571428571428571,
+              -8.571428571428571,
+              -8.571428571428571
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "only_candidate": [
+        0,
+        0,
+        0
+      ],
+      "only_reference": [
+        1,
+        1,
+        1
+      ],
+      "paired_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "structural-control": {
+      "changes": 35,
+      "branches": 35,
+      "known_failures": 41,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "coverage-astra",
+      "metrics": {
+        "coverage-astra": {
+          "caught": [
+            35,
+            35,
+            35
+          ],
+          "files": [
+            41,
+            41,
+            41
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "structural-control": {
+          "caught": [
+            35,
+            35,
+            35
+          ],
+          "files": [
+            41,
+            41,
+            41
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "only_candidate": [
+        0,
+        0,
+        0
+      ],
+      "only_reference": [
+        0,
+        0,
+        0
+      ],
+      "paired_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "confirmed": [
+    {
+      "pr": 141313,
+      "fixed": "28ace5914e5c2bc58866a6a49fb686b491844324",
+      "positive": [
+        "products/workflows/frontend/EmailDocumentEditor/htmlToEmailText.test.ts"
+      ],
+      "inventory_files": 3652
+    },
+    {
+      "pr": 141152,
+      "fixed": "2bcec444d215daf587342b09a48cef9d29c8e26f",
+      "positive": [
+        "products/data_catalog/frontend/dataCatalogAttentionLogic.test.ts"
+      ],
+      "inventory_files": 3635
+    },
+    {
+      "pr": 140739,
+      "fixed": "377ab04235da2f688288bf7c549bb91a1316f0b2",
+      "positive": [
+        "products/web_analytics/frontend/contentAutopilot/keywordSearchImpressions.test.ts"
+      ],
+      "inventory_files": 3651
+    },
+    {
+      "pr": 142487,
+      "fixed": "3aed5c35b9ae8d7a592aef745f89bd717409d86e",
+      "positive": [
+        "products/signals/frontend/inbox/signalSourcesLogic.test.ts"
+      ],
+      "inventory_files": 3764
+    },
+    {
+      "pr": 133463,
+      "fixed": "3bcd0725aa06444256599551c997e85b4ac03937",
+      "positive": [
+        "products/persons/frontend/logics/personsLogic.test.ts"
+      ],
+      "inventory_files": 3319
+    },
+    {
+      "pr": 131911,
+      "fixed": "401962b57f09e901ea99b56228f8fe03144db7f4",
+      "positive": [
+        "frontend/src/scenes/surveys/SurveyAppearancePreview.test.tsx"
+      ],
+      "inventory_files": 3237
+    },
+    {
+      "pr": 128173,
+      "fixed": "43efa3ea9e5d506d1c6ddb88ebae0321c0000866",
+      "positive": [
+        "frontend/src/scenes/settings/organization/memberProjectAccess.test.ts"
+      ],
+      "inventory_files": 3101
+    },
+    {
+      "pr": 143274,
+      "fixed": "47a26ebdfdee105f0a41846bff58873a42017312",
+      "positive": [
+        "products/workflows/frontend/Transactional/impact/AfterClickingCard.test.tsx"
+      ],
+      "inventory_files": 3806
+    },
+    {
+      "pr": 130604,
+      "fixed": "4d24f0cee0ebd47a4370a02ccb76c6159b75f86e",
+      "positive": [
+        "frontend/src/scenes/authentication/invite-signup/InviteSignup.test.tsx"
+      ],
+      "inventory_files": 3185
+    },
+    {
+      "pr": 129894,
+      "fixed": "6906a3b85104033b382ef7343c26ce4a5de718e9",
+      "positive": [
+        "frontend/src/scenes/hog-functions/email-templater/emailTemplaterLogic.test.ts"
+      ],
+      "inventory_files": 3135
+    },
+    {
+      "pr": 136616,
+      "fixed": "6c354a3fb55a4bd30b8b562948fd2e12ad1c5ae8",
+      "positive": [
+        "frontend/src/scenes/insights/insightSceneLogic.test.ts"
+      ],
+      "inventory_files": 3449
+    },
+    {
+      "pr": 130583,
+      "fixed": "70eacf95224c1ba94a3610582e36114e0483e699",
+      "positive": [
+        "products/signals/frontend/inbox/components/detail/PullRequestDiffPanel.test.tsx"
+      ],
+      "inventory_files": 3177
+    },
+    {
+      "pr": 128834,
+      "fixed": "743a9880133384bf58d1c2582c44bea0a4aec4c1",
+      "positive": [
+        "products/data_warehouse/frontend/shared/components/forms/SchemaForm.test.ts"
+      ],
+      "inventory_files": 3116
+    },
+    {
+      "pr": 142672,
+      "fixed": "81ba4bb6995471df5605ff15bb2a595b2d8e040e",
+      "positive": [
+        "products/workflows/frontend/TemplateLibrary/messageTemplateLogic.test.ts"
+      ],
+      "inventory_files": 3715
+    },
+    {
+      "pr": 122975,
+      "fixed": "822ea1ae9d511d5232ba2b0b0ef9a74d3a8c36a8",
+      "positive": [
+        "products/dashboards/frontend/widgets/metrics/editMetricsTableWidgetModalLogic.test.ts"
+      ],
+      "inventory_files": 3238
+    },
+    {
+      "pr": 135150,
+      "fixed": "83eba224da13c5963542c260a08fd15d62912741",
+      "positive": [
+        "products/feature_flags/frontend/staff/featureFlagsStaffToolsLogic.test.ts"
+      ],
+      "inventory_files": 3438
+    },
+    {
+      "pr": 141607,
+      "fixed": "87e218d52634485e149aadd6c484cdcca85f2b8e",
+      "positive": [
+        "products/web_analytics/frontend/contentAutopilot/contentAutopilotFilterBarLogic.test.ts",
+        "products/web_analytics/frontend/contentAutopilot/contentAutopilotPromptsOverviewLogic.test.ts"
+      ],
+      "inventory_files": 3660
+    },
+    {
+      "pr": 129989,
+      "fixed": "8e42baccbe5c2d31b853093f6243e7263b5dbfbe",
+      "positive": [
+        "frontend/src/models/primaryEventPropertiesModel.test.ts"
+      ],
+      "inventory_files": 3216
+    },
+    {
+      "pr": 127060,
+      "fixed": "905ab90c6b20b6fdc4af0c00fa71b518d7ee252f",
+      "positive": [
+        "frontend/src/scenes/feature-flags/featureFlagsLogic.test.ts"
+      ],
+      "inventory_files": 3047
+    },
+    {
+      "pr": 141499,
+      "fixed": "97569a5c89cb2b3aba77808f80b38ef0839e41df",
+      "positive": [
+        "products/workflows/frontend/EmailDocumentEditor/EmailDocumentEditor.test.tsx",
+        "products/workflows/frontend/TemplateLibrary/MessageTemplate.test.tsx",
+        "products/workflows/frontend/TemplateLibrary/messageTemplateLogic.test.ts"
+      ],
+      "inventory_files": 3691
+    },
+    {
+      "pr": 128883,
+      "fixed": "a0a056f32864af7fa064e66b27a0339d06766eb0",
+      "positive": [
+        "products/workflows/frontend/Broadcasts/broadcastWizardLogic.test.ts"
+      ],
+      "inventory_files": 3112
+    },
+    {
+      "pr": 133741,
+      "fixed": "a2d44d7d226fb0d690945d3cb54885bfa020f3fb",
+      "positive": [
+        "frontend/src/scenes/session-recordings/player/snapshotDataLogic.test.ts"
+      ],
+      "inventory_files": 3291
+    },
+    {
+      "pr": 136325,
+      "fixed": "a382f20751508a9537cc759541e7987086ceba17",
+      "positive": [
+        "frontend/src/scenes/project-homepage/ai-first/aiFirstHomepageLogic.test.ts"
+      ],
+      "inventory_files": 3419
+    },
+    {
+      "pr": 142340,
+      "fixed": "af15b7b4c63196b1e5cbe5f5510a0bae91544ca3",
+      "positive": [
+        "products/workflows/frontend/TemplateLibrary/MessageTemplate.test.tsx"
+      ],
+      "inventory_files": 3701
+    },
+    {
+      "pr": 127148,
+      "fixed": "bebca86d080ba1b416942ba3efd28753bec402a9",
+      "positive": [
+        "frontend/src/lib/components/Scenes/TagsCombobox.test.tsx"
+      ],
+      "inventory_files": 3049
+    },
+    {
+      "pr": 141047,
+      "fixed": "ca58045ab067ce47c9cc8b0bf169eb361b9457ac",
+      "positive": [
+        "frontend/src/models/notebooksModel.test.ts"
+      ],
+      "inventory_files": 3633
+    },
+    {
+      "pr": 140592,
+      "fixed": "d9d6c9534003c0580012b129c58852bcf26ec221",
+      "positive": [
+        "products/dashboards/frontend/widgets/canvas/CanvasAppWidget.test.tsx",
+        "products/dashboards/frontend/widgets/canvas/canvasAppWidgetLogic.test.ts"
+      ],
+      "inventory_files": 3700
+    },
+    {
+      "pr": 127334,
+      "fixed": "db7c0c34042f628d7de33ac19b7cc65864ce4b3c",
+      "positive": [
+        "frontend/src/layout/panel-layout/ProjectTree/menus/BrowserLikeMenuItems.test.tsx",
+        "frontend/src/lib/lemon-ui/LemonTable/LemonTable.test.tsx"
+      ],
+      "inventory_files": 3067
+    },
+    {
+      "pr": 129783,
+      "fixed": "e7c397751592f19b0f996c09b2d439a02c9c158f",
+      "positive": [
+        "products/data_warehouse/frontend/scenes/SourceScene/tabs/dataWarehouseSourceSettingsLogic.test.ts"
+      ],
+      "inventory_files": 3135
+    },
+    {
+      "pr": 141456,
+      "fixed": "ec7d06ff4033b033b2ecfd0cc5326b7ca69d8699",
+      "positive": [
+        "products/workflows/frontend/Workflows/import/customerioImportFile.test.ts"
+      ],
+      "inventory_files": 3652
+    },
+    {
+      "pr": 131546,
+      "fixed": "f644b1a2e5d3b1379592487ba8f792c88c6f8dcd",
+      "positive": [
+        "products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelLogs.test.tsx"
+      ],
+      "inventory_files": 3246
+    },
+    {
+      "pr": 131896,
+      "fixed": "f86c9d9cdb79fd1526ea3b9bc47b84d56d7bef38",
+      "positive": [
+        "products/ai_observability/frontend/settings/llmProviderKeysLogic.test.ts"
+      ],
+      "inventory_files": 3234
+    },
+    {
+      "pr": 139548,
+      "fixed": "f9e6e345af45cc478f7a27d735602d90944089a1",
+      "positive": [
+        "products/workflows/frontend/Transactional/metrics/TransactionalEmailResults.test.tsx",
+        "products/workflows/frontend/Transactional/metrics/transactionalEmailMetricsLogic.test.ts"
+      ],
+      "inventory_files": 3576
+    },
+    {
+      "pr": 133050,
+      "fixed": "fd592159d0e2a93f874a5abeaa0410720cd89e2e",
+      "positive": [
+        "products/signals/frontend/inbox/logics/reportGithubAccessLogic.test.ts"
+      ],
+      "inventory_files": 3272
+    },
+    {
+      "pr": 139018,
+      "fixed": "ff2f1117f168474fea2aa77b916b3e08c36a572a",
+      "positive": [
+        "products/subscriptions/frontend/scenes/newSubscriptionTargetLogic.test.ts"
+      ],
+      "inventory_files": 3543
+    }
+  ]
+}

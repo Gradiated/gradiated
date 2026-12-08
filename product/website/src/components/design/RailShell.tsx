@@ -255,7 +255,7 @@ const SECTIONS: readonly Section[] = [
       {
         card: {
           title: "Inference",
-          blurb: "Open-model inference, pay based on your latency requirement.",
+          blurb: "Open-model inference priced on latency.",
           href: "/inference/",
           image: "/brand/nav/inference.webp",
         },
@@ -263,7 +263,7 @@ const SECTIONS: readonly Section[] = [
           label: "Models",
           href: "/models/",
           more: "More models",
-          models: RAIL_MODELS.slice(0, 4),
+          models: RAIL_MODELS.slice(0, 3),
         },
       },
     ],
@@ -469,15 +469,22 @@ const RevealCard = ({
   );
 };
 
-const RevealList = ({ list }: { list: RailList }): ReactElement => (
-  <div className="gr-rail-list">
+const RevealList = ({
+  list,
+  moreInHead = false,
+}: {
+  list: RailList;
+  moreInHead?: boolean;
+}): ReactElement => (
+  <div className="gr-rail-list" data-more={moreInHead ? "head" : undefined}>
     <p className="gr-label gr-rail-list-label">{list.label}</p>
     <div className="gr-rail-models">
       {list.models?.map((model) => (
         <a className="gr-rail-model" href={model.href} key={model.href}>
           <ModelTile {...model} />
           <span className="gr-rail-model-name">
-            {model.name} <Arrow />
+            <span className="gr-rail-model-text">{model.name}</span>
+            <Arrow />
           </span>
         </a>
       ))}
@@ -491,7 +498,8 @@ const RevealList = ({ list }: { list: RailList }): ReactElement => (
           </span>
           <span className="gr-rail-paper-text">
             <span className="gr-rail-model-name">
-              {paper.name} <Arrow />
+              <span className="gr-rail-model-text">{paper.name}</span>
+              <Arrow />
             </span>
             <span className="gr-rail-paper-expanded">{paper.expanded}</span>
           </span>
@@ -518,7 +526,10 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
       </div>
     )}
     {section.cards && (
-      <div className="gr-rail-list">
+      <div
+        className="gr-rail-list"
+        data-more={section.cardsMore ? "head" : undefined}
+      >
         {section.cardsLabel && (
           <p className="gr-label gr-rail-list-label">{section.cardsLabel}</p>
         )}
@@ -537,7 +548,7 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
     {section.list && (
       <>
         <hr className="gr-rail-under-rule" />
-        <RevealList list={section.list} />
+        <RevealList list={section.list} moreInHead />
       </>
     )}
   </>

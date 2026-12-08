@@ -18,7 +18,8 @@
   /* Poster cards shrink with the viewport HEIGHT so a reveal fits a
      laptop screen whole rather than scrolling inside the drawer. */
   --rail-card: clamp(140px, calc((100vh - 600px) / 1.3), 250px);
-  --rail-content: calc(2 * var(--rail-card) + var(--rail-under-gap));
+  --rail-two-up: calc(2 * var(--rail-card) + var(--rail-under-gap));
+  --rail-content: var(--rail-two-up);
   /* Two rows of portrait art must share one screen: the card narrows with
      the viewport's height (about 360px goes to the titles, captions, gaps and
      the padding; the rest is two 4:5 posters). A little under a full card:
@@ -28,7 +29,15 @@
      card column with a floor for its caption, the wider gap before a list,
      and the list with a floor for a long name. */
   --rail-card-col: max(var(--row-card), 200px);
-  --rail-list-gap: calc(var(--rail-under-gap) * 1.75);
+  /* The gap before a list takes up whatever the two-up width leaves, so
+     Product's rows are as wide as Library's and Company's cards and the
+     sheet doesn't jump between them. */
+  --rail-list-gap: max(
+    var(--rail-under-gap),
+    calc(var(--rail-two-up) - var(--rail-card-col) - var(--rail-list-col))
+  );
+  /* The space either side of a rule between two parts of a reveal. */
+  --rail-rule-gap: clamp(20px, 3vh, 40px);
   --rail-list-col: max(var(--rail-card), 240px);
   --rail-shift: min(
     calc(var(--rail-content) + 2 * var(--rail-under-pad)),
@@ -501,13 +510,15 @@
   display: grid;
   /* Rows hug their content, so the divider is as wide as the row. */
   justify-items: start;
-  gap: clamp(14px, 3vh, 40px);
+  gap: var(--rail-rule-gap);
 }
 
-/* The same rule as the one above the models list. */
+/* The same rule as the one above the models list. The space under it is
+   short by the heading's leading above its capitals, so the rule sits
+   midway between the text above and below it. */
 .gr-rail-under-row + .gr-rail-under-row {
   border-top: 1px solid #27272a;
-  padding-top: clamp(14px, 3vh, 40px);
+  padding-top: calc(var(--rail-rule-gap) - 6px);
 }
 
 .gr-rail-under-row {
@@ -533,11 +544,11 @@
   border: none;
   border-top: 1px solid #27272a;
   max-width: var(--rail-content);
-  margin: clamp(20px, 3vh, 40px) 0 0;
+  margin: var(--rail-rule-gap) 0 0;
 }
 
 .gr-rail-root .gr-rail-under-rule + .gr-rail-list .gr-rail-list-label {
-  margin-top: clamp(16px, 2.6vh, 32px);
+  margin-top: var(--rail-rule-gap);
 }
 
 /* The card heads its row: name, then poster and blurb, all one link. It
@@ -568,6 +579,47 @@
 .gr-rail-root .gr-rail-list-label {
   margin: 0 0 clamp(10px, 1.6vh, 16px);
   color: #71717a;
+}
+
+/* The site gives whatever follows a label its own space above
+   (.gr-label + *); in a reveal the label's margin is the whole gap. */
+.gr-rail-root .gr-rail-list > .gr-rail-list-label + * {
+  margin-top: 0;
+}
+
+/* Library's "Read more" and "More papers" sit at the far end of their
+   label's line rather than under the list. */
+.gr-rail-list[data-more="head"] {
+  max-width: var(--rail-content);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: clamp(10px, 1.6vh, 16px);
+}
+
+/* The list carries the space around its head, so label and link share
+   one line whatever margins a label takes elsewhere. */
+.gr-rail-root .gr-rail-list[data-more="head"] > .gr-rail-list-label.gr-label {
+  grid-row: 1;
+  grid-column: 1;
+  margin: 0;
+}
+
+.gr-rail-under-rule + .gr-rail-list[data-more="head"] {
+  margin-top: var(--rail-rule-gap);
+}
+
+.gr-rail-root .gr-rail-list[data-more="head"] > .gr-rail-list-more {
+  grid-row: 1;
+  grid-column: 2;
+  align-self: center;
+  margin: 0;
+}
+
+.gr-rail-list[data-more="head"]
+  > :not(.gr-rail-list-label, .gr-rail-list-more) {
+  grid-row: 2;
+  grid-column: 1 / -1;
 }
 
 .gr-rail-list-more {
@@ -722,8 +774,29 @@
   clip-path: inset(0);
 }
 
+/* A name stays on one line with its arrow: a long one is cut short with
+   an ellipsis rather than leaving the arrow on a line of its own. */
 .gr-rail-model-name {
-  display: inline-block;
+  display: flex;
+  align-items: center;
+  /* The word space the arrow had when it followed the name inline. */
+  gap: 0.25em;
+  min-width: 0;
+}
+
+.gr-rail-model-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gr-rail-model-name .gr-arrow {
+  flex: none;
+}
+
+.gr-rail-paper-text {
+  min-width: 0;
 }
 
 /* The arrow as a glyph in the line: the flex gap it used to get, set as
@@ -1026,10 +1099,20 @@
     rotate: 90deg;
   }
 
-  /* Close under the section's title, and clear of the rule below. */
+  /* Close under the section's title, and clear of the rule below by the
+     same space that separates its parts.
+
+     One vertical scale for every reveal: --menu-part between a reveal's
+     parts (and either side of a rule between them, and under the last),
+     --menu-block between a card and what follows it, --menu-tight between
+     a label and its items and between items. */
   .gr-rail-menu-reveal {
+    --menu-part: 40px;
+    --menu-block: 32px;
+    --menu-tight: 16px;
+
     margin-top: 0;
-    padding-bottom: 32px;
+    padding-bottom: var(--menu-part);
     animation: gr-rail-in 0.4s cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
   }
 
@@ -1094,7 +1177,7 @@
 
   .gr-rail-menu-reveal .gr-rail-under-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 28px 16px;
+    gap: var(--menu-block) 16px;
   }
 
   /* Cards in a row are stretched to one height; their parts stay at the
@@ -1119,7 +1202,7 @@
 
   .gr-rail-menu-reveal .gr-rail-models {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: var(--menu-tight);
   }
 
   /* On a phone a row stacks: its title, the card, then its list. The
@@ -1136,7 +1219,7 @@
 
   .gr-rail-menu-reveal .gr-rail-list-label + .gr-rail-under-cards {
     grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
+    gap: var(--menu-block);
   }
 
   /* A stacked card has the width for a readable blurb. */
@@ -1154,7 +1237,11 @@
   }
 
   .gr-rail-menu-reveal .gr-rail-under-rule {
-    margin-top: 24px;
+    margin-top: var(--menu-part);
+  }
+
+  .gr-rail-menu-reveal .gr-rail-under-rule + .gr-rail-list .gr-rail-list-label {
+    margin-top: var(--menu-part);
   }
 
   .gr-rail-menu-reveal .gr-rail-under-card[data-headed] {
@@ -1174,11 +1261,11 @@
 
   .gr-rail-menu-reveal .gr-rail-under-rows {
     justify-items: stretch;
-    gap: 0;
+    gap: var(--menu-part);
   }
 
   .gr-rail-menu-reveal .gr-rail-under-row + .gr-rail-under-row {
-    padding-top: 28px;
+    padding-top: var(--menu-part);
   }
 
   .gr-rail-menu-reveal .gr-rail-under-row {
@@ -1188,7 +1275,7 @@
 
   /* Further from the card above, closer to the items it labels. */
   .gr-rail-menu-reveal .gr-rail-list-label {
-    margin: 36px 0 16px;
+    margin: var(--menu-block) 0 var(--menu-tight);
     font-size: 14px;
   }
 
@@ -1200,7 +1287,15 @@
 
   .gr-rail-menu-reveal .gr-rail-list-more {
     display: inline-flex;
-    margin: 18px 0 32px;
+    margin: var(--menu-tight) 0 0;
+  }
+
+  .gr-rail-menu-reveal .gr-rail-list[data-more="head"] {
+    row-gap: var(--menu-tight);
+  }
+
+  .gr-rail-menu-reveal .gr-rail-under-rule + .gr-rail-list[data-more="head"] {
+    margin-top: var(--menu-part);
   }
 
   .gr-rail-strip-bottom {

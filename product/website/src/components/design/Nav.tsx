@@ -105,7 +105,7 @@ const NAV_ITEMS: NavItem[] = [
         {
           image: "/brand/nav/api.jpg",
           label: "Inference",
-          body: "Open-model inference, pay based on your latency requirement.",
+          body: "Open-model inference priced on latency.",
           href: "/inference/",
         },
       ],

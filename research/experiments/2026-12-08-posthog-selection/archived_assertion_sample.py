@@ -12,9 +12,11 @@ from graph_heuristic import score
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("archive",type=Path);p.add_argument("out",type=Path)
+    p.add_argument("--remaining",action="store_true",help="Sample the complement of the first 64 PRs")
     a=p.parse_args();rows=json.loads((a.archive/"cases.json").read_text())
     groups=json.loads((a.archive/"shards.json").read_text())
-    frame=sorted(rows,key=lambda c:hashlib.sha256(("observe-shard/"+c["sha"]).encode()).digest())[:64]
+    frame=sorted(rows,key=lambda c:hashlib.sha256(("observe-shard/"+c["sha"]).encode()).digest())
+    frame=frame[64:] if a.remaining else frame[:64]
     selected=[]
     for c in frame:
         sha=c["sha"];state=groups[sha]

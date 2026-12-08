@@ -26,6 +26,7 @@ for c in json.loads((f/"blind-cases.json").read_text()):
     plan.append(dict(sha=c["sha"],merge_base=c["merge_base"],day=c["day"],branch=c["branch"],paths=paths))
 with gzip.open(f/"cli-plan.json.gz","wt") as fp: json.dump(plan,fp)
 PY
+    python3 "$code/prepare_cli_objects.py" "$root/ph-full" "$f/cli-plan.json.gz"
     cat "$f/cli-plan.json.gz" | "${remote[@]}" 'cd ~/night/package-panel && cat > cli-plan.json.gz'
     "${remote[@]}" 'cd ~/night && CUDA_VISIBLE_DEVICES=4 PYTHONPATH=$HOME/night/cli/python:$HOME/night/dense/python OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false timeout 2400 ~/allfiles/.venv/bin/python cli/code/benchmark_cli.py package-panel/cli-plan.json.gz ~/ph cli/weights dense/models/nomic package-panel/focused --cache cli/benchmark/cache --model portfolio-focused >> package-panel/cli.log 2>&1'
     "${remote[@]}" 'cd ~/night/package-panel/focused && find . -maxdepth 1 -name "????????????????????????????????????????.json" -print0 | tar --null -T - -czf -' | tar xzf - -C "$f/focused"

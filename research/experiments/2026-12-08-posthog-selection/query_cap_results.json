@@ -568,5 +568,22 @@
       "max_abs_score_error_for_untruncated_cases": 0.000244140625
     },
     "selected_cap": "32"
+  },
+  "selected_cap_cpu": {
+    "cores": [
+      76,
+      77,
+      78,
+      79
+    ],
+    "precision": "fp32",
+    "query_cap": 32,
+    "worker_cpu_model": "Intel(R) Xeon(R) 6776P",
+    "model_load_seconds": 2.6413463670178317,
+    "index_load_seconds": 0.3942791000008583,
+    "requests": 10,
+    "median_seconds": 19.357323211996118,
+    "p95_seconds": 21.184814616292716,
+    "scope": "Tokenize complete query, choose capped windows, run the frozen query encoder and compare against all cached full-file test vectors. A warm-up request precedes the ten chronological benchmark heads."
   }
 }

@@ -1,0 +1,250 @@
+{
+  "changes": 66,
+  "known_failing_files": 88,
+  "budgets_percent": [
+    1,
+    5,
+    10
+  ],
+  "adapter": "137M failure-focused CodeRankEmbed query adapter",
+  "scope": "Resident frozen encoder on four logical CPUs. Includes reading and tokenizing the diff and scoring all cached test windows. Structural features, model or index loading, and running tests are separate.",
+  "methods": {
+    "gpu_reference": {
+      "caught": [
+        58,
+        65,
+        66
+      ],
+      "files": [
+        69,
+        79,
+        81
+      ],
+      "top_one_percent_overlap": 1.0,
+      "identical_top_one_percent_sets": 66,
+      "identical_top_one_percent_orders": 66
+    },
+    "fp32": {
+      "caught": [
+        58,
+        65,
+        66
+      ],
+      "files": [
+        69,
+        79,
+        81
+      ],
+      "top_one_percent_overlap": 0.9986979166666666,
+      "identical_top_one_percent_sets": 63,
+      "identical_top_one_percent_orders": 53,
+      "precision": "fp32",
+      "parameters_before_quantization": 136731648,
+      "worker_cpu_model": "Intel(R) Xeon(R) 6776P",
+      "torch_version": "2.10.0+cu130",
+      "quantized_engine": "x86",
+      "resident_document_versions": 6879,
+      "index_embedding_bytes": 107492352,
+      "cores": [
+        [
+          24,
+          25,
+          26,
+          27
+        ],
+        [
+          28,
+          29,
+          30,
+          31
+        ],
+        [
+          32,
+          33,
+          34,
+          35
+        ],
+        [
+          36,
+          37,
+          38,
+          39
+        ]
+      ],
+      "model_load_seconds": [
+        2.6376149970456026,
+        2.322625333967153,
+        2.412139930995181,
+        2.625315673998557
+      ],
+      "index_load_seconds": [
+        0.3753602109500207,
+        0.3773023830144666,
+        0.39363163901725784,
+        0.46616448397981003
+      ],
+      "placement": "Four concurrent replicas on four disjoint logical CPUs each",
+      "first_pass": {
+        "requests": 66,
+        "seconds": {
+          "total": {
+            "median": 19.659874930017395,
+            "p95": 113.51432104824926,
+            "maximum": 361.0325508749811
+          },
+          "read_and_tokenize": {
+            "median": 0.016896898509003222,
+            "p95": 0.11162396377767436,
+            "maximum": 0.29196087300078943
+          },
+          "query_forward": {
+            "median": 19.59102652448928,
+            "p95": 113.30954627721803,
+            "maximum": 360.53997292695567
+          },
+          "all_file_comparison": {
+            "median": 0.056043856049655005,
+            "p95": 0.13085112500994,
+            "maximum": 0.36533765197964385
+          }
+        }
+      },
+      "repeated_requests": {
+        "requests": 10,
+        "seconds": {
+          "total": {
+            "median": 22.50068747799378,
+            "p95": 71.83395476941075,
+            "maximum": 80.05717331403866
+          },
+          "read_and_tokenize": {
+            "median": 0.01830088600399904,
+            "p95": 0.06458650960994416,
+            "maximum": 0.07085473602637649
+          },
+          "query_forward": {
+            "median": 22.41554605748388,
+            "p95": 71.69998468634729,
+            "maximum": 79.90998081298312
+          },
+          "all_file_comparison": {
+            "median": 0.061259775480721146,
+            "p95": 0.07383595403225626,
+            "maximum": 0.0763377650291659
+          }
+        }
+      }
+    },
+    "int8": {
+      "caught": [
+        58,
+        63,
+        65
+      ],
+      "files": [
+        69,
+        77,
+        80
+      ],
+      "top_one_percent_overlap": 0.8797743055555556,
+      "identical_top_one_percent_sets": 0,
+      "identical_top_one_percent_orders": 0,
+      "precision": "int8",
+      "parameters_before_quantization": 136731648,
+      "worker_cpu_model": "Intel(R) Xeon(R) 6776P",
+      "torch_version": "2.10.0+cu130",
+      "quantized_engine": "x86",
+      "resident_document_versions": 6879,
+      "index_embedding_bytes": 107492352,
+      "cores": [
+        [
+          56,
+          57,
+          58,
+          59
+        ],
+        [
+          60,
+          61,
+          62,
+          63
+        ],
+        [
+          64,
+          65,
+          66,
+          67
+        ],
+        [
+          68,
+          69,
+          70,
+          71
+        ]
+      ],
+      "model_load_seconds": [
+        3.981660225021187,
+        4.514873796026222,
+        4.090527026040945,
+        4.128238479024731
+      ],
+      "index_load_seconds": [
+        0.41131735796807334,
+        0.3915794189670123,
+        0.3962754440144636,
+        0.360201521019917
+      ],
+      "placement": "Four concurrent replicas on four disjoint logical CPUs each",
+      "first_pass": {
+        "requests": 66,
+        "seconds": {
+          "total": {
+            "median": 13.927907801466063,
+            "p95": 84.82845041598193,
+            "maximum": 278.24038716597715
+          },
+          "read_and_tokenize": {
+            "median": 0.01707944046938792,
+            "p95": 0.11827557449578308,
+            "maximum": 0.27457617601612583
+          },
+          "query_forward": {
+            "median": 13.820612678973703,
+            "p95": 84.59351718499966,
+            "maximum": 277.73074424796505
+          },
+          "all_file_comparison": {
+            "median": 0.05567607149714604,
+            "p95": 0.12278139049885795,
+            "maximum": 0.2350667419959791
+          }
+        }
+      },
+      "repeated_requests": {
+        "requests": 10,
+        "seconds": {
+          "total": {
+            "median": 16.926688481500605,
+            "p95": 53.47864587200746,
+            "maximum": 59.87419757602038
+          },
+          "read_and_tokenize": {
+            "median": 0.02087794998078607,
+            "p95": 0.06592651148966977,
+            "maximum": 0.0731468650046736
+          },
+          "query_forward": {
+            "median": 16.843706643529003,
+            "p95": 53.32928043719729,
+            "maximum": 59.70046540797921
+          },
+          "all_file_comparison": {
+            "median": 0.0628456115082372,
+            "p95": 0.08934914862038565,
+            "maximum": 0.10058530303649604
+          }
+        }
+      }
+    }
+  }
+}

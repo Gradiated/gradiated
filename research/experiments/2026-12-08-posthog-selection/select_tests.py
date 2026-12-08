@@ -96,6 +96,8 @@ def main():
             subprocess.run([sys.executable,str(HERE/script),*map(str,args)],stdout=sys.stderr,check=True,timeout=900)
         run("compact_inputs.py",repo,work/"cases.json",work/"inventory.jsonl",work/"inputs")
         prepared=work/"inputs"/(sha+".json.gz")
+        if not prepared.is_file():
+            raise ValueError(f"Unable to read the historical diff for {sha}. Fetch the missing Git objects for the head and merge base.")
         with gzip.open(prepared,"rt") as fp: item=json.load(fp)
         if item.get("missing"):
             raise ValueError("Missing historical test blobs for this inventory")

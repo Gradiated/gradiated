@@ -15,6 +15,7 @@ def main():
     for arg in ("repo","frame","out","worktrees"):p.add_argument(arg,type=Path)
     p.add_argument("--workers",type=int,default=3)
     p.add_argument("--retry-inconclusive",type=Path,help="Previous result directory. Rebuild historical hogvm and retry inconclusive observations only.")
+    p.add_argument("--build-hogvm",action="store_true",help="Run the historical repository-local HogVM build before Jest")
     a=p.parse_args();a.out.mkdir(exist_ok=True,parents=True);a.worktrees.mkdir(exist_ok=True,parents=True)
     env=dict(PATH=str(Path.home()/"node/bin")+":"+os.environ["PATH"],HOME=str(Path.home()),CI="1",TZ="UTC",
              NODE_OPTIONS="--max-old-space-size=6144",GIT_TERMINAL_PROMPT="0",LANG="C.UTF-8",PARCEL_WORKERS="2",RAYON_NUM_THREADS="2")
@@ -55,7 +56,7 @@ def main():
             if pin!=lock:
                 run(["pnpm","install","--frozen-lockfile","--prefer-offline","--ignore-scripts"],wt,900);lock=pin
             run(["pnpm","run","build:products"],wt/"frontend",400)
-            if a.retry_inconclusive and (wt/"common/hogvm/typescript/package.json").is_file():
+            if (a.retry_inconclusive or a.build_hogvm) and (wt/"common/hogvm/typescript/package.json").is_file():
                 run(["pnpm","--filter=@posthog/hogvm","run","build"],wt,360)
         for c in queue:
             s=c["sha"];dest=a.out/(s+".json")

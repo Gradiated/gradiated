@@ -15,6 +15,8 @@ parser.add_argument("states", type=Path)
 parser.add_argument("out", type=Path)
 parser.add_argument("--worktrees", type=int, default=3)
 parser.add_argument("--sampled-only", action="store_true")
+parser.add_argument("--status-audit",action="store_true",help="Keep runner details for head suites without conclusive assertions")
+parser.add_argument("--worktree-root",type=Path,default=Path.home())
 parser.add_argument("--offset", type=int, default=0)
 parser.add_argument("--jest-workers", type=int, default=6)
 args = parser.parse_args()
@@ -54,7 +56,7 @@ def prepare(wt,sha,cache):
         run(["pnpm","install","--frozen-lockfile","--prefer-offline","--ignore-scripts"],wt,1200)
         cache["lock"]=lock
     run(["pnpm","run","build:products"],wt/"frontend",600)
-def jest(wt,files,tag):
+def jest(wt,files,tag,audit=None):
     statuses={}
     for i in range(0,len(files),200):
         batch=files[i:i+200]
@@ -79,6 +81,15 @@ def jest(wt,files,tag):
                 status="fail"
             else:
                 status="other"
+            if audit is not None and status in ("other","missing_module"):
+                verdicts=[a["status"] for a in test["assertionResults"]]
+                if status=="missing_module":kind="missing_module"
+                elif verdicts and all(v in ("pending","todo","skipped","disabled") for v in verdicts) and not test.get("message"):
+                    kind="declared_skipped_assertions"
+                elif test["status"] in ("pending","skipped","disabled") and not verdicts and not test.get("message"):
+                    kind="runner_skipped_without_assertions"
+                else:kind="other"
+                audit[path]=dict(kind=kind,suite_status=test["status"],assertion_status_counts={v:verdicts.count(v) for v in sorted(set(verdicts))})
             statuses[path]=status
         if set(batch)-statuses.keys():
             raise ValueError("incomplete Jest JSON")
@@ -104,7 +115,8 @@ def replay(wt,state,cache):
     run_paths=[p for p in paths if p in state["sampled_tests"]] if args.sampled_only else paths
     if not run_paths:
         raise ValueError("sampled tests absent from historical inventory")
-    first=jest(wt,run_paths,"head")
+    detail={} if args.status_audit else None
+    first=jest(wt,run_paths,"head",detail)
     failed=[p for p,v in first.items() if v=="fail" and p not in changed]
     again=jest(wt,failed,"repeat")
     stable=[p for p,v in again.items() if v=="fail"]
@@ -114,13 +126,13 @@ def replay(wt,state,cache):
         controls=jest(wt,stable,"base")
     return dict(n=len(paths),tested=len(first),full=not args.sampled_only,n_other=sum(v in ("other","missing_module") for v in first.values()),
                 failed=failed,stable=stable,positive=[p for p in stable if controls[p]=="pass"],
-                base=base,base_status=controls)
+                base=base,base_status=controls,**({"inconclusive_detail":detail} if detail is not None else {}))
 states=queue.Queue()
 for r in map(json.loads,args.states.open()):
     if not (args.out/f"{r['sha']}.result.json").exists():
         states.put(r)
 def worker(index):
-    wt=home/f"wt{index+args.offset}"
+    wt=args.worktree_root/f"wt{index+args.offset}"
     assert (wt/".git").exists()
     cache={}
     while True:

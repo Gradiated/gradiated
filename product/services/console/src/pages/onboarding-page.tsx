@@ -5,12 +5,14 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { ArrowRight, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { updateOrganization, type CurrentUser } from "@/api/queries";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { AuthCard } from "@/components/auth-card";
+import { BrandFrame, journeyItems, RailList } from "@/components/brand-frame";
+import { PixelArrow } from "@/components/pixel-arrow";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -111,11 +113,9 @@ export const OnboardingPage = () => {
     <>
       <ImpersonationBanner user={user} />
       {organization && !postTraining && !welcomed ? (
-        <AuthCard>
-          <Welcome onContinue={finishWelcome} />
-        </AuthCard>
+        <Welcome onContinue={finishWelcome} />
       ) : organization ? (
-        <AuthCard>
+        <AuthCard journey={1}>
           <OrganizationSetup
             user={user}
             organization={organization}
@@ -136,9 +136,10 @@ export const OnboardingPage = () => {
   );
 };
 
-const WELCOME_MS = 3_500;
+const WELCOME_MS = 4_500;
 
-// Placeholder for the welcome animation.
+const rise = (delay: number) => ({ animationDelay: `${delay}ms` });
+
 const Welcome = ({ onContinue }: { onContinue: () => void }) => {
   useEffect(() => {
     const timer = setTimeout(onContinue, WELCOME_MS);
@@ -147,19 +148,44 @@ const Welcome = ({ onContinue }: { onContinue: () => void }) => {
   }, [onContinue]);
 
   return (
-    <div className="flex flex-col items-center gap-4 p-10 text-center">
-      <h1 className="text-2xl font-bold tracking-tight">
-        Welcome to Gradiated
-      </h1>
-      <p className="text-sm leading-6 text-muted-foreground">
-        Small models that do one thing really well. Let&apos;s train your first
-        one.
-      </p>
-      <Button variant="outline" onClick={onContinue}>
-        Continue
-        <ArrowRight className="size-4" />
-      </Button>
-    </div>
+    <BrandFrame
+      className="relative overflow-hidden"
+      rail={<RailList title="Getting started" items={journeyItems(1)} />}
+    >
+      <div aria-hidden className="brand-lattice brand-fade absolute inset-0" />
+      <div className="relative flex flex-1 flex-col justify-center px-8 py-16 md:px-16 lg:px-24">
+        <p className="brand-caps brand-rise text-muted-foreground">
+          Your account is ready
+        </p>
+        <h1 className="brand-display mt-6">
+          <span className="brand-rise block" style={rise(150)}>
+            Welcome to
+          </span>
+          <span className="brand-rise block" style={rise(300)}>
+            Gradiated.
+          </span>
+        </h1>
+        <p
+          className="brand-lede brand-rise mt-6 max-w-[34ch]"
+          style={rise(550)}
+        >
+          Small models that do one thing really well. In a few minutes
+          you&apos;ll have trained and deployed your first.
+        </p>
+        <div className="brand-rise mt-10 w-fit" style={rise(800)}>
+          <Button size="lg" onClick={onContinue}>
+            Get started
+            <PixelArrow />
+          </Button>
+          <div aria-hidden className="mt-3 h-px bg-border">
+            <div
+              className="brand-fill h-px bg-foreground"
+              style={{ animationDuration: `${WELCOME_MS}ms` }}
+            />
+          </div>
+        </div>
+      </div>
+    </BrandFrame>
   );
 };
 
@@ -304,7 +330,7 @@ const OrganizationSetup = ({
               <LoaderCircle className="size-4 animate-spin" />
             ) : null}
             Continue
-            {save.isPending ? null : <ArrowRight className="size-4" />}
+            {save.isPending ? null : <PixelArrow />}
           </Button>
           <p className="text-center text-sm text-muted-foreground">
             Signed in as {user.email} ·{" "}

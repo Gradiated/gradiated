@@ -1,8 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Check, Circle, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { BrandFrame, RailList, type RailItem } from "@/components/brand-frame";
 import { CodeSnippet } from "@/components/code-snippet";
+import { PixelArrow } from "@/components/pixel-arrow";
 import { Button } from "@/components/ui/button";
 import { useDatasets, useRuns } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
@@ -21,8 +22,6 @@ import {
   type StepState,
   type TrainingState,
 } from "@/lib/quickstart";
-import { cn } from "@/lib/utils";
-import { ConsolePage } from "@/pages/console-page";
 
 const POLL_MS = 4_000;
 const OPEN_MODEL_DELAY_MS = 2_500;
@@ -162,38 +161,112 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
     return null;
   };
 
-  return (
-    <ConsolePage
-      page="training"
-      title="Train your first model"
-      description="Six steps in your terminal take you from a dataset to a model you can talk to. This page follows along."
-      actions={
-        progress.complete ? null : (
-          <Button variant="outline" onClick={skip}>
-            Skip for now
+  const railItems: RailItem[] = QUICKSTART_STEPS.map((step) => {
+    const state = progress.state(step.id);
+
+    return {
+      label: step.title,
+      href: `#step-${step.id}`,
+      state:
+        state === "done"
+          ? "done"
+          : step.id === "train" && training === "running"
+            ? "working"
+            : state === "current"
+              ? "current"
+              : "todo",
+    };
+  });
+  const doneCount = QUICKSTART_STEPS.filter(
+    (step) => progress.state(step.id) === "done",
+  ).length;
+  const skipButton = progress.complete ? null : (
+    <Button variant="outline" className="w-fit" onClick={skip}>
+      Skip for now
+    </Button>
+  );
+
+  const completeActions = (
+    <div className="mt-8 flex flex-wrap gap-3">
+      {deployed ? (
+        <>
+          <Button asChild>
+            <Link to="/playground" search={{ task: QUICKSTART_MODEL_NAME }}>
+              Try it in the Playground
+              <PixelArrow />
+            </Link>
           </Button>
-        )
-      }
+          <Button asChild variant="outline">
+            <Link
+              to="/tasks/$taskId"
+              params={{ taskId: QUICKSTART_MODEL_NAME }}
+            >
+              Open your model
+              <PixelArrow />
+            </Link>
+          </Button>
+        </>
+      ) : (
+        <Button asChild>
+          <Link to="/training/runs">
+            Go to your runs
+            <PixelArrow />
+          </Link>
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <BrandFrame
+      rail={<RailList title="Train your first model" items={railItems} />}
+      footer={skipButton}
     >
-      {justDeployed ? (
-        <p
-          role="status"
-          className="mb-5 rounded-lg border bg-card p-4 text-sm font-medium"
-        >
-          {QUICKSTART_MODEL_NAME} is deployed. Opening your model…
+      <div className="mx-auto w-full max-w-3xl px-6 py-12 md:px-12 md:py-16">
+        <p className="brand-caps text-muted-foreground">
+          Quickstart ·{" "}
+          {progress.complete
+            ? "Complete"
+            : `${doneCount} of ${QUICKSTART_STEPS.length} done`}
         </p>
-      ) : null}
+        <h1 className="brand-heading mt-5">
+          {progress.complete
+            ? deployed
+              ? "Your model is live."
+              : "Your model is trained."
+            : "Train your first model."}
+        </h1>
+        <p className="brand-lede mt-4 max-w-[46ch]">
+          {progress.complete
+            ? deployed
+              ? `${QUICKSTART_MODEL_NAME} is deployed and answering requests. Say something to it.`
+              : "The weights are yours. Your runs keep the loss curves and checkpoints."
+            : "Six commands in your terminal take a small model from a dataset to an API you can call. This page follows along."}
+        </p>
+        <div className="mt-6 md:hidden">{skipButton}</div>
+        {progress.complete ? completeActions : null}
 
-      <ol className="flex flex-col gap-3">
-        {QUICKSTART_STEPS.map((step, index) => {
-          const state = progress.state(step.id);
+        {justDeployed ? (
+          <p
+            role="status"
+            className="brand-module mt-8 flex items-center gap-3 p-4 font-medium text-white"
+            style={{
+              background: "var(--brand-rail)",
+              borderColor: "var(--brand-rail)",
+            }}
+          >
+            <span aria-hidden className="brand-led" />
+            {QUICKSTART_MODEL_NAME} is deployed. Opening your model…
+          </p>
+        ) : null}
 
-          return (
+        <ol className="mt-10 flex flex-col gap-4">
+          {QUICKSTART_STEPS.map((step, index) => (
             <li key={step.id}>
               <StepCard
                 number={index + 1}
                 step={step}
-                state={state}
+                state={progress.state(step.id)}
                 working={step.id === "train" && training === "running"}
                 detail={detail(step)}
               >
@@ -218,37 +291,45 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
                 )}
               </StepCard>
             </li>
-          );
-        })}
-      </ol>
-
-      {progress.complete ? (
-        <div className="mt-6 flex flex-wrap gap-2">
-          {deployed ? (
-            <>
-              <Button asChild>
-                <Link to="/playground" search={{ task: QUICKSTART_MODEL_NAME }}>
-                  Try it in the Playground
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link
-                  to="/tasks/$taskId"
-                  params={{ taskId: QUICKSTART_MODEL_NAME }}
-                >
-                  Open your model
-                </Link>
-              </Button>
-            </>
-          ) : (
-            <Button asChild>
-              <Link to="/training/runs">Go to your runs</Link>
-            </Button>
-          )}
-        </div>
-      ) : null}
-    </ConsolePage>
+          ))}
+        </ol>
+      </div>
+    </BrandFrame>
   );
+};
+
+const StepStatus = ({
+  state,
+  working,
+}: {
+  state: StepState;
+  working: boolean;
+}) => {
+  if (working)
+    return (
+      <span className="brand-caps flex items-center gap-2">
+        <span aria-hidden className="brand-led" />
+        Training
+      </span>
+    );
+
+  if (state === "done")
+    return (
+      <span className="brand-caps flex items-center gap-2">
+        <span aria-hidden className="size-[7px] bg-foreground" />
+        Done
+      </span>
+    );
+
+  if (state === "current")
+    return (
+      <span className="brand-caps flex items-center gap-2">
+        Up next
+        <PixelArrow />
+      </span>
+    );
+
+  return null;
 };
 
 const StepCard = ({
@@ -265,38 +346,49 @@ const StepCard = ({
   working: boolean;
   detail: ReactNode;
   children: ReactNode;
-}) => (
-  <section
-    aria-current={state === "current" ? "step" : undefined}
-    className={cn(
-      "rounded-xl border bg-card p-4",
-      state === "current" && "border-foreground",
-    )}
-  >
-    <div className="flex items-start gap-3">
-      <span className="mt-0.5 grid size-6 shrink-0 place-items-center">
-        {state === "done" ? (
-          <Check aria-label="Done" className="size-5" />
-        ) : working ? (
-          <LoaderCircle
-            aria-label="In progress"
-            className="size-5 animate-spin"
-          />
-        ) : (
-          <Circle aria-hidden className="size-5 text-muted-foreground" />
-        )}
-      </span>
-      <div className="min-w-0 flex-1">
-        <h2 className="font-semibold">
-          {number}. {step.title}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">{step.description}</p>
-        {detail ? <p className="mt-1 text-sm">{detail}</p> : null}
-        {children ? <div className="mt-3">{children}</div> : null}
+}) =>
+  state === "done" ? (
+    <details id={`step-${step.id}`} className="brand-module group scroll-mt-8">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-6 py-4 [&::-webkit-details-marker]:hidden">
+        <span className="brand-caps w-14 text-muted-foreground">
+          Step {String(number).padStart(2, "0")}
+        </span>
+        <span className="flex-1 font-semibold">{step.title}</span>
+        {detail ? (
+          <span className="text-sm text-muted-foreground max-sm:hidden">
+            {detail}
+          </span>
+        ) : null}
+        <StepStatus state={state} working={working} />
+      </summary>
+      <div className="px-6 pb-6">
+        <p className="leading-relaxed text-muted-foreground">
+          {step.description}
+        </p>
+        {children ? <div className="mt-4">{children}</div> : null}
       </div>
-    </div>
-  </section>
-);
+    </details>
+  ) : (
+    <section
+      id={`step-${step.id}`}
+      aria-current={state === "current" ? "step" : undefined}
+      data-state={state}
+      className="brand-module scroll-mt-8 p-6"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <span className="brand-caps text-muted-foreground">
+          Step {String(number).padStart(2, "0")}
+        </span>
+        <StepStatus state={state} working={working} />
+      </div>
+      <h2 className="brand-subheading mt-4">{step.title}</h2>
+      <p className="mt-1.5 leading-relaxed text-muted-foreground">
+        {step.description}
+      </p>
+      {detail ? <p className="mt-2 font-medium">{detail}</p> : null}
+      {children ? <div className="mt-5">{children}</div> : null}
+    </section>
+  );
 
 const FinishStep = ({
   choice,
@@ -323,7 +415,7 @@ const FinishStep = ({
       language="bash"
       copyText="Copy command"
     />
-    <p className="text-sm text-muted-foreground">
+    <p className="text-muted-foreground">
       {choice === "deploy"
         ? "Once it's deployed, this page opens your model so you can try it."
         : "Serve the adapter on your own GPUs with vLLM or SGLang."}

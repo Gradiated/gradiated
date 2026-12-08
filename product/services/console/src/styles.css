@@ -1,4 +1,5 @@
 @import "@fontsource-variable/inter";
+@import "./brand.css";
 @import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));

@@ -7,14 +7,20 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { CLI_SIGNED_IN_KEY } from "@/lib/quickstart";
 import { createConsoleRouter } from "@/router";
-import { completedRun, datasets, runningRun } from "@/stories/grad-fixtures";
-import { gradHandlers, toWire } from "@/stories/grad-handlers";
+import { gradHandlers } from "@/stories/grad-handlers";
 import {
   acmeAdmin,
   oauthConsentHandlers,
   onboardingCompanyUser,
 } from "@/stories/handlers";
 import { createStoryQueryClient } from "@/stories/query-client";
+import {
+  GRAD,
+  wire,
+  yodaDataset,
+  yodaRun,
+  yodaTask,
+} from "@/stories/quickstart-fixtures";
 
 /* -- fake data, changed scene by scene ------------------------------------ */
 
@@ -35,30 +41,6 @@ const START: FlowData = {
 };
 
 let flow: FlowData = START;
-
-const GRAD = "/grad-api/v1";
-const wire = (value: unknown) =>
-  HttpResponse.json(toWire(value) as Record<string, unknown>);
-
-const yodaDataset = {
-  ...datasets[0]!,
-  id: "ds_yoda",
-  name: "yoda_sentences",
-  rowCount: 720,
-};
-const yodaRun = (status: "running" | "completed") => ({
-  ...(status === "running" ? runningRun : completedRun),
-  id: "run_yoda",
-  name: "yoda",
-  datasetName: "yoda_sentences",
-});
-const yodaTask = {
-  id: "00000000-0000-4000-8000-0000000000y0",
-  name: "yoda",
-  base_model_id: "Qwen/Qwen3-0.6B",
-  comparison_model_id: null,
-  production_version_id: "storybook-version",
-};
 
 const flowHandlers = [
   http.get("/api/v1/me", () =>
@@ -334,9 +316,11 @@ const INK = {
   desk: "#d4d4d4",
   chrome: "#f5f5f5",
   chromeText: "#737373",
-  terminalText: "#e5e5e5",
-  terminalDim: "#737373",
-  terminalOk: "#4ade80",
+  terminalBg: "#181713",
+  terminalText: "#f4f1e8",
+  terminalDim: "#92978f",
+  terminalOk: "#8fb5a3",
+  terminalAccent: "#e0a45c",
   dots: ["#f87171", "#facc15", "#4ade80"],
 };
 
@@ -356,12 +340,11 @@ const BrowserContent = ({ path }: { path: string }) => {
 };
 
 const CliCallback = () => (
-  <div className="grid h-full place-items-center bg-white font-sans">
+  <div className="brand grid h-full place-items-center">
     <div className="text-center">
-      <h2 className="text-2xl font-semibold">Signed in to grad</h2>
-      <p className="mt-2 text-muted-foreground">
-        You can close this tab and return to your terminal.
-      </p>
+      <p className="brand-caps text-muted-foreground">grad CLI</p>
+      <h2 className="brand-heading mt-4">You&apos;re signed in.</h2>
+      <p className="brand-lede mt-3">Head back to your terminal.</p>
     </div>
   </div>
 );
@@ -454,8 +437,13 @@ const Terminal = ({
 
   return (
     <div
-      className="flex h-full flex-col-reverse overflow-hidden p-4 font-mono leading-5"
-      style={{ background: "#141414", color: INK.terminalText, fontSize: 12 }}
+      className="flex h-full flex-col-reverse overflow-hidden p-4 leading-5"
+      style={{
+        background: INK.terminalBg,
+        color: INK.terminalText,
+        fontFamily: '"JetBrains Mono Variable", ui-monospace, monospace',
+        fontSize: 12,
+      }}
     >
       <div>
         {visible.map((line, index) => (
@@ -473,7 +461,7 @@ const Terminal = ({
           >
             {line.kind === "cmd" ? (
               <>
-                <span style={{ color: INK.terminalDim }}>~ $ </span>
+                <span style={{ color: INK.terminalAccent }}>~ $ </span>
                 {line.text}
               </>
             ) : (

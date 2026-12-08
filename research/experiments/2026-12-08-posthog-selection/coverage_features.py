@@ -78,7 +78,25 @@ class Coverage:
         return x
 
 
-def main():
+def ancestor_lookup(repo, snapshots):
+    stamps = {name:int(git(repo, "show", "-s", "--format=%ct", sha)) for name,sha in snapshots.items()}
+    snapshot_order = sorted(stamps, key=lambda n: stamps[n], reverse=True)
+    @lru_cache(maxsize=1024)
+    def prior(base):
+        epoch = int(git(repo, "show", "-s", "--format=%ct", base))
+        for name in snapshot_order:
+            if stamps[name] > epoch:
+                continue
+            check = subprocess.run(["git","-C",str(repo),"merge-base","--is-ancestor",snapshots[name],base], env=ENV)
+            if check.returncode == 0:
+                return name
+            if check.returncode != 1:
+                raise RuntimeError(f"cannot verify ancestry for {base}")
+        return None
+    return prior
+
+
+def run_features(factory=Coverage, width=16):
     parser = argparse.ArgumentParser()
     parser.add_argument("repo", type=Path)
     parser.add_argument("dataset", type=Path)
@@ -89,23 +107,10 @@ def main():
     args = parser.parse_args()
     args.out.mkdir(exist_ok=True, parents=True)
     snapshots = json.loads(args.snapshots.read_text())
-    stamps = {name:int(git(args.repo, "show", "-s", "--format=%ct", sha)) for name,sha in snapshots.items()}
-    snapshot_order = sorted(stamps, key=lambda n: stamps[n], reverse=True)
+    prior = ancestor_lookup(args.repo, snapshots)
     @lru_cache(maxsize=1)
     def load(name):
-        return Coverage(args.coverage / name, snapshots[name], args.repo)
-    @lru_cache(maxsize=1024)
-    def prior(base):
-        epoch = int(git(args.repo, "show", "-s", "--format=%ct", base))
-        for name in snapshot_order:
-            if stamps[name] > epoch:
-                continue
-            check = subprocess.run(["git","-C",str(args.repo),"merge-base","--is-ancestor",snapshots[name],base], env=ENV)
-            if check.returncode == 0:
-                return name
-            if check.returncode != 1:
-                raise RuntimeError(f"cannot verify ancestry for {base}")
-        return None
+        return factory(args.coverage / name, snapshots[name], args.repo)
     records = sorted(json.loads((args.dataset/args.cases).read_text()), key=lambda c: c.get("day",""))
     for case in records:
         sha = case["sha"]
@@ -115,7 +120,7 @@ def main():
         name = prior(case["merge_base"])
         with gzip.open(args.dataset/"inputs"/(sha+".json.gz"),"rt") as fp:
             paths = json.load(fp)["paths"]
-        x = load(name).features(args.repo,case,paths) if name else np.zeros((len(paths),16), dtype=np.float32)
+        x = load(name).features(args.repo,case,paths) if name else np.zeros((len(paths),width), dtype=np.float32)
         assert np.isfinite(x).all()
         temp = dest.with_suffix(".tmp.npz")
         np.savez_compressed(temp, x=x, paths=paths, snapshot=name or "")
@@ -124,4 +129,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_features()

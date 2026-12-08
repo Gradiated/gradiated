@@ -1,0 +1,181 @@
+"""Fit the query-side code encoder while reusing a fixed test-document embedding index."""
+import argparse
+import gzip
+import json
+from pathlib import Path
+import random
+import time
+
+import numpy as np
+from peft import get_peft_model, LoraConfig, PeftModel
+import torch
+from torch.nn.functional import normalize
+from transformers import AutoModel, AutoTokenizer
+from transformers.utils import logging
+from dense_rank import compare_chunks, Corpus, load_documents
+
+
+class Queries:
+    def __init__(self, tokenizer):
+        self.tok=tokenizer
+        self.cache={}
+
+    def chunks(self,path):
+        if path in self.cache:
+            return self.cache[path]
+        with gzip.open(path,"rt") as fp:
+            r=json.load(fp)
+        instruction="Represent this query for searching relevant code: "
+        entries=[("",r["compact"]),("Changed files:\n","\n".join(r["changed_paths"])),*[(p+"\n",v) for p,v in r["diff"]]]
+        output=[]
+        for prefix,body in entries:
+            lead=self.tok.encode(instruction+prefix,add_special_tokens=False,verbose=False)[:80]
+            payload=self.tok.encode(body,add_special_tokens=False,verbose=False)
+            width=448-len(lead)-self.tok.num_special_tokens_to_add(pair=False)
+            for i in range(0,max(1,len(payload)),width-48):
+                output.append(self.tok.build_inputs_with_special_tokens(lead+payload[i:i+width]))
+                if i+width>=len(payload): break
+        self.cache[path]=output
+        return output
+
+    def encode(self,model,rows):
+        n=max(map(len,rows))
+        ids=torch.tensor([v+[self.tok.pad_token_id]*(n-len(v)) for v in rows],device="cuda")
+        mask=torch.tensor([[1]*len(v)+[0]*(n-len(v)) for v in rows],device="cuda")
+        hidden=model(input_ids=ids,attention_mask=mask).last_hidden_state
+        return normalize(hidden[:,0].float(),dim=-1)
+
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("data",type=Path)
+    parser.add_argument("weak",type=Path)
+    parser.add_argument("out",type=Path)
+    parser.add_argument("mode",choices=("weak","replay","predict"))
+    parser.add_argument("--init",type=Path)
+    parser.add_argument("--part",type=int,default=-1)
+    args=parser.parse_args()
+    args.out.mkdir(exist_ok=True,parents=True)
+    logging.set_verbosity_error()
+    rng=random.Random(3107)
+    torch.manual_seed(249)
+    torch.set_num_threads(2)
+    base_path=args.data/"models/nomic"
+    tok=AutoTokenizer.from_pretrained(base_path,local_files_only=True)
+    queries=Queries(tok)
+    base=AutoModel.from_pretrained(base_path,trust_remote_code=True,torch_dtype=torch.bfloat16,local_files_only=True).cuda()
+    if args.init:
+        model=PeftModel.from_pretrained(base,args.init,is_trainable=args.mode!="predict")
+    else:
+        model=get_peft_model(base,LoraConfig(r=8,lora_alpha=16,lora_dropout=.05,target_modules=["Wqkv","out_proj"]))
+    total=sum(p.numel() for p in model.parameters())
+    mutable=sum(p.numel() for p in model.parameters() if p.requires_grad)
+    assert total < 1_000_000_000
+    print("parameters",total,"trainable",mutable,flush=True)
+    pool={}
+    records={}
+    if args.mode=="weak":
+        bank=load_documents(args.weak/"encoded/nomic")
+        for f in sorted((args.weak/"corpus").glob("*.json.gz")):
+            with gzip.open(f,"rt") as fp: item=json.load(fp)
+            sha=item["sha"]
+            keys=item["document_ids"]
+            pset=set(item["positive"])
+            pos=[i for i,p in zip(keys,item["paths"],strict=True) if p in pset]
+            neg=[i for i,p in zip(keys,item["paths"],strict=True) if p not in pset]
+            assert pos and len(neg)==20
+            pool[sha]=pos,neg
+            records[sha]=f
+        # The whole query-side adapter is trained only on data from before the first replay month.
+        epochs=(1,3)
+        output=args.out
+    else:
+        corpus=Corpus(args.data,"nomic")
+        folds=json.loads((args.data/"folds.json").read_text())
+        gold=json.loads((args.data/"training-gold.json").read_text())
+        bank=corpus.docs
+        output=args.out/f"fold-{args.part}"
+        output.mkdir(exist_ok=True,parents=True)
+        for sha,(phase,paths,keys) in corpus.items.items():
+            records[sha]=args.data/phase/(sha+".json.gz")
+            if phase!="train" or folds[sha]==args.part:
+                continue
+            with np.load(args.data/"rank/nomic/raw/train"/(sha+".npz")) as f:
+                scores=f["values"][:,2]
+            pos=[k for p,k in zip(paths,keys,strict=True) if p in gold[sha]]
+            neg=[keys[i] for i in np.argsort(-scores,kind="stable") if paths[i] not in gold[sha]]
+            assert len(pos)==len(gold[sha])
+            pool[sha]=pos,neg
+        epochs=(2,7)
+    def evaluate(epoch,stage_filter):
+        model.eval()
+        with torch.inference_mode():
+            for sha,(phase,paths,keys) in corpus.items.items():
+                if not stage_filter(sha,phase):
+                    continue
+                dest=output/f"epoch-{epoch}"/phase/(sha+".npz")
+                dest.parent.mkdir(exist_ok=True,parents=True)
+                if dest.exists(): continue
+                seqs=queries.chunks(records[sha])
+                start=time.monotonic()
+                q=torch.cat([queries.encode(model,seqs[i:i+32]) for i in range(0,len(seqs),32)])
+                v=compare_chunks(q,[bank[k] for k in keys]).cpu().numpy()
+                assert np.isfinite(v).all() and v.shape==(len(paths),3)
+                temp=dest.with_suffix(".tmp.npz")
+                np.savez_compressed(temp,values=v,seconds=time.monotonic()-start,query_windows=len(seqs))
+                temp.replace(dest)
+    if args.mode=="predict":
+        assert args.part==-1 and args.init
+        epoch=int(args.init.name.split("-")[-1])
+        evaluate(epoch,lambda _,stage:stage=="fresh")
+        return
+    assert mutable>0 and pool
+    opt=torch.optim.AdamW((p for p in model.parameters() if p.requires_grad),lr=8e-5 if args.mode=="weak" else 4e-5,weight_decay=.03)
+    order=sorted(pool)
+    for epoch in range(1,max(epochs)+1):
+        start=time.monotonic()
+        model.train()
+        rng.shuffle(order)
+        errors=[]
+        for lo in range(0,len(order),8):
+            group=order[lo:lo+8]
+            chunks=[]
+            counts=[]
+            docs=[]
+            positives=[]
+            for sha in group:
+                seqs=queries.chunks(records[sha])
+                ix=[0]+rng.sample(list(range(1,len(seqs))),min(2,len(seqs)-1))
+                chunks.extend(seqs[i] for i in ix)
+                counts.append(len(ix))
+                pos,neg=pool[sha]
+                chosen=rng.sample(pos,min(3,len(pos)))
+                positives.append(len(chosen))
+                if args.mode=="weak":
+                    chosen+=rng.sample(neg[:12],8)+rng.sample(neg[12:],4)
+                else:
+                    chosen+=rng.sample(neg[:48],8)+rng.sample(neg[48:192],5)+rng.sample(neg[192:],5)
+                docs.append([bank[k] for k in chosen])
+            embeddings=queries.encode(model,chunks).split(counts)
+            losses=[]
+            for q,d,count in zip(embeddings,docs,positives,strict=True):
+                scores=compare_chunks(q,d)
+                z=24*(.4*scores[:,0]+.6*scores[:,2])
+                losses.append(torch.logsumexp(z,0)-z[:count].mean())
+            loss=torch.stack(losses).mean()
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(),1.)
+            opt.step()
+            errors.append(float(loss.detach()))
+        print("epoch",epoch,"changes",len(order),"loss",np.mean(errors),"seconds",time.monotonic()-start,flush=True)
+        if epoch in epochs:
+            model.save_pretrained(output/f"adapter-{epoch}")
+            if args.mode=="replay":
+                evaluate(epoch,lambda sha,stage:(args.part==-1 and stage in ("dev","retro")) or
+                                              (args.part>=0 and stage=="train" and folds[sha]==args.part))
+    (output/"completed.json").write_text(json.dumps(dict(parameters=total,trainable=mutable,training=len(order),epochs=epochs)))
+
+
+if __name__=="__main__":
+    main()

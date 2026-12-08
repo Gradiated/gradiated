@@ -25,9 +25,9 @@ def measure(cases,folders):
             else:
                 assert r["n"]==n and len(paths)>=max(1,int(n*.1))
             rows.append([len(set(paths[:max(1,int(n*b))]) & set(c["gold"])) for b in k_values])
-            times.append(r["seconds"])
+            times.append(r["seconds"] if r.get("latency_measured",True) else None)
         per[name]=np.array(rows)
-        elapsed[name]=np.percentile(times,[50,95]).tolist()
+        elapsed[name]=np.percentile(times,[50,95]).tolist() if all(t is not None for t in times) else None
     groups={}
     for i,c in enumerate(cases): groups.setdefault(c["branch"],[]).append(i)
     values=list(groups.values())

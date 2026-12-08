@@ -92,3 +92,27 @@ The CPU-only mixture caught 59 of 66 changes and 71 of 88 failing files at 1%. I
 The CPU mixture combines import diffusion, lexical and structural tree scores, syntax-aware propagation, lagged test profiles and a small neural network over numeric features. The latter was trained against the 1% ranking boundary and contains no language model. Adding raw test profiles increased branch-held-out catch to 165/203 but yielded 56/66 retrospectively and only 61/66 at 10%. We therefore keep tracking performance as history ages. Rolling-origin training on July, August and September selected a softmax tree objective without time decay, yielding 58/61/63 retrospectively. Its training excluded unconfirmed files from the loss. All these October comparisons caught 16/16.
 
 The fresh sample now includes 32 hash-sampled PRs from 107 eligible recently merged frontend PRs. Thirteen sampled PRs also occur in another fresh cohort. The samples will be reported separately. An assertion-level recheck of all 88 original reference files is running, alongside original-outcome-blind fresh predictions. Complete-file dense retrieval has packed 13,143 distinct path-and-blob versions across the earlier and retrospective changes.
+
+## 02:24 Berlin — full-file retrieval and historical execution coverage
+
+Each count below uses every eligible Jest file at the historical head. A hit means at least one of the known failing files was selected on that change.
+
+| Selector | Held-out branches in training, 1% (203) | October, 1% (16) | Retrospective changes, 1% / 5% / 10% (66) | Retrospective files, 1% / 5% / 10% (88) |
+| --- | ---: | ---: | --- | --- |
+| 137M CodeRankEmbed, frozen, full-file windows | 127 | 12 | 46 / 58 / 63 | 53 / 68 / 77 |
+| 137M CodeRankEmbed, query projection plus graph | 162 | 16 | 56 / 64 / 66 | 66 / 79 / 81 |
+| 596M Qwen3-Embedding, frozen, full-file windows | 75 | 8 | 23 / 41 / 51 | 25 / 48 / 62 |
+| 596M Qwen3-Embedding, query projection plus graph | 156 | 16 | 57 / 63 / 64 | 66 / 77 / 79 |
+| 137M CodeRankEmbed, replay query LoRA plus graph | 163 | 16 | 58 / 66 / 66 | 68 / 80 / 81 |
+| Trees with historical runtime modules and functions | 159 | 16 | 58 / 63 / 65 | 69 / 77 / 80 |
+| CPU rank mixture | 162 | 16 | 59 / 62 / 65 | 71 / 76 / 80 |
+| Zero-shot Astra with explicit import traces | — | 16 | 57 / 64 / 65 | 69 / 78 / 79 |
+| Zero-shot Astra with untuned graph fusion | — | 16 | 58 / 64 / 65 | 70 / 78 / 79 |
+
+The complete-file bi-encoders indexed 13,143 distinct path-and-blob versions across the original 285 changes. The path, compact query and eligible source diff windows were scored against the test windows. On the retrospective set this covered 233,877 file/change pairs. The learned 137M query adapter has 442,368 trainable parameters. Its test-file vectors are reusable across identical revisions. At the 5% budget its graph blend caught a failure on every retrospective change, covering 80 of 88 failing files. See the [CodeRankEmbed projection results](dense_nomic_metrics.json), [Qwen results](dense_qwen_metrics.json), [adapter evaluation](query_tuning_replay-only.json), and [Astra comparison](explicit_astra_retrospective.json).
+
+Seven mainline Jest runs with V8 coverage yielded 13,997 recorded suite instances. Each change used only a snapshot proven to be an ancestor of its merge base. The May snapshot returned 476 of 724 test files and each later snapshot returned its full inventory. See the [capture counts and checksums](coverage_capture.json) and [coverage tree results](coverage_bag_metrics.json).
+
+A stricter replay reproduced all 88 historical failing test files across all 66 changes. Every file failed an assertion twice on the PR head and passed at its merge base. All 88 produced a conclusive initial test status. The stricter label definition yields the same historical counts. [Strict replay comparison](strict_replay_metrics.json)
+
+Giving untuned Astra access to the prior passing-suite coverage raised its retrospective catch to 59 / 64 / 65 changes. Its 1% result now ties the CPU mixture. A separate query adapter initialized on 688 older PostHog co-edit PRs and then fitted to replay failures reached 59 / 65 / 66 with the graph. [Coverage-aware Astra](coverage_astra_metrics.json) and [weakly initialized code encoder](query_tuning_initialized.json)

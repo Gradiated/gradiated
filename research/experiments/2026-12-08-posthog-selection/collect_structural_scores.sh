@@ -6,11 +6,11 @@ root=.agents/runtime/tsel
 data="$root/data"
 night="$data/night"
 py="$root/.venv/bin/python"
-family="${1:?pass symbol, profile, or coverage}"
+family="${1:?pass symbol, profile, coverage, or line}"
 case "$family" in
     symbol) features="$night/symbol-graph";;
     profile) features="$night/profile-features";;
-    coverage) features="$night/coverage-features";;
+    coverage|line) features="$night/$family-features";;
     *) exit 2;;
 esac
 folder="$night/bag-$family"

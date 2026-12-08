@@ -73,6 +73,8 @@ def main():
     parser.add_argument("out",type=Path)
     parser.add_argument("--coverage",action="store_true")
     parser.add_argument("--cpu-only",action="store_true")
+    parser.add_argument("--lines",action="store_true")
+    parser.add_argument("--encoder",choices=("base","replay-only","initialized"))
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
     data=args.data
@@ -82,11 +84,15 @@ def main():
     mapping=json.loads((night/"choice/folds.json").read_text())
     channels=["graph","diffusion","symbol","profile","slate"]
     if args.coverage: channels.append("coverage")
+    if args.lines: channels.append("line")
+    if args.encoder: channels.append("nomic-"+args.encoder)
     if not args.cpu_only: channels.append("choice")
     def folder(channel,stage):
         if channel=="graph": return night/"graph-bag"/{"train":"oof-scores","dev":"dev-scores","retro":"retro-scores"}[stage]
         if channel=="choice": return night/"choice-fusion"/("reranker-"+stage)
         if channel=="slate": return night/"slate-eval"/stage
+        if channel=="nomic-base": return night/"dense-eval-nomic"/stage
+        if channel.startswith("nomic-"): return night/("query-eval-"+channel.removeprefix("nomic-"))/stage
         return night/("bag-"+channel)/stage
     full={}
     compact={}

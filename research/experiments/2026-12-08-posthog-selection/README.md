@@ -41,3 +41,7 @@ Per-file coverage is cached only from mainline revisions predating the evaluatio
 ## Untuned graph and stronger comparisons
 
 The untuned symbol diffusion rule ranks test files by import evidence from the changed code. It costs no model inference and caught 56 of 66 retrospective changes at 1%. A two-pass Astra control combined with exactly that evidence reached 58 of 66. The 32-member learned tree ensemble reached 57 of 66. [Untuned graph measurements](heuristic_retrospective.json), [graph-aware Astra comparison](astra_graph_fusion_retro.json), and [ensemble development and retrospective results](graph_bag_metrics.json) contain the counts at all three budgets. The all-file code-reading Astra prompt and its October selection are fixed in the [all-code control record](astra_allcode_lock.json).
+
+## Complete-file encoders and strict replay
+
+The bi-encoder scores every eligible test file. It caches the full test source in windows by path and Git blob. For a new PR it embeds the compact query, changed paths and source-diff windows, compares them with all cached test windows, and emits one score per file. The 137M learned query encoder uses a frozen document encoder and a 442,368-parameter adapter. Its replay-trained graph blend caught 58 / 66 / 66 retrospective changes at 1% / 5% / 10%. The CPU mixture caught 59 / 62 / 65 and the coverage-aware zero-shot Astra control caught 59 / 64 / 65. All 88 historical positive files were independently rechecked under the stricter assertion protocol. [Full measurements and label checks](RESULTS.md)

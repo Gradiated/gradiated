@@ -1,0 +1,141 @@
+{
+  "family": "nomic",
+  "selected": [
+    4,
+    "max",
+    0.5
+  ],
+  "standalone": [
+    4,
+    "top3",
+    1.0
+  ],
+  "stock": [
+    0,
+    "global_top3",
+    1.0
+  ],
+  "results": {
+    "train": {
+      "blend": {
+        "caught": [
+          162,
+          190,
+          194
+        ],
+        "files": [
+          184,
+          234,
+          244
+        ]
+      },
+      "standalone": {
+        "caught": [
+          141,
+          173,
+          184
+        ],
+        "files": [
+          162,
+          213,
+          230
+        ]
+      },
+      "stock": {
+        "caught": [
+          127,
+          158,
+          170
+        ],
+        "files": [
+          145,
+          200,
+          217
+        ]
+      }
+    },
+    "dev": {
+      "blend": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "standalone": {
+        "caught": [
+          11,
+          14,
+          14
+        ],
+        "files": [
+          11,
+          14,
+          15
+        ]
+      },
+      "stock": {
+        "caught": [
+          12,
+          16,
+          16
+        ],
+        "files": [
+          12,
+          17,
+          17
+        ]
+      }
+    },
+    "retro": {
+      "blend": {
+        "caught": [
+          56,
+          64,
+          66
+        ],
+        "files": [
+          66,
+          79,
+          81
+        ]
+      },
+      "standalone": {
+        "caught": [
+          45,
+          63,
+          63
+        ],
+        "files": [
+          52,
+          76,
+          77
+        ]
+      },
+      "stock": {
+        "caught": [
+          46,
+          58,
+          63
+        ],
+        "files": [
+          53,
+          68,
+          77
+        ]
+      }
+    }
+  },
+  "source": {
+    "repository": "nomic-ai/CodeRankEmbed",
+    "revision": "3c4b60807d71f79b43f3c4363786d9493691f8b1",
+    "weights": {
+      "model.safetensors": "827529bcd58aef0d9082e66eeff7e7d53a02f62bd005f841a26b3d3e2fb17ebe"
+    }
+  }
+}

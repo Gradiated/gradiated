@@ -15,6 +15,8 @@ state_files=("$night/fixup-states.jsonl" "$night/fresh-states.jsonl")
 if [[ -f "$night/fresh-rollup.jsonl" ]]; then state_files+=("$night/fresh-rollup.jsonl"); fi
 if [[ -f "$night/forward-reserve.jsonl" ]]; then state_files+=("$night/forward-reserve.jsonl"); fi
 if [[ -f "$night/random-recent.jsonl" ]]; then state_files+=("$night/random-recent.jsonl"); fi
+if [[ -f "$night/october-replication.jsonl" ]]; then state_files+=("$night/october-replication.jsonl"); fi
+if [[ -f "$night/repair-parents.jsonl" ]]; then state_files+=("$night/repair-parents.jsonl"); fi
 python3 "$code/prepare_blind.py" "$root/ph-full" "$data/raw" "$data" --states "${state_files[@]}"
 if [[ -d "$data/inputs" ]]; then
     python3 "$code/reuse_blind.py" "$night/fresh-blind" "$data"

@@ -49,10 +49,7 @@
         76,
         80
       ],
-      "seconds_p50_p95": [
-        0.0,
-        0.0
-      ],
+      "seconds_p50_p95": null,
       "difference_95pp": [
         [
           -4.6875,
@@ -77,10 +74,7 @@
         76,
         80
       ],
-      "seconds_p50_p95": [
-        0.0,
-        0.0
-      ],
+      "seconds_p50_p95": null,
       "difference_95pp": [
         [
           -4.6875,

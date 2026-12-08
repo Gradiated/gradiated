@@ -84,9 +84,9 @@ export const HomePage = (): ReactElement => (
             Get your own model running
           </h2>
           <p className="gr-body gr-muted gr-lab-cta-copy">
-            Swap your base url over to the one we provide you. We will collect
-            production traces, build the evals, train your own model for your
-            task, and serve it for you through the API. You own the weights.
+            Our goal is to help our customers build small models that do one
+            thing really well. Join our waitlist to get access to our
+            post-training tools.
           </p>
           <div className="gr-home-actions">
             <a className="gr-button gr-button--main" href={WAITLIST_URL}>

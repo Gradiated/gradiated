@@ -962,14 +962,14 @@
   border-collapse: separate;
   border-spacing: 0;
   border-radius: var(--radius);
-  /* The hero pieces' shadow, in plain px. */
+}
+
+/* The home page's large cards share one soft lift. */
+:is(.gr-roadmap-table, .gr-home-cta) {
   box-shadow:
-    0 0.5px 1px hsl(222deg 18% 22% / 0.08),
-    0 1px 2px hsl(222deg 18% 22% / 0.07),
-    0 2px 4px hsl(222deg 18% 22% / 0.06),
-    0 4px 8px hsl(222deg 18% 22% / 0.06),
-    0 8px 16px hsl(222deg 18% 22% / 0.06),
-    0 16px 32px hsl(222deg 18% 22% / 0.07);
+    0 1px 2px hsl(222deg 18% 22% / 0.04),
+    0 4px 10px -2px hsl(222deg 18% 22% / 0.04),
+    0 20px 44px -12px hsl(222deg 18% 22% / 0.09);
 }
 
 .gr-roadmap-table :is(th, td) {

@@ -197,7 +197,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
                 working={step.id === "train" && training === "running"}
                 detail={detail(step)}
               >
-                {state === "current" && step.id === "finish" ? (
+                {step.id === "finish" ? (
                   <FinishStep
                     choice={finish}
                     onChoose={setFinish}
@@ -206,8 +206,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
                       setDownloaded(true);
                     }}
                   />
-                ) : state === "current" &&
-                  !(step.id === "train" && training === "running") ? (
+                ) : (
                   <CodeSnippet
                     value="cli"
                     onValueChange={() => {}}
@@ -216,7 +215,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
                     language="bash"
                     copyText="Copy command"
                   />
-                ) : null}
+                )}
               </StepCard>
             </li>
           );
@@ -271,7 +270,7 @@ const StepCard = ({
     aria-current={state === "current" ? "step" : undefined}
     className={cn(
       "rounded-xl border bg-card p-4",
-      state === "upcoming" && "opacity-60",
+      state === "current" && "border-foreground",
     )}
   >
     <div className="flex items-start gap-3">
@@ -291,11 +290,7 @@ const StepCard = ({
         <h2 className="font-semibold">
           {number}. {step.title}
         </h2>
-        {state === "current" ? (
-          <p className="mt-1 text-sm text-muted-foreground">
-            {step.description}
-          </p>
-        ) : null}
+        <p className="mt-1 text-sm text-muted-foreground">{step.description}</p>
         {detail ? <p className="mt-1 text-sm">{detail}</p> : null}
         {children ? <div className="mt-3">{children}</div> : null}
       </div>

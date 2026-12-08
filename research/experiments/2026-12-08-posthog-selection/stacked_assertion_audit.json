@@ -1,0 +1,110 @@
+{
+  "registered": 3,
+  "distinct_merge_bases": 1,
+  "shared_source_paths": [
+    "frontend/src/layout/today/TodayAccountMenu.tsx",
+    "frontend/src/lib/api-error.ts",
+    "frontend/src/lib/api.ts",
+    "frontend/src/lib/components/Account/NewAccountMenu.tsx",
+    "frontend/src/lib/constants.tsx",
+    "frontend/src/lib/logic/apiStatusLogic.ts",
+    "frontend/src/scenes/authentication/accounts/SignedInAccounts.tsx",
+    "frontend/src/scenes/authentication/auth/Auth.stories.tsx",
+    "frontend/src/scenes/authentication/auth/Auth.tsx",
+    "frontend/src/scenes/authentication/shared/activityDescriptions.tsx",
+    "frontend/src/scenes/userLogic.ts",
+    "frontend/src/types.ts"
+  ],
+  "rows": [
+    {
+      "sha": "7376e959ed28b95ad65cb649f34911d4c396e0fd",
+      "pr": 137636,
+      "base": "be6b7743e8e7c760195964ba963e9a920c22b8e4",
+      "known": {
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_failed_assertions": [
+            "GithubIntegration finds an installation GitHub already has by signing in with GitHub, then returns to this page"
+          ],
+          "reproduced": true
+        }
+      },
+      "ranks": {
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx": {
+          "focused": 811,
+          "diff-edits": 1102,
+          "astra-shard-module": 345
+        }
+      }
+    },
+    {
+      "sha": "9465cfa1fa9227421e62b7a38c1a5daf08e36d8d",
+      "pr": 137631,
+      "base": "be6b7743e8e7c760195964ba963e9a920c22b8e4",
+      "known": {
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_failed_assertions": [
+            "GithubIntegration finds an installation GitHub already has by signing in with GitHub, then returns to this page"
+          ],
+          "reproduced": true
+        }
+      },
+      "ranks": {
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx": {
+          "focused": 853,
+          "diff-edits": 1199,
+          "astra-shard-module": 1098
+        }
+      }
+    },
+    {
+      "sha": "eb2c8deb21900e30e0b351fd517a321a385cae8b",
+      "pr": 149610,
+      "base": "be6b7743e8e7c760195964ba963e9a920c22b8e4",
+      "known": {
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_failed_assertions": [
+            "GithubIntegration finds an installation GitHub already has by signing in with GitHub, then returns to this page"
+          ],
+          "reproduced": true
+        }
+      },
+      "ranks": {
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx": {
+          "focused": 972,
+          "diff-edits": 774,
+          "astra-shard-module": 755
+        }
+      }
+    }
+  ]
+}

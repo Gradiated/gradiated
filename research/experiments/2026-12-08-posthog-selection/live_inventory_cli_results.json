@@ -1,0 +1,24 @@
+{
+  "prepared_checkout": true,
+  "cache": "Shared cross-PR prewarmed document and parser caches, fresh Python process on a B300. A per-benchmark TMPDIR supplied the Jest cache.",
+  "rows": [
+    {
+      "sha": "0e92fe91c1879c2f33a3fd423928e5f18635852d",
+      "inventory": 3115,
+      "complete_cli_wall_seconds": 46.40496275399346,
+      "reported_selection_seconds": 46.120138922997285,
+      "separate_warm_jest_discovery_seconds": 1.9434178509982303,
+      "ordered_selected": 31,
+      "matches_historical_order": true
+    },
+    {
+      "sha": "72d3c9b9330e2a7f4551a67186e59aae32334493",
+      "inventory": 3407,
+      "complete_cli_wall_seconds": 47.664003618992865,
+      "reported_selection_seconds": 47.40988088899758,
+      "separate_warm_jest_discovery_seconds": 1.8800784680061042,
+      "ordered_selected": 34,
+      "matches_historical_order": true
+    }
+  ]
+}

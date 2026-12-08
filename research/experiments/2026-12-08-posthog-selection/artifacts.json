@@ -85,5 +85,19 @@
     "verified_bytes": 4051,
     "files": 2,
     "contents": "Preopening commitments to all twelve package-panel inputs and all five method rankings."
+  },
+  "training_seed_replication": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/seed-replication/dd60ee7c05b372d1.tar.gz",
+    "sha256": "dd60ee7c05b372d1f89f4bf463459388be4baea3dfbaa75f8787fc5e0eb820f0",
+    "verified_bytes": 11651294,
+    "files": 450,
+    "contents": "Two extra edited-line adapter seeds at each training horizon, checkpoint metadata and the six-cell fixed-encoder inference ablation scores."
+  },
+  "stacked_preopening": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/stacked-preopening/ed5cdd985e931fb2.tar.gz",
+    "sha256": "ed5cdd985e931fb219c0b3c3331e9b9e9e8a505240e94a630ee8bfcd88662cf6",
+    "verified_bytes": 1432,
+    "files": 2,
+    "contents": "Inputs and per-method prediction checksums before revealing the registered stacked-PR comparison."
   }
 }

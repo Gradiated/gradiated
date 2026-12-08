@@ -602,5 +602,48 @@
         "set_overlap_at_ten": 399
       }
     ]
+  },
+  "separately_registered_stack": {
+    "flow": {
+      "registered": 3,
+      "eligible_by_identity": 3,
+      "completed": 3,
+      "errors": 0,
+      "pending": 0,
+      "zero_confirmed": 0,
+      "over_five": 0,
+      "eligible": 3,
+      "currently_listed_eligible": 0
+    },
+    "comparison": {
+      "paired": 3,
+      "methods": {
+        "diff-edits": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        },
+        "astra-shard-module": {
+          "caught": [
+            0,
+            0,
+            1
+          ],
+          "files": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "interpretation": "The registered head branches form one connected stack. Each target is the immutable workflow's base, including feature branches. Outcomes do not supply independent evidence across three stacks."
   }
 }

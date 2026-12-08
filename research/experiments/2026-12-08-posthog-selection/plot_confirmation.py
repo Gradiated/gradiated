@@ -12,6 +12,7 @@ import numpy as np
 def main():
     parser=argparse.ArgumentParser()
     for arg in ("historical","initial","followon","out"):parser.add_argument(arg,type=Path)
+    parser.add_argument("--stacked",type=Path)
     a=parser.parse_args()
     historical=json.loads(a.historical.read_text())["retro"]
     rows=[]
@@ -33,6 +34,10 @@ def main():
             if name in names and g.get("paired"):
                 ref=g["paired_reference"];m,=set(g["metrics"])-{ref};primary=g["metrics"][m]
                 add(names[name],g["paired"],primary["caught"][0],g["metrics"][ref]["caught"][0],primary["difference_95pp"])
+    if a.stacked:
+        stack=json.loads(a.stacked.read_bytes())["cohorts"]["stacked"]["comparisons"]["astra-shard-module"]
+        rows.append(("Three PRs in one stack",stack["paired"],stack["methods"]["focused"]["caught"][0],
+                     stack["methods"]["astra-shard-module"]["caught"][0],0,0))
     fig,(left,right)=plt.subplots(1,2,figsize=(11,max(3.2,1.9+.68*len(rows))),gridspec_kw={"width_ratios":[1.45,1]})
     for i,(label,n,c,r,lo,hi) in enumerate(rows):
         at=len(rows)-1-i;delta=100*(c-r)/n
@@ -50,7 +55,7 @@ def main():
     right.set_xlim(-extent-extent*.05,extent+extent*.05);right.set_xlabel("137M minus Astra (percentage points)",fontsize=9)
     right.spines[["left","top","right"]].set_visible(False);right.grid(axis="x",alpha=.12)
     fig.suptitle("Failing changes caught with 1% of frontend Jest files",fontsize=15,fontweight="bold",x=.06,ha="left")
-    fig.text(.06,.025,"Each row counts confirmed failing changes. Lines show 95% paired bootstrap intervals for samples with four or more changes.\nThe two frontend-specific failures reproduced in both full and targeted replay. Each is counted once.",fontsize=8,color="#526471")
+    fig.text(.06,.025,"Each row counts confirmed failing changes. Lines show 95% paired bootstrap intervals for samples with four or more changes.\nFrontend-specific failures count once across full and targeted replay. The three stacked PRs share one failing assertion.",fontsize=8,color="#526471")
     fig.subplots_adjust(left=.06,right=.97,top=.80,bottom=.25,wspace=.10)
     fig.savefig(a.out,dpi=180,bbox_inches="tight")
     plt.close(fig)

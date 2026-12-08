@@ -61,8 +61,9 @@ def main():
         ordered_at_one=cli["one_percent_identical_order"], rows=cli["rows"])
     if args.stacked:
         stack = read(args.stacked)
-        report["separately_registered_stack"] = {k: v for k, v in stack.items()
-            if k in {"flow", "totals", "qualified_challengers", "paired", "scope"}}
+        group = stack["cohorts"]["stacked"]
+        report["separately_registered_stack"] = dict(flow=group["flow"], comparison=group["qualified_challengers"]["diff-edits"],
+            interpretation=stack["interpretation"])
     args.out.write_text(json.dumps(report, indent=2) + "\n")
 
 

@@ -309,3 +309,51 @@ Extend the overnight strict default-target CI screen to newly created runs betwe
 ### Combining unified-diff and edited-line predictions
 
 Test whether the two trained query views catch complementary failures. Fuse the original and edited-line portfolios by reciprocal rank within the union of their top 10%. Fit the edited-line contribution on earlier branch-held-out training predictions, first as one constant and then separately above and below the median overlap of their top 1% shortlists. Predeclare a minimum of 16 training changes in each conditional group; report both variants. Target caught changes at 1%, then caught failing files at 1%, then caught changes at 5%. Qualify the constant or overlap-dependent variant for the untouched stacked comparison only if it exceeds 62 September catches and retains at least 71 at 5%. If both qualify prefer the larger forward 1% count, then 5%, then the constant. Allow eight minutes on local CPU. The model stays below 280M parameters even with separate encoder copies.
+
+### Live Jest discovery in the CLI
+
+Measure the default inventory-discovery path on the two prepared historical worktrees left at distinct PRs by the native timing experiment. Without passing a saved inventory, run the frozen 137M selector and compare every discovered candidate path and the ordered first 1% with the historical benchmark. Time each complete invocation from Python process launch, use the existing warm document/parser cache, and time a separate Jest enumeration. Leave both checkouts at their current revisions. Allow ten minutes on existing compute.
+
+### Remaining independent branches in the October–December failed-workflow frame
+
+The original direct-CI historical screen checked the first 400 of 1,234 unprotected branches in the fixed SHA-hash order. Screen the remaining 834 representatives for failed Jest jobs and verified same-repository, default-target PRs distinct from the supplemental stack. Keep up to three in the original deterministic order. If any qualify, freeze their identities, make predictions without labels and run full-suite base/head replay within the remaining time. Keep this exploratory historical sample separate. Allow seven minutes and 950 public API requests for the screen; the existing lifetime workflow census keeps its own budget.
+
+### Rare string literals shared by a test and changed production code
+
+A failing behavior can be linked by a flag name, event name, error message or other string that appears in both the diff and the test. Extract quoted string literals from added and removed eligible source lines and exact revision test bodies. Compute each literal's inverse document frequency inside that PR's Jest inventory; compare rarest and summed matches. Combine this evidence with the edited-line selector using reciprocal ranks and weights 0, 0.125, 0.25, 0.375 and 0.5. Select the rule only on earlier branch-held-out training predictions and evaluate independently at each temporal horizon. Test the hypothesis with a strict improvement over 62 at 1% in September and at least 71 at 5%. The stacked PR opening is outside this exploratory comparison. Allow 12 minutes local CPU. Results on previously opened panels remain diagnostic.
+
+### Sensitivity of the edited-line improvement to training randomness
+
+Repeat the edited-line fit at both temporal horizons using two additional, prespecified pairs of initialization and data-order seeds (463/4127 and 701/5189). Hold the public train split, hard negatives, epoch seven, query interpretation and the originally fitted blend and portfolio allocation fixed. Use the same frozen test vectors and compare all-file change and file catch against the original seed on all 80 September and 66 retrospective changes. This measures seed dependence of the reported improvement. No seed selection or changes to the previously locked predictors. Allow 18 minutes on four existing GPUs.
+
+### Matched budget curves for the final selectors
+
+Compute the complete 0.05% through 10% file-budget curves on the 66 retrospective changes and the distinct 18 initial CI-positive changes. Use the existing frozen rankings, report the actual file counts at every budget, and independently check the 1% endpoint against the paired decision report. Retain the edited-line variant only on the retrospective chart to keep the prospective comparison tied to its original freeze. Display the October and follow-on repair samples separately in the main table. Allow three local CPU minutes.
+
+### Alternating controls and release evidence for the three stacked heads
+
+The three untouched stack heads all implicated the same unchanged suite. Repeat the known suite three times at each head and three times at its own merge base, using separate head/base worktrees and alternating the execution order. Require a shared failing assertion on every head run and a pass on every base run. Keep the prespecified 2-head/1-base result even if the stricter control removes a case. Compute exact failure ranks and check whether the historical heads, bases, package manifests or shared code changes account for the correlation without assuming a causal explanation. Allow 15 minutes on the existing VM.
+
+### Real-time failure history across a PR stack
+
+Check whether the unchanged failure on the three stacked heads was already visible to a developer before each workflow started. Use the actual workflow and job completion timestamps, verified connected branches and GitHub's published failed-Jest job output or exact-path check annotations. Exclude the current run and every job completed at or after the target workflow was created. Rank paths from the most recently completed eligible job first, then fill the same file-count budget with the frozen selector. Keep this after-opening, history-assisted analysis separate from both blind code-only predictions. Historical replay results are labels only and cannot supply prior features. Store only public run/job IDs, timestamps, explicitly named test paths and hashes; do not retain raw logs. Limit read-only access to the five verified failed workflow runs in the registered screen and six minutes.
+
+### Transporting the history-assisted rule to the earlier held-out CI changes
+
+Apply a separately specified version of the post-opening stack diagnostic to all 18 CI-identified changes in the first confirmation. Use the public failed-workflow census to find up to three prior runs on exactly the same PR number and head branch, with a different head SHA, within the preceding seven days. Require the actual failed job to have finished before the target's registered CI timestamp. Accept only failing check annotations naming a Jest suite that resolves uniquely in the target inventory. Order most recent jobs first, then path. Prepend those paths to each originally frozen model and Astra ranking, retaining the exact per-PR budgets. Use no other replay for the history features. Count missing annotations and report outcome availability. This is diagnostic, after access to the primary labels. Allow eight minutes, 220 read-only API calls and no changes to the primary result.
+
+### How often the workflow history contains a usable native test name
+
+Take a deterministic hash sample of eight failed frontend pull-request workflow runs per represented month from the completed 20,656-run public failure census. Check the exact attempt and every failed Jest job for explicit failing check annotations that name a test file. Count exact-path observability, unavailable or empty jobs, tests found and verified historical PR links by month. This estimates label availability in this sample, not the rate of code-introduced regressions. Reserve native file names as candidate labels until a base/head control confirms them. Limit to 360 requests and six minutes.
+
+### Recovering missing file names from historical Jest job logs
+
+For every failed Jest job in the fixed 88-run annotation sample, request the historical job log and extract only explicit Jest FAIL lines with a recognized test filename. Compare overlap with check annotations and file-name coverage by month, including unavailable or expired logs. No new sample selection or queries by test name. Keep only the public job ID, response availability, byte count, digest and named test paths. Limit to 40 reads and three minutes.
+
+### Closing the three remaining all-conclusion workflow intervals
+
+At the original 07:43 Berlin cutoff, the all-conclusion census contained 187,963 returned workflow IDs, three unprocessed date ranges and two older count discrepancies. Pin that exact snapshot. In a separate metadata-only completion pass, reuse its verified pages and prioritize the most recent unfinished months. Keep the same workflow, event, time window, exact ID checks and per-leaf cardinality tests. Allow six concurrent reads, at most 2,000 additional API requests and a 07:56 Berlin cutoff. Honor GitHub's rate-limit reset without spinning; finish the original failed-run census and model results independently of these rows.
+
+### Averaging the three edited-line seeds
+
+Test whether averaging the three completed seed fits recovers cases lost to training randomness. Average their raw per-test maximum-window cosine scores with equal weights, then apply the same edited-line fusion and allocation used for the single-seed comparisons. No seed selection or new weights. A material improvement requires more than 62 September catches at 1% and at least 71 at 5%. Compare with each individual fit and stock controls; additional already-opened natural panels would remain exploratory. All three 137M models together are under 420M parameters. Allow five minutes on local CPU.

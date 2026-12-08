@@ -45,7 +45,7 @@ def save(path, data):
     tmp.replace(path)
 
 
-def acquire(folder, mode, budget):
+def acquire(folder, mode, budget, *, cutoff=CUT, workers=3, newest_first=False):
     folder.mkdir(parents=True, exist_ok=True)
     leaves = folder / "leaves"
     leaves.mkdir(exist_ok=True)
@@ -70,7 +70,7 @@ def acquire(folder, mode, budget):
             if wait:
                 time.sleep(wait)
             with lock:
-                if requests >= budget or dt.datetime.now(UTC) >= CUT:
+                if requests >= budget or dt.datetime.now(UTC) >= cutoff:
                     halted.set()
                     return None
                 requests += 1
@@ -123,7 +123,9 @@ def acquire(folder, mode, budget):
 
     # Spread the first requests across months so unbacked historical counts and recent rows are both visible.
     spans = list(months())
-    with ThreadPoolExecutor(3) as pool:
+    if newest_first:
+        spans.reverse()
+    with ThreadPoolExecutor(workers) as pool:
         list(pool.map(visit, spans))
     return dict(requests_this_invocation=requests, stopped_on_rate_limit=bool(pauses), budget=budget)
 

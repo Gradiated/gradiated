@@ -101,19 +101,6 @@
   outline-offset: 2px;
 }
 
-.gr-root .lp .ca-toggle[aria-expanded="true"] .ca-chevron {
-  transform: rotate(180deg);
-}
-
-.gr-root .lp .ca-chevron {
-  width: 1em;
-  height: 1em;
-}
-
-.gr-root .lp .ca-desc + .ca-toggle {
-  margin-inline: auto;
-}
-
 .gr-root .lp .ca-compare {
   margin-block-start: 1.6em;
   padding-block-start: 1em;

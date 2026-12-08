@@ -1,6 +1,6 @@
-import { ChartNoAxesColumn, ChevronDown } from "lucide-react";
+import { ChartNoAxesColumn } from "lucide-react";
 import { Marked } from "marked";
-import type { Token, Tokens } from "marked";
+import type { Tokens } from "marked";
 import { useEffect, useId, useState } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
 import "../kimi-k31-pro/landing-page.css";
@@ -213,37 +213,21 @@ const prose = new Marked({
   },
 });
 
-// Splits an answer into its first code block (the drawing) and the rest.
-// The preview is the first paragraph or list after the drawing that says
-// more than a label like "Description:".
-const split = (
-  markdown: string,
-): { art: string | null; preview: string; full: string } => {
+const split = (markdown: string): { art: string | null; text: string } => {
   const tokens = prose.lexer(markdown);
   const artIndex = tokens.findIndex((token) => token.type === "code");
   const art = artIndex >= 0 ? (tokens[artIndex] as Tokens.Code).text : null;
   const rest = tokens.filter((_, index) => index !== artIndex);
-  const after = artIndex >= 0 ? tokens.slice(artIndex + 1) : tokens;
-  const lead =
-    after.find(
-      (token) =>
-        (token.type === "paragraph" && token.text.length > 40) ||
-        token.type === "list",
-    ) ?? rest.find((token) => token.type === "paragraph");
-  const render = (list: Token[]): string =>
-    prose.parser(Object.assign(list, { links: Object.create(null) }));
 
   return {
     art,
-    preview: lead ? render([lead]) : "",
-    full: render(rest),
+    text: prose.parser(Object.assign(rest, { links: tokens.links })),
   };
 };
 
 const Response = ({ base }: { base: string }): ReactElement => {
   const [markdown, setMarkdown] = useState<string | null>(null);
   const [record, setRecord] = useState<Record | null>(null);
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -274,7 +258,7 @@ const Response = ({ base }: { base: string }): ReactElement => {
 
   if (!record) return <p className="ca-note">Still running.</p>;
 
-  const { art, preview, full } = split(markdown);
+  const { art, text } = split(markdown);
 
   return (
     <>
@@ -291,21 +275,7 @@ const Response = ({ base }: { base: string }): ReactElement => {
         <span>Served by {record.provider}, via OpenRouter</span>
       </p>
 
-      <div
-        className="ca-desc"
-        dangerouslySetInnerHTML={{ __html: open ? full : preview }}
-      />
-      {full !== preview && (
-        <button
-          aria-expanded={open}
-          className="ca-toggle"
-          onClick={() => setOpen(!open)}
-          type="button"
-        >
-          {open ? "Show less" : "Read the full answer"}
-          <ChevronDown aria-hidden="true" className="ca-chevron" />
-        </button>
-      )}
+      <div className="ca-desc" dangerouslySetInnerHTML={{ __html: text }} />
     </>
   );
 };

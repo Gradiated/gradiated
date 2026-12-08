@@ -357,3 +357,11 @@ At the original 07:43 Berlin cutoff, the all-conclusion census contained 187,963
 ### Averaging the three edited-line seeds
 
 Test whether averaging the three completed seed fits recovers cases lost to training randomness. Average their raw per-test maximum-window cosine scores with equal weights, then apply the same edited-line fusion and allocation used for the single-seed comparisons. No seed selection or new weights. A material improvement requires more than 62 September catches at 1% and at least 71 at 5%. Compare with each individual fit and stock controls; additional already-opened natural panels would remain exploratory. All three 137M models together are under 420M parameters. Allow five minutes on local CPU.
+
+## Follow-up requested after the overnight cutoff · zero-shot Luna and Terra
+
+Measure whether stock `gpt-6-luna` and `gpt-6.1-terra` can match the frozen 137M selector's 58/66 at 1% on the original retrospective panel. This follow-up uses all 66 November–December changes, all 233,877 historical Jest file/change pairs and the already fixed 1%, 5% and 10% budgets. Keep the 137M model, Astra rankings, high reasoning effort, compact diffs, prompts, deterministic 144-file shards, excerpt extraction and coverage fusion fixed. Each model produces its own path-only ranking, reads an excerpt of every candidate test, and reranks its own nominations. Report each stage, including the text-only result. Fit nothing to outcomes. The hosted models are external references. No new replay or training GPU is required.
+
+Compare paired change catches and failing-file recall, and resample the original branches for differences relative to the small selector. Record successful-response token counts and timing with explicit boundaries. Use a four-hour limit per invocation, up to 12 concurrent requests per model, exponential transport backoff and resumable per-commit/per-shard results. Collect committed aggregate results and revision-level evidence after verifying complete model-specific rank files.
+
+Also apply the identical structural fusion to the path-only lists, and evaluate the structural inputs alone. These ablations require zero incremental model calls. They measure whether reading a code excerpt for every test adds value over a substantially cheaper deployment of the same model.

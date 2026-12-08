@@ -12,6 +12,9 @@ import requests
 
 root = Path(os.environ["TSEL_GATE_STATE"])
 root.mkdir(exist_ok=True, parents=True)
+slots = int(os.environ.get("TSEL_GATE_SLOTS", "4"))
+if not 1 <= slots <= 12:
+    raise ValueError("TSEL_GATE_SLOTS must be between 1 and 12")
 original = requests.post
 
 
@@ -36,7 +39,7 @@ def permit():
             time.sleep(min(seconds+random.random(),45))
             continue
         slot = None
-        for i in range(4):
+        for i in range(slots):
             candidate = (root/f"slot-{i}").open("a")
             try:
                 fcntl.flock(candidate, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -65,7 +68,7 @@ def request(*args, **kwargs):
                 delay = 0
             delay = max(delay,min(240,8*2**attempt)) + random.random()*3
             cooldown(delay)
-            print("Astra transport",response.status_code,"cooldown seconds",round(delay),flush=True)
+            print("Gateway transport",response.status_code,"cooldown seconds",round(delay),flush=True)
     return response
 
 

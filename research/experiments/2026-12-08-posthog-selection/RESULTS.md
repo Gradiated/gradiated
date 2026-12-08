@@ -345,3 +345,41 @@ The eight-B300 spot host was released after the model weights, ranks and asserti
 ## Public CI metadata coverage at the final cutoff
 
 The all-conclusion pass left 2 date intervals with 60,072 publicly reported runs outside its retrieved pages. Separately, GitHub reported 7 runs in processed windows without returning their IDs. The failed-run pass surveyed the full time range, with one reported run whose ID was unavailable. Together with the five earlier archives, the deduplicated metadata contains 284,669 distinct workflow IDs. Exact-head linkage from the new crawl covered 203/203 training, 16/16 October and 59/66 retrospective changes. [Workflow census](workflow_census_results.json), [first cutoff](workflow_census_first_cutoff.json), [archive checksums](artifacts.json)
+
+## Zero-shot Luna and Terra on the original 66 changes
+
+This follow-up compares the previously frozen 137M selector to three pretrained hosted models with no PostHog-specific training. Each hosted model received the same public diff and historical inventory, generated its own nominations, and used the same prompts and high reasoning effort. The panel covers 66 previously examined changes on 63 branches, with 88 known failing files among 233,877 file/change pairs. All counts below use complete paired predictions.
+
+| Model and inputs | Caught at 1% | At 5% | At 10% | Failing files found at 1% (of 88) |
+| --- | ---: | ---: | ---: | ---: |
+| 137M trained selector | 58 | 65 | 66 | 69 |
+| 137M trained encoder alone | 43 | 62 | 62 | 50 |
+| Import graph and coverage alone | 44 | 63 | 65 | 54 |
+| Luna, paths | 32 | 40 | 45 | 35 |
+| Terra, paths | 42 | 52 | 55 | 46 |
+| Astra, paths | 48 | 56 | 61 | 58 |
+| Luna, paths + structure | 49 | 61 | 65 | 59 |
+| Terra, paths + structure | 57 | 63 | 65 | 69 |
+| Astra, paths + structure | 59 | 64 | 65 | 71 |
+| Luna, all-test excerpts | 38 | 49 | 54 | 45 |
+| Terra, all-test excerpts | 56 | 57 | 57 | 67 |
+| Astra, all-test excerpts | 55 | 60 | 62 | 68 |
+| Luna, all-test excerpts + structure | 52 | 61 | 64 | 64 |
+| Terra, all-test excerpts + structure | 59 | 64 | 65 | 70 |
+| Astra, all-test excerpts + structure | 58 | 64 | 66 | 70 |
+
+“Structure” adds the same fixed import diffusion and historical passing-test coverage ranks to the hosted models. The 137M selector combines its trained encoder with its previously fitted portfolio.
+
+| Model | Median path-pass responses / tokens | Median all-file responses / tokens | Path-pass elapsed | Path pass + sharded wall time |
+| --- | ---: | ---: | ---: | ---: |
+| Luna | 1 / 44,108 | 27 / 506,606 | 46.5 s | 226.2 s |
+| Terra | 1 / 42,076 | 27 / 467,996 | 25.2 s | 83.9 s |
+| Astra | 1 / 44,552 | 27 / 483,176 | 36.8 s | unavailable |
+
+Token counts cover successful responses with reported usage. The path pass supplies all paths, and its output is reused in the all-file pass. The latter reads an excerpt of every test in shuffled shards and reranks the nominations. Timings use prepared inputs and exclude feature construction and structural fusion. Shards overlap. The original Astra archive recorded summed service time. Separately, the 137M complete CLI took a median of 79 s over nine warm revisions with a supplied inventory. The gateway supplied token counts without actual billed dollars.
+
+Luna and the 137M selector disagreed in both directions at 1%. Luna alone caught one change and the small selector alone caught 7. The 95% branch-bootstrap interval for Luna minus the 137M selector spans -16.9 to -1.5 percentage points.
+
+Terra and the 137M selector disagreed in both directions at 1%. Terra alone caught 3 changes and the small selector alone caught 2. The 95% branch-bootstrap interval for Terra minus the 137M selector spans -4.6 to +7.9 percentage points.
+
+[Measured results and paired uncertainty](zero_shot_model_results.json), [per-change top 10% rankings and usage](zero_shot_model_rankings.jsonl.gz), [historical inventories](replay_manifest.json), [137M input ablation](inference_text_results.json), [137M CLI latency](focused_cli_latency.json).

@@ -1,4 +1,4 @@
-"""Blind, resumable zero-shot Astra ranking over the entire Jest path inventory."""
+"""Blind, resumable zero-shot ranking over the entire Jest path inventory."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
@@ -13,6 +13,7 @@ import time
 import requests
 
 parser = argparse.ArgumentParser()
+parser.add_argument("--model", default="gpt-6.2-astra")
 parser.add_argument("inputs", type=Path)
 parser.add_argument("out", type=Path)
 parser.add_argument("--refine-from",type=Path)
@@ -23,7 +24,7 @@ args = parser.parse_args()
 args.out.mkdir(parents=True, exist_ok=True)
 endpoint = os.environ.get("TSEL_GATEWAY", "http://internal-ai-gateway.tail186117.ts.net:8317").rstrip("/")
 headers = {"Authorization": "Bearer " + os.environ["INTERNAL_AI_GATEWAY_API_KEY"]}
-model = "gpt-6.2-astra"
+model = args.model
 models = requests.get(endpoint + "/v1/models", headers=headers, timeout=12)
 models.raise_for_status()
 assert model in {r["id"] for r in models.json()["data"]}
@@ -36,6 +37,8 @@ system = ("Rank frontend Jest files by likelihood of failing on this PR. Use the
 def complete(path):
     output = args.out / (path.name.split(".")[0] + ".json")
     if output.exists():
+        if json.loads(output.read_text())["model"] != model:
+            raise ValueError(f"{output} contains predictions from a different model")
         return
     with gzip.open(path, "rt") as source:
         case = json.load(source)
@@ -48,7 +51,7 @@ def complete(path):
             print("awaiting stage one",case["sha"][:10],flush=True)
             return
         baseline = json.loads(reference.read_text())
-        assert baseline["sha"] == case["sha"] and baseline["n"] == len(paths)
+        assert baseline["sha"] == case["sha"] and baseline["n"] == len(paths) and baseline["model"] == model
         shortlist = baseline["paths"][:max(1,int(len(paths)*.03))]
         terms = lambda text: set(re.findall(r"[a-z0-9]{3,}",re.sub(r"([a-z])([A-Z])",r"\1 \2",text).lower()))
         source = terms(case["query"])

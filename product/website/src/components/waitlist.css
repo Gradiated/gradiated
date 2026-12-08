@@ -177,7 +177,7 @@ body:has(.gr-waitlist-drawer[open]) {
   margin-block-start: auto;
 }
 
-.gr-waitlist-form {
+.gr-waitlist-stage {
   margin-block-end: auto;
 }
 

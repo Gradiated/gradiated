@@ -35,12 +35,17 @@ failed generations and usage.
 
 ## Training
 
-Configure a workspace API key as the MCP bearer credential to use the
+Use the same OAuth connection or workspace API key for the product and
 `grad_*` training tools. Their arguments come from the same API contract as
-`grad tools describe`. They call the Grad training API at `GRADIATED_TRAINING_URL` (defaults to
-`https://api.gradiated.com`). MCP OAuth credentials authorize the product
-tools for the consented workspace. Training credentials are forwarded
-only when the caller supplied a workspace API key.
+`grad tools describe`. The tools call the Grad training API at
+`GRADIATED_TRAINING_URL` (defaults to `https://api.gradiated.com`).
+
+With OAuth, MCP exchanges the caller's access token at the API's private
+token endpoint (`MCP_TRAINING_TOKEN_URL`) using the projected service-account
+assertion at `MCP_SERVICE_ACCOUNT_TOKEN_FILE`. The exchange preserves the
+consented user and workspace. Grad checks the member's role and grants
+the training permissions needed for the tools. Workspace API keys are
+forwarded directly and use their existing permissions.
 
 - Plan and start training with `grad_runs_plan` and `grad_runs_create`.
   Preserve the idempotency key and input when retrying a create.
@@ -74,7 +79,7 @@ Deploy API changes needed by new tool arguments before deploying the updated MCP
 Clients either sign in with OAuth or send a workspace API key. Both go in
 `Authorization: Bearer`; a key may also use `x-api-key`. The server identifies
 the credential's workspace with `GET /api/v1/credentials/current`, then
-forwards the credential on each call. The API lets either act as its member,
+forwards the credential to the product API. The API lets either act as its member,
 the key's creator or the user who consented, under
 `/api/v1/workspaces/{its workspace}`, except credential management and changes
 to the workspace itself. The server forwards the client's address so the API's

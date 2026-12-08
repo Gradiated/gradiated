@@ -20,7 +20,7 @@ import type { ToolDefinition } from "./tools/definitions.js";
 export const SERVER_INFO = { name: "gradiated", version: "0.2.0" };
 
 const INSTRUCTIONS =
-  "Tools for one Gradiated workspace: models, usage, generations, tasks, their trained versions and those versions' reports and files, and calling models. The workspace comes from the credential; tools never take a workspace ID. Tasks, versions and files are named by their names. Grad training tools use a workspace API key and share argument schemas with grad tools.";
+  "Tools for one Gradiated workspace: models, usage, generations, tasks, their trained versions and those versions' reports and files, and calling models. The workspace comes from the credential; tools never take a workspace ID. Tasks, versions and files are named by their names. Training tools use the same workspace credentials and share argument schemas with grad tools.";
 
 export interface ServerContext {
   tools: readonly ToolDefinition[];

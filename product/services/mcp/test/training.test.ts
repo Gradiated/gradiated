@@ -1,3 +1,7 @@
+import { OAuthError } from "@gradiated/auth";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { MAX_MCP_REQUEST_BYTES } from "../src/request-limits.js";
@@ -7,6 +11,7 @@ import {
   apiKey,
   callTool,
   calls,
+  delegatedTrainingToken,
   echoed,
   oauthToken,
   rpc,
@@ -122,6 +127,104 @@ describe("shared Grad training tools", () => {
     expect(fetchApi).not.toHaveBeenCalled();
   });
 
+  it("uses one OAuth connection for product, runs and charts", async () => {
+    const exchangeTrainingToken = vi.fn(async () => delegatedTrainingToken);
+    const runs = {
+      data: [{ id: "run_123", name: "support" }],
+      next_cursor: null,
+    };
+    const series = { run_id: "run_123", data: [{ step: 1, loss: 0.7 }] };
+    const task = {
+      name: "support",
+      id: "0198ae70-0000-7000-8000-000000000001",
+      base_model_id: null,
+      comparison_model_id: null,
+      production_version_id: null,
+    };
+    const { app, fetchApi } = testApp({
+      exchangeTrainingToken,
+      api: (url) => {
+        if (url.pathname === "/v1/runs") return Response.json(runs);
+        if (url.pathname === "/v1/runs/run_123/metrics")
+          return Response.json(series);
+        if (url.pathname.endsWith("/tasks/support")) return Response.json(task);
+      },
+    });
+
+    const client = new Client({ name: "test", version: "1" });
+    const transport = new StreamableHTTPClientTransport(
+      new URL("https://mcp.gradiated.com/mcp"),
+      {
+        fetch: async (input, init) => app.request(String(input), init),
+        requestInit: { headers: { Authorization: `Bearer ${oauthToken}` } },
+      },
+    );
+    await client.connect(transport as Transport);
+    try {
+      const { tools } = await client.listTools();
+      expect(
+        tools.find(({ name }) => name === "grad_runs_metrics")?._meta?.ui,
+      ).toEqual({ resourceUri: trainingCurve.uri });
+      const product = await client.callTool({
+        name: "get_task",
+        arguments: { task_name: "support" },
+      });
+      expect(product.structuredContent).toEqual(task);
+      expect(
+        (await client.callTool({ name: "grad_runs_list" })).structuredContent,
+      ).toEqual(runs);
+      expect(
+        (
+          await client.callTool({
+            name: "grad_runs_metrics",
+            arguments: { id: "run_123" },
+          })
+        ).structuredContent,
+      ).toEqual(series);
+      expect(
+        (await client.readResource({ uri: trainingCurve.uri })).contents[0]
+          ?.mimeType,
+      ).toBe(trainingCurve.mimeType);
+    } finally {
+      await client.close();
+    }
+
+    expect(exchangeTrainingToken.mock.calls).toEqual([
+      [oauthToken],
+      [oauthToken],
+    ]);
+    for (const path of ["/v1/runs", "/v1/runs/run_123/metrics"]) {
+      const [, init] = calls(fetchApi, path)[0]!;
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        `Bearer ${delegatedTrainingToken}`,
+      );
+    }
+    const [, productCall] = calls(
+      fetchApi,
+      `/api/v1/workspaces/${workspaceId}/tasks/support`,
+    )[0]!;
+    expect(new Headers(productCall?.headers).get("authorization")).toBe(
+      `Bearer ${oauthToken}`,
+    );
+  });
+
+  it("rejects a refused OAuth exchange before sending a training write", async () => {
+    const { app, fetchApi } = testApp({
+      exchangeTrainingToken: async () => {
+        throw new OAuthError("invalid_grant", 400);
+      },
+    });
+    const result = await callTool(
+      app,
+      "grad_runs_resume",
+      { id: "run_123" },
+      oauthToken,
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("verify your OAuth session");
+    expect(calls(fetchApi, "/v1/runs/run_123/resume")).toHaveLength(0);
+  });
+
   it("uses the caller's workspace key, sends the same filters and supports pagination", async () => {
     const page = {
       available: true,
@@ -184,7 +287,7 @@ describe("shared Grad training tools", () => {
     }
   });
 
-  it("forwards the write body and key and rejects OAuth or invalid paths before training", async () => {
+  it("forwards the write body and key and checks paths before training", async () => {
     const { app, fetchApi } = testApp();
     const result = await callTool(app, "grad_runs_resume", {
       id: "run_123",
@@ -199,14 +302,6 @@ describe("shared Grad training tools", () => {
       "resume-123",
     );
 
-    const oauth = await callTool(
-      app,
-      "grad_runs_get",
-      { id: "run_123" },
-      oauthToken,
-    );
-    expect(oauth.isError).toBe(true);
-    expect(oauth.content[0].text).toContain("workspace API key");
     const path = await callTool(app, "grad_runs_get", { id: ".." });
     expect(path.isError).toBe(true);
     const workspace = await callTool(app, "grad_runs_get", {

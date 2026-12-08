@@ -1,3 +1,4 @@
+import { OAuthError } from "@gradiated/auth";
 import {
   ApiKeySecretSchema,
   CredentialIdentitySchema,
@@ -102,6 +103,7 @@ export const createApiClient = (
   inferenceUrl: string,
   fetchApi: typeof fetch = fetch,
   trainingUrl = "https://api.gradiated.com",
+  exchangeTrainingToken?: (subject: string) => Promise<string>,
 ) => {
   const request = (
     caller: Caller,
@@ -165,13 +167,10 @@ export const createApiClient = (
   ): Promise<ToolCall> => {
     if (
       tool.upstream === "training" &&
-      (principal.identity.type !== "api_key" ||
-        !ApiKeySecretSchema.safeParse(principal.caller.credential).success)
+      principal.identity.type === "api_key" &&
+      !ApiKeySecretSchema.safeParse(principal.caller.credential).success
     )
-      return failure(
-        "Grad training tools require a workspace API key configured as the MCP bearer credential.",
-        "rejected",
-      );
+      return failure("The workspace API key is invalid.", "rejected");
 
     const unknown = Object.keys(input).filter(
       (name) => !tool.arguments.some((argument) => argument.name === name),
@@ -288,16 +287,41 @@ export const createApiClient = (
           headers,
         });
 
-      let response =
-        tool.upstream === "inference"
-          ? await send(await inferenceAuthorization(false))
-          : await send();
+      let authorization;
+      if (tool.upstream === "inference") {
+        authorization = await inferenceAuthorization(false);
+      } else if (
+        tool.upstream === "training" &&
+        principal.identity.type === "oauth_token"
+      ) {
+        if (!exchangeTrainingToken)
+          return failure(
+            "Training is temporarily unavailable on this MCP server.",
+            "failed",
+          );
+        authorization = await exchangeTrainingToken(
+          principal.caller.credential,
+        );
+      }
+
+      let response = await send(authorization);
       // A cached inference key may have been rotated by another connection of the same member.
       if (tool.upstream === "inference" && response.status === 401)
         response = await send(await inferenceAuthorization(true));
 
       return toolResult(tool, response, await response.text());
     } catch (error) {
+      if (tool.upstream === "training" && error instanceof OAuthError) {
+        if (error.error === "invalid_grant")
+          return failure(
+            "Training could not verify your OAuth session. Reconnect and verify workspace access.",
+            "rejected",
+          );
+        return failure(
+          "Training authorization is temporarily unavailable. Try again shortly.",
+          "failed",
+        );
+      }
       return failure(
         error instanceof Error && error.name === "TimeoutError"
           ? "The request timed out."

@@ -1,3 +1,4 @@
+import { createTokenEndpoint, kubernetesServiceAccount } from "@gradiated/auth";
 import { serve } from "@hono/node-server";
 import { createValkeyClient } from "@gradiated/valkey";
 
@@ -44,11 +45,33 @@ const valkeyStore = (client: NonNullable<typeof valkey>): CacheStore => {
   };
 };
 
+const trainingTokens =
+  environment.MCP_TRAINING_TOKEN_URL &&
+  environment.MCP_SERVICE_ACCOUNT_TOKEN_FILE
+    ? createTokenEndpoint({
+        url: environment.MCP_TRAINING_TOKEN_URL,
+        auth: kubernetesServiceAccount(
+          "service:mcp",
+          environment.MCP_SERVICE_ACCOUNT_TOKEN_FILE,
+        ),
+        timeoutMs: 5_000,
+      })
+    : undefined;
 const api = createApiClient(
   environment.GRADIATED_API_URL,
   environment.GRADIATED_INFERENCE_URL,
   fetch,
   environment.GRADIATED_TRAINING_URL,
+  trainingTokens
+    ? async (subject) =>
+        (
+          await trainingTokens.exchange(
+            subject,
+            environment.AUTHORIZATION_SERVER_URL,
+            "training:mcp",
+          )
+        ).accessToken
+    : undefined,
 );
 const cache = createCredentialCache(
   valkey ? valkeyStore(valkey) : undefined,

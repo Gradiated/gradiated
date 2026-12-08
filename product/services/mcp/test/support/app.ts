@@ -110,16 +110,20 @@ const memoryStore = () => {
   return { entries, store };
 };
 
+export const delegatedTrainingToken = `grada_${"g".repeat(32)}`;
+
 export const testApp = ({
   api = () => undefined,
   inference = () => Response.json({ id: "chatcmpl-1" }),
   credentialStatus = 200,
   accessTokens = fakeVerifier(),
+  exchangeTrainingToken,
 }: {
   api?: (url: URL, init: RequestInit | undefined) => Response | undefined;
   inference?: Handler;
   credentialStatus?: number;
   accessTokens?: Verifier;
+  exchangeTrainingToken?: (subject: string) => Promise<string>;
 } = {}) => {
   let inferenceKeys = 0;
   const fetchApi = vi.fn(
@@ -130,6 +134,10 @@ export const testApp = ({
       if (url.host === "inference.internal") return inference(url, init);
 
       if (
+        !(
+          url.host === "training.internal" &&
+          authorization === `Bearer ${delegatedTrainingToken}`
+        ) &&
         authorization !== `Bearer ${apiKey}` &&
         authorization !== `Bearer ${oauthToken}` &&
         authorization !== `Bearer ${rolledOverToken}` &&
@@ -174,6 +182,7 @@ export const testApp = ({
     "http://inference.internal",
     fetchApi as typeof fetch,
     "http://training.internal",
+    exchangeTrainingToken,
   );
   const app = createApp({
     api: client,

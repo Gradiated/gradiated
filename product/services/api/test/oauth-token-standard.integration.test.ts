@@ -255,6 +255,7 @@ describe("the auth-token standard on PostgreSQL (docs/AUTH_TOKENS.md §2-§5)", 
           "billing:usage",
           "billing:prices",
           "integrations:resolve",
+          "training:mcp",
         ],
       });
       expect(metadata.grant_types_supported).toEqual(

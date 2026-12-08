@@ -1,0 +1,215 @@
+{
+  "snapshots": {
+    "oct31": {
+      "matched_passing_suites": 3024,
+      "median_suite_ms": 566.25,
+      "repeat_spearman": 0.8414985500631073,
+      "median_slow_over_fast": 1.2211511338911774,
+      "batches": 62
+    },
+    "nov30": {
+      "matched_passing_suites": 3866,
+      "median_suite_ms": 622.5,
+      "repeat_spearman": 0.7321249999116185,
+      "median_slow_over_fast": 1.302461790317921,
+      "batches": 78
+    }
+  },
+  "used": {
+    "nov30": 8,
+    "oct31": 58
+  },
+  "methods": {
+    "astra_two_pass": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1897,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 5446109.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 2.0382133476694535,
+        "median_change_worker_percent": 1.7428666049689248,
+        "pct90_change_worker_percent": 3.5788779093795813
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 9753,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 17796584.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 6.660394614158591,
+        "median_change_worker_percent": 6.464229358763464,
+        "pct90_change_worker_percent": 8.393709294597054
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 19752,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 35654634.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 13.34379314556058,
+        "median_change_worker_percent": 13.171414764180644,
+        "pct90_change_worker_percent": 16.82209007779405
+      }
+    },
+    "astra_module": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1962,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 7418064.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 2.776220060719728,
+        "median_change_worker_percent": 2.705191888195198,
+        "pct90_change_worker_percent": 3.982773435008223
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 10153,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 28294039.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 10.589080745405587,
+        "median_change_worker_percent": 10.203856259873984,
+        "pct90_change_worker_percent": 16.770091874117377
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 20481,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 49747492.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 18.618063319606595,
+        "median_change_worker_percent": 16.816316152573567,
+        "pct90_change_worker_percent": 27.75041718905119
+      }
+    },
+    "cpu": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1931,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 10502539.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 3.9305888248323697,
+        "median_change_worker_percent": 3.527476693457807,
+        "pct90_change_worker_percent": 6.304797097780288
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 9909,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 50966423.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 19.074250012380233,
+        "median_change_worker_percent": 19.478049681356037,
+        "pct90_change_worker_percent": 22.208348545593875
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 19987,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 84121472.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 31.48256985969289,
+        "median_change_worker_percent": 31.914732012802606,
+        "pct90_change_worker_percent": 34.663322471495135
+      }
+    },
+    "portfolio_weak": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1927,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 9274469.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 3.470982223722155,
+        "median_change_worker_percent": 3.252288747986504,
+        "pct90_change_worker_percent": 5.38733902886879
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 9972,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 45241978.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 16.931869056178353,
+        "median_change_worker_percent": 17.337369512821578,
+        "pct90_change_worker_percent": 19.704528828260404
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 20121,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 77577927.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 29.03363985462523,
+        "median_change_worker_percent": 29.25746234334613,
+        "pct90_change_worker_percent": 31.7651581966097
+      }
+    },
+    "portfolio_replay": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1915,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 8319942.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 3.1137492575602805,
+        "median_change_worker_percent": 3.015448169391232,
+        "pct90_change_worker_percent": 4.648504442209841
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 10031,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 47257226.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 17.686078230556642,
+        "median_change_worker_percent": 18.075545588786284,
+        "pct90_change_worker_percent": 20.56255519227571
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 20320,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 79809577.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 29.86883775781199,
+        "median_change_worker_percent": 30.263312558524724,
+        "pct90_change_worker_percent": 32.51863151256521
+      }
+    }
+  },
+  "basis": "Median of two passing uninstrumented Jest file timings on the latest measured ancestor. Unmatched files omitted on both sides."
+}

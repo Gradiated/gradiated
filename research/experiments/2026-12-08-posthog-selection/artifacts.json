@@ -22,5 +22,12 @@
     "sha256": "f90fb1b7c75287548d1b5cb4f5d887b4023bd0f5df93d7c7cb6abd6218da6543",
     "verified_bytes": 22439405,
     "contents": "Three structural ensembles, CPU slate weights, Qwen four-choice adapter, and fitted mixture decisions"
+  },
+  "retrieval_and_coverage_models": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/retrieval/c97b02b7f4e33dbd.tar.gz",
+    "sha256": "c97b02b7f4e33dbd2aefc673e4edeff00d57e50bc9bbafdebf058b32a5659330",
+    "verified_bytes": 137334429,
+    "files": 14154,
+    "contents": "Frozen co-edit and replay history, four tree ensembles, CPU slate and rank mixture, seven prior module coverage captures, CodeRank query adapters, pinned base checksums and both portfolio decisions."
   }
 }

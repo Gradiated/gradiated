@@ -16,6 +16,7 @@ def main():
     parser.add_argument("out",type=Path)
     parser.add_argument("--epochs",type=int,nargs="+",default=[4,16])
     parser.add_argument("--raw-root",type=Path,help="Root containing stock cached embedding scores")
+    parser.add_argument("--path-generation",action="store_true",help="Evaluate conditional filename log likelihoods")
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True,parents=True)
     data=args.data
@@ -24,7 +25,9 @@ def main():
     phases={k:json.loads((d/"cases.json").read_text()) for k,d in roots.items()}
     mapping=json.loads((night/"choice/folds.json").read_text())
     weights=(0.,.125,.25,.5,.75,1.)
-    grid=[(epoch,view,w) for epoch in [0,*args.epochs] for view in ("global","max","top3","global_top3") for w in weights]
+    views=(("raw_full","raw_basename","raw_sqrt","delta_full","delta_basename","delta_sqrt")
+           if args.path_generation else ("global","max","top3","global_top3"))
+    grid=[(epoch,view,w) for epoch in [0,*args.epochs] for view in views for w in weights]
     def run(stage,choices,write=False):
         result={key:[] for key in choices}
         for c in sorted(phases[stage],key=lambda r:r["sha"]):
@@ -40,11 +43,14 @@ def main():
             timers={}
             for epoch in {e for e,_,_ in choices}:
                 base=(args.raw_root or args.scores)/"raw" if epoch==0 else args.scores/f"fold-{fold}"/f"epoch-{epoch}"
+                if args.path_generation and epoch==0:
+                    base=args.raw_root/f"fold-{int(s[:8],16)%4}"/"epoch-0"
                 with np.load(base/stage/(s+".npz")) as f:
                     v=f["values"]
                     timers[epoch]=float(f["seconds"])
-                assert v.shape==(len(paths),3) and np.isfinite(v).all()
-                for name,vec in (("global",v[:,0]),("max",v[:,1]),("top3",v[:,2]),("global_top3",.5*(v[:,0]+v[:,2]))):
+                assert v.shape==(len(paths),6 if args.path_generation else 3) and np.isfinite(v).all()
+                columns=v.T if args.path_generation else [*v.T,.5*(v[:,0]+v[:,2])]
+                for name,vec in zip(views,columns,strict=True):
                     by[epoch,name]=rankdata(-vec)
             k=max(1,int(.01*len(paths)))
             for epoch,view,w in choices:
@@ -54,7 +60,7 @@ def main():
                     target=args.out/stage
                     target.mkdir(exist_ok=True)
                     (target/(s+".json")).write_text(json.dumps(dict(sha=s,paths=b["paths"],scores=rank.tolist(),
-                                seconds=b["seconds"]+timers[epoch],cached_embeddings_only=True)))
+                                seconds=b["seconds"]+timers[epoch],cached_embeddings_only=not args.path_generation)))
         return {key:{"caught":(np.stack(rows)>0).sum(axis=0).tolist(),"files":np.sum(rows,axis=0).tolist()} for key,rows in result.items()}
     train=run("train",grid)
     def score(key):

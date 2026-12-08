@@ -34,3 +34,26 @@ if [[ -s "$night/bag-coverage/metrics.json" ]]; then
         fi
     done
 fi
+
+if [[ -s "$night/bag-coverage/metrics.json" ]]; then
+    for use in astra structural; do
+        mode=()
+        if [[ "$use" = structural ]]; then mode=(--structural-only); fi
+        "$py" "$code/coverage_reference.py" "$fresh/inputs" "$fresh/dependencies" "$fresh/coverage-features" "$fresh/astra-code" "$fresh/ref-module-$use" "${mode[@]}"
+    done
+    for encoder in initialized replay-only; do
+        for variant in single choice; do
+            decision="$night/mix-encoder-$encoder-$variant/decision.json"
+            if [[ -s "$decision" ]]; then
+                "$py" "$code/score_mixture.py" "$fresh/$name" "$fresh/dependencies" "$decision" "$fresh/mix-encoder-$encoder-$variant" "${args[@]}" "coverage=$fresh/coverage" "nomic-$encoder=$fresh/nomic-$encoder"
+            fi
+        done
+    done
+    "$py" "$code/coverage_reference.py" "$fresh/inputs" "$fresh/dependencies" "$fresh/coverage-features" "$fresh/astra-shard" "$fresh/astra-shard-module"
+fi
+"$py" "$code/astra_graph.py" "$fresh/inputs" "$fresh/dependencies" "$fresh/astra-shard" "$fresh/astra-shard-graph" --fuse-only
+if [[ -s "$night/bag-line/metrics.json" ]]; then
+    "$py" "$code/line_features.py" "$root/ph-full" "$fresh" "$night/line-final/line-coverage" "$fresh/line-features" --snapshots "$night/line-final/snapshots.json" --cases "$name"
+    "$py" "$code/score_graph_bag.py" "$fresh/inputs" "$fresh/dependencies" "$night/bag-line" "$fresh/line" --lexical-cache "$fresh/lexical" --advanced "$fresh/line-features"
+    "$py" "$code/coverage_reference.py" "$fresh/inputs" "$fresh/dependencies" "$fresh/coverage-features" "$fresh/astra-code" "$fresh/ref-lines-astra" --lines "$fresh/line-features"
+fi

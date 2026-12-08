@@ -53,7 +53,7 @@ def main():
     rejected=defaultdict(Counter)
     for f in sorted(a.results.rglob("*.result.json")):
         r=json.loads(f.read_text())
-        name=("repair_parents" if r["src"]=="october_test_repair_parent" else "october_replication" if r["src"]=="october_unseen_ci_jest_fail" else "random_recent" if r["src"]=="random_recent_frontend" else "ci_forward_reserve" if r["src"]=="reserved_ci_jest_fail" else "ci_full" if r["src"]=="ci_jest_fail" else
+        name=("october_checks" if r["src"]=="october_check_run" else "repair_parents" if r["src"]=="october_test_repair_parent" else "october_replication" if r["src"]=="october_unseen_ci_jest_fail" else "random_recent" if r["src"]=="random_recent_frontend" else "ci_forward_reserve" if r["src"]=="reserved_ci_jest_fail" else "ci_full" if r["src"]=="ci_jest_fail" else
               ("edit_targeted" if f.parent.name=="sampled-replay" else "edit_full"))
         s=r["sha"]
         attempts[name].add(s)

@@ -12,7 +12,7 @@ import time
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("snapshot",choices=("oct31","nov30"))
+    parser.add_argument("snapshot",choices=("may31","jun30","jul31","aug31","sep30","oct31","nov30"))
     parser.add_argument("--workers",type=int,default=8)
     args=parser.parse_args()
     home=Path.home()

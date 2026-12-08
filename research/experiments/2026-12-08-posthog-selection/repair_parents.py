@@ -1,5 +1,6 @@
 """Sample pre-repair PR commits independently of test failures found by the replay harness."""
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import hashlib
@@ -81,13 +82,16 @@ def main():
                 break
             earlier[c["oid"]]=c
     ordered=sorted(eligible,key=lambda v:hashlib.sha256(("repair-october/"+str(v["pr"])).encode()).digest())
-    chosen=ordered[:args.limit]
+    multiplicity=Counter(r["sha"] for r in eligible)
+    # A shared parent cannot be attributed independently to either PR.
+    ambiguous=sum(v for v in multiplicity.values() if v>1)
+    chosen=[r for r in ordered if multiplicity[r["sha"]]==1][:args.limit]
     assert len({r["sha"] for r in chosen})==len(chosen)
     raw="".join(json.dumps(r)+"\n" for r in chosen)
     dest=night/"repair-parents.jsonl"
     if dest.exists(): assert dest.read_text()==raw
     else: dest.write_text(raw)
-    result=dict(days=dates,merged=len(frame),eligible=len(eligible),chosen=len(chosen),states_sha256=hashlib.sha256(raw.encode()).hexdigest())
+    result=dict(days=dates,merged=len(frame),eligible=len(eligible),ambiguous_parent_prs=ambiguous,chosen=len(chosen),states_sha256=hashlib.sha256(raw.encode()).hexdigest())
     (night/"repair-frame.json").write_text(json.dumps(result,indent=2))
     print(result,flush=True)
 

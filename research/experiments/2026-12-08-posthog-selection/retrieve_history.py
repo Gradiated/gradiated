@@ -59,14 +59,7 @@ def evidence(case,paths,index,changes,times,confirmed):
             if rank<20: counts[4][test]+=weight
             if rank<100: counts[5][test]+=weight
     return np.array([[np.log1p(counts[0][p]),*(c[p] for c in counts[1:])] for p in paths],dtype=np.float32)
-def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument("data",type=Path)
-    parser.add_argument("output",type=Path)
-    parser.add_argument("--fresh",type=Path,help="A blind-cases.json with day and branch fields")
-    args=parser.parse_args()
-    args.output.mkdir(exist_ok=True,parents=True)
-    data=args.data
+def references(data):
     rows=list(map(json.loads,gzip.open(data/"night/coedit-history.jsonl.gz","rt")))
     train=json.loads((data/"night/mining/cases.json").read_text())
     refs=[dict(r,ts=timestamp(r),tests=r["gold"]) for r in train]
@@ -78,6 +71,21 @@ def main():
         assoc=f.parent/("associated-"+row["sha"]+".json")
         for pr in row["prs"]+(json.loads(assoc.read_text()) if assoc.exists() else []): protected.add(pr["number"])
     rows=[r for r in rows if r["pr"] not in protected]
+    return rows,refs
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("data",type=Path)
+    parser.add_argument("output",type=Path)
+    parser.add_argument("--references",type=Path,help="Frozen filtered co-edit and replay reference data")
+    parser.add_argument("--fresh",type=Path,help="A blind-cases.json with day and branch fields")
+    args=parser.parse_args()
+    args.output.mkdir(exist_ok=True,parents=True)
+    data=args.data
+    if args.references:
+        with gzip.open(args.references,"rt") as fp: rows,refs=json.load(fp)
+    else:
+        rows,refs=references(data)
     packages=[(train_index(c),c,np.array([r["ts"] for r in c]),i==1) for i,c in enumerate((rows,refs))]
     if args.fresh:
         groups=[(json.loads(args.fresh.read_text()),args.fresh.parent/"inputs")]

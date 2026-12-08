@@ -1,0 +1,14 @@
+{
+  "cutoff": "2026-09-01",
+  "available_before": 123,
+  "used_before": 123,
+  "unique_training_branches": 119,
+  "september": 80,
+  "october": 16,
+  "training_months": {
+    "2026-06": 40,
+    "2026-07": 40,
+    "2026-08": 43
+  },
+  "shared_training_validation_branches": 0
+}

@@ -19,7 +19,7 @@ for path in (night/"run-metadata").glob("*.json"):
     assoc=path.parent/("associated-"+row["sha"]+".json")
     historic_ids.update(p["number"] for p in row["prs"]+(json.loads(assoc.read_text()) if assoc.exists() else []))
 states={}
-for file in ("fresh-states.jsonl","fixup-states.jsonl","fresh-rollup.jsonl","forward-reserve.jsonl","random-recent.jsonl","october-replication.jsonl","repair-parents.jsonl"):
+for file in ("fresh-states.jsonl","fixup-states.jsonl","fresh-rollup.jsonl","forward-reserve.jsonl","random-recent.jsonl","october-replication.jsonl","repair-parents.jsonl","october-check-states.jsonl"):
     path=night/file
     if path.exists():
         for r in map(json.loads,path.open()):

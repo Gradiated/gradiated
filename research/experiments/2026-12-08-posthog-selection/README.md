@@ -45,3 +45,22 @@ The untuned symbol diffusion rule ranks test files by import evidence from the c
 ## Complete-file encoders and strict replay
 
 The bi-encoder scores every eligible test file. It caches the full test source in windows by path and Git blob. For a new PR it embeds the compact query, changed paths and source-diff windows, compares them with all cached test windows, and emits one score per file. The 137M learned query encoder uses a frozen document encoder and a 442,368-parameter adapter. Its replay-trained graph blend caught 58 / 66 / 66 retrospective changes at 1% / 5% / 10%. The CPU mixture caught 59 / 62 / 65 and the coverage-aware zero-shot Astra control caught 59 / 64 / 65. All 88 historical positive files were independently rechecked under the stricter assertion protocol. [Full measurements and label checks](RESULTS.md)
+
+## Select tests for a PR
+
+Run this from the experiment directory with a Python environment containing NumPy, SciPy and LightGBM. The shipped selector uses the checked-out PostHog head, computes the merge base with the target branch, asks the installed frontend Jest runner for its inventory, and prints the selected repository-relative paths in score order.
+
+```bash
+python select_tests.py --repo /path/to/posthog --base origin/master --percent 1 --paths-only
+```
+
+Omit `--paths-only` for JSON including the inventory count and selected paths. Add `--scores` to include every file's score. For an older head, pass `--head SHA --inventory jest-paths.json` with that revision's Jest inventory. On one retrospective change this command reproduced all 3,984 frozen scores and selected 39 files in 17.1 seconds with local Git objects and a supplied inventory.
+
+For the coverage-aware CPU ensemble, download and extract the `retrieval_and_coverage_models` archive in [artifacts.json](artifacts.json). This option also requires scikit-learn, tree-sitter, tree-sitter-typescript and tree-sitter-javascript. Pass the original CI day and branch identity when reproducing an old prediction.
+
+```bash
+python select_tests.py --repo /path/to/posthog --base origin/master --model cpu \
+  --artifacts /path/to/extracted/archive --percent 1 --paths-only
+```
+
+On the same 3,984-file PR, preparing the cold CPU features and scoring took 89.2 seconds. It reproduced the retrospective top 39 files in order. Two adjacent ranks below position 2,600 exchanged places on the cold run.

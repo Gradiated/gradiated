@@ -56,6 +56,15 @@ def main():
     if todo:
         subprocess.run([sys.executable,str(Path(__file__).with_name("compact_inputs.py")),str(a.repo),str(case_file),
                         str(inventories),str(target)],check=True)
+    for row in records:
+        if row["src"]: continue
+        path=target/(row["sha"]+".json.gz")
+        with gzip.open(path,"rt") as fp: item=json.load(fp)
+        if item["query"]=="Changed files: ": continue
+        item["query"]="Changed files: "
+        temp=path.with_suffix(".tmp")
+        with gzip.open(temp,"wt") as fp: json.dump(item,fp)
+        temp.replace(path)
     print("inventories",len(records),"inputs",len(list(target.glob("*.json.gz"))),flush=True)
 if __name__=="__main__":
     main()

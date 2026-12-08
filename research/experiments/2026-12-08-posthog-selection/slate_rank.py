@@ -56,7 +56,8 @@ def main():
                 y=torch.tensor(a["y"],device=device) if phase=="train" and folds[f.stem]!=args.fold else None
             datasets[f.stem]=(phase,x,ctx,prior,y)
     training=[s for s,(phase,*_) in datasets.items() if phase=="train" and folds[s]!=args.fold]
-    assert len(training)>100 and (len(training)==203 if args.fold==-1 else len(training)<150)
+    assert training and set(folds)=={s for s,(phase,*_) in datasets.items() if phase=="train"}
+    assert all(folds[s]!=args.fold for s in training)
     _,x0,c0,_,_=datasets[training[0]]
     net=SlateRanker(x0.shape[1],len(c0),args.form).to(device)
     print("parameters",sum(p.numel() for p in net.parameters()),"training",len(training),flush=True)

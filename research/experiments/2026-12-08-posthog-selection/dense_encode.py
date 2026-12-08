@@ -21,6 +21,7 @@ def main():
     parser.add_argument("partition",type=int)
     parser.add_argument("--parts",type=int,default=4)
     parser.add_argument("--batch",type=int,default=72)
+    parser.add_argument("--documents-only",action="store_true",help="Index tests while leaving PR encoding to the fitted query adapter")
     args=parser.parse_args()
     logging.set_verbosity_error()
     torch.set_num_threads(2)
@@ -102,7 +103,7 @@ def main():
     instruction=("Represent this query for searching relevant code: " if args.family=="nomic" else
                  "Instruct: Retrieve a Jest test whose behavior could fail after this source change.\nQuery: ")
     q_count=0
-    for stage in ("train","dev","retro","fresh"):
+    for stage in (() if args.documents_only else ("train","dev","retro","fresh")):
         folder=output/stage
         folder.mkdir(exist_ok=True)
         for file in sorted((args.data/stage).glob("*.json.gz")):

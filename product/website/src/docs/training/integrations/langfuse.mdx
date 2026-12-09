@@ -23,7 +23,7 @@ The default host is `https://cloud.langfuse.com`. For Langfuse Cloud US, pass `-
 
 For scripts, `grad integrations add langfuse --from-env` reads `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and the optional `LANGFUSE_HOST`.
 
-For self-hosted Langfuse, use a v4 release that exposes Observations API v2 (`/api/public/v2/observations`) and Scores API v3 (`/api/public/v3/scores`). [Langfuse Public API](https://langfuse.com/docs/api-and-data-platform/features/public-api)
+If you host Langfuse yourself, use v4 so Grad can read your traces and scores. [Langfuse API compatibility](https://langfuse.com/docs/api-and-data-platform/features/public-api)
 
 ### 2. Choose what to import
 

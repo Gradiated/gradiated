@@ -153,7 +153,8 @@ from grad.recipes import SFTRecipe
 with Grad(api_key=os.environ["GRADIATED_API_KEY"]) as client:
     sync = client.sources.sync(os.environ["GRAD_SOURCE_ID"]).wait()
     if sync.dataset_version is None:
-        raise SystemExit("No new data since the last version; nothing to train.")
+        print("No new data since the last version; nothing to train.")
+        raise SystemExit(0)
     run = client.runs.create(
         dataset=sync.dataset,
         name="agent-traces-sft",

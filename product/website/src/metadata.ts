@@ -274,14 +274,14 @@ const pageMetadata: Record<string, PageMetadataContent> = {
       "Fine-tune an embedding model on your own docs and codebase for better search.",
   },
   "/docs/training/integrations/": {
-    title: "Trace integrations",
+    title: "Integrations",
     description:
-      "Sync traces, scores and corrections from Langfuse, LangSmith, Braintrust, PostHog or the Gradiated gateway into versioned datasets.",
+      "Sync traces and feedback into Grad datasets, import private Hugging Face repos, and log training metrics to Weights & Biases or MLflow.",
   },
   "/docs/training/integrations/langfuse/": {
     title: "Langfuse integration",
     description:
-      "Sync Langfuse traces and scores into a Gradiated dataset, and send production feedback with Langfuse scores.",
+      "Sync Langfuse traces, scores, and corrections into a Grad dataset and prepare it for training.",
   },
   "/docs/training/integrations/langsmith/": {
     title: "LangSmith integration",

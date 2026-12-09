@@ -54,6 +54,7 @@ export type RailDocGroup = {
   items: readonly {
     href: string;
     label: string;
+    ariaLabel?: string;
     /** An indented child of the item above it (a journey subsection). */
     sub?: boolean;
     /** A small square before the label: a person's photo, their initials,
@@ -704,6 +705,7 @@ export const RailShell = ({
                       </a>
                     ) : (
                       <Link
+                        aria-label={item.ariaLabel}
                         data-active={item.href === shown.current || undefined}
                         data-sub={item.sub || undefined}
                         data-thumb={item.thumb ? true : undefined}

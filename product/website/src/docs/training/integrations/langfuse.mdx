@@ -42,20 +42,16 @@ import_id=$(jq -er '.data.id' <<<"$sync")
 grad datasets versions support-prod
 if version=$(jq -er '.data.dataset_version // empty' <<<"$sync"); then
   grad datasets records support-prod --version "$version" --table --limit 5
+  record_id=$(grad datasets records support-prod --version "$version" --limit 1 --json | jq -er '.data.data[0].id')
+  grad datasets record support-prod "$record_id" --version "$version" --raw --json
 else
   echo "This sync published no version; see the troubleshooting step below."
 fi
 ```
 
-For one newly visible trace, expect `1 new` and `0 updated`, with a dataset version in the completed sync; `version` holds that number. A sync that changed nothing publishes no version, so the records step is skipped. If the version is `pending`, run `grad datasets versions support-prod` again after the fold makes it `ready`. Copy the record ID from the records table and inspect it in that version.
+For one newly visible trace, expect `1 new` and `0 updated`, with a dataset version in the completed sync; `version` holds that number, and the block lists that version's records and inspects the first one. A sync that changed nothing publishes no version, so the block skips the records. If the version is `pending`, run the records commands again after `grad datasets versions support-prod` shows it `ready`.
 
-```bash
-: "${version:?this sync published no version; see the troubleshooting step below}"
-record_id=$(grad datasets records support-prod --version "$version" --limit 1 --json | jq -er '.data.data[0].id')
-grad datasets record support-prod "$record_id" --version "$version" --raw --json
-```
-
-Set `record_id` to the Grad record ID from the previous command. `--raw` includes the Langfuse IDs and source payloads. Omitting it shows the normalized record. To download a full version with raw data, run `grad datasets export support-prod --version "$version" --raw`.
+`record_id` is the first record's Grad ID. `--raw` includes the Langfuse IDs and source payloads. Omitting it shows the normalized record. To download a full version with raw data, run `grad datasets export support-prod --version "$version" --raw`.
 
 If the first sync completes with no changes, inspect that sync's job instead of syncing again. `import_id` holds the `imp_…` ID the sync command returned; `grad imports get` shows the job's counts:
 

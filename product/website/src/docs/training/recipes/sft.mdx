@@ -20,7 +20,7 @@ SFT teaches a model by example from a set of hundreds or thousands of correct an
 
 - **Adding knowledge.** SFT works poorly as a way to teach a model new information. It shapes how a model responds, but not how it reasons or what it knows.
 
-- **Rules your code could enforce.** What your code can check, it should check. Permissions, calculations, and business logic can be provided as relevant context if necessary. SFT helps improve response structures but it does not replace checking a given response is permissable or valid.
+- **Rules your code could enforce.** What your code can check, it should check. Permissions, calculations, and business logic can be provided as relevant context if necessary. SFT helps improve response structures but it does not replace checking a given response is permissible or valid.
 
 - **Picking between models, or giving a choice or a score.** Use the [Model Router](/docs/training/recipes/router/) or a [Decision Model](/docs/training/recipes/decision-model/).
 
@@ -75,7 +75,7 @@ The plan shows the settings grad will use, how many tokens it will train on, the
 <DocsStep title="Train your model">
 
 ```bash
-grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 1 --wait
+grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait
 ```
 
 grad sets aside 10% of your examples to test with, and keeps the version of the model that does best on them.
@@ -83,7 +83,7 @@ grad sets aside 10% of your examples to test with, and keeps the version of the 
 </DocsStep>
 <DocsStep title="Read the result">
 
-- **Eval loss:** How well the model predicts your answers on test portion of your dataset. Lower is better.
+- **Eval loss:** How well the model predicts your answers on the test portion of your dataset. Lower is better.
 
 ```bash
 grad runs view latest

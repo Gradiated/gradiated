@@ -1,365 +1,127 @@
 # Integrations
 
 <DocsLead>
-  Connect Langfuse, Hugging Face, Weights &amp; Biases and other tools once,
-  then use them to sync datasets, import private repos and log training runs.
+  Bring traces and feedback into a Grad dataset, import private Hugging Face
+  repos, or send training metrics to your experiment tracker.
 </DocsLead>
 
-An **integration** is your workspace's connection to one provider: its host and its credentials. On Gradiated Cloud they are workspace settings stored with your workspace; a self-hosted grad server keeps them itself. The API, SDKs and CLI work the same either way. Credentials are encrypted at rest, never shown again by any API, CLI or console page, and only ever sent to the integration's host. Connect a provider once and use it everywhere:
+## Sync traces into a training dataset
 
-- **Sources** sync traces and feedback from Langfuse, LangSmith, Braintrust or PostHog into a [`Dataset`](/docs/training/trajectories/) on a schedule. One integration can feed many datasets.
-- **[Hugging Face imports](#hugging-face-imports)** read gated or private datasets and model repos.
-- **[Training loggers](#training-loggers)** send a run's metrics to Weights &amp; Biases or MLflow.
+Pick the tool where you already log your agent's conversations. Each guide walks through the first sync, shows what Grad imports, and ends with a training plan you can review for free.
 
-| Provider                                              | Used for         | Credentials                     | `--from-env` reads                                            |
-| ----------------------------------------------------- | ---------------- | ------------------------------- | ------------------------------------------------------------- |
-| [Langfuse](/docs/training/integrations/langfuse/)     | Sources          | Public key and secret key       | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` |
-| [LangSmith](/docs/training/integrations/langsmith/)   | Sources          | API key                         | `LANGSMITH_API_KEY`, `LANGSMITH_ENDPOINT`                     |
-| [Braintrust](/docs/training/integrations/braintrust/) | Sources          | API key                         | `BRAINTRUST_API_KEY`                                          |
-| [PostHog](/docs/training/integrations/posthog/)       | Sources          | Personal API key                | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_HOST`                    |
-| [Hugging Face](#hugging-face-imports)                 | Imports          | Access token                    | `HF_TOKEN`                                                    |
-| [Weights &amp; Biases](#training-loggers)             | Training loggers | API key                         | `WANDB_API_KEY`                                               |
-| [MLflow](#training-loggers)                           | Training loggers | Token (optional); host required | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN`                |
+| Provider                                              | Imports                                            |
+| ----------------------------------------------------- | -------------------------------------------------- |
+| [Langfuse](/docs/training/integrations/langfuse/)     | Traces, scores, and corrections                    |
+| [LangSmith](/docs/training/integrations/langsmith/)   | Root runs, feedback scores, and corrections        |
+| [Braintrust](/docs/training/integrations/braintrust/) | Project logs, scores, and expected answers         |
+| [PostHog](/docs/training/integrations/posthog/)       | LLM Analytics generations and linked survey scores |
 
-`LANGFUSE_BASE_URL` works in place of `LANGFUSE_HOST`.
+An **integration** is the workspace's saved connection to the provider. A **source** uses that connection to pull records from a project into one dataset. Use the same integration for several sources when you want separate datasets for different agents or filters.
 
-## Connect a provider
-
-From the CLI, `--from-env` reads the environment variables the provider's own SDK uses. Without it, `grad integrations add` prompts for each credential with hidden input (`grad integrations add huggingface`), or reads them from stdin (`printf '%s' "$WANDB_API_KEY" | grad integrations add wandb --credentials-stdin`); it never takes keys as arguments. Every `add` and `update` tests the connection and prints the result. From the SDKs, call `test()`.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="CLI">
-
-```bash
-grad integrations add langfuse --from-env
-grad integrations list
-grad integrations test langfuse
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Python">
-
-```python
-import os
-from grad import Grad
-
-client = Grad()
-langfuse = client.integrations.create(
-    "langfuse",
-    credentials={
-        "public_key": os.environ["LANGFUSE_PUBLIC_KEY"],
-        "secret_key": os.environ["LANGFUSE_SECRET_KEY"],
-    },
-)
-print(langfuse.test().status)  # pending, active or failing
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad } from "@gradiated/grad";
-
-const grad = new Grad();
-const langfuse = await grad.integrations.create({
-  provider: "langfuse",
-  credentials: {
-    publicKey: process.env.LANGFUSE_PUBLIC_KEY!,
-    secretKey: process.env.LANGFUSE_SECRET_KEY!,
-  },
-});
-console.log((await langfuse.test()).status); // pending, active or failing
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-langfuse, err := client.Integrations.Create(ctx, grad.IntegrationParams{
-	Provider: "langfuse",
-	Credentials: grad.Credentials{
-		PublicKey: os.Getenv("LANGFUSE_PUBLIC_KEY"),
-		SecretKey: os.Getenv("LANGFUSE_SECRET_KEY"),
-	},
-})
-if err != nil {
-	log.Fatal(err)
-}
-if err := langfuse.Test(ctx); err != nil {
-	log.Fatal(err)
-}
-fmt.Println(langfuse.Status) // pending, active or failing
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-The name defaults to the provider (`langfuse`, then `langfuse-2`); pass `--name` (`name=`) to choose one. The host defaults to the provider's public host: `https://cloud.langfuse.com`, `https://api.smith.langchain.com`, `https://api.braintrust.dev`, `https://us.posthog.com`, `https://huggingface.co` and `https://api.wandb.ai`. Set `--host` for a regional or self-hosted instance; MLflow (the tracking URI) always needs one.
-
-### Rotate keys and remove integrations
-
-`grad integrations update NAME` (`client.integrations.update(...)`) replaces the credentials you give and keeps the rest; changing the host needs every credential again. Rotating resumes every source that paused after failed syncs.
-
-```bash
-grad integrations update langfuse --from-env
-```
-
-An integration's status is `pending` (not tested since it was created or changed), `active` (the last test passed) or `failing` (with the provider's error), and **Used by** lists the sources, running imports and running training jobs that use it. `grad integrations rm NAME` deletes one; while anything uses it, the server refuses with `409 integration_in_use` and lists what, so remove those first.
-
-## Add a source
-
-A **source** reads traces from one integration into one dataset on a UTC cron schedule (or on demand). Your application keeps logging traces and feedback through the provider's SDK; `grad` pulls new traces and late feedback into immutable dataset versions.
-
-Name the integration when you add a source. With exactly one integration of a provider you can name the provider instead (`--provider langfuse`, `provider=sources.Langfuse()`); with several, that fails with `422 integration_ambiguous` listing their names, and with neither an integration nor a provider, `422 source_provider_required`.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="CLI">
-
-```bash
-grad sources add support-prod --from langfuse \
-  --schedule "*/15 * * * *" \
-  --filter environment=production \
-  --filter has_feedback=true
-grad sources sync src_01J9X --wait
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Python">
-
-```python
-from grad import Grad
-
-client = Grad()
-source = client.datasets.get("support-prod").add_source(
-    integration="langfuse",
-    filters={"environment": "production", "has_feedback": True},
-    schedule="*/15 * * * *",
-)
-source.sync().wait()
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad } from "@gradiated/grad";
-
-const grad = new Grad();
-const dataset = await grad.datasets.get("support-prod");
-const source = await dataset.addSource({
-  integration: "langfuse",
-  filters: { environment: "production", has_feedback: true },
-  schedule: "*/15 * * * *",
-});
-await source.sync().wait();
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Integration: grad.IntegrationName("langfuse"),
-	Filters:     map[string]any{"environment": "production", "has_feedback": true},
-	Schedule:    "*/15 * * * *",
-})
-_, _ = source.Sync(ctx).Wait(ctx)
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-Feedback arrives through the same syncs: Langfuse scores, LangSmith feedback and corrections, Braintrust scores and PostHog survey responses land on the traces they belong to, including traces synced earlier. One source feeds one dataset; a dataset can have several sources. Deleting a dataset removes its sources; deleting a source (`grad sources delete <id>`) keeps the dataset.
+Start with a manual sync and inspect some records before adding a schedule. If you just logged a trace, give it time to become readable. Time-based syncs such as Langfuse, LangSmith, and PostHog normally skip records from the last 10 minutes. To kick off sync and training from a job in your application, use your saved source ID with the [SDK examples](/docs/training/integrations/langfuse/#sync-and-train-from-an-sdk).
 
 ## Choose which traces sync
 
-Filter high-volume traffic with `filters`, deterministic `sample_rate`, and daily/per-sync record caps:
-
-| Filter                                                                        | Value                      | Matches when                                    |
-| ----------------------------------------------------------------------------- | -------------------------- | ----------------------------------------------- |
-| `tags`                                                                        | list of strings            | Trace carries every listed tag                  |
-| `environment`, `model`, `version`, `release`, `name`, `user_id`, `session_id` | string or list             | Trace matches any listed value                  |
-| `metadata`                                                                    | `{key: value}`             | Every key equals its value                      |
-| `from`, `to`                                                                  | ISO 8601 timestamps        | Trace started in `[from, to)`                   |
-| `has_feedback`                                                                | `true`                     | Trace has at least one score or correction      |
-| `min_score`                                                                   | number or `{name: number}` | All scores (or named scores) meet the threshold |
-
-LangSmith also accepts `filter` (a [LangSmith filter expression](https://docs.langchain.com/langsmith/trace-query-syntax)). Unknown filter keys return `422 source_filter_unsupported`.
-
-- **`has_feedback` & `min_score`** evaluate on the merged dataset so late-arriving feedback unlocks traces automatically.
-- **`sample_rate`** `(0, 1]` hashes trace IDs deterministically so re-syncs keep the same sample and late feedback always matches.
-- **`max_records_per_sync` / `max_records_per_day`** cap newly ingested traces (feedback for already-synced traces is never capped).
-
-<DocsCodeTabs>
-  <DocsCodeTab label="CLI">
+This source reads tagged Langfuse traces and caps each sync at 500 new records.
 
 ```bash
-grad sources add support-prod --from langfuse \
-  --schedule "*/15 * * * *" \
-  --filter environment=production \
-  --filter 'min_score={"resolved": 1}' \
-  --sample-rate 0.1 \
-  --max-records-per-day 100000
-
-grad sources get src_01J9X
-grad sources update src_01J9X --filter environment=production --filter 'tags=["support"]' --max-records-per-day 0
+grad sources add agent-traces --from langfuse \
+  --filter 'tags=["grad-training"]' \
+  --max-records-per-sync 500
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Python">
+Repeat `--filter` to combine filters. Grad imports traces that match every filter you set.
 
-```python
-from grad import Grad
+| Filter                                                                        | What it checks                                                                                |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `tags`                                                                        | The trace has every tag in the list.                                                          |
+| `environment`, `model`, `version`, `release`, `name`, `user_id`, `session_id` | The field matches a single value or any value in a list.                                      |
+| `metadata`                                                                    | Each key in the object has the given value.                                                   |
+| `from`, `to`                                                                  | ISO 8601 timestamps. The start is inclusive and the end is exclusive.                         |
+| `has_feedback`                                                                | Set to `true` to require a score or correction.                                               |
+| `min_score`                                                                   | Set a threshold for all scores or pass named thresholds such as `'min_score={"resolved":1}'`. |
 
-client = Grad()
-source = client.datasets.get("support-prod").add_source(
-    integration="langfuse",
-    filters={"environment": "production", "min_score": {"resolved": 1}},
-    schedule="*/15 * * * *",
-    sample_rate=0.1,
-    max_records_per_day=100_000,
-)
-print(source.filters)
+LangSmith also accepts a custom [LangSmith filter expression](https://docs.langchain.com/langsmith/trace-query-syntax) with `--filter 'filter=EXPRESSION'`.
 
-source.update(filters={"environment": "production", "tags": ["support"]}, max_records_per_day=None)
+Use `--sample-rate 0.1` to keep a consistent 10% sample by trace ID. Use `--max-records-per-sync` or `--max-records-per-day` to cap new traces. Feedback can still update existing records. A trace that picks up feedback later can start passing `has_feedback` or `min_score` on a later sync.
+
+## Manage sources and integrations
+
+Copy the `src_…` ID when you add a source. Use it to see the source's settings, run a sync, or set a UTC schedule.
+
+```bash
+grad sources get SOURCE_ID
+grad sources sync SOURCE_ID --wait
+grad sources update SOURCE_ID \
+  --schedule '*/30 * * * *'
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
+Scheduled syncs batch changes into new dataset versions, with a default interval of 15 minutes. A manual sync publishes pending changes immediately. Use `--version-interval 0` to publish changes on each scheduled sync.
 
-```ts
-import { Grad } from "@gradiated/grad";
+To change which records you import going forward, update the source's filters. To rebuild the dataset as a new version using the current filters, run `grad sources sync SOURCE_ID --full --wait`. Deleting a source keeps the dataset.
 
-const grad = new Grad();
-const dataset = await grad.datasets.get("support-prod");
-const source = await dataset.addSource({
-  integration: "langfuse",
-  filters: { environment: "production", min_score: { resolved: 1 } },
-  schedule: "*/15 * * * *",
-  sampleRate: 0.1,
-  maxRecordsPerDay: 100_000,
-});
-console.log(source.filters);
-
-await source.update({
-  filters: { environment: "production", tags: ["support"] },
-  maxRecordsPerDay: null,
-});
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-source, _ := client.Sources.Create(ctx, grad.DatasetName("support-prod"), grad.SourceParams{
-	Integration: grad.IntegrationName("langfuse"),
-	Filters: map[string]any{
-		"environment": "production",
-		"min_score":   map[string]any{"resolved": 1},
-	},
-	Schedule:         "*/15 * * * *",
-	SampleRate:       0.1,
-	MaxRecordsPerDay: 100_000,
-})
-fmt.Println(source.Filters())
-
-noCap := 0
-_ = source.Update(ctx, grad.SourceUpdate{MaxRecordsPerDay: &noCap})
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-Updates apply on the next sync (`grad sources sync <id> --full` rebuilds the dataset from scratch under the new settings). Schedules use standard five-field UTC cron (`* * * * *` minimum interval).
-
-## Versions
-
-Scheduled syncs stage incoming records and cut a new immutable dataset version at most every `version_interval` seconds (default `900` s / 15 minutes, or immediately at 100,000 pending records; set `0` to publish on every sync). Manual syncs (`grad sources sync`) and full rebuilds publish a version immediately.
+Use `grad integrations list` to find a saved connection, or `grad integrations get NAME` to see its host, last error, and what uses it. Run `grad integrations test NAME` to check the connection again. Use `grad integrations update NAME` to rotate credentials. Grad resumes any sources paused after repeated failures when you update the integration. Credentials are encrypted at rest and never returned. Remove dependencies before deleting a connection with `grad integrations rm NAME`.
 
 ## Private & self-hosted providers
 
-An integration's credentials only ever go to its host, and import workers only reach public `https://` hosts by default. To sync from a self-hosted provider on a private network:
+For a regional or self-hosted provider, set its API host with `--host`. Import workers can reach public HTTPS hosts by default. If your provider is on a private network and you self-host Grad, allow the provider's CIDR with `GRAD_SOURCES_EGRESS_ALLOW`. If you use Helm, also allow it in `networkPolicy.workerEgress`. Then connect to the provider's private API host.
 
-1. Allow its CIDR on the import workers with `GRAD_SOURCES_EGRESS_ALLOW` (and `networkPolicy.workerEgress` in Helm).
-2. Create the integration with that host: `grad integrations add langfuse --host https://langfuse.internal:3000 --from-env`.
+```bash
+grad integrations add langfuse \
+  --host https://langfuse.internal:3000
+```
 
 ## Hugging Face imports
 
-Public datasets and models need no integration. For gated or private repos, connect Hugging Face once with an access token that can read them; imports then use it by default (or name one with `--integration`, `integration=`, when you have several). Imports pin the commit the revision resolved to.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="CLI">
+Import public Hugging Face datasets and models directly. For a gated or private repo, connect Hugging Face with a token that has read access. The command prompts for the token. For scripts, `--from-env` reads `HF_TOKEN`.
 
 ```bash
-grad integrations add huggingface --from-env      # HF_TOKEN
-grad datasets import hf acme/support-private --integration huggingface
-grad artifacts import hf://acme/support-lora@v2 --base qwen/qwen3-8b
+grad integrations add huggingface
+grad datasets import hf YOUR_ORG/YOUR_DATASET \
+  --integration huggingface
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Python">
+To import an adapter, pass its repo and base model.
 
-```python
-from grad import Grad
-
-client = Grad()
-dataset = client.datasets.from_hf("acme/support-private", integration="huggingface")
+```bash
+grad artifacts import hf://YOUR_ORG/YOUR_ADAPTER \
+  --base qwen/qwen3-8b --integration huggingface
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad } from "@gradiated/grad";
-
-const grad = new Grad();
-const dataset = await grad.datasets.fromHf("acme/support-private", {
-  integration: "huggingface",
-});
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
+Imports pin the resolved Hugging Face commit. When there's only one Hugging Face integration in your workspace, you can omit `--integration`. See [dataset imports](/docs/training/trajectories/) for choosing splits and mapping columns.
 
 ## Training loggers
 
-A recipe's `loggers` send the run's loss, learning rate, eval metrics and cost to Weights &amp; Biases or MLflow, through an integration: W&amp;B with its API key, MLflow with the tracking URI as the integration's host and an optional token. A tracker that fails is dropped and reported in the worker log; it never fails or slows the run.
+Connect Weights &amp; Biases or MLflow to see training metrics in the tracker you already use. Then name the integration in the recipe's `loggers`. Grad sends loss, learning rate, evaluation metrics, and cost. If logging fails, Grad drops that logger and reports the error in the worker log while training continues.
 
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
+For Weights &amp; Biases, Grad prompts for the API key. For MLflow, use the tracking URI as the host and supply a token if your server requires one.
+
+```bash
+grad integrations add wandb
+grad integrations add mlflow \
+  --host https://mlflow.example.com
+```
+
+For scripts, `--from-env` reads `WANDB_API_KEY` and optional `WANDB_BASE_URL` for Weights &amp; Biases, or `MLFLOW_TRACKING_URI` and optional `MLFLOW_TRACKING_TOKEN` for MLflow.
+
+For example, to send an SFT run's metrics to Weights &amp; Biases, give `loggers.WandB` your W&B project and the Grad integration name.
 
 ```python
+import os
+
 from grad import Grad, loggers
 from grad.recipes import SFTRecipe
 
-client = Grad()
-run = client.runs.create(
-    dataset=client.datasets.get("support-sft"),
-    name="support-sft",
-    recipe=SFTRecipe(
-        model="qwen/qwen3-8b",
-        loggers=[loggers.WandB("support-sft", integration="wandb")],
-    ),
-)
+with Grad(api_key=os.environ["GRADIATED_API_KEY"]) as client:
+    run = client.runs.create(
+        dataset="agent-traces",
+        name="agent-traces-sft",
+        recipe=SFTRecipe(
+            loggers=[loggers.WandB("agent-training", integration="wandb")],
+        ),
+        max_cost_usd=5,
+    )
+    print(run.id)
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad, loggers, recipes } from "@gradiated/grad";
-
-const grad = new Grad();
-const run = await grad.runs.create({
-  dataset: "support-sft",
-  name: "support-sft",
-  recipe: recipes.sft({
-    model: "qwen/qwen3-8b",
-    loggers: [loggers.wandb({ project: "support-sft", integration: "wandb" })],
-  }),
-});
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
+For MLflow, use `loggers.MLflow(experiment="agent-training", integration="mlflow")` with your experiment name. See the [training parameters reference](/docs/reference/training-parameters/) for logger options.

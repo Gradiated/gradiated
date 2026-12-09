@@ -5,6 +5,7 @@ import { SectionFab } from "./SectionFab";
 export type SectionNavigationItem = {
   href: string;
   label: string;
+  ariaLabel?: string;
 };
 
 export type SectionNavigationGroup = {
@@ -31,6 +32,7 @@ export const SectionNavigation = ({
         {group.items.map((item) => (
           <Link
             aria-current={item.href === current ? "page" : undefined}
+            aria-label={item.ariaLabel}
             className="gr-doc-nav-link"
             key={item.href}
             to={item.href}
@@ -61,6 +63,7 @@ export const SectionNavigationFab = ({
         {group.items.map((item) => (
           <Link
             aria-current={item.href === current ? "page" : undefined}
+            aria-label={item.ariaLabel}
             className="gr-fab-link"
             key={item.href}
             to={item.href}

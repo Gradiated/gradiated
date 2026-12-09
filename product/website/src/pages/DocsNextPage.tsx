@@ -377,10 +377,17 @@ export const DocsCodeVariants = ({
 
 const docsNavigation: SectionNavigationGroup[] = navigation.map((group) => ({
   heading: group.heading,
-  items: group.items.map((item) => ({
-    href: documents[item].path,
-    label: documents[item].title,
-  })),
+  items: group.items.map((item) => {
+    const document = documents[item];
+    const label =
+      "sidebarLabel" in document ? document.sidebarLabel : document.title;
+    const link = { href: document.path, label };
+
+    if (label !== "Overview") return link;
+
+    const topic = document.title === label ? group.heading : document.title;
+    return { ...link, ariaLabel: `Overview of ${topic.toLowerCase()}` };
+  }),
 }));
 
 /** Copies the page as Markdown, or as a ready-to-paste coding agent prompt. */

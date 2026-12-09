@@ -62,7 +62,7 @@ grad sources update "$source_id" --schedule '*/15 * * * *'
 grad sources get "$source_id"
 ```
 
-Grad reads Langfuse observations by start time and uses the API cursor only to finish that query. It also rereads a recent range to catch observations that became visible after the forward checkpoint. `grad sources get` reports the configured range. The default is one hour. Reconciliation runs during syncs, so scheduled syncs also reconcile while you are away. Completed jobs show their read range and reconciliation checkpoint.
+Grad reads Langfuse observations by start time and uses the API cursor only to finish that query. It also rereads the range before the previous checkpoint to catch observations that became visible after that sync ran. `grad sources get` reports the configured range. The default is one hour. Reconciliation runs during syncs, so scheduled syncs also reconcile while you are away. Completed jobs show their read range and reconciliation checkpoint.
 
 To recover a known gap, merge the range explicitly. The start is inclusive and the end is exclusive. Use the incident's actual UTC bounds.
 
@@ -71,7 +71,7 @@ grad sources sync "$source_id" --wait \
   --from '2026-12-01T10:00:00Z' --to '2026-12-01T11:00:00Z'
 ```
 
-A repeated repair that finds the same source objects writes no new dataset version. `--full` rescans the provider's available history with the same merge rules. A missing object in a response does not delete a record. If the job reports a backlog, run another sync after the cooldown or let the schedule continue. Sampling is stable per trace. Change filters, sample rate, or caps on the source, then repair the affected range to reconsider previously skipped traces.
+A repair requested while another sync runs, or within a minute of the last one, fails with `409`. Run it again once that sync finishes. A repeated repair that finds the same source objects writes no new dataset version. `--full` rescans the provider's available history with the same merge rules. A missing object in a response does not delete a record. A sync that stops early because of its batch size continues on its own. A sync that reaches the source's record cap resumes when the cap resets or after you raise it. Sampling is stable per trace. Change filters, sample rate, or caps on the source, then repair the affected range to reconsider previously skipped traces.
 
 To reapply the current mapper to stored objects without reading Langfuse, use `grad sources sync "$source_id" --replay --wait`. A replay keeps the Grad record IDs and creates a version only when the stored result changes. Records created before raw data was saved need to be fetched again first.
 

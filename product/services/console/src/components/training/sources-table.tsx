@@ -287,7 +287,13 @@ const SyncDetails = ({ sync }: { sync: NonNullable<ImportJob["sync"]> }) => (
         Reconciled from <Timestamp value={sync.reconciled_from} />.
       </p>
     ) : null}
-    {sync.has_more ? <p>More records are queued for a later sync.</p> : null}
+    {sync.has_more ? (
+      <p>
+        {sync.capped_rows > 0
+          ? "The record cap was reached. The rest syncs when the cap resets."
+          : "The rest of this batch continues in a follow-up sync."}
+      </p>
+    ) : null}
   </details>
 );
 

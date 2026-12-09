@@ -275,7 +275,7 @@ Updates apply on the next sync. Use `grad sources sync <id> --full` to reconside
 
 ## Versions
 
-Each completed batch that changes the dataset publishes a version and advances its checkpoint in the same transaction. An unchanged replay publishes no version. Check `grad datasets versions NAME` for readiness and the committed changes. If a batch reports more work, let the schedule continue or repeat the sync after its cooldown.
+Each completed batch that changes the dataset publishes a version and advances its checkpoint in the same transaction. An unchanged replay publishes no version. Check `grad datasets versions NAME` for readiness and the committed changes. A batch that reports more work continues on its own unless it reached the source's record cap.
 
 ## Private & self-hosted providers
 

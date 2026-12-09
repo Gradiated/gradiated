@@ -194,7 +194,7 @@ export interface components {
     IdempotencyKey: string;
     SyncSourceRequest: {
       /**
-       * @description Rescan the entire provider history using the same merge rules. A missing provider object does not remove a dataset record.
+       * @description Rescan the entire provider history using the same merge rules, applying the source's current filters and sample rate to every record it rereads. A record that no longer matches is hidden in the new version; a missing provider object does not remove a dataset record.
        * @default false
        */
       full: boolean;

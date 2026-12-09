@@ -44,7 +44,7 @@ grad datasets records agent-traces \
   --table --limit 5
 ```
 
-Open a record to check its messages and scores. A thumbs-up logged as `user-feedback` appears as `"scores": {"user-feedback": 1}`.
+Open a record to check that Grad imported its messages and scores from Langfuse. A thumbs-up logged as `user-feedback` appears as `"scores": {"user-feedback": 1}`.
 
 ```bash
 grad datasets record agent-traces RECORD_ID --json

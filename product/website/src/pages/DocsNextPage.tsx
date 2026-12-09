@@ -233,10 +233,10 @@ const DocsH3 = (props: ComponentPropsWithoutRef<"h3">): ReactElement => (
 );
 
 const DocsLink = (props: ComponentPropsWithoutRef<"a">): ReactElement =>
-  props.href?.startsWith("#") ? (
-    <a {...props} />
-  ) : (
+  /^https?:\/\//.test(props.href ?? "") ? (
     <a {...props} rel="noreferrer" target="_blank" />
+  ) : (
+    <a {...props} />
   );
 
 type Labelled = { children: ReactNode; label: string };

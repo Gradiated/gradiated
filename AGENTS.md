@@ -62,15 +62,15 @@ This repository is the complete project state for the research and product-build
 
 ## Pull request reviews
 
-Every PR to `main` needs one approving review, from the `gradiated-review` app or a person with write access who is not the author. The app approves only after Codex or Graphite has reviewed the pull request (`.github/workflows/ai-review-gate.yml`). A review of any commit on the PR counts; commits pushed after a review are covered by required CI, the security scans and resolved review threads. After opening a PR, wait for at least one bot to complete; if neither completes, comment `@codex review` or re-run the review from the Graphite check's Details page. To re-evaluate the gate by hand, run `gh workflow run ai-review-gate.yml -f pr=123` with the PR number.
+Every PR to `main` needs one approving review, from the `gradiated-review` app or a person with write access who is not the author. The `.github/workflows/ai-review-gate.yml` workflow calls the shared [`Gradiated/ai-review`](https://github.com/Gradiated/ai-review) reusable workflow, which runs both Claude Code (`/code-review`) and Codex (`codex exec review`) in parallel via the tailnet Internal AI Gateway (`tag:ai-review`). Each reviewer posts its findings as `gradiated-review[bot]` as soon as it finishes so feedback arrives immediately, while approval waits for both reviewers to finish.
 
-The `gradiated-review` GitHub App reviews every PR like a human reviewer, from the same workflow, and its approval is the required approving review. It approves when all of these hold:
+The `gradiated-review` GitHub App approves when all of these hold:
 
-- Codex or Graphite reviewed a commit of the PR with a passing result. For Codex, that means no P0/P1 findings; for Graphite, a successful AI Reviews check.
-- Every Codex P0/P1 finding was followed by a clean Codex review of a newer commit. A resolved P1 counts only after Codex has reviewed the fix.
+- Both Claude and Codex completed a passing review (no blocking P0/P1 findings) on the PR, and neither reviewer failed on the latest commit.
+- Every P0/P1 finding from Claude or Codex was followed by a clean review from that reviewer on a newer PR commit. A resolved P1 counts only after the fix is reviewed cleanly.
 - Every review thread is resolved.
 
-Until then, it posts a comment review listing what is outstanding, with links, and posts it again only when that list changes. When you push a fix for a Codex P0/P1, it comments `@codex review` itself. Codex may refuse a request from an app; if no Codex review follows, comment `@codex review` yourself. It re-checks after bot reviews and pushes, and every 15 minutes. GitHub cannot send a review request to an app. To ask for a fresh review, comment `@gradiated-review` (or start a comment with `/review`); it reacts and reviews again. Only comments from people with write access count.
+Until then, it posts a comment review listing what is outstanding, with links, and posts it again only when that list changes. It re-runs automatically on pushes (for non-draft same-repo PRs) and sweeps resolved threads every 15 minutes. GitHub cannot send a review request to an app. To re-check immediately or retry a failed/fork PR, comment `@gradiated-review` (or start a comment with `/review`, or `/review --force` to force both reviewers to re-run on the current commit); it reacts with 👀 and runs again. Only comments from people with write access count. To dispatch by hand, run `gh workflow run ai-review-gate.yml -f pr=123`.
 
 When addressing a review comment, resolve its thread after the fix is pushed. When deliberately ignoring or declining a comment, briefly explain why in the thread and resolve it. Do not leave addressed or intentionally declined comments unresolved.
 

@@ -209,23 +209,27 @@ healthy. S3 versioning keeps previous entry points for recovery.
   (Gitleaks secret scanning, scan-policy checks and report-only Semgrep; see
   `.github/workflows/security.yml`). It also requires one approving review,
   from the `gradiated-review` app or a person with write access who is not the
-  author. `.github/workflows/ai-review-gate.yml` still posts an informational
-  `AI review passed` status, which is no longer required. The same workflow reviews each PR
-  as the `gradiated-review` GitHub App (app id 5394141). It approves when a
-  bot review passed (Codex without P0/P1 findings, or a successful Graphite
-  AI Reviews check), every Codex P0/P1 was followed by a clean Codex review of
-  a newer commit, and every review thread is resolved. Otherwise it leaves a
-  comment review listing what is outstanding, and asks Codex to review pushed
-  fixes. Comment `@gradiated-review` (or `/review`) on a PR, with write
-  access, to make it review again. GitHub cannot send review requests to apps.
-  The rule is documented at the top of the workflow. The app's
-  private key is the `AI_REVIEW_APP_PRIVATE_KEY` secret of the
+  author. `.github/workflows/ai-review-gate.yml` (backed by the shared
+  `Gradiated/ai-review` reusable workflow) still posts an informational
+  `AI review passed` status, which is no longer required. The same workflow runs
+  Claude Code (`/code-review`) and Codex (`codex exec review`) in parallel via
+  the tailnet Internal AI Gateway (`tag:ai-review` -> `tag:internal-ai-gateway:8317`)
+  and reviews each PR as the `gradiated-review` GitHub App (app id 5394141).
+  Each reviewer comments immediately upon finishing; the gate approves once both
+  Claude and Codex pass without blocking P0/P1 findings, every earlier P0/P1
+  finding was followed by a clean review of a newer commit from that reviewer,
+  and every review thread is resolved. Otherwise it leaves a comment review
+  listing what is outstanding. Comment `@gradiated-review` (or `/review`, or
+  `/review --force`) on a PR, with write access, to re-check or re-run reviews.
+  GitHub cannot send review requests to apps. The rule is documented at the top
+  of the workflow. The app's private key (`AI_REVIEW_APP_PRIVATE_KEY`) and
+  gateway bearer key (`INTERNAL_AI_GATEWAY_API_KEY`) live in the
   `ai-review-gate` environment, which admits only `main`, so PR code cannot
-  read it. Once the ruleset requires one approving review, this approval is
+  read them. Once the ruleset requires one approving review, this approval is
   the required review; ordinary PRs need no human approval. Organization owners,
   repository administrators and the Gradiated Release app are bypass actors.
   Administrators bypass only as the Change Management Policy allows, when
-  both AI reviewers are unavailable or for an emergency, and record each
+  the AI reviewers are unavailable or for an emergency, and record each
   bypass in a PR comment. For everyone else a red or pending required check
   blocks the merge. The separate `main integrity` ruleset has no bypass actors and
   retains deletion and force-push protections. The repository has no deploy

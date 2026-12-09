@@ -257,7 +257,7 @@ const apiKey = {
   updated_at: createdAt,
 } satisfies components["schemas"]["ApiKey"];
 
-const task = {
+export const task = {
   id: "00000000-0000-4000-8000-000000000003",
   name: "support-assistant",
   base_model_id: "Qwen/Qwen3-0.6B",

@@ -68,14 +68,19 @@ const queryClient: QueryClient = new QueryClient({
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("The console needs a #root element.");
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <SessionSync />
-      <NiceModal.Provider>
-        <RouterProvider router={router} />
-        <Toaster />
-      </NiceModal.Provider>
-    </QueryClientProvider>
-  </StrictMode>,
-);
+const render = () =>
+  createRoot(rootElement).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <SessionSync />
+        <NiceModal.Provider>
+          <RouterProvider router={router} />
+          <Toaster />
+        </NiceModal.Provider>
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+
+if (import.meta.env.VITE_DEMO === "true")
+  void import("@/demo/start").then(({ startDemo }) => startDemo()).then(render);
+else render();

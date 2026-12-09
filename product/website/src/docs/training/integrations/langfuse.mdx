@@ -139,7 +139,7 @@ Use the `src_…` ID from step 2 to sync the same source from a background job o
 
 Leave this source unscheduled in Grad when your SDK job manages syncs. A request within a minute of a scheduled sync returns that sync instead of starting another.
 
-Each example waits for the sync to finish, then starts an SFT run on the source's dataset with a $5 spending cap. Use a source whose dataset contains assistant replies you want the model to learn. The printed run ID lets you follow progress with `grad runs watch RUN_ID`.
+Each example waits for the sync to finish and for the version it published to become readable (a failed sync raises an error). It starts an SFT run on the source's dataset with a $5 spending cap only when the sync published a new version, so a job that runs again without new data doesn't pay to train on the same records. Use a source whose dataset contains assistant replies you want the model to learn. The printed run ID lets you follow progress with `grad runs watch RUN_ID`.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -152,6 +152,8 @@ from grad.recipes import SFTRecipe
 
 with Grad(api_key=os.environ["GRADIATED_API_KEY"]) as client:
     sync = client.sources.sync(os.environ["GRAD_SOURCE_ID"]).wait()
+    if sync.dataset_version is None:
+        raise SystemExit("No new data since the last version; nothing to train.")
     run = client.runs.create(
         dataset=sync.dataset,
         name="agent-traces-sft",
@@ -172,6 +174,10 @@ if (!sourceId) throw new Error("Set GRAD_SOURCE_ID to your source ID");
 
 const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const sync = await grad.sources.sync(sourceId).wait();
+if (sync.datasetVersion == null) {
+  console.log("No new data since the last version; nothing to train.");
+  process.exit(0);
+}
 const run = await grad.runs.create({
   dataset: sync.dataset,
   name: "agent-traces-sft",
@@ -189,6 +195,10 @@ func syncAndTrain(ctx context.Context, client *grad.Client, sourceID string) err
 	sync, err := client.Sources.Sync(ctx, sourceID).Wait(ctx)
 	if err != nil {
 		return err
+	}
+	if sync.DatasetVersion == nil {
+		fmt.Println("No new data since the last version; nothing to train.")
+		return nil
 	}
 	run, err := client.Runs.Create(ctx, grad.RunParams{
 		Dataset:    grad.DatasetName(sync.Dataset),
@@ -214,6 +224,10 @@ async fn sync_and_train(client: &grad::Client, source_id: &str) -> grad::Result<
         .imports()
         .wait(&queued.id, &grad::WaitOptions::default())
         .await?;
+    if sync.dataset_version.is_none() {
+        println!("No new data since the last version; nothing to train.");
+        return Ok(());
+    }
     let recipe = grad::RecipeSpec {
         thinking: Some(grad::RecipeSpecThinking::Off),
         ..grad::RecipeSpec::new(grad::RecipeKind::Sft)

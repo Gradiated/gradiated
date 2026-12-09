@@ -50,6 +50,7 @@ fi
 For one newly visible trace, expect `1 new` and `0 updated`, with a dataset version in the completed sync; `version` holds that number. A sync that changed nothing publishes no version, so the records step is skipped. If the version is `pending`, run `grad datasets versions support-prod` again after the fold makes it `ready`. Copy the record ID from the records table and inspect it in that version.
 
 ```bash
+: "${version:?this sync published no version; see the troubleshooting step below}"
 record_id=$(grad datasets records support-prod --version "$version" --limit 1 --json | jq -er '.data.data[0].id')
 grad datasets record support-prod "$record_id" --version "$version" --raw --json
 ```

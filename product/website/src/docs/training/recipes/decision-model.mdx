@@ -95,6 +95,7 @@ In this tutorial we'll train a decision model to identify prompt injection attem
 
 <DocsSteps id="decision-model-quickstart">
 <DocsStep title="Download the example records">
+This dataset includes 1,733 prompts labelled with whether it is a prompt injection.
 
 ```bash
 curl -LO https://www.gradiated.com/examples/prompt-injection.jsonl
@@ -102,6 +103,8 @@ curl -LO https://www.gradiated.com/examples/prompt-injection.jsonl
 
 </DocsStep>
 <DocsStep title="Import them to grad">
+The following command adds the data downloaded above to a new dataset in `grad`.
+You can view your datasets in the `grad ui`.
 
 ```bash
 grad datasets push injection-examples prompt-injection.jsonl
@@ -109,32 +112,33 @@ grad datasets push injection-examples prompt-injection.jsonl
 
 </DocsStep>
 <DocsStep title="Estimate training costs">
+Using the `--plan` flag estimates cost and time for the training run. It does not start training.
 
 ```bash
 grad train --plan --dataset injection-examples --name injection-detector --recipe decision-model
 ```
 
-The plan checks your questions and labels, and shows the cost, the time and any records it will skip.
-
 </DocsStep>
 <DocsStep title="Train your decision model">
+
+`grad` sets aside 15% of your records to test with, and it uses the rest to train. It also uses the test set to calibrate the model's confidence and compare it with linden-1's own answers.
 
 ```bash
 grad train --dataset injection-examples --name injection-detector --recipe decision-model --max-cost-usd 1 --wait
 ```
 
-grad sets aside 15% of your records to test with, and it uses the rest to train. It also uses the test set to calibrate the model's confidence and compare it with linden-1's own answers.
-
 </DocsStep>
 <DocsStep title="Read the result">
-
-- **Accuracy:** The share of test records your trained model got correct.
-- **Against linden-1:** The share of test records linden-1 answered correctly before training.
-- **Calibration (`ece`):** How well confidence matches reality; aim for under `0.05`.
 
 ```bash
 grad runs view latest
 ```
+
+This opens your run in the web UI, where you can see:
+
+- **Accuracy:** The share of test records your trained model got correct.
+- **Against linden-1:** The share of test records linden-1 answered correctly before training.
+- **Calibration (`ece`):** How well confidence matches reality; aim for under `0.05`.
 
 </DocsStep>
 <DocsStep title="Deploy">

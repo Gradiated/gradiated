@@ -5,7 +5,7 @@
   trained artifact on your own vLLM or SGLang fleet.
 </DocsLead>
 
-Every training run exports a versioned, immutable `Artifact` (`fast-diff-merge@2026-11-26-1`). Deploy a decision model to Gradiated Cloud with `grad deploy`, or download any artifact and serve it on your own GPUs. Hosted publishing for other artifact types is rolling out.
+Every training run exports a versioned, immutable `Artifact` (`fast-diff-merge@2026-11-26-1`). Deploy a decision model to Gradiated Cloud with `grad deploy`, or download any artifact and serve it on your own GPUs.
 
 <DocsRunLifecycle start="artifact" />
 
@@ -61,71 +61,3 @@ print(art.manifest["base_model_repo"], art.manifest["base_model_revision"])
 - **Non-LoRA bundles:** Routers ship with the zero-dependency `RouterPolicy` class in both Python (`from grad import RouterPolicy`) and TypeScript (`import { RouterPolicy } from "@gradiated/grad"`), and routers, decision models, reward models, cartridges, and embedding encoders all have standalone reference loaders in the [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md).
 
 Because every artifact version is immutable, rollbacks simply point your server or traffic router back at the previous version's directory. Log production outcomes to your observability tool and connect a [source](/docs/training/trajectories/#send-feedback-from-production) to close the training loop.
-
-## Host on Gradiated Cloud
-
-<DocsCallout label="Available for decision models">
-  Decision models deploy to Gradiated Cloud today with `grad deploy` or the
-  console's **Deploy**. Hosted publishing for other artifact types is still
-  rolling out; until then, serve them yourself as shown above.
-</DocsCallout>
-
-Publishing turns a workspace artifact into a model version (`your-org/<name>`) from the CLI, the console, or the Cloud Models API, with no GPU fleet to manage.
-
-### Deploy a decision model with `grad deploy`
-
-[Decision models](/docs/training/recipes/decision-model/) are small heads on a frozen `gradiated/linden-1`, so they deploy onto linden-1's serving fleet with nothing to configure. `grad deploy` publishes the artifact as `<org>/<name>`, waits for a linden-1 replica to load and test it, promotes it to production, and prints how to call it:
-
-```bash
-grad deploy ticket-triage@latest
-```
-
-Call it through the [SystemOne API](/docs/systemone-sdk/) with your model's name as `model`, asking any of the questions it was trained on. See [Call your decision model](/docs/training/recipes/decision-model/#use-the-decision-model) for curl, Python, and TypeScript examples.
-
-### Call a published model
-
-Call your published model through the [OpenAI SDK](/docs/openai-sdk/), [Anthropic SDK](/docs/anthropic-sdk/), or [SystemOne SDK](/docs/systemone-sdk/) by swapping the `model` string. The gateway automatically applies the artifact's pinned chat template and `thinking` configuration:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-import os
-from openai import OpenAI
-
-oai = OpenAI(
-    base_url="https://api.gradiated.com/v1",
-    api_key=os.environ["GRADIATED_API_KEY"],
-)
-res = oai.chat.completions.create(
-    model="your-org/fast-diff-merge",
-    messages=[{"role": "user", "content": "Merge these two diffs into one patch: ..."}],
-)
-print(res.choices[0].message.content)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import OpenAI from "openai";
-
-const oai = new OpenAI({
-  baseURL: "https://api.gradiated.com/v1",
-  apiKey: process.env.GRADIATED_API_KEY,
-});
-const res = await oai.chat.completions.create({
-  model: "your-org/fast-diff-merge",
-  messages: [
-    { role: "user", content: "Merge these two diffs into one patch: ..." },
-  ],
-});
-console.log(res.choices[0].message.content);
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-### Rollouts and rollback
-
-Because artifacts are immutable and never expire, promoting a new version or rolling back to a previous version is an instant pointer update in the console or Models API with zero application redeploy.

@@ -75,7 +75,10 @@ export interface components {
       /** @enum {string} */
       kind:
         "created" | "push" | "import" | "sync" | "score" | "filter" | "unknown";
+      /** @description The import, sync or filter job that wrote the version, or null. */
       job_id: string | null;
+      /** @description The eval whose scores wrote the version, or null. */
+      eval_id: string | null;
       provider: string | null;
       counts: {
         new_rows?: number;

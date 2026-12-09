@@ -1,431 +1,736 @@
-"""Exercise the actual trusted workflow scripts with offline GitHub API fixtures."""
-import base64
+"""Offline unit and integration tests for tools/ci/ai_review.py and ai-review-gate.yml."""
+
+from __future__ import annotations
+
 import json
 import os
-import runpy
 from pathlib import Path
-import shutil
 import subprocess
+import sys
 import tempfile
-import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/ci"))
+
+import ai_review  # noqa: E402
+
 HEAD = "a" * 40
 MID = "d" * 40
 OLD = "b" * 40
 FOREIGN = "c" * 40
-P1 = "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Fix it**"
-P2 = "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Tidy it**"
-CODEX = "chatgpt-codex-connector"
 APP = "gradiated-review"
+APP_BOT = f"{APP}[bot]"
 
+FAKE_GH = r'''#!/usr/bin/env python3
+import json, pathlib, sys
 
-def receipt(commit=HEAD[:10]):
-    return {"author": {"__typename": "Bot", "login": CODEX},
-            "body": "<!-- codex-review-receipt:v1 -->\n\n"
-                    "Codex Review: Didn't find any major issues. :rocket:\n\n"
-                    f"**Reviewed commit:** `{commit}`\n",
-            "userContentEdits": {"pageInfo": {"hasNextPage": False}, "nodes": []}}
+fixture = json.loads(pathlib.Path("fixture.json").read_text())
+args = sys.argv[1:]
+method = "GET"
+fields = {}
+json_body = None
+endpoint = None
+i = 0
+while i < len(args):
+    a = args[i]
+    if a == "api":
+        i += 1
+        continue
+    if a in ("--paginate", "--slurp"):
+        i += 1
+        continue
+    if a == "-X":
+        method = args[i + 1]
+        i += 2
+        continue
+    if a in ("-f", "-F"):
+        k, v = args[i + 1].split("=", 1)
+        fields[k] = v
+        i += 2
+        continue
+    if a == "--input":
+        src = args[i + 1]
+        json_body = json.loads(sys.stdin.read() if src == "-" else pathlib.Path(src).read_text())
+        i += 2
+        continue
+    if endpoint is None:
+        endpoint = a
+    i += 1
 
+if method == "GET" and (fields or json_body is not None) and endpoint != "graphql":
+    method = "POST"
 
-def step_scripts():
-    """The run: blocks of the gate job, in order."""
-    workflow = (ROOT / ".github/workflows/ai-review-gate.yml").read_text()
-    blocks = workflow.split("\n  gate:\n", 1)[1].split("        run: |\n")[1:]
-    return [textwrap.dedent(block.split("\n      - name:", 1)[0]) for block in blocks]
-
-
-# Reviews are (author, state, commit, inline comment bodies[, review body]);
-# bot authors get the [bot] suffix in REST like the real API.
-FAKE_GH = '''\
-#!/usr/bin/env python3
-import json, pathlib, subprocess, sys
-f=json.loads(pathlib.Path('fixture.json').read_text())
-args=sys.argv[1:]
-endpoint=next(x for x in args if x=='graphql' or x.startswith('repos/'))
-values=[args[i+1] for i,x in enumerate(args[:-1]) if x in ('-f','-F')]
-fields=dict(x.split('=',1) for x in values)
-method=args[args.index('-X')+1] if '-X' in args else ('POST' if fields and endpoint!='graphql' else 'GET')
-
-def write(kind):
-    log=pathlib.Path('writes.json')
-    rows=json.loads(log.read_text()) if log.exists() else []
-    rows.append(dict(fields, kind=kind, endpoint=endpoint))
+def record(kind):
+    log = pathlib.Path("writes.json")
+    rows = json.loads(log.read_text()) if log.exists() else []
+    entry = {"kind": kind, "endpoint": endpoint, "method": method}
+    if fields:
+        entry.update(fields)
+    if json_body is not None:
+        entry["json"] = json_body
+    rows.append(entry)
     log.write_text(json.dumps(rows))
-    print('{}')
 
-def emit(value):
-    # REST calls: apply --jq like gh does, per page.
-    if '--jq' in args:
-        expr=args[args.index('--jq')+1]
-        out=subprocess.run(['jq','-r',expr],input=json.dumps(value),capture_output=True,text=True,check=True)
-        sys.stdout.write(out.stdout)
-    else:
-        print(json.dumps(value))
-
-def login(who):
-    return who if who=='joshsny' else who+'[bot]'
-
-reviews=f['reviews']
-if '/statuses/' in endpoint:
-    write('status')
-elif '/contents/tools/ci/codex_receipts.py?ref=' in endpoint:
-    assert endpoint.endswith('?ref='+f['workflow_sha']), 'Parser source must be the trusted workflow revision'
-    emit({'content': f['parser']})
-elif '/collaborators/' in endpoint:
-    emit({'role_name': f['role']})
-elif endpoint.endswith('/reactions'):
-    write('reaction')
-elif endpoint.endswith('/dismissals'):
-    write('dismissal')
-elif endpoint.endswith('/commits'):
-    print(f['old']); print(f['mid']); print(f['head'])
-elif endpoint.endswith('/reviews') and method=='POST':
-    write('review')
-elif endpoint.endswith('/reviews'):
-    emit([{'id': i, 'user': {'login': login(r[0])}, 'state': r[1], 'commit_id': r[2],
-           'body': r[4] if len(r) > 4 else ''} for i, r in enumerate(reviews)])
-elif '/issues/' in endpoint and endpoint.endswith('/comments') and method=='POST':
-    write('comment')
-elif '/issues/' in endpoint and endpoint.endswith('/comments'):
-    emit([{'user': {'login': login(who)}, 'body': body} for who, body in f['issue_comments']])
-elif endpoint.endswith('/comments'):
-    emit([{'pull_request_review_id': i, 'user': {'login': login(r[0])}, 'in_reply_to_id': None,
-           'original_commit_id': r[2], 'body': body}
-          for i, r in enumerate(reviews) for body in r[3]])
-elif endpoint=='graphql' and 'reviewThreads' in fields.get('query', ''):
-    print(json.dumps({'totalCount': len(f['threads']), 'nodes': [
-        {'isResolved': resolved, 'path': 'x.py',
-         'comments': {'nodes': [{'author': {'login': who}, 'body': body, 'url': 'https://t/%d' % n}]}}
-        for n, (who, body, resolved) in enumerate(f['threads'])]}))
-elif endpoint=='graphql':
-    rows=[]
-    if f['codex']:
-        marker={'code_review':{'status':f['codex_state'],'commit_sha':f['codex'],
-                               'has_any_findings':f['codex_findings']}}
-        rows=[{'body':'<!-- codex-review-state:v1 '+json.dumps(marker)+' -->',
-               'userContentEdits':{'nodes':[]}}]
-    rows.extend(f['receipts'])
-    for row in rows:
-        row.setdefault('author', {'__typename':'Bot','login':'chatgpt-codex-connector'})
-    emit({'data': {'repository': {'pullRequest': {'comments': {'nodes': rows}}}}})
-elif '/check-runs?' in endpoint:
-    sha=endpoint.split('/commits/')[1].split('/')[0]
-    rows=[]
-    g=f['graphite']
-    if g and sha==g[0]:
-        rows=[{'status':'completed','conclusion':g[1],
-               'started_at':'2026-10-20T00:00:00Z'}]
-    print(json.dumps(rows))
-elif '/pulls/' in endpoint:
-    print(json.dumps({'state':f['state'],'head':{'sha':f['head']},
-                      'base':{'ref':f['base']},'user':{'login':f['author']}}))
+if endpoint.startswith("repos/") and "/statuses/" in endpoint:
+    record("status")
+    print("{}")
+elif endpoint.startswith("repos/") and "/collaborators/" in endpoint:
+    print(json.dumps({"role_name": fixture["role"]}))
+elif endpoint.endswith("/reactions"):
+    record("reaction")
+    print("{}")
+elif endpoint.endswith("/dismissals"):
+    record("dismissal")
+    print("{}")
+elif endpoint.endswith("/commits"):
+    commits = [{"sha": sha} for sha in fixture["commits"]]
+    print(json.dumps([commits]))
+elif endpoint.endswith("/reviews") and method == "POST":
+    if fixture.get("fail_422_inline") and json_body and json_body.get("comments"):
+        sys.stderr.write("gh: Unprocessable Entity (HTTP 422)\n")
+        sys.exit(1)
+    record("review")
+    print("{}")
+elif endpoint.endswith("/reviews"):
+    print(json.dumps([fixture["reviews"]]))
+elif endpoint.endswith("/comments"):
+    print(json.dumps([fixture["comments"]]))
+elif endpoint == "graphql":
+    print(json.dumps({
+        "data": {
+            "repository": {
+                "pullRequest": {
+                    "reviewThreads": {
+                        "totalCount": fixture.get("thread_total", len(fixture["threads"])),
+                        "nodes": [
+                            {
+                                "isResolved": resolved,
+                                "path": path,
+                                "comments": {
+                                    "nodes": [
+                                        {"author": {"login": author}, "body": body, "url": f"https://t/{idx}"}
+                                    ]
+                                },
+                            }
+                            for idx, (author, path, body, resolved) in enumerate(fixture["threads"])
+                        ],
+                    }
+                }
+            }
+        }
+    }))
+elif "/pulls/" in endpoint:
+    print(json.dumps({
+        "state": fixture["state"],
+        "draft": fixture.get("draft", False),
+        "title": fixture.get("title", "Test PR"),
+        "head": {
+            "sha": fixture["head"],
+            "repo": {"full_name": fixture.get("head_repo", "Gradiated/gradiated")},
+        },
+        "base": {"ref": fixture["base"], "sha": fixture.get("base_sha", "b" * 40)},
+        "user": {"login": fixture["author"]},
+    }))
 else:
-    raise SystemExit('Unexpected API operation: '+endpoint)
+    raise SystemExit(f"Unexpected gh api call: {method} {endpoint}")
 '''
 
 
-@unittest.skipUnless(shutil.which("jq"), "workflow script requires jq")
-class ReviewGateTests(unittest.TestCase):
-    def run_gate(self, codex=None, graphite=None, codex_state="completed", state="open",
-                 codex_findings=False, threads=(), reviews=(), base="main", author="joshsny",
-                 issue_comments=(), event="workflow_dispatch", commenter_type="", role="write",
-                 ask_codex="", receipts=(), mid=MID):
-        fixture = {"head": HEAD, "mid": mid, "old": OLD, "codex": codex, "graphite": graphite,
-                   "codex_state": codex_state, "codex_findings": codex_findings,
-                   "state": state, "threads": list(threads), "reviews": list(reviews),
-                   "base": base, "author": author, "issue_comments": list(issue_comments),
-                   "role": role, "receipts": list(receipts), "workflow_sha": "e"*40,
-                   "parser": base64.b64encode((ROOT / 'tools/ci/codex_receipts.py').read_bytes()).decode()}
+def make_marker_review(
+    *,
+    review_id: int,
+    reviewer: str,
+    commit: str,
+    status: str = "completed",
+    blocking_count: int = 0,
+    finding_count: int = 0,
+    model: str = "claude-opus-5-5",
+    login: str = APP_BOT,
+    state: str = "COMMENTED",
+) -> dict:
+    marker = ai_review.make_review_marker(
+        reviewer=reviewer,
+        commit=commit,
+        model=model,
+        status=status,
+        blocking_count=blocking_count,
+        finding_count=finding_count,
+    )
+    return {
+        "id": review_id,
+        "user": {"login": login},
+        "state": state,
+        "commit_id": commit,
+        "body": f"**{reviewer} review**\n\n{marker}",
+    }
+
+
+class ParserTests(unittest.TestCase):
+    def test_parse_claude_findings_and_severity_mapping(self):
+        payload = {
+            "is_error": False,
+            "subtype": "success",
+            "result": (
+                "Reviewed the diff.\n\n```json\n"
+                + json.dumps(
+                    [
+                        {
+                            "file": "/repo/src/auth.py",
+                            "line": 42,
+                            "summary": "Missing token expiry check. Fix: verify exp claim.",
+                            "failure_scenario": "Expired JWT is accepted.",
+                            "severity": "important",
+                        },
+                        {
+                            "file": "./src/util.py",
+                            "line": 10,
+                            "summary": "Old helper swallows ValueError. Fix: log error.",
+                            "failure_scenario": "Silent fallback.",
+                            "severity": "pre_existing",
+                        },
+                        {
+                            "file": "docs/README.md",
+                            "line": 5,
+                            "summary": "Minor wording nit. Fix: tighten phrasing.",
+                            "failure_scenario": "Slightly ambiguous.",
+                            "severity": "nit",
+                        },
+                        {
+                            "file": "src/new.py",
+                            "line": 7,
+                            "summary": "Unknown severity must fail closed.",
+                            "failure_scenario": "Crash.",
+                            "severity": "weird_label",
+                        },
+                    ]
+                )
+                + "\n```"
+            ),
+        }
+        parsed = ai_review.parse_claude_output(json.dumps(payload), repo_root="/repo")
+        self.assertEqual([f["severity"] for f in parsed["findings"]], ["P1", "P2", "P3", "P1"])
+        self.assertEqual(parsed["findings"][0]["file"], "src/auth.py")
+        self.assertEqual(parsed["findings"][1]["file"], "src/util.py")
+        self.assertIn("**Failure scenario:** Expired JWT is accepted.", parsed["findings"][0]["body"])
+
+    def test_parse_claude_clean_prose_and_empty_array(self):
+        clean_prose = json.dumps(
+            {"is_error": False, "subtype": "success", "result": "Checked all files. Code review found no issues."}
+        )
+        self.assertEqual(ai_review.parse_claude_output(clean_prose)["findings"], [])
+
+        clean_array = json.dumps({"is_error": False, "subtype": "success", "result": "```json\n[]\n```"})
+        self.assertEqual(ai_review.parse_claude_output(clean_array)["findings"], [])
+
+    def test_parse_claude_errors_raise(self):
+        for bad in (
+            "",
+            "not json",
+            json.dumps({"is_error": True, "subtype": "error", "result": "boom"}),
+            json.dumps({"is_error": False, "subtype": "error_max_turns", "result": "partial"}),
+            json.dumps({"is_error": False, "subtype": "success", "result": "Authentication failed"}),
+            json.dumps({"is_error": False, "subtype": "success", "result": "Random text with no verdict"}),
+        ):
+            with self.subTest(bad=bad[:40]):
+                with self.assertRaises(ai_review.ReviewParseError):
+                    ai_review.parse_claude_output(bad)
+
+    def test_parse_codex_findings_and_paths(self):
+        raw = (
+            "Found two issues.\n\n"
+            "Review comment:\n\n"
+            "- [P1] Avoid nil dereference on empty config — /work/repo/server/main.go:88-92\n"
+            "  When config is omitted, cfg is nil and panics on access.\n"
+            "  Guard cfg before dereferencing.\n\n"
+            "- [P3] Mark internal link — /work/repo/docs/guide.mdx:20-20\n"
+            "  Use PrivateLink for internal URLs.\n"
+        )
+        parsed = ai_review.parse_codex_output(raw, repo_root="/work/repo")
+        self.assertEqual(parsed["summary"], "Found two issues.")
+        self.assertEqual(len(parsed["findings"]), 2)
+        f0, f1 = parsed["findings"]
+        self.assertEqual((f0["severity"], f0["file"], f0["start_line"], f0["line"]), ("P1", "server/main.go", 88, 92))
+        self.assertIn("Guard cfg before dereferencing.", f0["body"])
+        self.assertEqual((f1["severity"], f1["file"], f1["start_line"], f1["line"]), ("P3", "docs/guide.mdx", 20, 20))
+
+    def test_parse_codex_safety_net_captures_unparsed_blocking_tag(self):
+        raw = "Found a [P1] race condition in worker.py line 12 that drops writes."
+        parsed = ai_review.parse_codex_output(raw)
+        self.assertEqual(len(parsed["findings"]), 1)
+        self.assertEqual(parsed["findings"][0]["severity"], "P1")
+
+    def test_parse_codex_clean_and_errors(self):
+        clean = ai_review.parse_codex_output("Patch looks solid. No issues found.")
+        self.assertEqual(clean["findings"], [])
+        clean2 = ai_review.parse_codex_output("Patch is correct.")
+        self.assertEqual(clean2["findings"], [])
+        for bad in (
+            "",
+            "Authentication failed: invalid API key",
+            "I only inspected the first file before running out of time.",
+            "Reviewed part of the diff and stopped early.",
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ai_review.ReviewParseError):
+                    ai_review.parse_codex_output(bad)
+
+    def test_review_marker_rejects_gate_comments_and_embedded_markers(self):
+        valid = ai_review.make_review_marker(
+            reviewer="claude",
+            commit=HEAD,
+            model="claude-opus-5-5",
+            status="completed",
+            blocking_count=0,
+            finding_count=0,
+        )
+        self.assertIsNotNone(ai_review.parse_review_marker(f"Summary\n\n{valid}"))
+        # Embedded inside a gate comment must be rejected.
+        gate_body = f"**Not approved yet.**\n\n- Open thread: {valid}\n\n<!-- gradiated-review-state:deadbeef -->"
+        self.assertIsNone(ai_review.parse_review_marker(gate_body))
+        # Not on the terminal non-empty line must be rejected.
+        self.assertIsNone(ai_review.parse_review_marker(f"{valid}\nTrailing text"))
+
+    def test_diff_hunk_parsing_and_inline_placement(self):
+        diff = (
+            "diff --git a/app.py b/app.py\n"
+            "index 111..222 100644\n"
+            "--- a/app.py\n"
+            "+++ b/app.py\n"
+            "@@ -10,3 +10,5 @@ def f():\n"
+            " ctx10\n"
+            "+added11\n"
+            "+added12\n"
+            "-removed\n"
+            " ctx13\n"
+        )
+        hunks = ai_review.parse_diff_right_lines(diff)
+        self.assertEqual(hunks, {"app.py": [[10, 11, 12, 13]]})
+
+        # Multi-line inside hunk
+        placed = ai_review.place_finding_inline({"file": "app.py", "start_line": 11, "line": 12}, hunks)
+        self.assertEqual(placed, {"path": "app.py", "line": 12, "side": "RIGHT", "start_line": 11, "start_side": "RIGHT"})
+
+        # start_line outside hunk -> clamped to single line
+        clamped = ai_review.place_finding_inline({"file": "app.py", "start_line": 2, "line": 12}, hunks)
+        self.assertEqual(clamped, {"path": "app.py", "line": 12, "side": "RIGHT"})
+
+        # Completely outside hunk -> None (goes into review body)
+        self.assertIsNone(ai_review.place_finding_inline({"file": "app.py", "start_line": 50, "line": 50}, hunks))
+        self.assertIsNone(ai_review.place_finding_inline({"file": "other.py", "start_line": 1, "line": 1}, hunks))
+
+
+class WorkflowIntegrationTests(unittest.TestCase):
+    def _run_cmd(self, cmd_args, fixture, extra_env=None):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             (directory / "fixture.json").write_text(json.dumps(fixture))
             gh = directory / "gh"
             gh.write_text(FAKE_GH)
             gh.chmod(0o755)
-            if not shutil.which("tac"):  # macOS: the runner has GNU tac
-                tac = directory / "tac"
-                tac.write_text("#!/bin/sh\ntail -r\n")
-                tac.chmod(0o755)
-            output = directory / "github_output"
-            output.touch()
-            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"],
-                       REPO="Gradiated/gradiated", PR="714", RUN_URL="https://example.test/run",
-                       STATUS_TOKEN="status-token", APP_SLUG=APP, GITHUB_OUTPUT=str(output),
-                       EVENT=event, COMMENTER="someone", COMMENTER_TYPE=commenter_type,
-                       COMMENT_ID="99", REQUESTED="", ASK_CODEX=ask_codex)
-            env["WORKFLOW_SHA"] = fixture["workflow_sha"]
-            for n, script in enumerate(step_scripts()):
-                result = subprocess.run(["bash", "-c", script], cwd=tmp, env=env,
-                                        capture_output=True, text=True, timeout=20)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                if n == 0:  # the requester step's outputs gate the later steps
-                    outputs = dict(line.split("=", 1) for line in output.read_text().split())
-                    if outputs.get("skip") == "true":
-                        break
-                    env["REQUESTED"] = outputs.get("requested", "")
-            writes = directory / "writes.json"
-            return json.loads(writes.read_text()) if writes.exists() else []
+            out_file = directory / "github_output"
+            out_file.touch()
+            env = dict(
+                os.environ,
+                PATH=tmp + os.pathsep + os.environ["PATH"],
+                REPO="Gradiated/gradiated",
+                PR="42",
+                RUN_URL="https://example.test/runs/1",
+                GH_TOKEN="app-token",
+                STATUS_TOKEN="status-token",
+                APP_SLUG=APP,
+                GITHUB_OUTPUT=str(out_file),
+            )
+            if extra_env:
+                env.update(extra_env)
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools/ci/ai_review.py"), *cmd_args],
+                cwd=tmp,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            outputs = {}
+            for line in out_file.read_text().splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    outputs[k] = v
+            writes_path = directory / "writes.json"
+            writes = json.loads(writes_path.read_text()) if writes_path.exists() else []
+            return outputs, writes
 
-    def status(self, **kwargs):
-        rows = [w for w in self.run_gate(**kwargs) if w["kind"] == "status"]
-        return rows[-1] if rows else None
+    def _base_fixture(self, **overrides):
+        base = {
+            "state": "open",
+            "draft": False,
+            "title": "Add feature",
+            "head": HEAD,
+            "base": "main",
+            "base_sha": OLD,
+            "author": "joshsny",
+            "head_repo": "Gradiated/gradiated",
+            "role": "write",
+            "commits": [OLD, MID, HEAD],
+            "reviews": [],
+            "comments": [],
+            "threads": [],
+        }
+        base.update(overrides)
+        return base
 
-    def review(self, **kwargs):
-        rows = [w for w in self.run_gate(**kwargs) if w["kind"] == "review"]
-        return rows[-1] if rows else None
+    # --- prepare tests ---
 
-    def approval(self, **kwargs):
-        review = self.review(**kwargs)
-        return review if review and review["event"] == "APPROVE" else None
+    def test_prepare_runs_both_reviewers_for_fresh_pr(self):
+        out, writes = self._run_cmd(
+            ["prepare"],
+            self._base_fixture(),
+            {"EVENT": "pull_request_target"},
+        )
+        self.assertEqual(out["run_gate"], "true")
+        self.assertEqual(out["run_claude"], "true")
+        self.assertEqual(out["run_codex"], "true")
+        self.assertEqual(writes[0]["kind"], "status")
+        self.assertEqual(writes[0]["state"], "pending")
 
-    # "AI review passed" status: unchanged rule, either reviewer.
+    def test_prepare_skips_draft_and_fork_on_pull_request_target(self):
+        out, writes = self._run_cmd(
+            ["prepare"],
+            self._base_fixture(draft=True),
+            {"EVENT": "pull_request_target"},
+        )
+        self.assertEqual((out["run_gate"], out["run_claude"], out["run_codex"]), ("false", "false", "false"))
+        self.assertEqual(writes, [])
 
-    def test_codex_only_passes(self):
-        result = self.status(codex=HEAD)
-        self.assertEqual(result["state"], "success")
-        self.assertIn("Codex reviewed", result["description"])
+        out_fork, writes_fork = self._run_cmd(
+            ["prepare"],
+            self._base_fixture(head_repo="external/gradiated"),
+            {"EVENT": "pull_request_target"},
+        )
+        self.assertEqual((out_fork["run_gate"], out_fork["run_claude"], out_fork["run_codex"]), ("false", "false", "false"))
+        self.assertEqual(writes_fork[0]["kind"], "status")
+        self.assertIn("Fork PR", writes_fork[0]["description"])
 
-    def test_graphite_only_passes_even_when_codex_failed(self):
-        result = self.status(codex=HEAD, codex_state="failed", graphite=(HEAD, "success"))
-        self.assertEqual(result["state"], "success")
-        self.assertIn("Graphite reviewed", result["description"])
+    def test_prepare_writer_comment_retries_only_missing_reviewer_unless_force(self):
+        fixture = self._base_fixture(
+            head_repo="external/gradiated",
+            reviews=[make_marker_review(review_id=1, reviewer="claude", commit=HEAD)],
+        )
+        out, writes = self._run_cmd(
+            ["prepare"],
+            fixture,
+            {
+                "EVENT": "issue_comment",
+                "COMMENTER": "joshsny",
+                "COMMENTER_TYPE": "User",
+                "COMMENT_ID": "99",
+                "COMMENT_BODY": "@gradiated-review",
+            },
+        )
+        self.assertEqual((out["run_claude"], out["run_codex"], out["run_gate"]), ("false", "true", "true"))
+        self.assertEqual(writes[0]["kind"], "reaction")
 
-    def test_both_pass(self):
-        self.assertEqual(self.status(codex=HEAD, graphite=(HEAD, "success"))["state"], "success")
+        out_force, _ = self._run_cmd(
+            ["prepare"],
+            fixture,
+            {
+                "EVENT": "issue_comment",
+                "COMMENTER": "joshsny",
+                "COMMENTER_TYPE": "User",
+                "COMMENT_ID": "100",
+                "COMMENT_BODY": "/review --force",
+            },
+        )
+        self.assertEqual((out_force["run_claude"], out_force["run_codex"]), ("true", "true"))
 
-    def test_neither_stays_pending(self):
-        self.assertEqual(self.status()["state"], "pending")
+    def test_prepare_ignores_non_writer_comment(self):
+        out, writes = self._run_cmd(
+            ["prepare"],
+            self._base_fixture(role="read"),
+            {
+                "EVENT": "issue_comment",
+                "COMMENTER": "stranger",
+                "COMMENTER_TYPE": "User",
+                "COMMENT_ID": "99",
+                "COMMENT_BODY": "@gradiated-review",
+            },
+        )
+        self.assertEqual((out["run_gate"], out["run_claude"], out["run_codex"]), ("false", "false", "false"))
+        self.assertEqual(writes, [])
 
-    def test_running_failed_and_skipped_do_not_count(self):
-        for state in ("running", "failed"):
-            with self.subTest(state=state):
-                self.assertEqual(self.status(codex=HEAD, codex_state=state,
-                                             graphite=(HEAD, "skipped"))["state"], "pending")
+    def test_prepare_gate_only_mode_skips_llms(self):
+        out, writes = self._run_cmd(
+            ["prepare"],
+            self._base_fixture(),
+            {"EVENT": "workflow_dispatch", "MODE": "gate-only"},
+        )
+        self.assertEqual((out["run_gate"], out["run_claude"], out["run_codex"]), ("true", "false", "false"))
+        self.assertEqual(writes, [])
 
-    def test_foreign_commit_does_not_count(self):
-        self.assertEqual(self.status(codex=FOREIGN, graphite=(FOREIGN, "success"))["state"], "pending")
+    # --- post-review tests ---
 
-    def test_earlier_pr_commit_still_counts(self):
-        self.assertEqual(self.status(codex=OLD)["state"], "success")
-        self.assertEqual(self.status(graphite=(OLD, "success"))["state"], "success")
+    def test_post_review_falls_back_to_body_only_on_422(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result_path = Path(tmp) / "res.json"
+            diff_path = Path(tmp) / "diff.json"
+            result_path.write_text(
+                json.dumps(
+                    {
+                        "reviewer": "claude",
+                        "model": "claude-opus-5-5",
+                        "commit": HEAD,
+                        "status": "completed",
+                        "summary": "Found one bug.",
+                        "error": None,
+                        "findings": [
+                            {
+                                "severity": "P1",
+                                "raw_severity": "important",
+                                "title": "Null deref",
+                                "file": "app.py",
+                                "start_line": 11,
+                                "line": 11,
+                                "body": "Fix it.",
+                            }
+                        ],
+                    }
+                )
+            )
+            diff_path.write_text(json.dumps({"app.py": [[10, 11, 12]]}))
+            _, writes = self._run_cmd(
+                [
+                    "post-review",
+                    "--reviewer",
+                    "claude",
+                    "--head-sha",
+                    HEAD,
+                    "--model",
+                    "claude-opus-5-5",
+                    "--result",
+                    str(result_path),
+                    "--diff-lines",
+                    str(diff_path),
+                ],
+                self._base_fixture(fail_422_inline=True),
+            )
+            self.assertEqual(len(writes), 1)
+            posted = writes[0]["json"]
+            self.assertNotIn("comments", posted)
+            self.assertIn("Null deref", posted["body"])
+            self.assertIn('"blocking_count":1', posted["body"])
 
-    def test_closed_or_non_main_pr_writes_nothing(self):
-        self.assertEqual(self.run_gate(codex=HEAD, state="closed"), [])
-        self.assertEqual(self.run_gate(codex=HEAD, base="release"), [])
+    # --- evaluate-gate tests ---
 
-    # Approval.
+    def test_requires_both_claude_and_codex_before_approving(self):
+        # Claude alone -> pending, no approval
+        _, writes_c = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(reviews=[make_marker_review(review_id=1, reviewer="claude", commit=HEAD)]),
+        )
+        self.assertEqual(writes_c[0]["state"], "pending")
+        self.assertEqual(writes_c[1]["event"], "COMMENT")
+        self.assertIn("Waiting for a passing Codex review", writes_c[1]["body"])
 
-    def test_codex_no_findings_approves(self):
-        result = self.approval(codex=OLD)
-        self.assertEqual(result["commit_id"], HEAD)
-        self.assertIn(f"Codex reviewed `{OLD}`", result["body"])
+        # Codex alone -> pending, no approval
+        _, writes_x = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(reviews=[make_marker_review(review_id=1, reviewer="codex", commit=HEAD, model="gpt-6.2-sol")]),
+        )
+        self.assertEqual(writes_x[0]["state"], "pending")
+        self.assertEqual(writes_x[1]["event"], "COMMENT")
+        self.assertIn("Waiting for a passing Claude review", writes_x[1]["body"])
 
-    def test_versioned_clean_receipt_resolves_short_and_full_pr_commits(self):
-        for commit in (HEAD[:10], HEAD):
-            with self.subTest(commit=commit):
-                result = self.approval(receipts=[receipt(commit)])
-                self.assertIn(f"Codex reviewed `{HEAD}`", result["body"])
+        # Both pass -> success + APPROVE!
+        _, writes_both = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(
+                reviews=[
+                    make_marker_review(review_id=1, reviewer="claude", commit=HEAD, model="claude-opus-5-5"),
+                    make_marker_review(review_id=2, reviewer="codex", commit=HEAD, model="gpt-6.2-sol"),
+                ]
+            ),
+        )
+        self.assertEqual(writes_both[0]["state"], "success")
+        self.assertEqual(writes_both[1]["event"], "APPROVE")
+        self.assertIn("Claude (`claude-opus-5-5`) reviewed", writes_both[1]["body"])
+        self.assertIn("Codex (`gpt-6.2-sol`) reviewed", writes_both[1]["body"])
 
-    def test_receipt_cannot_be_forged_by_human_or_another_bot(self):
-        for actor in ({"__typename": "User", "login": CODEX},
-                      {"__typename": "User", "login": "joshsny"},
-                      {"__typename": "Bot", "login": "another-bot"}):
-            with self.subTest(actor=actor):
-                forged = receipt()
-                forged["author"] = actor
-                self.assertIsNone(self.approval(receipts=[forged]))
+    def test_blocking_finding_requires_newer_clean_review_from_same_reviewer(self):
+        p1_badge = ai_review.BADGES["P1"]
+        # P1 on OLD, resolved thread, no newer clean Claude review -> blocked
+        _, writes_blocked = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(
+                reviews=[
+                    make_marker_review(review_id=1, reviewer="claude", commit=OLD, blocking_count=1, finding_count=1),
+                    make_marker_review(review_id=2, reviewer="codex", commit=HEAD, model="gpt-6.2-sol"),
+                ],
+                comments=[
+                    {"pull_request_review_id": 1, "user": {"login": APP_BOT}, "in_reply_to_id": None, "original_commit_id": OLD, "body": f"**<sub><sub>{p1_badge}</sub></sub> [Claude] Bug**"}
+                ],
+                threads=[(APP, "x.py", f"**<sub><sub>{p1_badge}</sub></sub> [Claude] Bug**", True)],
+            ),
+        )
+        self.assertEqual(writes_blocked[0]["state"], "failure")
+        self.assertEqual(writes_blocked[1]["event"], "COMMENT")
+        self.assertIn("Waiting for a clean Claude review of the latest fix", writes_blocked[1]["body"])
 
-    def test_receipt_requires_trusted_complete_edit_history(self):
-        for editor in ({"__typename": "User", "login": "joshsny"}, None):
-            changed = receipt()
-            changed["userContentEdits"]["nodes"] = [{"editor": editor, "diff": "forged clean body"}]
-            self.assertIsNone(self.approval(receipts=[changed]))
-        incomplete = receipt()
-        incomplete["userContentEdits"]["pageInfo"]["hasNextPage"] = True
-        self.assertIsNone(self.approval(receipts=[incomplete]))
-        trusted = receipt()
-        trusted["userContentEdits"]["nodes"] = [{"editor": {"__typename": "Bot", "login": CODEX}, "diff": "trusted edit"}]
-        self.assertIsNotNone(self.approval(receipts=[trusted]))
+        # Same-commit clean marker does NOT clear P1 on OLD
+        _, writes_same = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(
+                reviews=[
+                    make_marker_review(review_id=1, reviewer="claude", commit=OLD, blocking_count=1, finding_count=1),
+                    make_marker_review(review_id=2, reviewer="claude", commit=OLD, blocking_count=0, finding_count=0),
+                    make_marker_review(review_id=3, reviewer="codex", commit=HEAD, model="gpt-6.2-sol"),
+                ],
+                threads=[(APP, "x.py", f"**<sub><sub>{p1_badge}</sub></sub> [Claude] Bug**", True)],
+            ),
+        )
+        self.assertEqual(writes_same[1]["event"], "COMMENT")
 
-    def test_receipt_rejects_ambiguous_foreign_or_multiple_commit_references(self):
-        self.assertIsNone(self.approval(receipts=[receipt()], mid=HEAD[:10]+"d"*30))
-        self.assertIsNone(self.approval(receipts=[receipt(FOREIGN[:10])]))
-        multiple = receipt()
-        multiple["body"] += f"**Reviewed commit:** `{MID[:10]}`\n"
-        self.assertIsNone(self.approval(receipts=[multiple]))
-        self.assertIsNotNone(self.approval(receipts=[receipt(HEAD)], mid=HEAD[:10]+"d"*30))
+        # Newer commit (HEAD) clean Claude review clears OLD P1 and approves!
+        _, writes_fixed = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(
+                reviews=[
+                    make_marker_review(review_id=1, reviewer="claude", commit=OLD, blocking_count=1, finding_count=1),
+                    make_marker_review(review_id=2, reviewer="claude", commit=HEAD, blocking_count=0, finding_count=0),
+                    make_marker_review(review_id=3, reviewer="codex", commit=HEAD, model="gpt-6.2-sol"),
+                ],
+                threads=[(APP, "x.py", f"**<sub><sub>{p1_badge}</sub></sub> [Claude] Bug**", True)],
+            ),
+        )
+        self.assertEqual(writes_fixed[0]["state"], "success")
+        self.assertEqual(writes_fixed[1]["event"], "APPROVE")
+        self.assertIn(f"Earlier Claude P0/P1 findings on `{OLD}` were followed by a clean Claude review", writes_fixed[1]["body"])
 
-    def test_receipt_requires_explicit_clean_result_and_version_marker(self):
-        for replacement in ("Here are some automated review suggestions for this pull request.",
-                            "Codex review is running.", "Review failed."):
-            changed = receipt()
-            changed["body"] = changed["body"].replace("Codex Review: Didn't find any major issues. :rocket:", replacement)
-            self.assertIsNone(self.approval(receipts=[changed]))
-        for marker in ("", "<!-- codex-review-receipt:v2 -->"):
-            changed = receipt()
-            changed["body"] = changed["body"].replace("<!-- codex-review-receipt:v1 -->", marker)
-            self.assertIsNone(self.approval(receipts=[changed]))
-        contradictory = receipt()
-        contradictory["body"] += P2
-        self.assertIsNone(self.approval(receipts=[contradictory]))
-        quoted = receipt()
-        quoted["body"] = "Example receipt:\n```\n" + quoted["body"] + "```\n"
-        self.assertIsNone(self.approval(receipts=[quoted]))
+    def test_forged_markers_from_humans_or_other_bots_are_ignored(self):
+        _, writes = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(
+                reviews=[
+                    make_marker_review(review_id=1, reviewer="claude", commit=HEAD, login="joshsny"),
+                    make_marker_review(review_id=2, reviewer="codex", commit=HEAD, login="other-bot[bot]"),
+                ]
+            ),
+        )
+        self.assertEqual(writes[0]["state"], "pending")
+        self.assertEqual(writes[1]["event"], "COMMENT")
 
-    def test_clean_receipt_does_not_override_inline_p1_or_unresolved_threads(self):
-        self.assertIsNone(self.approval(receipts=[receipt()],
-            reviews=[(CODEX, "COMMENTED", HEAD, [P1])], threads=[(CODEX, P1, True)]))
-        self.assertIsNone(self.approval(receipts=[receipt()], threads=[("joshsny", "unresolved", False)]))
+    def test_unresolved_thread_blocks_approval_but_keeps_status_green_for_sweep(self):
+        _, writes = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(
+                reviews=[
+                    make_marker_review(review_id=1, reviewer="claude", commit=HEAD, finding_count=1),
+                    make_marker_review(review_id=2, reviewer="codex", commit=HEAD, model="gpt-6.2-sol"),
+                ],
+                threads=[(APP, "x.py", "Minor P3 nit", False)],
+            ),
+        )
+        self.assertEqual(writes[0]["state"], "success")
+        self.assertEqual(writes[1]["event"], "COMMENT")
+        self.assertIn("Unresolved thread", writes[1]["body"])
 
-    def test_receipt_parser_itself_filters_inline_blocking_findings(self):
-        parse = runpy.run_path(str(ROOT / 'tools/ci/codex_receipts.py'))['clean_commits']
-        for badge in (P1, P1.replace('P1', 'P0')):
-            finding = {"login": CODEX+'[bot]', "reply": None, "commit": HEAD, "body": badge}
-            self.assertEqual(parse([receipt()], [HEAD, OLD], [finding]), [])
-            self.assertEqual(parse([receipt()], [HEAD, OLD], [{**finding, "commit": OLD}]), [HEAD])
-            self.assertEqual(parse([receipt()], [HEAD, OLD], [{**finding, "login": 'joshsny'}]), [HEAD])
-
-    def test_newer_clean_receipt_clears_old_p1_but_same_commit_does_not(self):
-        history = {"reviews": [(CODEX, "COMMENTED", OLD, [P1])], "threads": [(CODEX, P1, True)]}
-        self.assertIsNotNone(self.approval(receipts=[receipt()], **history))
-        self.assertIsNone(self.approval(receipts=[receipt(OLD[:10])], **history))
-
-    def test_graphite_alone_approves(self):
-        result = self.approval(graphite=(HEAD, "success"))
-        self.assertIn(f"Graphite AI Reviews succeeded on `{HEAD}`", result["body"])
-
-    def test_codex_p2_review_with_resolved_thread_approves(self):
-        self.assertIsNotNone(self.approval(
-            codex=HEAD, codex_findings=True,
-            reviews=[(CODEX, "COMMENTED", HEAD, [P2])], threads=[(CODEX, P2, True)]))
-
-    def test_any_unresolved_thread_blocks(self):
-        self.assertIsNone(self.approval(codex=HEAD, threads=[("graphite-app", "Consider this", False)]))
-        self.assertIsNone(self.approval(codex=HEAD, threads=[("joshsny", "note", False)]))
-
-    def test_skipped_graphite_and_running_codex_do_not_approve(self):
-        self.assertIsNone(self.approval(codex=HEAD, codex_state="running", graphite=(HEAD, "skipped")))
-
-    def test_bot_changes_requested_blocks_until_superseded(self):
-        self.assertIsNone(self.approval(
-            codex=HEAD, reviews=[("graphite-app", "CHANGES_REQUESTED", OLD, [])]))
-        self.assertIsNotNone(self.approval(
-            codex=HEAD, reviews=[("graphite-app", "CHANGES_REQUESTED", OLD, []),
-                                 ("graphite-app", "COMMENTED", HEAD, []),
-                                 ("graphite-app", "APPROVED", HEAD, [])]))
-
-    def test_does_not_approve_twice_but_reapproves_after_dismissal(self):
-        self.assertEqual(self.run_gate(codex=HEAD, reviews=[(APP, "APPROVED", OLD, [])])[1:], [])
-        self.assertIsNotNone(self.approval(codex=HEAD, reviews=[(APP, "DISMISSED", OLD, [])]))
-
-    def test_does_not_review_own_pr(self):
-        self.assertIsNone(self.review(codex=HEAD, author="gradiated-review[bot]"))
-
-    def test_foreign_commit_does_not_approve(self):
-        self.assertIsNone(self.approval(codex=FOREIGN, reviews=[(CODEX, "COMMENTED", FOREIGN, [P2])]))
-
-    # Rule (b): a Codex P0/P1 needs a clean Codex review of a newer commit.
-
-    def test_resolved_p1_without_newer_clean_codex_review_does_not_approve(self):
-        writes = self.run_gate(graphite=(HEAD, "success"), codex=OLD, codex_findings=True,
-                               reviews=[(CODEX, "COMMENTED", OLD, [P1])], threads=[(CODEX, P1, True)])
-        review = [w for w in writes if w["kind"] == "review"][-1]
-        self.assertEqual(review["event"], "COMMENT")
-        self.assertIn("Waiting for a clean AI review of the latest fix", review["body"])
-        self.assertIn(f"`{OLD[:7]}`", review["body"])
-
-    def test_clean_codex_review_of_newer_commit_clears_p1(self):
-        result = self.approval(codex=MID, reviews=[(CODEX, "COMMENTED", OLD, [P1])],
-                               threads=[(CODEX, P1, True)])
-        self.assertIn("followed by a clean Codex review", result["body"])
-
-    def test_codex_p2_only_review_of_newer_commit_clears_p1(self):
-        self.assertIsNotNone(self.approval(
-            reviews=[(CODEX, "COMMENTED", OLD, [P1]), (CODEX, "COMMENTED", HEAD, [P2])],
-            threads=[(CODEX, P1, True), (CODEX, P2, True)]))
-
-    def test_p1_on_the_same_commit_as_the_clean_review_does_not_count(self):
-        self.assertIsNone(self.approval(codex=HEAD, reviews=[(CODEX, "COMMENTED", HEAD, [P1])],
-                                        threads=[(CODEX, P1, True)]))
-
-    def test_open_codex_p1_is_listed_with_link(self):
-        review = self.review(graphite=(HEAD, "success"), reviews=[(CODEX, "COMMENTED", OLD, [P1])],
-                             threads=[(CODEX, P1, False), ("joshsny", "why?", False)])
-        self.assertEqual(review["event"], "COMMENT")
-        self.assertIn("- Open Codex P1: [Fix it](https://t/0)", review["body"])
-        self.assertIn("- Unresolved thread by @joshsny on `x.py`: https://t/1", review["body"])
-
-    # Asking Codex to review the fix.
-
-    def test_asks_codex_once_per_head_after_a_fix_is_pushed(self):
-        args = dict(graphite=(HEAD, "success"), reviews=[(CODEX, "COMMENTED", OLD, [P1])],
-                    threads=[(CODEX, P1, True)])
-        comments = [w for w in self.run_gate(**args) if w["kind"] == "comment"]
-        self.assertEqual(len(comments), 1)
-        self.assertTrue(comments[0]["body"].startswith("@codex review"))
-        self.assertIn(f"gradiated-review-codex-request:{HEAD}", comments[0]["body"])
-        again = self.run_gate(issue_comments=[(APP, comments[0]["body"])], **args)
-        self.assertEqual([w for w in again if w["kind"] == "comment"], [])
-
-    def test_asking_codex_can_be_turned_off(self):
-        self.assertEqual([w for w in self.run_gate(graphite=(HEAD, "success"), ask_codex="false",
-                                                   reviews=[(CODEX, "COMMENTED", OLD, [P1])],
-                                                   threads=[(CODEX, P1, True)])
-                          if w["kind"] == "comment"], [])
-
-    def test_does_not_ask_codex_before_a_fix_or_while_it_runs(self):
-        self.assertEqual([w for w in self.run_gate(reviews=[(CODEX, "COMMENTED", HEAD, [P1])],
-                                                   threads=[(CODEX, P1, False)])
-                          if w["kind"] == "comment"], [])
-        self.assertEqual([w for w in self.run_gate(codex=HEAD, codex_state="running",
-                                                   reviews=[(CODEX, "COMMENTED", OLD, [P1])],
-                                                   threads=[(CODEX, P1, True)])
-                          if w["kind"] == "comment"], [])
-
-    # Comment reviews: deduplicated by state, approvals dismissed when stale.
-
-    def test_same_outstanding_items_are_not_posted_twice(self):
-        args = dict(codex=HEAD, threads=[("joshsny", "note", False)])
-        first = self.review(**args)
-        self.assertEqual(first["event"], "COMMENT")
-        self.assertIsNone(self.review(reviews=[(APP, "COMMENTED", HEAD, [], first["body"])], **args))
-        changed = dict(codex=HEAD, threads=[("joshsny", "note", False), ("joshsny", "more", False)])
-        self.assertIsNotNone(self.review(reviews=[(APP, "COMMENTED", HEAD, [], first["body"])], **changed))
-
-    def test_new_finding_dismisses_the_apps_approval(self):
-        writes = self.run_gate(codex=HEAD, threads=[(CODEX, P1, False)],
-                               reviews=[(APP, "APPROVED", OLD, []), (CODEX, "COMMENTED", HEAD, [P1])])
+    def test_failed_reviewer_job_dismisses_stale_approval(self):
+        _, writes = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(
+                reviews=[
+                    make_marker_review(review_id=1, reviewer="claude", commit=OLD),
+                    make_marker_review(review_id=2, reviewer="codex", commit=OLD, model="gpt-6.2-sol"),
+                    {"id": 3, "user": {"login": APP_BOT}, "state": "APPROVED", "commit_id": OLD, "body": "**Approved.**"},
+                    make_marker_review(review_id=4, reviewer="codex", commit=HEAD, status="failed", model="gpt-6.2-sol"),
+                ]
+            ),
+            {"CODEX_JOB_RESULT": "failure"},
+        )
         kinds = [w["kind"] for w in writes]
         self.assertIn("dismissal", kinds)
-        self.assertEqual(writes[kinds.index("dismissal")]["endpoint"],
-                         "repos/Gradiated/gradiated/pulls/714/reviews/0/dismissals")
+        self.assertEqual(writes[0]["state"], "failure")
         self.assertEqual([w for w in writes if w["kind"] == "review"][-1]["event"], "COMMENT")
 
-    # Requests from people: @gradiated-review or /review.
+    def test_gate_comment_deduplication_ignores_reviewer_comments(self):
+        fixture = self._base_fixture(
+            reviews=[
+                make_marker_review(review_id=1, reviewer="claude", commit=HEAD),
+                make_marker_review(review_id=2, reviewer="codex", commit=HEAD, model="gpt-6.2-sol"),
+            ],
+            threads=[("joshsny", "x.py", "Please check", False)],
+        )
+        _, first_writes = self._run_cmd(["evaluate-gate"], fixture)
+        gate_body = [w for w in first_writes if w["kind"] == "review"][-1]["body"]
 
-    def test_writer_request_reacts_and_reposts_unchanged_state(self):
-        args = dict(codex=HEAD, threads=[("joshsny", "note", False)])
-        body = self.review(**args)["body"]
-        writes = self.run_gate(event="issue_comment", commenter_type="User",
-                               reviews=[(APP, "COMMENTED", HEAD, [], body)], **args)
-        self.assertEqual(writes[0]["kind"], "reaction")
-        self.assertEqual([w for w in writes if w["kind"] == "review"][-1]["event"], "COMMENT")
+        # Even if a reviewer comment was posted AFTER the gate comment, deduplication still matches the gate comment!
+        fixture["reviews"].append(
+            {"id": 3, "user": {"login": APP_BOT}, "state": "COMMENTED", "commit_id": HEAD, "body": gate_body}
+        )
+        fixture["reviews"].append(make_marker_review(review_id=4, reviewer="codex", commit=HEAD, model="gpt-6.2-sol"))
+        _, second_writes = self._run_cmd(["evaluate-gate"], fixture)
+        self.assertEqual([w for w in second_writes if w["kind"] == "review"], [])
 
-    def test_non_writer_request_is_ignored(self):
-        for role in ("read", "triage", "none"):
-            with self.subTest(role=role):
-                self.assertEqual(self.run_gate(codex=HEAD, event="issue_comment",
-                                               commenter_type="User", role=role), [])
+        # Explicit @gradiated-review request still reposts.
+        _, requested_writes = self._run_cmd(["evaluate-gate"], fixture, {"REQUESTED": "true"})
+        self.assertEqual(len([w for w in requested_writes if w["kind"] == "review"]), 1)
 
-    def test_status_uses_status_token(self):
+    def test_legacy_codex_connector_p1_carried_forward_until_newer_commit(self):
+        p1_badge = ai_review.BADGES["P1"]
+        legacy_comment = {
+            "pull_request_review_id": 99,
+            "user": {"login": "chatgpt-codex-connector[bot]"},
+            "in_reply_to_id": None,
+            "original_commit_id": HEAD,
+            "body": f"**<sub><sub>{p1_badge}</sub></sub> Fix race**",
+        }
+        # Clean review on the SAME commit as legacy P1 must NOT approve.
+        _, writes_same = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(
+                reviews=[
+                    make_marker_review(review_id=1, reviewer="claude", commit=HEAD),
+                    make_marker_review(review_id=2, reviewer="codex", commit=HEAD, model="gpt-6.2-sol"),
+                ],
+                comments=[legacy_comment],
+                threads=[("chatgpt-codex-connector", "x.py", legacy_comment["body"], True)],
+            ),
+        )
+        self.assertEqual(writes_same[0]["state"], "failure")
+        self.assertEqual(writes_same[1]["event"], "COMMENT")
+
+        # Clean Codex review on HEAD clears legacy P1 on OLD!
+        legacy_old = {**legacy_comment, "original_commit_id": OLD}
+        _, writes_newer = self._run_cmd(
+            ["evaluate-gate"],
+            self._base_fixture(
+                reviews=[
+                    make_marker_review(review_id=1, reviewer="claude", commit=HEAD),
+                    make_marker_review(review_id=2, reviewer="codex", commit=HEAD, model="gpt-6.2-sol"),
+                ],
+                comments=[legacy_old],
+                threads=[("chatgpt-codex-connector", "x.py", legacy_old["body"], True)],
+            ),
+        )
+        self.assertEqual(writes_newer[0]["state"], "success")
+        self.assertEqual(writes_newer[1]["event"], "APPROVE")
+
+    def test_workflow_security_and_parallel_invariants(self):
         workflow = (ROOT / ".github/workflows/ai-review-gate.yml").read_text()
-        self.assertIn('GH_TOKEN="$STATUS_TOKEN" gh api "repos/$REPO/statuses/$head"', workflow)
-
-    def test_requests_from_bots_do_not_start_the_job(self):
-        workflow = (ROOT / ".github/workflows/ai-review-gate.yml").read_text()
+        runner = (ROOT / "tools/ci/ai_review.py").read_text()
+        self.assertIn("pull_request_target:", workflow)
+        self.assertIn("tags: tag:ai-review", workflow)
         self.assertIn("github.event.comment.user.type == 'User'", workflow)
+        self.assertIn("needs: [prepare, claude-review, codex-review]", workflow)
+        self.assertIn("chmod -R a-w pr-checkout", workflow)
+        self.assertIn("ai-review-comment-", workflow)
+        self.assertNotIn("Bash(git branch*)", runner)
+        # Ensure LLM execution steps do not receive GitHub App private key or GH_TOKEN.
+        for step_name in ("- name: Run Claude /code-review", "- name: Run Codex exec review"):
+            block = workflow.split(step_name, 1)[1].split("- name:", 1)[0]
+            self.assertNotIn("AI_REVIEW_APP_PRIVATE_KEY", block)
+            self.assertNotIn("GH_TOKEN", block)
+            self.assertNotIn("github.token", block)
 
 
 if __name__ == "__main__":

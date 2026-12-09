@@ -193,7 +193,12 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
             Push records
           </Button>
           <Button
-            disabled={dataset.version === 0}
+            disabled={dataset.readyVersion === 0}
+            title={
+              dataset.version > 0 && dataset.readyVersion === 0
+                ? "The first version is being prepared."
+                : undefined
+            }
             onClick={() => setTrainOpen(true)}
           >
             <FlaskConical />

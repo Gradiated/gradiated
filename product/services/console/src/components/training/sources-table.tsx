@@ -71,7 +71,7 @@ export const syncOutcome = (
   return {
     started: false,
     text:
-      request.retry_after_seconds === null
+      request.retry_after_seconds == null
         ? `${last} Try again in a minute.`
         : `${last} Next sync available in ${request.retry_after_seconds}s.`,
   };

@@ -466,7 +466,7 @@ export const gradHandlers = ({
 
       return dataset
         ? json(dataset)
-        : problem(404, "not_found", "Dataset not found");
+        : problem(404, "dataset_not_found", "Dataset not found");
     }),
     http.get(`${API}/datasets/:name/records`, ({ params, request }) => {
       const version = Number(

@@ -37,7 +37,7 @@ If a matching source already exists, set `source_id` to the `src_…` ID from `g
 ### Run the sync and inspect the row
 
 ```bash
-grad sources sync "$source_id" --wait
+import_id=$(grad sources sync "$source_id" --wait --json | jq -er '.data.id')
 grad datasets versions support-prod
 grad datasets records support-prod --version 1 --table --limit 5
 ```
@@ -51,14 +51,13 @@ grad datasets record support-prod "$record_id" --version 1 --raw --json
 
 Set `record_id` to the Grad record ID from the previous command. `--raw` includes the Langfuse IDs and source payloads. Omitting it shows the normalized record. To download a full version with raw data, run `grad datasets export support-prod --version 1 --raw`.
 
-If the first sync completes with no changes, inspect that sync's job instead of syncing again. `grad sources get "$source_id" --json` shows it as `last_sync.import_id`. Pass that `imp_…` ID to `grad imports get` for the job's counts:
+If the first sync completes with no changes, inspect that sync's job instead of syncing again. `import_id` holds the `imp_…` ID the sync command returned; `grad imports get` shows the job's counts:
 
 ```bash
-import_id=$(grad sources get "$source_id" --json | jq -er '.data.last_sync.import_id')
 grad imports get "$import_id" --json
 ```
 
-A `grad sources sync` requested within a minute of the last one returns that job instead of starting another; its `sync_request.disposition` and `retry_after_seconds` say so. If the job fetched no traces, check the project, host, filter values, and time range. If it fetched traces but published no rows, check the filter, sampling, cap, and deferred counts. A replay of unchanged data also completes without a new version. A feedback-only sync can publish a version with `0 new` and one or more updates.
+A `grad sources sync` requested while another sync runs returns the running job (`sync_request.disposition` is `active`), and one requested within a minute of the last sync returns that job (`reused`, with `retry_after_seconds`), instead of starting another. If the job fetched no traces, check the project, host, filter values, and time range. If it fetched traces but published no rows, check the filter, sampling, cap, and deferred counts. A replay of unchanged data also completes without a new version. A feedback-only sync can publish a version with `0 new` and one or more updates.
 
 ## Schedule and recover syncs
 

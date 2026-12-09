@@ -12,8 +12,8 @@ import { format, resolveConfig } from "prettier";
 
 /* Writes (or, with check, compares) the console's typed client for the dataset
    history operations. Returns false when the committed file is out of date.
-   With optional (generation, not --check), missing operations or console
-   dependencies skip it with a note instead of failing. */
+   With optional (generation, not --check), missing console dependencies skip
+   it with a note instead of failing; missing operations always fail. */
 export const syncGradDatasetConsole = async (
   spec,
   product,
@@ -33,11 +33,14 @@ export const syncGradDatasetConsole = async (
   const names = missing
     .map(([path, method]) => `${method.toUpperCase()} ${path}`)
     .join(", ");
-  const reason = missing.length
-    ? `missing Grad operations: ${names}`
-    : existsSync(join(consoleDir, "node_modules/.bin/openapi-typescript"))
-      ? null
-      : `${consoleDir} has no dependencies installed (run pnpm install)`;
+  // A spec with version history but without these operations is a renamed
+  // contract: always an error, so the client never goes stale silently.
+  if (missing.length) throw new Error(`missing Grad operations: ${names}`);
+  const reason = existsSync(
+    join(consoleDir, "node_modules/.bin/openapi-typescript"),
+  )
+    ? null
+    : `${consoleDir} has no dependencies installed (run pnpm install)`;
   if (reason) {
     if (!optional) throw new Error(reason);
     console.log(`Skipped the console dataset client: ${reason}.`);

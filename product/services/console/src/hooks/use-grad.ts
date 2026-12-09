@@ -1167,11 +1167,6 @@ export const useCreateRun = () => {
   });
 };
 
-/** Retry a sync request twice after a network error or a 5xx; the Idempotency-Key makes it safe. */
-export const syncRetry = (failureCount: number, error: unknown) =>
-  failureCount < 2 &&
-  (error instanceof TypeError || (httpStatus(error) ?? 0) >= 500);
-
 export interface SyncSourceVariables {
   id: string;
   /** From `newIdempotencyKey()`, once per sync the member asks for. */
@@ -1183,9 +1178,8 @@ export const useSyncSource = () => {
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    // One key per click, reused by the retries below, so a lost response
-    // never queues a second sync.
-    retry: syncRetry,
+    // One key per click: the server answers a repeated request with the
+    // same job instead of queueing a second sync.
     mutationFn: ({ id, idempotencyKey }: SyncSourceVariables) =>
       requireData(
         gradDatasetApi(requireGradSession(session)).POST(

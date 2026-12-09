@@ -95,7 +95,8 @@ In this tutorial we'll train a decision model to identify prompt injection attem
 
 <DocsSteps id="decision-model-quickstart">
 <DocsStep title="Download the example records">
-This dataset includes 1,733 prompts labelled with whether it is a prompt injection.
+
+This dataset includes 1,733 prompts labelled with whether it is a prompt injection attempt.
 
 ```bash
 curl -LO https://www.gradiated.com/examples/prompt-injection.jsonl
@@ -103,8 +104,9 @@ curl -LO https://www.gradiated.com/examples/prompt-injection.jsonl
 
 </DocsStep>
 <DocsStep title="Import them to grad">
+
 The following command adds the data downloaded above to a new dataset in `grad`.
-You can view your datasets in the `grad ui`.
+You can view it with `grad datasets view injection-examples`.
 
 ```bash
 grad datasets push injection-examples prompt-injection.jsonl
@@ -112,6 +114,7 @@ grad datasets push injection-examples prompt-injection.jsonl
 
 </DocsStep>
 <DocsStep title="Estimate training costs">
+
 Using the `--plan` flag estimates cost and time for the training run. It does not start training.
 
 ```bash
@@ -134,11 +137,10 @@ grad train --dataset injection-examples --name injection-detector --recipe decis
 grad runs view latest
 ```
 
-This opens your run in the web UI, where you can see:
+This opens your run in the UI, where you can see:
 
 - **Accuracy:** The share of test records your trained model got correct.
-- **Against linden-1:** The share of test records linden-1 answered correctly before training.
-- **Calibration (`ece`):** How well confidence matches reality; aim for under `0.05`.
+- **Calibration:** How well the model's confidence matches how often it is right.
 
 </DocsStep>
 <DocsStep title="Deploy">
@@ -151,6 +153,8 @@ grad deploy <run> --model injection-detector
 </DocsSteps>
 
 ## Use the decision model
+
+If your model is deployed to Gradiated Cloud you can use the `grad` SDK to start sending it requests!
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -190,7 +194,7 @@ const answer = await detector.decide({
   </DocsCodeTab>
 </DocsCodeTabs>
 
-Every answer comes with a calibrated confidence, so you can send unsure ones to human review.
+Every answer comes with a calibrated confidence, allowing you to determine your own quality threshold.
 
 ## Settings
 

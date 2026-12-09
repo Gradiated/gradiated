@@ -39,15 +39,18 @@ In this tutorial we train a router to decide between Haiku and Sonnet on text-to
 
 <DocsSteps id="router-quickstart">
 <DocsStep title="Download the example traces">
+
 This dataset is made of 1,236 entries, the results of sending the same 618 prompts to Haiku and Sonnet. The traces also include a score indicating if the model's response was correct.
+
 ```bash
 curl -LO https://www.gradiated.com/examples/text-to-sql-traces.jsonl
 ```
 
 </DocsStep>
 <DocsStep title="Import them to grad">
+
 The following command adds the data downloaded above to a new dataset in `grad`.
-You can view your datasets in the `grad ui`.
+You can view it with `grad datasets view sql-examples`.
 
 ```bash
 grad datasets push sql-examples text-to-sql-traces.jsonl
@@ -55,15 +58,16 @@ grad datasets push sql-examples text-to-sql-traces.jsonl
 
 </DocsStep>
 <DocsStep title="Estimate training costs">
+
 Using the `--plan` flag estimates cost and time for the training run. It does not start training.
 
 ```bash
 grad train --plan --dataset sql-examples --name sql-router --recipe router --rubric correct
 ```
 
-
 </DocsStep>
 <DocsStep title="Train your router">
+
 `grad` sets aside 15% of your prompts to make a test set. It uses your test prompts to check the router and tune how much quality it trades for savings. The following starts training, and uses a flag to add a price cap.
 
 ```bash
@@ -84,13 +88,13 @@ grad runs get sql-router
 
 ```text title="Output"
 candidates         2
-offload rate       62.0%
+offload rate       63.0%
 estimated savings  41.0%
 ...
 ...
 CANDIDATE          REPORT PICKS  SHARE
-claude-haiku-5-5   93            62.0%
-claude-sonnet-5-5  57            38.0%
+claude-haiku-5-5   29            63.0%
+claude-sonnet-5-5  17            37.0%
 ```
 
 </DocsStep>
@@ -112,6 +116,7 @@ grad artifacts download sql-router@latest --output ./sql-router
 </DocsSteps>
 
 ## Use the router
+
 If your router is deployed to Gradiated Cloud you can use our SDK and any LLM client (Anthropic, OpenAI, OpenRouter, etc.) to start asking your router where to send requests.
 
 <DocsCodeTabs>
@@ -176,8 +181,7 @@ See the [training parameters reference](/docs/reference/training-parameters/#rou
 
 ## Training recipe
 
-You can use our SDK or CLI to train and deploy your router.
-The following is an example script for how to use the SDK.
+Want to run the training jobs in CI, or in a cron job in your code? You can use the SDKs to do that too.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">

@@ -7,16 +7,16 @@
 ### Why !?
 
 The best model for your task is a model that is:
-*  Very likely to succeed
-*  Meets your latency requirements
-*  Isn't prohibatively expensive for the use case
 
-Out of the box, small open-models might not meet your bar for quality, but their speed and cost efficiency make post-training a model that will very accessible. Trained on the right context, small models (100M-27B parameters) outperfrom large frontier models.
+- Very likely to succeed
+- Meets your latency requirements
+- Isn't prohibitively expensive for the use case
 
-`grad` was built to streamline small model post-training. The `grad` CLI, SDK and training recipes can be run locally, self-hosted on Kubernetes, or used with Gradiated Cloud. Once you're happy with your model we'll host it for you if you like, else it's yours to download.
+Out of the box, small open models might not meet your bar for quality, but their speed and cost efficiency make it very accessible to post-train one until it does. Trained on the right context, small models (100M-27B parameters) outperform large frontier models.
+
+`grad` was built to streamline small model post-training. The `grad` CLI, SDK and training recipes can be run locally, <a href="/docs/training/self-hosting/" target="_blank" rel="noopener noreferrer">self-hosted on Kubernetes</a>, or used with Gradiated Cloud. Once you're happy with your model we'll host it for you if you like, else it's yours to download.
 
 Building a [Model Router](/docs/training/recipes/router/) or a [Decision Model](/docs/training/recipes/decision-model/) is a great place to start.
-
 
 ## Quickstart
 
@@ -75,7 +75,6 @@ Use `--max-cost-usd` to set a price cap.
 ```bash
 grad deploy run_id
 ```
-
 
 Learned, you have. Your model, you must see. Chat in the playground you will.
 

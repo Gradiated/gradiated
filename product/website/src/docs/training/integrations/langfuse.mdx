@@ -39,12 +39,15 @@ If a matching source already exists, set `source_id` to the `src_…` ID from `g
 ```bash
 sync=$(grad sources sync "$source_id" --wait --json)
 import_id=$(jq -er '.data.id' <<<"$sync")
-version=$(jq -er '.data.dataset_version' <<<"$sync")
 grad datasets versions support-prod
-grad datasets records support-prod --version "$version" --table --limit 5
+if version=$(jq -er '.data.dataset_version // empty' <<<"$sync"); then
+  grad datasets records support-prod --version "$version" --table --limit 5
+else
+  echo "This sync published no version; see the troubleshooting step below."
+fi
 ```
 
-For one newly visible trace, expect `1 new` and `0 updated`, with a dataset version in the completed sync; `version` holds that number. If the sync changed nothing, it has no version and `jq` stops here: see the troubleshooting step below. If the version is `pending`, run `grad datasets versions support-prod` again after the fold makes it `ready`. Copy the record ID from the records table and inspect it in that version.
+For one newly visible trace, expect `1 new` and `0 updated`, with a dataset version in the completed sync; `version` holds that number. A sync that changed nothing publishes no version, so the records step is skipped. If the version is `pending`, run `grad datasets versions support-prod` again after the fold makes it `ready`. Copy the record ID from the records table and inspect it in that version.
 
 ```bash
 record_id=$(grad datasets records support-prod --version "$version" --limit 1 --json | jq -er '.data.data[0].id')

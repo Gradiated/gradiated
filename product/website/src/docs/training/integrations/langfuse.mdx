@@ -9,7 +9,7 @@
 
 Start with a Langfuse trace that has an input, an output, and a tag you can filter on. The examples use `grad-training`. Use an existing tag or add one when you log a new trace.
 
-Langfuse records user feedback as **scores**. For example, a thumbs-up button can call `langfuse.score()` with the trace ID, the name `user-feedback`, and a `BOOLEAN` value of `1` for thumbs-up or `0` for thumbs-down. Use the same trace ID your app logged with Langfuse. [Langfuse’s user feedback guide](https://langfuse.com/docs/observability/features/user-feedback)
+Langfuse records user feedback as **scores**. This guide uses a boolean score named `user-feedback`, attached to the trace. Use `1` for thumbs-up and `0` for thumbs-down. [Log user feedback in Langfuse](https://langfuse.com/docs/observability/features/user-feedback)
 
 ### 1. Connect your Langfuse project
 

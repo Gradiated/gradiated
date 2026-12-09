@@ -5,8 +5,15 @@ import { join } from "node:path";
 import { format, resolveConfig } from "prettier";
 
 /* Writes (or, with check, compares) the console's typed client for the dataset
-   history operations. Returns false when the committed file is out of date. */
-export const syncGradDatasetConsole = async (spec, product, check) => {
+   history operations. Returns false when the committed file is out of date.
+   With optional, a spec without those operations (a grad release before
+   dataset history) is skipped with a note instead of failing. */
+export const syncGradDatasetConsole = async (
+  spec,
+  product,
+  check,
+  { optional = false } = {},
+) => {
   const consoleDir = join(product, "services/console");
   const destination = join(consoleDir, "src/api/grad-dataset-schema.ts");
   const operations = [
@@ -14,14 +21,25 @@ export const syncGradDatasetConsole = async (spec, product, check) => {
     ["/v1/imports", "get"],
     ["/v1/sources/{id}/sync", "post"],
   ];
-  const paths = Object.fromEntries(
-    operations.map(([path, method]) => {
-      const operation = spec.paths[path]?.[method];
-      if (!operation)
-        throw new Error(`Missing Grad operation ${method} ${path}`);
+  const missing = operations.filter(
+    ([path, method]) => !spec.paths[path]?.[method],
+  );
+  if (missing.length) {
+    const names = missing
+      .map(([path, method]) => `${method.toUpperCase()} ${path}`)
+      .join(", ");
+    if (!optional) throw new Error(`Missing Grad operations: ${names}`);
+    console.log(
+      `Skipped the console dataset client: this grad spec lacks ${names}.`,
+    );
 
-      return [path, { [method]: operation }];
-    }),
+    return true;
+  }
+  const paths = Object.fromEntries(
+    operations.map(([path, method]) => [
+      path,
+      { [method]: spec.paths[path][method] },
+    ]),
   );
   const components = {};
   const copyReferences = (value) => {

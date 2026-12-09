@@ -2,7 +2,6 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { FlaskConical, Plus, Terminal } from "lucide-react";
 import { useState } from "react";
 
-import type { components } from "@/api/grad-dataset-schema";
 import { OptionTabs } from "@/components/option-select";
 import { Timestamp } from "@/components/timestamp";
 import {
@@ -34,8 +33,13 @@ import {
   useDatasetImports,
   useDatasetVersions,
   useSources,
+  versionsUnsupported,
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
+import {
+  recordVersions,
+  type DatasetVersion,
+} from "@/lib/grad/dataset-versions";
 import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
 import type { Dataset } from "@/lib/grad/types";
@@ -66,7 +70,7 @@ export const DatasetPage = () => {
 };
 
 const DatasetPageBody = ({ name }: { name: string }) => {
-  const dataset = useDataset(name);
+  const dataset = useDataset(name, { watch: true });
 
   if (dataset.isPending) {
     return (
@@ -111,6 +115,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const { selectedOrganization } = useProductContext();
   const sources = useSources();
   const imports = useDatasetImports(dataset.name);
+  const versions = useDatasetVersions(dataset.name);
   const [pushOpen, setPushOpen] = useState(false);
   const [trainOpen, setTrainOpen] = useState(false);
   const [addSourceOpen, setAddSourceOpen] = useState(false);
@@ -118,7 +123,18 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const integrations = TRAINING_AVAILABLE;
   const canAddSource = canManage && integrations;
   const tab = search.tab ?? "records";
-  const version = search.version ?? dataset.readyVersion;
+  const history = versions.data
+    ? {
+        versions: versions.data.pages.flatMap((page) => page.data),
+        complete: !versions.hasNextPage,
+      }
+    : undefined;
+  const records = recordVersions({
+    requested: search.version,
+    readyVersion: dataset.readyVersion,
+    latestVersion: dataset.version,
+    history,
+  });
   const benchmarkName = benchmarkNameOf(dataset.metadata);
   const ownSources = (sources.data ?? []).filter(
     (source) => source.dataset === dataset.name,
@@ -168,12 +184,23 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
                 : "The first version is being prepared. Check the Versions tab for its status."}
             </p>
           ) : (
-            <RecordsPreview
-              dataset={dataset.name}
-              versions={dataset.readyVersion}
-              version={version}
-              onVersionChange={(next) => show({ version: next })}
-            />
+            <div className="space-y-3">
+              {records.notice ? (
+                <p
+                  role="status"
+                  className="rounded-xl border bg-card p-4 text-sm text-muted-foreground"
+                >
+                  {records.notice}
+                </p>
+              ) : null}
+              <RecordsPreview
+                dataset={dataset.name}
+                versions={records.options}
+                current={dataset.readyVersion}
+                version={records.version}
+                onVersionChange={(next) => show({ version: next })}
+              />
+            </div>
           )}
         </TabsContent>
 
@@ -237,13 +264,13 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         <TabsContent value="imports">
           {imports.isPending ? (
             <Skeleton className="h-40 w-full rounded-xl" />
-          ) : imports.isError ? (
+          ) : imports.isError && !imports.data ? (
             <LoadFailed
               subject="imports"
               retrying={imports.isFetching}
               onRetry={() => void imports.refetch()}
             />
-          ) : imports.data.length ? (
+          ) : imports.data?.length ? (
             <ImportsTable imports={imports.data} />
           ) : (
             <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
@@ -280,9 +307,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   );
 };
 
-type DatasetVersion = components["schemas"]["DatasetVersionSummary"];
-
-const VERSION_KIND: Record<DatasetVersion["kind"], string> = {
+const VERSION_KIND: Partial<Record<string, string>> = {
   created: "Dataset created",
   push: "Record push",
   import: "Import",
@@ -292,11 +317,13 @@ const VERSION_KIND: Record<DatasetVersion["kind"], string> = {
   unknown: "Unknown",
 };
 
-const VERSION_STATE = {
+const VERSION_STATE: Partial<
+  Record<string, { label: string; tone: "active" | "success" | "neutral" }>
+> = {
   pending: { label: "Pending", tone: "active" },
   ready: { label: "Ready", tone: "success" },
   superseded: { label: "Superseded", tone: "neutral" },
-} as const;
+};
 
 const VersionChanges = ({ counts }: { counts: DatasetVersion["counts"] }) => {
   if (counts?.new_rows !== undefined || counts?.updated_rows !== undefined) {
@@ -324,6 +351,13 @@ const VersionsTable = ({
 
   if (versions.isPending)
     return <Skeleton className="h-40 w-full rounded-xl" />;
+  if (versions.isError && !versions.data && versionsUnsupported(versions.error))
+    return (
+      <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
+        Version history needs a newer Grad server. Records are still browsable
+        by version on the Records tab.
+      </p>
+    );
   if (versions.isError && !versions.data) {
     return (
       <LoadFailed
@@ -356,17 +390,22 @@ const VersionsTable = ({
                 v{version.version}
                 {version.version === dataset.readyVersion ? (
                   <span className="ml-2 text-xs font-normal text-muted-foreground">
-                    {" current"}
+                    current
                   </span>
                 ) : null}
               </TableCell>
               <TableCell className="text-muted-foreground">
                 {version.kind === "sync"
                   ? sourceSyncLabel(version.provider)
-                  : VERSION_KIND[version.kind]}
+                  : (VERSION_KIND[version.kind] ?? version.kind)}
               </TableCell>
               <TableCell>
-                <StatusBadge {...VERSION_STATE[version.state]} />
+                <StatusBadge
+                  {...(VERSION_STATE[version.state] ?? {
+                    label: version.state,
+                    tone: "neutral",
+                  })}
+                />
               </TableCell>
               <TableCell className="text-right tabular-nums">
                 <VersionChanges counts={version.counts} />

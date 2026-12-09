@@ -71,7 +71,7 @@ import { PlanSummary } from "@/components/training/plan-summary";
 import { RecordInspectorPanel } from "@/components/training/records-preview";
 import { sourceIdempotencyKey } from "@/components/training/add-source-dialog";
 import { integrationUsage } from "@/components/training/integrations";
-import { ImportsTable } from "@/components/training/sources-table";
+import { ImportsTable, syncOutcome } from "@/components/training/sources-table";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
 import {
   TrainerOpsTable,
@@ -80,6 +80,9 @@ import {
 import {
   datasetKeys,
   datasetPollInterval,
+  importsAhead,
+  versionsUnsupported,
+  withReadyVersion,
   fetchTrainerOpHistory,
   hasBusyTrainerInPages,
   hasLiveTrainerInPages,
@@ -92,6 +95,10 @@ import { ApiError } from "@/api/client";
 import type { components as GradDatasetComponents } from "@/api/grad-dataset-schema";
 import { httpStatus } from "@/lib/errors";
 import { integrationSaveMessage } from "@/lib/grad/errors";
+import {
+  recordVersions,
+  type DatasetVersion,
+} from "@/lib/grad/dataset-versions";
 import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
 import { recordStats, recordToTraceView } from "@/lib/grad/records";
@@ -1399,5 +1406,135 @@ describe("dataset sync changes", () => {
     );
     expect(closed).toContain("from the beginning");
     expect(closed).toContain("through");
+  });
+
+  it("polls an open dataset page slowly for versions published elsewhere", () => {
+    expect(datasetPollInterval({ version: 2, readyVersion: 2 }, true)).toBe(
+      60_000,
+    );
+    expect(datasetPollInterval({ version: 3, readyVersion: 2 }, true)).toBe(
+      10_000,
+    );
+  });
+
+  it("treats every version as ready on servers without ready_version", () => {
+    const legacy = { version: 4 } as Parameters<typeof withReadyVersion>[0];
+    expect(withReadyVersion(legacy).readyVersion).toBe(4);
+    expect(datasetPollInterval(legacy as never)).toBe(false);
+    expect(versionsUnsupported(new ApiError(404, {}))).toBe(true);
+    expect(versionsUnsupported(new ApiError(500, {}))).toBe(false);
+  });
+
+  it("refreshes when the first imports result is ahead of the cached dataset", () => {
+    expect(importsAhead(undefined, "d", 4, 3)).toBe(true);
+    expect(importsAhead(undefined, "d", 3, 3)).toBe(false);
+    expect(importsAhead(undefined, "d", 4, undefined)).toBe(false);
+    expect(importsAhead({ dataset: "d", version: 3 }, "d", 4, 4)).toBe(true);
+    expect(importsAhead({ dataset: "d", version: 4 }, "d", 4, 3)).toBe(false);
+  });
+
+  describe("record versions", () => {
+    const summary = (
+      version: number,
+      state: DatasetVersion["state"],
+    ): DatasetVersion => ({
+      version,
+      state,
+      created_at: "2026-12-01T00:00:00Z",
+      ready_at: null,
+      record_count: null,
+      record_count_exact: true,
+      kind: "sync",
+      job_id: null,
+      provider: "langfuse",
+      counts: null,
+    });
+    const history = {
+      versions: [
+        summary(5, "pending"),
+        summary(4, "ready"),
+        summary(3, "superseded"),
+        summary(2, "ready"),
+        summary(1, "superseded"),
+        summary(0, "ready"),
+      ],
+      complete: true,
+    };
+    const base = { readyVersion: 4, latestVersion: 5, history };
+
+    it("offers only ready versions", () => {
+      expect(recordVersions({ ...base, requested: undefined })).toEqual({
+        options: [4, 2],
+        version: 4,
+        notice: null,
+      });
+      expect(recordVersions({ ...base, requested: 2 }).version).toBe(2);
+    });
+
+    it("falls back to the current version for an unreadable link", () => {
+      const superseded = recordVersions({ ...base, requested: 3 });
+      expect(superseded.version).toBe(4);
+      expect(superseded.notice).toContain("Version 3 was folded");
+      expect(recordVersions({ ...base, requested: 5 }).notice).toContain(
+        "still being prepared",
+      );
+      expect(recordVersions({ ...base, requested: 9 }).notice).toContain(
+        "doesn't exist",
+      );
+    });
+
+    it("trusts an older version on a history page not loaded yet", () => {
+      const partial = {
+        ...base,
+        history: { versions: history.versions.slice(0, 2), complete: false },
+      };
+      expect(recordVersions({ ...partial, requested: 2 })).toEqual({
+        options: [4, 2],
+        version: 2,
+        notice: null,
+      });
+    });
+
+    it("lists every version up to the ready one without history", () => {
+      const legacy = { ...base, history: undefined };
+      expect(
+        recordVersions({ ...legacy, requested: undefined }).options,
+      ).toEqual([4, 3, 2, 1]);
+      expect(recordVersions({ ...legacy, requested: 5 })).toMatchObject({
+        version: 4,
+        notice: expect.stringContaining("still being prepared"),
+      });
+    });
+  });
+
+  it("says when Sync now reused a recent or running sync", () => {
+    const job = (
+      status: ImportJob["status"],
+      sync_request?: ImportJob["sync_request"],
+    ) => sourceSync({ status, ...(sync_request ? { sync_request } : {}) });
+    expect(
+      syncOutcome(
+        job("queued", { disposition: "queued", retry_after_seconds: null }),
+        null,
+      ),
+    ).toEqual({ started: true, text: "Sync queued" });
+    expect(
+      syncOutcome(
+        job("completed", { disposition: "reused", retry_after_seconds: 42 }),
+        null,
+      ).text,
+    ).toBe("Synced recently. Next sync available in 42s.");
+    expect(
+      syncOutcome(
+        job("running", { disposition: "reused", retry_after_seconds: 30 }),
+        null,
+      ).text,
+    ).toBe("A sync is already running.");
+    // Older servers: no sync_request, only the job and Retry-After.
+    expect(syncOutcome(job("completed"), 17).text).toBe(
+      "Synced recently. Next sync available in 17s.",
+    );
+    expect(syncOutcome(job("failed"), null).started).toBe(false);
+    expect(syncOutcome(job("queued"), null).started).toBe(true);
   });
 });

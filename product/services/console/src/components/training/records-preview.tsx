@@ -380,11 +380,15 @@ export const RecordsTable = ({
 export const RecordsPreview = ({
   dataset,
   versions,
+  current,
   version,
   onVersionChange,
 }: {
   dataset: string;
-  versions: number;
+  /** Readable versions, newest first. */
+  versions: readonly number[];
+  /** The dataset's current (newest ready) version. */
+  current: number;
   version: number;
   onVersionChange: (version: number) => void;
 }) => {
@@ -403,17 +407,13 @@ export const RecordsPreview = ({
         <OptionSelect
           label="Dataset version"
           value={String(version)}
-          options={Array.from({ length: versions }, (_, index) => {
-            const value = versions - index;
-
-            return {
-              value: String(value),
-              label:
-                value === versions
-                  ? `Version ${value} (current)`
-                  : `Version ${value}`,
-            };
-          })}
+          options={versions.map((value) => ({
+            value: String(value),
+            label:
+              value === current
+                ? `Version ${value} (current)`
+                : `Version ${value}`,
+          }))}
           onValueChange={(value) => onVersionChange(Number(value))}
           className="min-w-44 bg-card"
         />

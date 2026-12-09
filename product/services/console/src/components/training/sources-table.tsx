@@ -41,6 +41,36 @@ export const sourceSyncLabel = (provider: unknown) => {
   return label ? `${label} sync` : "Source sync";
 };
 
+/**
+ * What a Sync now click did. Grad returns the running sync, or the last one
+ * when it started under a minute ago, instead of starting another; older
+ * servers say so only with a terminal job or a Retry-After header.
+ */
+export const syncOutcome = (
+  job: ImportJob,
+  retryAfterHeader: number | null,
+): { started: boolean; text: string } => {
+  const disposition = job.sync_request?.disposition;
+  const running = job.status === "queued" || job.status === "running";
+  const retryAfter = job.sync_request?.retry_after_seconds ?? retryAfterHeader;
+  const reused =
+    disposition === "active" ||
+    disposition === "reused" ||
+    (disposition === undefined && (!running || retryAfter !== null));
+  if (reused && running)
+    return { started: false, text: "A sync is already running." };
+  if (reused)
+    return {
+      started: false,
+      text:
+        retryAfter === null
+          ? "Synced recently. Try again in a minute."
+          : `Synced recently. Next sync available in ${retryAfter}s.`,
+    };
+
+  return { started: true, text: "Sync queued" };
+};
+
 export const SourcesTable = ({
   sources,
   canSync,
@@ -196,17 +226,13 @@ export const SourcesTable = ({
                             idempotencyKey: newIdempotencyKey(),
                           },
                           {
-                            onSuccess: (job) => {
-                              const request = job.sync_request;
-                              if (request?.disposition === "reused") {
-                                toast.info(
-                                  `Using the previous sync. Retry in ${request.retry_after_seconds ?? 1}s.`,
-                                );
-                              } else if (request?.disposition === "active") {
-                                toast.info("A sync is already running.");
-                              } else {
-                                toast.success("Sync queued");
-                              }
+                            onSuccess: ({ job, retryAfterSeconds }) => {
+                              const outcome = syncOutcome(
+                                job,
+                                retryAfterSeconds,
+                              );
+                              if (outcome.started) toast.success(outcome.text);
+                              else toast.info(outcome.text);
                             },
                           },
                         )

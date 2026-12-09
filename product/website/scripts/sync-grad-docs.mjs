@@ -75,13 +75,16 @@ const grad = resolve(gradArg);
 const check = args.includes("--check");
 const spec = parse(readFileSync(join(grad, "spec/openapi.yaml"), "utf8"));
 
+const consoleOnly = args.includes("--console-dataset-only");
+// Older grad tags have no dataset history routes: the default run skips the
+// console client for them; --console-dataset-only requires them.
 const consoleCurrent = await syncGradDatasetConsole(
   spec,
   resolve(websiteRoot, ".."),
   check,
+  { optional: !consoleOnly },
 );
-if (args.includes("--console-dataset-only"))
-  process.exit(consoleCurrent ? 0 : 1);
+if (consoleOnly) process.exit(consoleCurrent ? 0 : 1);
 
 const refName = (ref) => ref.replace("#/components/schemas/", "");
 

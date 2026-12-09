@@ -22,7 +22,7 @@ import {
   trainingTokenQuery,
   type GradSession,
 } from "@/api/grad";
-import { requireData } from "@/api/client";
+import { ApiError, requireData } from "@/api/client";
 import {
   createIntegration,
   deleteIntegration,
@@ -739,22 +739,78 @@ export const datasetKeys = (workspaceId: string, name: string) => ({
   records: [...gradKeys.datasets(workspaceId), "records", name] as const,
 });
 
-/** Polls while a published version is still being prepared, so `readyVersion` catches up. */
+/** Older Grad servers send no `ready_version`: every version they list is readable. */
+export const withReadyVersion = <T extends Pick<Dataset, "version">>(
+  dataset: T & { readyVersion?: number | undefined },
+): T & { readyVersion: number } => ({
+  ...dataset,
+  readyVersion: dataset.readyVersion ?? dataset.version,
+});
+
+// How often an open dataset page checks for versions published elsewhere
+// (a scheduled sync, a CLI push). Hidden tabs don't poll.
+const DATASET_WATCH_MS = 60_000;
+
+/** Polls fast while a published version is being prepared, so `readyVersion` catches up. */
 export const datasetPollInterval = (
   dataset: Pick<Dataset, "version" | "readyVersion"> | undefined,
+  watch = false,
+) => {
+  if (!dataset) return false;
+  if (dataset.version > withReadyVersion(dataset).readyVersion)
+    return ACTIVE_POLL_MS;
+
+  return watch ? DATASET_WATCH_MS : false;
+};
+
+/**
+ * Whether the imports list shows a dataset version the views haven't loaded:
+ * a rise since the last imports result or, on the first result, a version
+ * newer than the cached dataset detail.
+ */
+export const importsAhead = (
+  previous: { dataset: string; version: number } | undefined,
+  dataset: string,
+  version: number,
+  cachedVersion: number | undefined,
 ) =>
-  dataset && dataset.version > dataset.readyVersion ? ACTIVE_POLL_MS : false;
+  previous?.dataset === dataset
+    ? version > previous.version
+    : cachedVersion !== undefined && version > cachedVersion;
 
-export const useDataset = (name: string) => {
-  const { workspaceId, session } = useGrad();
+export const useDataset = (
+  name: string,
+  { watch = false }: { watch?: boolean } = {},
+) => {
+  const { workspaceId, session, queryClient } = useGrad();
 
-  return useQuery({
+  const dataset = useQuery({
     queryKey: datasetKeys(workspaceId, name).detail,
     queryFn: ({ signal }) =>
       requireSession(session).getDataset(name, { signal }),
+    select: withReadyVersion,
     enabled: Boolean(session && name),
-    refetchInterval: (query) => datasetPollInterval(query.state.data),
+    refetchInterval: (query) => datasetPollInterval(query.state.data, watch),
+    refetchOnWindowFocus: watch,
   });
+
+  // A version published elsewhere also changes the page's versions and imports.
+  const version = dataset.data?.version;
+  const seen = useRef<{ name: string; version: number } | undefined>(undefined);
+  useEffect(() => {
+    if (!watch || version === undefined) return;
+    const previous = seen.current;
+    seen.current = { name, version };
+    if (previous?.name !== name || version <= previous.version) return;
+    void queryClient.invalidateQueries({
+      queryKey: datasetKeys(workspaceId, name).versions,
+    });
+    void queryClient.invalidateQueries({
+      queryKey: [...gradKeys.imports(workspaceId), name],
+    });
+  }, [queryClient, workspaceId, name, version, watch]);
+
+  return dataset;
 };
 
 export const useDatasetLookup = (name: string | undefined) => {
@@ -799,6 +855,10 @@ export const useDatasetRecords = (
     placeholderData: keepPreviousData,
   });
 };
+
+/** Grad servers before dataset version history answer its route with 404 (or 405). */
+export const versionsUnsupported = (error: unknown) =>
+  error instanceof ApiError && (error.status === 404 || error.status === 405);
 
 export const useDatasetVersions = (name: string) => {
   const { workspaceId, session } = useGrad();
@@ -877,7 +937,6 @@ export const useDatasetImports = (dataset: string) => {
   });
 
   // A sync or import that publishes a version refreshes this dataset's views.
-  // The first load only records the latest version: the views loaded with it.
   const version = imports.data
     ? Math.max(0, ...imports.data.map((job) => job.dataset_version ?? 0))
     : undefined;
@@ -888,7 +947,10 @@ export const useDatasetImports = (dataset: string) => {
     if (version === undefined) return;
     const previous = seen.current;
     seen.current = { dataset, version };
-    if (previous?.dataset !== dataset || version <= previous.version) return;
+    const cached = queryClient.getQueryData<Dataset>(
+      datasetKeys(workspaceId, dataset).detail,
+    );
+    if (!importsAhead(previous, dataset, version, cached?.version)) return;
     for (const queryKey of Object.values(datasetKeys(workspaceId, dataset)))
       void queryClient.invalidateQueries({ queryKey });
   }, [queryClient, workspaceId, dataset, version]);
@@ -1026,19 +1088,24 @@ export const useSyncSource = () => {
     mutationKey: GRAD_KEY,
     // One key per click, reused if the mutation is retried, so a lost
     // response never queues a second sync.
-    mutationFn: ({ id, idempotencyKey }: SyncSourceVariables) =>
-      requireData(
-        gradDatasetApi(requireGradSession(session)).POST(
-          "/v1/sources/{id}/sync",
-          {
-            params: {
-              path: { id },
-              header: { "Idempotency-Key": idempotencyKey },
-            },
-            body: { full: false },
-          },
-        ),
-      ),
+    mutationFn: async ({ id, idempotencyKey }: SyncSourceVariables) => {
+      const { data, error, response } = await gradDatasetApi(
+        requireGradSession(session),
+      ).POST("/v1/sources/{id}/sync", {
+        params: {
+          path: { id },
+          header: { "Idempotency-Key": idempotencyKey },
+        },
+        body: { full: false },
+      });
+      if (data === undefined) throw new ApiError(response.status, error);
+      const retryAfter = Number(response.headers.get("Retry-After") ?? NaN);
+
+      return {
+        job: data,
+        retryAfterSeconds: Number.isFinite(retryAfter) ? retryAfter : null,
+      };
+    },
     meta: { errorMessage: "Could not start the sync." },
     onSettled: async () => {
       await queryClient.invalidateQueries({

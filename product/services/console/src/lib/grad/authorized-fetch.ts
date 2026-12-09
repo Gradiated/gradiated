@@ -38,7 +38,7 @@ export const authorizedFetch =
     // bodiless one (GET) can be sent twice as is. Large uploads go to
     // presigned URLs with the plain fetch, so a copied body here is small.
     const resend =
-      input instanceof Request && input.body !== null ? input.clone() : input;
+      input instanceof Request && input.body != null ? input.clone() : input;
 
     const attempt = async (request: RequestInfo | URL, renew: boolean) => {
       const headers = new Headers(

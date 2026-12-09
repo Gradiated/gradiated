@@ -483,7 +483,8 @@ export const gradHandlers = ({
     }),
     http.get(`${API}/datasets/:name/versions`, ({ params }) => {
       const dataset = datasetRows.find((row) => row.name === params.name);
-      if (!dataset) return problem(404, "not_found", "Dataset not found");
+      if (!dataset)
+        return problem(404, "dataset_not_found", "Dataset not found");
 
       // Only jobs that published a version make a history row.
       const history = importRows.filter(

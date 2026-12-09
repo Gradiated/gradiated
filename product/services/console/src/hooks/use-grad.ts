@@ -1041,8 +1041,10 @@ export const useDatasetImports = (dataset: string) => {
       datasetKeys(workspaceId, dataset).detail,
     );
     if (!importsAhead(previous, dataset, version, cached?.version)) return;
-    for (const queryKey of Object.values(datasetKeys(workspaceId, dataset)))
-      void queryClient.invalidateQueries({ queryKey });
+    // Records are keyed by version: a new ready version fetches its own.
+    const keys = datasetKeys(workspaceId, dataset);
+    void queryClient.invalidateQueries({ queryKey: keys.detail });
+    void queryClient.invalidateQueries({ queryKey: keys.versions });
   }, [queryClient, workspaceId, dataset, version]);
 
   return imports;
@@ -1165,6 +1167,11 @@ export const useCreateRun = () => {
   });
 };
 
+/** Retry a sync request twice after a network error or a 5xx; the Idempotency-Key makes it safe. */
+export const syncRetry = (failureCount: number, error: unknown) =>
+  failureCount < 2 &&
+  (error instanceof TypeError || (httpStatus(error) ?? 0) >= 500);
+
 export interface SyncSourceVariables {
   id: string;
   /** From `newIdempotencyKey()`, once per sync the member asks for. */
@@ -1176,8 +1183,9 @@ export const useSyncSource = () => {
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    // One key per click, reused if the mutation is retried, so a lost
-    // response never queues a second sync.
+    // One key per click, reused by the retries below, so a lost response
+    // never queues a second sync.
+    retry: syncRetry,
     mutationFn: ({ id, idempotencyKey }: SyncSourceVariables) =>
       requireData(
         gradDatasetApi(requireGradSession(session)).POST(

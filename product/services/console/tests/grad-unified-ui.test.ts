@@ -83,6 +83,7 @@ import {
   datasetPollInterval,
   isMissingDataset,
   pendingPollInterval,
+  syncRetry,
   importsAhead,
   versionsUnsupported,
   withReadyVersion,
@@ -1387,6 +1388,14 @@ describe("dataset sync changes", () => {
     expect(pendingPollInterval(0)).toBe(10_000);
     expect(pendingPollInterval(5 * 60_000 - 1)).toBe(10_000);
     expect(pendingPollInterval(5 * 60_000)).toBe(60_000);
+  });
+
+  it("retries Sync now only after a network error or a 5xx", () => {
+    expect(syncRetry(0, new TypeError("Failed to fetch"))).toBe(true);
+    expect(syncRetry(1, new ApiError(503, {}))).toBe(true);
+    expect(syncRetry(2, new ApiError(503, {}))).toBe(false);
+    expect(syncRetry(0, new ApiError(409, {}))).toBe(false);
+    expect(syncRetry(0, new ApiError(401, {}))).toBe(false);
   });
 
   it("keys a dataset's imports apart from the paper imports", () => {

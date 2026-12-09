@@ -82,6 +82,7 @@ import {
   datasetImportsKey,
   datasetPollInterval,
   isMissingDataset,
+  pendingPollInterval,
   importsAhead,
   versionsUnsupported,
   withReadyVersion,
@@ -1376,10 +1377,16 @@ describe("dataset sync changes", () => {
       datasetPollInterval({ version: 2, readyVersion: 1 }, true, 5 * 60_000),
     ).toBe(60_000);
     expect(datasetPollInterval(undefined, true)).toBe(false);
-    // Other callers (report blocks) don't poll.
+    // Without watch (any caller but the dataset page) it doesn't poll.
     expect(datasetPollInterval({ version: 2, readyVersion: 1 }, false)).toBe(
       false,
     );
+  });
+
+  it("backs off a version that stays pending", () => {
+    expect(pendingPollInterval(0)).toBe(10_000);
+    expect(pendingPollInterval(5 * 60_000 - 1)).toBe(10_000);
+    expect(pendingPollInterval(5 * 60_000)).toBe(60_000);
   });
 
   it("keys a dataset's imports apart from the paper imports", () => {
@@ -1450,6 +1457,12 @@ describe("dataset sync changes", () => {
       versionsUnsupported(new ApiError(404, { code: "route_not_found" })),
     ).toBe(true);
     expect(versionsUnsupported(new ApiError(500, {}))).toBe(false);
+    expect(
+      versionsUnsupported(new ApiError(405, { code: "method_not_allowed" })),
+    ).toBe(true);
+    expect(versionsUnsupported(new ApiError(404, { code: "not_found" }))).toBe(
+      true,
+    );
     // A deleted dataset is not an old server.
     const gone = new ApiError(404, { code: "dataset_not_found" });
     expect(versionsUnsupported(gone)).toBe(false);

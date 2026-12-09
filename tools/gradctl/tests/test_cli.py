@@ -98,6 +98,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(
             repotools.absolute_paths(['--grad', 'grad', '--check', '--grad=../g', '/abs'], ('--grad',)),
             ['--grad', os.path.join(here, 'grad'), '--check', f'--grad={os.path.abspath("../g")}', '/abs'])
+        self.assertEqual(repotools.absolute_paths(['--grad', '--check'], ('--grad',)), ['--grad', '--check'])
         tool = next(t for t in repotools.TOOLS if (t.group, t.name) == ('product', 'sync-grad-docs'))
         self.assertEqual(tool.path_flags, ('--grad',))
 

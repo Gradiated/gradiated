@@ -159,13 +159,16 @@ GROUPS = {
 
 
 def absolute_paths(args: list[str], flags: tuple[str, ...]) -> list[str]:
-    """Resolve the values of `flags` (`--flag PATH` or `--flag=PATH`) against the current directory."""
+    """Resolve the values of `flags` (`--flag PATH` or `--flag=PATH`) against the current directory.
+
+    A value that starts with `-` is another option (a missing path), so it is left for the tool to refuse.
+    """
     out = list(args)
     for i, arg in enumerate(out):
         for flag in flags:
-            if arg == flag and i + 1 < len(out):
+            if arg == flag and i + 1 < len(out) and not out[i + 1].startswith('-'):
                 out[i + 1] = os.path.abspath(out[i + 1])
-            elif arg.startswith(flag + '='):
+            elif arg.startswith(flag + '=') and not arg[len(flag) + 1:].startswith('-'):
                 out[i] = f'{flag}={os.path.abspath(arg[len(flag) + 1:])}'
     return out
 

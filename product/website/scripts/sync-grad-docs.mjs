@@ -64,8 +64,12 @@ const KEEP = [
 ];
 
 const args = process.argv.slice(2);
-const gradArg = args[args.indexOf("--grad") + 1];
-if (!args.includes("--grad") || !gradArg) {
+const gradArg =
+  args.find((arg) => arg.startsWith("--grad="))?.slice("--grad=".length) ??
+  (args.includes("--grad") ? args[args.indexOf("--grad") + 1] : undefined);
+const consoleOnly = args.includes("--console-dataset-only");
+const docsOnly = args.includes("--docs-only");
+if (!gradArg || gradArg.startsWith("-") || (consoleOnly && docsOnly)) {
   console.error(
     "usage: sync-grad-docs.mjs --grad PATH [--check] [--console-dataset-only | --docs-only]",
   );
@@ -75,8 +79,6 @@ const grad = resolve(gradArg);
 const check = args.includes("--check");
 const spec = parse(readFileSync(join(grad, "spec/openapi.yaml"), "utf8"));
 
-const consoleOnly = args.includes("--console-dataset-only");
-const docsOnly = args.includes("--docs-only");
 /* The console's dataset client. Its module (prettier, and the console's
    openapi-typescript) loads only here, so the docs outputs don't need them.
    Generation skips it with a note when the spec has no dataset version
@@ -112,7 +114,18 @@ const syncConsole = async () => {
     optional: !strict,
   });
 };
-if (consoleOnly) process.exit((await syncConsole()) ? 0 : 1);
+const consoleFailed = (error) =>
+  console.error(
+    `Could not ${check ? "check" : "regenerate"} the console dataset client: ${error instanceof Error ? error.message : error}`,
+  );
+if (consoleOnly) {
+  try {
+    process.exit((await syncConsole()) ? 0 : 1);
+  } catch (error) {
+    consoleFailed(error);
+    process.exit(1);
+  }
+}
 
 const refName = (ref) => ref.replace("#/components/schemas/", "");
 
@@ -369,9 +382,7 @@ for (const [name, value] of Object.entries(outputs)) {
 try {
   if (!(await syncConsole())) drift = true;
 } catch (error) {
-  console.error(
-    `Could not ${check ? "check" : "regenerate"} the console dataset client: ${error instanceof Error ? error.message : error}`,
-  );
+  consoleFailed(error);
   drift = true;
 }
 process.exit(drift ? 1 : 0);

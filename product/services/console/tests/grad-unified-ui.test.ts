@@ -81,6 +81,7 @@ import {
   datasetKeys,
   datasetPollInterval,
   importsAhead,
+  retryAfterSeconds,
   versionsUnsupported,
   withReadyVersion,
   fetchTrainerOpHistory,
@@ -1489,10 +1490,46 @@ describe("dataset sync changes", () => {
         history: { versions: history.versions.slice(0, 2), complete: false },
       };
       expect(recordVersions({ ...partial, requested: 2 })).toEqual({
-        options: [4, 2],
+        options: [4, 3, 2, 1],
         version: 2,
         notice: null,
       });
+    });
+
+    it("falls back from a version the records API refused", () => {
+      // v2 sits below the loaded page, so it is offered until refused.
+      const partial = {
+        ...base,
+        history: { versions: history.versions.slice(0, 2), complete: false },
+      };
+      const refused = recordVersions({
+        ...partial,
+        requested: 2,
+        unreadable: [2],
+      });
+      expect(refused.version).toBe(4);
+      expect(refused.options).toEqual([4, 3, 1]);
+      expect(refused.notice).toContain("Version 2 can't be read on its own");
+      // The current version is never dropped.
+      expect(
+        recordVersions({ ...partial, requested: 4, unreadable: [4] }),
+      ).toMatchObject({ version: 4, notice: null });
+    });
+
+    it("keeps versions older than the loaded history pages selectable", () => {
+      // 120 ready versions; the first page holds 120..71.
+      const page = Array.from({ length: 50 }, (_, i) =>
+        summary(120 - i, "ready"),
+      );
+      const { options } = recordVersions({
+        requested: undefined,
+        readyVersion: 120,
+        latestVersion: 120,
+        history: { versions: page, complete: false },
+      });
+      expect(options).toHaveLength(120);
+      expect(options[0]).toBe(120);
+      expect(options.at(-1)).toBe(1);
     });
 
     it("lists every version up to the ready one without history", () => {
@@ -1505,6 +1542,16 @@ describe("dataset sync changes", () => {
         notice: expect.stringContaining("still being prepared"),
       });
     });
+  });
+
+  it("reads Retry-After only as whole seconds", () => {
+    expect(retryAfterSeconds("42")).toBe(42);
+    expect(retryAfterSeconds(" 7 ")).toBe(7);
+    expect(retryAfterSeconds("")).toBeNull();
+    expect(retryAfterSeconds("   ")).toBeNull();
+    expect(retryAfterSeconds(null)).toBeNull();
+    expect(retryAfterSeconds("Wed, 09 Dec 2026 16:00:00 GMT")).toBeNull();
+    expect(retryAfterSeconds("1.5")).toBeNull();
   });
 
   it("says when Sync now reused a recent or running sync", () => {
@@ -1534,7 +1581,16 @@ describe("dataset sync changes", () => {
     expect(syncOutcome(job("completed"), 17).text).toBe(
       "Synced recently. Next sync available in 17s.",
     );
-    expect(syncOutcome(job("failed"), null).started).toBe(false);
+    expect(syncOutcome(job("failed"), null)).toEqual({
+      started: false,
+      text: "The last sync failed. Try again in a minute.",
+    });
+    expect(
+      syncOutcome(
+        job("failed", { disposition: "reused", retry_after_seconds: 12 }),
+        null,
+      ).text,
+    ).toBe("The last sync failed. Next sync available in 12s.");
     expect(syncOutcome(job("queued"), null).started).toBe(true);
   });
 });

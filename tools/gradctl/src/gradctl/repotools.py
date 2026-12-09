@@ -133,7 +133,7 @@ TOOLS = (
     Tool('product', 'sync-grad-docs', (('node', 'product/website/scripts/sync-grad-docs.mjs'),),
          "Copy the training docs' API reference, error codes and changelog and the console's dataset client "
          'from a grad checkout (--grad PATH; --check verifies; --console-dataset-only)',
-         network=False, requires=('pnpm',)),
+         network=False, requires=('node', 'pnpm')),
 
     # Agent skills.
     Tool('research', 'efficiency', (python('.agents/skills/experiment-run/scripts/research_efficiency.py'),),

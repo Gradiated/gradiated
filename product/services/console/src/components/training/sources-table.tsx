@@ -59,14 +59,18 @@ export const syncOutcome = (
     (disposition === undefined && (!running || retryAfter !== null));
   if (reused && running)
     return { started: false, text: "A sync is already running." };
-  if (reused)
+  if (reused) {
+    const last =
+      job.status === "failed" ? "The last sync failed." : "Synced recently.";
+
     return {
       started: false,
       text:
         retryAfter === null
-          ? "Synced recently. Try again in a minute."
-          : `Synced recently. Next sync available in ${retryAfter}s.`,
+          ? `${last} Try again in a minute.`
+          : `${last} Next sync available in ${retryAfter}s.`,
     };
+  }
 
   return { started: true, text: "Sync queued" };
 };

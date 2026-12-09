@@ -15,7 +15,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
 import { parse } from "yaml";
-import { syncGradDatasetConsole } from "./sync-grad-dataset-console.mjs";
 
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(websiteRoot, "src/docs/training/generated");
@@ -76,15 +75,30 @@ const check = args.includes("--check");
 const spec = parse(readFileSync(join(grad, "spec/openapi.yaml"), "utf8"));
 
 const consoleOnly = args.includes("--console-dataset-only");
-// Older grad tags have no dataset history routes: the default run skips the
-// console client for them; --console-dataset-only requires them.
-const consoleCurrent = await syncGradDatasetConsole(
-  spec,
-  resolve(websiteRoot, ".."),
-  check,
-  { optional: !consoleOnly },
-);
-if (consoleOnly) process.exit(consoleCurrent ? 0 : 1);
+/* The console's dataset client. The module (and its prettier and the console's
+   openapi-typescript) loads only here, so the docs outputs don't need them.
+   Older grad tags have no dataset history routes, and a checkout may not have
+   the console's dependencies installed: the default run skips the client with
+   a note for either; --console-dataset-only requires both. */
+const syncConsole = async () => {
+  let syncGradDatasetConsole;
+  try {
+    ({ syncGradDatasetConsole } =
+      await import("./sync-grad-dataset-console.mjs"));
+  } catch (error) {
+    if (consoleOnly || error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
+    console.log(
+      `Skipped the console dataset client: ${error.message.split("\n")[0]}`,
+    );
+
+    return true;
+  }
+
+  return syncGradDatasetConsole(spec, resolve(websiteRoot, ".."), check, {
+    optional: !consoleOnly,
+  });
+};
+if (consoleOnly) process.exit((await syncConsole()) ? 0 : 1);
 
 const refName = (ref) => ref.replace("#/components/schemas/", "");
 
@@ -317,7 +331,7 @@ const outputs = {
   },
 };
 
-let drift = !consoleCurrent;
+let drift = false;
 for (const [name, value] of Object.entries(outputs)) {
   const path = join(outDir, name);
   const text = `${JSON.stringify(value, null, 1)}\n`;
@@ -335,5 +349,15 @@ for (const [name, value] of Object.entries(outputs)) {
     writeFileSync(path, text);
     console.log(`wrote ${path}`);
   }
+}
+
+// After the docs, so their result is reported whatever happens to the client.
+try {
+  if (!(await syncConsole())) drift = true;
+} catch (error) {
+  console.error(
+    `Could not ${check ? "check" : "regenerate"} the console dataset client: ${error instanceof Error ? error.message : error}`,
+  );
+  drift = true;
 }
 process.exit(drift ? 1 : 0);

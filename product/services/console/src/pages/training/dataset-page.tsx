@@ -83,7 +83,8 @@ const DatasetPageBody = ({ name }: { name: string }) => {
     );
   }
 
-  if (dataset.isError) {
+  // A failed background refetch keeps the cached dataset (and open dialogs).
+  if (dataset.data === undefined) {
     return (
       <ConsolePage page="training" title={name} width="wide" back={back}>
         <LoadFailed
@@ -119,6 +120,9 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const [pushOpen, setPushOpen] = useState(false);
   const [trainOpen, setTrainOpen] = useState(false);
   const [addSourceOpen, setAddSourceOpen] = useState(false);
+  // Versions the records API refused (a superseded version on a history page
+  // not loaded yet, say): they leave the picker and the page shows the current one.
+  const [unreadable, setUnreadable] = useState<readonly number[]>([]);
   const canManage = canManageOrganization(selectedOrganization);
   const integrations = TRAINING_AVAILABLE;
   const canAddSource = canManage && integrations;
@@ -134,6 +138,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
     readyVersion: dataset.readyVersion,
     latestVersion: dataset.version,
     history,
+    unreadable,
   });
   const benchmarkName = benchmarkNameOf(dataset.metadata);
   const ownSources = (sources.data ?? []).filter(
@@ -199,6 +204,11 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
                 current={dataset.readyVersion}
                 version={records.version}
                 onVersionChange={(next) => show({ version: next })}
+                onVersionUnreadable={(refused) =>
+                  setUnreadable((known) =>
+                    known.includes(refused) ? known : [...known, refused],
+                  )
+                }
               />
             </div>
           )}

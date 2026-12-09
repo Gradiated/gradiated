@@ -791,7 +791,7 @@ export const useDataset = (
     select: withReadyVersion,
     enabled: Boolean(session && name),
     refetchInterval: (query) => datasetPollInterval(query.state.data, watch),
-    refetchOnWindowFocus: watch,
+    ...(watch ? { refetchOnWindowFocus: true } : {}),
   });
 
   // A version published elsewhere also changes the page's versions and imports.
@@ -1075,6 +1075,13 @@ export const useCreateRun = () => {
   });
 };
 
+/** A Retry-After header in seconds; anything else (empty, a date) is null. */
+export const retryAfterSeconds = (header: string | null) => {
+  const value = header?.trim() ?? "";
+
+  return /^\d+$/.test(value) ? Number(value) : null;
+};
+
 export interface SyncSourceVariables {
   id: string;
   /** From `newIdempotencyKey()`, once per sync the member asks for. */
@@ -1099,11 +1106,11 @@ export const useSyncSource = () => {
         body: { full: false },
       });
       if (data === undefined) throw new ApiError(response.status, error);
-      const retryAfter = Number(response.headers.get("Retry-After") ?? NaN);
-
       return {
         job: data,
-        retryAfterSeconds: Number.isFinite(retryAfter) ? retryAfter : null,
+        retryAfterSeconds: retryAfterSeconds(
+          response.headers.get("Retry-After"),
+        ),
       };
     },
     meta: { errorMessage: "Could not start the sync." },

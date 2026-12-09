@@ -5,7 +5,7 @@ import {
   MessagesSquare,
   Wrench,
 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import { OptionSelect } from "@/components/option-select";
 import { TraceView } from "@/components/report/trace-view";
@@ -24,6 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useDatasetRecords } from "@/hooks/use-grad";
+import { httpStatus } from "@/lib/errors";
 import { formatCount } from "@/lib/grad/format";
 import {
   recordDetails,
@@ -377,12 +378,16 @@ export const RecordsTable = ({
   );
 };
 
+// A version that isn't readable on its own: unknown, pending or superseded.
+const VERSION_REFUSALS = new Set([404, 409, 410]);
+
 export const RecordsPreview = ({
   dataset,
   versions,
   current,
   version,
   onVersionChange,
+  onVersionUnreadable,
 }: {
   dataset: string;
   /** Readable versions, newest first. */
@@ -391,8 +396,17 @@ export const RecordsPreview = ({
   current: number;
   version: number;
   onVersionChange: (version: number) => void;
+  /** The records API refused this (non-current) version: 404, 409 or 410. */
+  onVersionUnreadable?: (version: number) => void;
 }) => {
   const records = useDatasetRecords(dataset, version);
+  const refused =
+    records.isError &&
+    version !== current &&
+    VERSION_REFUSALS.has(httpStatus(records.error) ?? 0);
+  useEffect(() => {
+    if (refused) onVersionUnreadable?.(version);
+  }, [refused, version, onVersionUnreadable]);
   const rows = records.data?.pages.flatMap((page) => page.data) ?? [];
   const total = records.data?.pages[0]?.total;
 

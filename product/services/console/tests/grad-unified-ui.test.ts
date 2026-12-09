@@ -1493,6 +1493,7 @@ describe("dataset sync changes", () => {
       record_count_exact: true,
       kind: "sync",
       job_id: null,
+      eval_id: null,
       provider: "langfuse",
       counts: null,
     });

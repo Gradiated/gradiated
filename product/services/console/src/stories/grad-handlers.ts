@@ -510,6 +510,7 @@ export const gradHandlers = ({
             ),
           recordCountExact: true,
           jobId: job.id,
+          evalId: null,
           kind: job.sync ? "sync" : "import",
           provider: job.source.provider ?? null,
           counts: job.sync

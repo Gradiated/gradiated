@@ -779,21 +779,26 @@ export const datasetPollInterval = (
  * How long the same version has been pending: pass the pending version on
  * each poll (undefined when none is pending).
  */
-const usePendingAge = () => {
-  const since = useRef<{ version: number; at: number } | undefined>(undefined);
+const pendingSince = new Map<string, { version: number; at: number }>();
 
-  return (version: number | undefined) => {
-    const now = Date.now();
-    if (version === undefined) {
-      since.current = undefined;
+/**
+ * Shared across observers of the same query (`key`), so mounting another view
+ * of it doesn't restart the backoff.
+ */
+const pendingAge = (key: string, version: number | undefined) => {
+  const now = Date.now();
+  if (version === undefined) {
+    pendingSince.delete(key);
 
-      return 0;
-    }
-    if (since.current?.version !== version)
-      since.current = { version, at: now };
+    return 0;
+  }
+  let since = pendingSince.get(key);
+  if (since?.version !== version) {
+    since = { version, at: now };
+    pendingSince.set(key, since);
+  }
 
-    return now - since.current.at;
-  };
+  return now - since.at;
 };
 
 /**
@@ -816,7 +821,6 @@ export const useDataset = (
   { watch = false }: { watch?: boolean } = {},
 ) => {
   const { workspaceId, session, queryClient } = useGrad();
-  const pendingAge = usePendingAge();
 
   const dataset = useQuery({
     queryKey: datasetKeys(workspaceId, name).detail,
@@ -831,7 +835,11 @@ export const useDataset = (
           ? data.version
           : undefined;
 
-      return datasetPollInterval(data, watch, pendingAge(pending));
+      return datasetPollInterval(
+        data,
+        watch,
+        pendingAge(`${workspaceId}:${name}:detail`, pending),
+      );
     },
     ...(watch ? { refetchOnWindowFocus: true } : {}),
   });
@@ -912,7 +920,6 @@ export const versionsUnsupported = (error: unknown) =>
 
 export const useDatasetVersions = (name: string) => {
   const { workspaceId, session, queryClient } = useGrad();
-  const pendingAge = usePendingAge();
 
   const versions = useInfiniteQuery({
     queryKey: datasetKeys(workspaceId, name).versions,
@@ -941,12 +948,14 @@ export const useDatasetVersions = (name: string) => {
         .filter((version) => version.state === "pending")
         .map((version) => version.version);
       if (!pending?.length) {
-        pendingAge(undefined);
+        pendingAge(`${workspaceId}:${name}:versions`, undefined);
 
         return false;
       }
 
-      return pendingPollInterval(pendingAge(Math.max(...pending)));
+      return pendingPollInterval(
+        pendingAge(`${workspaceId}:${name}:versions`, Math.max(...pending)),
+      );
     },
   });
 

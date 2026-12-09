@@ -79,7 +79,9 @@ import {
 } from "@/components/training/trainer-views";
 import {
   datasetKeys,
+  datasetImportsKey,
   datasetPollInterval,
+  isMissingDataset,
   importsAhead,
   versionsUnsupported,
   withReadyVersion,
@@ -1362,11 +1364,32 @@ describe("dataset sync changes", () => {
     ...overrides,
   });
 
-  it("polls the dataset until its newest version is ready", () => {
-    expect(datasetPollInterval({ version: 2, readyVersion: 1 })).toBe(10_000);
-    expect(datasetPollInterval({ version: 1, readyVersion: 0 })).toBe(10_000);
-    expect(datasetPollInterval({ version: 2, readyVersion: 2 })).toBe(false);
-    expect(datasetPollInterval(undefined)).toBe(false);
+  it("polls an open dataset page fast until its newest version is ready", () => {
+    expect(datasetPollInterval({ version: 2, readyVersion: 1 }, true)).toBe(
+      10_000,
+    );
+    expect(datasetPollInterval({ version: 1, readyVersion: 0 }, true)).toBe(
+      10_000,
+    );
+    // A version still pending after five minutes is polled slowly.
+    expect(
+      datasetPollInterval({ version: 2, readyVersion: 1 }, true, 5 * 60_000),
+    ).toBe(60_000);
+    expect(datasetPollInterval(undefined, true)).toBe(false);
+    // Other callers (report blocks) don't poll.
+    expect(datasetPollInterval({ version: 2, readyVersion: 1 }, false)).toBe(
+      false,
+    );
+  });
+
+  it("keys a dataset's imports apart from the paper imports", () => {
+    expect(datasetImportsKey("ws", "paper")).toEqual([
+      "grad",
+      "ws",
+      "imports",
+      "dataset",
+      "paper",
+    ]);
   });
 
   it("refreshes one dataset's views, not every dataset", () => {
@@ -1421,9 +1444,19 @@ describe("dataset sync changes", () => {
   it("treats every version as ready on servers without ready_version", () => {
     const legacy = { version: 4 } as Parameters<typeof withReadyVersion>[0];
     expect(withReadyVersion(legacy).readyVersion).toBe(4);
-    expect(datasetPollInterval(legacy as never)).toBe(false);
+    expect(datasetPollInterval(legacy as never, true)).toBe(60_000);
     expect(versionsUnsupported(new ApiError(404, {}))).toBe(true);
+    expect(
+      versionsUnsupported(new ApiError(404, { code: "route_not_found" })),
+    ).toBe(true);
     expect(versionsUnsupported(new ApiError(500, {}))).toBe(false);
+    // A deleted dataset is not an old server.
+    const gone = new ApiError(404, { code: "dataset_not_found" });
+    expect(versionsUnsupported(gone)).toBe(false);
+    expect(isMissingDataset(gone)).toBe(true);
+    expect(
+      isMissingDataset(new ApiError(404, { code: "route_not_found" })),
+    ).toBe(false);
   });
 
   it("refreshes when the first imports result is ahead of the cached dataset", () => {

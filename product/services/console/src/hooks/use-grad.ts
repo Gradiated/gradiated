@@ -41,6 +41,8 @@ import {
 
 export { gradKeys };
 import { httpStatus } from "@/lib/errors";
+import type { components as GradDatasetComponents } from "@/api/grad-dataset-schema";
+import { gradErrorCode } from "@/lib/grad/errors";
 import { gradErrorMessage } from "@/lib/grad/errors";
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
 import {
@@ -751,16 +753,26 @@ export const withReadyVersion = <T extends Pick<Dataset, "version">>(
 // (a scheduled sync, a CLI push). Hidden tabs don't poll.
 const DATASET_WATCH_MS = 60_000;
 
-/** Polls fast while a published version is being prepared, so `readyVersion` catches up. */
+// A pending version usually folds in seconds; one still pending after this
+// long is polled at the slow rate.
+const PENDING_FAST_POLL_MS = 5 * 60_000;
+
+/**
+ * An open dataset page (`watch`) polls fast while a published version is being
+ * prepared, so `readyVersion` catches up, and slowly otherwise. Other callers
+ * don't poll.
+ */
 export const datasetPollInterval = (
   dataset: Pick<Dataset, "version" | "readyVersion"> | undefined,
-  watch = false,
+  watch: boolean,
+  pendingForMs = 0,
 ) => {
-  if (!dataset) return false;
-  if (dataset.version > withReadyVersion(dataset).readyVersion)
-    return ACTIVE_POLL_MS;
+  if (!watch || !dataset) return false;
+  const pending = dataset.version > withReadyVersion(dataset).readyVersion;
 
-  return watch ? DATASET_WATCH_MS : false;
+  return pending && pendingForMs < PENDING_FAST_POLL_MS
+    ? ACTIVE_POLL_MS
+    : DATASET_WATCH_MS;
 };
 
 /**
@@ -783,6 +795,10 @@ export const useDataset = (
   { watch = false }: { watch?: boolean } = {},
 ) => {
   const { workspaceId, session, queryClient } = useGrad();
+  // When the newest pending version was first seen, to back off its polling.
+  const pendingSince = useRef<{ version: number; since: number } | undefined>(
+    undefined,
+  );
 
   const dataset = useQuery({
     queryKey: datasetKeys(workspaceId, name).detail,
@@ -790,7 +806,18 @@ export const useDataset = (
       requireSession(session).getDataset(name, { signal }),
     select: withReadyVersion,
     enabled: Boolean(session && name),
-    refetchInterval: (query) => datasetPollInterval(query.state.data, watch),
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      const now = Date.now();
+      if (data && pendingSince.current?.version !== data.version)
+        pendingSince.current = { version: data.version, since: now };
+
+      return datasetPollInterval(
+        data,
+        watch,
+        now - (pendingSince.current?.since ?? now),
+      );
+    },
     ...(watch ? { refetchOnWindowFocus: true } : {}),
   });
 
@@ -806,7 +833,7 @@ export const useDataset = (
       queryKey: datasetKeys(workspaceId, name).versions,
     });
     void queryClient.invalidateQueries({
-      queryKey: [...gradKeys.imports(workspaceId), name],
+      queryKey: datasetImportsKey(workspaceId, name),
     });
   }, [queryClient, workspaceId, name, version, watch]);
 
@@ -856,9 +883,19 @@ export const useDatasetRecords = (
   });
 };
 
-/** Grad servers before dataset version history answer its route with 404 (or 405). */
+/**
+ * Grad servers before dataset version history answer its route with 404
+ * `route_not_found` (or a bare 404/405). A 404 `dataset_not_found` is a real
+ * answer: the dataset is gone.
+ */
 export const versionsUnsupported = (error: unknown) =>
-  error instanceof ApiError && (error.status === 404 || error.status === 405);
+  error instanceof ApiError &&
+  (error.status === 404 || error.status === 405) &&
+  (error.code === undefined || error.code === "route_not_found");
+
+/** The dataset was deleted (404 `dataset_not_found`), from the SDK or the typed client. */
+export const isMissingDataset = (error: unknown) =>
+  httpStatus(error) === 404 && gradErrorCode(error) === "dataset_not_found";
 
 export const useDatasetVersions = (name: string) => {
   const { workspaceId, session } = useGrad();
@@ -913,20 +950,43 @@ export const useSources = () => {
   });
 };
 
+/** One dataset's imports; "dataset" keeps it apart from usePaperImports' keys. */
+export const datasetImportsKey = (workspaceId: string, dataset: string) =>
+  [...gradKeys.imports(workspaceId), "dataset", dataset] as const;
+
+type GradImportJob = GradDatasetComponents["schemas"]["ImportJob"];
+
+// Grad before 0.2.0-alpha.8 ignores ?dataset= on GET /v1/imports and lists
+// every import: follow its cursor this many pages for the dataset's own.
+const IMPORT_PAGES_UNFILTERED = 5;
+
 export const useDatasetImports = (dataset: string) => {
   const { workspaceId, session, queryClient } = useGrad();
 
   const imports = useQuery({
-    queryKey: [...gradKeys.imports(workspaceId), dataset],
-    queryFn: async ({ signal }) =>
-      (
-        await requireData(
-          gradDatasetApi(requireGradSession(session)).GET("/v1/imports", {
-            params: { query: { dataset, limit: 200 } },
+    queryKey: datasetImportsKey(workspaceId, dataset),
+    queryFn: async ({ signal }) => {
+      const api = gradDatasetApi(requireGradSession(session));
+      const own: GradImportJob[] = [];
+      let cursor: string | undefined;
+      for (let pages = 0; pages < IMPORT_PAGES_UNFILTERED; pages += 1) {
+        const page = await requireData(
+          api.GET("/v1/imports", {
+            params: {
+              query: { dataset, limit: 200, ...(cursor ? { cursor } : {}) },
+            },
             signal,
           }),
-        )
-      ).data.filter((job) => job.dataset === dataset), // in case ?dataset= is ignored
+        );
+        own.push(...page.data.filter((job) => job.dataset === dataset));
+        // A filtering server lists only this dataset: its first page is enough.
+        if (page.data.every((job) => job.dataset === dataset)) break;
+        if (!page.next_cursor) break;
+        cursor = page.next_cursor;
+      }
+
+      return own;
+    },
     enabled: Boolean(session && dataset),
     refetchInterval: (query) =>
       query.state.data?.some(

@@ -92,6 +92,15 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(('promtool', '--promtool'), tool.requires_unless)
 
+    def test_a_path_flag_is_resolved_from_the_callers_directory(self):
+        from gradctl import repotools
+        here = os.getcwd()
+        self.assertEqual(
+            repotools.absolute_paths(['--grad', 'grad', '--check', '--grad=../g', '/abs'], ('--grad',)),
+            ['--grad', os.path.join(here, 'grad'), '--check', f'--grad={os.path.abspath("../g")}', '/abs'])
+        tool = next(t for t in repotools.TOOLS if (t.group, t.name) == ('product', 'sync-grad-docs'))
+        self.assertEqual(tool.path_flags, ('--grad',))
+
     def test_commands_json_is_one_document(self):
         code, out, _ = run('commands', '--json', state=OFFLINE)
         self.assertEqual(code, 0)

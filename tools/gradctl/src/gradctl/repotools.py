@@ -32,6 +32,8 @@ class Tool:
     requires: tuple[str, ...] = ()
     # Binaries the script finds on PATH unless a flag names one: (binary, flag).
     requires_unless: tuple[tuple[str, str], ...] = ()
+    # Flags whose value is a path the caller gives relative to their own directory.
+    path_flags: tuple[str, ...] = ()
 
 
 def python(path: str) -> tuple[str, ...]:
@@ -134,7 +136,7 @@ TOOLS = (
     Tool('product', 'sync-grad-docs', (('node', 'product/website/scripts/sync-grad-docs.mjs'),),
          "Copy the training docs' API reference, error codes and changelog and the console's dataset client "
          'from a grad checkout (--grad PATH; --check verifies; --console-dataset-only)',
-         network=False, requires=('node', 'pnpm')),
+         network=False, requires=('node', 'pnpm'), path_flags=('--grad',)),
 
     # Agent skills.
     Tool('research', 'efficiency', (python('.agents/skills/experiment-run/scripts/research_efficiency.py'),),
@@ -156,30 +158,40 @@ GROUPS = {
 }
 
 
+def absolute_paths(args: list[str], flags: tuple[str, ...]) -> list[str]:
+    """Resolve the values of `flags` (`--flag PATH` or `--flag=PATH`) against the current directory."""
+    out = list(args)
+    for i, arg in enumerate(out):
+        for flag in flags:
+            if arg == flag and i + 1 < len(out):
+                out[i + 1] = os.path.abspath(out[i + 1])
+            elif arg.startswith(flag + '='):
+                out[i] = f'{flag}={os.path.abspath(arg[len(flag) + 1:])}'
+    return out
+
+
 def runner(tool: Tool):
     def run(ctx: Context) -> Result:
         root = ctx.repo()
         steps = [[sys.executable if part == '{python}' else part for part in step] for step in tool.steps]
-        # Extra arguments go to the last step, the tool itself.
-        steps[-1] += ctx.args.forwarded
-        given = ctx.args.forwarded
+        # Extra arguments go to the last step, the tool itself. Tools run from
+        # the repository root, so path flags are made absolute from the caller's directory.
+        given = absolute_paths(ctx.args.forwarded, tool.path_flags)
+        steps[-1] += given
         located = [binary for binary, flag in tool.requires_unless
                    if not any(arg == flag or arg.startswith(flag + '=') for arg in given)]
         for binary in (*(step[0] for step in steps), *tool.requires, *located):
             if not shutil.which(binary):
                 raise DependencyMissing(binary)
         runs = []
-        # Tools run from the repository root; GRADCTL_CWD lets one resolve a
-        # relative path argument against the caller's directory instead.
-        env = {**os.environ, 'GRADCTL_CWD': os.getcwd()}
         for step in steps:
             # An interactive tool shows a URL or prompt as it runs; under --json its stdout is stderr.
             if ctx.json and not tool.interactive:
-                result = subprocess.run(step, cwd=root, env=env, capture_output=True, text=True)
+                result = subprocess.run(step, cwd=root, capture_output=True, text=True)
                 runs.append({'argv': step, 'exit_code': result.returncode, 'stdout': result.stdout,
                              'stderr': result.stderr})
             else:
-                result = subprocess.run(step, cwd=root, env=env)
+                result = subprocess.run(step, cwd=root)
                 runs.append({'argv': step, 'exit_code': result.returncode})
             if result.returncode:
                 # Exit 1: the tool's own code could collide with gradctl's (2 usage, 3 tailnet, ...).

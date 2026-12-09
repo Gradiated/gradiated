@@ -6,6 +6,7 @@
      node scripts/sync-grad-docs.mjs --grad ../../../grad
      node scripts/sync-grad-docs.mjs --grad ../../../grad --check   # fail on drift
      node scripts/sync-grad-docs.mjs --grad ../../../grad --console-dataset-only [--check]
+     node scripts/sync-grad-docs.mjs --grad ../../../grad --docs-only [--check]   # older grad tags
 
    Output: src/docs/training/generated/{api,error-codes,changelog,changelog-markdown}.json.
    Release steps: README.md, "Training docs". */
@@ -66,27 +67,30 @@ const args = process.argv.slice(2);
 const gradArg = args[args.indexOf("--grad") + 1];
 if (!args.includes("--grad") || !gradArg) {
   console.error(
-    "usage: sync-grad-docs.mjs --grad PATH [--check] [--console-dataset-only]",
+    "usage: sync-grad-docs.mjs --grad PATH [--check] [--console-dataset-only | --docs-only]",
   );
   process.exit(2);
 }
-// gradctl runs this from the repository root and passes the caller's
-// directory, so a relative --grad means what the caller typed.
-const grad = resolve(process.env.GRADCTL_CWD ?? process.cwd(), gradArg);
+const grad = resolve(gradArg);
 const check = args.includes("--check");
 const spec = parse(readFileSync(join(grad, "spec/openapi.yaml"), "utf8"));
 
 const consoleOnly = args.includes("--console-dataset-only");
+const docsOnly = args.includes("--docs-only");
 /* The console's dataset client. Its module (prettier, and the console's
    openapi-typescript) loads only here, so the docs outputs don't need them.
-   A grad release from before dataset history has no client to sync, so the
-   default run skips it with a note. Missing dependencies skip it only when
-   generating: --check and --console-dataset-only fail instead. */
+   Generation skips it with a note when the spec has no dataset version
+   history (a grad release before it) or its dependencies are missing; --check
+   fails instead, unless --docs-only leaves the client out (for older tags). */
 const syncConsole = async () => {
-  if (!consoleOnly && !spec.paths?.["/v1/datasets/{name}/versions"]?.get) {
-    console.log(
-      "Skipped the console dataset client: this grad spec has no dataset version history.",
-    );
+  if (docsOnly) return true;
+  if (!spec.paths?.["/v1/datasets/{name}/versions"]?.get) {
+    const reason = "this grad spec has no dataset version history";
+    if (check || consoleOnly)
+      throw new Error(
+        `${reason}; pass --docs-only to check only the docs (older grad tags)`,
+      );
+    console.log(`Skipped the console dataset client: ${reason}.`);
 
     return true;
   }

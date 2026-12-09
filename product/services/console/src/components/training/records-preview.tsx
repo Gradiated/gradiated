@@ -393,6 +393,7 @@ export const RecordsPreview = ({
   onVersionUnreadable,
   onLoadEarlier,
   loadingEarlier = false,
+  loadEarlierFailed = false,
 }: {
   dataset: string;
   /** Readable versions, newest first. */
@@ -406,6 +407,8 @@ export const RecordsPreview = ({
   /** Loads another page of version history, when there is one. */
   onLoadEarlier?: () => void;
   loadingEarlier?: boolean;
+  /** The last page of history failed to load; the loaded versions stay. */
+  loadEarlierFailed?: boolean;
 }) => {
   const records = useDatasetRecords(dataset, version);
   const refusal =
@@ -442,14 +445,25 @@ export const RecordsPreview = ({
           className="min-w-44 bg-card"
         />
         {onLoadEarlier ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={loadingEarlier}
-            onClick={onLoadEarlier}
-          >
-            {loadingEarlier ? "Loading…" : "Load earlier versions"}
-          </Button>
+          <>
+            {loadEarlierFailed && !loadingEarlier ? (
+              <span role="alert" className="text-xs text-destructive">
+                Couldn&apos;t load earlier versions.
+              </span>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={loadingEarlier}
+              onClick={onLoadEarlier}
+            >
+              {loadingEarlier
+                ? "Loading…"
+                : loadEarlierFailed
+                  ? "Retry"
+                  : "Load earlier versions"}
+            </Button>
+          </>
         ) : null}
       </div>
       {partMissing ? (

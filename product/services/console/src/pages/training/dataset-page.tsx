@@ -32,6 +32,7 @@ import {
   useDataset,
   useDatasetImports,
   useDatasetVersions,
+  isMissingDataset,
   useSources,
   versionsUnsupported,
 } from "@/hooks/use-grad";
@@ -40,8 +41,6 @@ import {
   recordVersions,
   type DatasetVersion,
 } from "@/lib/grad/dataset-versions";
-import { httpStatus } from "@/lib/errors";
-import { gradErrorCode } from "@/lib/grad/errors";
 import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
 import type { Dataset } from "@/lib/grad/types";
@@ -87,10 +86,7 @@ const DatasetPageBody = ({ name }: { name: string }) => {
 
   // A dataset deleted while the page is open shows as missing; any other
   // failed background refetch keeps the cached dataset (and open dialogs).
-  if (
-    httpStatus(dataset.error) === 404 &&
-    gradErrorCode(dataset.error) === "dataset_not_found"
-  ) {
+  if (isMissingDataset(dataset.error)) {
     return (
       <ConsolePage page="training" title={name} width="wide" back={back}>
         <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
@@ -246,6 +242,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
                   ? {
                       onLoadEarlier: () => void versions.fetchNextPage(),
                       loadingEarlier: versions.isFetchingNextPage,
+                      loadEarlierFailed: versions.isFetchNextPageError,
                     }
                   : {})}
               />
@@ -318,6 +315,7 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
               subject="imports"
               retrying={imports.isFetching}
               onRetry={() => void imports.refetch()}
+              className="rounded-xl border bg-card"
             />
           ) : imports.data?.length ? (
             <ImportsTable imports={imports.data} />
@@ -400,6 +398,12 @@ const VersionsTable = ({
 
   if (versions.isPending)
     return <Skeleton className="h-40 w-full rounded-xl" />;
+  if (isMissingDataset(versions.error))
+    return (
+      <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
+        This dataset doesn&apos;t exist. It may have been deleted.
+      </p>
+    );
   if (versions.isError && !versions.data && versionsUnsupported(versions.error))
     return (
       <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
@@ -413,6 +417,7 @@ const VersionsTable = ({
         subject="versions"
         retrying={versions.isFetching}
         onRetry={() => void versions.refetch()}
+        className="rounded-xl border bg-card"
       />
     );
   }
@@ -483,12 +488,21 @@ const VersionsTable = ({
       </Table>
       {versions.hasNextPage ? (
         <div className="p-4 text-center">
+          {versions.isFetchNextPageError && !versions.isFetchingNextPage ? (
+            <p role="alert" className="mb-2 text-xs text-destructive">
+              Couldn&apos;t load earlier versions.
+            </p>
+          ) : null}
           <Button
             variant="outline"
             disabled={versions.isFetchingNextPage}
             onClick={() => void versions.fetchNextPage()}
           >
-            {versions.isFetchingNextPage ? "Loading…" : "Load earlier versions"}
+            {versions.isFetchingNextPage
+              ? "Loading…"
+              : versions.isFetchNextPageError
+                ? "Retry"
+                : "Load earlier versions"}
           </Button>
         </div>
       ) : null}

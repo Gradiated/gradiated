@@ -176,8 +176,9 @@ and navigation entry in `src/pages/DocsPage.tsx`, then run `pnpm build`.
 the changelog from a grad checkout into `src/docs/training/generated/`, and regenerates the
 console's dataset history client (`services/console/src/api/grad-dataset-schema.ts`) from the
 same OpenAPI document. A relative `GRAD` is read from your current directory. `--check`
-fails on drift in any of them, or when the console client can't be checked;
-`--console-dataset-only` syncs or checks only the console client. grad's `scripts/check-docs-snippets.py` runs and
+fails on drift in any of them, or when the console client can't be checked (including a
+grad spec without dataset version history); `--docs-only` leaves the client out, for
+older grad tags, and `--console-dataset-only` syncs or checks only the client. grad's `scripts/check-docs-snippets.py` runs and
 compiles the code blocks.
 
 At a grad release, with `V` the new version (for example `0.2.0-alpha.8`), `OLD` the

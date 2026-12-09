@@ -34,8 +34,11 @@ export const authorizedFetch =
     if (requestUrl(input).origin !== apiOrigin) return send(input, init);
 
     // Sending a Request consumes its body, so the resend after a 401 needs a
-    // copy taken before the first send (openapi-fetch passes a Request).
-    const resend = input instanceof Request ? input.clone() : input;
+    // copy taken before the first send (openapi-fetch passes a Request). A
+    // bodiless one (GET) can be sent twice as is. Large uploads go to
+    // presigned URLs with the plain fetch, so a copied body here is small.
+    const resend =
+      input instanceof Request && input.body !== null ? input.clone() : input;
 
     const attempt = async (request: RequestInfo | URL, renew: boolean) => {
       const headers = new Headers(

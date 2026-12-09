@@ -37,19 +37,21 @@ If a matching source already exists, set `source_id` to the `src_…` ID from `g
 ### Run the sync and inspect the row
 
 ```bash
-import_id=$(grad sources sync "$source_id" --wait --json | jq -er '.data.id')
+sync=$(grad sources sync "$source_id" --wait --json)
+import_id=$(jq -er '.data.id' <<<"$sync")
+version=$(jq -er '.data.dataset_version' <<<"$sync")
 grad datasets versions support-prod
-grad datasets records support-prod --version 1 --table --limit 5
+grad datasets records support-prod --version "$version" --table --limit 5
 ```
 
-For one newly visible trace, expect `1 new` and `0 updated`, with a dataset version in the completed sync. Use the actual version number printed by the sync in the commands above. If the version is `pending`, run `grad datasets versions support-prod` again after the fold makes it `ready`. Copy the record ID from the records table and inspect it in that version.
+For one newly visible trace, expect `1 new` and `0 updated`, with a dataset version in the completed sync; `version` holds that number. If the sync changed nothing, it has no version and `jq` stops here: see the troubleshooting step below. If the version is `pending`, run `grad datasets versions support-prod` again after the fold makes it `ready`. Copy the record ID from the records table and inspect it in that version.
 
 ```bash
-record_id=$(grad datasets records support-prod --version 1 --limit 1 --json | jq -er '.data.data[0].id')
-grad datasets record support-prod "$record_id" --version 1 --raw --json
+record_id=$(grad datasets records support-prod --version "$version" --limit 1 --json | jq -er '.data.data[0].id')
+grad datasets record support-prod "$record_id" --version "$version" --raw --json
 ```
 
-Set `record_id` to the Grad record ID from the previous command. `--raw` includes the Langfuse IDs and source payloads. Omitting it shows the normalized record. To download a full version with raw data, run `grad datasets export support-prod --version 1 --raw`.
+Set `record_id` to the Grad record ID from the previous command. `--raw` includes the Langfuse IDs and source payloads. Omitting it shows the normalized record. To download a full version with raw data, run `grad datasets export support-prod --version "$version" --raw`.
 
 If the first sync completes with no changes, inspect that sync's job instead of syncing again. `import_id` holds the `imp_…` ID the sync command returned; `grad imports get` shows the job's counts:
 

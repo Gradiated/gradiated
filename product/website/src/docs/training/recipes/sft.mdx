@@ -2,7 +2,6 @@
 
 <DocsLead>Tune a model to respond in the style you need it to.</DocsLead>
 
-
 SFT is a useful tool when you'd like a model to respond with a particular tone or structure.
 
 It teaches a model by example from a set of hundreds or thousands of correct and desirable responses. The result is a model that responds more like your collection of excellent examples.
@@ -10,8 +9,6 @@ It teaches a model by example from a set of hundreds or thousands of correct and
 ## Before getting started
 
 ### When is SFT a good fit?
-
-The following are ideas and examples.
 
 - **Structured data extraction.** Using a model to extract structured JSON from things like receipts, invoices, and emails often requires a detailed system prompt. SFT can teach a model your desired structured output and train it on every example of good behaviour that you have. This is more effective than putting a handful of examples in the system prompt.
 
@@ -32,7 +29,7 @@ The following are ideas and examples.
 Quality data is the most important requirement for Supervised Fine-Tuning. Your model will learn only from the data provided, and fewer high quality examples are better than a mixed bag.
 
 Your examples should showcase what a desirable and correct response looks like.
-Upload a JSONL file that adheres to the standard [OpenAI chat format](/docs/training/trajectories/#start-from-chat-messages).
+Upload a JSONL file that adheres to the standard [OpenAI chat completions format](/docs/training/trajectories/#start-from-chat-messages).
 
 Each record can contain many messages between the user and assistant, but a record should end with the answer you'd most like your model to learn from. By default, the last assistant message will be the target of training.
 
@@ -112,8 +109,9 @@ The best test is your own. Try the model in the Playground (`grad ui`) on real r
 </DocsStep>
 </DocsSteps>
 
-
 ## Use your model
+
+You can use the Anthropic SDK or OpenAI SDK to start sending requests to your fine-tuned model. A direct HTTP call also works. In the example below we use the OpenAI SDK.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -152,15 +150,14 @@ console.log(resp.choices[0].message.content);
   </DocsCodeTab>
 </DocsCodeTabs>
 
-
 ## Settings
 
-| Flag         | Default         | When to change it                                                                      |
-| ------------ | --------------- | -------------------------------------------------------------------------------------- |
+| Flag         | Default         | When to change it                                                                             |
+| ------------ | --------------- | --------------------------------------------------------------------------------------------- |
 | `--model`    | `qwen/qwen3-8b` | Pick a smaller model for faster, cheaper answers, or a larger one if the task is challenging. |
-| `--epochs`   | `1`             | If you have a small dataset, or the plan warns that there are too few steps, raise it. |
-| `--thinking` | `auto`          | If your answers don't include reasoning, set it to `off`.                              |
-| `--train-on` | `last`          | Set it to `all_assistant` to train on every assistant turn of multi-turn agent traces. |
+| `--epochs`   | `1`             | If you have a small dataset, or the plan warns that there are too few steps, raise it.        |
+| `--thinking` | `auto`          | If your answers don't include reasoning, set it to `off`.                                     |
+| `--train-on` | `last`          | Set it to `all_assistant` to train on every assistant turn of multi-turn agent traces.        |
 
 See the [training parameters reference](/docs/reference/training-parameters/#sftrecipe) for every option.
 

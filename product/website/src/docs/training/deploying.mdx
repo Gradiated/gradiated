@@ -5,7 +5,7 @@
   trained artifact on your own vLLM or SGLang fleet.
 </DocsLead>
 
-Every training run exports a versioned, immutable `Artifact` (`fast-diff-merge@2026-11-26-1`). Deploy a decision model to Gradiated Cloud with `grad deploy`, or download any artifact and serve it on your own GPUs. Hosted publishing for other artifact types is rolling out.
+Every training run exports a versioned, immutable `Artifact` (`fast-diff-merge@2026-11-26-1`). Deploy a decision model to Gradiated Cloud with `grad deploy`, or download any artifact and serve it on your own GPUs.
 
 <DocsRunLifecycle start="artifact" />
 
@@ -63,12 +63,6 @@ print(art.manifest["base_model_repo"], art.manifest["base_model_revision"])
 Because every artifact version is immutable, rollbacks simply point your server or traffic router back at the previous version's directory. Log production outcomes to your observability tool and connect a [source](/docs/training/trajectories/#send-feedback-from-production) to close the training loop.
 
 ## Host on Gradiated Cloud
-
-<DocsCallout label="Available for decision models">
-  Decision models deploy to Gradiated Cloud today with `grad deploy` or the
-  console's **Deploy**. Hosted publishing for other artifact types is still
-  rolling out; until then, serve them yourself as shown above.
-</DocsCallout>
 
 Publishing turns a workspace artifact into a model version (`your-org/<name>`) from the CLI, the console, or the Cloud Models API, with no GPU fleet to manage.
 

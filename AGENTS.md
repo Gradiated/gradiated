@@ -62,7 +62,7 @@ This repository is the complete project state for the research and product-build
 
 ## Pull request reviews
 
-Every PR to `main` needs one approving review, from the `gradiated-review` app or a person with write access who is not the author. The `.github/workflows/ai-review-gate.yml` workflow runs both Claude Code (`/code-review`) and Codex (`codex exec review`) in parallel via the tailnet Internal AI Gateway (`tag:ai-review`). Each reviewer posts its findings as `gradiated-review[bot]` as soon as it finishes so feedback arrives immediately, while approval waits for both reviewers to finish.
+Every PR to `main` needs one approving review, from the `gradiated-review` app or a person with write access who is not the author. The `.github/workflows/ai-review-gate.yml` workflow calls the shared [`Gradiated/ai-review`](https://github.com/Gradiated/ai-review) reusable workflow, which runs both Claude Code (`/code-review`) and Codex (`codex exec review`) in parallel via the tailnet Internal AI Gateway (`tag:ai-review`). Each reviewer posts its findings as `gradiated-review[bot]` as soon as it finishes so feedback arrives immediately, while approval waits for both reviewers to finish.
 
 The `gradiated-review` GitHub App approves when all of these hold:
 

@@ -209,7 +209,8 @@ healthy. S3 versioning keeps previous entry points for recovery.
   (Gitleaks secret scanning, scan-policy checks and report-only Semgrep; see
   `.github/workflows/security.yml`). It also requires one approving review,
   from the `gradiated-review` app or a person with write access who is not the
-  author. `.github/workflows/ai-review-gate.yml` still posts an informational
+  author. `.github/workflows/ai-review-gate.yml` (backed by the shared
+  `Gradiated/ai-review` reusable workflow) still posts an informational
   `AI review passed` status, which is no longer required. The same workflow runs
   Claude Code (`/code-review`) and Codex (`codex exec review`) in parallel via
   the tailnet Internal AI Gateway (`tag:ai-review` -> `tag:internal-ai-gateway:8317`)

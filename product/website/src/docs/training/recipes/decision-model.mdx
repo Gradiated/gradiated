@@ -96,7 +96,7 @@ In this tutorial we'll train a decision model to identify prompt injection attem
 <DocsSteps id="decision-model-quickstart">
 <DocsStep title="Download the example records">
 
-This dataset includes 1,733 prompts labelled with whether it is a prompt injection attempt.
+This dataset includes 1,733 prompts labelled with whether each is a prompt injection attempt.
 
 ```bash
 curl -LO https://www.gradiated.com/examples/prompt-injection.jsonl
@@ -208,7 +208,7 @@ See the [training parameters reference](/docs/reference/training-parameters/#dec
 
 ## Training recipe
 
-If you want to run the training jobs in CI, or in a cron job in your code, the following outlines how to do so with the `grad` SDK.
+If you want to run the training jobs in CI, or in a cron job in your code, the following outlines how to do so with the `grad` SDKs.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">

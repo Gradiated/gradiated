@@ -220,6 +220,7 @@ export const DocsBottomBar = ({
                         aria-current={
                           item.href === current ? "page" : undefined
                         }
+                        aria-label={item.ariaLabel}
                         className="gr-fab-link"
                         key={item.href}
                         to={item.href}

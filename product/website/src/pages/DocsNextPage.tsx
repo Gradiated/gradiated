@@ -379,11 +379,14 @@ const docsNavigation: SectionNavigationGroup[] = navigation.map((group) => ({
   heading: group.heading,
   items: group.items.map((item) => {
     const document = documents[item];
-    return {
-      href: document.path,
-      label:
-        "sidebarLabel" in document ? document.sidebarLabel : document.title,
-    };
+    const label =
+      "sidebarLabel" in document ? document.sidebarLabel : document.title;
+    const link = { href: document.path, label };
+
+    if (label !== "Overview") return link;
+
+    const topic = document.title === label ? group.heading : document.title;
+    return { ...link, ariaLabel: `Overview of ${topic.toLowerCase()}` };
   }),
 }));
 

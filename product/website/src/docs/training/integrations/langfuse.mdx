@@ -23,6 +23,8 @@ The default host is `https://cloud.langfuse.com`. For Langfuse Cloud US, pass `-
 
 For scripts, `grad integrations add langfuse --from-env` reads `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and the optional `LANGFUSE_HOST`.
 
+For self-hosted Langfuse, use a v4 release that exposes Observations API v2 (`/api/public/v2/observations`) and Scores API v3 (`/api/public/v3/scores`). [Langfuse Public API](https://langfuse.com/docs/api-and-data-platform/features/public-api)
+
 ### 2. Choose what to import
 
 A source connects a Langfuse project to a dataset in Grad and decides which traces it should pull. This command creates the dataset if needed and limits the first sync to traces tagged `grad-training`.
@@ -36,7 +38,9 @@ Use your integration name after `--from` if it differs from `langfuse`. Copy the
 
 ### 3. Run a sync and check the dataset
 
-Replace `SOURCE_ID` with the ID you copied.
+Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below.
+
+Replace `SOURCE_ID` with the ID you copied. For the first sync, use a trace logged at least 10 minutes ago. Grad defers newer traces by default.
 
 ```bash
 grad sources sync SOURCE_ID --wait
@@ -65,7 +69,7 @@ Each Langfuse trace becomes one Grad record. Grad uses the trace's root observat
 
 Grad skips categorical and text scores. A correction is stored separately from the original assistant message, so check which field your training recipe uses before training on corrected answers.
 
-If new feedback arrives after a record syncs it will be added to that record on the next sync.
+New scores can update records that have already synced. If you edit an existing score more than an hour after it was created, use a full sync to pick up the edit.
 
 If you find that data did not sync properly or you want to resync from scratch, you can do that with `grad sources sync SOURCE_ID --full --wait` to rebuild the dataset as a new version from the source's current filters.
 
@@ -101,6 +105,8 @@ Use the score name and threshold from your own project. For this SFT example, in
 ## Sync and train from an SDK
 
 Use the `src_…` ID from step 2 to sync the same source from a background job or CI.
+
+Leave this source unscheduled in Grad when your SDK job manages syncs. A manual request can reuse a recent scheduled sync, whose records may still be waiting for the next dataset version.
 
 Each example waits for the sync to finish, then starts an SFT run on the source's dataset with a $5 spending cap. Use a source whose dataset contains assistant replies you want the model to learn. The printed run ID lets you follow progress with `grad runs watch RUN_ID`.
 

@@ -11,13 +11,13 @@ Start with a Braintrust project log that has a completed root span with an input
 
 ### 1. Connect Braintrust
 
-In Braintrust, open **Settings → Organization → API keys** and create a key with read access to the project. Grad prompts for the key. [Braintrust API keys](https://www.braintrust.dev/articles/how-to-log-and-trace-claude-api-calls)
+In Braintrust, open **Settings → API keys** and create a key as a user who can read the project. Grad prompts for the key. [Braintrust API authentication](https://docs.braintrust.dev/admin/authentication#api-authentication)
 
 ```bash
 grad integrations add braintrust
 ```
 
-The default host is `https://api.braintrust.dev`. If your project uses a separate data plane, pass its API URL with `--host`. For scripts, `--from-env` reads `BRAINTRUST_API_KEY`.
+The default host is `https://api.braintrust.dev`. For the EU data plane, pass `--host https://api-eu.braintrust.dev`. For a self-hosted data plane, pass its API URL with `--host`. For scripts, `--from-env` reads `BRAINTRUST_API_KEY`.
 
 ### 2. Choose a project
 
@@ -31,6 +31,8 @@ grad sources add agent-traces --from braintrust \
 Use your integration name after `--from` if it differs from `braintrust`. To test with a subset, add `--filter 'tags=["grad-training"]'` and use a tag present on the root spans.
 
 ### 3. Run a sync and check the dataset
+
+Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below.
 
 Replace `SOURCE_ID` with the ID you copied.
 

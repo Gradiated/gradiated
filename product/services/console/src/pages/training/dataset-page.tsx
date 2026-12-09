@@ -354,7 +354,7 @@ const VersionsTable = ({
             <TableRow key={version.version}>
               <TableCell className="h-12 pl-5 font-medium tabular-nums">
                 v{version.version}
-                {version.version === dataset.version ? (
+                {version.version === dataset.readyVersion ? (
                   <span className="ml-2 text-xs font-normal text-muted-foreground">
                     {" current"}
                   </span>

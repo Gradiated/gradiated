@@ -271,7 +271,7 @@ _ = source.Update(ctx, grad.SourceUpdate{MaxRecordsPerDay: &noCap})
   </DocsCodeTab>
 </DocsCodeTabs>
 
-Updates apply on the next sync. Use `grad sources sync <id> --full` to reconsider available history under the new settings. Providers with timestamp-based reads also support repair of an explicit `[from, to)` range. Schedules use five-field UTC cron with a one-minute minimum interval.
+Updates apply on the next sync. `grad sources sync <id> --full` rereads the provider's available history and applies the current filters and sample rate to every record it rereads: a record that no longer matches is hidden in the new version (not deleted), and records the provider no longer returns are kept. Providers with timestamp-based reads also support repair of an explicit `[from, to)` range. Schedules use five-field UTC cron with a one-minute minimum interval.
 
 ## Versions
 

@@ -1,3 +1,4 @@
+import { newIdempotencyKey } from "@gradiated/grad";
 import { Link } from "@tanstack/react-router";
 import { LoaderCircle, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -85,7 +86,7 @@ export const SourcesTable = ({
               const syncing =
                 source.lastSync?.status === "queued" ||
                 source.lastSync?.status === "running" ||
-                (sync.isPending && sync.variables === source.id);
+                (sync.isPending && sync.variables?.id === source.id);
               const schedule = source.schedule
                 ? formatCronSchedule(source.schedule)
                 : null;
@@ -189,20 +190,26 @@ export const SourcesTable = ({
                           : "Only workspace admins can sync sources."
                       }
                       onClick={() =>
-                        sync.mutate(source.id, {
-                          onSuccess: (job) => {
-                            const request = job.sync_request;
-                            if (request?.disposition === "reused") {
-                              toast.info(
-                                `Using the previous sync. Retry in ${request.retry_after_seconds ?? 1}s.`,
-                              );
-                            } else if (request?.disposition === "active") {
-                              toast.info("A sync is already running.");
-                            } else {
-                              toast.success("Sync queued");
-                            }
+                        sync.mutate(
+                          {
+                            id: source.id,
+                            idempotencyKey: newIdempotencyKey(),
                           },
-                        })
+                          {
+                            onSuccess: (job) => {
+                              const request = job.sync_request;
+                              if (request?.disposition === "reused") {
+                                toast.info(
+                                  `Using the previous sync. Retry in ${request.retry_after_seconds ?? 1}s.`,
+                                );
+                              } else if (request?.disposition === "active") {
+                                toast.info("A sync is already running.");
+                              } else {
+                                toast.success("Sync queued");
+                              }
+                            },
+                          },
+                        )
                       }
                     >
                       {syncing ? (
@@ -275,11 +282,15 @@ const SyncDetails = ({ sync }: { sync: NonNullable<ImportJob["sync"]> }) => (
         </div>
       ))}
     </dl>
-    {sync.from || sync.to ? (
+    {sync.to ? (
       <p>
         Read{" "}
         {sync.from ? <Timestamp value={sync.from} /> : "from the beginning"}{" "}
         through <Timestamp value={sync.to} />.
+      </p>
+    ) : sync.from ? (
+      <p>
+        Read from <Timestamp value={sync.from} />.
       </p>
     ) : null}
     {sync.reconciled_from ? (
@@ -353,11 +364,7 @@ export const ImportsTable = ({
               ) : null}
             </TableCell>
             <TableCell className="py-3 text-right tabular-nums">
-              {job.sync
-                ? formatCount(job.sync.new_rows)
-                : isSourceSync(job)
-                  ? "—"
-                  : formatCount(job.imported_count)}
+              {formatCount(job.sync?.new_rows ?? job.imported_count)}
             </TableCell>
             <TableCell className="py-3 text-right tabular-nums">
               {job.sync ? formatCount(job.sync.updated_rows) : "—"}

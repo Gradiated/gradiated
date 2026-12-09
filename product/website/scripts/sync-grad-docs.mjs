@@ -1,9 +1,11 @@
 /* Copies what the training docs generate from the grad repository:
    the public operations of spec/openapi.yaml, the error codes grad-server
-   answers with, and CHANGELOG.md.
+   answers with, and CHANGELOG.md. It also regenerates the console's typed
+   client for dataset history (services/console/src/api/grad-dataset-schema.ts).
 
      node scripts/sync-grad-docs.mjs --grad ../../../grad
      node scripts/sync-grad-docs.mjs --grad ../../../grad --check   # fail on drift
+     node scripts/sync-grad-docs.mjs --grad ../../../grad --console-dataset-only [--check]
 
    Output: src/docs/training/generated/{api,error-codes,changelog,changelog-markdown}.json.
    Release steps: README.md, "Training docs". */
@@ -64,17 +66,22 @@ const KEEP = [
 const args = process.argv.slice(2);
 const gradArg = args[args.indexOf("--grad") + 1];
 if (!args.includes("--grad") || !gradArg) {
-  console.error("usage: sync-grad-docs.mjs --grad PATH [--check]");
+  console.error(
+    "usage: sync-grad-docs.mjs --grad PATH [--check] [--console-dataset-only]",
+  );
   process.exit(2);
 }
 const grad = resolve(gradArg);
 const check = args.includes("--check");
 const spec = parse(readFileSync(join(grad, "spec/openapi.yaml"), "utf8"));
 
-if (args.includes("--console-dataset-only")) {
-  syncGradDatasetConsole(spec, resolve(websiteRoot, ".."), check);
-  process.exit(0);
-}
+const consoleCurrent = await syncGradDatasetConsole(
+  spec,
+  resolve(websiteRoot, ".."),
+  check,
+);
+if (args.includes("--console-dataset-only"))
+  process.exit(consoleCurrent ? 0 : 1);
 
 const refName = (ref) => ref.replace("#/components/schemas/", "");
 
@@ -307,7 +314,7 @@ const outputs = {
   },
 };
 
-let drift = false;
+let drift = !consoleCurrent;
 for (const [name, value] of Object.entries(outputs)) {
   const path = join(outDir, name);
   const text = `${JSON.stringify(value, null, 1)}\n`;

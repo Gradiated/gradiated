@@ -2,8 +2,11 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { format, resolveConfig } from "prettier";
 
-export const syncGradDatasetConsole = (spec, product, check) => {
+/* Writes (or, with check, compares) the console's typed client for the dataset
+   history operations. Returns false when the committed file is out of date. */
+export const syncGradDatasetConsole = async (spec, product, check) => {
   const consoleDir = join(product, "services/console");
   const destination = join(consoleDir, "src/api/grad-dataset-schema.ts");
   const operations = [
@@ -54,16 +57,25 @@ export const syncGradDatasetConsole = (spec, product, check) => {
       cwd: consoleDir,
       stdio: "inherit",
     });
-    const formatted = execFileSync("pnpm", ["exec", "prettier", output], {
-      cwd: product,
-      encoding: "utf8",
+    // Format as the committed file, so the repository's Prettier config applies.
+    const formatted = await format(readFileSync(output, "utf8"), {
+      ...(await resolveConfig(destination)),
+      filepath: destination,
     });
-    if (check) {
-      if (formatted !== readFileSync(destination, "utf8"))
-        throw new Error(`${destination} needs regeneration`);
-    } else {
-      writeFileSync(destination, formatted);
+    let current = null;
+    try {
+      current = readFileSync(destination, "utf8");
+    } catch {
+      // Not generated yet.
     }
+    if (formatted === current) return true;
+    if (check) {
+      console.error(`${destination} is out of date with the Grad spec`);
+      return false;
+    }
+    writeFileSync(destination, formatted);
+    console.log(`wrote ${destination}`);
+    return true;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

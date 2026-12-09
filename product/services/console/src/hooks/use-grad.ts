@@ -53,6 +53,7 @@ import type {
   CloseTrainerRequest,
   CreateIntegrationRequest,
   CreateSourceRequest,
+  Dataset,
   ImportJob,
   Integration,
   PlanRunRequest,
@@ -731,14 +732,28 @@ export const useDatasets = () => {
   });
 };
 
+/** One dataset's own queries, so a new version refreshes only them. */
+export const datasetKeys = (workspaceId: string, name: string) => ({
+  detail: [...gradKeys.datasets(workspaceId), "detail", name] as const,
+  versions: [...gradKeys.datasets(workspaceId), "versions", name] as const,
+  records: [...gradKeys.datasets(workspaceId), "records", name] as const,
+});
+
+/** Polls while a published version is still being prepared, so `readyVersion` catches up. */
+export const datasetPollInterval = (
+  dataset: Pick<Dataset, "version" | "readyVersion"> | undefined,
+) =>
+  dataset && dataset.version > dataset.readyVersion ? ACTIVE_POLL_MS : false;
+
 export const useDataset = (name: string) => {
   const { workspaceId, session } = useGrad();
 
   return useQuery({
-    queryKey: [...gradKeys.datasets(workspaceId), "detail", name],
+    queryKey: datasetKeys(workspaceId, name).detail,
     queryFn: ({ signal }) =>
       requireSession(session).getDataset(name, { signal }),
     enabled: Boolean(session && name),
+    refetchInterval: (query) => datasetPollInterval(query.state.data),
   });
 };
 
@@ -767,7 +782,7 @@ export const useDatasetRecords = (
   const { workspaceId, session } = useGrad();
 
   return useInfiniteQuery({
-    queryKey: [...gradKeys.datasets(workspaceId), "records", name, version],
+    queryKey: [...datasetKeys(workspaceId, name).records, version],
     queryFn: ({ pageParam, signal }) =>
       requireSession(session).listDatasetRecords(
         name,
@@ -789,7 +804,7 @@ export const useDatasetVersions = (name: string) => {
   const { workspaceId, session } = useGrad();
 
   return useInfiniteQuery({
-    queryKey: [...gradKeys.datasets(workspaceId), "versions", name],
+    queryKey: datasetKeys(workspaceId, name).versions,
     queryFn: ({ pageParam, signal }) =>
       requireData(
         gradDatasetApi(requireGradSession(session)).GET(
@@ -861,16 +876,22 @@ export const useDatasetImports = (dataset: string) => {
         : false,
   });
 
-  const version = Math.max(
-    0,
-    ...(imports.data ?? []).map((job) => job.dataset_version ?? 0),
+  // A sync or import that publishes a version refreshes this dataset's views.
+  // The first load only records the latest version: the views loaded with it.
+  const version = imports.data
+    ? Math.max(0, ...imports.data.map((job) => job.dataset_version ?? 0))
+    : undefined;
+  const seen = useRef<{ dataset: string; version: number } | undefined>(
+    undefined,
   );
   useEffect(() => {
-    if (version > 0)
-      void queryClient.invalidateQueries({
-        queryKey: gradKeys.datasets(workspaceId),
-      });
-  }, [queryClient, workspaceId, version]);
+    if (version === undefined) return;
+    const previous = seen.current;
+    seen.current = { dataset, version };
+    if (previous?.dataset !== dataset || version <= previous.version) return;
+    for (const queryKey of Object.values(datasetKeys(workspaceId, dataset)))
+      void queryClient.invalidateQueries({ queryKey });
+  }, [queryClient, workspaceId, dataset, version]);
 
   return imports;
 };
@@ -992,17 +1013,28 @@ export const useCreateRun = () => {
   });
 };
 
+export interface SyncSourceVariables {
+  id: string;
+  /** From `newIdempotencyKey()`, once per sync the member asks for. */
+  idempotencyKey: string;
+}
+
 export const useSyncSource = () => {
   const { workspaceId, session, queryClient } = useGrad();
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: (id: string) =>
+    // One key per click, reused if the mutation is retried, so a lost
+    // response never queues a second sync.
+    mutationFn: ({ id, idempotencyKey }: SyncSourceVariables) =>
       requireData(
         gradDatasetApi(requireGradSession(session)).POST(
           "/v1/sources/{id}/sync",
           {
-            params: { path: { id } },
+            params: {
+              path: { id },
+              header: { "Idempotency-Key": idempotencyKey },
+            },
             body: { full: false },
           },
         ),

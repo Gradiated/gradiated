@@ -71,12 +71,15 @@ import { PlanSummary } from "@/components/training/plan-summary";
 import { RecordInspectorPanel } from "@/components/training/records-preview";
 import { sourceIdempotencyKey } from "@/components/training/add-source-dialog";
 import { integrationUsage } from "@/components/training/integrations";
+import { ImportsTable } from "@/components/training/sources-table";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
 import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
 import {
+  datasetKeys,
+  datasetPollInterval,
   fetchTrainerOpHistory,
   hasBusyTrainerInPages,
   hasLiveTrainerInPages,
@@ -86,6 +89,7 @@ import {
   trainerActivityKey,
 } from "@/hooks/use-grad";
 import { ApiError } from "@/api/client";
+import type { components as GradDatasetComponents } from "@/api/grad-dataset-schema";
 import { httpStatus } from "@/lib/errors";
 import { integrationSaveMessage } from "@/lib/grad/errors";
 import { formatCronSchedule } from "@/lib/grad/format";
@@ -1307,5 +1311,93 @@ describe("rich router EvalReportCard and PlanSummary rendering", () => {
     expect(html).toContain("360 train · 60 selection · 60 held-out");
     expect(html).toContain("90 sessions");
     expect(html).toContain("p50 250");
+  });
+});
+
+describe("dataset sync changes", () => {
+  type ImportJob = GradDatasetComponents["schemas"]["ImportJob"];
+  const sourceSync = (overrides: Partial<ImportJob>): ImportJob => ({
+    id: "imp_1",
+    workspace_id: "ws",
+    dataset: "support",
+    status: "completed",
+    source: { kind: "source", source_id: "src_1", provider: "langfuse" },
+    connector: "langfuse",
+    attempt: 1,
+    imported_count: 42,
+    dropped_count: 0,
+    detected_scores: [],
+    drop_reasons: [],
+    dataset_version: 3,
+    error: null,
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    ...overrides,
+  });
+  const stats = (
+    overrides: Partial<NonNullable<ImportJob["sync"]>>,
+  ): NonNullable<ImportJob["sync"]> => ({
+    fetched_traces: 10,
+    fetched_scores: 0,
+    new_rows: 7,
+    updated_rows: 3,
+    filtered_rows: 0,
+    deferred_rows: 0,
+    sampled_out_rows: 0,
+    capped_rows: 0,
+    error_count: 0,
+    from: null,
+    to: null,
+    reconciled_from: null,
+    checkpoint: {},
+    has_more: false,
+    ...overrides,
+  });
+
+  it("polls the dataset until its newest version is ready", () => {
+    expect(datasetPollInterval({ version: 2, readyVersion: 1 })).toBe(10_000);
+    expect(datasetPollInterval({ version: 1, readyVersion: 0 })).toBe(10_000);
+    expect(datasetPollInterval({ version: 2, readyVersion: 2 })).toBe(false);
+    expect(datasetPollInterval(undefined)).toBe(false);
+  });
+
+  it("refreshes one dataset's views, not every dataset", () => {
+    const keys = Object.values(datasetKeys("ws", "support"));
+    expect(keys).toEqual([
+      ["grad", "ws", "datasets", "detail", "support"],
+      ["grad", "ws", "datasets", "versions", "support"],
+      ["grad", "ws", "datasets", "records", "support"],
+    ]);
+  });
+
+  it("counts an older source sync's records as new, with updates unknown", () => {
+    const html = renderToStaticMarkup(
+      createElement(ImportsTable, { imports: [sourceSync({})] }),
+    );
+    const cells = [...html.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map(
+      (match) => match[1],
+    );
+    expect(cells).toContain("42");
+    expect(cells).toContain("—");
+  });
+
+  it("says where a sync read from when it has no end", () => {
+    const open = renderToStaticMarkup(
+      createElement(ImportsTable, {
+        imports: [
+          sourceSync({ sync: stats({ from: "2026-11-30T00:00:00Z" }) }),
+        ],
+      }),
+    );
+    expect(open).toContain("Read from");
+    expect(open).not.toContain("through");
+
+    const closed = renderToStaticMarkup(
+      createElement(ImportsTable, {
+        imports: [sourceSync({ sync: stats({ to: "2026-12-01T00:00:00Z" }) })],
+      }),
+    );
+    expect(closed).toContain("from the beginning");
+    expect(closed).toContain("through");
   });
 });

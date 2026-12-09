@@ -1360,7 +1360,6 @@ describe("dataset sync changes", () => {
     from: null,
     to: null,
     reconciled_from: null,
-    checkpoint: {},
     has_more: false,
     ...overrides,
   });

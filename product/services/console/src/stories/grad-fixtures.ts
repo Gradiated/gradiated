@@ -974,7 +974,6 @@ const sourceStats = (newRows: number, updatedRows: number): SyncStats => ({
   from: day("25"),
   to: day("26"),
   reconciled_from: null,
-  checkpoint: { traces: day("26") },
   has_more: false,
 });
 

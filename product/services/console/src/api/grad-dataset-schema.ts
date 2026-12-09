@@ -180,9 +180,6 @@ export interface components {
       to: string | null;
       /** Format: date-time */
       reconciled_from: string | null;
-      checkpoint: {
-        [key: string]: unknown;
-      };
       has_more: boolean;
     };
     SourceSyncInvocation: {

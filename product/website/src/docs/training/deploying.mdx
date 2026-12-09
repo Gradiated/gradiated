@@ -64,6 +64,8 @@ Because every artifact version is immutable, rollbacks simply point your server 
 
 ## Host on Gradiated Cloud
 
+Gradiated Cloud serves LoRA adapters (from SFT, DPO, GRPO and distillation runs), cartridges, routers and decision models. Merged weights, reward models and embedding encoders aren't served on Cloud; serve those yourself as shown above.
+
 Publishing turns a workspace artifact into a model version (`your-org/<name>`) from the CLI, the console, or the Cloud Models API, with no GPU fleet to manage.
 
 ### Deploy a decision model with `grad deploy`

@@ -4,7 +4,7 @@
 
 SFT is a useful tool when you'd like a model to respond with a particular tone or structure. It can also be used to teach a model desired behaviours, like asking a clarifying question instead of guessing.
 
-SFT teaches a model by example from a set of hundreds or thousands of correct and desirable responses. The result is a model that responds and behaves more like your collection of excellent examples.
+With SFT, your model learns by example. By proving a set of hundreds or thousands of correct and desirable responses, a small model can then learn to respond with the style or behaviours featured in your examples.
 
 ## Before getting started
 
@@ -179,7 +179,7 @@ dataset = client.datasets.get("yoda_sentences")
 
 # 2. Train
 recipe = SFTRecipe(model="qwen/qwen3-0.6b", batch_size=8, epochs=3, thinking="off")
-run = client.runs.create(dataset=dataset, name="yoda-qwen", recipe=recipe, max_cost_usd=0.05).wait()
+run = client.runs.create(dataset=dataset, name="yoda-qwen", recipe=recipe, max_cost_usd=0.10).wait()
 
 # 3. Deploy
 client.deploy(run, model="yoda-qwen")  # or: grad deploy <run> --model yoda-qwen
@@ -207,7 +207,7 @@ const run = await grad.runs
       epochs: 3,
       thinking: "off",
     }),
-    maxCostUsd: 0.05,
+    maxCostUsd: 0.1,
   })
   .wait();
 
@@ -239,7 +239,7 @@ func main() {
 		Recipe: grad.SFTRecipe{Common: grad.Common{
 			Model: "qwen/qwen3-0.6b", BatchSize: 8, Epochs: 3, Thinking: "off",
 		}},
-		MaxCostUSD: 0.05,
+		MaxCostUSD: 0.10,
 	}).Wait(ctx)
 	if err != nil {
 		log.Fatal(err)
@@ -270,7 +270,7 @@ async fn main() -> grad::Result<()> {
     recipe.batch_size = Some(8);
     recipe.epochs = Some(3);
     recipe.thinking = Some(RecipeSpecThinking::Off);
-    let req = PlanRunRequest::new("yoda_sentences", "yoda-qwen", recipe).max_cost_usd(0.05);
+    let req = PlanRunRequest::new("yoda_sentences", "yoda-qwen", recipe).max_cost_usd(0.10);
     let run = client.runs().create(&req, &CreateOptions::default()).await?;
     let run = client.runs().wait(&run.id, &WaitOptions::default()).await?;
 
@@ -286,7 +286,7 @@ async fn main() -> grad::Result<()> {
 
 ```bash
 # 1. Train
-grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.05 --wait
+grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait
 
 # 2. Deploy (<run> is the run ID grad train prints)
 grad deploy <run> --model yoda-qwen

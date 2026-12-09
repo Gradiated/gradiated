@@ -43,36 +43,38 @@ export const sourceSyncLabel = (provider: unknown) => {
 
 /**
  * What a Sync now click did. Grad returns the running sync, or the last one
- * when it started under a minute ago, instead of starting another; older
- * servers say so only with a terminal job or a Retry-After header.
+ * when it started under a minute ago, instead of starting another, and says
+ * which in `sync_request`. Older servers don't, so their reply only names the
+ * job's status.
  */
 export const syncOutcome = (
   job: ImportJob,
-  retryAfterHeader: number | null,
 ): { started: boolean; text: string } => {
-  const disposition = job.sync_request?.disposition;
+  const request = job.sync_request;
   const running = job.status === "queued" || job.status === "running";
-  const retryAfter = job.sync_request?.retry_after_seconds ?? retryAfterHeader;
-  const reused =
-    disposition === "active" ||
-    disposition === "reused" ||
-    (disposition === undefined && (!running || retryAfter !== null));
-  if (reused && running)
-    return { started: false, text: "A sync is already running." };
-  if (reused) {
-    const last =
-      job.status === "failed" ? "The last sync failed." : "Synced recently.";
-
+  if (!request)
     return {
       started: false,
       text:
-        retryAfter === null
-          ? `${last} Try again in a minute.`
-          : `${last} Next sync available in ${retryAfter}s.`,
+        job.status === "running"
+          ? "Sync running"
+          : job.status === "failed"
+            ? "The last sync failed."
+            : "Sync requested",
     };
-  }
+  if (request.disposition === "queued")
+    return { started: true, text: "Sync queued" };
+  if (running) return { started: false, text: "A sync is already running." };
+  const last =
+    job.status === "failed" ? "The last sync failed." : "Synced recently.";
 
-  return { started: true, text: "Sync queued" };
+  return {
+    started: false,
+    text:
+      request.retry_after_seconds === null
+        ? `${last} Try again in a minute.`
+        : `${last} Next sync available in ${request.retry_after_seconds}s.`,
+  };
 };
 
 export const SourcesTable = ({
@@ -230,11 +232,8 @@ export const SourcesTable = ({
                             idempotencyKey: newIdempotencyKey(),
                           },
                           {
-                            onSuccess: ({ job, retryAfterSeconds }) => {
-                              const outcome = syncOutcome(
-                                job,
-                                retryAfterSeconds,
-                              );
+                            onSuccess: (job) => {
+                              const outcome = syncOutcome(job);
                               if (outcome.started) toast.success(outcome.text);
                               else toast.info(outcome.text);
                             },

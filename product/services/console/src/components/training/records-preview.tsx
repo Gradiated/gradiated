@@ -15,6 +15,7 @@ import {
   TableCard,
 } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -24,7 +25,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useDatasetRecords } from "@/hooks/use-grad";
-import { httpStatus } from "@/lib/errors";
+import { versionRefusal } from "@/lib/grad/dataset-versions";
+import {
+  GRAD_ERROR_GUIDANCE,
+  gradErrorCode,
+  gradErrorMessage,
+} from "@/lib/grad/errors";
 import { formatCount } from "@/lib/grad/format";
 import {
   recordDetails,
@@ -378,9 +384,6 @@ export const RecordsTable = ({
   );
 };
 
-// A version that isn't readable on its own: unknown, pending or superseded.
-const VERSION_REFUSALS = new Set([404, 409, 410]);
-
 export const RecordsPreview = ({
   dataset,
   versions,
@@ -388,6 +391,8 @@ export const RecordsPreview = ({
   version,
   onVersionChange,
   onVersionUnreadable,
+  onLoadEarlier,
+  loadingEarlier = false,
 }: {
   dataset: string;
   /** Readable versions, newest first. */
@@ -396,17 +401,22 @@ export const RecordsPreview = ({
   current: number;
   version: number;
   onVersionChange: (version: number) => void;
-  /** The records API refused this (non-current) version: 404, 409 or 410. */
-  onVersionUnreadable?: (version: number) => void;
+  /** The records API refused this (non-current) version, with its reason. */
+  onVersionUnreadable?: (version: number, reason: string) => void;
+  /** Loads another page of version history, when there is one. */
+  onLoadEarlier?: () => void;
+  loadingEarlier?: boolean;
 }) => {
   const records = useDatasetRecords(dataset, version);
-  const refused =
-    records.isError &&
-    version !== current &&
-    VERSION_REFUSALS.has(httpStatus(records.error) ?? 0);
+  const refusal =
+    records.isError && version !== current
+      ? versionRefusal(records.error)
+      : null;
   useEffect(() => {
-    if (refused) onVersionUnreadable?.(version);
-  }, [refused, version, onVersionUnreadable]);
+    if (refusal) onVersionUnreadable?.(version, refusal);
+  }, [refusal, version, onVersionUnreadable]);
+  const partMissing =
+    records.isError && gradErrorCode(records.error) === "dataset_part_missing";
   const rows = records.data?.pages.flatMap((page) => page.data) ?? [];
   const total = records.data?.pages[0]?.total;
 
@@ -431,8 +441,28 @@ export const RecordsPreview = ({
           onValueChange={(value) => onVersionChange(Number(value))}
           className="min-w-44 bg-card"
         />
+        {onLoadEarlier ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={loadingEarlier}
+            onClick={onLoadEarlier}
+          >
+            {loadingEarlier ? "Loading…" : "Load earlier versions"}
+          </Button>
+        ) : null}
       </div>
-      {records.isError ? (
+      {partMissing ? (
+        <p
+          role="alert"
+          className="rounded-xl border bg-card p-5 text-sm text-destructive"
+        >
+          {gradErrorMessage(
+            records.error,
+            GRAD_ERROR_GUIDANCE.dataset_part_missing,
+          )}
+        </p>
+      ) : records.isError ? (
         <LoadFailed
           subject="records"
           retrying={records.isFetching}

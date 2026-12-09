@@ -522,7 +522,36 @@ export const gradHandlers = ({
       );
     }),
     http.get(`${API}/sources`, () => page(sources)),
-    http.post(`${API}/sources/:id/sync`, () => json(imports[0])),
+    http.post(`${API}/sources/:id/sync`, ({ params }) => {
+      const source = sources.find((row) => row.id === params.id) ?? sources[0]!;
+      const now = new Date().toISOString();
+
+      // A new sync: queued, with nothing imported or published yet.
+      return json(
+        {
+          ...imports[0]!,
+          id: "imp_story_sync",
+          dataset: source.dataset,
+          status: "queued",
+          source: {
+            kind: "source",
+            sourceId: source.id,
+            provider: source.provider.kind,
+          },
+          connector: "langfuse",
+          importedCount: 0,
+          droppedCount: 0,
+          dropReasons: [],
+          datasetVersion: null,
+          error: null,
+          sync: undefined,
+          syncRequest: { disposition: "queued", retryAfterSeconds: null },
+          createdAt: now,
+          updatedAt: now,
+        },
+        { status: 202 },
+      );
+    }),
     http.post(`${API}/datasets/:name/sources`, ({ params }) =>
       json({ ...sources[0]!, id: "src_new", dataset: String(params.name) }),
     ),

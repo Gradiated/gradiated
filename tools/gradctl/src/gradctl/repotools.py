@@ -10,6 +10,7 @@ tool's own help.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -168,14 +169,17 @@ def runner(tool: Tool):
             if not shutil.which(binary):
                 raise DependencyMissing(binary)
         runs = []
+        # Tools run from the repository root; GRADCTL_CWD lets one resolve a
+        # relative path argument against the caller's directory instead.
+        env = {**os.environ, 'GRADCTL_CWD': os.getcwd()}
         for step in steps:
             # An interactive tool shows a URL or prompt as it runs; under --json its stdout is stderr.
             if ctx.json and not tool.interactive:
-                result = subprocess.run(step, cwd=root, capture_output=True, text=True)
+                result = subprocess.run(step, cwd=root, env=env, capture_output=True, text=True)
                 runs.append({'argv': step, 'exit_code': result.returncode, 'stdout': result.stdout,
                              'stderr': result.stderr})
             else:
-                result = subprocess.run(step, cwd=root)
+                result = subprocess.run(step, cwd=root, env=env)
                 runs.append({'argv': step, 'exit_code': result.returncode})
             if result.returncode:
                 # Exit 1: the tool's own code could collide with gradctl's (2 usage, 3 tailnet, ...).

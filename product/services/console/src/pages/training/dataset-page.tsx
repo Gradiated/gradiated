@@ -40,6 +40,8 @@ import {
   recordVersions,
   type DatasetVersion,
 } from "@/lib/grad/dataset-versions";
+import { httpStatus } from "@/lib/errors";
+import { gradErrorCode } from "@/lib/grad/errors";
 import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
 import type { Dataset } from "@/lib/grad/types";
@@ -83,7 +85,21 @@ const DatasetPageBody = ({ name }: { name: string }) => {
     );
   }
 
-  // A failed background refetch keeps the cached dataset (and open dialogs).
+  // A dataset deleted while the page is open shows as missing; any other
+  // failed background refetch keeps the cached dataset (and open dialogs).
+  if (
+    httpStatus(dataset.error) === 404 &&
+    gradErrorCode(dataset.error) === "dataset_not_found"
+  ) {
+    return (
+      <ConsolePage page="training" title={name} width="wide" back={back}>
+        <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
+          This dataset doesn&apos;t exist. It may have been deleted.
+        </p>
+      </ConsolePage>
+    );
+  }
+
   if (dataset.data === undefined) {
     return (
       <ConsolePage page="training" title={name} width="wide" back={back}>
@@ -120,9 +136,23 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   const [pushOpen, setPushOpen] = useState(false);
   const [trainOpen, setTrainOpen] = useState(false);
   const [addSourceOpen, setAddSourceOpen] = useState(false);
-  // Versions the records API refused (a superseded version on a history page
-  // not loaded yet, say): they leave the picker and the page shows the current one.
-  const [unreadable, setUnreadable] = useState<readonly number[]>([]);
+  // Versions the records API refused (a superseded version below the loaded
+  // history pages, say), with the server's reason: they leave the picker and
+  // the page shows the current one. A new ready version or history forgets them.
+  const [refusals, setRefusals] = useState<{
+    readyVersion: number;
+    history: unknown;
+    reasons: Readonly<Record<number, string>>;
+  }>({
+    readyVersion: dataset.readyVersion,
+    history: versions.data,
+    reasons: {},
+  });
+  const unreadable =
+    refusals.readyVersion === dataset.readyVersion &&
+    refusals.history === versions.data
+      ? refusals.reasons
+      : {};
   const canManage = canManageOrganization(selectedOrganization);
   const integrations = TRAINING_AVAILABLE;
   const canAddSource = canManage && integrations;
@@ -204,11 +234,20 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
                 current={dataset.readyVersion}
                 version={records.version}
                 onVersionChange={(next) => show({ version: next })}
-                onVersionUnreadable={(refused) =>
-                  setUnreadable((known) =>
-                    known.includes(refused) ? known : [...known, refused],
-                  )
-                }
+                onVersionUnreadable={(refused, reason) => {
+                  if (unreadable[refused] === reason) return;
+                  setRefusals({
+                    readyVersion: dataset.readyVersion,
+                    history: versions.data,
+                    reasons: { ...unreadable, [refused]: reason },
+                  });
+                }}
+                {...(versions.hasNextPage
+                  ? {
+                      onLoadEarlier: () => void versions.fetchNextPage(),
+                      loadingEarlier: versions.isFetchingNextPage,
+                    }
+                  : {})}
               />
             </div>
           )}

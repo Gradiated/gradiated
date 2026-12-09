@@ -70,23 +70,33 @@ if (!args.includes("--grad") || !gradArg) {
   );
   process.exit(2);
 }
-const grad = resolve(gradArg);
+// gradctl runs this from the repository root and passes the caller's
+// directory, so a relative --grad means what the caller typed.
+const grad = resolve(process.env.GRADCTL_CWD ?? process.cwd(), gradArg);
 const check = args.includes("--check");
 const spec = parse(readFileSync(join(grad, "spec/openapi.yaml"), "utf8"));
 
 const consoleOnly = args.includes("--console-dataset-only");
-/* The console's dataset client. The module (and its prettier and the console's
+/* The console's dataset client. Its module (prettier, and the console's
    openapi-typescript) loads only here, so the docs outputs don't need them.
-   Older grad tags have no dataset history routes, and a checkout may not have
-   the console's dependencies installed: the default run skips the client with
-   a note for either; --console-dataset-only requires both. */
+   A grad release from before dataset history has no client to sync, so the
+   default run skips it with a note. Missing dependencies skip it only when
+   generating: --check and --console-dataset-only fail instead. */
 const syncConsole = async () => {
+  if (!consoleOnly && !spec.paths?.["/v1/datasets/{name}/versions"]?.get) {
+    console.log(
+      "Skipped the console dataset client: this grad spec has no dataset version history.",
+    );
+
+    return true;
+  }
+  const strict = check || consoleOnly;
   let syncGradDatasetConsole;
   try {
     ({ syncGradDatasetConsole } =
       await import("./sync-grad-dataset-console.mjs"));
   } catch (error) {
-    if (consoleOnly || error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
+    if (strict || error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
     console.log(
       `Skipped the console dataset client: ${error.message.split("\n")[0]}`,
     );
@@ -95,7 +105,7 @@ const syncConsole = async () => {
   }
 
   return syncGradDatasetConsole(spec, resolve(websiteRoot, ".."), check, {
-    optional: !consoleOnly,
+    optional: !strict,
   });
 };
 if (consoleOnly) process.exit((await syncConsole()) ? 0 : 1);

@@ -12,8 +12,8 @@ import { format, resolveConfig } from "prettier";
 
 /* Writes (or, with check, compares) the console's typed client for the dataset
    history operations. Returns false when the committed file is out of date.
-   With optional, a spec without the history route (a grad release before
-   dataset history) is skipped with a note instead of failing. */
+   With optional, missing console dependencies skip it with a note instead
+   of failing. */
 export const syncGradDatasetConsole = async (
   spec,
   product,
@@ -33,16 +33,6 @@ export const syncGradDatasetConsole = async (
   const names = missing
     .map(([path, method]) => `${method.toUpperCase()} ${path}`)
     .join(", ");
-  // Only a grad release from before dataset history may be skipped: a spec
-  // with the history route and without the others is broken.
-  const [historyPath, historyMethod] = operations[0];
-  if (optional && !spec.paths[historyPath]?.[historyMethod]) {
-    console.log(
-      `Skipped the console dataset client: this grad spec lacks ${names}.`,
-    );
-
-    return true;
-  }
   if (missing.length) throw new Error(`Missing Grad operations: ${names}`);
   if (!existsSync(join(consoleDir, "node_modules/.bin/openapi-typescript"))) {
     const reason = `${consoleDir} has no dependencies installed (run pnpm install)`;

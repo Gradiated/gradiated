@@ -81,7 +81,6 @@ import {
   datasetKeys,
   datasetPollInterval,
   importsAhead,
-  retryAfterSeconds,
   versionsUnsupported,
   withReadyVersion,
   fetchTrainerOpHistory,
@@ -95,9 +94,10 @@ import {
 import { ApiError } from "@/api/client";
 import type { components as GradDatasetComponents } from "@/api/grad-dataset-schema";
 import { httpStatus } from "@/lib/errors";
-import { integrationSaveMessage } from "@/lib/grad/errors";
+import { gradErrorMessage, integrationSaveMessage } from "@/lib/grad/errors";
 import {
   recordVersions,
+  versionRefusal,
   type DatasetVersion,
 } from "@/lib/grad/dataset-versions";
 import { formatCronSchedule } from "@/lib/grad/format";
@@ -1484,20 +1484,26 @@ describe("dataset sync changes", () => {
       );
     });
 
-    it("trusts an older version on a history page not loaded yet", () => {
+    it("offers only the loaded history pages, plus a requested older version", () => {
+      // 120 ready versions; the first page holds 120..71.
+      const page = Array.from({ length: 50 }, (_, i) =>
+        summary(120 - i, "ready"),
+      );
       const partial = {
-        ...base,
-        history: { versions: history.versions.slice(0, 2), complete: false },
+        readyVersion: 120,
+        latestVersion: 120,
+        history: { versions: page, complete: false },
       };
-      expect(recordVersions({ ...partial, requested: 2 })).toEqual({
-        options: [4, 3, 2, 1],
-        version: 2,
-        notice: null,
-      });
+      const { options } = recordVersions({ ...partial, requested: undefined });
+      expect(options).toHaveLength(50);
+      expect(options.at(-1)).toBe(71);
+      const older = recordVersions({ ...partial, requested: 12 });
+      expect(older.version).toBe(12);
+      expect(older.options.at(-1)).toBe(12);
+      expect(older.options).toHaveLength(51);
     });
 
-    it("falls back from a version the records API refused", () => {
-      // v2 sits below the loaded page, so it is offered until refused.
+    it("falls back from a version the records API refused, with its reason", () => {
       const partial = {
         ...base,
         history: { versions: history.versions.slice(0, 2), complete: false },
@@ -1505,31 +1511,17 @@ describe("dataset sync changes", () => {
       const refused = recordVersions({
         ...partial,
         requested: 2,
-        unreadable: [2],
+        unreadable: { 2: "Version 2 was superseded." },
       });
-      expect(refused.version).toBe(4);
-      expect(refused.options).toEqual([4, 3, 1]);
-      expect(refused.notice).toContain("Version 2 can't be read on its own");
+      expect(refused).toEqual({
+        options: [4],
+        version: 4,
+        notice: "Version 2 was superseded. Showing version 4, the current one.",
+      });
       // The current version is never dropped.
       expect(
-        recordVersions({ ...partial, requested: 4, unreadable: [4] }),
+        recordVersions({ ...partial, requested: 4, unreadable: { 4: "x" } }),
       ).toMatchObject({ version: 4, notice: null });
-    });
-
-    it("keeps versions older than the loaded history pages selectable", () => {
-      // 120 ready versions; the first page holds 120..71.
-      const page = Array.from({ length: 50 }, (_, i) =>
-        summary(120 - i, "ready"),
-      );
-      const { options } = recordVersions({
-        requested: undefined,
-        readyVersion: 120,
-        latestVersion: 120,
-        history: { versions: page, complete: false },
-      });
-      expect(options).toHaveLength(120);
-      expect(options[0]).toBe(120);
-      expect(options.at(-1)).toBe(1);
     });
 
     it("lists every version up to the ready one without history", () => {
@@ -1542,19 +1534,33 @@ describe("dataset sync changes", () => {
         notice: expect.stringContaining("still being prepared"),
       });
     });
+
+    it("treats only version-state codes as a refused version", () => {
+      const error = (status: number, code: string, detail: string) =>
+        Object.assign(new Error(detail), { status, code, detail });
+      expect(
+        versionRefusal(
+          error(409, "dataset_version_superseded", "Version 3 was superseded."),
+        ),
+      ).toBe("Version 3 was superseded.");
+      expect(
+        versionRefusal(error(422, "dataset_version_not_found", "No v9.")),
+      ).toBe("No v9.");
+      // A missing storage part keeps its own error and recovery guidance.
+      const partMissing = error(
+        410,
+        "dataset_part_missing",
+        "A part of this dataset version is missing from object storage (k), so its records can't be read. Push or import them again as a new version.",
+      );
+      expect(versionRefusal(partMissing)).toBeNull();
+      expect(gradErrorMessage(partMissing, "")).toBe(partMissing.detail);
+      expect(
+        versionRefusal(error(404, "dataset_not_found", "gone")),
+      ).toBeNull();
+    });
   });
 
-  it("reads Retry-After only as whole seconds", () => {
-    expect(retryAfterSeconds("42")).toBe(42);
-    expect(retryAfterSeconds(" 7 ")).toBe(7);
-    expect(retryAfterSeconds("")).toBeNull();
-    expect(retryAfterSeconds("   ")).toBeNull();
-    expect(retryAfterSeconds(null)).toBeNull();
-    expect(retryAfterSeconds("Wed, 09 Dec 2026 16:00:00 GMT")).toBeNull();
-    expect(retryAfterSeconds("1.5")).toBeNull();
-  });
-
-  it("says when Sync now reused a recent or running sync", () => {
+  it("says what Sync now did", () => {
     const job = (
       status: ImportJob["status"],
       sync_request?: ImportJob["sync_request"],
@@ -1562,35 +1568,35 @@ describe("dataset sync changes", () => {
     expect(
       syncOutcome(
         job("queued", { disposition: "queued", retry_after_seconds: null }),
-        null,
       ),
     ).toEqual({ started: true, text: "Sync queued" });
     expect(
       syncOutcome(
         job("completed", { disposition: "reused", retry_after_seconds: 42 }),
-        null,
       ).text,
     ).toBe("Synced recently. Next sync available in 42s.");
     expect(
       syncOutcome(
-        job("running", { disposition: "reused", retry_after_seconds: 30 }),
-        null,
-      ).text,
-    ).toBe("A sync is already running.");
-    // Older servers: no sync_request, only the job and Retry-After.
-    expect(syncOutcome(job("completed"), 17).text).toBe(
-      "Synced recently. Next sync available in 17s.",
-    );
-    expect(syncOutcome(job("failed"), null)).toEqual({
-      started: false,
-      text: "The last sync failed. Try again in a minute.",
-    });
-    expect(
-      syncOutcome(
         job("failed", { disposition: "reused", retry_after_seconds: 12 }),
-        null,
       ).text,
     ).toBe("The last sync failed. Next sync available in 12s.");
-    expect(syncOutcome(job("queued"), null).started).toBe(true);
+    expect(
+      syncOutcome(
+        job("running", { disposition: "reused", retry_after_seconds: 30 }),
+      ).text,
+    ).toBe("A sync is already running.");
+    expect(
+      syncOutcome(
+        job("running", { disposition: "active", retry_after_seconds: null }),
+      ).text,
+    ).toBe("A sync is already running.");
+    // Older servers don't say whether the sync is new: name the job's status.
+    expect(syncOutcome(job("queued"))).toEqual({
+      started: false,
+      text: "Sync requested",
+    });
+    expect(syncOutcome(job("completed")).text).toBe("Sync requested");
+    expect(syncOutcome(job("running")).text).toBe("Sync running");
+    expect(syncOutcome(job("failed")).text).toBe("The last sync failed.");
   });
 });

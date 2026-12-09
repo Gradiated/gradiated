@@ -926,7 +926,7 @@ export const useDatasetImports = (dataset: string) => {
             signal,
           }),
         )
-      ).data,
+      ).data.filter((job) => job.dataset === dataset), // in case ?dataset= is ignored
     enabled: Boolean(session && dataset),
     refetchInterval: (query) =>
       query.state.data?.some(
@@ -1075,13 +1075,6 @@ export const useCreateRun = () => {
   });
 };
 
-/** A Retry-After header in seconds; anything else (empty, a date) is null. */
-export const retryAfterSeconds = (header: string | null) => {
-  const value = header?.trim() ?? "";
-
-  return /^\d+$/.test(value) ? Number(value) : null;
-};
-
 export interface SyncSourceVariables {
   id: string;
   /** From `newIdempotencyKey()`, once per sync the member asks for. */
@@ -1095,24 +1088,19 @@ export const useSyncSource = () => {
     mutationKey: GRAD_KEY,
     // One key per click, reused if the mutation is retried, so a lost
     // response never queues a second sync.
-    mutationFn: async ({ id, idempotencyKey }: SyncSourceVariables) => {
-      const { data, error, response } = await gradDatasetApi(
-        requireGradSession(session),
-      ).POST("/v1/sources/{id}/sync", {
-        params: {
-          path: { id },
-          header: { "Idempotency-Key": idempotencyKey },
-        },
-        body: { full: false },
-      });
-      if (data === undefined) throw new ApiError(response.status, error);
-      return {
-        job: data,
-        retryAfterSeconds: retryAfterSeconds(
-          response.headers.get("Retry-After"),
+    mutationFn: ({ id, idempotencyKey }: SyncSourceVariables) =>
+      requireData(
+        gradDatasetApi(requireGradSession(session)).POST(
+          "/v1/sources/{id}/sync",
+          {
+            params: {
+              path: { id },
+              header: { "Idempotency-Key": idempotencyKey },
+            },
+            body: { full: false },
+          },
         ),
-      };
-    },
+      ),
     meta: { errorMessage: "Could not start the sync." },
     onSettled: async () => {
       await queryClient.invalidateQueries({

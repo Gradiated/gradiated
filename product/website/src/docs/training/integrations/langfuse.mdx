@@ -9,6 +9,8 @@
 
 Start with a Langfuse trace that has an input, an output, and a tag you can filter on. The examples use `grad-training`. Use an existing tag or add one when you log a new trace.
 
+Langfuse records user feedback as **scores**. For example, a thumbs-up button can call `langfuse.score()` with the trace ID, the name `user-feedback`, and a `BOOLEAN` value of `1` for thumbs-up or `0` for thumbs-down. Use the same trace ID your app logged with Langfuse. [Langfuse’s user feedback guide](https://langfuse.com/docs/observability/features/user-feedback)
+
 ### 1. Connect your Langfuse project
 
 In your Langfuse project settings, copy the project's public and secret API keys. Grad prompts for both keys in the CLI.
@@ -42,7 +44,7 @@ grad datasets records agent-traces \
   --table --limit 5
 ```
 
-To check that the messages and feedback from langfuse imported correctly, you can view an individual record by running the following.
+Open a record to check its messages and scores. A thumbs-up logged as `user-feedback` appears as `"scores": {"user-feedback": 1}`.
 
 ```bash
 grad datasets record agent-traces RECORD_ID --json
@@ -56,7 +58,7 @@ Each Langfuse trace becomes one Grad record. Grad uses the trace's root observat
 | ------------------------------------------ | ----------------------------- |
 | Trace ID                                   | `id`                          |
 | Root observation input and output          | `messages`                    |
-| Numeric and boolean feedback               | `scores`, keyed by score name |
+| Numeric and boolean scores                 | `scores`, keyed by score name |
 | A `CORRECTION` score                       | `expected_output`             |
 | Session ID                                 | `session_id`                  |
 | User ID, tags, release, version, and model | `metadata`                    |
@@ -80,16 +82,16 @@ See the [integration guide](/docs/training/integrations/#choose-which-traces-syn
 
 ## Choose records to train on
 
-Suppose your project logs a numeric or boolean score called `resolved`. Save a filtered dataset and preview the training plan.
+If your app logs the `user-feedback` score above, keep the replies that received a thumbs-up and preview the training plan.
 
 ```bash
 grad datasets filter agent-traces \
-  --score 'resolved>=1' \
-  --name agent-traces-resolved
-grad datasets records agent-traces-resolved \
+  --score 'user-feedback>=1' \
+  --name agent-traces-reviewed
+grad datasets records agent-traces-reviewed \
   --table --limit 5
 grad train --plan \
-  --dataset agent-traces-resolved \
+  --dataset agent-traces-reviewed \
   --name agent-traces-sft \
   --recipe sft --thinking off
 ```

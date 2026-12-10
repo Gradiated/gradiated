@@ -17,7 +17,7 @@ export const Split = ({
   pose: MascotPose;
   title: string;
   lede: ReactNode;
-  actions: ReactNode;
+  actions?: ReactNode;
   /* A way back a step: an arrow top left, opposite the theme switch. */
   back?: { label: string; onClick: () => void };
   children: ReactNode;
@@ -28,7 +28,7 @@ export const Split = ({
       <Mascot pose={pose} />
       <h1 className="split-title">{title}</h1>
       <div className="split-lede">{lede}</div>
-      <div className="split-actions">{actions}</div>
+      {actions ? <div className="split-actions">{actions}</div> : null}
       {back ? (
         <button
           aria-label={back.label}

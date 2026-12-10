@@ -71,7 +71,6 @@ export const OnboardingPage = () => {
   const [welcomed, setWelcomed] = useState(false);
   const finishWelcome = useCallback(() => setWelcomed(true), []);
   const [setUp, setSetUp] = useState(false);
-  const [saving, setSaving] = useState(false);
   /* Post-training sets up only the organization it will use: none until one
      is picked from several, and only an active one the user administers. */
   const choice =
@@ -152,14 +151,12 @@ export const OnboardingPage = () => {
      in the console (or resumes a pending `grad login` approval) across devices
      without local browser flags; they can still rename the org in Settings. */
   const skip = () => {
-    if (skipMutation.isPending || saving) return;
+    if (skipMutation.isPending) return;
     if (organization && !organization.onboarding_completed) {
       skipMutation.mutate(organization.id);
       return;
     }
     if (next) router.history.push(next);
-    else if (revisiting && TRAINING_AVAILABLE)
-      void navigate({ to: "/quickstart" });
     else void navigate({ to: "/tasks" });
   };
 
@@ -185,18 +182,21 @@ export const OnboardingPage = () => {
                 and billing. You can change this later in Settings.
               </p>
             }
-            actions={
-              <button
-                className="stage-link"
-                data-caps
-                disabled={skipMutation.isPending || saving}
-                onClick={skip}
-                type="button"
-              >
-                {revisiting ? "Back to quickstart" : "Do this later"}
-                <PixelArrow />
-              </button>
-            }
+            {...(revisiting && TRAINING_AVAILABLE
+              ? {
+                  actions: (
+                    <button
+                      className="stage-link"
+                      data-caps
+                      onClick={() => void navigate({ to: "/quickstart" })}
+                      type="button"
+                    >
+                      Back to quickstart
+                      <PixelArrow />
+                    </button>
+                  ),
+                }
+              : {})}
           >
             <Card className="stage-card overflow-hidden p-0">
               <CardContent className="p-0">
@@ -206,8 +206,6 @@ export const OnboardingPage = () => {
                   user={user}
                   organization={organization}
                   next={next}
-                  busy={skipMutation.isPending}
-                  onPendingChange={setSaving}
                   onSetUp={() => setSetUp(true)}
                   onOnboarded={undefined}
                   onSignOut={() => void signOut()}
@@ -223,8 +221,6 @@ export const OnboardingPage = () => {
             user={user}
             organization={organization}
             next={next}
-            busy={skipMutation.isPending}
-            onPendingChange={setSaving}
             onSetUp={() => setSetUp(true)}
             onOnboarded={setOnboarded}
             onSignOut={() => void signOut()}
@@ -246,8 +242,6 @@ const OrganizationSetup = ({
   user,
   organization,
   next,
-  busy = false,
-  onPendingChange,
   onSetUp,
   onSignOut,
   onOnboarded,
@@ -256,8 +250,6 @@ const OrganizationSetup = ({
   user: CurrentUser;
   organization: CurrentUser["organizations"][number];
   next?: string | undefined;
-  busy?: boolean;
-  onPendingChange?: (pending: boolean) => void;
   onSetUp: () => void;
   onSignOut: () => void;
   onOnboarded: ((organizationId: string) => void) | undefined;
@@ -300,8 +292,6 @@ const OrganizationSetup = ({
           : {}),
         onboarding_completed: true,
       }),
-    onMutate: () => onPendingChange?.(true),
-    onSettled: () => onPendingChange?.(false),
     onSuccess: async (updated) => {
       onSetUp();
       onOnboarded?.(updated.id);
@@ -332,11 +322,9 @@ const OrganizationSetup = ({
     },
   });
 
-  const disabled = save.isPending || busy;
-
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (name.trim() && !slug.error && !disabled) save.mutate();
+    if (name.trim() && !slug.error && !save.isPending) save.mutate();
   };
 
   return (
@@ -377,7 +365,7 @@ const OrganizationSetup = ({
             autoFocus
             autoComplete="off"
             data-1p-ignore="true"
-            disabled={disabled}
+            disabled={save.isPending}
           />
           {autoJoinDomain ? null : (
             <FieldDescription>
@@ -388,7 +376,7 @@ const OrganizationSetup = ({
         <OrganizationSlugField
           id="organization-slug"
           slug={slug}
-          disabled={disabled}
+          disabled={save.isPending}
         />
         {autoJoinDomain ? (
           <Field
@@ -399,7 +387,7 @@ const OrganizationSetup = ({
               id="auto-join"
               checked={autoJoin}
               onCheckedChange={(checked) => setAutoJoin(checked === true)}
-              disabled={disabled}
+              disabled={save.isPending}
             />
             <FieldContent>
               <FieldLabel htmlFor="auto-join">
@@ -421,7 +409,7 @@ const OrganizationSetup = ({
           <Button
             type="submit"
             className="w-full"
-            disabled={!name.trim() || slug.error !== null || disabled}
+            disabled={!name.trim() || slug.error !== null || save.isPending}
           >
             {save.isPending ? (
               <LoaderCircle className="size-4 animate-spin" />

@@ -258,7 +258,7 @@ const resolveServingBase = (
     const servable = servableAdapterBaseIds(configured, {
       baseModel: manifest.base_model,
       repo: manifest.base_model_repo,
-    }).filter((id) => !override || id !== manifest.base_model);
+    });
     throw baseNotServableError(
       manifest.base_model_repo ?? manifest.base_model,
       manifest.format,
@@ -724,12 +724,41 @@ export const createArtifactPublisher = ({
               );
             }
           } else {
-            const servable = servableAdapterBaseIds(servingBases);
-            if (!savedBaseModelId || !servable.includes(savedBaseModelId)) {
+            const parsedManifest = GradManifestSchema.safeParse(
+              artifact.manifest,
+            );
+            if (!parsedManifest.success)
+              throw invalid("The artifact's manifest is missing or invalid.");
+            const manifest = parsedManifest.data;
+            const configuredForSaved = savedBaseModelId
+              ? Object.values(servingBases).filter(
+                  (item) => item.model_id === savedBaseModelId,
+                )
+              : [];
+            const matchesSavedBase =
+              !!savedBaseModelId &&
+              (configuredForSaved.length > 0
+                ? configuredForSaved.some(
+                    (item) => item.repository === manifest.base_model_repo,
+                  )
+                : (MODEL_CATALOG as readonly CatalogEntry[]).some(
+                    (model) =>
+                      model.training &&
+                      model.supportedUses.includes("serving") &&
+                      model.id === savedBaseModelId &&
+                      (model.training.model ?? model.id) ===
+                        manifest.base_model_repo,
+                  ));
+            if (!matchesSavedBase) {
               throw baseNotServableError(
-                savedBaseModelId ?? artifact.base_model,
+                manifest.base_model_repo ??
+                  savedBaseModelId ??
+                  artifact.base_model,
                 artifact.format,
-                servable,
+                servableAdapterBaseIds(servingBases, {
+                  baseModel: manifest.base_model ?? artifact.base_model,
+                  repo: manifest.base_model_repo,
+                }),
               );
             }
           }

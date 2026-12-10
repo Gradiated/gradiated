@@ -22,7 +22,7 @@ import {
 import type { createExternalModelCatalog } from "../catalog/external-models.js";
 
 import { consoleOnly } from "../http/audience.js";
-import { ApiProblem, problems } from "../http/problems.js";
+import { ApiProblem, optionalUser, problems } from "../http/problems.js";
 import type { ApiEnvironment } from "../types.js";
 
 const MODEL_CATALOG_CACHE_CONTROL =
@@ -98,12 +98,22 @@ const requestCyberAccessRoute = createRoute({
         "application/json": { schema: CyberAccessRequestResponseSchema },
       },
     },
+    401: {
+      description:
+        "Authentication required when specifying an organization ID.",
+      content: problemContent,
+    },
     404: {
-      description: "The model does not exist or does not require approval.",
+      description:
+        "The model does not exist or does not require approval, or the organization was not found.",
       content: problemContent,
     },
     422: {
       description: "The request body is invalid.",
+      content: problemContent,
+    },
+    503: {
+      description: "The access request could not be recorded.",
       content: problemContent,
     },
   },
@@ -174,12 +184,7 @@ export const registerModelRoutes = (
         problems.notFound("Approval-gated model not found."),
       );
 
-    let user = null;
-    try {
-      user = await context.get("resolveUser")();
-    } catch {
-      user = null;
-    }
+    const user = await optionalUser(context);
 
     const email = input.email ?? user?.email;
     if (!email)
@@ -190,29 +195,51 @@ export const registerModelRoutes = (
       );
 
     let organization: { id: string; name: string } | undefined;
-    if (user && organizations) {
+    if (input.organization_id) {
+      if (!user) throw new ApiProblem(problems.unauthenticated);
+      if (!organizations)
+        throw new ApiProblem(
+          problems.unavailable("Organization lookup is unavailable."),
+        );
+
       const memberships = await organizations.listForUser(
         user.id,
         input.organization_id,
       );
       organization = memberships[0];
+      if (!organization)
+        throw new ApiProblem(problems.notFound("Organization not found."));
     }
 
     const organizationName = organization?.name ?? input.organization_name;
     const distinctId = user?.id ?? email.toLowerCase();
+    // Preserve the signed-in user's verified profile email on the PostHog person
+    // record while still recording any alternate contact email on the event.
+    const person = user ? { email: user.email, name: user.name } : { email };
 
-    context.get("analytics")?.track(
-      distinctId,
-      "cyber_access_requested",
-      {
-        model_id: target.id,
-        ...(organization ? { organization_id: organization.id } : {}),
-        ...(organizationName ? { organization_name: organizationName } : {}),
-        email,
-        use_case: input.use_case,
-      },
-      { email, name: user?.name },
-    );
+    const analytics = context.get("analytics");
+    const delivered = analytics
+      ? await analytics.deliver(
+          distinctId,
+          "cyber_access_requested",
+          {
+            model_id: target.id,
+            ...(organization ? { organization_id: organization.id } : {}),
+            ...(organizationName
+              ? { organization_name: organizationName }
+              : {}),
+            email,
+            use_case: input.use_case,
+          },
+          person,
+        )
+      : false;
+    if (!delivered)
+      throw new ApiProblem(
+        problems.unavailable(
+          "Could not record your access request. Please try again.",
+        ),
+      );
 
     return context.json({ status: "ok" as const }, 200);
   });

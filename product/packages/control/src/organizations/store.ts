@@ -26,6 +26,7 @@ import {
   customerAccess,
   customerRole,
   activeCustomerOrganization,
+  verifiedStaff,
 } from "../access.js";
 import { ControlServiceError } from "../errors.js";
 import {
@@ -335,7 +336,7 @@ export const createOrganizationStore = (database: ControlDatabase) => {
     ) {
       const update = UpdateStaffOrganizationSchema.parse(input);
 
-      await database
+      const updated = await database
         .update(organizations)
         .set({
           cyberAccess: update.cyber_access,
@@ -345,8 +346,11 @@ export const createOrganizationStore = (database: ControlDatabase) => {
           and(
             eq(organizations.id, organizationId),
             eq(organizations.kind, "customer"),
+            verifiedStaff(userId),
           ),
-        );
+        )
+        .returning({ id: organizations.id });
+      if (!updated.length) return undefined;
 
       const [organization] = await listForUser(userId, organizationId);
 

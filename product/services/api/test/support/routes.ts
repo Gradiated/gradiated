@@ -23,6 +23,7 @@ export const publicRoutes = new Set([
   "GET /health/live",
   "GET /health/ready",
   "GET /api/v1/models",
+  "POST /api/v1/cyber-access-requests",
   "POST /api/v1/waitlist",
   "GET /api/v1/shared-reports/:version_id/:signature",
   "GET /api/v1/shared-reports/:version_id/:signature/files/:file_id/content",
@@ -79,6 +80,9 @@ export const validInputs: Record<string, { query?: string; body?: unknown }> = {
     body: { user_id: "0198ae50-94d8-7d4d-a8be-9f9b44b8c774" },
   },
   "POST /api/v1/admin/organizations": { body: { name: "Acme" } },
+  "PATCH /api/v1/admin/organizations/:organization_id": {
+    body: { cyber_access: true },
+  },
   "POST /api/v1/organizations": { body: { name: "Acme" } },
   "PATCH /api/v1/organizations/:organization_id": { body: { name: "Acme" } },
   "POST /api/v1/organizations/:organization_id/workspaces": {

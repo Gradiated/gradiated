@@ -28,6 +28,41 @@ export const createPostHogServer = ({
     }
   };
 
+  const sendEvent = async (
+    distinctId: string,
+    event: string,
+    properties: Record<string, unknown>,
+    uuid: string,
+  ): Promise<boolean> => {
+    if (!key) return false;
+
+    const timestamp = new Date().toISOString();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await send(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            api_key: key,
+            event,
+            distinct_id: distinctId,
+            properties,
+            uuid,
+            timestamp,
+          }),
+          signal: AbortSignal.timeout(3000),
+        });
+        await response.body?.cancel();
+        if (response.ok) return true;
+        if (response.status < 500 && response.status !== 429) break;
+      } catch {
+        if (attempt === 1) break;
+      }
+    }
+    reportError();
+    return false;
+  };
+
   const enqueue = (
     distinctId: string,
     event: string,
@@ -40,35 +75,27 @@ export const createPostHogServer = ({
       return;
     }
 
-    const timestamp = new Date().toISOString();
-    const delivery = (async () => {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const response = await send(endpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              api_key: key,
-              event,
-              distinct_id: distinctId,
-              properties,
-              uuid,
-              timestamp,
-            }),
-            signal: AbortSignal.timeout(3000),
-          });
-          await response.body?.cancel();
-          if (response.ok) return;
-          if (response.status < 500 && response.status !== 429) break;
-        } catch {
-          if (attempt === 1) break;
-        }
-      }
-      reportError();
-    })();
+    const delivery = sendEvent(distinctId, event, properties, uuid).then(
+      () => undefined,
+    );
     pending.add(delivery);
     void delivery.finally(() => pending.delete(delivery));
   };
+
+  const buildPayload = (
+    payload: Record<string, unknown>,
+    person?: { email: string; name?: string | undefined },
+  ) => ({
+    ...payload,
+    ...(person
+      ? {
+          $set: {
+            email: person.email,
+            ...(person.name ? { name: person.name } : {}),
+          },
+        }
+      : {}),
+  });
 
   return {
     enabled: Boolean(key),
@@ -83,20 +110,29 @@ export const createPostHogServer = ({
         enqueue(
           userId,
           name,
-          {
-            ...payload,
-            ...(person
-              ? {
-                  $set: {
-                    email: person.email,
-                    ...(person.name ? { name: person.name } : {}),
-                  },
-                }
-              : {}),
-          },
+          buildPayload(payload, person),
           eventId ?? crypto.randomUUID(),
         ),
       ).track(event, properties),
+    deliver: async <Event extends AnalyticsEvent>(
+      userId: string,
+      event: Event,
+      properties: EventProperties<Event>,
+      eventId?: string,
+      person?: { email: string; name?: string | undefined },
+    ): Promise<boolean> => {
+      if (!key) return false;
+
+      let captured: { name: string; payload: Record<string, unknown> } | null =
+        null;
+      const valid = createAnalytics("api", (name, payload) => {
+        captured = { name, payload: buildPayload(payload, person) };
+      }).track(event, properties);
+      if (!valid || !captured) return false;
+
+      const { name, payload } = captured;
+      return sendEvent(userId, name, payload, eventId ?? crypto.randomUUID());
+    },
     group: <Group extends AnalyticsGroup>(
       userId: string,
       type: Group,

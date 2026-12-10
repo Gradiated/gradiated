@@ -7145,8 +7145,18 @@
               }
             }
           },
+          "401": {
+            "description": "Authentication required when specifying an organization ID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "The model does not exist or does not require approval.",
+            "description": "The model does not exist or does not require approval, or the organization was not found.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7157,6 +7167,16 @@
           },
           "422": {
             "description": "The request body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The access request could not be recorded.",
             "content": {
               "application/problem+json": {
                 "schema": {

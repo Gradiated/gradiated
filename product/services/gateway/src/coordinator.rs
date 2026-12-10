@@ -648,12 +648,6 @@ impl RequestCoordinator {
         let cyber_access = authorization.cyber_access;
         let from_openrouter = authorization.from_openrouter;
         let identity = authorization.into_hosted_identity()?;
-        if model.requires_cyber_access
-            && !cyber_access
-            && self.verification_workspace_id != Some(identity.workspace_id)
-        {
-            return Err(GatewayError::ModelApprovalRequired);
-        }
         let pinned = deployment_target.is_some();
         let fails_closed = adapter
             .as_ref()
@@ -737,6 +731,12 @@ impl RequestCoordinator {
             });
         if model.status != ModelStatus::Available && !heads_only_verification && !head_preview {
             return Err(GatewayError::ModelUnavailable);
+        }
+        if model.requires_cyber_access
+            && !cyber_access
+            && self.verification_workspace_id != Some(identity.workspace_id)
+        {
+            return Err(GatewayError::ModelApprovalRequired);
         }
 
         if let Some(id) = deployment_target {

@@ -4054,7 +4054,16 @@ export interface operations {
           "application/json": components["schemas"]["CyberAccessRequestResponse"];
         };
       };
-      /** @description The model does not exist or does not require approval. */
+      /** @description Authentication required when specifying an organization ID. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The model does not exist or does not require approval, or the organization was not found. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -4065,6 +4074,15 @@ export interface operations {
       };
       /** @description The request body is invalid. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The access request could not be recorded. */
+      503: {
         headers: {
           [name: string]: unknown;
         };

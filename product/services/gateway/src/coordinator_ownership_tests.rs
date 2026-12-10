@@ -115,6 +115,14 @@ async fn cyber_models_require_organization_approval_unless_verification_workspac
     let mut probe = TestServingState::ready();
     probe.model.as_mut().unwrap().requires_cyber_access = true;
     assert!(classify_with(probe, Some(WORKSPACE_ID)).await.is_ok());
+
+    let mut unavailable = TestServingState::ready();
+    unavailable.model.as_mut().unwrap().requires_cyber_access = true;
+    unavailable.model.as_mut().unwrap().status = ModelStatus::Unavailable;
+    assert_eq!(
+        qualify_chat(Arc::new(unavailable), CHAT_BODY).await.err(),
+        Some(GatewayError::ModelUnavailable),
+    );
 }
 
 #[tokio::test]

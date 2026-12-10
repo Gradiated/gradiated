@@ -23,6 +23,25 @@ export const verifiedStaff = (userId: string) => sql<boolean>`exists (
     and ${users.isStaff} = true and ${users.emailVerified} = true
 )`;
 
+export const requireVerifiedStaff = async (
+  database: ControlDatabase,
+  userId: string,
+): Promise<void> => {
+  const [staff] = await database
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.id, userId),
+        eq(users.isStaff, true),
+        eq(users.emailVerified, true),
+      ),
+    )
+    .limit(1);
+  if (!staff)
+    throw new ControlServiceError("forbidden", "Staff access required.");
+};
+
 export const customerAccess = ({
   userId,
   organizationId,

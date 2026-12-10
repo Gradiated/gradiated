@@ -270,16 +270,20 @@ describe("cyber access requests", () => {
     requiresCyberAccess: true,
   };
 
-  it("tracks a PostHog event for an anonymous request with email", async () => {
-    const tracked: unknown[] = [];
+  const mockAnalytics = (delivered: unknown[], result = true) => ({
+    track: () => undefined,
+    deliver: async (...args: unknown[]) => {
+      delivered.push(args);
+      return result;
+    },
+    trackWorkspace: () => undefined,
+    flush: async () => undefined,
+  });
+
+  it("confirms PostHog delivery for an anonymous request with email", async () => {
+    const delivered: unknown[] = [];
     const app = createTestApp({
-      analytics: {
-        track: (...args) => {
-          tracked.push(args);
-        },
-        trackWorkspace: () => undefined,
-        flush: async () => undefined,
-      },
+      analytics: mockAnalytics(delivered),
       services: {
         catalogBilling: { listModels: async () => [modelRecord, cyberRecord] },
       },
@@ -294,7 +298,7 @@ describe("cyber access requests", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ status: "ok" });
-    expect(tracked).toEqual([
+    expect(delivered).toEqual([
       [
         "sec@acme.com",
         "cyber_access_requested",
@@ -304,22 +308,16 @@ describe("cyber access requests", () => {
           email: "sec@acme.com",
           use_case: "Authorized red-team testing",
         },
-        { email: "sec@acme.com", name: undefined },
+        { email: "sec@acme.com" },
       ],
     ]);
   });
 
-  it("attaches signed-in user and organization details to the PostHog event", async () => {
-    const tracked: unknown[] = [];
+  it("keeps signed-in person email unchanged when form supplies a different contact email", async () => {
+    const delivered: unknown[] = [];
     const app = createTestApp({
       auth: authenticated,
-      analytics: {
-        track: (...args) => {
-          tracked.push(args);
-        },
-        trackWorkspace: () => undefined,
-        flush: async () => undefined,
-      },
+      analytics: mockAnalytics(delivered),
       services: {
         catalogBilling: { listModels: async () => [cyberRecord] },
         organizations: {
@@ -331,11 +329,12 @@ describe("cyber access requests", () => {
     const response = await postJson(app, "/api/v1/cyber-access-requests", {
       model_id: cyberRecord.id,
       organization_id: organizationSummary.id,
+      email: "alternate@acme.com",
       use_case: "Internal vulnerability triage",
     });
 
     expect(response.status).toBe(200);
-    expect(tracked).toEqual([
+    expect(delivered).toEqual([
       [
         user.id,
         "cyber_access_requested",
@@ -343,7 +342,7 @@ describe("cyber access requests", () => {
           model_id: cyberRecord.id,
           organization_id: organizationSummary.id,
           organization_name: organizationSummary.name,
-          email: user.email,
+          email: "alternate@acme.com",
           use_case: "Internal vulnerability triage",
         },
         { email: user.email, name: user.name },
@@ -351,8 +350,96 @@ describe("cyber access requests", () => {
     ]);
   });
 
-  it("rejects non-cyber models and anonymous requests without email", async () => {
+  it("does not guess an organization when organization_id is omitted and rejects unknown organization_id", async () => {
+    const delivered: unknown[] = [];
     const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        catalogBilling: { listModels: async () => [cyberRecord] },
+        organizations: {
+          listForUser: async () => [],
+        },
+      },
+    });
+
+    const withoutOrg = await postJson(app, "/api/v1/cyber-access-requests", {
+      model_id: cyberRecord.id,
+      use_case: "Security audit",
+    });
+    expect(withoutOrg.status).toBe(200);
+    expect(delivered[0]).toEqual([
+      user.id,
+      "cyber_access_requested",
+      {
+        model_id: cyberRecord.id,
+        email: user.email,
+        use_case: "Security audit",
+      },
+      { email: user.email, name: user.name },
+    ]);
+
+    const unknownOrg = await postJson(app, "/api/v1/cyber-access-requests", {
+      model_id: cyberRecord.id,
+      organization_id: organizationSummary.id,
+      use_case: "Security audit",
+    });
+    expect(unknownOrg.status).toBe(404);
+  });
+
+  it("returns 503 when analytics is unconfigured, delivery fails, or the session store is down", async () => {
+    const noAnalytics = createTestApp({
+      services: {
+        catalogBilling: { listModels: async () => [cyberRecord] },
+      },
+    });
+    expect(
+      (
+        await postJson(noAnalytics, "/api/v1/cyber-access-requests", {
+          model_id: cyberRecord.id,
+          email: "sec@acme.com",
+          use_case: "Testing",
+        })
+      ).status,
+    ).toBe(503);
+
+    const failedDelivery = createTestApp({
+      analytics: mockAnalytics([], false),
+      services: {
+        catalogBilling: { listModels: async () => [cyberRecord] },
+      },
+    });
+    expect(
+      (
+        await postJson(failedDelivery, "/api/v1/cyber-access-requests", {
+          model_id: cyberRecord.id,
+          email: "sec@acme.com",
+          use_case: "Testing",
+        })
+      ).status,
+    ).toBe(503);
+
+    const downSession = createTestApp({
+      auth: sessionStoreDown,
+      analytics: mockAnalytics([]),
+      services: {
+        catalogBilling: { listModels: async () => [cyberRecord] },
+      },
+    });
+    expect(
+      (
+        await postJson(downSession, "/api/v1/cyber-access-requests", {
+          model_id: cyberRecord.id,
+          email: "sec@acme.com",
+          use_case: "Testing",
+        })
+      ).status,
+    ).toBe(503);
+  });
+
+  it("rejects non-cyber models, anonymous organization_id, and anonymous requests without email", async () => {
+    const app = createTestApp({
+      analytics: mockAnalytics([]),
       services: {
         catalogBilling: { listModels: async () => [modelRecord, cyberRecord] },
       },
@@ -367,6 +454,17 @@ describe("cyber access requests", () => {
         })
       ).status,
     ).toBe(404);
+
+    expect(
+      (
+        await postJson(app, "/api/v1/cyber-access-requests", {
+          model_id: cyberRecord.id,
+          organization_id: organizationSummary.id,
+          email: "sec@acme.com",
+          use_case: "Testing",
+        })
+      ).status,
+    ).toBe(401);
 
     expect(
       (

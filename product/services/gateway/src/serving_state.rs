@@ -356,12 +356,17 @@ impl ValkeyServingState {
 
     fn account_metadata_is_current(&self, fields: &HashMap<String, String>) -> bool {
         let ttl = i64::try_from(self.record_cache_ttl.as_millis()).unwrap_or(i64::MAX);
+        let now = Utc::now().timestamp_millis();
+        let is_fresh = |key: &str| {
+            fields
+                .get(key)
+                .and_then(|value| value.parse::<i64>().ok())
+                .is_some_and(|refreshed_at| now - refreshed_at < ttl)
+        };
 
         fields.contains_key("cyber_access")
-            && fields
-                .get("metadata_refreshed_at")
-                .and_then(|value| value.parse::<i64>().ok())
-                .is_some_and(|refreshed_at| Utc::now().timestamp_millis() - refreshed_at < ttl)
+            && is_fresh("metadata_refreshed_at")
+            && is_fresh("cyber_access_refreshed_at")
     }
 
     async fn ensure_account(
@@ -397,6 +402,8 @@ impl ValkeyServingState {
             .arg(&keys.account)
             .arg("cyber_access")
             .arg(record.cyber_access.to_string())
+            .arg("cyber_access_refreshed_at")
+            .arg(Utc::now().timestamp_millis())
             .query_async(&mut connection)
             .await?;
 

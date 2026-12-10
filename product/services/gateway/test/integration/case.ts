@@ -355,7 +355,7 @@ export class Case {
     }
 
     // The gateway's `model_cache_key`.
-    await this.redis.del(`model:v2:${this.model}`);
+    await this.redis.del(`model:v3:${this.model}`);
   }
 
   async status(

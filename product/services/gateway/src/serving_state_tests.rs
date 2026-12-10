@@ -591,7 +591,8 @@ mod records {
 
     #[test]
     fn model_records_are_cached_apart_from_records_without_owners() {
-        assert_eq!(model_cache_key("acme/jeeves"), "model:v2:acme/jeeves");
+        assert_eq!(model_cache_key("acme/jeeves"), "model:v3:acme/jeeves");
+        assert_ne!(model_cache_key("acme/jeeves"), "model:v2:acme/jeeves");
         assert_ne!(model_cache_key("acme/jeeves"), "model:acme/jeeves");
     }
 

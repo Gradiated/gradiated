@@ -20,6 +20,7 @@ export const CyberAccessRequestDialog = ({
   onClose: () => void;
 }): ReactElement | null => {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const instanceRef = useRef(0);
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [email, setEmail] = useState("");
   const [organizationId, setOrganizationId] = useState("");
@@ -38,9 +39,11 @@ export const CyberAccessRequestDialog = ({
   }, [model]);
 
   useEffect(() => {
+    instanceRef.current += 1;
     if (!model) return;
 
     let cancelled = false;
+    setSubmitting(false);
     setSubmitted(false);
     setError(null);
     setUseCase("");
@@ -69,6 +72,8 @@ export const CyberAccessRequestDialog = ({
   );
 
   const handleClose = (): void => {
+    instanceRef.current += 1;
+    setSubmitting(false);
     dialogRef.current?.close();
     onClose();
   };
@@ -77,6 +82,7 @@ export const CyberAccessRequestDialog = ({
     event: FormEvent<HTMLFormElement>,
   ): Promise<void> => {
     event.preventDefault();
+    const requestInstance = instanceRef.current;
     setError(null);
     setSubmitting(true);
 
@@ -90,15 +96,17 @@ export const CyberAccessRequestDialog = ({
         ...(email.trim() ? { email: email.trim() } : {}),
         use_case: useCase.trim(),
       });
+      if (instanceRef.current !== requestInstance) return;
       setSubmitted(true);
     } catch (submitError) {
+      if (instanceRef.current !== requestInstance) return;
       setError(
         submitError instanceof Error
           ? submitError.message
           : "Could not submit your request. Please try again.",
       );
     } finally {
-      setSubmitting(false);
+      if (instanceRef.current === requestInstance) setSubmitting(false);
     }
   };
 

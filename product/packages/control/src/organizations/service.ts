@@ -16,7 +16,7 @@ import { createOrganizationStore } from "./store.js";
 import { requireRow } from "../require-row.js";
 import { createMemberStore } from "../members/store.js";
 import { ControlServiceError } from "../errors.js";
-import { requireOrganizationAdmin } from "../access.js";
+import { requireOrganizationAdmin, requireVerifiedStaff } from "../access.js";
 import { postBalanceTransaction } from "../billing/ledger.js";
 import type { ControlDatabase } from "../db/client.js";
 import {
@@ -298,6 +298,8 @@ export const createOrganizationService = (
     },
 
     async updateByStaff(userId, organizationId, input) {
+      await requireVerifiedStaff(database, userId);
+
       const update = UpdateStaffOrganizationSchema.parse(input);
       const organization = await records.updateByStaff(
         userId,

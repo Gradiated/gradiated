@@ -60,16 +60,11 @@ export const createGlm54ModelConfiguration = () =>
           ],
         },
       ],
-      // GLM-5.3's defaults and efforts: GLM-5.4's generation config is unpublished.
-      default_parameters: {
-        temperature: 1,
-        top_p: 0.95,
-        frequency_penalty: 0,
-        presence_penalty: 0,
-      },
+      // GLM-5.3's efforts. GLM-5.4's generation config is unpublished, so no
+      // defaults are advertised and requests that omit them get the provider's.
       reasoning: {
         supported_efforts: ["low", "high", "max"],
-        default_effort: "max",
+        default_effort: null,
       },
     },
   }) satisfies CatalogModelInput;

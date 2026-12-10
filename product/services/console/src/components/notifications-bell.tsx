@@ -9,12 +9,13 @@ import { useNotifications } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 
 /* The header's bell: a quiet dot when something is new, and a panel that
-   lists it. Opening the panel marks everything read. */
+   lists it. Closing the panel marks everything read so unread markers stay
+   visible while it is open. */
 export const NotificationsBell = () => {
   const { notifications, unread, isUnread, markAllRead } = useNotifications();
 
   return (
-    <Popover onOpenChange={(open) => (open ? markAllRead() : undefined)}>
+    <Popover onOpenChange={(open) => (!open ? markAllRead() : undefined)}>
       <PopoverTrigger asChild>
         <Button
           aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}

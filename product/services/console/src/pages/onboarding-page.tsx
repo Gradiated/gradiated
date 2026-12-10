@@ -71,6 +71,7 @@ export const OnboardingPage = () => {
   const [welcomed, setWelcomed] = useState(false);
   const finishWelcome = useCallback(() => setWelcomed(true), []);
   const [setUp, setSetUp] = useState(false);
+  const [saving, setSaving] = useState(false);
   /* Post-training sets up only the organization it will use: none until one
      is picked from several, and only an active one the user administers. */
   const choice =
@@ -88,6 +89,7 @@ export const OnboardingPage = () => {
   const skipMutation = useMutation({
     mutationFn: (organizationId: string) =>
       updateOrganization(organizationId, { onboarding_completed: true }),
+    meta: { errorMessage: "Could not skip onboarding. Try again." },
     onSuccess: (updated) => {
       client.setQueryData<CurrentUser>(
         queryKeys.me,
@@ -99,8 +101,13 @@ export const OnboardingPage = () => {
             ),
           },
       );
+      if (next) {
+        router.history.replace(next);
+        return;
+      }
       selectOrganization(updated.id);
       selectWorkspace(updated.default_workspace_id);
+      void navigate({ to: "/tasks" });
     },
   });
 
@@ -145,12 +152,14 @@ export const OnboardingPage = () => {
      in the console (or resumes a pending `grad login` approval) across devices
      without local browser flags; they can still rename the org in Settings. */
   const skip = () => {
-    if (skipMutation.isPending) return;
+    if (skipMutation.isPending || saving) return;
     if (organization && !organization.onboarding_completed) {
       skipMutation.mutate(organization.id);
       return;
     }
     if (next) router.history.push(next);
+    else if (revisiting && TRAINING_AVAILABLE)
+      void navigate({ to: "/quickstart" });
     else void navigate({ to: "/tasks" });
   };
 
@@ -180,11 +189,11 @@ export const OnboardingPage = () => {
               <button
                 className="stage-link"
                 data-caps
-                disabled={skipMutation.isPending}
+                disabled={skipMutation.isPending || saving}
                 onClick={skip}
                 type="button"
               >
-                Do this later
+                {revisiting ? "Back to quickstart" : "Do this later"}
                 <PixelArrow />
               </button>
             }
@@ -192,10 +201,13 @@ export const OnboardingPage = () => {
             <Card className="stage-card overflow-hidden p-0">
               <CardContent className="p-0">
                 <OrganizationSetup
+                  key={organization.id}
                   stage
                   user={user}
                   organization={organization}
                   next={next}
+                  busy={skipMutation.isPending}
+                  onPendingChange={setSaving}
                   onSetUp={() => setSetUp(true)}
                   onOnboarded={undefined}
                   onSignOut={() => void signOut()}
@@ -207,9 +219,12 @@ export const OnboardingPage = () => {
       ) : organization ? (
         <AuthCard>
           <OrganizationSetup
+            key={organization.id}
             user={user}
             organization={organization}
             next={next}
+            busy={skipMutation.isPending}
+            onPendingChange={setSaving}
             onSetUp={() => setSetUp(true)}
             onOnboarded={setOnboarded}
             onSignOut={() => void signOut()}
@@ -231,6 +246,8 @@ const OrganizationSetup = ({
   user,
   organization,
   next,
+  busy = false,
+  onPendingChange,
   onSetUp,
   onSignOut,
   onOnboarded,
@@ -239,6 +256,8 @@ const OrganizationSetup = ({
   user: CurrentUser;
   organization: CurrentUser["organizations"][number];
   next?: string | undefined;
+  busy?: boolean;
+  onPendingChange?: (pending: boolean) => void;
   onSetUp: () => void;
   onSignOut: () => void;
   onOnboarded: ((organizationId: string) => void) | undefined;
@@ -260,6 +279,8 @@ const OrganizationSetup = ({
   const [autoJoin, setAutoJoin] = useState(() =>
     revisit ? savedAutoJoin : true,
   );
+  const autoJoinDomain =
+    revisit && savedAutoJoin ? organization.auto_join_domain : domain;
   const selected = useWorkspaceSelection((s) => s.organizationId);
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -274,11 +295,13 @@ const OrganizationSetup = ({
         slug: slug.slug,
         /* First setup sets the policy. A revisit sends it only if the
            checkbox changed: the saved domain may not be this admin's. */
-        ...(domain && (!revisit || autoJoin !== savedAutoJoin)
-          ? { auto_join_domain: autoJoin ? domain : null }
+        ...(autoJoinDomain && (!revisit || autoJoin !== savedAutoJoin)
+          ? { auto_join_domain: autoJoin ? autoJoinDomain : null }
           : {}),
         onboarding_completed: true,
       }),
+    onMutate: () => onPendingChange?.(true),
+    onSettled: () => onPendingChange?.(false),
     onSuccess: async (updated) => {
       onSetUp();
       onOnboarded?.(updated.id);
@@ -305,15 +328,15 @@ const OrganizationSetup = ({
         return;
       }
 
-      if (TRAINING_AVAILABLE) return;
-
-      await navigate({ to: "/tasks" });
+      await navigate({ to: TRAINING_AVAILABLE ? "/quickstart" : "/tasks" });
     },
   });
 
+  const disabled = save.isPending || busy;
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (name.trim() && !slug.error && !save.isPending) save.mutate();
+    if (name.trim() && !slug.error && !disabled) save.mutate();
   };
 
   return (
@@ -354,9 +377,9 @@ const OrganizationSetup = ({
             autoFocus
             autoComplete="off"
             data-1p-ignore="true"
-            disabled={save.isPending}
+            disabled={disabled}
           />
-          {domain ? null : (
+          {autoJoinDomain ? null : (
             <FieldDescription>
               Your company or project name. Just you? Use your own name.
             </FieldDescription>
@@ -365,9 +388,9 @@ const OrganizationSetup = ({
         <OrganizationSlugField
           id="organization-slug"
           slug={slug}
-          disabled={save.isPending}
+          disabled={disabled}
         />
-        {domain ? (
+        {autoJoinDomain ? (
           <Field
             orientation="horizontal"
             className="rounded-lg border bg-muted/30 p-4"
@@ -376,16 +399,16 @@ const OrganizationSetup = ({
               id="auto-join"
               checked={autoJoin}
               onCheckedChange={(checked) => setAutoJoin(checked === true)}
-              disabled={save.isPending}
+              disabled={disabled}
             />
             <FieldContent>
               <FieldLabel htmlFor="auto-join">
-                Let anyone with an @{domain} email join
+                Let anyone with an @{autoJoinDomain} email join
               </FieldLabel>
               <FieldDescription>
                 Teammates who sign in with a verified{" "}
                 <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                  @{domain}
+                  @{autoJoinDomain}
                 </code>{" "}
                 address are added to {name.trim() || "your organization"} as
                 members automatically.
@@ -398,7 +421,7 @@ const OrganizationSetup = ({
           <Button
             type="submit"
             className="w-full"
-            disabled={!name.trim() || slug.error !== null || save.isPending}
+            disabled={!name.trim() || slug.error !== null || disabled}
           >
             {save.isPending ? (
               <LoaderCircle className="size-4 animate-spin" />

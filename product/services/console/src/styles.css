@@ -288,13 +288,6 @@ textarea {
   border-color: var(--border);
 }
 
-/* The onboarding banner sits above the whole console; the fixed sidebar
-   starts under it. Unlayered, so it wins over the sidebar's utilities. */
-.app-sidebar {
-  top: var(--onboarding-banner, 0px);
-  height: calc(100svh - var(--onboarding-banner, 0px));
-}
-
 /* Pixel icons (src/components/icons) are 12x12 pixel art: drawn at 12px, or
    24px in 2px pixels, never in between, inside the footprint their size
    class asks for so layouts don't move. Unlayered, so they win over the
@@ -372,72 +365,4 @@ textarea {
 }
 [data-pixel-icon].h-2.w-2 path {
   display: none;
-}
-
-/* The onboarding banner's Chippy: a tear runs down each cheek, a pixel
-   (24 units) at a time; the pool along the eye shimmers. */
-.sad-chippy-tear {
-  animation: sad-chippy-tear 1.6s steps(1) infinite;
-}
-.sad-chippy-pool {
-  animation: sad-chippy-pool 1.6s steps(1) infinite;
-}
-@keyframes sad-chippy-tear {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  20% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  40% {
-    transform: translateY(24px);
-  }
-  60% {
-    transform: translateY(48px);
-  }
-  80% {
-    transform: translateY(72px);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(72px);
-    opacity: 0;
-  }
-}
-@keyframes sad-chippy-pool {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.6;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sad-chippy-tear,
-  .sad-chippy-pool {
-    animation: none;
-  }
-}
-
-/* The onboarding banner's link ends in the website's pixel chevron, whose
-   shaft grows into an arrow on hover (as in src/onboarding). */
-.onboarding-banner-link .pixel-arrow {
-  width: 14px;
-  height: 10px;
-  flex: none;
-  overflow: visible;
-  transition: translate 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.onboarding-banner-link .pixel-arrow-shaft {
-  clip-path: inset(0 0 0 100%);
-  transition: clip-path 240ms steps(5, end);
-}
-.onboarding-banner-link:is(:hover, :focus-visible) .pixel-arrow {
-  translate: 3px 0;
-}
-.onboarding-banner-link:is(:hover, :focus-visible) .pixel-arrow-shaft {
-  clip-path: inset(0);
 }

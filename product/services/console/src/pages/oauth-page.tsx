@@ -502,23 +502,40 @@ export const OAuthDevicePage = () => {
           </p>
         ) : null}
 
-        {/* Two choices, half the card each. A code that doesn't match the
-            terminal is a Cancel; another code comes from its own link. */}
-        <div className="grid grid-cols-2 gap-3">
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => deny.mutate()}
-          >
-            Cancel
-          </Button>
-          <Button
-            disabled={pending || !workspaceId}
-            onClick={() => workspaceId && allow.mutate(workspaceId)}
-          >
-            {allow.isPending ? <LoaderCircle className="animate-spin" /> : null}
-            Allow
-          </Button>
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => deny.mutate()}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={pending || !workspaceId}
+              onClick={() => workspaceId && allow.mutate(workspaceId)}
+            >
+              {allow.isPending ? (
+                <LoaderCircle className="animate-spin" />
+              ) : null}
+              Allow
+            </Button>
+          </div>
+          <p className="text-center text-xs text-muted-foreground">
+            Wrong code?{" "}
+            <button
+              type="button"
+              disabled={pending}
+              className="text-foreground underline underline-offset-4 disabled:opacity-50"
+              onClick={() => {
+                allow.reset();
+                deny.reset();
+                setSubmittedCode("");
+              }}
+            >
+              Use a different code
+            </button>
+          </p>
         </div>
       </div>
     </DeviceStage>

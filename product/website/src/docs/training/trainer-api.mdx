@@ -9,11 +9,20 @@ When a managed [recipe](/docs/training/recipes/) isn't flexible enough, you can 
 
 This splits the work in two. Your training loop, data loading, and any environment or scoring code run on your laptop, backend, or CI runner. Weight updates, optimizer state, and sampling run on a GPU worker, either on Gradiated Cloud or in your own [self-hosted](/docs/training/self-hosting/) cluster.
 
-## Run a training loop
+## How a training loop works
 
-SDKs authenticate with an API key in `GRADIATED_API_KEY`. Create one with `grad keys create` or in the console. If you are testing against a local `grad local up` stack, set `GRADIATED_PROFILE=local` instead.
+Each trainer holds the weights and optimizer state on cloud GPU workers, whilst you run the loop on your machine.
 
-Each trainer holds a LoRA adapter and AdamW optimizer state on one GPU under a `max_cost_usd` spend cap. Open it in a context manager so exiting drains pending work, saves a final checkpoint, and releases the GPU.
+Every training loop follows the same core operations:
+
+1. **Start a trainer (`trainers.create`):** Reserve a GPU worker with the base model, a LoRA adapter, and an optimizer under a `max_cost_usd` spend cap. Opening it in a context manager drains pending work, saves a final checkpoint, and releases the GPU on exit.
+2. **Compute gradients (`forward_backward`):** Send a batch of examples and a loss function. The worker runs the model on the batch, measures how far off its predictions are, and computes how to adjust the weights.
+3. **Update the weights (`optim_step`):** Apply those gradients with AdamW to update the adapter weights. Repeating `forward_backward` and `optim_step` over your batches is what trains the model.
+4. **Export the weights (`export`):** Save the trained LoRA as a versioned artifact you can download, serve, or train further.
+
+In RL or distillation loops, you add one step before `forward_backward`: call `sample` to generate answers from the model, grade them in your own code, and feed the scored examples back into `forward_backward`.
+
+Here is a minimal loop on a single batch. SDKs read your API key from `GRADIATED_API_KEY` (or use `GRADIATED_PROFILE=local` with `grad local up`).
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -34,9 +43,13 @@ batch = [
 ]
 
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
+    # 1. Compute gradients on the batch
     fb = trainer.forward_backward(batch, loss=losses.CrossEntropy())
+    # 2. Apply the weight update with AdamW
     opt = trainer.optim_step(optim.AdamW(lr="auto"))
+    # 3. Wait for both operations and inspect the loss
     print(fb.result().loss, opt.result().lr)
+    # 4. Export the trained LoRA weights
     artifact = trainer.export("my-lora").result().artifact
 ```
 
@@ -61,9 +74,13 @@ await using trainer = await grad.trainers.create({
   model: "qwen/qwen3-8b",
   maxCostUsd: 20,
 });
+// 1. Compute gradients on the batch
 const fb = trainer.forwardBackward(batch, losses.crossEntropy());
+// 2. Apply the weight update with AdamW
 const opt = trainer.optimStep(optim.adamW({ lr: "auto" }));
+// 3. Wait for both operations and inspect the loss
 console.log((await fb.result()).loss, (await opt.result()).lr);
+// 4. Export the trained LoRA weights
 const { artifact } = await trainer.export({ name: "my-lora" }).result();
 console.log(artifact.ref);
 ```
@@ -105,8 +122,11 @@ func main() {
 	}
 	defer trainer.Close(context.Background(), false)
 
+	// 1. Compute gradients on the batch
 	fb := trainer.ForwardBackward(ctx, batch, grad.CrossEntropy{})
+	// 2. Apply the weight update with AdamW
 	opt := trainer.OptimStep(ctx, grad.AdamW{AutoLR: true})
+	// 3. Wait for both operations and inspect the loss
 	fbRes, err := fb.Result(ctx)
 	if err != nil {
 		log.Fatal(err)
@@ -117,6 +137,7 @@ func main() {
 	}
 	fmt.Println(fbRes.Loss, optRes.LR)
 
+	// 4. Export the trained LoRA weights
 	exported, err := trainer.Export(ctx, "my-lora").Result(ctx)
 	if err != nil {
 		log.Fatal(err)
@@ -142,10 +163,14 @@ async fn train_step(client: &Client) -> grad::Result<()> {
         ChatMessage::assistant("Bonjour."),
     ])];
 
+    // 1. Compute gradients on the batch
     let fb = trainer.forward_backward(&batch, Loss::default()).await?;
+    // 2. Apply the weight update with AdamW
     let opt = trainer.optim_step(AdamW::auto(None)).await?;
+    // 3. Wait for both operations and inspect the loss
     println!("loss={} lr={:?}", fb.result().await?.loss, opt.result().await?.lr);
 
+    // 4. Export the trained LoRA weights
     let exported = trainer.export(Some("my-lora")).await?.result().await?;
     println!("{}", exported.artifact.id);
     trainer.close(false).await?;

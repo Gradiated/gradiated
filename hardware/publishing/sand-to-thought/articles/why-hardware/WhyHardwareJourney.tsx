@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { SandRiverArtwork } from "../../../../../product/website/src/components/sand-library/SandRiverArtwork";
 import { SectionFab } from "../../../../../product/website/src/components/design";
 import { useRailDocNav } from "../../../../../product/website/src/components/design/RailShell";
+import { displayDate } from "../../../../../product/website/src/library-stories";
 import { ArticleOpening } from "../../shared/ArticleOpening";
 import { OpeningStage, openingFrames } from "./OpeningStage";
 import script from "./script.md?cited-article";
@@ -27,7 +28,13 @@ const navigation = {
   backHref: "/library/sand-to-thought/",
 };
 
-export const WhyHardwareJourney = ({ author }: { author?: string }) => {
+export const WhyHardwareJourney = ({
+  author,
+  publishedAt,
+}: {
+  author?: string;
+  publishedAt: string;
+}) => {
   const journey = useRef<HTMLDivElement>(null);
   useRailDocNav(navigation);
 
@@ -50,7 +57,11 @@ export const WhyHardwareJourney = ({ author }: { author?: string }) => {
           <SandRiverArtwork />
         </button>
         <header className="why-hardware-introduction">
-          <ArticleOpening html={script.introduction} author={author} />
+          <ArticleOpening html={script.introduction} />
+          <p className="why-hardware-byline">
+            {author && `${author} · `}
+            <time dateTime={publishedAt}>{displayDate(publishedAt)}</time>
+          </p>
         </header>
         <div className="why-hardware-journey" ref={journey}>
           <OpeningStage journey={journey} />

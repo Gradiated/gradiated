@@ -37,6 +37,13 @@
   text-wrap: balance;
 }
 
+.why-hardware-introduction .why-hardware-byline {
+  margin: 0.65rem 0 1.5rem;
+  font-size: var(--text-note);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
 .why-hardware-journey {
   --stage-top: max(calc(var(--nav-h) + 10px), 16svh);
   --stage-height: clamp(215px, 58svh, 460px);

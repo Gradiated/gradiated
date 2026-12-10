@@ -523,6 +523,7 @@ describe("cyber access requests", () => {
       return result;
     },
     trackWorkspace: () => undefined,
+    trackAnonymous: () => undefined,
     flush: async () => undefined,
   });
 

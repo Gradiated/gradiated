@@ -33,6 +33,7 @@ import type { SlackConnect } from "./slack/connect.js";
 import { registerGithubInstallationRoutes } from "./routes/github-installations.js";
 import type { GithubInstallations } from "./github/installations.js";
 import { registerUsageRoutes } from "./routes/usage.js";
+import { registerCliTelemetryRoutes } from "./routes/cli-telemetry.js";
 import { registerWaitlistRoutes } from "./routes/waitlist.js";
 import { registerWizardRoutes } from "./routes/wizard.js";
 import { registerGenerationRoutes } from "./routes/generations.js";
@@ -144,8 +145,12 @@ export const createApp = ({
     context.header("X-Request-Id", context.get("requestId"));
   });
 
-  app.use("/api/*", apiRateLimit());
+  app.use(
+    "/api/*",
+    apiRateLimit(300, ["/api/webhooks/stripe", "/api/v1/cli/telemetry"]),
+  );
   app.use("/api/v1/waitlist", apiRateLimit(10));
+  app.use("/api/v1/cli/telemetry", apiRateLimit(120, []));
   app.use(
     "/api/v1/organizations/:organization_id/cyber-access-requests",
     apiRateLimit(10),
@@ -277,6 +282,7 @@ export const createApp = ({
     waitlist: services.waitlist,
     sendWelcome: sendWaitlistWelcome,
   });
+  registerCliTelemetryRoutes(app);
   registerWizardRoutes(app, {
     organizations: services.organizations,
     billingAccounts: services.catalogBilling,

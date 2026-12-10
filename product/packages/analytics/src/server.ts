@@ -1,12 +1,36 @@
+import { createHash } from "node:crypto";
 import {
+  anonymousEventSchemas,
+  anonymousEventSources,
   createAnalytics,
   groupSchemas,
   prepareAnalyticsEvent,
   type AnalyticsEvent,
   type AnalyticsGroup,
+  type AnonymousAnalyticsEvent,
+  type AnonymousEventProperties,
   type EventProperties,
   type GroupProperties,
 } from "./index.js";
+
+const ANONYMOUS_EVENT_UUID_NAMESPACE = "6f3f6c2e-9b1c-4b7d-8f0e-2a7d1e4c9a11";
+
+const deterministicAnonymousUuid = (
+  source: string,
+  distinctId: string,
+  eventId: string,
+): string => {
+  const bytes = createHash("sha1")
+    .update(
+      `${ANONYMOUS_EVENT_UUID_NAMESPACE}:${source}:${distinctId}:${eventId}`,
+    )
+    .digest()
+    .subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+};
 
 export const createPostHogServer = ({
   key,
@@ -20,6 +44,7 @@ export const createPostHogServer = ({
   onError?: () => void;
 }) => {
   const pending = new Set<Promise<void>>();
+  const anonymousPending = new Set<Promise<void>>();
   const endpoint = new URL("/capture/", host).toString();
   const reportError = () => {
     try {
@@ -34,11 +59,12 @@ export const createPostHogServer = ({
     event: string,
     properties: Record<string, unknown>,
     uuid: string,
+    maxAttempts = 2,
   ): Promise<boolean> => {
     if (!key) return false;
 
     const timestamp = new Date().toISOString();
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
         const response = await send(endpoint, {
           method: "POST",
@@ -59,11 +85,37 @@ export const createPostHogServer = ({
 
         if (response.status < 500 && response.status !== 429) break;
       } catch {
-        if (attempt === 1) break;
+        if (attempt === maxAttempts - 1) break;
       }
     }
     reportError();
     return false;
+  };
+
+  const enqueueTo = (
+    queue: Set<Promise<void>>,
+    maxPending: number,
+    maxAttempts: number,
+    distinctId: string,
+    event: string,
+    properties: Record<string, unknown>,
+    uuid: string,
+  ) => {
+    if (!key) return;
+    if (queue.size >= maxPending) {
+      reportError();
+      return;
+    }
+
+    const delivery = sendEvent(
+      distinctId,
+      event,
+      properties,
+      uuid,
+      maxAttempts,
+    ).then(() => undefined);
+    queue.add(delivery);
+    void delivery.finally(() => queue.delete(delivery));
   };
 
   const enqueue = (
@@ -71,19 +123,7 @@ export const createPostHogServer = ({
     event: string,
     properties: Record<string, unknown>,
     uuid: string,
-  ) => {
-    if (!key) return;
-    if (pending.size >= 1000) {
-      reportError();
-      return;
-    }
-
-    const delivery = sendEvent(distinctId, event, properties, uuid).then(
-      () => undefined,
-    );
-    pending.add(delivery);
-    void delivery.finally(() => pending.delete(delivery));
-  };
+  ) => enqueueTo(pending, 1000, 2, distinctId, event, properties, uuid);
 
   const buildPayload = (
     payload: Record<string, unknown>,
@@ -160,8 +200,39 @@ export const createPostHogServer = ({
         crypto.randomUUID(),
       );
     },
+    trackAnonymous: <Event extends AnonymousAnalyticsEvent>(
+      distinctId: string,
+      event: Event,
+      properties: AnonymousEventProperties<Event>,
+      eventId?: string,
+    ): boolean => {
+      const parsed = anonymousEventSchemas[event].safeParse(properties);
+      if (!parsed.success) return false;
+
+      const source = anonymousEventSources[event];
+      const uuid = eventId
+        ? deterministicAnonymousUuid(source, distinctId, eventId)
+        : crypto.randomUUID();
+      enqueueTo(
+        anonymousPending,
+        250,
+        1,
+        `${source}:${distinctId}`,
+        event,
+        {
+          ...parsed.data,
+          schema_version: 1,
+          source,
+          $process_person_profile: false,
+          $ip: null,
+          $geoip_disable: true,
+        },
+        uuid,
+      );
+      return true;
+    },
     flush: async () => {
-      await Promise.all(pending);
+      await Promise.all([...pending, ...anonymousPending]);
     },
   };
 };

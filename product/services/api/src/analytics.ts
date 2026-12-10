@@ -1,6 +1,8 @@
 import {
   eventSchemas,
   type AnalyticsEvent,
+  type AnonymousAnalyticsEvent,
+  type AnonymousEventProperties,
   type EventProperties,
   type WorkspaceEvent,
 } from "@gradiated/analytics";
@@ -84,6 +86,15 @@ export const createApiAnalytics = (
       })();
       pending.add(delivery);
       void delivery.finally(() => pending.delete(delivery));
+    },
+    trackAnonymous: <Event extends AnonymousAnalyticsEvent>(
+      distinctId: string,
+      event: Event,
+      properties: AnonymousEventProperties<Event>,
+      eventId?: string,
+    ) => {
+      if (!client.trackAnonymous(distinctId, event, properties, eventId))
+        reportError();
     },
     flush: async () => {
       await Promise.all(pending);

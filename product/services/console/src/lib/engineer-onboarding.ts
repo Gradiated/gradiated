@@ -21,6 +21,8 @@ export interface OnboardingSearch {
   /** The console page that opened onboarding, for its way back. */
   from?: string;
   next?: string;
+  /** Back from the quickstart to an organization already set up. */
+  step?: "organization";
 }
 
 /* Only a path on the console itself, outside onboarding, is a way back. */
@@ -53,6 +55,9 @@ export const parseOnboardingSearch = (
       ? { journey: POST_TRAINING_JOURNEY }
       : {}),
     ...(organization.success ? { organization: organization.data } : {}),
+    ...(search.step === "organization"
+      ? { step: "organization" as const }
+      : {}),
   };
 };
 

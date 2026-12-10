@@ -33,6 +33,9 @@ export default mergeConfig(
       "import.meta.env.VITE_API_URL": "undefined",
       "import.meta.env.VITE_POSTHOG_KEY": "undefined",
       "import.meta.env.VITE_FEATURE_FLAGS": JSON.stringify(""),
+      "import.meta.env.VITE_WEBSITE_URL": JSON.stringify(
+        "http://localhost:5173",
+      ),
     },
     server: { port: 3100 },
   }),

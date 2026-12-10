@@ -6,6 +6,7 @@ export interface DemoState {
   onboarded: boolean;
   organizationName: string | null;
   organizationSlug: string | null;
+  installed: boolean;
   cliSignedIn: boolean;
   dataset: boolean;
   run: "none" | "running" | "completed";
@@ -18,6 +19,7 @@ export const INITIAL_STATE: DemoState = {
   onboarded: false,
   organizationName: null,
   organizationSlug: null,
+  installed: false,
   cliSignedIn: false,
   dataset: false,
   run: "none",

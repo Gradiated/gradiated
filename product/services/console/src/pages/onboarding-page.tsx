@@ -11,9 +11,9 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { updateOrganization, type CurrentUser } from "@/api/queries";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { AuthCard } from "@/components/auth-card";
-import { BrandFrame, journeyItems, RailList } from "@/components/brand-frame";
-import { PixelArrow } from "@/components/pixel-arrow";
+import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
@@ -33,6 +33,8 @@ import { httpStatus } from "@/lib/errors";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import {
   organizationToOnboard,
+  organizationToRevisit,
+  skipOnboarding,
   suggestedOrganizationName,
 } from "@/lib/onboarding";
 import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
@@ -42,6 +44,9 @@ import {
   chooseAccount,
   parseOnboardingSearch,
 } from "@/lib/engineer-onboarding";
+import { Split } from "@/onboarding/split";
+import { Stage } from "@/onboarding/stage";
+import { WelcomeScreen } from "@/onboarding/welcome-screen";
 import { PostTrainingOnboarding } from "@/pages/engineer-onboarding/post-training-onboarding";
 import { useWorkspaceSelection } from "@/store/workspace-selection";
 
@@ -53,8 +58,10 @@ export const OnboardingPage = () => {
     organization: requestedOrganization,
     from,
     next,
+    step,
   } = parseOnboardingSearch(useSearch({ from: "/onboarding" }));
   const router = useRouter();
+  const navigate = useNavigate();
   const postTraining = journey === POST_TRAINING_JOURNEY;
   const { user, signOut } = useSession();
   const me = useCurrentUser();
@@ -66,8 +73,12 @@ export const OnboardingPage = () => {
      is picked from several, and only an active one the user administers. */
   const choice =
     postTraining && user ? chooseAccount(user, requestedOrganization) : null;
+  /* Back from the quickstart, until the organization is saved again. */
+  const revisiting = step === "organization" && !postTraining && !setUp;
   const organization = !choice
-    ? organizationToOnboard(user, requestedOrganization)
+    ? revisiting
+      ? organizationToRevisit(user, requestedOrganization)
+      : organizationToOnboard(user, requestedOrganization)
     : choice.kind === "ready"
       ? organizationToOnboard(user, choice.account.organizationId)
       : undefined;
@@ -109,19 +120,67 @@ export const OnboardingPage = () => {
     );
   }
 
+  const skip = () => {
+    skipOnboarding(user.id);
+    void navigate({ to: "/models" });
+  };
+
   return (
     <>
       <ImpersonationBanner user={user} />
-      {organization && !postTraining && !welcomed ? (
-        <Welcome onContinue={finishWelcome} />
+      {organization && !postTraining && !welcomed && !revisiting ? (
+        <WelcomeScreen
+          userId={user.id}
+          name={user.name}
+          onStart={finishWelcome}
+          onSkip={skip}
+        />
+      ) : organization && !postTraining ? (
+        <Stage home={false} footer={false}>
+          <Split
+            pose="org"
+            title="Organization setup"
+            lede={
+              <p>
+                Your organization holds your team&apos;s workspaces, API keys
+                and billing. You can change this later in Settings.
+              </p>
+            }
+            actions={
+              <button
+                className="stage-link"
+                data-caps
+                onClick={skip}
+                type="button"
+              >
+                Do this later
+                <PixelArrow />
+              </button>
+            }
+          >
+            <Card className="stage-card overflow-hidden p-0">
+              <CardContent className="p-0">
+                <OrganizationSetup
+                  stage
+                  user={user}
+                  organization={organization}
+                  next={next}
+                  onSetUp={() => setSetUp(true)}
+                  onOnboarded={undefined}
+                  onSignOut={() => void signOut()}
+                />
+              </CardContent>
+            </Card>
+          </Split>
+        </Stage>
       ) : organization ? (
-        <AuthCard journey={1}>
+        <AuthCard>
           <OrganizationSetup
             user={user}
             organization={organization}
             next={next}
             onSetUp={() => setSetUp(true)}
-            onOnboarded={postTraining ? setOnboarded : undefined}
+            onOnboarded={setOnboarded}
             onSignOut={() => void signOut()}
           />
         </AuthCard>
@@ -136,60 +195,8 @@ export const OnboardingPage = () => {
   );
 };
 
-const WELCOME_MS = 4_500;
-
-const rise = (delay: number) => ({ animationDelay: `${delay}ms` });
-
-const Welcome = ({ onContinue }: { onContinue: () => void }) => {
-  useEffect(() => {
-    const timer = setTimeout(onContinue, WELCOME_MS);
-
-    return () => clearTimeout(timer);
-  }, [onContinue]);
-
-  return (
-    <BrandFrame
-      className="relative overflow-hidden"
-      rail={<RailList title="Getting started" items={journeyItems(1)} />}
-    >
-      <div aria-hidden className="brand-lattice brand-fade absolute inset-0" />
-      <div className="relative flex flex-1 flex-col justify-center px-8 py-16 md:px-16 lg:px-24">
-        <p className="brand-caps brand-rise text-muted-foreground">
-          Your account is ready
-        </p>
-        <h1 className="brand-display mt-6">
-          <span className="brand-rise block" style={rise(150)}>
-            Welcome to
-          </span>
-          <span className="brand-rise block" style={rise(300)}>
-            Gradiated.
-          </span>
-        </h1>
-        <p
-          className="brand-lede brand-rise mt-6 max-w-[34ch]"
-          style={rise(550)}
-        >
-          Small models that do one thing really well. In a few minutes
-          you&apos;ll have trained and deployed your first.
-        </p>
-        <div className="brand-rise mt-10 w-fit" style={rise(800)}>
-          <Button size="lg" onClick={onContinue}>
-            Get started
-            <PixelArrow />
-          </Button>
-          <div aria-hidden className="mt-3 h-px bg-border">
-            <div
-              className="brand-fill h-px bg-foreground"
-              style={{ animationDuration: `${WELCOME_MS}ms` }}
-            />
-          </div>
-        </div>
-      </div>
-    </BrandFrame>
-  );
-};
-
 const OrganizationSetup = ({
+  stage = false,
   user,
   organization,
   next,
@@ -197,6 +204,7 @@ const OrganizationSetup = ({
   onSignOut,
   onOnboarded,
 }: {
+  stage?: boolean;
   user: CurrentUser;
   organization: CurrentUser["organizations"][number];
   next?: string | undefined;
@@ -205,8 +213,15 @@ const OrganizationSetup = ({
   onOnboarded: ((organizationId: string) => void) | undefined;
 }) => {
   const domain = user.company_email_domain;
-  const [name, setName] = useState(suggestedOrganizationName(domain));
-  const slug = useFollowingSlug(name);
+  const [name, setName] = useState(() =>
+    organization.onboarding_completed
+      ? organization.name
+      : suggestedOrganizationName(domain),
+  );
+  const slug = useFollowingSlug(
+    name,
+    organization.onboarding_completed ? organization.slug : undefined,
+  );
   const [autoJoin, setAutoJoin] = useState(true);
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -259,13 +274,26 @@ const OrganizationSetup = ({
     <form className="p-6 md:p-9" onSubmit={submit}>
       <FieldGroup>
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold tracking-tight">
-            Set up your organization
-          </h1>
-          <p className="text-sm leading-6 text-muted-foreground">
-            Your organization holds your team&apos;s workspaces, API keys and
-            billing. You can change this later in Settings.
-          </p>
+          {stage ? (
+            <>
+              <h2 className="text-2xl font-bold tracking-tight">
+                Set up your org
+              </h2>
+              <p className="leading-6 text-muted-foreground">
+                Name it after your company, or yourself if it&apos;s just you.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold tracking-tight">
+                Set up your organization
+              </h1>
+              <p className="text-sm leading-6 text-muted-foreground">
+                Your organization holds your team&apos;s workspaces, API keys
+                and billing. You can change this later in Settings.
+              </p>
+            </>
+          )}
         </div>
         <Field>
           <FieldLabel htmlFor="organization-name">Organization name</FieldLabel>

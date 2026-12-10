@@ -342,9 +342,15 @@ const BrowserContent = ({ path }: { path: string }) => {
 const CliCallback = () => (
   <div className="brand grid h-full place-items-center">
     <div className="text-center">
-      <p className="brand-caps text-muted-foreground">grad CLI</p>
-      <h2 className="brand-heading mt-4">You&apos;re signed in.</h2>
-      <p className="brand-lede mt-3">Head back to your terminal.</p>
+      <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+        grad CLI
+      </p>
+      <h2 className="mt-4 text-4xl font-bold tracking-tight">
+        You&apos;re signed in.
+      </h2>
+      <p className="mt-3 text-lg text-muted-foreground">
+        Head back to your terminal.
+      </p>
     </div>
   </div>
 );

@@ -7,6 +7,8 @@ export type QuickstartStepId =
 export interface QuickstartStep {
   id: QuickstartStepId;
   title: string;
+  /* Paragraphs split by a blank line; `code` and [links](/path) inline, a
+     path being on the website. */
   description: string;
   command: string;
 }
@@ -18,21 +20,21 @@ export const QUICKSTART_STEPS: QuickstartStep[] = [
   {
     id: "install",
     title: "Install the CLI",
-    description: "grad is the command line tool for training models.",
+    description: "",
     command: "brew install gradiated/tap/grad",
   },
   {
     id: "login",
     title: "Sign in from your terminal",
-    description:
-      "Opens this browser to connect the CLI to your account. Use grad login --device over SSH.",
+    description: `Use \`grad login --device\` over SSH or in containers.
+
+Prefer to run locally? Start a local stack with \`grad local up\` instead of \`grad login\` – see [self-hosting](/docs/training/self-hosting/) for setting up in your Kubernetes cluster.`,
     command: "grad login",
   },
   {
     id: "import",
     title: "Import a dataset",
-    description:
-      "Some Yoda sentences to train on. Much to learn, your model has.",
+    description: `Let's pull in some Yoda sentences to train on. Much to learn, your model has. You can pull your own data in from integrations like Langfuse, Braintrust or PostHog.`,
     command: `grad datasets import hf dvgodoy/yoda_sentences \\
   --split train \\
   --column prompt=sentence \\
@@ -41,8 +43,9 @@ export const QUICKSTART_STEPS: QuickstartStep[] = [
   {
     id: "plan",
     title: "See what training will cost",
-    description:
-      "--plan shows the run's settings and estimated cost without starting it. Your free credit covers it.",
+    description: `This training run will use the SFT recipe: we'll train a 0.6B parameter Qwen model to talk like Yoda. The \`--plan\` flag gives you the configuration for the run (learning rate, training data size, estimated cost etc.).
+
+This run would cost $0.01, but it's covered from your free credits.`,
     command: `grad train --plan \\
   ${TRAIN_FLAGS}`,
   },
@@ -67,7 +70,32 @@ export const QUICKSTART_DOWNLOAD_COMMAND = `grad artifacts download ${QUICKSTART
 
 export type TrainingState = "none" | "running" | "completed" | "failed";
 
+export const PLATFORMS = ["macOS", "Linux", "Windows"] as const;
+
+export type Platform = (typeof PLATFORMS)[number];
+
+/* The Homebrew tap serves macOS and Linux. There is no Windows build, so
+   Windows runs grad under WSL, where the commands are the Linux ones. */
+const WINDOWS_INSTALL = `# In WSL (Ubuntu), with Homebrew installed
+brew install gradiated/tap/grad`;
+
+export const commandFor = (command: string, platform: Platform) =>
+  platform === "Windows" && command === QUICKSTART_STEPS[0]!.command
+    ? WINDOWS_INSTALL
+    : command;
+
+export const detectPlatform = (): Platform => {
+  const agent = navigator.userAgent;
+
+  if (/Windows/i.test(agent)) return "Windows";
+
+  return /Linux|X11/i.test(agent) && !/Android/i.test(agent)
+    ? "Linux"
+    : "macOS";
+};
+
 export interface QuickstartSignals {
+  cliInstalled?: boolean;
   cliSignedIn: boolean;
   datasetImported: boolean;
   training: TrainingState;
@@ -81,7 +109,7 @@ export type StepState = "done" | "current" | "upcoming";
    later step is seen. */
 export const quickstartProgress = (signals: QuickstartSignals) => {
   const seen: Record<QuickstartStepId, boolean> = {
-    install: false,
+    install: signals.cliInstalled ?? false,
     login: signals.cliSignedIn,
     import: signals.datasetImported,
     plan: signals.training !== "none",

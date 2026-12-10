@@ -1,5 +1,5 @@
 @import "@fontsource-variable/inter";
-@import "./brand.css";
+@import "./onboarding/onboarding.css";
 @import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));

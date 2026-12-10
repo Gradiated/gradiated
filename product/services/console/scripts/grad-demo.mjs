@@ -315,6 +315,38 @@ const chat = async (args) => {
   ask();
 };
 
+const hello = async () => {
+  out();
+  out(`  ${accent("■")} ${bold("Gradiated quickstart")}`);
+  out(
+    `  ${muted("This terminal is set up for the demo. The guide in your browser")}`,
+  );
+  out(`  ${muted("ticks off each step as you run it.")}`);
+  out();
+  out(`  Paste the first command to install grad:`);
+  out(`  ${accent("›")} ${bold("brew install gradiated/tap/grad")}`);
+  out();
+};
+
+const install = async (args) => {
+  if (args.join(" ") !== "gradiated/tap/grad") {
+    out(`${accent("!")} The demo only installs ${bold("gradiated/tap/grad")}.`);
+    process.exit(1);
+  }
+
+  out(`${accent("==>")} ${bold("Tapping gradiated/tap")}`);
+  await sleep(500);
+  const fetching = spinner("Fetching grad 0.2.0");
+  await sleep(1400);
+  fetching(`Fetched grad 0.2.0 ${muted("(12.4 MB)")}`);
+  const pouring = spinner("Pouring grad-0.2.0.arm64_sequoia.bottle.tar.gz");
+  await sleep(1100);
+  pouring(`Installed ${bold("grad")} ${muted("→ /opt/homebrew/bin/grad")}`);
+  await setState({ installed: true });
+  out();
+  out(`Next, connect it to your account: ${bold("grad login")}`);
+};
+
 const reset = async () => {
   await fetch(`${STATE}/reset`, { method: "POST" });
   out(
@@ -326,6 +358,8 @@ const [command, ...args] = process.argv.slice(2);
 
 const COMMANDS = {
   undefined: welcome,
+  hello,
+  install: () => install(args),
   login,
   datasets: () => (args[0] === "import" ? importDataset() : welcome()),
   train: () => train(args),

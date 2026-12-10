@@ -7,7 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { useProductContext } from "@/hooks/use-product-context";
 import { nextPath } from "@/lib/login-search";
-import { organizationToOnboard } from "@/lib/onboarding";
+import { onboardingSkipped, organizationToOnboard } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 
 const WIDTH_CLASS = {
@@ -47,7 +47,7 @@ export const ConsolePage = ({
     setAnalyticsScope(user.id, organizationId, workspaceId, isDefault);
   }, [user?.id, organizationId, workspaceId, isDefault]);
 
-  if (organizationToOnboard(user)) {
+  if (organizationToOnboard(user) && !onboardingSkipped(user?.id)) {
     const next = nextPath(router.state.location.href);
     return next && next !== "/" && next !== "/api-keys" ? (
       <Navigate to="/onboarding" search={{ next }} />

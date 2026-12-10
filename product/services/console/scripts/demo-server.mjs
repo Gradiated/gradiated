@@ -1,8 +1,35 @@
 // Holds the console demo's dummy state. The browser (src/demo) and the
 // dummy grad CLI (scripts/grad-demo.mjs) both read and change it.
+import { execFile } from "node:child_process";
 import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PORT = 3999;
+const CLI = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "grad-demo.mjs",
+);
+
+/* A new Terminal window where grad, and brew for the install step, run the
+   dummy CLI. */
+const openTerminal = () => {
+  const node = process.execPath;
+  const shell = [
+    `grad() { '${node}' '${CLI}' "$@"; }`,
+    `brew() { '${node}' '${CLI}' install "$@"; }`,
+    "clear",
+    `'${node}' '${CLI}' hello`,
+  ].join("; ");
+  const script = `tell application "Terminal"
+  activate
+  do script "${shell.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"
+end tell`;
+
+  execFile("osascript", ["-e", script], (error) => {
+    if (error) console.error(`couldn't open Terminal: ${error.message}`);
+  });
+};
 
 const initial = () => ({
   epoch: Date.now(),
@@ -10,6 +37,7 @@ const initial = () => ({
   onboarded: false,
   organizationName: null,
   organizationSlug: null,
+  installed: false,
   cliSignedIn: false,
   dataset: false,
   run: "none",
@@ -68,6 +96,11 @@ http
     if (url.pathname === "/reset" && request.method === "POST") {
       state = initial();
       return send(response, 200, state);
+    }
+
+    if (url.pathname === "/terminal" && request.method === "POST") {
+      openTerminal();
+      return send(response, 200, { opened: true });
     }
 
     if (url.pathname === "/callback")

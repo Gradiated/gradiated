@@ -1,30 +1,44 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { BrandFrame, RailList, type RailItem } from "@/components/brand-frame";
-import { CodeSnippet } from "@/components/code-snippet";
-import { PixelArrow } from "@/components/pixel-arrow";
 import { Button } from "@/components/ui/button";
+import { DEMO_SERVER } from "@/demo/state";
 import { useDatasets, useRuns } from "@/hooks/use-grad";
+import { useSession } from "@/hooks/use-session";
 import { useProductContext } from "@/hooks/use-product-context";
 import { useTasks } from "@/hooks/use-tasks";
 import {
   CLI_SIGNED_IN_KEY,
+  PLATFORMS,
   QUICKSTART_DATASET,
   QUICKSTART_DOWNLOAD_COMMAND,
   QUICKSTART_MODEL_NAME,
   QUICKSTART_STEPS,
+  commandFor,
+  detectPlatform,
   quickstartProgress,
   readCliSignedIn,
   readFlag,
   writeFlag,
+  type Platform,
   type QuickstartStep,
+  type QuickstartStepId,
   type StepState,
   type TrainingState,
 } from "@/lib/quickstart";
+import { CodeWindow } from "@/onboarding/code-window";
+import { Mascot } from "@/onboarding/mascot";
+import { PixelArrow } from "@/onboarding/pixel-arrow";
+import { PixelIcon } from "@/onboarding/pixel-icon";
+import { Split } from "@/onboarding/split";
+import { Stage, WEBSITE_URL } from "@/onboarding/stage";
 
 const POLL_MS = 4_000;
-const OPEN_MODEL_DELAY_MS = 2_500;
+const JUST_DONE_MS = 1_600;
+const FINISH_DELAY_MS = 1_800;
+const HANDOFF_OUT_MS = 500;
+const PLATFORM_KEY = "gradiated:quickstart:platform";
+const DEMO = import.meta.env.VITE_DEMO === "true";
 
 export const QuickstartPage = () => {
   const { workspaceId } = useProductContext();
@@ -48,16 +62,121 @@ const useCliSignedIn = () => {
   return signedIn;
 };
 
+/* Installing can't be seen from the console; the demo's dummy CLI says so. */
+const useDemoInstalled = () => {
+  const [installed, setInstalled] = useState(false);
+
+  useEffect(() => {
+    if (!DEMO || installed) return;
+
+    const check = () =>
+      void fetch(`${DEMO_SERVER}/state`)
+        .then((response) => response.json() as Promise<{ installed?: boolean }>)
+        .then((state) => setInstalled(Boolean(state.installed)))
+        .catch(() => {});
+    check();
+    const timer = setInterval(check, 1_500);
+
+    return () => clearInterval(timer);
+  }, [installed]);
+
+  return installed;
+};
+
+const usePlatform = () => {
+  const [platform, setPlatform] = useState<Platform>(() => {
+    const saved = localStorage.getItem(PLATFORM_KEY);
+
+    return (PLATFORMS as readonly string[]).includes(saved ?? "")
+      ? (saved as Platform)
+      : detectPlatform();
+  });
+
+  const choose = (next: string) => {
+    setPlatform(next as Platform);
+    localStorage.setItem(PLATFORM_KEY, next);
+  };
+
+  return [platform, choose] as const;
+};
+
+/* The step that has just ticked off on screen, for a moment. */
+const useJustDone = (states: Record<QuickstartStepId, StepState>) => {
+  const seen = useRef<Record<string, StepState> | null>(null);
+  const [justDone, setJustDone] = useState<QuickstartStepId | null>(null);
+  const key = JSON.stringify(states);
+
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = states;
+    if (!before) return;
+
+    const ticked = (Object.keys(states) as QuickstartStepId[]).findLast(
+      (id) => states[id] === "done" && before[id] !== "done",
+    );
+    if (!ticked) return;
+
+    setJustDone(ticked);
+    const timer = setTimeout(() => setJustDone(null), JUST_DONE_MS);
+
+    return () => clearTimeout(timer);
+  }, [key]);
+
+  return justDone;
+};
+
+type Handoff = "open" | "leaving" | null;
+
+/* Leaves once this window has focus again, so coming back lands on the
+   guide. */
+const useHandoff = () => {
+  const [handoff, setHandoff] = useState<Handoff>(null);
+
+  useEffect(() => {
+    if (handoff !== "open") return;
+
+    let away = !document.hasFocus();
+    const onBlur = () => {
+      away = true;
+    };
+    const onFocus = () => {
+      if (away) setHandoff("leaving");
+    };
+
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [handoff]);
+
+  useEffect(() => {
+    if (handoff !== "leaving") return;
+
+    const timer = setTimeout(() => setHandoff(null), HANDOFF_OUT_MS);
+
+    return () => clearTimeout(timer);
+  }, [handoff]);
+
+  return [handoff, setHandoff] as const;
+};
+
 const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
   const navigate = useNavigate();
+  const { user } = useSession();
   const datasets = useDatasets();
   const runs = useRuns();
   const tasks = useTasks();
   const cliSignedIn = useCliSignedIn();
+  const cliInstalled = useDemoInstalled();
+  const [platform, setPlatform] = usePlatform();
   const [downloaded, setDownloaded] = useState(() =>
     readFlag("downloaded", workspaceId),
   );
   const [finish, setFinish] = useState<"deploy" | "download">("deploy");
+  const [handoff, setHandoff] = useHandoff();
 
   const refetchDatasets = datasets.refetch;
   const refetchRuns = runs.refetch;
@@ -94,37 +213,83 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
   );
 
   const progress = quickstartProgress({
+    cliInstalled,
     cliSignedIn,
     datasetImported: Boolean(dataset),
     training,
     deployed,
     downloaded,
   });
+  const states = Object.fromEntries(
+    QUICKSTART_STEPS.map((step) => [step.id, progress.state(step.id)]),
+  ) as Record<QuickstartStepId, StepState>;
+  const doneCount = Object.values(states).filter(
+    (state) => state === "done",
+  ).length;
+  const justDone = useJustDone(states);
 
-  const deployedAtLoad = useRef<boolean | null>(null);
-  if (tasks.data && deployedAtLoad.current === null)
-    deployedAtLoad.current = deployed;
-  const justDeployed = deployed && deployedAtLoad.current === false;
+  /* A finish seen live keeps its tick on screen for a moment first. */
+  const loaded = Boolean(datasets.data && runs.data && tasks.data);
+  const completeAtLoad = useRef<boolean | null>(null);
+  if (loaded && completeAtLoad.current === null)
+    completeAtLoad.current = progress.complete;
+  const [finished, setFinished] = useState(false);
 
   useEffect(() => {
-    if (!justDeployed) return;
+    if (!progress.complete) return;
 
-    const timer = setTimeout(
-      () =>
-        void navigate({
-          to: "/tasks/$taskId",
-          params: { taskId: QUICKSTART_MODEL_NAME },
-        }),
-      OPEN_MODEL_DELAY_MS,
-    );
+    if (completeAtLoad.current) {
+      setFinished(true);
+      return;
+    }
+
+    const timer = setTimeout(() => setFinished(true), FINISH_DELAY_MS);
 
     return () => clearTimeout(timer);
-  }, [justDeployed, navigate]);
+  }, [progress.complete]);
+
+  useEffect(() => {
+    if (!justDone || !progress.current) return;
+
+    document
+      .getElementById(`step-${progress.current}`)
+      ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [justDone, progress.current]);
+
+  useEffect(() => {
+    const title = document.title;
+    document.title = `${doneCount}/${QUICKSTART_STEPS.length} · Quickstart`;
+
+    return () => {
+      document.title = title;
+    };
+  }, [doneCount]);
 
   const skip = () => {
     writeFlag("skipped", workspaceId);
-    void navigate({ to: "/training/runs" });
+    void navigate({ to: "/models" });
   };
+
+  const currentStep =
+    QUICKSTART_STEPS.find((step) => step.id === progress.current) ??
+    QUICKSTART_STEPS[0]!;
+  const nextCommand = commandFor(currentStep.command, platform);
+
+  const openTerminal = () => {
+    void navigator.clipboard?.writeText(nextCommand).catch(() => {});
+    if (DEMO)
+      void fetch(`${DEMO_SERVER}/terminal`, { method: "POST" }).catch(() => {});
+    setHandoff("open");
+  };
+
+  if (finished)
+    return (
+      <Finish
+        deployed={deployed}
+        runId={run?.id}
+        onSkip={() => void navigate({ to: "/models" })}
+      />
+    );
 
   const detail = (step: QuickstartStep): ReactNode => {
     if (step.id === "login" && cliSignedIn) return "The CLI is connected.";
@@ -134,7 +299,6 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
         <Link
           to="/training/datasets/$datasetName"
           params={{ datasetName: dataset.name }}
-          className="underline underline-offset-4"
         >
           {dataset.name} imported
         </Link>
@@ -142,11 +306,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
 
     if (step.id === "train" && run)
       return (
-        <Link
-          to="/training/runs/$runId"
-          params={{ runId: run.id }}
-          className="underline underline-offset-4"
-        >
+        <Link to="/training/runs/$runId" params={{ runId: run.id }}>
           {training === "running"
             ? `Training is ${run.status}. Watch the loss`
             : training === "failed"
@@ -161,271 +321,352 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
     return null;
   };
 
-  const railItems: RailItem[] = QUICKSTART_STEPS.map((step) => {
-    const state = progress.state(step.id);
+  /* What a done step's row says on the right: something of its own, or
+     nothing. */
+  const note = (step: QuickstartStep): ReactNode => {
+    if (step.id === "login") return user?.email ?? null;
+    if (step.id === "import" && dataset) return <code>{dataset.name}</code>;
+    if (step.id === "train" && run)
+      return (
+        <Link to="/training/runs/$runId" params={{ runId: run.id }}>
+          View run
+        </Link>
+      );
+    if (step.id === "finish") return deployed ? "Live" : "Downloaded";
 
-    return {
-      label: step.title,
-      href: `#step-${step.id}`,
-      state:
-        state === "done"
-          ? "done"
-          : step.id === "train" && training === "running"
-            ? "working"
-            : state === "current"
-              ? "current"
-              : "todo",
-    };
-  });
-  const doneCount = QUICKSTART_STEPS.filter(
-    (step) => progress.state(step.id) === "done",
-  ).length;
-  const skipButton = progress.complete ? null : (
-    <Button variant="outline" className="w-fit" onClick={skip}>
-      Skip for now
-    </Button>
-  );
+    return null;
+  };
 
-  const completeActions = (
-    <div className="mt-8 flex flex-wrap gap-3">
-      {deployed ? (
-        <>
-          <Button asChild>
-            <Link to="/playground" search={{ task: QUICKSTART_MODEL_NAME }}>
-              Try it in the Playground
-              <PixelArrow />
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link
-              to="/tasks/$taskId"
-              params={{ taskId: QUICKSTART_MODEL_NAME }}
-            >
-              Open your model
-              <PixelArrow />
-            </Link>
-          </Button>
-        </>
+  const body = (step: QuickstartStep) => {
+    if (step.id !== "finish")
+      return step.id === "install" ? (
+        /* Only installing differs by OS; every later command is the same. */
+        <CodeWindow
+          code={commandFor(step.command, platform)}
+          onChange={setPlatform}
+          tabs={PLATFORMS}
+          value={platform}
+        />
       ) : (
-        <Button asChild>
-          <Link to="/training/runs">
-            Go to your runs
-            <PixelArrow />
-          </Link>
-        </Button>
-      )}
+        <CodeWindow caption="Terminal" code={step.command} />
+      );
+
+    return (
+      <>
+        <CodeWindow
+          code={
+            finish === "deploy"
+              ? `grad deploy ${QUICKSTART_MODEL_NAME}@latest`
+              : QUICKSTART_DOWNLOAD_COMMAND
+          }
+          caption="Terminal"
+        />
+        <div className="qs-step-swap">
+          {finish === "deploy" ? (
+            <button
+              className="stage-link"
+              onClick={() => setFinish("download")}
+              type="button"
+            >
+              Or download the weights instead
+              <PixelArrow />
+            </button>
+          ) : (
+            <span className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  writeFlag("downloaded", workspaceId);
+                  setDownloaded(true);
+                }}
+              >
+                I&apos;ve downloaded it
+              </Button>
+              <button
+                className="stage-link"
+                onClick={() => setFinish("deploy")}
+                type="button"
+              >
+                Deploy it instead
+                <PixelArrow />
+              </button>
+            </span>
+          )}
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <Stage
+      home={false}
+      footer={false}
+      overlay={
+        handoff ? (
+          <TerminalHandoff
+            command={nextCommand}
+            leaving={handoff === "leaving"}
+            onBack={() => setHandoff("leaving")}
+          />
+        ) : null
+      }
+    >
+      <Split
+        scroll
+        pose={justDone ? "done" : "guide"}
+        title="Quickstart guide"
+        back={{
+          label: "Back to organization setup",
+          onClick: () =>
+            void navigate({
+              to: "/onboarding",
+              search: { step: "organization" },
+            }),
+        }}
+        lede={
+          <>
+            <p>
+              Welcome to your first model post-training session on Gradiated.
+            </p>
+            <p>
+              Small models that do one thing really well make for better, more
+              efficient work. We want to make building them easy.
+            </p>
+            <p>
+              This needs your terminal. Copy each command, run it, and this page
+              ticks it off.
+            </p>
+          </>
+        }
+        actions={
+          <>
+            <button
+              className="stage-link"
+              data-caps
+              onClick={skip}
+              type="button"
+            >
+              Do this later
+              <PixelArrow />
+            </button>
+            <button
+              className="stage-link"
+              data-caps
+              onClick={openTerminal}
+              type="button"
+            >
+              Open terminal
+              <PixelArrow />
+            </button>
+          </>
+        }
+      >
+        <div className="qs">
+          <h2 className="qs-title">
+            This quickstart trains a small model with the{" "}
+            <span
+              aria-describedby="qs-grad-tip"
+              className="qs-mark"
+              tabIndex={0}
+            >
+              grad sdk
+              <span className="qs-tip" id="qs-grad-tip" role="tooltip">
+                grad is an open-source post-training stack for building
+                task-specific models.
+              </span>
+            </span>
+          </h2>
+
+          <ol className="qs-steps">
+            {QUICKSTART_STEPS.map((step) => (
+              <StepCard
+                detail={detail(step)}
+                justDone={justDone === step.id}
+                key={step.id}
+                note={note(step)}
+                state={states[step.id]}
+                step={step}
+                working={step.id === "train" && training === "running"}
+              >
+                {body(step)}
+              </StepCard>
+            ))}
+          </ol>
+        </div>
+      </Split>
+    </Stage>
+  );
+};
+
+/* A step's copy: paragraphs, with `code` and [links](/path) inline. */
+const StepText = ({ text }: { text: string }) =>
+  !text ? null : (
+    <div className="qs-step-desc">
+      {text.split("\n\n").map((paragraph) => (
+        <p key={paragraph}>
+          {paragraph
+            .split(/(`[^`]+`|\[[^\]]+\]\([^)]+\))/)
+            .map((part, index) => {
+              if (part.startsWith("`"))
+                return <code key={index}>{part.slice(1, -1)}</code>;
+              const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
+              if (link)
+                return (
+                  <a
+                    href={`${WEBSITE_URL}${link[2]!}`}
+                    key={index}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    {link[1]}
+                  </a>
+                );
+              return part;
+            })}
+        </p>
+      ))}
     </div>
   );
 
-  return (
-    <BrandFrame
-      rail={<RailList title="Train your first model" items={railItems} />}
-      footer={skipButton}
-    >
-      <div className="mx-auto w-full max-w-3xl px-6 py-12 md:px-12 md:py-16">
-        <p className="brand-caps text-muted-foreground">
-          Quickstart ·{" "}
-          {progress.complete
-            ? "Complete"
-            : `${doneCount} of ${QUICKSTART_STEPS.length} done`}
-        </p>
-        <h1 className="brand-heading mt-5">
-          {progress.complete
-            ? deployed
-              ? "Your model is live."
-              : "Your model is trained."
-            : "Train your first model."}
-        </h1>
-        <p className="brand-lede mt-4 max-w-[46ch]">
-          {progress.complete
-            ? deployed
-              ? `${QUICKSTART_MODEL_NAME} is deployed and answering requests. Say something to it.`
-              : "The weights are yours. Your runs keep the loss curves and checkpoints."
-            : "Six commands in your terminal take a small model from a dataset to an API you can call. This page follows along."}
-        </p>
-        <div className="mt-6 md:hidden">{skipButton}</div>
-        {progress.complete ? completeActions : null}
-
-        {justDeployed ? (
-          <p
-            role="status"
-            className="brand-module mt-8 flex items-center gap-3 p-4 font-medium text-white"
-            style={{
-              background: "var(--brand-rail)",
-              borderColor: "var(--brand-rail)",
-            }}
-          >
-            <span aria-hidden className="brand-led" />
-            {QUICKSTART_MODEL_NAME} is deployed. Opening your model…
-          </p>
-        ) : null}
-
-        <ol className="mt-10 flex flex-col gap-4">
-          {QUICKSTART_STEPS.map((step, index) => (
-            <li key={step.id}>
-              <StepCard
-                number={index + 1}
-                step={step}
-                state={progress.state(step.id)}
-                working={step.id === "train" && training === "running"}
-                detail={detail(step)}
-              >
-                {step.id === "finish" ? (
-                  <FinishStep
-                    choice={finish}
-                    onChoose={setFinish}
-                    onDownloaded={() => {
-                      writeFlag("downloaded", workspaceId);
-                      setDownloaded(true);
-                    }}
-                  />
-                ) : (
-                  <CodeSnippet
-                    value="cli"
-                    onValueChange={() => {}}
-                    options={[{ value: "cli", label: "Terminal" }]}
-                    code={step.command}
-                    language="bash"
-                    copyText="Copy command"
-                  />
-                )}
-              </StepCard>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </BrandFrame>
-  );
-};
-
-const StepStatus = ({
-  state,
-  working,
-}: {
-  state: StepState;
-  working: boolean;
-}) => {
-  if (working)
-    return (
-      <span className="brand-caps flex items-center gap-2">
-        <span aria-hidden className="brand-led" />
-        Training
-      </span>
-    );
-
-  if (state === "done")
-    return (
-      <span className="brand-caps flex items-center gap-2">
-        <span aria-hidden className="size-[7px] bg-foreground" />
-        Done
-      </span>
-    );
-
-  if (state === "current")
-    return (
-      <span className="brand-caps flex items-center gap-2">
-        Up next
-        <PixelArrow />
-      </span>
-    );
-
-  return null;
-};
-
+/* A card on the timeline: its node on the left, green once done, joined to
+   the next by a line that turns green too. */
 const StepCard = ({
-  number,
   step,
   state,
   working,
+  justDone,
   detail,
+  note,
   children,
 }: {
-  number: number;
   step: QuickstartStep;
   state: StepState;
   working: boolean;
+  justDone: boolean;
   detail: ReactNode;
+  note: ReactNode;
   children: ReactNode;
-}) =>
-  state === "done" ? (
-    <details id={`step-${step.id}`} className="brand-module group scroll-mt-8">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-6 py-4 [&::-webkit-details-marker]:hidden">
-        <span className="brand-caps w-14 text-muted-foreground">
-          Step {String(number).padStart(2, "0")}
-        </span>
-        <span className="flex-1 font-semibold">{step.title}</span>
-        {detail ? (
-          <span className="text-sm text-muted-foreground max-sm:hidden">
-            {detail}
-          </span>
-        ) : null}
-        <StepStatus state={state} working={working} />
-      </summary>
-      <div className="px-6 pb-6">
-        <p className="leading-relaxed text-muted-foreground">
-          {step.description}
-        </p>
-        {children ? <div className="mt-4">{children}</div> : null}
-      </div>
-    </details>
-  ) : (
-    <section
-      id={`step-${step.id}`}
-      aria-current={state === "current" ? "step" : undefined}
-      data-state={state}
-      className="brand-module scroll-mt-8 p-6"
-    >
-      <div className="flex items-center justify-between gap-4">
-        <span className="brand-caps text-muted-foreground">
-          Step {String(number).padStart(2, "0")}
-        </span>
-        <StepStatus state={state} working={working} />
-      </div>
-      <h2 className="brand-subheading mt-4">{step.title}</h2>
-      <p className="mt-1.5 leading-relaxed text-muted-foreground">
-        {step.description}
-      </p>
-      {detail ? <p className="mt-2 font-medium">{detail}</p> : null}
-      {children ? <div className="mt-5">{children}</div> : null}
-    </section>
-  );
-
-const FinishStep = ({
-  choice,
-  onChoose,
-  onDownloaded,
-}: {
-  choice: "deploy" | "download";
-  onChoose: (choice: "deploy" | "download") => void;
-  onDownloaded: () => void;
 }) => (
-  <div className="flex flex-col gap-3">
-    <CodeSnippet
-      value={choice}
-      onValueChange={onChoose}
-      options={[
-        { value: "deploy", label: "Deploy" },
-        { value: "download", label: "Download weights" },
-      ]}
-      code={
-        choice === "deploy"
-          ? `grad deploy ${QUICKSTART_MODEL_NAME}@latest`
-          : QUICKSTART_DOWNLOAD_COMMAND
-      }
-      language="bash"
-      copyText="Copy command"
-    />
-    <p className="text-muted-foreground">
-      {choice === "deploy"
-        ? "Once it's deployed, this page opens your model so you can try it."
-        : "Serve the adapter on your own GPUs with vLLM or SGLang."}
-    </p>
-    {choice === "download" ? (
-      <div>
-        <Button variant="outline" size="sm" onClick={onDownloaded}>
-          I've downloaded it
-        </Button>
+  <li
+    aria-current={state === "current" ? "step" : undefined}
+    className="qs-step"
+    data-just-done={justDone || undefined}
+    data-state={state}
+    id={`step-${step.id}`}
+  >
+    <span aria-hidden className="qs-node">
+      {state === "done" ? <PixelIcon name="check" /> : null}
+    </span>
+    <div className="qs-card">
+      {state === "done" ? (
+        <details>
+          <summary>
+            <h3 className="qs-step-title">{step.title}</h3>
+            <span className="sr-only">(done)</span>
+            {note ? <span className="qs-note">{note}</span> : null}
+          </summary>
+          <div>
+            <StepText text={step.description} />
+            {detail ? <p className="qs-step-detail">{detail}</p> : null}
+            {children}
+          </div>
+        </details>
+      ) : (
+        <div className="qs-step-open">
+          <div className="qs-step-head">
+            <h3 className="qs-step-title">{step.title}</h3>
+            {working ? (
+              <span className="qs-status">Training…</span>
+            ) : state === "current" ? (
+              <span className="qs-status">
+                Up next
+                <PixelArrow />
+              </span>
+            ) : null}
+          </div>
+          <StepText text={step.description} />
+          {detail ? <p className="qs-step-detail">{detail}</p> : null}
+          {children}
+        </div>
+      )}
+    </div>
+  </li>
+);
+
+const TerminalHandoff = ({
+  command,
+  leaving,
+  onBack,
+}: {
+  command: string;
+  leaving: boolean;
+  onBack: () => void;
+}) => (
+  <div className="handoff" data-leaving={leaving || undefined}>
+    <div className="welcome" data-entered>
+      <Mascot pose="terminal" />
+      <h2 className="welcome-title">Over to your terminal</h2>
+      <p className="welcome-lede">
+        {DEMO
+          ? "Terminal is open and the next command is copied. Paste it in, then come back here: each step ticks off as you go."
+          : "The next command is copied. Paste it into your terminal, then come back here: each step ticks off as you go."}
+      </p>
+      <code className="handoff-command">{command.split("\n")[0]}</code>
+      <div className="welcome-actions">
+        <button className="stage-link" onClick={onBack} type="button">
+          Back to the guide
+          <PixelArrow />
+        </button>
       </div>
-    ) : null}
+    </div>
   </div>
+);
+
+const Finish = ({
+  deployed,
+  runId,
+  onSkip,
+}: {
+  deployed: boolean;
+  runId: string | undefined;
+  onSkip: () => void;
+}) => (
+  <Stage home={false} footer={false}>
+    <div className="welcome" data-entered>
+      <Mascot pose="done" />
+      <h1 className="welcome-title">
+        {QUICKSTART_MODEL_NAME} is{" "}
+        {deployed ? "ready to roll" : "trained and yours"}
+      </h1>
+      <p className="welcome-lede">
+        {deployed
+          ? "Congratulations on post-training your first model. Take it for a spin in the playground."
+          : "Congratulations on post-training your first model. The weights are yours to serve with vLLM or SGLang."}
+      </p>
+      <div className="welcome-actions">
+        <Button asChild>
+          {deployed ? (
+            <Link to="/playground" search={{ task: QUICKSTART_MODEL_NAME }}>
+              Test in playground
+              <PixelArrow />
+            </Link>
+          ) : runId ? (
+            <Link to="/training/runs/$runId" params={{ runId }}>
+              See your run
+              <PixelArrow />
+            </Link>
+          ) : (
+            <Link to="/training/runs">
+              See your runs
+              <PixelArrow />
+            </Link>
+          )}
+        </Button>
+        <button className="stage-link" onClick={onSkip} type="button">
+          Skip for now
+          <PixelArrow />
+        </button>
+      </div>
+    </div>
+  </Stage>
 );

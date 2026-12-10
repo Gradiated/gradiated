@@ -70,7 +70,7 @@ If the job fetched no traces, check the project, host, tag, and time range. If i
 
 ## What ends up in the dataset
 
-Each Langfuse trace becomes one Grad record. Grad uses the trace's root observation for input and output. Child observations do not become separate records.
+Each Langfuse trace becomes one Grad record. Grad uses the trace's root observation for input and output. Child observations do not become separate records. On Grad `0.2.0-alpha.26` or later, newly created sources assign a generated `record_…` `id` and preserve the Langfuse trace ID in `raw` (sources created earlier use the trace ID as `id`).
 
 | In Langfuse                                | In Grad                                                                                                                                          |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -83,7 +83,7 @@ Each Langfuse trace becomes one Grad record. Grad uses the trace's root observat
 
 Grad skips categorical and text scores. A correction is stored separately from the original assistant message, so check which field your training recipe uses before training on corrected answers.
 
-Grad also stores token usage and cost under `metrics` when Langfuse reports them. The original observations, child spans, and every score type stay in the version's raw data (`--raw`), which training doesn't read.
+Grad also stores token usage and cost under `metrics` when Langfuse reports them. The original observations, child spans, and every score type stay in the version's raw data (`--raw --json`), which training doesn't read.
 
 New scores can update records that have already synced. If you edit an existing score more than an hour after it was created, use a full sync to pick up the edit.
 

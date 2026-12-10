@@ -251,23 +251,23 @@ Every trainer operation (`forward_backward`, `forward`, `optim_step`, `sample`, 
 
 If you call `forward_backward(...).result()` before sending `optim_step(...)`, your script waits for the result to travel back over the network and then sends the next request. The GPU sits idle during that round trip on every step.
 
-Instead, queue `optim_step` before calling `.result()` on `forward_backward`. Both requests are already on the worker, so the GPU starts the weight update the moment gradients finish with no idle gap in between.
+Instead, queue `optim_step` before calling `.result()` on `forward_backward`. Both requests are already on the worker, so the GPU starts the weight update the moment gradients finish with no gap in between.
 
 <DocsPipelineSchematic />
 
-In Python and TypeScript, `trainer.train_step(...)` (`trainStep` in TypeScript) combines `forward_backward`, `optim_step`, and metric logging in one call.
+Pass `lr="auto"` to `optim.AdamW` to use the base model's default learning rate schedule. Set `objective` to `"sft"` (the default), `"rl"`, or `"dpo"`, or pass a float if you want your own learning-rate schedule.
 
-Pass `lr="auto"` to `optim.AdamW` to use the base model's calibrated learning rate. Set `objective` to `"sft"` (the default), `"rl"`, or `"dpo"`, or pass a float if you want your own learning-rate schedule.
+Call `trainer.wait_ready()` if you want to wait for the worker to finish loading weights before timing your loop.
 
-Call `trainer.wait_ready()` if you want to wait for the worker to finish loading weights before timing your loop. Pass `total_steps` to `trainers.create(...)` to get a progress bar in the training UI. In async Python code, trainer futures support `await fut`.
+If you pass `total_steps` to `trainers.create(...)`, you'll get a progress bar for the run in the training UI.
 
 ## Chat messages and token datums
 
-You can send examples to a trainer as chat messages or as pre-tokenized `Datum` objects.
+You can send examples to a trainer as chat messages, or as pre-tokenized `Datum` objects (for example, if you're training on exact tokens sampled during RL or want custom per-token weights).
 
 With chat messages (`Record(messages=...)` or plain `{"messages": [...]}` dicts), the worker applies the base model's chat template and sets weight `1.0` on the last assistant turn. Pass `train_on="all_assistant"` to train on every assistant turn instead.
 
-With `Datum`, you send token IDs directly along with per-token float arrays (`weights`, `coefficients`, `sampling_logprobs`, `advantages`, and `ref_logprobs`), up to `trainer.max_seq_len` (32,768 tokens). Index `i` corresponds to predicting `tokens[i]` from `tokens[:i]`. Index `0` must always be `0.0` because nothing comes before the first token.
+With `Datum`, you send token IDs directly along with per-token float arrays (`weights`, `coefficients`, `sampling_logprobs`, `advantages`, and `ref_logprobs`). Index `i` corresponds to predicting `tokens[i]` from `tokens[:i]`.
 
 <DocsDatumAnatomy />
 
@@ -326,7 +326,7 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
 
 Call `trainer.sample(...)` to generate completions from the current weights, or `trainer.sample_stream(...)` to stream tokens as they arrive over SSE.
 
-When you want to run rollouts in parallel with weight updates, freeze an immutable copy of the adapter with `trainer.snapshot()`. Samples sent to a snapshot run on the sample lane while gradient updates run on the train lane. Up to `max_snapshots` (1 to 8, default 4) can stay live at once. Wrap snapshots in `with trainer.snapshot() as snap:` so they release when the rollout finishes.
+When you want to run rollouts in parallel with weight updates, freeze an immutable copy of the adapter with `trainer.snapshot()`. Snapshots will remain available to sample from, and won't be modified by weight updates from training. Wrap snapshots in `with trainer.snapshot() as snap:` so they release when the rollout finishes.
 
 If you only want to sample or score without paying for optimizer memory, open a sample-only session with `client.open_sampler(...)`. You can swap compatible adapters on the same loaded base model by passing `weights="artifact:<ref>"`, `"checkpoint:<id>"`, `"base"`, or `"initial"` to `sample(...)`.
 
@@ -484,7 +484,7 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
 
 ## Built-in trainer losses
 
-These losses run on the GPU worker and work across all four SDKs:
+We've added built in support for common losses:
 
 | Loss                                                                 | What it computes                                                                            | Typical use                                                           |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -503,7 +503,9 @@ These losses run on the GPU worker and work across all four SDKs:
 
 ### Custom PyTorch losses
 
-If you want a loss that isn't built in, install `pip install 'grad-sdk[torch]'` and subclass `losses.CustomLoss`. The SDK runs `forward` on the GPU, computes your loss and autograd gradients locally in Python, and sends the per-token gradients back using `losses.Linear`. None of your code runs on the GPU workers.
+If you want a loss that isn't built in, install `pip install 'grad-sdk[torch]'` and subclass `losses.CustomLoss`.
+
+The SDK runs `forward` on the GPU, computes your loss and autograd gradients locally in Python, and sends the per-token gradients back using `losses.Linear`. None of your code runs on the GPU workers.
 
 ```python
 import torch
@@ -587,11 +589,12 @@ On long runs, set `autosave_every` so a worker restart or crash never loses more
 
 To serve exported weights yourself, download the artifact with `grad artifacts download warmup-sft@latest --output ./warmup-sft` and load it in vLLM or SGLang. See [Deploying](/docs/training/deploying/).
 
-## Inspect sessions from the CLI
+## Inspect runs from the CLI
 
-Interactive trainers appear alongside managed runs in `grad runs`:
+You can view the progress of runs in the CLI, or view the progress in the training UI:
 
 ```bash
+grad runs view TRAINER_ID                  # open the run in the training UI
 grad runs list --kind interactive          # add --samples to include sample-only sessions
 grad runs get TRAINER_ID                   # status, token cost, metrics, and recent ops
 grad runs watch TRAINER_ID                 # live terminal view

@@ -41,6 +41,7 @@ import { TabsContent } from "@/components/ui/tabs";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatNanoUsd, formatUsd } from "@/lib/format";
 import { TRAINING_AVAILABLE, gradKeys } from "@/lib/grad/config";
+import { usageRange } from "@/lib/grad/usage";
 import { NANO_USD_PER_USD } from "@/lib/money";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import { compactNumber, utcDayLabel } from "@/pages/chart-format";
@@ -93,8 +94,13 @@ export const UsagePage = () => {
     gradTraining && search.tab === "training" ? "training" : "inference";
 
   const [rangeKey, setRangeKey] = useState<RangeKey>("30d");
+  const [asOf, setAsOf] = useState(() => new Date());
   const [metric, setMetric] = useState<ChartMetric>("cost");
-  const range = useMemo(() => usageDateRange(rangeKey, new Date()), [rangeKey]);
+  const range = useMemo(() => usageDateRange(rangeKey, asOf), [rangeKey, asOf]);
+  const trainingRange = useMemo(
+    () => usageRange(rangeKey, asOf),
+    [rangeKey, asOf],
+  );
   const usage = useQuery({
     ...usageQuery(context.organizationId, context.workspaceId, range),
     enabled: activeTab === "inference",
@@ -104,7 +110,19 @@ export const UsagePage = () => {
   const isRefreshing =
     activeTab === "training" ? trainingUsageFetching : usage.isFetching;
 
+  const selectRange = (next: RangeKey) => {
+    setAsOf(new Date());
+    setRangeKey(next);
+  };
+
   const refresh = () => {
+    const nextAsOf = new Date();
+    const nextRange = usageDateRange(rangeKey, nextAsOf);
+    if (nextRange.from !== range.from || nextRange.to !== range.to) {
+      setAsOf(nextAsOf);
+      return;
+    }
+
     if (activeTab === "training") {
       void queryClient.refetchQueries({
         queryKey: gradKeys.usage(context.workspaceId),
@@ -369,7 +387,7 @@ export const UsagePage = () => {
             label="Usage time range"
             value={rangeKey}
             options={RANGE_OPTIONS}
-            onValueChange={setRangeKey}
+            onValueChange={selectRange}
             className="min-w-36 bg-card"
           />
           <Button
@@ -401,7 +419,7 @@ export const UsagePage = () => {
                 </div>
               }
             >
-              <LazyTrainingUsagePanel rangeKey={rangeKey} />
+              <LazyTrainingUsagePanel range={trainingRange} />
             </Suspense>
           </TabsContent>
         </OptionTabs>

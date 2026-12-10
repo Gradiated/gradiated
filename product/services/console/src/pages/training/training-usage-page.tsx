@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ChartNoAxesCombined, LoaderCircle } from "@/components/pixel-icons";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import { resolvedModelDisplayName } from "@/components/model-label";
@@ -31,10 +31,8 @@ import {
   isTimeGroup,
   isTrainingUsageKind,
   sampledTokensOf,
-  usageRange,
   type UsageGroupBy,
   type UsageKind,
-  type UsageRangeKey,
   type UsageSummary,
 } from "@/lib/grad/usage";
 import { LoadFailed } from "@/pages/console-page";
@@ -59,18 +57,21 @@ const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
 };
 
 export const TrainingUsagePanel = ({
-  rangeKey,
+  range,
 }: {
-  rangeKey: UsageRangeKey;
+  range: { from: string; to: string };
 }) => {
   const { workspaceId } = useProductContext();
 
-  return <TrainingUsageBody key={workspaceId} rangeKey={rangeKey} />;
+  return <TrainingUsageBody key={workspaceId} range={range} />;
 };
 
-const TrainingUsageBody = ({ rangeKey }: { rangeKey: UsageRangeKey }) => {
+const TrainingUsageBody = ({
+  range,
+}: {
+  range: { from: string; to: string };
+}) => {
   const [groupBy, setGroupBy] = useState<UsageGroupBy>("day");
-  const range = useMemo(() => usageRange(rangeKey, new Date()), [rangeKey]);
   const usage = useUsageSummary(range, groupBy);
 
   if (usage.isError) {
@@ -259,7 +260,7 @@ const TopTable = ({
 }: {
   title: string;
   rows: UsageSummary["topRuns"];
-  link?: (
+  link: (
     row: UsageSummary["topRuns"][number],
   ) =>
     | { to: "/training/runs/$runId"; params: { runId: string } }
@@ -280,16 +281,12 @@ const TopTable = ({
           {rows.map((row) => (
             <TableRow key={row.id}>
               <TableCell className="pl-5 font-medium">
-                {link ? (
-                  <Link
-                    {...link(row)}
-                    className="underline-offset-4 hover:underline"
-                  >
-                    {row.name ?? row.id}
-                  </Link>
-                ) : (
-                  (row.name ?? row.id)
-                )}
+                <Link
+                  {...link(row)}
+                  className="underline-offset-4 hover:underline"
+                >
+                  {row.name ?? row.id}
+                </Link>
               </TableCell>
               <TableCell className="text-muted-foreground">
                 {USAGE_KIND_LABEL[row.kind] ?? row.kind}

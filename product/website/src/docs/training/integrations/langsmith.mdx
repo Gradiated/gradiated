@@ -50,16 +50,18 @@ grad datasets record agent-traces RECORD_ID --json
 
 ## What ends up in the dataset
 
-Grad imports one record per root run. Put the input and final reply on the root run so both are available for training.
+Grad imports one record per root run. Put the input and final reply on the root run so both are available for training. Add `--raw` to `grad datasets record` (Grad CLI `0.2.0-alpha.26` or later) to see the original LangSmith run and feedback payloads.
 
-| In LangSmith                              | In Grad                          |
-| ----------------------------------------- | -------------------------------- |
-| Root run ID                               | `id`                             |
-| Run inputs and outputs                    | `messages`                       |
-| Feedback key and numeric or boolean score | `scores`, keyed by feedback name |
-| Feedback correction                       | `expected_output`                |
-| Thread ID or conversation ID in metadata  | `session_id`                     |
-| Run metadata, name, and tags              | `metadata`                       |
+| In LangSmith                                                  | In Grad                          |
+| ------------------------------------------------------------- | -------------------------------- |
+| Root run ID                                                   | `id`                             |
+| Run inputs and outputs                                        | `messages`                       |
+| Feedback key and numeric or boolean score                     | `scores`, keyed by feedback name |
+| Feedback correction                                           | `expected_output`                |
+| Token counts and `total_cost`                                 | `metrics`                        |
+| Thread ID or conversation ID in metadata                      | `session_id`                     |
+| Run metadata (`ls_model_name`, `ls_provider`), name, and tags | `metadata`                       |
+| Original run and feedback payloads                            | `raw` (inspect with `--raw`)     |
 
 New feedback can update a run you synced earlier. Each sync also rereads a recent range to catch late feedback; `grad sources get SOURCE_ID` shows it. For a feedback edit older than that range, repair the affected range with `grad sources sync SOURCE_ID --from TIME --to TIME --wait`, or run `grad sources sync SOURCE_ID --full --wait` to reread all available history. Corrections are stored separately from the logged reply. Check which field your recipe uses if you want to train on corrections.
 
@@ -90,6 +92,6 @@ grad train --plan \
   --recipe sft --thinking off
 ```
 
-Check the assistant replies before training. The plan shows how many records the recipe can use and estimates the cost. See the [training overview](/docs/training/) to start the run.
+Check the assistant replies before training. The plan defaults to `qwen/qwen3-8b` (pass `--model` to plan against another model from `grad models list`), shows how many records the recipe can use, and estimates the cost. See the [training overview](/docs/training/) to start the run.
 
 To automate sync and training from your application, use the [SDK examples](/docs/training/integrations/langfuse/#sync-and-train-from-an-sdk) with your LangSmith source ID. The examples train on the source dataset directly.

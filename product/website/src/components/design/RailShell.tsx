@@ -815,6 +815,14 @@ export const RailShell = ({
           >
             <PixelIcon name="sidebar-simple" />
           </button>
+          <a
+            aria-label="GitHub"
+            className="gr-rail-strip-hide"
+            href={GRAD_REPO_URL}
+            rel="noreferrer"
+          >
+            <PixelIcon name="github" />
+          </a>
           <RailThemeToggle onChoose={chooseTheme} theme={theme} />
           <button
             aria-expanded={menu}
@@ -926,12 +934,6 @@ export const RailShell = ({
               )}
             </div>
           ))}
-          <div className="gr-rail-menu-item">
-            <hr className="gr-rail-menu-rule" />
-            <a href={GRAD_REPO_URL} rel="noreferrer">
-              GitHub
-            </a>
-          </div>
           <div className="gr-rail-menu-item">
             <hr className="gr-rail-menu-rule" />
             <a href={LOGIN_URL}>Login</a>

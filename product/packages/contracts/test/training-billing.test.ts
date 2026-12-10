@@ -30,7 +30,6 @@ describe("UsageEventSchema", () => {
     "train:qwen/qwen3.5-4b",
     "train:qwen/qwen3.5-9b",
     "train:qwen/qwen3.8-27b",
-    "train:thinkingmachines/inkling-2-mini",
     "train:gradiated/linden-1",
   ])("accepts training SKU %s", (sku) => {
     expect(UsageEventSchema.parse({ ...event("100"), sku }).sku).toBe(sku);

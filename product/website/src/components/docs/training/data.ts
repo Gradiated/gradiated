@@ -66,7 +66,6 @@ export const CATALOG: CatalogModel[] = [
   model("qwen/qwen3.5-4b", 0.3, 262_144, 28, "qwen3.5@1", LLM_RECIPES, ["distill"]),
   model("qwen/qwen3.5-9b", 0.45, 262_144, 40, "qwen3.5@1", LLM_RECIPES, ["sft", "dpo", "grpo", "reward"]),
   model("qwen/qwen3.8-27b", 1.0, 262_144, 76, "qwen3.8@1", LLM_RECIPES),
-  model("thinkingmachines/inkling-2-mini", 0.9, 1_048_576, 68, "inkling2@1", LLM_RECIPES),
   model("gradiated/linden-1", 0.2, 32_768, 78, "gemma4@1", ["decision"], ["decision"]),
 ];
 

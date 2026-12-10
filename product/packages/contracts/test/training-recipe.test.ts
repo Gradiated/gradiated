@@ -16,7 +16,6 @@ it("pins every selectable training model and preserves rank two", () => {
     "Qwen/Qwen3.5-4B",
     "Qwen/Qwen3.5-9B",
     "Qwen/Qwen3.8-27B",
-    "thinkingmachines/Inkling-2-Mini",
   ]);
   for (const model of TRAINING_BASE_MODELS) {
     expect(trainingRecipeForModel(model.id)).toMatchObject({
@@ -30,6 +29,7 @@ it("pins every selectable training model and preserves rank two", () => {
   expect(modelProviderIcon("thinkingmachines/inkling-2-mini")).toBe(
     "/model-providers/thinkingmachines.svg",
   );
+  expect(trainingRecipeForModel("thinkingmachines/Inkling-2-Mini")).toBeNull();
   expect(trainingRecipeForModel("Qwen/Qwen3-0.6B")).toBeNull();
   expect(
     trainingRecipeForModel("deepseek/deepseek-v4.1-flash-1017"),

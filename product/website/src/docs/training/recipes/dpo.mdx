@@ -149,12 +149,12 @@ grad runs create --dataset diff-merge-preferences --name fast-diff-merge \
 
 ## Key parameters
 
-| Parameter  | Default                  | When to change it                                                                                                                                        |
-| ---------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`    | `"qwen/qwen3.5-9b"`      | Any trainable catalog LLM base (`qwen/qwen3.5-*`, `qwen/qwen3.8-27b`, `thinkingmachines/inkling-2-mini`), or a PEFT LoRA artifact (not a merged export). |
-| `loss`     | `losses.DPO(beta=0.1)`   | Raise `beta` (`0.2`–`0.5`) to stay closer to the starting model; lower (`0.05`) to push harder away from rejected patterns.                              |
-| `lr_scale` | `1.0`                    | Set `0.5` if held-out preference accuracy rises quickly while output formatting degrades.                                                                |
-| `adapter`  | `adapters.LoRA(rank=32)` | Add `train_multimodal_projector=True` on multimodal bases to adapt vision/audio projectors on multimodal preference datasets.                            |
+| Parameter  | Default                  | When to change it                                                                                                             |
+| ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `model`    | `"qwen/qwen3.5-9b"`      | Any trainable catalog LLM base (`qwen/qwen3.5-*`, `qwen/qwen3.8-27b`), or a PEFT LoRA artifact (not a merged export).         |
+| `loss`     | `losses.DPO(beta=0.1)`   | Raise `beta` (`0.2`–`0.5`) to stay closer to the starting model; lower (`0.05`) to push harder away from rejected patterns.   |
+| `lr_scale` | `1.0`                    | Set `0.5` if held-out preference accuracy rises quickly while output formatting degrades.                                     |
+| `adapter`  | `adapters.LoRA(rank=32)` | Add `train_multimodal_projector=True` on multimodal bases to adapt vision/audio projectors on multimodal preference datasets. |
 
 See the [training parameters reference](/docs/reference/training-parameters/#dporecipe) for every option.
 

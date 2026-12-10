@@ -69,12 +69,11 @@ for run in runs:
 
 ### Templates by model family
 
-| Bases                         | Template     | Key differences                                                                                        |
-| ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
-| Qwen3.5 (0.8B, 2B, 4B, 9B)    | `qwen3.5@1`  | XML `<function=NAME>` tool calls; requires at least one `user` message.                                |
-| Qwen3.8 (27B)                 | `qwen3.8@1`  | Preserves reasoning across turns by default; prepends reasoning system framing.                        |
-| Thinking Machines (Inkling-2) | `inkling2@1` | Native `<\|message_*\|>` / `<\|content_thinking\|>` framing with 1M context window.                    |
-| Linden-1 (decision models)    | `gemma4@1`   | `<\|turn>user` / `<\|turn>model` framing used by `DecisionModelRecipe` on frozen `gradiated/linden-1`. |
+| Bases                      | Template    | Key differences                                                                                        |
+| -------------------------- | ----------- | ------------------------------------------------------------------------------------------------------ |
+| Qwen3.5 (0.8B, 2B, 4B, 9B) | `qwen3.5@1` | XML `<function=NAME>` tool calls; requires at least one `user` message.                                |
+| Qwen3.8 (27B)              | `qwen3.8@1` | Preserves reasoning across turns by default; prepends reasoning system framing.                        |
+| Linden-1 (decision models) | `gemma4@1`  | `<\|turn>user` / `<\|turn>model` framing used by `DecisionModelRecipe` on frozen `gradiated/linden-1`. |
 
 Image and audio parts in `user`/`tool` messages are conditioning inputs only (never trained targets). Pass `adapters.LoRA(train_multimodal_projector=True)` on multimodal bases to adapt vision/audio-to-language projector layers alongside the language decoder while keeping encoders frozen.
 

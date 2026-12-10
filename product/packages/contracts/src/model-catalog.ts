@@ -174,13 +174,6 @@ export const MODEL_CATALOG = [
     training: { revision: "37561816e66b5b9153b1b64c10968c18c1e6f4a0" },
   },
   {
-    id: "thinkingmachines/Inkling-2-Mini",
-    displayName: "Inkling 2 Mini",
-    icon: "/model-providers/thinkingmachines.svg",
-    supportedUses: ["training"],
-    training: { revision: "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9" },
-  },
-  {
     id: "openai/gpt-6.1-sol",
     displayName: "GPT-6.1 Sol",
     icon: "/model-providers/openai.svg",

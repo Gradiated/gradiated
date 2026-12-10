@@ -17,7 +17,6 @@ const LLM_SFT_DPO_REWARD_DISTILL = new Set<string>([
   "qwen/qwen3.5-4b",
   "qwen/qwen3.5-9b",
   "qwen/qwen3.8-27b",
-  "thinkingmachines/inkling-2-mini",
   "qwen/qwen3.6-35b-a3b",
   "google/gemma-4-e2b-it",
   "google/gemma-4-e4b-it",

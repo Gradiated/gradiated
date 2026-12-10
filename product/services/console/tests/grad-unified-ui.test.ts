@@ -571,9 +571,6 @@ describe("interactive run detail helpers and views", () => {
 
     expect(resolvedModelDisplayName("qwen3.5-9b")).toBe("Qwen3.5 9B");
     expect(resolvedModelDisplayName("qwen3.5-2b")).toBe("Qwen3.5 2B");
-    expect(resolvedModelDisplayName("thinkingmachines/inkling-2-mini")).toBe(
-      "Inkling 2 Mini",
-    );
     const modelHtml = renderToStaticMarkup(
       createElement(ModelLabel, { id: "qwen3.5-9b" }),
     );
@@ -583,7 +580,6 @@ describe("interactive run detail helpers and views", () => {
       createElement(ModelLabel, { id: "thinkingmachines/inkling-2-mini" }),
     );
     expect(tmModelHtml).toContain("/model-providers/thinkingmachines.svg");
-    expect(tmModelHtml).toContain("Inkling 2 Mini");
 
     const agenticTrace = recordToTraceView(agenticTrajectoryRecord);
     expect(agenticTrace.kind).toBe("trace");

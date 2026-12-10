@@ -144,12 +144,12 @@ The `train` pool runs on GPU nodes in your cluster. Each worker pod requests one
 
 How much GPU memory you need depends on the models you train. On AWS:
 
-| Instance type                       | GPU                  | Trains                                                                    |
-| ----------------------------------- | -------------------- | ------------------------------------------------------------------------- |
-| `p5.48xlarge`                       | 8× H100 80 GB        | Every trainable model, including 27B models, Inkling-2-Mini, and linden-1 |
-| `p4de.24xlarge`                     | 8× A100 80 GB        | The same models as H100, more slowly                                      |
-| `g6e.xlarge` to `g6e.48xlarge`      | 1–8× L40S 48 GB      | Models up to about 9B (Qwen3 8B, Qwen3.5 9B)                              |
-| `g6.xlarge`, `g5.xlarge` and larger | 1–8× L4 / A10G 24 GB | Models up to 4B                                                           |
+| Instance type                       | GPU                  | Trains                                                   |
+| ----------------------------------- | -------------------- | -------------------------------------------------------- |
+| `p5.48xlarge`                       | 8× H100 80 GB        | Every trainable model, including 27B models and linden-1 |
+| `p4de.24xlarge`                     | 8× A100 80 GB        | The same models as H100, more slowly                     |
+| `g6e.xlarge` to `g6e.48xlarge`      | 1–8× L40S 48 GB      | Models up to about 9B (Qwen3 8B, Qwen3.5 9B)             |
+| `g6.xlarge`, `g5.xlarge` and larger | 1–8× L4 / A10G 24 GB | Models up to 4B                                          |
 
 Point the pool at your GPU instance type, with one worker per GPU. For a `p5.48xlarge` node group:
 

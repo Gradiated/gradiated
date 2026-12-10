@@ -301,16 +301,19 @@ export const createReconciler = (
       // 1. Scale up when jobs are queued, open jobs exceed healthy capacity,
       //    and no existing burst VM is already sitting idle (prevents thrashing
       //    when queued jobs are unclaimable due to backoff / limits / fit).
+      //    Enforce maxBurst against ALL provisioned (non-deleting) VMs so silent
+      //    or ERROR VMs never allow total Nebius VMs to exceed maxBurst.
       const healthyBurstCount = healthyListedBurstCount + pendingLaunches.size;
+      const provisionedBurstCount = activeVms.length + pendingLaunches.size;
       const totalCapacity = config.standingWorkers + healthyBurstCount;
       if (
         demand.queued > 0 &&
         idleBurstCount === 0 &&
         demand.open > totalCapacity &&
-        healthyBurstCount < config.maxBurst
+        provisionedBurstCount < config.maxBurst
       ) {
         const deficit = demand.open - totalCapacity;
-        const headroom = config.maxBurst - healthyBurstCount;
+        const headroom = config.maxBurst - provisionedBurstCount;
         const toLaunch = Math.min(deficit, headroom, config.maxLaunchesPerTick);
         for (let i = 0; i < toLaunch; i++) {
           try {

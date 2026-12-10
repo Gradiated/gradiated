@@ -205,6 +205,7 @@ export const createTailscaleClient = (options: {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({
+            grant_type: "client_credentials",
             client_id: clientId,
             client_secret: clientSecret,
           }),

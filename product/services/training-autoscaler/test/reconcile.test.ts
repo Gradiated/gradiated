@@ -287,7 +287,11 @@ describe("training-autoscaler reconciler", () => {
     };
 
     const r = await reconciler.reconcile(
-      { queued: 0, open: 0, workerPhases: new Map() },
+      {
+        queued: 0,
+        open: 0,
+        workerPhases: new Map([["grad-worker-us-h200-1", "idle"]]),
+      },
       [stuckVm],
     );
     expect(r.deleted).toEqual([
@@ -299,6 +303,95 @@ describe("training-autoscaler reconciler", () => {
       },
     ]);
     expect(mocks.callOrder).toEqual(["revoke:lease-dead", "delete:vm-stuck"]);
+  });
+
+  it("never deletes a previously-seen busy VM on a missing phase sample", async () => {
+    let now = 20_000_000;
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      now: () => now,
+    });
+    const busyVm: BurstVm = {
+      id: "vm-busy",
+      name: "grad-worker-h200-burst-busy",
+      region: "us-central1",
+      state: "RUNNING",
+      createdAtMs: now - 30 * 60 * 1000,
+      leaseId: "lease-busy",
+    };
+
+    // Tick 1: VM is seen running.
+    await reconciler.reconcile(
+      {
+        queued: 0,
+        open: 1,
+        workerPhases: new Map([[`${busyVm.name}-abc123`, "running"]]),
+      },
+      [busyVm],
+    );
+
+    // Tick 2: Prometheus briefly drops workerPhases (e.g. grad-server restart).
+    now += 30_000;
+    const r = await reconciler.reconcile(
+      {
+        queued: 0,
+        open: 1,
+        workerPhases: new Map([["grad-worker-us-h200-1", "idle"]]),
+      },
+      [busyVm],
+    );
+    expect(r.deleted).toHaveLength(0);
+  });
+
+  it("counts recently launched VMs before Nebius list catches up", async () => {
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, mocks);
+    const demand: DemandSnapshot = {
+      queued: 2,
+      open: 3,
+      workerPhases: new Map([["grad-worker-us-h200-1", "running"]]),
+    };
+
+    const r1 = await reconciler.reconcile(demand, []);
+    expect(r1.launched).toHaveLength(2);
+
+    // Nebius list still lags and returns []: must NOT launch duplicates!
+    const r2 = await reconciler.reconcile(demand, []);
+    expect(r2.launched).toHaveLength(0);
+  });
+
+  it("aborts teardown if worker becomes busy on fresh phase re-check", async () => {
+    let now = 10_000_000;
+    const mocks = makeMocks();
+    const vm: BurstVm = {
+      id: "vm-race",
+      name: "grad-worker-h200-burst-race",
+      region: "us-central1",
+      state: "RUNNING",
+      createdAtMs: now - 60_000,
+      leaseId: "lease-race",
+    };
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      now: () => now,
+      queryDemand: async () => ({
+        queued: 0,
+        open: 1,
+        workerPhases: new Map([[`${vm.name}-111111`, "running"]]),
+      }),
+    });
+
+    const staleIdle: DemandSnapshot = {
+      queued: 0,
+      open: 0,
+      workerPhases: new Map([[`${vm.name}-111111`, "idle"]]),
+    };
+    await reconciler.reconcile(staleIdle, [vm]);
+    now += 5 * 60 * 1000 + 1_000;
+    const r = await reconciler.reconcile(staleIdle, [vm]);
+    expect(r.deleted).toHaveLength(0);
+    expect(mocks.revoked).toHaveLength(0);
   });
 
   it("matches grad-trainer worker_id suffixes and prefers active phases on overlap", async () => {

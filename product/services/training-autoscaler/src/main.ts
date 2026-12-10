@@ -10,7 +10,6 @@ import {
 import { createMetrics } from "./metrics.js";
 import {
   createNebiusClient,
-  DEFAULT_NEBIUS_PROJECTS,
   type NebiusServiceAccountCredentials,
 } from "./nebius.js";
 import { createReconciler } from "./reconcile.js";
@@ -41,7 +40,7 @@ const envSchema = z.object({
   GRAD_SERVER_URL: z.string().url().default("http://grad.tail186117.ts.net"),
   GRAD_ORCHESTRATOR_KEY_FILE: z.string().min(1),
   NEBIUS_CREDENTIALS_FILE: z.string().min(1),
-  NEBIUS_PROJECTS_JSON: z.string().optional(),
+  NEBIUS_PROJECTS_JSON: z.string().min(1),
   TAILSCALE_OAUTH_FILE: z.string().min(1),
   GRAD_TRAINER_IMAGE: z.string().min(1),
   GRAD_MODELS_MIRROR: z.string().optional(),
@@ -75,11 +74,9 @@ const log = (event: Record<string, unknown>) =>
     }) + "\n",
   );
 
-const projects: Record<string, string> = config.NEBIUS_PROJECTS_JSON
-  ? z
-      .record(z.string(), z.string().min(1))
-      .parse(JSON.parse(config.NEBIUS_PROJECTS_JSON))
-  : { ...DEFAULT_NEBIUS_PROJECTS };
+const projects: Record<string, string> = z
+  .record(z.string(), z.string().min(1))
+  .parse(JSON.parse(config.NEBIUS_PROJECTS_JSON));
 
 for (const region of config.NEBIUS_REGIONS) {
   if (!projects[region]) {
@@ -142,7 +139,13 @@ const reconciler = createReconciler(
     tailscaleTags: config.TAILSCALE_TAGS,
     modelsMirror: config.GRAD_MODELS_MIRROR || undefined,
   },
-  { nebius, grad, tailscale, log },
+  {
+    nebius,
+    grad,
+    tailscale,
+    queryDemand: () => prometheus.queryDemand(),
+    log,
+  },
 );
 
 const server = createServer(async (req, res) => {

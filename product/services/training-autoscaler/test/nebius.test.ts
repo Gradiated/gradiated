@@ -149,6 +149,8 @@ describe("renderCloudInit", () => {
     expect(script).toContain("GRAD_WORKDIR=/var/tmp/grad-scratch");
     expect(script).toContain("GRAD_MAX_JOBS=1");
     expect(script).toContain("RestartSec=1");
+    expect(script).toContain("chown 10001:10001 /run/grad/worker.token");
+    expect(script).not.toContain("exec docker run");
     expect(script).not.toContain("GRAD_MODELS_MIRROR");
     expect(script).not.toContain("\\\n\n  -v /run/grad/worker.token");
   });

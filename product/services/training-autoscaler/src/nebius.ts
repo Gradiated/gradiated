@@ -1,11 +1,6 @@
 import { randomUUID, sign } from "node:crypto";
 
 export const AUTOSCALE_PURPOSE_LABEL = "grad-autoscale-worker";
-export const DEFAULT_NEBIUS_PROJECTS: Readonly<Record<string, string>> = {
-  "us-central1": "project-u00cxzs2kc003f79bc8q92",
-  "eu-west1": "project-e01tccwdpa00pdx8xc3h4v",
-  "eu-north1": "project-e00fawgppr00tk23765708",
-};
 
 const USER_AGENT = "gradiated-training-autoscaler/1.0";
 const TOKEN_EXCHANGE_URL = "https://auth.eu.nebius.com/oauth2/token/exchange";
@@ -110,15 +105,19 @@ type NebiusApiInstance = {
 
 export const createNebiusClient = (options: {
   credentials: () => Promise<NebiusServiceAccountCredentials>;
-  projects?: Readonly<Record<string, string>>;
+  projects: Readonly<Record<string, string>>;
   fetchImpl?: typeof fetch;
   apiBaseUrl?: string;
   tokenExchangeUrl?: string;
+  operationPollIntervalMs?: number;
+  operationTimeoutMs?: number;
 }): NebiusClient => {
-  const projects = options.projects ?? DEFAULT_NEBIUS_PROJECTS;
+  const projects = options.projects;
   const fetchFn = options.fetchImpl ?? fetch;
   const apiBase = (options.apiBaseUrl ?? API_BASE_URL).replace(/\/$/, "");
   const tokenUrl = options.tokenExchangeUrl ?? TOKEN_EXCHANGE_URL;
+  const opPollMs = options.operationPollIntervalMs ?? 2_000;
+  const opTimeoutMs = options.operationTimeoutMs ?? 45_000;
 
   let cachedToken: { value: string; expiresAtMs: number } | undefined;
   const subnetCache = new Map<string, string>();
@@ -321,9 +320,13 @@ export const createNebiusClient = (options: {
       };
 
       const res = await request<{
+        id?: string;
         resource_id?: string;
         resourceId?: string;
         metadata?: { id?: string };
+        status?: { code?: number; message?: string };
+        finishedAt?: string;
+        finished_at?: string;
       }>("POST", "/compute/v1/instances", payload, {
         "X-Idempotency-Key": randomUUID(),
       });
@@ -346,6 +349,34 @@ export const createNebiusClient = (options: {
         res.data?.resource_id ??
         res.data?.metadata?.id ??
         input.name;
+
+      // Poll the returned async operation briefly so post-accept capacity/quota
+      // failures surface immediately and spill to the next region.
+      const opId = res.data?.id;
+      if (opId && !res.data?.finishedAt && !res.data?.finished_at) {
+        const deadline = Date.now() + opTimeoutMs;
+        while (Date.now() < deadline) {
+          const op = await request<{
+            finishedAt?: string;
+            finished_at?: string;
+            status?: { code?: number; message?: string };
+          }>("GET", `/compute/v1/operations/${encodeURIComponent(opId)}`);
+          if (op.status < 200 || op.status >= 300) break;
+          const errCode = op.data?.status?.code;
+          const errMsg = op.data?.status?.message ?? "";
+          if (errCode && errCode !== 0) {
+            if (isCapacityError(503, errMsg) || errCode === 8) {
+              throw new NebiusCapacityError(input.region, 503, errMsg);
+            }
+            throw new Error(
+              `Nebius create operation ${opId} failed in ${input.region} (code ${errCode}): ${errMsg}`,
+            );
+          }
+          if (op.data?.finishedAt || op.data?.finished_at) break;
+          await new Promise((resolve) => setTimeout(resolve, opPollMs));
+        }
+      }
+
       return { id };
     },
 

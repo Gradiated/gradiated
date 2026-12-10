@@ -6515,28 +6515,49 @@ a.gr-read-author-name:focus-visible {
        doesn't halve it. */
     /* Two equal columns, a normal gutter apart: capped posters pushed to
        the edges left a hole down the middle beside the rail. */
-    /* Posters at 85% of a half each, the rest becoming the gutter, so the
-       page breathes between them. */
-    grid-template-columns: repeat(2, 42.5%) !important;
-    justify-content: space-between;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     column-gap: calc(2 * var(--u));
-    row-gap: calc(4.5 * var(--u));
+    row-gap: calc(3 * var(--u));
   }
 }
 
 @media (min-width: 53.5rem) {
   .gr-root .gr-library-grid .gr-story-row[data-uniform] {
-    /* Three posters spanning the row, each 85% of an even third (25.5%),
-       the rest going to the gutters (11.75%): a calmer field than full
-       thirds with a 5% gutter, and still not the 12.5% that once dwarfed
-       the margins beside them. */
+    /* Three posters spanning the row with a modest gutter. At 25% / 12.5%
+       the gaps between posters dwarfed the margins beside them. */
+    --card-narrow: 30%;
+    --card-gutter: 5%;
+
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    column-gap: var(--card-gutter);
+    row-gap: calc(3 * var(--u));
+  }
+
+  /* The Library page itself (not the homepage's teaser, .gr-news, which
+     shares the grid): each poster 85% of an even third (25.5%), the rest
+     going to the gutters (11.75%), for a calmer field. Its type keeps
+     reaching full size on the narrower poster: the coefficients below are
+     the shared ones scaled by 30 / 25.5. */
+  .gr-root .gr-library-grid:not(.gr-news) .gr-story-row[data-uniform] {
     --card-narrow: 25.5%;
     --card-gutter: 11.75%;
 
     grid-template-columns: repeat(3, var(--card-narrow)) !important;
     justify-content: space-between;
-    column-gap: var(--card-gutter);
     row-gap: calc(4.5 * var(--u));
+  }
+
+  .gr-root .gr-library-grid:not(.gr-news) .gr-story-title {
+    font-size: clamp(1.125rem, 10.1cqi, var(--text-heading));
+  }
+
+  .gr-root .gr-library-grid:not(.gr-news) .gr-story-lede {
+    font-size: clamp(1rem, 7.8cqi, var(--text-lede));
+  }
+
+  .gr-root .gr-library-grid:not(.gr-news) .gr-story-excerpt,
+  .gr-root .gr-library-grid:not(.gr-news) .gr-story-byline {
+    font-size: clamp(0.9375rem, 6.9cqi, var(--text-note));
   }
 }
 

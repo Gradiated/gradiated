@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 
 import { renderCloudInit } from "../src/cloud-init.js";
 
@@ -20,11 +19,14 @@ test("renderCloudInit enables fast parallel HF downloads and optional hf_token b
     maxVmAgeSeconds: 86_400,
   });
 
-  assert.match(userData, /HF_XET_HIGH_PERFORMANCE=1/);
-  assert.match(userData, /d\.get\("hf_token",""\)/);
-  assert.match(userData, /\/var\/lib\/grad\/hf\.token/);
-  assert.match(userData, /HF_TOKEN_PATH=\/var\/lib\/grad\/hf\.token/);
-  assert.match(userData, /chmod 0400 \/var\/lib\/grad\/hf\.token/);
-  // Never embed any HF token directly in cloud-init user-data
-  assert.doesNotMatch(userData, /hf_/);
+  expect(userData).toMatch(/HF_XET_HIGH_PERFORMANCE=1/);
+  expect(userData).toMatch(/d\.get\("hf_token",""\)/);
+  expect(userData).toMatch(/\/var\/lib\/grad\/hf\.token/);
+  expect(userData).toMatch(/HF_TOKEN_PATH=\/var\/lib\/grad\/hf\.token/);
+  expect(userData).toMatch(
+    /umask 077 && printf '%s' "\$HF_TOK" > \/var\/lib\/grad\/hf\.token/,
+  );
+  expect(userData).toMatch(/chmod 0400 \/var\/lib\/grad\/hf\.token/);
+  // Never embed any HF token value directly in cloud-init user-data
+  expect(userData).not.toMatch(/hf_[A-Za-z0-9]{10,}/);
 });

@@ -49,7 +49,7 @@ const envSchema = z.object({
   TAILSCALE_OAUTH_FILE: z.string().min(1),
   GRAD_TRAINER_IMAGE: z.string().min(1),
   GRAD_MODELS_MIRROR: z.string().optional(),
-  HF_TOKEN_FILE: z.string().min(1).optional(),
+  HF_TOKEN_FILE: z.string().optional(),
   STANDING_WORKERS: z.coerce.number().int().min(0).default(1),
   MAX_BURST_WORKERS: z.coerce.number().int().min(0).max(200).default(100),
   MAX_LAUNCHES_PER_TICK: z.coerce.number().int().min(1).max(32).default(8),
@@ -119,13 +119,20 @@ const readOrchestratorKey = async () =>
   (await readFile(config.GRAD_ORCHESTRATOR_KEY_FILE, "utf8")).trim();
 
 const readHfToken = async (): Promise<string | undefined> => {
-  if (!config.HF_TOKEN_FILE) return undefined;
+  const path = config.HF_TOKEN_FILE?.trim();
+  if (!path) return undefined;
   try {
-    const token = (await readFile(config.HF_TOKEN_FILE, "utf8")).trim();
+    const token = (await readFile(path, "utf8")).trim();
     return token || undefined;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      log({
+        level: "warn",
+        event: "hf_token_read_failed",
+        error: String(error),
+      });
+    }
+    return undefined;
   }
 };
 

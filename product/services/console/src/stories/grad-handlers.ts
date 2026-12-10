@@ -100,6 +100,7 @@ export interface GradStoryOptions {
   runs?: readonly Run[];
   trainers?: typeof trainers;
   datasets?: typeof datasets;
+  imports?: typeof imports;
   evals?: typeof evals;
   deploy?: "unavailable" | "published";
   planError?: boolean;
@@ -119,6 +120,7 @@ export const gradHandlers = ({
   runs: runRows = runs,
   trainers: trainerRows = trainers,
   datasets: datasetRows = datasets,
+  imports: importRows = imports,
   evals: evalRows = evals,
   deploy = "unavailable",
   planError = false,
@@ -464,7 +466,7 @@ export const gradHandlers = ({
 
       return dataset
         ? json(dataset)
-        : problem(404, "not_found", "Dataset not found");
+        : problem(404, "dataset_not_found", "Dataset not found");
     }),
     http.get(`${API}/datasets/:name/records`, ({ params, request }) => {
       const version = Number(
@@ -479,12 +481,91 @@ export const gradHandlers = ({
         nextCursor: null,
       });
     }),
+    http.get(`${API}/datasets/:name/versions`, ({ params }) => {
+      const dataset = datasetRows.find((row) => row.name === params.name);
+      if (!dataset)
+        return problem(404, "dataset_not_found", "Dataset not found");
+
+      // Only jobs that published a version make a history row.
+      const history = importRows.filter(
+        (job) =>
+          job.dataset === dataset.name &&
+          typeof job.datasetVersion === "number",
+      );
+
+      return page(
+        history.map((job) => ({
+          version: job.datasetVersion,
+          state: "ready",
+          createdAt: job.createdAt,
+          readyAt: job.updatedAt,
+          recordCount: history
+            .filter(
+              (entry) =>
+                (entry.datasetVersion ?? 0) <= (job.datasetVersion ?? 0),
+            )
+            .reduce(
+              (count, entry) =>
+                count + (entry.sync?.new_rows ?? entry.importedCount),
+              0,
+            ),
+          recordCountExact: true,
+          jobId: job.id,
+          evalId: null,
+          kind: job.sync ? "sync" : "import",
+          provider: job.source.provider ?? null,
+          counts: job.sync
+            ? {
+                newRows: job.sync.new_rows,
+                updatedRows: job.sync.updated_rows,
+              }
+            : { writtenRows: job.importedCount },
+        })),
+      );
+    }),
     http.get(`${API}/sources`, () => page(sources)),
-    http.post(`${API}/sources/:id/sync`, () => json(imports[0])),
+    http.post(`${API}/sources/:id/sync`, ({ params }) => {
+      const source = sources.find((row) => row.id === params.id) ?? sources[0]!;
+      const now = new Date().toISOString();
+
+      // A new sync: queued, with nothing imported or published yet.
+      return json(
+        {
+          ...imports[0]!,
+          id: "imp_story_sync",
+          dataset: source.dataset,
+          status: "queued",
+          source: {
+            kind: "source",
+            sourceId: source.id,
+            provider: source.provider.kind,
+          },
+          connector: "langfuse",
+          importedCount: 0,
+          droppedCount: 0,
+          dropReasons: [],
+          datasetVersion: null,
+          error: null,
+          sync: undefined,
+          syncRequest: { disposition: "queued", retryAfterSeconds: null },
+          createdAt: now,
+          updatedAt: now,
+        },
+        { status: 202 },
+      );
+    }),
     http.post(`${API}/datasets/:name/sources`, ({ params }) =>
       json({ ...sources[0]!, id: "src_new", dataset: String(params.name) }),
     ),
-    http.get(`${API}/imports`, () => page(imports)),
+    http.get(`${API}/imports`, ({ request }) => {
+      const dataset = new URL(request.url).searchParams.get("dataset");
+
+      return page(
+        dataset
+          ? importRows.filter((job) => job.dataset === dataset)
+          : importRows,
+      );
+    }),
     http.post(`${API}/uploads`, () =>
       json({
         uploadId: "f00d".padEnd(64, "0"),

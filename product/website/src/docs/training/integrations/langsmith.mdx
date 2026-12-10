@@ -61,7 +61,7 @@ Grad imports one record per root run. Put the input and final reply on the root 
 | Thread ID or conversation ID in metadata  | `session_id`                     |
 | Run metadata, name, and tags              | `metadata`                       |
 
-New feedback can update a run you synced earlier. If you edit existing feedback more than an hour after it was created, run `grad sources sync SOURCE_ID --full --wait` to pick up the change. Corrections are stored separately from the logged reply. Check which field your recipe uses if you want to train on corrections.
+New feedback can update a run you synced earlier. Each sync also rereads a recent range to catch late feedback; `grad sources get SOURCE_ID` shows it. For a feedback edit older than that range, repair the affected range with `grad sources sync SOURCE_ID --from TIME --to TIME --wait`, or run `grad sources sync SOURCE_ID --full --wait` to reread all available history. Corrections are stored separately from the logged reply. Check which field your recipe uses if you want to train on corrections.
 
 ## Keep the dataset up to date
 

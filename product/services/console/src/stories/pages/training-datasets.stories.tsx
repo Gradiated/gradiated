@@ -1,6 +1,7 @@
 import type { Meta } from "@storybook/react-vite";
-import { userEvent, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
+import { datasets, imports } from "@/stories/grad-fixtures";
 import { gradStoryHandlers } from "@/stories/grad-handlers";
 import { settle } from "@/stories/grad-story";
 import { Page, pageMeta, type PageStory } from "@/stories/page-story";
@@ -15,6 +16,37 @@ const meta = {
 export default meta;
 
 const datasetPath = "/training/datasets/support-traces";
+const syncHistory = gradStoryHandlers({
+  datasets: datasets.map((dataset) =>
+    dataset.name === "support-traces"
+      ? { ...dataset, recordCount: 2 }
+      : dataset,
+  ),
+  imports: imports.map((job) => {
+    const updated = job.datasetVersion === 2 ? 1 : 0;
+    const added = 1 - updated;
+
+    return {
+      ...job,
+      source: {
+        kind: "provider",
+        provider: "langfuse",
+        source_id: "src_langfuse",
+      },
+      connector: "langfuse",
+      importedCount: added,
+      droppedCount: 0,
+      dropReasons: [],
+      sync: {
+        ...imports[0]!.sync!,
+        fetched_traces: added,
+        fetched_scores: updated,
+        new_rows: added,
+        updated_rows: updated,
+      },
+    };
+  }),
+});
 
 export const Datasets: PageStory = { args: { path: "/training/datasets" } };
 
@@ -54,6 +86,17 @@ export const RecordTrajectory: PageStory = {
 
 export const Versions: PageStory = {
   args: { path: `${datasetPath}?tab=versions` },
+  parameters: { msw: syncHistory },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    const canvas = within(canvasElement);
+    const feedback = await canvas.findByRole("row", { name: /v2/ });
+    const append = await canvas.findByRole("row", { name: /v3/ });
+    await within(feedback).findByText("0 new, 1 updated");
+    await within(append).findByText("1 new, 0 updated");
+    await within(feedback).findByRole("cell", { name: "1" });
+    await within(append).findByRole("cell", { name: "2" });
+  },
 };
 
 export const Sources: PageStory = {
@@ -98,4 +141,25 @@ export const AddSourceNewIntegration: PageStory = {
 
 export const Imports: PageStory = {
   args: { path: `${datasetPath}?tab=imports` },
+  parameters: { msw: syncHistory },
+  play: async ({ canvasElement }) => {
+    await settle(canvasElement);
+    const canvas = within(canvasElement);
+    const syncs = await canvas.findAllByText("Langfuse sync");
+    await expect(syncs).toHaveLength(3);
+    const feedback = await canvas.findByRole("row", { name: /v2/ });
+    const append = await canvas.findByRole("row", { name: /v3/ });
+    await expect(
+      within(feedback)
+        .getAllByRole("cell")
+        .slice(2, 4)
+        .map((cell) => cell.textContent),
+    ).toEqual(["0", "1"]);
+    await expect(
+      within(append)
+        .getAllByRole("cell")
+        .slice(2, 4)
+        .map((cell) => cell.textContent),
+    ).toEqual(["1", "0"]);
+  },
 };

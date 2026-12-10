@@ -10,6 +10,7 @@ tool's own help.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -31,6 +32,8 @@ class Tool:
     requires: tuple[str, ...] = ()
     # Binaries the script finds on PATH unless a flag names one: (binary, flag).
     requires_unless: tuple[tuple[str, str], ...] = ()
+    # Flags whose value is a path the caller gives relative to their own directory.
+    path_flags: tuple[str, ...] = ()
 
 
 def python(path: str) -> tuple[str, ...]:
@@ -130,6 +133,10 @@ TOOLS = (
     Tool('product', 'desmond-test', (('bash', 'product/scripts/desmond-test.sh'),),
          'Build desmondd and run its native tests with CMake', effects='read', network=False,
          requires=('cmake', 'git')),
+    Tool('product', 'sync-grad-docs', (('node', 'product/website/scripts/sync-grad-docs.mjs'),),
+         "Copy the training docs' API reference, error codes and changelog and the console's dataset client "
+         'from a grad checkout (--grad PATH; --check verifies; --console-dataset-only)',
+         network=False, requires=('node', 'pnpm'), path_flags=('--grad',)),
 
     # Agent skills.
     Tool('research', 'efficiency', (python('.agents/skills/experiment-run/scripts/research_efficiency.py'),),
@@ -151,13 +158,29 @@ GROUPS = {
 }
 
 
+def absolute_paths(args: list[str], flags: tuple[str, ...]) -> list[str]:
+    """Resolve the values of `flags` (`--flag PATH` or `--flag=PATH`) against the current directory.
+
+    An empty value, or one that starts with `-` (another option), is left for the tool to refuse.
+    """
+    out = list(args)
+    for i, arg in enumerate(out):
+        for flag in flags:
+            if arg == flag and i + 1 < len(out) and out[i + 1] and not out[i + 1].startswith('-'):
+                out[i + 1] = os.path.abspath(out[i + 1])
+            elif arg.startswith(flag + '=') and arg[len(flag) + 1:] and not arg[len(flag) + 1:].startswith('-'):
+                out[i] = f'{flag}={os.path.abspath(arg[len(flag) + 1:])}'
+    return out
+
+
 def runner(tool: Tool):
     def run(ctx: Context) -> Result:
         root = ctx.repo()
         steps = [[sys.executable if part == '{python}' else part for part in step] for step in tool.steps]
-        # Extra arguments go to the last step, the tool itself.
-        steps[-1] += ctx.args.forwarded
-        given = ctx.args.forwarded
+        # Extra arguments go to the last step, the tool itself. Tools run from
+        # the repository root, so path flags are made absolute from the caller's directory.
+        given = absolute_paths(ctx.args.forwarded, tool.path_flags)
+        steps[-1] += given
         located = [binary for binary, flag in tool.requires_unless
                    if not any(arg == flag or arg.startswith(flag + '=') for arg in given)]
         for binary in (*(step[0] for step in steps), *tool.requires, *located):

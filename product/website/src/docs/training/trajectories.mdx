@@ -140,13 +140,13 @@ To send a score on its own, include just the `id`, the `scores` and `"score_upda
 
 ## IDs and sessions
 
-Give every record an `id`. Pushing a record with the same `id` again replaces it, and scores sent later find their record by `id`. A record without one can't be updated.
+The `id` field is your id for the record. Pushing a record with the same `id` again replaces it, and scores sent later find their record by `id`.
 
 A conversation is often logged as several records, one per turn. Records with the same `session_id` always stay on the same side of the train/test split, so your model is never tested on a conversation it trained on. Use `group_id` for records that belong together but aren't a conversation. You can also sync only some sessions from your observability tool with the `session_id` filter.
 
 ## Datasets
 
-Records live in a dataset, which keeps one record per `id`. Datasets are versioned, and every push, import or sync creates a new version of the dataset. A run is fixed to a dataset version, so adding new data doesn't change a run that has already started.
+Records are imported to a `grad` dataset, which keeps one record per `id`. Datasets are versioned, and every push, import or sync creates a new version of the dataset. 
 
 When you plan a run, the plan tells you how many records are usable and why the rest were skipped, with example IDs. A plan with no usable records is refused.
 

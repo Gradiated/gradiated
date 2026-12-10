@@ -212,6 +212,21 @@ const servableAdapterBaseIds = (
   ]),
 ];
 
+const baseNotServableError = (
+  baseLabel: string,
+  format: string | undefined,
+  servable: readonly string[],
+) => {
+  const supported =
+    format === "cartridge" || !servable.length
+      ? ""
+      : ` Hosted LoRA base models: ${servable.join(", ")}.`;
+  return new PublishError(
+    "base_model_not_servable",
+    `No Gradiated Cloud serving pool hosts adapters for ${baseLabel}.${supported}`,
+  );
+};
+
 const resolveServingBase = (
   manifest: Pick<
     GradManifest,
@@ -243,17 +258,11 @@ const resolveServingBase = (
     const servable = servableAdapterBaseIds(configured, {
       baseModel: manifest.base_model,
       repo: manifest.base_model_repo,
-    });
-    const label =
-      manifest.format === "cartridge"
-        ? "Hosted base models (where cartridge serving is enabled)"
-        : "Hosted LoRA base models";
-    const supported = servable.length
-      ? ` ${label}: ${servable.join(", ")}.`
-      : "";
-    throw new PublishError(
-      "base_model_not_servable",
-      `No Gradiated Cloud serving pool hosts adapters for ${manifest.base_model_repo ?? manifest.base_model}.${supported}`,
+    }).filter((id) => !override || id !== manifest.base_model);
+    throw baseNotServableError(
+      manifest.base_model_repo ?? manifest.base_model,
+      manifest.format,
+      servable,
     );
   }
   return base;
@@ -686,10 +695,19 @@ export const createArtifactPublisher = ({
             artifact.format === "decision_bundle";
           const savedBaseModelId = existing.baseModelId;
           if (isHead) {
+            const parsedManifest = GradManifestSchema.safeParse(
+              artifact.manifest,
+            );
+            if (!parsedManifest.success)
+              throw invalid("The artifact's manifest is missing or invalid.");
+            const manifest = parsedManifest.data;
             const backbones = headBackbones[artifact.format as HeadFormat];
             const configured = backbones
               ? Object.values(backbones).find(
-                  (base) => base.model_id === savedBaseModelId,
+                  (base) =>
+                    base.model_id === savedBaseModelId &&
+                    base.repository === manifest.base_model_repo &&
+                    (base.layer === undefined || manifest.layer === base.layer),
                 )
               : undefined;
             if (!configured) {
@@ -706,42 +724,12 @@ export const createArtifactPublisher = ({
               );
             }
           } else {
-            const parsedManifest = GradManifestSchema.safeParse(
-              artifact.manifest,
-            );
-            if (!parsedManifest.success)
-              throw invalid("The artifact's manifest is missing or invalid.");
-            const manifestBaseRepo =
-              parsedManifest.data.base_model_repo ?? null;
-            const manifestBaseModel =
-              parsedManifest.data.base_model ?? artifact.base_model;
-            const resolved = resolveServingBase(
-              {
-                base_model: manifestBaseModel,
-                base_model_repo: manifestBaseRepo,
-                base_model_revision: null,
-                format: artifact.format,
-              },
-              servingBases,
-            );
-            if (savedBaseModelId !== resolved.modelId) {
-              const servable = servableAdapterBaseIds(servingBases);
-              if (!savedBaseModelId || !servable.includes(savedBaseModelId)) {
-                const label =
-                  artifact.format === "cartridge"
-                    ? "Hosted base models (where cartridge serving is enabled)"
-                    : "Hosted LoRA base models";
-                const supported = servable.length
-                  ? ` ${label}: ${servable.join(", ")}.`
-                  : "";
-                throw new PublishError(
-                  "base_model_not_servable",
-                  `No Gradiated Cloud serving pool hosts adapters for ${savedBaseModelId ?? manifestBaseRepo ?? manifestBaseModel}.${supported}`,
-                );
-              }
-              throw new PublishError(
-                "model_base_mismatch",
-                `The model ${existingTask.name} serves ${savedBaseModelId}; this artifact adapts ${resolved.modelId}.`,
+            const servable = servableAdapterBaseIds(servingBases);
+            if (!savedBaseModelId || !servable.includes(savedBaseModelId)) {
+              throw baseNotServableError(
+                savedBaseModelId ?? artifact.base_model,
+                artifact.format,
+                servable,
               );
             }
           }

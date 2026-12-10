@@ -100,12 +100,17 @@ export const QuickstartPage = () => {
             }
           : {})}
         lede={
-          <p>
-            A small model trained on the right context outperforms Astra / Fable
-            for a tiny fraction of the cost and latency, often being
-            100&ndash;1000x cheaper. The Grad SDK helps you turn your production
-            traces into these small and powerful models.
-          </p>
+          <>
+            <p>
+              A small model trained on the right context outperforms Astra /
+              Fable for a tiny fraction of the cost and latency, often being
+              100&ndash;1000x cheaper.
+            </p>
+            <p>
+              The Grad SDK helps you turn your production traces into these
+              small and powerful models.
+            </p>
+          </>
         }
         actions={
           <button

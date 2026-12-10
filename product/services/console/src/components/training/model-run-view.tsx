@@ -1,4 +1,4 @@
-import { Info, Search } from "@/components/pixel-icons";
+import { Search } from "@/components/pixel-icons";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CartesianGrid,
@@ -12,6 +12,7 @@ import {
 } from "recharts";
 
 import { ModelLabel, resolvedModelDisplayName } from "@/components/model-label";
+import { InfoTip, Key, Legend } from "@/components/training/chart-key";
 import { LossPlot } from "@/components/training/run-charts";
 import { LoadMore, SectionCard } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
@@ -29,12 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import {
   Table,
   TableBody,
@@ -235,25 +230,6 @@ const RouterView = ({ run, stepLoss }: { run: Run; stepLoss: LossPoint[] }) => {
   );
 };
 
-const InfoTip = ({ children }: { children: ReactNode }) => (
-  <TooltipProvider>
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label="What this shows"
-          className="inline-flex text-muted-foreground hover:text-foreground"
-        >
-          <Info className="size-3.5" />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent className="w-80 space-y-2.5 p-3 text-xs leading-5">
-        {children}
-      </TooltipContent>
-    </Tooltip>
-  </TooltipProvider>
-);
-
 const Block = ({
   title,
   note,
@@ -274,32 +250,6 @@ const Block = ({
       <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>
     ) : null}
     <div className="mt-3">{children}</div>
-  </div>
-);
-
-const Key = ({
-  mark,
-  children,
-}: {
-  mark: "solid" | "dashed" | "dot" | "faint" | "diagonal";
-  children: ReactNode;
-}) => (
-  <div className="flex items-center gap-2.5">
-    <span className="flex w-5 shrink-0 justify-center">
-      {mark === "dot" ? (
-        <span className="size-2 rounded-full bg-[#b0442c]" />
-      ) : (
-        <span
-          className={cn(
-            "h-0 w-5 border-t-2",
-            mark === "dashed" && "border-dashed",
-            mark === "diagonal" && "border-dashed opacity-60",
-            mark === "faint" && "opacity-40",
-          )}
-        />
-      )}
-    </span>
-    <span>{children}</span>
   </div>
 );
 
@@ -733,31 +683,6 @@ const ParetoChart = ({ run }: { run: Run }) => {
     </>
   );
 };
-
-const Legend = ({
-  items,
-}: {
-  items: { label: string; color: string; dashed?: boolean; dot?: boolean }[];
-}) => (
-  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-    {items.map((item) => (
-      <span key={item.label} className="inline-flex items-center gap-1.5">
-        {item.dot ? (
-          <span
-            className="size-2 rounded-full"
-            style={{ background: item.color }}
-          />
-        ) : (
-          <span
-            className={cn("h-0 w-3 border-t-2", item.dashed && "border-dashed")}
-            style={{ borderColor: item.color }}
-          />
-        )}
-        {item.label}
-      </span>
-    ))}
-  </div>
-);
 
 const Reliability = ({
   bins,

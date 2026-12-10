@@ -12,9 +12,13 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { ModelLabel } from "@/components/model-label";
 import { Timestamp } from "@/components/timestamp";
-import { ArtifactCard } from "@/components/training/artifact-card";
+import {
+  ArtifactCard,
+  isDeployableArtifact,
+} from "@/components/training/artifact-card";
 import { CheckpointsTable } from "@/components/training/checkpoints-table";
 import { CopyIdChip } from "@/components/training/cli-command-dialogs";
+import { DeployDialog } from "@/components/training/deploy-dialog";
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { ModelRunView } from "@/components/training/model-run-view";
 import { EvalChart, LossChart } from "@/components/training/run-charts";
@@ -47,6 +51,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   useArtifact,
   useCheckpoints,
+  useDownloadArtifact,
   useRun,
   useRunActions,
 } from "@/hooks/use-grad";
@@ -134,6 +139,7 @@ const RunDetail = ({ run }: { run: Run }) => {
   const stream = useRunEvents(run.id);
   const checkpoints = useCheckpoints(run.id);
   const artifact = useArtifact(run.artifactId);
+  const download = useDownloadArtifact();
   const { cancel, resume } = useRunActions(run.id);
   const stopping = isRunStopping(run);
   const resumable = canResumeRun(run.status);
@@ -227,24 +233,49 @@ const RunDetail = ({ run }: { run: Run }) => {
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
           <CopyIdChip id={run.id} label="Copy run ID" />
-          {shape && run.status === "completed" && artifact.data ? (
-            <>
-              <Button variant="outline" onClick={() => setDialog("download")}>
-                <Download />
-                Download
-              </Button>
-              {deployments.length ? (
-                <Button variant="outline" onClick={() => setDialog("deploy")}>
-                  <CircleCheck className="text-success" />
-                  Deployed
+          {artifact.data && (!shape || run.status === "completed") ? (
+            shape ? (
+              <>
+                <Button variant="outline" onClick={() => setDialog("download")}>
+                  <Download />
+                  Download
                 </Button>
-              ) : canDeploy ? (
-                <Button onClick={() => setDialog("deploy")}>
-                  <Rocket />
-                  Deploy
+                {deployments.length ? (
+                  <Button variant="outline" onClick={() => setDialog("deploy")}>
+                    <CircleCheck className="text-success" />
+                    Deployed
+                  </Button>
+                ) : canDeploy ? (
+                  <Button onClick={() => setDialog("deploy")}>
+                    <Rocket />
+                    Deploy
+                  </Button>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={download.isPending}
+                  onClick={() => {
+                    if (artifact.data) download.mutate(artifact.data.id);
+                  }}
+                >
+                  {download.isPending ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : (
+                    <Download />
+                  )}
+                  Download
                 </Button>
-              ) : null}
-            </>
+                {canDeploy && isDeployableArtifact(artifact.data) ? (
+                  <Button onClick={() => setDialog("deploy")}>
+                    <Rocket />
+                    Deploy
+                  </Button>
+                ) : null}
+              </>
+            )
           ) : null}
           {!isTerminalRun(run.status) && !stopping ? (
             <Button
@@ -372,7 +403,8 @@ const RunDetail = ({ run }: { run: Run }) => {
                 <ArtifactCard
                   artifact={artifact.data}
                   loading={Boolean(run.artifactId) && artifact.isPending}
-                  canDeploy={canManageOrganization(selectedOrganization)}
+                  failed={Boolean(run.artifactId) && artifact.isError}
+                  canDeploy={canDeploy}
                 />
                 <CheckpointsTable
                   checkpoints={checkpoints.data ?? []}
@@ -413,6 +445,15 @@ const RunDetail = ({ run }: { run: Run }) => {
           deployment={deployments[0] ?? null}
           shape={shape}
           onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {!shape && artifact.data && dialog === "deploy" ? (
+        <DeployDialog
+          artifact={artifact.data}
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialog(null);
+          }}
         />
       ) : null}
       {resumeOpen && run.status === "stopped_budget" && !stopping ? (

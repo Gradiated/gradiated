@@ -112,6 +112,7 @@ const camel = (name: string) =>
 
 export const METRIC_LABEL: Record<string, string> = {
   eval_loss: "Eval loss",
+  eval_token_accuracy: "Token accuracy",
   preference_accuracy: "Preference accuracy",
   eval_kl: "Eval KL",
   recall_at_10: "Recall@10",

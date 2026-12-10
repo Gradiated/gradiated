@@ -104,7 +104,8 @@ trained scale. It reads grad's run report contract v1 (grad
 `docs/RUN_REPORTS.md`): `eval_report.router` and `eval_report.decision`
 through `lib/grad/run-report.ts`, and the held-out examples through the SDK's
 `listRunExamples()`; a grad without that route shows no examples.
-`Pages/Training runs/Router and decision` stories cover each state. Run pages follow the run's event stream over SSE and resume after the last
+The `Pages/Training runs/Router` and `Pages/Training runs/Decision` stories
+cover each state, with `SFT` and `Trainer API` alongside. Run pages follow the run's event stream over SSE and resume after the last
 event with `Last-Event-ID`. Interruptions are worded as compute reclaimed,
 worker lost, worker error or out of GPU memory. Deploy publishes the run's
 artifact as a version of a model through the product API's

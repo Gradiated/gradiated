@@ -27,7 +27,6 @@ export const RunTimeline = ({
   return (
     <SectionCard
       title="Timeline"
-      description="Phases and attempts, newest first."
       actions={live}
       contentClassName="max-h-[440px] overflow-y-auto"
     >

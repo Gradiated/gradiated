@@ -11,19 +11,17 @@ This splits the work in two. Your training loop, data loading, and any environme
 
 ## How a training loop works
 
-Each trainer holds the weights and optimizer state on cloud GPU workers, whilst you run the loop on your machine.
-
 Every loop you build follows the same flow:
 
-1. **Open a trainer.** Call `trainers.create` with a base model and a `max_cost_usd` spend cap. This reserves a GPU worker with a LoRA adapter and an AdamW optimizer.
+1. **Open a trainer.** Call `trainers.create` with a base model and a `max_cost_usd` spend cap. This reserves a GPU worker which holds the weights and optimizer state.
 2. **Loop over your batches.** On each step:
    - Prepare the next batch locally. For supervised training, slice your dataset. For RL or distillation, call `sample` to generate answers from the model, grade them in your own code, and build the training batch from the scored results.
    - Call `forward_backward` with the batch and a loss function to compute gradients on the GPU.
    - Call `optim_step` to apply those gradients and update the weights.
-   - Read the results to track loss and metrics, and periodically check held-out data with `forward` or save a checkpoint with `save_state`.
-3. **Export and close.** When the loop finishes, call `export` to save the trained LoRA as a versioned artifact you can download or serve. Exiting the context manager drains pending work, saves a final checkpoint, and releases the GPU.
+   - Read the results, record step metrics with `log_metrics` so they appear in `grad runs watch` and the web UI, and periodically check held-out data with `forward` or save a checkpoint with `save_state`.
+3. **Export and close.** When the loop finishes, call `export` to save the trained LoRA as a versioned artifact you can download or serve.
 
-Here is that loop in code. SDKs read your API key from `GRADIATED_API_KEY` (or use `GRADIATED_PROFILE=local` with `grad local up`).
+Here is that loop in code.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -55,7 +53,9 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
     for step, batch in enumerate(batches, start=1):
         fb = trainer.forward_backward(batch, loss=losses.CrossEntropy())
         opt = trainer.optim_step(optim.AdamW(lr="auto"))
-        print(f"step={step} loss={fb.result().loss:.4f} lr={opt.result().lr}")
+        fb_res, opt_res = fb.result(), opt.result()
+        trainer.log_metrics({"loss": fb_res.loss}, step=opt_res.step)
+        print(f"step={step} loss={fb_res.loss:.4f} lr={opt_res.lr}")
 
     artifact = trainer.export("my-lora").result().artifact
 ```
@@ -93,8 +93,11 @@ await using trainer = await grad.trainers.create({
 for (const [index, batch] of batches.entries()) {
   const fb = trainer.forwardBackward(batch, losses.crossEntropy());
   const opt = trainer.optimStep(optim.adamW({ lr: "auto" }));
+  const fbRes = await fb.result();
+  const optRes = await opt.result();
+  await trainer.logMetrics({ loss: fbRes.loss }, { step: optRes.step });
   console.log(
-    `step=${index + 1} loss=${(await fb.result()).loss.toFixed(4)} lr=${(await opt.result()).lr}`,
+    `step=${index + 1} loss=${fbRes.loss.toFixed(4)} lr=${optRes.lr}`,
   );
 }
 
@@ -158,6 +161,9 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		if _, err := trainer.LogMetrics(ctx, optRes.Step, map[string]float64{"loss": fbRes.Loss}); err != nil {
+			log.Fatal(err)
+		}
 		fmt.Printf("step=%d loss=%.4f lr=%v\n", i+1, fbRes.Loss, optRes.LR)
 	}
 
@@ -173,6 +179,7 @@ func main() {
   <DocsCodeTab label="Rust">
 
 ```rust
+use std::collections::BTreeMap;
 use grad::{AdamW, ChatMessage, Client, Datum, Loss, TrainerOptions};
 
 async fn train_loop(client: &Client) -> grad::Result<()> {
@@ -195,11 +202,18 @@ async fn train_loop(client: &Client) -> grad::Result<()> {
     for (i, batch) in batches.iter().enumerate() {
         let fb = trainer.forward_backward(batch, Loss::default()).await?;
         let opt = trainer.optim_step(AdamW::auto(None)).await?;
+        let fb_res = fb.result().await?;
+        let opt_res = opt.result().await?;
+        let metrics = BTreeMap::from([("loss".to_string(), fb_res.loss)]);
+        client
+            .trainers()
+            .log_metrics(&trainer.id, opt_res.step, &metrics, None)
+            .await?;
         println!(
             "step={} loss={:.4} lr={:?}",
             i + 1,
-            fb.result().await?.loss,
-            opt.result().await?.lr
+            fb_res.loss,
+            opt_res.lr
         );
     }
 

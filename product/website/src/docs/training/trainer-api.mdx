@@ -18,8 +18,8 @@ Every loop you build follows the same flow:
    - Prepare the next batch locally. For supervised training, slice your dataset. For RL or distillation, call `sample` to generate answers from the model, grade them in your own code, and build the training batch from the scored results.
    - Call `forward_backward` with the batch and a loss function to compute gradients on the GPU.
    - Call `optim_step` to apply those gradients and update the weights.
-   - Read the results, record step metrics with `log_metrics` so they appear in `grad runs watch` and the web UI, and periodically check held-out data with `forward` or save a checkpoint with `save_state`.
-3. **Export and close.** When the loop finishes, call `export` to save the trained LoRA as a versioned artifact you can download or serve.
+   - Read the results, record step metrics with `log_metrics` so they appear in the training UI, and periodically check held-out data with `forward` or save a checkpoint with `save_state`.
+3. **Export and close.** When the loop finishes, call `export` to save the trained weights as a versioned artifact you can download or deploy.
 
 Here is that loop in code.
 
@@ -231,7 +231,7 @@ All four SDKs support the same operations, so you can run training loops from yo
 
 ### Queue operations back to back
 
-Every trainer op (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) runs in submission order and returns a future right away. Send `optim_step` before calling `.result()` on `forward_backward`. The GPU runs the gradient pass and weight update back to back without waiting for a network round trip between them.
+Every trainer operation (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) runs in the order it's submitted in and returns a future right away. Send `optim_step` before calling `.result()` on `forward_backward`. The GPU runs the gradient pass and weight update back to back without waiting for a network round trip between them.
 
 <DocsPipelineSchematic />
 

@@ -6,17 +6,22 @@ import { readFileSync } from "node:fs";
 import {
   ROUTING_TRAIN_HREF,
   catalogUse,
+  requiresApproval,
 } from "../src/components/docs/DocsModelCatalog";
 
 const model = (
   id: string,
   supported_uses?: string[],
   status: Model["status"] = "available",
+  requires_approval?: boolean,
 ) =>
   ({
     id,
     status,
-    properties: supported_uses === undefined ? {} : { supported_uses },
+    properties: {
+      ...(supported_uses === undefined ? {} : { supported_uses }),
+      ...(requires_approval === undefined ? {} : { requires_approval }),
+    },
   }) as unknown as Model;
 
 describe("docs model catalog", () => {
@@ -44,5 +49,19 @@ describe("docs model catalog", () => {
 
     expect(ROUTING_TRAIN_HREF).toBe("/docs/training/recipes/router/");
     expect(pages).toContain(`path: "${ROUTING_TRAIN_HREF}"`);
+  });
+
+  it("identifies models that require approval", () => {
+    expect(
+      requiresApproval(
+        model("kimi-k3.1-pro-cyber", ["serving"], "available", true),
+      ),
+    ).toBe(true);
+    expect(
+      requiresApproval(
+        model("moonshotai/kimi-k3.1-pro", ["serving"], "available", false),
+      ),
+    ).toBe(false);
+    expect(requiresApproval(model("moonshotai/kimi-k3.1-pro"))).toBe(false);
   });
 });

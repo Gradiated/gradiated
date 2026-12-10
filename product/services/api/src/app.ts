@@ -151,6 +151,10 @@ export const createApp = ({
   );
   app.use("/api/v1/waitlist", apiRateLimit(10));
   app.use("/api/v1/cli/telemetry", apiRateLimit(120, []));
+  app.use(
+    "/api/v1/organizations/:organization_id/cyber-access-requests",
+    apiRateLimit(10),
+  );
   app.use("/api/v1/shared-reports/*", apiRateLimit(120));
   for (const [path, limit] of ONBOARDING_RATE_LIMITS)
     app.use(
@@ -227,7 +231,11 @@ export const createApp = ({
   registerMeRoutes(app, services.organizations);
   registerOAuthDeviceRoutes(app, services.oauthDevice, services.workspaces);
   registerImpersonationRoutes(app, auth);
-  registerOrganizationRoutes(app, services.organizations);
+  registerOrganizationRoutes(
+    app,
+    services.organizations,
+    services.catalogBilling,
+  );
   registerNdaDocumentRoutes(app, services.organizations, ndaDocuments);
   registerGithubInstallationRoutes(
     app,

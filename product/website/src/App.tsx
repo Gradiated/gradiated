@@ -34,7 +34,6 @@ import { ArticleReadingPage } from "./pages/ReadingPages";
 import { SandLibraryPage } from "./pages/SandLibraryPage";
 import { SAND_TO_THOUGHT_URL } from "./urls";
 import { TrainingPage } from "./pages/TrainingPage";
-import { WaitlistPage } from "./pages/WaitlistPage";
 import { AboutPage } from "./pages/AboutPage";
 import { ProfilePage, TeamPage } from "./pages/TeamPages";
 import { team } from "./team";
@@ -155,14 +154,6 @@ export const AppRoutes = ({
         </Shelled>
       }
       path="/team/"
-    />
-    <Route
-      element={
-        <Shelled>
-          <WaitlistPage />
-        </Shelled>
-      }
-      path="/waitlist/"
     />
     {team.map((member) => (
       <Route

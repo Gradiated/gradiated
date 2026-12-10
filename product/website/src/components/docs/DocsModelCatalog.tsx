@@ -96,6 +96,19 @@ const ModelMetric = ({
   </div>
 );
 
+export const requiresApproval = (model: Model): boolean =>
+  "requires_approval" in model.properties &&
+  model.properties.requires_approval === true;
+
+const ApprovalRequiredBadge = (): ReactElement => (
+  <span
+    data-approval-badge
+    className="mt-1 inline-flex w-fit items-center rounded-full border border-line bg-[color-mix(in_srgb,var(--soft)_80%,transparent)] px-2 py-0.5 font-site-mono text-[9px] font-medium uppercase tracking-[0.06em] text-muted"
+  >
+    Approval required
+  </span>
+);
+
 const CopyModelId = ({
   copied,
   id,
@@ -262,9 +275,14 @@ export const DocsModelCatalog = ({
                   key={model.id}
                 >
                   <td className="px-3 py-4 pl-4 align-middle">
-                    <strong className="font-libre text-[15px] font-semibold text-ink">
-                      {model.name}
-                    </strong>
+                    <div className="flex flex-col">
+                      <strong className="font-libre text-[15px] font-semibold text-ink">
+                        {model.name}
+                      </strong>
+                      {requiresApproval(model) ? (
+                        <ApprovalRequiredBadge />
+                      ) : null}
+                    </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-4 font-site-mono text-[13px] text-ink">
                     {pricePerMillion(model, "prompt")}
@@ -325,10 +343,11 @@ export const DocsModelCatalog = ({
               key={model.id}
             >
               <div className="flex items-center justify-between gap-4 py-4">
-                <div className="min-w-0">
+                <div className="flex min-w-0 flex-col">
                   <strong className="font-libre text-[15px] font-semibold text-ink">
                     {model.name}
                   </strong>
+                  {requiresApproval(model) ? <ApprovalRequiredBadge /> : null}
                 </div>
                 {catalogUse(model) === "routing" ? (
                   <TrainRouter name={model.name} />

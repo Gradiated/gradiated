@@ -55,6 +55,7 @@ impl TestServingState {
                 organization_status: OrganizationStatus::Active,
                 billing_mode: BillingMode::Prepaid,
                 balance: 1,
+                cyber_access: false,
             }),
             model: Some(model(true)),
             statuses: None,

@@ -1,7 +1,7 @@
-import { WaitlistButton } from "./WaitlistButton";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { ReactElement, ReactNode } from "react";
+import { LOGIN_URL } from "../urls";
 import { usePageMetadata } from "./PageMetadata";
 import { PathField } from "./PathField";
 import { ThemeToggle } from "./ThemeToggle";
@@ -86,9 +86,12 @@ const SiteHeader = (): ReactElement => {
           >
             Book a call
           </a>
-          <WaitlistButton className="border border-ink px-4 pb-[9px] pt-[10px] leading-[11px] text-ink transition-colors hover:bg-ink hover:text-paper max-[1100px]:hidden">
-            Request beta access
-          </WaitlistButton>
+          <a
+            className="border border-ink px-4 pb-[9px] pt-[10px] leading-[11px] text-ink transition-colors hover:bg-ink hover:text-paper max-[1100px]:hidden"
+            href={LOGIN_URL}
+          >
+            Login
+          </a>
           <button
             aria-controls="mobile-site-menu"
             aria-expanded={menuOpen}
@@ -138,9 +141,9 @@ const SiteHeader = (): ReactElement => {
           >
             Book a demo
           </a>
-          <WaitlistButton className={mobileMenuLinkClass}>
-            Request beta access
-          </WaitlistButton>
+          <a className={mobileMenuLinkClass} href={LOGIN_URL}>
+            Login
+          </a>
         </nav>
       )}
     </header>

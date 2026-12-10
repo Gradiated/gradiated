@@ -112,7 +112,9 @@ impl Fixture {
     }
 
     async fn mark_refreshed(&self) -> Result<(), ServingStateError> {
-        self.state.mark_account_refreshed(&self.keys).await
+        self.state
+            .mark_account_refreshed(&self.keys, 1, Utc::now().timestamp_millis())
+            .await
     }
 
     async fn apply(&self, transactions: &[BalanceTransaction]) -> Result<(), ServingStateError> {
@@ -591,7 +593,8 @@ mod records {
 
     #[test]
     fn model_records_are_cached_apart_from_records_without_owners() {
-        assert_eq!(model_cache_key("acme/jeeves"), "model:v2:acme/jeeves");
+        assert_eq!(model_cache_key("acme/jeeves"), "model:v3:acme/jeeves");
+        assert_ne!(model_cache_key("acme/jeeves"), "model:v2:acme/jeeves");
         assert_ne!(model_cache_key("acme/jeeves"), "model:acme/jeeves");
     }
 
@@ -695,6 +698,8 @@ mod account {
             organization_kind: "customer".to_owned(),
             organization_status: "active".to_owned(),
             billing_mode: "prepaid".to_owned(),
+            cyber_access: false,
+            cyber_access_version: 1,
             seed: BalanceSeed {
                 balance,
                 ledger_head: LedgerPosition {
@@ -1009,7 +1014,7 @@ mod account {
     #[ignore = "requires the local one-node Valkey cluster"]
     async fn ensure_rejects_malformed_arguments_before_writing() {
         let fixture = Fixture::new().await;
-        let ensure = |organization_id: &str, extra: &[&str]| {
+        let ensure = |organization_id: &str, cyber_access: &str, extra: &[&str]| {
             let mut invocation = fixture
                 .state
                 .ensure_account_script
@@ -1023,6 +1028,8 @@ mod account {
                 .arg(1_000)
                 .arg(0)
                 .arg(Uuid::max().to_string())
+                .arg(cyber_access)
+                .arg(1)
                 .arg(extra);
             let mut connection = fixture.state.connection.clone();
 
@@ -1032,8 +1039,9 @@ mod account {
         let organization_id = fixture.organization_id.to_string();
         let replayed_id = Uuid::now_v7().to_string();
         for result in [
-            ensure(&organization_id, &[&replayed_id, "not-a-uuid"]).await,
-            ensure("not-a-uuid", &[&replayed_id]).await,
+            ensure(&organization_id, "false", &[&replayed_id, "not-a-uuid"]).await,
+            ensure("not-a-uuid", "false", &[&replayed_id]).await,
+            ensure(&organization_id, "not-a-bool", &[&replayed_id]).await,
         ] {
             let error = ServingStateError::from(result.unwrap_err());
             assert_eq!(
@@ -1044,6 +1052,61 @@ mod account {
         }
 
         assert!(fixture.account_fields().await.is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the local one-node Valkey cluster"]
+    async fn delayed_refresh_cannot_restore_revoked_cyber_access() {
+        let fixture = Fixture::new().await;
+        let run_ensure = |cyber_access: &str, version: i64| {
+            let mut invocation = fixture
+                .state
+                .ensure_account_script
+                .key(&fixture.keys.account);
+            invocation.key(&fixture.keys.applied_balance_transactions);
+            invocation
+                .arg(fixture.organization_id.to_string())
+                .arg("customer")
+                .arg("active")
+                .arg("prepaid")
+                .arg(1_000)
+                .arg(0)
+                .arg(Uuid::max().to_string())
+                .arg(cyber_access)
+                .arg(version);
+            let mut connection = fixture.state.connection.clone();
+
+            async move {
+                invocation
+                    .invoke_async::<i64>(&mut connection)
+                    .await
+                    .unwrap()
+            }
+        };
+
+        assert_eq!(run_ensure("false", 2).await, 1);
+        // A lower revision never overwrites a newer revocation.
+        assert_eq!(run_ensure("true", 1).await, 0);
+        let fields = fixture.account_fields().await;
+        assert_eq!(
+            fields.get("cyber_access").map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
+            fields.get("cyber_access_version").map(String::as_str),
+            Some("2")
+        );
+
+        // A strictly higher revision updates the cached flag.
+        assert_eq!(run_ensure("true", 3).await, 0);
+        let fields = fixture.account_fields().await;
+        assert_eq!(fields.get("cyber_access").map(String::as_str), Some("true"));
+        assert_eq!(
+            fields.get("cyber_access_version").map(String::as_str),
+            Some("3")
+        );
+
+        fixture.cleanup().await;
     }
 }
 

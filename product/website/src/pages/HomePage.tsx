@@ -6,11 +6,12 @@ import {
   Footer,
   Module,
   Nav,
+  PixelIcon,
   StoryRow,
   Substrate,
 } from "../components/design";
 import { libraryStories } from "../library-stories";
-import { WAITLIST_URL } from "../urls";
+import { GRAD_REPO_URL, POST_TRAINING_LOGIN_URL } from "../urls";
 import { ChipRunner } from "./ChipRunner";
 import { HeroCollage } from "./HeroCollage";
 import { ModelRoadmap } from "./ModelRoadmap";
@@ -27,8 +28,24 @@ export const HomePage = (): ReactElement => (
         <div className="gr-lab-stage">
           <HeroCollage />
           <div className="gr-lab-hero">
+            <a
+              className="gr-lab-announce"
+              href={GRAD_REPO_URL}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <img
+                alt=""
+                decoding="async"
+                height={24}
+                src="/brand/home/icon-sdk.webp"
+                width={24}
+              />
+              Preview GRAD
+              <Arrow />
+            </a>
             <h1 className="gr-display gr-home-title">
-              <span>Open</span> <span>Source AI</span> <span>Research</span>
+              Turn production traces into small models that do one job well
             </h1>
             <p className="gr-lab-lede">
               We believe in an open source, distributed future for AI models,
@@ -38,8 +55,11 @@ export const HomePage = (): ReactElement => (
               the weights so you can run them yourself.
             </p>
             <div className="gr-home-actions">
-              <a className="gr-button gr-button--main" href={WAITLIST_URL}>
-                Join Waitlist <Arrow />
+              <a
+                className="gr-button gr-button--main"
+                href={POST_TRAINING_LOGIN_URL}
+              >
+                Start Research <Arrow />
               </a>
               <Link
                 className="gr-button gr-button--secondary"
@@ -66,6 +86,7 @@ export const HomePage = (): ReactElement => (
         <div className="gr-news-head">
           <h2 className="gr-heading">Latest from the lab</h2>
           <a className="gr-link" href="/library/">
+            <PixelIcon name="book-open" />
             Read the Library <Arrow />
           </a>
         </div>
@@ -85,12 +106,15 @@ export const HomePage = (): ReactElement => (
           </h2>
           <p className="gr-body gr-muted gr-lab-cta-copy">
             Our goal is to help our customers build small models that do one
-            thing really well. Join our waitlist to get access to our
+            thing really well. Start research to train your first one with our
             post-training tools.
           </p>
           <div className="gr-home-actions">
-            <a className="gr-button gr-button--main" href={WAITLIST_URL}>
-              Join Waitlist <Arrow />
+            <a
+              className="gr-button gr-button--main"
+              href={POST_TRAINING_LOGIN_URL}
+            >
+              Start Research <Arrow />
             </a>
           </div>
         </section>

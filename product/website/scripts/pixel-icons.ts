@@ -20,6 +20,7 @@ const ICONS: Record<string, string> = {
   check: "check",
   copy: "copy",
   crosshair: "target",
+  discord: "discord",
   "file-text": "file-text",
   flag: "flag",
   github: "github",

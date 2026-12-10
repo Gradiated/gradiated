@@ -250,6 +250,7 @@ fn no_capacity(model: &GatewayModel, adapter: bool) -> GatewayError {
 pub(crate) struct Authorization {
     identity: AuthenticatedIdentity,
     funds_hosted: bool,
+    cyber_access: bool,
     /// OpenRouter resells this capacity and fails over itself; serving its traffic
     /// through OpenRouter could route a request back to us.
     from_openrouter: bool,
@@ -468,6 +469,7 @@ impl RequestCoordinator {
     ) -> Result<Vec<CatalogModel>, GatewayError> {
         let authorization = self.authorize(headers, requested_at).await?;
         let from_openrouter = authorization.from_openrouter;
+        let cyber_access = authorization.cyber_access;
         let identity = authorization.into_hosted_identity()?;
 
         // Another organization's own model is never listed, including to
@@ -480,7 +482,15 @@ impl RequestCoordinator {
             .map_err(state_unavailable("catalog_read"))?;
 
         let mut catalog = Vec::with_capacity(models.len());
+        let is_verification_workspace =
+            self.verification_workspace_id == Some(identity.workspace_id);
         for model in models {
+            // Cyber models are not resold through distribution channels and stay hidden
+            // unless the organization has cyber_access or this is the verification workspace.
+            if model.requires_cyber_access && !cyber_access && !is_verification_workspace {
+                continue;
+            }
+
             let model = self.prefer_ready_release(model, requested_at, None).await?;
             let mut statuses = Vec::new();
             if listed_release_digest(&model).is_some() {
@@ -640,6 +650,7 @@ impl RequestCoordinator {
             adapter = Some(resolved);
         }
         let mut model = model.ok_or(GatewayError::ModelNotFound)?;
+        let cyber_access = authorization.cyber_access;
         let from_openrouter = authorization.from_openrouter;
         let identity = authorization.into_hosted_identity()?;
         let pinned = deployment_target.is_some();
@@ -725,6 +736,15 @@ impl RequestCoordinator {
             });
         if model.status != ModelStatus::Available && !heads_only_verification && !head_preview {
             return Err(GatewayError::ModelUnavailable);
+        }
+
+        // Fail closed for all unapproved callers, including distribution channels
+        // (OpenRouter does not resell cyber models); only the verification workspace is exempt.
+        if model.requires_cyber_access
+            && !cyber_access
+            && self.verification_workspace_id != Some(identity.workspace_id)
+        {
+            return Err(GatewayError::ModelApprovalRequired);
         }
 
         if let Some(id) = deployment_target {
@@ -843,6 +863,7 @@ impl RequestCoordinator {
         Ok(Authorization {
             identity,
             funds_hosted: account.funds_hosted_requests(),
+            cyber_access: account.cyber_access,
             from_openrouter,
         })
     }

@@ -20,6 +20,7 @@ const organization = {
   default_workspace_id: workspaceId,
   auto_join_domain: null,
   onboarding_completed: true,
+  cyber_access: false,
 } satisfies components["schemas"]["CurrentOrganization"];
 
 const user = {

@@ -203,6 +203,35 @@
   animation: stage-rise 0.7s var(--stage-ease) 0.1s both;
 }
 
+/* From the website: the screen starts in the rail's ink and gives way to
+   the stage, then the card rises in. */
+.stage[data-arrival]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #18181b;
+  pointer-events: none;
+  animation: stage-arrival 0.45s ease-out both;
+}
+
+.stage[data-arrival] .stage-card {
+  animation-delay: 0.3s;
+}
+
+@keyframes stage-arrival {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-arrival]::after {
+    display: none;
+  }
+}
+
 .stage[data-theme="light"] .stage-card {
   box-shadow:
     0 1px 2px rgb(0 0 0 / 0.06),

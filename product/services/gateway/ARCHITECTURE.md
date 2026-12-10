@@ -431,7 +431,7 @@ admission; other omitted parameters retain the pinned runtime/model defaults.
 ### 5. Canonical model and parameter qualification
 
 1. Convert the requested model ID to ASCII lowercase.
-2. Read `model:v2:<normalized_model_id>` through Valkey.
+2. Read `model:v3:<normalized_model_id>` through Valkey.
 3. Deserialize `GatewayModel` and its closed `ModelProperties`. Drop each
    unreadable deployment entry from the model's deployment list.
 4. Require `model.id` to equal the normalized request model exactly.

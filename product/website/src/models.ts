@@ -43,6 +43,7 @@ export type ModelVariant = {
   label: string;
   id: string;
   name?: string;
+  requiresApproval?: boolean;
   oneLiner?: string;
   overview?: string[];
   /** The variant's own model card, in place of the parent's. */
@@ -158,6 +159,7 @@ export const models: ModelPageData[] = [
       {
         label: "Cyber",
         id: "kimi-k3.1-pro-cyber",
+        requiresApproval: true,
         overview: [
           "Kimi K3.1 Pro Cyber is an abliterated version of Kimi K3.1 Pro, made by [Yeta Labs](https://huggingface.co/yetalabs/Kimi-K3.1-Pro-abliterated).",
           "Abliteration is a small, targeted edit to the model's weights that removes its tendency to refuse a task. Its reasoning and tool use are retained. The edit changes what the model will answer, not what it knows.",
@@ -532,6 +534,7 @@ print(response.choices["category"].probabilities)`,
         label: "Cyber",
         id: "glm-5.3-flash-cyber",
         name: "GLM-5.3 Flash Cyber",
+        requiresApproval: true,
         overview: [
           "GLM-5.3 Flash Cyber is an abliterated version of GLM-5.3 Flash, made by [dealignai](https://huggingface.co/dealignai/GLM-5.3-Flash-UNCENSORED-NVFP4).",
           "Abliteration is a small, targeted edit to the model's weights that removes its tendency to refuse a task. The edit changes what the model will answer, not what it knows.",

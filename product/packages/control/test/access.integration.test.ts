@@ -28,7 +28,11 @@ describe("organization access", () => {
       async (status) => {
         const key = await setup({ role, organization: { status } });
 
-        const expected = { role, organizationStatus: status };
+        const expected = {
+          role,
+          organizationStatus: status,
+          organizationCyberAccess: false,
+        };
 
         expect(await requireMembership(testDatabase.database, key)).toEqual(
           expected,

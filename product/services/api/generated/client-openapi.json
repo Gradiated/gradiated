@@ -543,6 +543,10 @@
               ]
             },
             "description": "Product uses: serving is available for inference; routing is the base published routers run on, priced per routed request and called only as your router (`<org>/<router>`), never by its own ID; training, judge and comparison are internal workflow uses."
+          },
+          "requires_approval": {
+            "type": "boolean",
+            "description": "Whether calling this model requires manual organization approval."
           }
         },
         "required": [
@@ -1935,6 +1939,10 @@
           "onboarding_completed": {
             "type": "boolean",
             "description": "Whether the owner has finished first-run setup."
+          },
+          "cyber_access": {
+            "type": "boolean",
+            "description": "Whether the organization is approved to call cyber models."
           }
         },
         "required": [
@@ -1945,7 +1953,8 @@
           "role",
           "default_workspace_id",
           "auto_join_domain",
-          "onboarding_completed"
+          "onboarding_completed",
+          "cyber_access"
         ]
       },
       "OrganizationSlug": {
@@ -2084,6 +2093,42 @@
             "enum": [
               true
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CyberAccessRequestResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "CyberAccessRequest": {
+        "type": "object",
+        "properties": {
+          "model_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Specific cyber model the user was viewing, if any."
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateStaffOrganization": {
+        "type": "object",
+        "properties": {
+          "cyber_access": {
+            "type": "boolean",
+            "description": "Whether the organization is approved to call cyber models."
           }
         },
         "additionalProperties": false
@@ -8087,6 +8132,101 @@
         }
       }
     },
+    "/api/v1/organizations/{organization_id}/cyber-access-requests": {
+      "post": {
+        "x-gradiated-audience": "console",
+        "operationId": "requestCyberAccess",
+        "summary": "Request cyber model access",
+        "description": "Requests manual approval for cyber models on behalf of an organization and emits a PostHog event for review.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            },
+            "required": true,
+            "name": "organization_id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CyberAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cyber access request was recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CyberAccessRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Organization is not active.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization or cyber model not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The access request could not be recorded.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/organizations": {
       "get": {
         "x-gradiated-audience": "console",
@@ -8344,6 +8484,89 @@
           },
           "422": {
             "description": "Invalid organization ID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "x-gradiated-audience": "console",
+        "operationId": "updateStaffOrganization",
+        "summary": "Update customer organization flags",
+        "description": "Updates staff-managed flags on a customer organization, such as cyber model access.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            },
+            "required": true,
+            "name": "organization_id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStaffOrganization"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated customer organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentOrganization"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Staff required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid organization update.",
             "content": {
               "application/problem+json": {
                 "schema": {

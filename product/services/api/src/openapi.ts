@@ -70,6 +70,7 @@ export const unservedDependencies = (): AppDependencies => ({
     organizations: {
       listForUser: unserved("organizations.listForUser"),
       updateForUser: unserved("organizations.updateForUser"),
+      updateByStaff: unserved("organizations.updateByStaff"),
       createForUser: unserved("organizations.createForUser"),
       getOnboarding: unserved("organizations.getOnboarding"),
       recordOnboardingNda: unserved("organizations.recordOnboardingNda"),

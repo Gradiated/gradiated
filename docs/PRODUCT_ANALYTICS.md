@@ -59,6 +59,7 @@ and `workspace_id`. Common properties above apply to every row.
 | `waitlist_signed_up`                  | API     | waitlist answers, `is_new`              | Website waitlist form accepted, new or repeat; distinct ID is the signup row.  |
 | `organization_created`                | API     | org, `default_workspace_id`             | Explicit org creation succeeds.                                                |
 | `organization_settings_updated`       | API     | org, `changed_fields`                   | PATCH succeeds; field names only.                                              |
+| `cyber_access_requested`              | API     | org, `model_id` (optional)              | Authenticated console request for manual cyber model access; confirmed delivery for `#updates` Slack alert. |
 | `organization_members_invited`        | API     | org, `invitation_count`                 | Invitations created and emailed; no addresses.                                 |
 | `organization_invitation_accepted`    | API     | org                                     | A signed-in user accepts an invitation link.                                   |
 | `organization_member_role_changed`    | API     | org, `role`                             | An admin changes another member's role.                                        |
@@ -241,6 +242,11 @@ lookups are pending. Shutdown drains pending work. Failures log
 `analytics_delivery_failed` without payloads and do not fail business actions.
 This is server-sourced best-effort analytics with an in-memory queue, not durable
 notification delivery; process loss or prolonged outages can lose events.
+The one exception is `cyber_access_requested`, which awaits capture delivery
+(`deliver`) and returns `503` when PostHog is unconfigured or unreachable so the
+caller knows to retry; staff still verify organization eligibility before
+toggling `cyber_access` in the admin portal, so the event is a notification
+signal rather than an authorization record.
 Repeated idempotent mutations may emit repeated events; signup/session UUIDs
 are stable. Wrong-source events and unknown properties are rejected.
 
@@ -250,5 +256,6 @@ From `product`, run:
 mise exec -- pnpm exec turbo run check --filter=@gradiated/analytics --filter=@gradiated/api --filter=@gradiated/console --env-mode=loose
 ```
 
-After configuration, verify signup, resource creation and scope switching in
-PostHog before enabling notifications.
+After configuration, verify signup, resource creation, scope switching, and
+`cyber_access_requested` delivery to the `#updates` Slack destination in PostHog
+before enabling notifications.

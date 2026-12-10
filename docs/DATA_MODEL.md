@@ -570,7 +570,7 @@ Every worker polls accounts with auto top-up enabled. A claim locks the billing 
 
 ### 12b. Training usage
 
-`price_lists` (`id` `pv_…`, `product` `training`, `effective_at`, `placeholder`) and `price_list_items` (`price_list_id`, `sku` `train:<base model>` or `inference:<gateway model>`, `unit` `token`, `price_nano_usd_per_million`) are immutable price versions; a price change inserts a new version. The current version of a product is the latest with `effective_at <= now()`. The first training version, `pv_training_2026_11_27_placeholder`, holds made-up placeholder prices and says so with `placeholder = true`. Its `inference:` SKUs are blended prompt and completion prices that grad uses only to estimate evals and to decide which judges it allows; ingest bills only `train:` SKUs.
+`price_lists` (`id` `pv_…`, `product` `training`, `effective_at`, `placeholder`) and `price_list_items` (`price_list_id`, `sku` `train:<base model>` or `inference:<gateway model>`, `unit` `token`, `price_nano_usd_per_million`) are immutable price versions; a price change inserts a new version. The current version of a product is the latest with `effective_at <= now()`. Earlier seed versions (`pv_training_2026_11_*_placeholder`) carried `placeholder = true`; `pv_training_2026_12_10` replaces them with production training prices (`placeholder = false`). Its `inference:` SKUs are blended prompt and completion prices that grad uses only to estimate evals and to decide which judges it allows; ingest bills only `train:` SKUs.
 
 grad calls the API's private training listener for prices, a balance check and usage ingest. Ingest checks each event's amount as `round_half_up(quantity × price / 10^6)` against the version it names, posts one `usage_event` balance transaction per nonzero event in one PostgreSQL transaction, and then inserts the events into ClickHouse `usage_events`. A replayed event posts nothing; a replay with different values is refused. Only `product = training` events with `train:` SKUs are accepted, so the eval inference that the gateway bills as generations is never billed twice.
 
@@ -832,8 +832,11 @@ Valkey key at seed: `account:{settlement-0}:<organization_id>`.
 | `organization_id`     | uuid                               |
 | `organization_kind`   | `customer`, `distribution_channel` |
 | `organization_status` | organization status                |
-| `billing_mode`        | `prepaid`, `invoiced`              |
-| `balance`             | bigint                             |
+| `billing_mode`              | `prepaid`, `invoiced`              |
+| `balance`                   | bigint                             |
+| `cyber_access`              | boolean (`"true"`, `"false"`)      |
+| `cyber_access_version`      | `organizations.cyber_access_version` monotonic counter |
+| `cyber_access_refreshed_at` | epoch milliseconds                                     |
 
 ## 17. `GatewayWorkspace`
 
@@ -859,19 +862,20 @@ Valkey key: `credential:<hex SHA-256 digest>`. The digest is the lookup key and 
 
 ## 19. `GatewayModel`
 
-Valkey key: `model:v2:<id>`.
+Valkey key: `model:v3:<id>`.
 
-| Field                 | Type                       |
-| --------------------- | -------------------------- |
-| `id`                  | string                     |
-| `aliases`             | string[]                   |
-| `name`                | string                     |
-| `status`              | model status               |
-| `properties`          | `ModelProperties`          |
-| `openrouter_model_id` | string nullable            |
-| `tokenizer`           | pinned tokenizer nullable  |
-| `organization_id`     | uuid nullable              |
-| `deployments`         | `GatewayModelDeployment[]` |
+| Field                   | Type                       |
+| ----------------------- | -------------------------- |
+| `id`                    | string                     |
+| `aliases`               | string[]                   |
+| `name`                  | string                     |
+| `status`                | model status               |
+| `properties`            | `ModelProperties`          |
+| `openrouter_model_id`   | string nullable            |
+| `tokenizer`             | pinned tokenizer nullable  |
+| `organization_id`       | uuid nullable              |
+| `requires_cyber_access` | boolean                    |
+| `deployments`           | `GatewayModelDeployment[]` |
 
 This is the route-ready read of one PostgreSQL `models` row and all of its
 `model_deployments` rows. Each `GatewayModelDeployment` contains `id`,
@@ -879,8 +883,9 @@ This is the route-ready read of one PostgreSQL `models` row and all of its
 `ModelDeploymentRelease`. The gateway reads it through Valkey: a miss reads
 PostgreSQL and caches the record for `GATEWAY_RECORD_CACHE_TTL_SECONDS`.
 `/v1/models` enumerates model IDs from PostgreSQL. A missing route fails
-closed. Records cached under the earlier `model:<id>` key have no
-`organization_id`, so a gateway that enforces ownership never reads them.
+closed. Records cached under earlier `model:<id>` or `model:v2:<id>` keys lack
+ownership or `requires_cyber_access` fields, so a gateway enforcing them never
+reads those older keys.
 
 ## 20. `DeploymentRuntimeStatus`
 

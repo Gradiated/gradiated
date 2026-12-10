@@ -11,6 +11,7 @@ import {
   validationProblem,
   createTestApp,
   createdOrganization,
+  modelRecord,
   organizationSummary,
   postJson,
   user,
@@ -431,5 +432,273 @@ describe("staff organization details", () => {
         )
       ).status,
     ).toBe(404);
+  });
+
+  it("allows verified non-impersonating staff to toggle cyber_access", async () => {
+    const received: unknown[] = [];
+    const app = createTestApp({
+      auth: {
+        ...authenticated,
+        resolveSession: async () => ({ ...user, isStaff: true }),
+      },
+      services: {
+        organizations: {
+          updateByStaff: async (userId, organizationId, input) => {
+            received.push({ userId, organizationId, input });
+            return {
+              organization: {
+                ...organizationSummary,
+                cyberAccess: input.cyber_access ?? false,
+              },
+              changedCyberAccess: input.cyber_access ?? null,
+            };
+          },
+        },
+      },
+    });
+
+    const response = await app.request(
+      `/api/v1/admin/organizations/${organizationSummary.id}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cyber_access: true }),
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(received).toEqual([
+      {
+        userId: user.id,
+        organizationId: organizationSummary.id,
+        input: { cyber_access: true },
+      },
+    ]);
+    await expect(response.json()).resolves.toMatchObject({
+      id: organizationSummary.id,
+      cyber_access: true,
+    });
+  });
+
+  it("forbids non-staff and impersonating staff from editing cyber_access", async () => {
+    for (const auth of [
+      anonymous,
+      authenticated,
+      {
+        ...authenticated,
+        resolveSession: async () => ({
+          ...user,
+          isStaff: true,
+          impersonatedBy: "0198ae70-68b0-7644-812d-c4bf16a926ff",
+        }),
+      },
+    ]) {
+      const response = await createTestApp({ auth }).request(
+        `/api/v1/admin/organizations/${organizationSummary.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cyber_access: true }),
+        },
+      );
+      expect([401, 403]).toContain(response.status);
+    }
+  });
+});
+
+describe("cyber access requests", () => {
+  const endpoint = `/api/v1/organizations/${organizationSummary.id}/cyber-access-requests`;
+  const cyberRecord = {
+    ...modelRecord,
+    id: "kimi-k3.1-pro-cyber",
+    aliases: ["kimi-k3.1-pro-abliterated"],
+    name: "Kimi K3.1 Pro Cyber",
+    requiresCyberAccess: true,
+  };
+
+  const mockAnalytics = (delivered: unknown[], result = true) => ({
+    track: () => undefined,
+    deliver: async (...args: unknown[]) => {
+      delivered.push(args);
+      return result;
+    },
+    trackWorkspace: () => undefined,
+    flush: async () => undefined,
+  });
+
+  it("requires a session", async () => {
+    const response = await postJson(
+      createTestApp({ auth: anonymous, analytics: mockAnalytics([]) }),
+      endpoint,
+      {},
+    );
+
+    await expectProblem(response, unauthenticatedProblem);
+  });
+
+  it("rejects organizations the user does not belong to or that are suspended", async () => {
+    const delivered: unknown[] = [];
+    const missingOrg = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        organizations: {
+          listForUser: async () => [],
+        },
+      },
+    });
+
+    expect(
+      (
+        await postJson(missingOrg, endpoint, {
+          model_id: cyberRecord.id,
+        })
+      ).status,
+    ).toBe(404);
+
+    const suspendedOrg = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        organizations: {
+          listForUser: async () => [
+            { ...organizationSummary, status: "suspended" },
+          ],
+        },
+      },
+    });
+
+    expect((await postJson(suspendedOrg, endpoint, {})).status).toBe(403);
+    expect(delivered).toEqual([]);
+  });
+
+  it("returns ok without emitting an event when the organization already has cyber_access", async () => {
+    const delivered: unknown[] = [];
+    const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        organizations: {
+          listForUser: async () => [
+            { ...organizationSummary, cyberAccess: true },
+          ],
+        },
+      },
+    });
+
+    const response = await postJson(app, endpoint, {});
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ status: "ok" });
+    expect(delivered).toEqual([]);
+  });
+
+  it("rejects unknown or non-cyber model_id values before delivering an event", async () => {
+    const delivered: unknown[] = [];
+    const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        catalogBilling: { listModels: async () => [modelRecord, cyberRecord] },
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+
+    expect(
+      (await postJson(app, endpoint, { model_id: modelRecord.id })).status,
+    ).toBe(404);
+    expect(
+      (await postJson(app, endpoint, { model_id: "arbitrary/text" })).status,
+    ).toBe(404);
+    expect(delivered).toEqual([]);
+  });
+
+  it("delivers a cyber_access_requested PostHog event for an organization member", async () => {
+    const delivered: unknown[] = [];
+    const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        catalogBilling: { listModels: async () => [modelRecord, cyberRecord] },
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+
+    const withDetails = await postJson(app, endpoint, {
+      model_id: "  Kimi-K3.1-Pro-Abliterated  ",
+    });
+
+    expect(withDetails.status).toBe(200);
+    await expect(withDetails.json()).resolves.toEqual({ status: "ok" });
+
+    const minimal = await postJson(app, endpoint, {});
+
+    expect(minimal.status).toBe(200);
+    expect(delivered).toEqual([
+      [
+        user.id,
+        "cyber_access_requested",
+        {
+          organization_id: organizationSummary.id,
+          model_id: "kimi-k3.1-pro-cyber",
+        },
+        { email: user.email, name: user.name },
+      ],
+      [
+        user.id,
+        "cyber_access_requested",
+        {
+          organization_id: organizationSummary.id,
+        },
+        { email: user.email, name: user.name },
+      ],
+    ]);
+  });
+
+  it("returns 503 when analytics is unconfigured or delivery fails", async () => {
+    const noAnalytics = createTestApp({
+      auth: authenticated,
+      services: {
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+    expect((await postJson(noAnalytics, endpoint, {})).status).toBe(503);
+
+    const failedDelivery = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics([], false),
+      services: {
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+    expect((await postJson(failedDelivery, endpoint, {})).status).toBe(503);
+  });
+
+  it("rejects invalid payloads before delivering an event", async () => {
+    const delivered: unknown[] = [];
+    const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+
+    const response = await postJson(app, endpoint, {
+      email: "spoofed@example.com",
+    });
+
+    await expectProblem(response, validationProblem);
+    expect(delivered).toEqual([]);
   });
 });

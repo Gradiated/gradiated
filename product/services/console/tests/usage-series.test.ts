@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { usageRange } from "@/lib/grad/usage";
+import { dailyTrainingUsageSeries, usageRange } from "@/lib/grad/usage";
 import {
   RANGE_OPTIONS,
   dailyUsageSeries,
@@ -51,6 +51,35 @@ describe("dailyUsageSeries", () => {
       { date: "2026-09-21", cost: 0, requests: 0, tokens: 0 },
       { date: "2026-09-22", cost: 2.5, requests: 4, tokens: 150 },
       { date: "2026-09-23", cost: 0, requests: 0, tokens: 0 },
+    ]);
+  });
+});
+
+describe("dailyTrainingUsageSeries", () => {
+  it("zero-fills missing days across an ISO [from, to) summary window", () => {
+    const series = dailyTrainingUsageSeries(
+      [{ key: "2026-09-22", costUsd: 1.5, tokens: 3_000_000 }],
+      { from: "2026-09-21T00:00:00.000Z", to: "2026-09-24T00:00:00.000Z" },
+    );
+
+    expect(series).toEqual([
+      { date: "2026-09-21", cost: 0, tokens: 0 },
+      { date: "2026-09-22", cost: 1.5, tokens: 3_000_000 },
+      { date: "2026-09-23", cost: 0, tokens: 0 },
+    ]);
+  });
+
+  it("falls back to an inclusive date range when summary bounds are invalid", () => {
+    const series = dailyTrainingUsageSeries(
+      [],
+      { from: "", to: "" },
+      { from: "2026-09-21", to: "2026-09-23" },
+    );
+
+    expect(series).toEqual([
+      { date: "2026-09-21", cost: 0, tokens: 0 },
+      { date: "2026-09-22", cost: 0, tokens: 0 },
+      { date: "2026-09-23", cost: 0, tokens: 0 },
     ]);
   });
 });

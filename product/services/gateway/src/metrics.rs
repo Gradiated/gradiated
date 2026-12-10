@@ -52,6 +52,7 @@ struct Metrics {
     dependency_ready: GaugeFamily<DependencyLabels>,
     last_finalization_failure_timestamp_seconds: Gauge,
     last_settlement_backpressure_timestamp_seconds: Gauge,
+    cyber_access_gate_enabled: Gauge,
 }
 
 #[derive(Clone, Debug, EncodeLabelSet, Eq, Hash, PartialEq)]
@@ -320,8 +321,15 @@ impl GatewayMetrics {
                 "Unix timestamp of the latest admission refused for settlement backlog; zero before any refusal.",
                 Gauge::default(),
             ),
+            cyber_access_gate_enabled: registered(
+                &mut registry,
+                "cyber_access_gate_enabled",
+                "Always 1 when this gateway binary enforces requires_cyber_access.",
+                Gauge::default(),
+            ),
             registry,
         };
+        metrics.cyber_access_gate_enabled.set(1);
 
         Self {
             inner: Arc::new(metrics),

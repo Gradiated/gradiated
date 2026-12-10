@@ -71,6 +71,7 @@ export type OperationId =
   | "promoteTaskVersion"
   | "publishTaskVersion"
   | "removeMember"
+  | "requestCyberAccess"
   | "resendInvitation"
   | "revokeApiKey"
   | "revokeInvitation"
@@ -83,6 +84,7 @@ export type OperationId =
   | "updateBillingAccount"
   | "updateMember"
   | "updateOrganization"
+  | "updateStaffOrganization"
   | "updateTask"
   | "updateWorkspace"
   | "updateWorkspaceIntegration";

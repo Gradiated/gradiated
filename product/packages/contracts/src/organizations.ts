@@ -36,6 +36,39 @@ export const UpdateOrganizationSchema = z
   .openapi("UpdateOrganization");
 export type UpdateOrganization = z.infer<typeof UpdateOrganizationSchema>;
 
+export const UpdateStaffOrganizationSchema = z
+  .strictObject({
+    cyber_access: z
+      .boolean()
+      .describe("Whether the organization is approved to call cyber models."),
+  })
+  .partial()
+  .refine(
+    (input) => Object.keys(input).length > 0,
+    "Provide at least one organization field.",
+  )
+  .openapi("UpdateStaffOrganization");
+export type UpdateStaffOrganization = z.infer<
+  typeof UpdateStaffOrganizationSchema
+>;
+
+export const CyberAccessRequestSchema = z
+  .strictObject({
+    model_id: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe("Specific cyber model the user was viewing, if any."),
+  })
+  .openapi("CyberAccessRequest");
+export type CyberAccessRequest = z.infer<typeof CyberAccessRequestSchema>;
+
+export const CyberAccessRequestResponseSchema = z
+  .object({ status: z.literal("ok") })
+  .openapi("CyberAccessRequestResponse");
+
 export const OrganizationSchema = z
   .object({
     id: UuidSchema,

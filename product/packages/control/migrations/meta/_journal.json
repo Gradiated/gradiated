@@ -372,6 +372,20 @@
       "when": 1796662353486,
       "tag": "0052_waitlist_full_name",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796936313288,
+      "tag": "0053_production_training_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796936314288,
+      "tag": "0054_cyber_access",
+      "breakpoints": true
     }
   ]
 }

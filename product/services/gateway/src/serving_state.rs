@@ -63,11 +63,10 @@ const STATUS_CACHE_TTL: Duration = Duration::from_secs(1);
 /// Far above the number of live releases; it bounds entries left by retired ones.
 const STATUS_CACHE_CAPACITY: usize = 10_000;
 
-/// The read-through key of a `GatewayModel`. Records under the earlier
-/// `model:<id>` key predate `organization_id` and would read as public, so this
-/// gateway never reads them; gateways still on that key keep their own entries.
+/// The read-through key of a `GatewayModel`. Bumped whenever a new access-control
+/// field is added so older cached entries cannot be misread as unrestricted.
 pub(crate) fn model_cache_key(model_id: &str) -> String {
-    format!("model:v2:{model_id}")
+    format!("model:v3:{model_id}")
 }
 
 #[async_trait]
@@ -343,6 +342,7 @@ impl ValkeyServingState {
         keys: &SettlementKeys,
         organization_id: Uuid,
     ) -> Result<Option<GatewayAccount>, ServingStateError> {
+        let mut read_at = Utc::now().timestamp_millis();
         let Some(record) = self.database.account(organization_id).await? else {
             return Ok(None);
         };
@@ -350,18 +350,45 @@ impl ValkeyServingState {
         self.ensure_account(keys, organization_id, &record).await?;
         self.apply_balance_transactions(keys, organization_id)
             .await?;
-        self.mark_account_refreshed(keys).await?;
+        self.mark_account_refreshed(keys, record.cyber_access_version, read_at)
+            .await?;
 
-        account_from_hash(self.account_hash(&keys.account).await?).map(Some)
+        let mut fields = self.account_hash(&keys.account).await?;
+        if !self.account_metadata_is_current(&fields) {
+            read_at = Utc::now().timestamp_millis();
+            let Some(fresh) = self.database.account(organization_id).await? else {
+                return Ok(None);
+            };
+            self.ensure_account(keys, organization_id, &fresh).await?;
+            self.apply_balance_transactions(keys, organization_id)
+                .await?;
+            self.mark_account_refreshed(keys, fresh.cyber_access_version, read_at)
+                .await?;
+            fields = self.account_hash(&keys.account).await?;
+        }
+
+        let is_current = self.account_metadata_is_current(&fields);
+        let mut account = account_from_hash(fields)?;
+        if !is_current {
+            account.cyber_access = false;
+        }
+
+        Ok(Some(account))
     }
 
     fn account_metadata_is_current(&self, fields: &HashMap<String, String>) -> bool {
         let ttl = i64::try_from(self.record_cache_ttl.as_millis()).unwrap_or(i64::MAX);
+        let now = Utc::now().timestamp_millis();
+        let is_fresh = |key: &str| {
+            fields
+                .get(key)
+                .and_then(|value| value.parse::<i64>().ok())
+                .is_some_and(|refreshed_at| now - refreshed_at < ttl)
+        };
 
-        fields
-            .get("metadata_refreshed_at")
-            .and_then(|value| value.parse::<i64>().ok())
-            .is_some_and(|refreshed_at| Utc::now().timestamp_millis() - refreshed_at < ttl)
+        fields.contains_key("cyber_access")
+            && is_fresh("metadata_refreshed_at")
+            && is_fresh("cyber_access_refreshed_at")
     }
 
     async fn ensure_account(
@@ -377,6 +404,7 @@ impl ValkeyServingState {
             .map(Uuid::to_string)
             .collect();
 
+        let mut connection = self.connection.clone();
         let _: i64 = self
             .ensure_account_script
             .key(&keys.account)
@@ -388,18 +416,27 @@ impl ValkeyServingState {
             .arg(seed.balance)
             .arg(seed.ledger_head.created_at.timestamp_millis())
             .arg(seed.ledger_head.id.to_string())
+            .arg(record.cyber_access.to_string())
+            .arg(record.cyber_access_version)
             .arg(replayed_ids)
-            .invoke_async(&mut self.connection.clone())
+            .invoke_async(&mut connection)
             .await?;
 
         Ok(())
     }
 
-    async fn mark_account_refreshed(&self, keys: &SettlementKeys) -> Result<(), ServingStateError> {
+    async fn mark_account_refreshed(
+        &self,
+        keys: &SettlementKeys,
+        cyber_access_version: i64,
+        cyber_access_read_at: i64,
+    ) -> Result<(), ServingStateError> {
         let _: i64 = self
             .mark_refreshed_script
             .key(&keys.account)
             .arg(Utc::now().timestamp_millis())
+            .arg(cyber_access_version)
+            .arg(cyber_access_read_at)
             .invoke_async(&mut self.connection.clone())
             .await?;
 

@@ -62,6 +62,8 @@ pub struct GatewayAccount {
     pub billing_mode: BillingMode,
     #[serde(deserialize_with = "deserialize_i64_from_string")]
     pub balance: i64,
+    #[serde(default, deserialize_with = "deserialize_bool_from_string")]
+    pub cyber_access: bool,
 }
 
 impl GatewayAccount {
@@ -76,6 +78,15 @@ impl GatewayAccount {
 }
 
 fn deserialize_i64_from_string<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    String::deserialize(deserializer)?
+        .parse()
+        .map_err(de::Error::custom)
+}
+
+fn deserialize_bool_from_string<'de, D>(deserializer: D) -> Result<bool, D::Error>
 where
     D: Deserializer<'de>,
 {

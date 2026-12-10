@@ -11,7 +11,8 @@ export const usePlaygroundModels = (version?: {
 }) => {
   const hosted = useQuery(modelsQuery());
   const tasks = useTasks();
-  const organizationSlug = useProductContext().selectedOrganization?.slug;
+  const selectedOrganization = useProductContext().selectedOrganization;
+  const organizationSlug = selectedOrganization?.slug;
 
   return {
     models: playgroundModels(
@@ -19,6 +20,7 @@ export const usePlaygroundModels = (version?: {
       organizationSlug ? (tasks.data?.data ?? []) : [],
       organizationSlug ?? "",
       version,
+      selectedOrganization?.cyber_access ?? false,
     ),
     hosted,
     settled: hosted.isSuccess && tasks.isSuccess,

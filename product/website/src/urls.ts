@@ -6,5 +6,8 @@ export const CONSOLE_BASE_URL =
 
 export const SAND_TO_THOUGHT_URL = "/library/sand-to-thought/";
 
-/* Sign-up is closed: every way into the console leads here instead. */
-export const WAITLIST_URL = "/waitlist/";
+export const LOGIN_URL = `${CONSOLE_BASE_URL}/login`;
+
+export const GRAD_REPO_URL = "https://github.com/Gradiated/grad";
+
+export const DISCORD_URL = "https://discord.gg/TODO";

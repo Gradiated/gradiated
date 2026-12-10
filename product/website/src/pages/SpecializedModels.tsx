@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Arrow } from "../components/design";
-import { WAITLIST_URL } from "../urls";
+import { LOGIN_URL } from "../urls";
 
 type Reveal = "static" | "waiting" | "shown";
 
@@ -64,8 +64,8 @@ export const SpecializedModels = (): ReactElement => {
         </h2>
 
         <div className="gr-specialized-actions">
-          <a className="gr-button gr-button--main" href={WAITLIST_URL}>
-            Join Waitlist <Arrow />
+          <a className="gr-button gr-button--main" href={LOGIN_URL}>
+            Start Research <Arrow />
           </a>
         </div>
       </div>

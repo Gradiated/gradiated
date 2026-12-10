@@ -619,8 +619,8 @@ describe("papers pages SSR", () => {
     expect(html).toContain("When to use");
     expect(html).toContain("Related papers");
     expect(html).not.toContain('id="paper-grpo-comparison"');
-    expect(html).toContain('gr-paper-rail-cta" href="/waitlist/"');
-    expect(html).toContain(">Join Waitlist<svg");
+    expect(html).toMatch(/gr-paper-rail-cta" href="[^"]+\/login"/);
+    expect(html).toContain(">Start Research<svg");
     expect(html).toContain("Copy agent prompt");
 
     expect(html).not.toContain("Lines of grad");

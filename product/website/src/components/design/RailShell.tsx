@@ -17,7 +17,7 @@ import { paperMeta } from "../../papers/meta";
 import type { PaperMeta } from "../../papers/meta";
 import type { PaperCategory } from "../../papers/types";
 import { PixelIcon } from "./PixelIcon";
-import { WAITLIST_URL } from "../../urls";
+import { LOGIN_URL } from "../../urls";
 import { applyTheme, readStoredTheme, storeTheme } from "../../theme";
 import type { ThemeId } from "../../theme";
 import "../../styles/railshell.css";
@@ -742,8 +742,8 @@ export const RailShell = ({
                 {section.label}
               </a>
             ))}
-            <a className="gr-rail-link" href={WAITLIST_URL}>
-              Join Waitlist
+            <a className="gr-rail-link" href={LOGIN_URL}>
+              Login
             </a>
           </nav>
           <RailThemeToggle onChoose={chooseTheme} theme={theme} />
@@ -925,7 +925,7 @@ export const RailShell = ({
           ))}
           <div className="gr-rail-menu-item">
             <hr className="gr-rail-menu-rule" />
-            <a href={WAITLIST_URL}>Join Waitlist</a>
+            <a href={LOGIN_URL}>Login</a>
           </div>
           <a className="gr-rail-menu-cta" href={BOOKING_URL}>
             Book a Call

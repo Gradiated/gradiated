@@ -24,7 +24,7 @@ import { papers, paperCategories } from "../papers";
 import { paperMeta } from "../papers/meta";
 import { paperComparison } from "../papers/paper-comparison";
 import { buildAgentPrompt, singleGpuModelsFor } from "../papers/helpers";
-import { WAITLIST_URL } from "../urls";
+import { LOGIN_URL } from "../urls";
 import {
   paperModelDisplayName,
   paperModelIcon,
@@ -422,8 +422,8 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
           </div>
         </dl>
 
-        <a className="gr-button gr-paper-rail-cta" href={WAITLIST_URL}>
-          Join Waitlist
+        <a className="gr-button gr-paper-rail-cta" href={LOGIN_URL}>
+          Start Research
           <Arrow />
         </a>
 

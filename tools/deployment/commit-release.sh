@@ -36,6 +36,7 @@ release_paths=(
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/worker.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/mcp.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/operations/ops-mcp/workload.yaml"
+  "${prefix}environments/prod/us-east-1/kubernetes/training/training-autoscaler.yaml"
 )
 if state_git diff --quiet -- "${release_paths[@]}"; then
   echo "Release state already matches ${SOURCE_SHA}."

@@ -8,6 +8,7 @@ import {
   createPrometheusClient,
   createTailscaleClient,
 } from "./clients.js";
+import { createHfProxyHandler } from "./hf-proxy.js";
 import { createMetrics } from "./metrics.js";
 import {
   createNebiusClient,
@@ -123,18 +124,23 @@ const readHfToken = async (): Promise<string | undefined> => {
   if (!path) return undefined;
   try {
     const token = (await readFile(path, "utf8")).trim();
-    return token || undefined;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      log({
-        level: "warn",
-        event: "hf_token_read_failed",
-        error: String(error),
-      });
+    if (!token) {
+      log({ level: "warn", event: "hf_token_file_empty", path });
+      return undefined;
     }
+    return token;
+  } catch (error) {
+    log({
+      level: "warn",
+      event: "hf_token_read_failed",
+      path,
+      error: String(error),
+    });
     return undefined;
   }
 };
+
+const hfProxy = createHfProxyHandler({ hfToken: readHfToken });
 
 const grad = createGradInternalClient({
   baseUrl: config.GRAD_INTERNAL_URL,
@@ -228,6 +234,10 @@ const server = createServer(async (req, res) => {
     res.end(await metrics.registry.metrics());
     return;
   }
+  if (req.url === "/hf" || req.url?.startsWith("/hf/")) {
+    await hfProxy(req, res, "/hf");
+    return;
+  }
   if (req.method === "POST" && req.url === "/v1/bootstrap") {
     let rawJson: unknown;
     try {
@@ -262,18 +272,11 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: "invalid_or_expired_nonce" }));
         return;
       }
-      const hfToken = await readHfToken();
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
       });
-      res.end(
-        JSON.stringify(
-          hfToken
-            ? { token: redeemed.token, hf_token: hfToken }
-            : { token: redeemed.token },
-        ),
-      );
+      res.end(JSON.stringify({ token: redeemed.token }));
     } catch (error) {
       metrics.recordError("bootstrap");
       log({

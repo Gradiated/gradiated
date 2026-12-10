@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { renderCloudInit } from "../src/cloud-init.js";
 
-test("renderCloudInit enables fast parallel HF downloads and optional hf_token bootstrap", () => {
+test("renderCloudInit configures HF_XET_HIGH_PERFORMANCE and read-only HF_ENDPOINT proxy without any HF token on VM", () => {
   const userData = renderCloudInit({
     workerId: "grad-worker-h200-burst-abc12345",
     tailscaleAuthKey: "tskey-auth-test",
@@ -20,13 +20,8 @@ test("renderCloudInit enables fast parallel HF downloads and optional hf_token b
   });
 
   expect(userData).toMatch(/HF_XET_HIGH_PERFORMANCE=1/);
-  expect(userData).toMatch(/d\.get\("hf_token",""\)/);
-  expect(userData).toMatch(/\/var\/lib\/grad\/hf\.token/);
-  expect(userData).toMatch(/HF_TOKEN_PATH=\/var\/lib\/grad\/hf\.token/);
-  expect(userData).toMatch(
-    /umask 077 && printf '%s' "\$HF_TOK" > \/var\/lib\/grad\/hf\.token/,
-  );
-  expect(userData).toMatch(/chmod 0400 \/var\/lib\/grad\/hf\.token/);
-  // Never embed any HF token value directly in cloud-init user-data
-  expect(userData).not.toMatch(/hf_[A-Za-z0-9]{10,}/);
+  expect(userData).toMatch(/\/var\/lib\/grad\/hf-endpoint/);
+  expect(userData).toMatch(/HF_ENDPOINT=\$\{HF_EP\}/);
+  expect(userData).not.toMatch(/hf\.token/);
+  expect(userData).not.toMatch(/HF_TOKEN_PATH/);
 });

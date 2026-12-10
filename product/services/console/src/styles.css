@@ -40,9 +40,9 @@
 }
 
 :root {
-  /* Light: the onboarding's and the website homepage's grey ground, white
+  /* Light: the website's panel grey (zinc-100), as on the onboarding, white
      cards and near-black ink. */
-  --background: #e6e7e9;
+  --background: #f4f4f5;
   --foreground: #09090b;
   --card: #ffffff;
   --card-foreground: #09090b;
@@ -50,11 +50,11 @@
   --popover-foreground: #09090b;
   --primary: #09090b;
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
+  --secondary: #ececee;
   --secondary-foreground: #18181b;
-  --accent: #f4f4f5;
+  --accent: #ececee;
   --accent-foreground: #18181b;
-  --muted: #f4f4f5;
+  --muted: #ececee;
   --muted-foreground: #52525b;
   --border: #d4d4d8;
   --input: #d4d4d8;

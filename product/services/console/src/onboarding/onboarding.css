@@ -59,9 +59,9 @@
     color 0.3s ease;
 }
 
-/* Light is the website homepage's grey ground (home-lab.css). */
+/* Light is the website's panel grey (zinc-100), shared with the console. */
 .stage[data-theme="light"] {
-  --background: #e6e7e9;
+  --background: #f4f4f5;
   --foreground: #09090b;
   --card: #ffffff;
   --card-foreground: #09090b;
@@ -362,7 +362,7 @@
 }
 
 .intro[data-theme="light"] {
-  background: #e6e7e9;
+  background: #f4f4f5;
 }
 
 .intro[data-fading] {

@@ -73,7 +73,7 @@ export const WelcomeScreen = ({
               onTime={(seconds) => {
                 if (seconds >= FADE_START_S) fade();
               }}
-              paper={theme === "light" ? "#e6e7e9" : "#000000"}
+              paper={theme === "light" ? "#f4f4f5" : "#000000"}
               src={INTRO_SRC}
             />
           </div>

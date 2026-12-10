@@ -1,42 +1,33 @@
-import { Download, LoaderCircle, Rocket } from "@/components/pixel-icons";
-import { useState } from "react";
-
 import { ModelLabel } from "@/components/model-label";
-import { Timestamp } from "@/components/timestamp";
-import { DeployDialog } from "@/components/training/deploy-dialog";
 import { DetailList, SectionCard } from "@/components/training/training-ui";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDownloadArtifact } from "@/hooks/use-grad";
 import { formatBytes } from "@/lib/grad/format";
 import { DEPLOYABLE_FORMATS, FORMAT_LABEL } from "@/lib/grad/labels";
 import type { Artifact } from "@/lib/grad/types";
 
-const deployBlocker = (artifact: Artifact, canDeploy: boolean) => {
-  if (!artifact.format || !DEPLOYABLE_FORMATS.has(artifact.format))
-    return "Deploy supports LoRA adapters and cartridges for now.";
-  if (!canDeploy) return "Only workspace admins can deploy models.";
-
-  return null;
-};
+export const isDeployableArtifact = (artifact: Artifact) =>
+  Boolean(artifact.format && DEPLOYABLE_FORMATS.has(artifact.format));
 
 export const ArtifactCard = ({
   artifact,
   loading,
+  failed,
   canDeploy,
 }: {
   artifact: Artifact | undefined;
   loading: boolean;
+  failed: boolean;
   canDeploy: boolean;
 }) => {
-  const [deployOpen, setDeployOpen] = useState(false);
-  const download = useDownloadArtifact();
-
   if (loading || !artifact) {
     return (
       <SectionCard title="Artifact">
         {loading ? (
           <Skeleton className="h-24 w-full" />
+        ) : failed ? (
+          <p className="text-sm text-muted-foreground">
+            The artifact could not be loaded. Reload the page to try again.
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground">
             The artifact is uploaded when the run completes.
@@ -46,38 +37,8 @@ export const ArtifactCard = ({
     );
   }
 
-  const blocker = deployBlocker(artifact, canDeploy);
-
   return (
-    <SectionCard
-      title="Artifact"
-      description={`${artifact.name}@${artifact.version}`}
-      actions={
-        <>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={download.isPending}
-            onClick={() => download.mutate(artifact.id)}
-          >
-            {download.isPending ? (
-              <LoaderCircle className="animate-spin" />
-            ) : (
-              <Download />
-            )}
-            Download
-          </Button>
-          <Button
-            size="sm"
-            disabled={blocker !== null}
-            onClick={() => setDeployOpen(true)}
-          >
-            <Rocket />
-            Deploy
-          </Button>
-        </>
-      }
-    >
+    <SectionCard title="Artifact">
       <DetailList
         items={[
           {
@@ -91,30 +52,24 @@ export const ArtifactCard = ({
             value: <ModelLabel id={artifact.baseModel} />,
           },
           { label: "Size", value: formatBytes(artifact.sizeBytes) },
-          { label: "Created", value: <Timestamp value={artifact.createdAt} /> },
           {
-            label: "SHA-256",
+            label: "ID",
             value: (
-              <code className="font-mono text-xs" title={artifact.sha256}>
-                {artifact.sha256.slice(0, 16)}…
+              <code className="font-mono text-xs" title={artifact.id}>
+                {artifact.id}
               </code>
             ),
           },
-          {
-            label: "ID",
-            value: <code className="font-mono text-xs">{artifact.id}</code>,
-          },
         ]}
       />
-      {blocker ? (
-        <p className="mt-4 text-xs text-muted-foreground">{blocker}</p>
-      ) : null}
-      {deployOpen ? (
-        <DeployDialog
-          artifact={artifact}
-          open={deployOpen}
-          onOpenChange={setDeployOpen}
-        />
+      {!isDeployableArtifact(artifact) ? (
+        <p className="mt-4 text-xs text-muted-foreground">
+          Deploy supports LoRA adapters and cartridges for now.
+        </p>
+      ) : !canDeploy ? (
+        <p className="mt-4 text-xs text-muted-foreground">
+          Only workspace admins can deploy models.
+        </p>
       ) : null}
     </SectionCard>
   );

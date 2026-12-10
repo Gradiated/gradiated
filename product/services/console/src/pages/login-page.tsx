@@ -65,17 +65,6 @@ export const LoginPage = () => {
     return () => window.clearTimeout(settled);
   }, [arrival]);
 
-  /* Already signed in (from the website's Login, say): straight on to where
-     a sign-in would have gone. */
-  const session = authClient.useSession();
-  const signedIn = Boolean(session.data?.user);
-  useEffect(() => {
-    if (!signedIn) return;
-
-    const { callbackURL } = signInCallbacks(search, window.location.origin);
-    const url = new URL(callbackURL);
-    void navigate({ href: `${url.pathname}${url.search}`, replace: true });
-  }, [signedIn, search, navigate]);
   const { invitation } = search;
   const preview = useQuery({
     queryKey: ["invitation", invitation],

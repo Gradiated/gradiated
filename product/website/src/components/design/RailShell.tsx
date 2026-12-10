@@ -557,7 +557,7 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
 
 /* Matches the rail's exit in railshell.css. */
 const LEAVE_MS = 820;
-const GIVE_BACK_MS = 5000;
+const GIVE_BACK_MS = 15000;
 
 export const RailShell = ({
   children,
@@ -614,6 +614,7 @@ export const RailShell = ({
   /* Into the console's sign-in: the rail grows across the screen and its
      contents slide out, then the browser goes on. */
   useEffect(() => {
+    let leaving: HTMLAnchorElement | undefined;
     const leave = (event: MouseEvent) => {
       if (
         event.defaultPrevented ||
@@ -638,9 +639,10 @@ export const RailShell = ({
       if (signInTimer.current !== undefined) return;
 
       setSigningIn(true);
+      leaving = link;
       signInTimer.current = window.setTimeout(() => {
         window.location.assign(link.href);
-        /* Still here after a while (stopped, or the console didn't answer):
+        /* Still here long after (stopped, or the console never answered):
            give the page back rather than leave it blank. */
         signInTimer.current = window.setTimeout(cancel, GIVE_BACK_MS);
       }, LEAVE_MS);
@@ -654,6 +656,13 @@ export const RailShell = ({
       window.clearTimeout(signInTimer.current);
       signInTimer.current = undefined;
       setSigningIn(false);
+      /* Back to the link that started it, once the shell takes focus again. */
+      const link = leaving;
+      leaving = undefined;
+      if (link)
+        requestAnimationFrame(() => {
+          if (link.isConnected) link.focus({ preventScroll: true });
+        });
     };
     const returned = (event: PageTransitionEvent) => {
       if (event.persisted) cancel();

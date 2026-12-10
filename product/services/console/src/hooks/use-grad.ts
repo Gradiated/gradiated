@@ -1095,11 +1095,14 @@ export const useUsageSummary = (
 
   return useQuery({
     queryKey: [...gradKeys.usage(workspaceId), range, groupBy],
-    queryFn: ({ signal }) =>
-      requireSession(session).getUsageSummary(
+    queryFn: async ({ signal }) => {
+      const summary = await requireSession(session).getUsageSummary(
         { ...range, groupBy },
         { signal },
-      ),
+      );
+
+      return { ...summary, groupBy: summary.groupBy ?? groupBy };
+    },
     enabled: Boolean(session),
     placeholderData: keepPreviousData,
   });

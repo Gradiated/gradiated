@@ -59,18 +59,24 @@ const groupLabel = (groupBy: models.UsageGroupBy, key: string | null) => {
 
 export const TrainingUsagePanel = ({
   range,
+  onRetry,
 }: {
   range: { from: string; to: string };
+  onRetry: () => void;
 }) => {
   const { workspaceId } = useProductContext();
 
-  return <TrainingUsageBody key={workspaceId} range={range} />;
+  return (
+    <TrainingUsageBody key={workspaceId} range={range} onRetry={onRetry} />
+  );
 };
 
 const TrainingUsageBody = ({
   range,
+  onRetry,
 }: {
   range: { from: string; to: string };
+  onRetry: () => void;
 }) => {
   const [groupBy, setGroupBy] = useState<UsageGroupBy>("day");
   const usage = useUsageSummary(range, groupBy);
@@ -80,7 +86,7 @@ const TrainingUsageBody = ({
       <LoadFailed
         subject="training usage"
         retrying={usage.isFetching}
-        onRetry={() => void usage.refetch()}
+        onRetry={onRetry}
         className="min-h-80 rounded-xl border bg-card"
       />
     );

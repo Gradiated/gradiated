@@ -21,6 +21,8 @@ export const isTimeGroup = (groupBy: models.UsageGroupBy) =>
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 // `to` is a UTC date, which the API reads as covering that whole day.
+// Training intentionally uses the same rolling 7d/30d/90d windows as Inference
+// rather than a separate calendar month-to-date range.
 export const usageRange = (key: UsageRangeKey, now: Date) => {
   const to = isoDay(now);
 

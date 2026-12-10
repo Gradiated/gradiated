@@ -10,7 +10,14 @@ import {
   Sigma,
   Zap,
 } from "@/components/pixel-icons";
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Area,
   AreaChart,
@@ -96,6 +103,26 @@ export const UsagePage = () => {
   const [rangeKey, setRangeKey] = useState<RangeKey>("30d");
   const [asOf, setAsOf] = useState(() => new Date());
   const [metric, setMetric] = useState<ChartMetric>("cost");
+
+  useEffect(() => {
+    const syncUtcDay = () => {
+      const now = new Date();
+      setAsOf((prev) =>
+        prev.toISOString().slice(0, 10) === now.toISOString().slice(0, 10)
+          ? prev
+          : now,
+      );
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") syncUtcDay();
+    };
+    window.addEventListener("focus", syncUtcDay);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", syncUtcDay);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
   const range = useMemo(() => usageDateRange(rangeKey, asOf), [rangeKey, asOf]);
   const trainingRange = useMemo(
     () => usageRange(rangeKey, asOf),
@@ -163,7 +190,7 @@ export const UsagePage = () => {
     <LoadFailed
       subject="usage"
       retrying={usage.isFetching}
-      onRetry={() => void usage.refetch()}
+      onRetry={refresh}
       className="min-h-80 rounded-xl border bg-card"
     />
   ) : (
@@ -184,7 +211,7 @@ export const UsagePage = () => {
             />
           </CardHeader>
           <CardContent className="p-5">
-            {usage.isLoading ? (
+            {usage.isPending ? (
               <div className="grid h-[330px] place-items-center">
                 <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
               </div>
@@ -425,7 +452,7 @@ export const UsagePage = () => {
                 </div>
               }
             >
-              <LazyTrainingUsagePanel range={trainingRange} />
+              <LazyTrainingUsagePanel range={trainingRange} onRetry={refresh} />
             </Suspense>
           </TabsContent>
         </OptionTabs>

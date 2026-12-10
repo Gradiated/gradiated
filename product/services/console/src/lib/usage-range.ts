@@ -1,5 +1,7 @@
 import type { Option } from "@/components/option-select";
 
+// Both Inference and Training usage intentionally share rolling UTC day windows
+// (no calendar month-to-date option).
 export const RANGE_OPTIONS = [
   { value: "7d", label: "Last 7 days" },
   { value: "30d", label: "Last 30 days" },

@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronRight, Circle } from "@/components/pixel-icons";
 
 import type { CurrentUser } from "@/api/queries";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { onboardingSkipped, organizationToOnboard } from "@/lib/onboarding";
 import { readFlag } from "@/lib/quickstart";
+import { SadChippy } from "@/components/sad-chippy";
+import { PixelArrow } from "@/onboarding/pixel-arrow";
 
 /* What is left of onboarding for someone who skipped part of it: the
    organization's details, and the quickstart (where training is on). Someone
@@ -26,22 +27,14 @@ export const onboardingTasks = (
 
   if (!organizationPending && !quickstartPending) return null;
 
-  return {
-    organizationPending,
-    quickstartPending,
-    tasks: [
-      { label: "Organization details", done: !organizationPending },
-      ...(TRAINING_AVAILABLE
-        ? [{ label: "Quickstart", done: !quickstartPending }]
-        : []),
-    ],
-  };
+  return { organizationPending, quickstartPending };
 };
 
-export const ONBOARDING_BANNER_HEIGHT = "2.5rem";
+export const ONBOARDING_BANNER_HEIGHT = "4rem";
 
 /* Above the whole console, sidebar included, until onboarding is done. Not
-   dismissible: it goes when the last task does. */
+   dismissible: it goes when the last task does. Teary Chippy in the
+   middle, the ask on its left and the way in on its right. */
 export const OnboardingBanner = ({
   tasks,
 }: {
@@ -50,38 +43,20 @@ export const OnboardingBanner = ({
   <div
     role="region"
     aria-label="Onboarding"
-    className="sticky top-0 z-20 flex h-[var(--onboarding-banner)] items-center justify-center gap-x-6 overflow-hidden bg-foreground px-4 text-sm text-background"
+    className="sticky top-0 z-20 grid h-[var(--onboarding-banner)] grid-cols-[1fr_auto_1fr] items-center gap-6 overflow-hidden bg-foreground px-4 text-sm font-medium text-background"
   >
-    <span className="truncate font-medium">
-      Please complete onboarding to continue.
+    <span className="truncate text-right">
+      Chippy wants you to complete the onboarding.
     </span>
-    <ul className="hidden items-center gap-4 md:flex">
-      {tasks.tasks.map((task) => (
-        <li
-          className="flex items-center gap-1.5 text-background/70 data-[done]:text-background/50 data-[done]:line-through"
-          data-done={task.done || undefined}
-          key={task.label}
-        >
-          {task.done ? (
-            <Check aria-hidden className="size-3.5" />
-          ) : (
-            <Circle aria-hidden className="size-3" />
-          )}
-          {task.label}
-          {task.done ? <span className="sr-only">(done)</span> : null}
-        </li>
-      ))}
-    </ul>
+    <SadChippy className="h-[52px] w-[55px]" />
     <Link
-      className="flex shrink-0 items-center gap-0.5 font-medium underline-offset-4 hover:underline"
+      className="onboarding-banner-link flex w-fit items-center gap-2"
       {...(tasks.organizationPending
         ? { to: "/onboarding", search: { step: "organization" } }
         : { to: "/quickstart" })}
     >
-      {tasks.organizationPending
-        ? "Set up your organization"
-        : "Continue the quickstart"}
-      <ChevronRight aria-hidden className="size-4" />
+      Start now
+      <PixelArrow />
     </Link>
   </div>
 );

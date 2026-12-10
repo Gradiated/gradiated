@@ -29,11 +29,13 @@ export const ModelPicker = ({
   loading,
   value,
   onChange,
+  canRequestAccess = true,
 }: {
   models: readonly PlaygroundModel[];
   loading: boolean;
   value: string;
   onChange: (model: string) => void;
+  canRequestAccess?: boolean;
 }) => {
   const options = models.map((model) => ({
     value: model.id,
@@ -77,18 +79,23 @@ export const ModelPicker = ({
       />
       {hasLockedCyberModels ? (
         <FieldDescription>
-          Cyber models require manual approval.{" "}
-          <Link
-            to="/settings/organization"
-            search={
-              selectedLockedModel
-                ? { requestCyberAccess: selectedLockedModel.id }
-                : {}
-            }
-            className="underline underline-offset-4 hover:text-foreground"
-          >
-            Request access
-          </Link>
+          Cyber models require manual approval.
+          {canRequestAccess ? (
+            <>
+              {" "}
+              <Link
+                to="/settings/organization"
+                search={
+                  selectedLockedModel
+                    ? { requestCyberAccess: selectedLockedModel.id }
+                    : {}
+                }
+                className="underline underline-offset-4 hover:text-foreground"
+              >
+                Request access
+              </Link>
+            </>
+          ) : null}
         </FieldDescription>
       ) : null}
     </Field>
@@ -108,12 +115,14 @@ export const PlaygroundSettingsPanel = ({
   tiers,
   settings,
   onChange,
+  canRequestAccess = true,
 }: {
   models: readonly PlaygroundModel[];
   loading: boolean;
   tiers: readonly ServiceTierPricingPolicy[];
   settings: PlaygroundSettings;
   onChange: (patch: PlaygroundSettingsPatch) => void;
+  canRequestAccess?: boolean;
 }) => {
   const systemPromptId = useId();
   const efforts = reasoningEfforts(settings.capabilities);
@@ -128,6 +137,7 @@ export const PlaygroundSettingsPanel = ({
         loading={loading}
         value={settings.model}
         onChange={(model) => onChange({ model })}
+        canRequestAccess={canRequestAccess}
       />
       <Field>
         <FieldLabel htmlFor={systemPromptId}>System prompt</FieldLabel>

@@ -81,7 +81,10 @@ export interface OrganizationService {
     userId: string,
     organizationId: string,
     input: UpdateStaffOrganization,
-  ): Promise<UserOrganization>;
+  ): Promise<{
+    organization: UserOrganization;
+    changedCyberAccess: boolean | null;
+  }>;
   listForUser(
     userId: string,
     organizationId?: string,
@@ -301,14 +304,14 @@ export const createOrganizationService = (
       await requireVerifiedStaff(database, userId);
 
       const update = UpdateStaffOrganizationSchema.parse(input);
-      const organization = await records.updateByStaff(
+      const result = await records.updateByStaff(
         userId,
         organizationId,
         update,
       );
-      if (!organization) throw organizationNotFound();
+      if (!result) throw organizationNotFound();
 
-      return organization;
+      return result;
     },
 
     async createForUser(userId, name, slug) {

@@ -446,8 +446,11 @@ describe("staff organization details", () => {
           updateByStaff: async (userId, organizationId, input) => {
             received.push({ userId, organizationId, input });
             return {
-              ...organizationSummary,
-              cyberAccess: input.cyber_access ?? false,
+              organization: {
+                ...organizationSummary,
+                cyberAccess: input.cyber_access ?? false,
+              },
+              changedCyberAccess: input.cyber_access ?? null,
             };
           },
         },

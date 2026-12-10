@@ -14,6 +14,7 @@ import { ControlServiceError } from "./errors.js";
 export type Membership = {
   role: OrganizationRole;
   organizationStatus: OrganizationStatus;
+  organizationCyberAccess: boolean;
 };
 
 type MembershipKey = { userId: string; organizationId: string };
@@ -69,6 +70,7 @@ export const customerRole = (userId: string) =>
 const membershipColumns = (userId: string) => ({
   role: customerRole(userId),
   organizationStatus: organizations.status,
+  organizationCyberAccess: organizations.cyberAccess,
 });
 
 export const findMembership = async (

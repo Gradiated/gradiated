@@ -350,14 +350,18 @@ export const createOrganizationStore = (database: ControlDatabase) => {
             eq(organizations.id, organizationId),
             eq(organizations.kind, "customer"),
             verifiedStaff(userId),
+            sql`${organizations.cyberAccess} is distinct from ${update.cyber_access}`,
           ),
         )
-        .returning({ id: organizations.id });
-      if (!updated.length) return undefined;
+        .returning({ cyberAccess: organizations.cyberAccess });
 
       const [organization] = await listForUser(userId, organizationId);
+      if (!organization) return undefined;
 
-      return organization;
+      return {
+        organization,
+        changedCyberAccess: updated[0]?.cyberAccess ?? null,
+      };
     },
   };
 };

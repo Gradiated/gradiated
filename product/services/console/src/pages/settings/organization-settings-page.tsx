@@ -197,7 +197,11 @@ const CyberAccessSetting = ({
       if (
         mountedRef.current &&
         submittedModelId &&
-        requestedModelIdRef.current === submittedModelId
+        requestedModelIdRef.current === submittedModelId &&
+        window.location.pathname === "/settings/organization" &&
+        new URLSearchParams(window.location.search).get(
+          "requestCyberAccess",
+        ) === submittedModelId
       ) {
         void navigate({
           to: "/settings/organization",

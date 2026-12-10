@@ -737,6 +737,7 @@ impl RequestCoordinator {
         if model.status != ModelStatus::Available && !heads_only_verification && !head_preview {
             return Err(GatewayError::ModelUnavailable);
         }
+
         // Fail closed for all unapproved callers, including distribution channels
         // (OpenRouter does not resell cyber models); only the verification workspace is exempt.
         if model.requires_cyber_access

@@ -68,6 +68,7 @@ export const createTrainingStore = (database: ControlDatabase) => {
         .select({
           id: models.id,
           status: models.status,
+          requiresCyberAccess: models.requiresCyberAccess,
           properties: models.properties,
         })
         .from(models)
@@ -83,6 +84,7 @@ export const createTrainingStore = (database: ControlDatabase) => {
         ModelRecordSchema.pick({
           id: true,
           status: true,
+          requiresCyberAccess: true,
           properties: true,
         }).parse(row)
       );

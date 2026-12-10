@@ -178,7 +178,10 @@ const requirePlayground = async (
 
 export const createWorkspaceApiKeyService = (
   database: ControlDatabase,
-  validateEvaluationModel?: (id: string) => Promise<void>,
+  validateEvaluationModel?: (
+    id: string,
+    options?: { cyberAccess?: boolean },
+  ) => Promise<void>,
 ): WorkspaceApiKeyService => {
   const records = createWorkspaceStore(database);
 
@@ -310,9 +313,19 @@ export const createWorkspaceApiKeyService = (
     },
 
     async updateWorkspace(userId, workspaceId, input) {
-      await requireWorkspaceEditor(database, { userId, workspaceId });
+      const { membership } = await requireWritableWorkspace(database, {
+        userId,
+        workspaceId,
+      });
+      if (!isAdmin(membership.role))
+        throw new ControlServiceError(
+          "forbidden",
+          "Only organization admins can manage this workspace.",
+        );
       if (input.default_judge_model !== undefined)
-        await validateEvaluationModel?.(input.default_judge_model);
+        await validateEvaluationModel?.(input.default_judge_model, {
+          cyberAccess: membership.organizationCyberAccess,
+        });
 
       return records.update(workspaceId, input);
     },

@@ -55,7 +55,8 @@ export const PlaygroundPage = () => {
       ? { name: search.model, task: search.task }
       : undefined,
   );
-  const { workspaceId, user } = useProductContext();
+  const { workspaceId, user, selectedOrganization } = useProductContext();
+  const canRequestAccess = selectedOrganization?.status === "active";
   const celebrate = useFirstVisit("playground", user?.id);
   const stored = usePlaygroundStore(
     ({ conversations }) => conversations[workspaceId],
@@ -256,6 +257,7 @@ export const PlaygroundPage = () => {
                   loading={hosted.isLoading}
                   value={model.id}
                   onChange={(next) => changeSettings({ model: next })}
+                  canRequestAccess={canRequestAccess}
                 />
                 <DecisionModelNotes
                   model={model}
@@ -268,6 +270,7 @@ export const PlaygroundPage = () => {
                 models={models}
                 loading={hosted.isLoading}
                 tiers={hosted.data?.service_tiers ?? []}
+                canRequestAccess={canRequestAccess}
                 settings={settings}
                 onChange={changeSettings}
               />

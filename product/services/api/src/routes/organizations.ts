@@ -406,23 +406,22 @@ export const registerOrganizationRoutes = (
 
       const { organization_id } = context.req.valid("param");
       const input = context.req.valid("json");
-      const updated = await organizations.updateByStaff(
-        user.id,
-        organization_id,
-        input,
-      );
-      serviceLog(
-        "info",
-        updated.cyberAccess
-          ? "staff_cyber_access_granted"
-          : "staff_cyber_access_revoked",
-        {
-          audit: true,
-          request_id: context.get("requestId"),
-          actor_user_id: user.id,
-          organization_id: updated.id,
-        },
-      );
+      const { organization: updated, changedCyberAccess } =
+        await organizations.updateByStaff(user.id, organization_id, input);
+      if (changedCyberAccess !== null) {
+        serviceLog(
+          "info",
+          changedCyberAccess
+            ? "staff_cyber_access_granted"
+            : "staff_cyber_access_revoked",
+          {
+            audit: true,
+            request_id: context.get("requestId"),
+            actor_user_id: user.id,
+            organization_id: updated.id,
+          },
+        );
+      }
 
       return context.json(
         CurrentOrganizationSchema.parse(toCurrentOrganization(updated)),

@@ -148,7 +148,8 @@ export const applyCatalog = async (
     for (const model of existing)
       for (const name of [model.id, ...model.aliases]) {
         holders.set(name, model.organizationId);
-        approvalHolders.set(name, model.requiresCyberAccess);
+        if (model.status !== "retired")
+          approvalHolders.set(name, model.requiresCyberAccess);
       }
 
     const skipped: SkippedCatalogModel[] = [];

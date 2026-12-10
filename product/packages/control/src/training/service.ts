@@ -8,6 +8,8 @@ import { createModelUploads } from "./uploads.js";
 import { createAdapterConfigurations } from "./adapter-configuration.js";
 import { TRAINING_BASE_MODELS, type UpdateTask } from "@gradiated/contracts";
 import {
+  isAdmin,
+  requireWritableWorkspace,
   requireWorkspaceEditor,
   requireWorkspaceMembership,
 } from "../access.js";
@@ -36,7 +38,10 @@ export const createTrainingService = (
   database: ControlDatabase,
   store: ContentStore,
   downloads?: AdapterDownloads,
-  validateEvaluationModel?: (id: string) => Promise<void>,
+  validateEvaluationModel?: (
+    id: string,
+    options?: { cyberAccess?: boolean },
+  ) => Promise<void>,
   uploadStorage?: ObjectStorage,
   qualifyAdapter?: AdapterQualifier,
   lockQualification?: QualificationLock,
@@ -130,11 +135,21 @@ export const createTrainingService = (
       name: string,
       input: UpdateTask,
     ) {
-      await requireWorkspaceEditor(database, { userId, workspaceId });
+      const { membership } = await requireWritableWorkspace(database, {
+        userId,
+        workspaceId,
+      });
+      if (!isAdmin(membership.role))
+        throw new ControlServiceError(
+          "forbidden",
+          "Only organization admins can manage this workspace.",
+        );
       const task = await findTask(workspaceId, name);
 
       if (input.comparison_model_id !== undefined)
-        await validateEvaluationModel?.(input.comparison_model_id);
+        await validateEvaluationModel?.(input.comparison_model_id, {
+          cyberAccess: membership.organizationCyberAccess,
+        });
 
       if (input.base_model_id !== undefined) {
         const model = await records.getModel(input.base_model_id);
@@ -146,6 +161,11 @@ export const createTrainingService = (
           throw new ControlServiceError(
             "unavailable",
             "The base model is unavailable.",
+          );
+        if (model.requiresCyberAccess && !membership.organizationCyberAccess)
+          throw new ControlServiceError(
+            "forbidden",
+            "This model requires manual approval. Request access in your organization settings.",
           );
       }
 

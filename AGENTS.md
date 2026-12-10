@@ -66,13 +66,10 @@ Every PR to `main` needs one approving review, from the `gradiated-review` app o
 
 The `gradiated-review` GitHub App approves when all of these hold:
 
-- Both Claude and Codex completed a passing review (no blocking P0/P1 findings) on the PR, and neither reviewer failed on the latest commit.
+- Both Claude and Codex completed a passing review (no blocking P0/P1 findings; P2 and below do not block) on the PR, and neither reviewer failed on the latest commit.
 - Every P0/P1 finding from Claude or Codex was followed by a clean review from that reviewer on a newer PR commit. A resolved P1 counts only after the fix is reviewed cleanly.
-- Every review thread is resolved.
 
-Until then, it posts a comment review listing what is outstanding, with links, and posts it again only when that list changes. It re-runs automatically on pushes (for non-draft same-repo PRs) and sweeps resolved threads every 15 minutes. GitHub cannot send a review request to an app. To re-check immediately or retry a failed/fork PR, comment `@gradiated-review` (or start a comment with `/review`, or `/review --force` to force both reviewers to re-run on the current commit); it reacts with 👀 and runs again. Only comments from people with write access count. To dispatch by hand, run `gh workflow run ai-review-gate.yml -f pr=123`.
-
-When addressing a review comment, resolve its thread after the fix is pushed. When deliberately ignoring or declining a comment, briefly explain why in the thread and resolve it. Do not leave addressed or intentionally declined comments unresolved.
+Review comments do not need to be resolved for approval. Until approved, it posts a comment review listing what is outstanding, and posts it again only when that list changes. It re-runs automatically on pushes (for non-draft same-repo PRs) and sweeps every 15 minutes. GitHub cannot send a review request to an app. To re-check immediately or retry a failed/fork PR, comment `@gradiated-review` (or start a comment with `/review`, or `/review --force` to force both reviewers to re-run on the current commit); it reacts with 👀 and runs again. Only comments from people with write access count. To dispatch by hand, run `gh workflow run ai-review-gate.yml -f pr=123`.
 
 ## Verification
 

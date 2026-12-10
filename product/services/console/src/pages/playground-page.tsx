@@ -41,6 +41,8 @@ import {
   type PlaygroundSettings,
   type PlaygroundSettingsPatch,
 } from "@/lib/playground";
+import { PixelConfetti } from "@/components/pixel-confetti";
+import { useFirstVisit } from "@/hooks/use-first-visit";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import { usePlaygroundStore } from "@/store/playground";
 
@@ -53,7 +55,8 @@ export const PlaygroundPage = () => {
       ? { name: search.model, task: search.task }
       : undefined,
   );
-  const { workspaceId } = useProductContext();
+  const { workspaceId, user } = useProductContext();
+  const celebrate = useFirstVisit("playground", user?.id);
   const stored = usePlaygroundStore(
     ({ conversations }) => conversations[workspaceId],
   );
@@ -180,6 +183,7 @@ export const PlaygroundPage = () => {
         )
       }
     >
+      {celebrate.show ? <PixelConfetti onDone={celebrate.done} /> : null}
       {hosted.isError ? (
         <LoadFailed
           subject="models"

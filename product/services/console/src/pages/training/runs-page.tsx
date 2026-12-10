@@ -1,4 +1,4 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   FlaskConical,
@@ -44,12 +44,6 @@ import {
 import { cn } from "@/lib/utils";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
-const KIND_OPTIONS: readonly { value: RunsKindFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "managed", label: "Managed" },
-  { value: "interactive", label: "Interactive" },
-];
-
 const NewRunButton = ({ onClick }: { onClick: () => void }) => (
   <Button type="button" onClick={onClick}>
     <Plus />
@@ -65,8 +59,8 @@ export const RunsPage = () => {
 
 const RunsPageBody = () => {
   const navigate = useNavigate();
-  const search = useSearch({ from: "/_training/training/runs" });
-  const kind: RunsKindFilter = search.kind ?? "all";
+  /* Every run, managed and interactive; the Type column tells them apart. */
+  const kind: RunsKindFilter = "all";
   const [newRunOpen, setNewRunOpen] = useState(false);
 
   const runs = useRuns();
@@ -94,22 +88,12 @@ const RunsPageBody = () => {
   );
   const { items, heldBackCount, advanceFeeds } = merged;
 
-  const loading =
-    (kind !== "interactive" && runs.isPending) ||
-    (kind !== "managed" && trainers.isPending);
-  const managedFailed = kind !== "interactive" && runs.isError;
-  const interactiveFailed = kind !== "managed" && trainers.isError;
+  const loading = runs.isPending || trainers.isPending;
+  const managedFailed = runs.isError;
+  const interactiveFailed = trainers.isError;
   const hasMore =
     advanceFeeds.runs || advanceFeeds.trainers || heldBackCount > 0;
   const loadingMore = runs.isFetchingNextPage || trainers.isFetchingNextPage;
-
-  const setKind = (next: RunsKindFilter) => {
-    void navigate({
-      to: "/training/runs",
-      search: next === "all" ? {} : { kind: next },
-      replace: true,
-    });
-  };
 
   const loadMore = () => {
     if (advanceFeeds.runs && runs.hasNextPage) {
@@ -128,32 +112,6 @@ const RunsPageBody = () => {
       actions={<NewRunButton onClick={() => setNewRunOpen(true)} />}
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="radiogroup"
-            aria-label="Run kind filter"
-            className="inline-flex rounded-lg border bg-muted/40 p-0.5"
-          >
-            {KIND_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={kind === option.value}
-                onClick={() => setKind(option.value)}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                  kind === option.value
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <RunsFeedContent
           kind={kind}
           items={items}

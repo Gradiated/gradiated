@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { z } from "zod";
 
+import { createBootstrapStore } from "./bootstrap.js";
 import {
   createGradInternalClient,
   createPrometheusClient,
@@ -38,6 +39,10 @@ const envSchema = z.object({
     .url()
     .default("http://grad-server-internal.training.svc:8788"),
   GRAD_SERVER_URL: z.string().url().default("http://grad.tail186117.ts.net"),
+  AUTOSCALER_BOOTSTRAP_URL: z
+    .string()
+    .url()
+    .default("http://training-autoscaler.tail186117.ts.net"),
   GRAD_ORCHESTRATOR_KEY_FILE: z.string().min(1),
   NEBIUS_CREDENTIALS_FILE: z.string().min(1),
   NEBIUS_PROJECTS_JSON: z.string().min(1),
@@ -118,6 +123,14 @@ const tailscale = createTailscaleClient({
 });
 
 const metrics = createMetrics();
+const maxVmAgeMs = config.MAX_VM_AGE_HOURS * 60 * 60 * 1000;
+
+const bootstrap = createBootstrapStore({
+  grad,
+  workerKinds: config.WORKER_KINDS,
+  gpuMemoryGb: config.GPU_MEMORY_GB,
+  maxVmAgeMs,
+});
 
 const reconciler = createReconciler(
   {
@@ -127,12 +140,13 @@ const reconciler = createReconciler(
     regions: config.NEBIUS_REGIONS,
     idleCooldownMs: config.IDLE_COOLDOWN_SECONDS * 1000,
     bootTimeoutMs: config.BOOT_TIMEOUT_SECONDS * 1000,
-    maxVmAgeMs: config.MAX_VM_AGE_HOURS * 60 * 60 * 1000,
+    maxVmAgeMs,
     platform: config.NEBIUS_PLATFORM,
     preset: config.NEBIUS_PRESET,
     gpuMemoryGb: config.GPU_MEMORY_GB,
     diskGib: config.DISK_GIB,
     imageFamily: config.NEBIUS_IMAGE_FAMILY,
+    bootstrapUrl: config.AUTOSCALER_BOOTSTRAP_URL.replace(/\/$/, ""),
     gradServerUrl: config.GRAD_SERVER_URL,
     trainerImage: config.GRAD_TRAINER_IMAGE,
     workerKinds: config.WORKER_KINDS,
@@ -143,10 +157,26 @@ const reconciler = createReconciler(
     nebius,
     grad,
     tailscale,
+    bootstrap,
     queryDemand: () => prometheus.queryDemand(),
     log,
   },
 );
+
+const readBody = (req: import("node:http").IncomingMessage): Promise<string> =>
+  new Promise((resolve, reject) => {
+    let data = "";
+    req.setEncoding("utf8");
+    req.on("data", (chunk: string) => {
+      data += chunk;
+      if (data.length > 16_384) {
+        req.destroy();
+        reject(new Error("request body too large"));
+      }
+    });
+    req.on("end", () => resolve(data));
+    req.on("error", reject);
+  });
 
 const server = createServer(async (req, res) => {
   if (req.url === "/healthz") {
@@ -157,6 +187,42 @@ const server = createServer(async (req, res) => {
   if (req.url === "/metrics") {
     res.writeHead(200, { "Content-Type": metrics.registry.contentType });
     res.end(await metrics.registry.metrics());
+    return;
+  }
+  if (req.method === "POST" && req.url === "/v1/bootstrap") {
+    try {
+      const parsed = z
+        .object({ worker_id: z.string().min(1), nonce: z.string().min(1) })
+        .safeParse(JSON.parse(await readBody(req)));
+      if (!parsed.success) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "invalid_request" }));
+        return;
+      }
+      const redeemed = await bootstrap.redeem(
+        parsed.data.worker_id,
+        parsed.data.nonce,
+      );
+      if (!redeemed) {
+        res.writeHead(401, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "invalid_or_expired_nonce" }));
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
+      res.end(JSON.stringify({ token: redeemed.token }));
+    } catch (error) {
+      metrics.recordError("bootstrap");
+      log({
+        level: "error",
+        event: "bootstrap_failed",
+        message: error instanceof Error ? error.message : String(error),
+      });
+      res.writeHead(500, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "bootstrap_failed" }));
+    }
     return;
   }
   res.writeHead(404);

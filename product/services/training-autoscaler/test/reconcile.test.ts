@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { createBootstrapStore } from "../src/bootstrap.js";
 import type {
   DemandSnapshot,
   GradInternalClient,
@@ -25,6 +26,7 @@ const baseConfig: AutoscalerConfig = {
   gpuMemoryGb: 141,
   diskGib: 500,
   imageFamily: "ubuntu24.04-cuda13.0",
+  bootstrapUrl: "http://training-autoscaler.tail186117.ts.net",
   gradServerUrl: "http://grad.tail186117.ts.net",
   trainerImage: "docker.io/gradiated/grad-trainer:0.2.0-alpha.26-gpu",
   workerKinds: ["train", "trainer"],
@@ -69,7 +71,23 @@ const makeMocks = () => {
     mintEphemeralAuthKey: vi.fn(async () => "tskey-auth-ephemeral"),
   };
 
-  return { nebius, grad, tailscale, created, deleted, revoked, callOrder };
+  const bootstrap = createBootstrapStore({
+    grad,
+    workerKinds: baseConfig.workerKinds,
+    gpuMemoryGb: baseConfig.gpuMemoryGb,
+    maxVmAgeMs: baseConfig.maxVmAgeMs,
+  });
+
+  return {
+    nebius,
+    grad,
+    tailscale,
+    bootstrap,
+    created,
+    deleted,
+    revoked,
+    callOrder,
+  };
 };
 
 describe("training-autoscaler reconciler", () => {
@@ -167,10 +185,15 @@ describe("training-autoscaler reconciler", () => {
     expect(result.launched.every((v) => v.region === "eu-west1")).toBe(true);
   });
 
-  it("revokes unused lease token if all regions are exhausted", async () => {
+  it("cancels bootstrap tickets and deletes failed instances when all regions are exhausted", async () => {
     const mocks = makeMocks();
     mocks.nebius.createBurstInstance = vi.fn(async (input) => {
-      throw new NebiusCapacityError(input.region, 503, "no capacity");
+      throw new NebiusCapacityError(
+        input.region,
+        503,
+        "no capacity",
+        `failed-${input.region}`,
+      );
     });
 
     const reconciler = createReconciler(baseConfig, mocks);
@@ -185,7 +208,101 @@ describe("training-autoscaler reconciler", () => {
       "eu-west1",
       "eu-north1",
     ]);
-    expect(mocks.revoked).toHaveLength(1);
+    expect(mocks.deleted).toEqual([
+      "failed-us-central1",
+      "failed-eu-west1",
+      "failed-eu-north1",
+    ]);
+  });
+
+  it("redeems single-use bootstrap nonce once and rejects replays", async () => {
+    const mocks = makeMocks();
+    const nonce = mocks.bootstrap.issue("vm-x", "lease-x");
+    const first = await mocks.bootstrap.redeem("vm-x", nonce);
+    expect(first).toEqual({ token: "gradwt_lease-x" });
+    const replay = await mocks.bootstrap.redeem("vm-x", nonce);
+    expect(replay).toBeUndefined();
+  });
+
+  it("does not scale up when an existing burst VM is already idle despite queued jobs", async () => {
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, mocks);
+    const idleVm: BurstVm = {
+      id: "vm-idle",
+      name: "grad-worker-h200-burst-idle",
+      region: "us-central1",
+      state: "RUNNING",
+      createdAtMs: Date.now() - 60_000,
+      leaseId: "lease-idle",
+    };
+
+    const result = await reconciler.reconcile(
+      {
+        queued: 5,
+        open: 6,
+        workerPhases: new Map([[`${idleVm.name}-abc123`, "idle"]]),
+      },
+      [idleVm],
+    );
+    expect(result.launched).toHaveLength(0);
+  });
+
+  it("deletes a previously-seen VM if it stays silently missing past bootTimeoutMs", async () => {
+    let now = 20_000_000;
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      now: () => now,
+    });
+    const deadVm: BurstVm = {
+      id: "vm-dead",
+      name: "grad-worker-h200-burst-dead",
+      region: "us-central1",
+      state: "RUNNING",
+      createdAtMs: now - 30 * 60 * 1000,
+      leaseId: "lease-dead",
+    };
+
+    // Seen running on tick 1
+    await reconciler.reconcile(
+      {
+        queued: 0,
+        open: 1,
+        workerPhases: new Map([[`${deadVm.name}-111111`, "running"]]),
+      },
+      [deadVm],
+    );
+
+    // Disappears on tick 2 (not deleted yet)
+    now += 30_000;
+    const r1 = await reconciler.reconcile(
+      {
+        queued: 0,
+        open: 0,
+        workerPhases: new Map([["grad-worker-us-h200-1", "idle"]]),
+      },
+      [deadVm],
+    );
+    expect(r1.deleted).toHaveLength(0);
+
+    // Still missing after 15m -> deleted as worker_missing
+    now += 15 * 60 * 1000 + 1_000;
+    const r2 = await reconciler.reconcile(
+      {
+        queued: 0,
+        open: 0,
+        workerPhases: new Map([["grad-worker-us-h200-1", "idle"]]),
+      },
+      [deadVm],
+    );
+    expect(r2.deleted).toEqual([
+      {
+        id: "vm-dead",
+        name: deadVm.name,
+        region: "us-central1",
+        reason: "worker_missing",
+      },
+    ]);
   });
 
   it("scales down idle burst VM only after idleCooldownMs and revokes token before deleting VM", async () => {

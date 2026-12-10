@@ -135,14 +135,16 @@ describe("Nebius REST client", () => {
 });
 
 describe("renderCloudInit", () => {
-  it("renders valid docker run without blank continuation lines when mirror is unset", () => {
+  it("renders valid docker run without embedding gradwt_ token or blank continuation lines", () => {
     const script = renderCloudInit({
       workerId: "grad-worker-h200-burst-1234",
       tailscaleAuthKey: "tskey-auth-1",
-      workerToken: "gradwt_secret",
+      bootstrapUrl: "http://training-autoscaler.tail186117.ts.net",
+      bootstrapNonce: "nonce-single-use",
       gradServerUrl: "http://grad.tail186117.ts.net",
       trainerImage: "docker.io/gradiated/grad-trainer:0.2.0-alpha.26-gpu",
       workerKinds: ["train", "trainer"],
+      maxVmAgeSeconds: 86400,
     });
     expect(script).toContain("HF_HOME=/var/cache/grad-models");
     expect(script).toContain("TMPDIR=/var/tmp/grad-scratch");
@@ -150,6 +152,10 @@ describe("renderCloudInit", () => {
     expect(script).toContain("GRAD_MAX_JOBS=1");
     expect(script).toContain("RestartSec=1");
     expect(script).toContain("chown 10001:10001 /run/grad/worker.token");
+    expect(script).toContain("169.254.169.254");
+    expect(script).toContain("/v1/bootstrap");
+    expect(script).toContain("claim-deadline");
+    expect(script).not.toContain("gradwt_");
     expect(script).not.toContain("exec docker run");
     expect(script).not.toContain("GRAD_MODELS_MIRROR");
     expect(script).not.toContain("\\\n\n  -v /run/grad/worker.token");

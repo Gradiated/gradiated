@@ -1,10 +1,12 @@
 export type CloudInitInput = {
   workerId: string;
   tailscaleAuthKey: string;
-  workerToken: string;
+  bootstrapUrl: string;
+  bootstrapNonce: string;
   gradServerUrl: string;
   trainerImage: string;
   workerKinds: readonly string[];
+  maxVmAgeSeconds: number;
   modelsMirror?: string | undefined;
 };
 
@@ -14,13 +16,19 @@ const shellQuote = (value: string): string =>
 /**
  * Cloud-init script for an ephemeral Nebius H200 training burst VM.
  *
- * Isolation & caching properties:
+ * Security & isolation properties:
+ * - No long-lived gradwt_ lease token is embedded in cloud-init user-data.
+ *   Instead, cloud-init holds only a single-use 15m bootstrap nonce and fetches
+ *   the lease token over Tailscale from the autoscaler's /v1/bootstrap endpoint
+ *   (which consumes and invalidates the nonce immediately).
+ * - Non-root processes (including the UID 10001 trainer container) are blocked
+ *   from reaching the cloud metadata service (169.254.169.254).
  * - Base model weights are cached on local NVMe/SSD (/var/cache/grad-models)
- *   and downloaded on-demand from S3/HF if missing; never baked into the image.
- * - Job scratch lives in a dedicated ephemeral directory (/var/tmp/grad-scratch)
- *   that is wiped before and after every container run.
- * - Each container invocation runs with --rm so host RAM, GPU VRAM, and rootfs
- *   state are fully reclaimed by the OS/driver when the process exits.
+ *   and downloaded on-demand from HF/S3 if missing; never baked into the image.
+ * - Job scratch lives in /var/tmp/grad-scratch and is wiped after every job
+ *   via GRAD_MAX_JOBS=1 + --rm container + wrapper EXIT trap.
+ * - New jobs stop being claimed once maxVmAgeSeconds is reached so active jobs
+ *   always finish well before lease-token expiry.
  */
 export const renderCloudInit = (input: CloudInitInput): string => {
   const kinds = input.workerKinds.join(",");
@@ -29,18 +37,41 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     "#!/usr/bin/env bash",
     "set -euo pipefail",
     "",
-    "# 1. Join tailnet as an ephemeral grad-worker node",
+    "# 0. Block cloud metadata service (169.254.169.254) for non-root UIDs",
+    "if command -v iptables >/dev/null 2>&1; then",
+    "  iptables -C OUTPUT -d 169.254.169.254 -m owner ! --uid-owner 0 -j REJECT 2>/dev/null || \\",
+    "    iptables -I OUTPUT 1 -d 169.254.169.254 -m owner ! --uid-owner 0 -j REJECT",
+    "fi",
+    "",
+    "# 1. Join tailnet as an ephemeral grad-worker node (single-use key)",
     "if ! command -v tailscale >/dev/null 2>&1; then",
     "  curl -fsSL https://tailscale.com/install.sh | sh",
     "fi",
     "systemctl enable --now tailscaled",
     `tailscale up --hostname=${shellQuote(input.workerId)} --authkey=${shellQuote(input.tailscaleAuthKey)} --accept-dns=true`,
     "",
-    "# 2. Write scoped per-VM lease token readable only by grad-trainer UID 10001",
+    "# 2. Redeem single-use bootstrap nonce over Tailscale for scoped lease token",
     "install -d -m 0755 /run/grad",
-    `printf '%s' ${shellQuote(input.workerToken)} > /run/grad/worker.token`,
+    `BOOTSTRAP_URL=${shellQuote(input.bootstrapUrl)}`,
+    `WORKER_ID=${shellQuote(input.workerId)}`,
+    `BOOTSTRAP_NONCE=${shellQuote(input.bootstrapNonce)}`,
+    "TOKEN=''",
+    "for attempt in $(seq 1 20); do",
+    '  RESP=$(curl -fsS --max-time 15 -X POST "${BOOTSTRAP_URL}/v1/bootstrap" \\',
+    "    -H 'Content-Type: application/json' \\",
+    '    -d "{\\"worker_id\\":\\"${WORKER_ID}\\",\\"nonce\\":\\"${BOOTSTRAP_NONCE}\\"}" 2>/dev/null || true)',
+    '  TOKEN=$(printf \'%s\' "$RESP" | python3 -c \'import json,sys; d=json.loads(sys.stdin.read() or "{}"); print(d.get("token",""))\' 2>/dev/null || true)',
+    '  if [ -n "$TOKEN" ]; then break; fi',
+    "  sleep 3",
+    "done",
+    'if [ -z "$TOKEN" ]; then',
+    "  echo 'Failed to redeem bootstrap token from training-autoscaler' >&2",
+    "  exit 1",
+    "fi",
+    "printf '%s' \"$TOKEN\" > /run/grad/worker.token",
     "chown 10001:10001 /run/grad/worker.token",
     "chmod 0400 /run/grad/worker.token",
+    "unset TOKEN RESP BOOTSTRAP_NONCE",
     "",
     "# 3. Prepare local NVMe/SSD base-model cache (downloaded on demand, never customer data)",
     "install -d -m 0755 /var/cache/grad-models",
@@ -54,10 +85,18 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     "# 4. Pull pinned grad-trainer GPU image",
     `docker pull ${shellQuote(input.trainerImage)}`,
     "",
-    "# 5. Run grad-trainer with wiped per-run ephemeral scratch",
+    "# 5. Run grad-trainer with wiped per-job ephemeral scratch and max-age claim cutoff",
+    `CLAIM_DEADLINE=$(( $(date +%s) + ${Math.max(60, Math.floor(input.maxVmAgeSeconds))} ))`,
+    "printf '%s' \"$CLAIM_DEADLINE\" > /run/grad/claim-deadline",
     "cat <<'EOF' > /usr/local/bin/grad-trainer-run.sh",
     "#!/usr/bin/env bash",
     "set -euo pipefail",
+    "DEADLINE=$(cat /run/grad/claim-deadline 2>/dev/null || echo 0)",
+    'if [ "$DEADLINE" -gt 0 ] && [ "$(date +%s)" -ge "$DEADLINE" ]; then',
+    "  echo 'VM reached max claim age; pausing for autoscaler retirement'",
+    "  sleep 60",
+    "  exit 0",
+    "fi",
     "SCRATCH=/var/tmp/grad-scratch",
     'cleanup() { rm -rf "$SCRATCH"; }',
     "trap cleanup EXIT",

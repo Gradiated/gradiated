@@ -40,12 +40,31 @@ export type CreateBurstVmInput = {
 export class NebiusCapacityError extends Error {
   readonly region: string;
   readonly status: number;
+  readonly instanceId?: string | undefined;
 
-  constructor(region: string, status: number, detail: string) {
+  constructor(
+    region: string,
+    status: number,
+    detail: string,
+    instanceId?: string,
+  ) {
     super(`Nebius capacity unavailable in ${region} (${status}): ${detail}`);
     this.name = "NebiusCapacityError";
     this.region = region;
     this.status = status;
+    this.instanceId = instanceId;
+  }
+}
+
+export class NebiusCreateError extends Error {
+  readonly region: string;
+  readonly instanceId?: string | undefined;
+
+  constructor(region: string, message: string, instanceId?: string) {
+    super(message);
+    this.name = "NebiusCreateError";
+    this.region = region;
+    this.instanceId = instanceId;
   }
 }
 
@@ -72,9 +91,14 @@ export const signServiceAccountJwt = (
   creds: NebiusServiceAccountCredentials["subject-credentials"],
   nowSeconds = Math.floor(Date.now() / 1000),
 ): string => {
+  if (creds.alg && creds.alg !== "RS256") {
+    throw new Error(
+      `Unsupported Nebius JWT algorithm ${creds.alg}; expected RS256`,
+    );
+  }
   const b64u = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
-  const header = { alg: creds.alg || "RS256", typ: "JWT", kid: creds.kid };
+  const header = { alg: "RS256", typ: "JWT", kid: creds.kid };
   const payload = {
     iss: creds.iss,
     sub: creds.sub,
@@ -345,10 +369,13 @@ export const createNebiusClient = (options: {
       }
 
       const id =
-        res.data?.resourceId ??
-        res.data?.resource_id ??
-        res.data?.metadata?.id ??
-        input.name;
+        res.data?.resourceId ?? res.data?.resource_id ?? res.data?.metadata?.id;
+      if (!id) {
+        throw new NebiusCreateError(
+          input.region,
+          `Nebius create instance response missing instance id in ${input.region}`,
+        );
+      }
 
       // Poll the returned async operation briefly so post-accept capacity/quota
       // failures surface immediately and spill to the next region.
@@ -366,10 +393,12 @@ export const createNebiusClient = (options: {
           const errMsg = op.data?.status?.message ?? "";
           if (errCode && errCode !== 0) {
             if (isCapacityError(503, errMsg) || errCode === 8) {
-              throw new NebiusCapacityError(input.region, 503, errMsg);
+              throw new NebiusCapacityError(input.region, 503, errMsg, id);
             }
-            throw new Error(
+            throw new NebiusCreateError(
+              input.region,
               `Nebius create operation ${opId} failed in ${input.region} (code ${errCode}): ${errMsg}`,
+              id,
             );
           }
           if (op.data?.finishedAt || op.data?.finished_at) break;

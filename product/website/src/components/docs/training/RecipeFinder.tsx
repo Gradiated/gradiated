@@ -132,9 +132,11 @@ export const RecipeFinder = (): ReactElement => {
     ? catalogModel(recipe.model)
     : defaultModelFor(kind);
   const sample = recipeSnippet(kind, language);
-  const others = CATALOG.filter(
-    (entry) => entry.recipes.includes(kind) && entry.id !== model.id,
-  ).length;
+  const others = model
+    ? CATALOG.filter(
+        (entry) => entry.recipes.includes(kind) && entry.id !== model.id,
+      ).length
+    : 0;
 
   return (
     <section aria-label="Find a recipe" className="gr-dx gr-dx-finder">
@@ -166,14 +168,24 @@ export const RecipeFinder = (): ReactElement => {
           <div>
             <dt>Base model</dt>
             <dd>
-              <code>{model.id}</code>
-              {recipe.model ? null : " (chosen by the recipe)"}
+              {model ? (
+                <>
+                  <code>{model.id}</code>
+                  {recipe.model ? null : " (chosen by the recipe)"}
+                </>
+              ) : (
+                <>
+                  Self-hosted (via <code>GRAD_EXTRA_MODELS_JSON</code>)
+                </>
+              )}
             </dd>
           </div>
-          <div>
-            <dt>Catalog rate</dt>
-            <dd>{usd(model.price)} per 1M training tokens</dd>
-          </div>
+          {model ? (
+            <div>
+              <dt>Catalog rate</dt>
+              <dd>{usd(model.price)} per 1M training tokens</dd>
+            </div>
+          ) : null}
           {others > 0 ? (
             <div>
               <dt>Also trains</dt>

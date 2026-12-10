@@ -15,8 +15,8 @@ $$
 
 - **Prompts only:** 1,000–5,000 real prompts as chat records (`{"messages": [...]}` ending in a `user` turn). No gold labels required; trailing assistant turns are ignored.
 - **A teacher model:**
-  - **On-policy (default):** A same-tokenizer catalog model (e.g. `qwen/qwen3-14b` teaching `qwen/qwen3-4b`, or the student's own base model when passing `context=`).
-  - **Off-policy (`rollout=OffPolicy()`):** Any larger catalog model (`qwen/qwen3-32b`), a trained workspace `Artifact`, or multimodal prompts on Qwen3.5/3.6/3.8 and Gemma 4 bases.
+  - **On-policy (default):** A same-tokenizer catalog model (e.g. `qwen/qwen3.5-9b` teaching `qwen/qwen3.5-4b`, or the student's own base model when passing `context=`).
+  - **Off-policy (`rollout=OffPolicy()`):** Any served Cloud model (e.g. `z-ai/glm-5.3`), a trained workspace `Artifact`, or multimodal prompts on Qwen3.5/3.8 bases.
 
 ## Train with `DistillRecipe`
 
@@ -34,7 +34,7 @@ dataset = client.datasets.get("support-prompts")
 run = client.runs.create(
     dataset=dataset,
     name="support-4b-distilled",
-    recipe=DistillRecipe(model="qwen/qwen3-4b", teacher="qwen/qwen3-14b"),
+    recipe=DistillRecipe(model="qwen/qwen3.5-4b", teacher="qwen/qwen3.5-9b"),
     max_cost_usd=25,
 ).wait()
 
@@ -55,8 +55,8 @@ const run = await grad.runs
     dataset,
     name: "support-4b-distilled",
     recipe: recipes.distill({
-      model: "qwen/qwen3-4b",
-      teacher: "qwen/qwen3-14b",
+      model: "qwen/qwen3.5-4b",
+      teacher: "qwen/qwen3.5-9b",
     }),
     maxCostUsd: 25,
   })
@@ -73,8 +73,8 @@ console.log(run.artifact.id, run.evalReport);
 dataset: support-prompts
 name: support-4b-distilled
 recipe: distill
-model: qwen/qwen3-4b
-teacher: qwen/qwen3-14b
+model: qwen/qwen3.5-4b
+teacher: qwen/qwen3.5-9b
 ```
 
 ```bash
@@ -94,7 +94,7 @@ from grad.recipes import DistillRecipe, OffPolicy
 
 recipe = DistillRecipe(
     model="qwen/qwen3.5-4b",
-    teacher="qwen/qwen3.8-27b",
+    teacher="z-ai/glm-5.3",
     rollout=OffPolicy(max_new_tokens=512),
 )
 ```

@@ -67,5 +67,6 @@ export const legacyModels = [
 
 export {
   createQwenSftModelConfiguration,
+  retiredTrainingOnlyModels,
   trainingOnlyModels,
 } from "./training.js";

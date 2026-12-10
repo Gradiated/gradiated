@@ -290,6 +290,44 @@ const LEGACY_MODEL_CATALOG = [
     icon: null,
     supportedUses: ["judge", "comparison", "serving"],
   },
+  // Retired Qwen3 training-only bases kept out of MODEL_CATALOG (not selectable
+  // for new training) so existing tasks, adapter uploads, and historical rows
+  // retain their display name, provider icon, non-serving uses, and revisions.
+  {
+    id: "Qwen/Qwen3-1.7B",
+    displayName: "Qwen3 1.7B",
+    icon: "/model-providers/qwen.svg",
+    supportedUses: ["training"],
+    training: { revision: "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e" },
+  },
+  {
+    id: "Qwen/Qwen3-4B",
+    displayName: "Qwen3 4B",
+    icon: "/model-providers/qwen.svg",
+    supportedUses: ["training"],
+    training: { revision: "1cfa9a7208912126459214e8b04321603b3df60c" },
+  },
+  {
+    id: "Qwen/Qwen3-8B",
+    displayName: "Qwen3 8B",
+    icon: "/model-providers/qwen.svg",
+    supportedUses: ["training"],
+    training: { revision: "b968826d9c46dd6066d109eabc6255188de91218" },
+  },
+  {
+    id: "Qwen/Qwen3-14B",
+    displayName: "Qwen3 14B",
+    icon: "/model-providers/qwen.svg",
+    supportedUses: ["training"],
+    training: { revision: "40c069824f4251a91eefaf281ebe4c544efd3e18" },
+  },
+  {
+    id: "Qwen/Qwen3-32B",
+    displayName: "Qwen3 32B",
+    icon: "/model-providers/qwen.svg",
+    supportedUses: ["training"],
+    training: { revision: "9216db5781bf21249d130ec9da846c4624c16137" },
+  },
 ] as const satisfies readonly CatalogEntry[];
 
 type ModelForUse<
@@ -322,6 +360,12 @@ export const COMPARISON_MODELS = modelsForUseCase("comparison");
 
 export const TRAINING_ONLY_MODELS = TRAINING_BASE_MODELS.filter(
   (model) =>
+    !(model.supportedUses as readonly ModelUseCase[]).includes("serving"),
+);
+
+export const RETIRED_TRAINING_ONLY_MODELS = LEGACY_MODEL_CATALOG.filter(
+  (model) =>
+    (model.supportedUses as readonly ModelUseCase[]).includes("training") &&
     !(model.supportedUses as readonly ModelUseCase[]).includes("serving"),
 );
 

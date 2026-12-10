@@ -5,6 +5,7 @@ import {
   CATALOG,
   SDK_LANGUAGES,
   compact,
+  defaultModelFor,
   estimatePlan,
   illustrativeRouterPrompts,
   operatingPoint,
@@ -398,8 +399,17 @@ describe("recipe snippets", () => {
       CATALOG.find((model) => model.id === "gradiated/linden-1")?.defaultFor,
     ).toContain("decision");
     for (const recipe of Object.values(RECIPES)) {
-      if (recipe.model) expect(ids.has(recipe.model)).toBe(true);
+      if (recipe.model) {
+        const entry = CATALOG.find((model) => model.id === recipe.model);
+        expect(entry).toBeDefined();
+        expect(entry?.recipes).toContain(recipe.kind);
+      }
     }
+    expect(defaultModelFor("embedding")).toBeUndefined();
+    expect(defaultModelFor("cartridge")).toBeUndefined();
+    expect(defaultModelFor("sft")?.id).toBe("qwen/qwen3.5-9b");
+    expect(defaultModelFor("router")?.id).toBe("qwen/qwen3.5-2b");
+    expect(defaultModelFor("decision")?.id).toBe("gradiated/linden-1");
   });
 });
 

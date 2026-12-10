@@ -45,7 +45,7 @@ pairs_ds = client.datasets.get("sql-preferences")
 run = client.runs.create(
     dataset=pairs_ds,
     name="sql-verifier",
-    recipe=RewardModelRecipe(model="qwen/qwen3-8b"),
+    recipe=RewardModelRecipe(model="qwen/qwen3.5-9b"),
     max_cost_usd=20,
 ).wait()
 
@@ -65,7 +65,7 @@ const run = await grad.runs
   .create({
     dataset: pairsDs,
     name: "sql-verifier",
-    recipe: recipes.rewardModel({ model: "qwen/qwen3-8b" }),
+    recipe: recipes.rewardModel({ model: "qwen/qwen3.5-9b" }),
     maxCostUsd: 20,
   })
   .wait();

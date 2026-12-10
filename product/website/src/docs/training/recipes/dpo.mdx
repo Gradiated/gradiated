@@ -52,7 +52,7 @@ prefs = client.datasets.from_hf(
 run = client.runs.create(
     dataset=prefs,
     name="ultrafeedback-dpo",
-    recipe=DPORecipe(model="qwen/qwen3-8b"),
+    recipe=DPORecipe(model="qwen/qwen3.5-9b"),
     max_cost_usd=20,
 ).wait()
 print(run.artifact.id, run.eval_report)
@@ -96,7 +96,7 @@ client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 sft = client.runs.create(
     dataset=client.datasets.get("diff-merge-gold"),
     name="fast-diff-merge",
-    recipe=SFTRecipe(model="qwen/qwen3-8b"),
+    recipe=SFTRecipe(model="qwen/qwen3.5-9b"),
     max_cost_usd=20,
 ).wait()
 

@@ -31,6 +31,14 @@ describe("UsageEventSchema", () => {
     "train:qwen/qwen3.5-9b",
     "train:qwen/qwen3.8-27b",
     "train:gradiated/linden-1",
+    // Historical SKUs must remain parseable for in-flight and historical usage events.
+    "train:qwen/qwen3-8b",
+    "train:qwen/qwen3.6-35b-a3b",
+    "train:google/gemma-4-e2b-it",
+    "train:baai/bge-small-en-v1.5",
+    "train:baai/bge-m3",
+    "train:nomic-ai/nomic-embed-text-v1.5",
+    "train:qwen/qwen3-embedding-0.6b",
   ])("accepts training SKU %s", (sku) => {
     expect(UsageEventSchema.parse({ ...event("100"), sku }).sku).toBe(sku);
   });

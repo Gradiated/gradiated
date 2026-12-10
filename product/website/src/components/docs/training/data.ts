@@ -66,6 +66,7 @@ export const CATALOG: CatalogModel[] = [
   model("qwen/qwen3.5-4b", 0.3, 262_144, 28, "qwen3.5@1", LLM_RECIPES, ["distill"]),
   model("qwen/qwen3.5-9b", 0.45, 262_144, 40, "qwen3.5@1", LLM_RECIPES, ["sft", "dpo", "grpo", "reward"]),
   model("qwen/qwen3.8-27b", 1.0, 262_144, 76, "qwen3.8@1", LLM_RECIPES),
+  /* Matches grad server/api/src/catalog.ts & grad_trainer/models.py (linden-1 BF16 Gemma-4 31B backbone). */
   model("gradiated/linden-1", 0.2, 32_768, 78, "gemma4@1", ["decision"], ["decision"]),
 ];
 
@@ -74,8 +75,8 @@ const FALLBACK = CATALOG[3];
 export const catalogModel = (id: string): CatalogModel =>
   CATALOG.find((entry) => entry.id === id) ?? FALLBACK;
 
-export const defaultModelFor = (kind: RecipeKind): CatalogModel =>
-  CATALOG.find((entry) => entry.defaultFor.includes(kind)) ?? FALLBACK;
+export const defaultModelFor = (kind: RecipeKind): CatalogModel | undefined =>
+  CATALOG.find((entry) => entry.defaultFor.includes(kind));
 
 /* A port of grad's server/api/src/render.ts (templates.py render_chat): the
    same text and trained spans for each template revision, without a record's

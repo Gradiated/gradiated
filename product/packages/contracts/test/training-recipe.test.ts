@@ -3,8 +3,12 @@ import {
   DEFAULT_COMPARISON_MODEL,
   DEFAULT_EVALUATION_JUDGE,
   DEFAULT_TRAINING_BASE,
+  RETIRED_TRAINING_ONLY_MODELS,
   catalogModel,
+  isLegacyModelId,
+  modelDisplayName,
   modelProviderIcon,
+  modelSupportedUses,
   TRAINING_BASE_MODELS,
 } from "../src/model-catalog.js";
 import { trainingRecipeForModel } from "../src/training-recipe.js";
@@ -51,4 +55,24 @@ it("keeps retired GLM recipe metadata without enabling new training", () => {
   });
   expect(DEFAULT_COMPARISON_MODEL).toBe("openai/gpt-6.1-sol");
   expect(DEFAULT_EVALUATION_JUDGE).toBe("openai/gpt-6.1-sol");
+});
+
+it("retires removed Qwen3 training bases without exposing them for serving", () => {
+  expect(RETIRED_TRAINING_ONLY_MODELS.map((model) => model.id)).toEqual([
+    "Qwen/Qwen3-1.7B",
+    "Qwen/Qwen3-4B",
+    "Qwen/Qwen3-8B",
+    "Qwen/Qwen3-14B",
+    "Qwen/Qwen3-32B",
+  ]);
+  for (const model of RETIRED_TRAINING_ONLY_MODELS) {
+    expect(isLegacyModelId(model.id)).toBe(true);
+    expect(trainingRecipeForModel(model.id)).toBeNull();
+    expect(modelSupportedUses(model.id)).toEqual(["training"]);
+    expect(modelDisplayName(model.id)).not.toBe(model.id);
+    expect(modelProviderIcon(model.id)).toBe("/model-providers/qwen.svg");
+    expect(catalogModel(model.id)).toMatchObject({
+      training: { revision: expect.stringMatching(/^[0-9a-f]{40}$/) },
+    });
+  }
 });

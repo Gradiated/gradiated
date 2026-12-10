@@ -10,6 +10,7 @@ import { lockModelNamespaces } from "../organizations/slugs.js";
 import {
   catalogModels,
   legacyModels,
+  retiredTrainingOnlyModels,
   trainingOnlyModels,
 } from "./models/index.js";
 import { ModelRecordSchema } from "./records.js";
@@ -76,6 +77,7 @@ export const applyCatalog = async (
     ...catalogModels,
     ...legacyModels,
     ...trainingOnlyModels(),
+    ...retiredTrainingOnlyModels(),
   ],
 ): Promise<{
   applied: number;

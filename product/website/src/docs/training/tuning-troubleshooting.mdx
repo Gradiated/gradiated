@@ -85,7 +85,7 @@ Inspect rendered tokens and exact trained spans (`[[...]]`) before running:
   <DocsCodeTab label="CLI">
 
 ```bash
-grad render support-sft --model qwen/qwen3-8b --preserve-thinking --limit 3
+grad render support-sft --model qwen/qwen3.5-9b --preserve-thinking --limit 3
 ```
 
   </DocsCodeTab>
@@ -97,7 +97,7 @@ from grad import Grad
 
 client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-sft")
-print(client.datasets.render(dataset, model="qwen/qwen3-8b", train_on="last", limit=3))
+print(client.datasets.render(dataset, model="qwen/qwen3.5-9b", train_on="last", limit=3))
 ```
 
   </DocsCodeTab>

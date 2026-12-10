@@ -99,8 +99,8 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     title: "Context Cartridges",
     href: "/docs/training/recipes/cartridges/",
     name: "api-docs-cartridge",
-    model: "qwen/qwen3.5-9b",
-    why: "Compresses a long, static context into a small trained prefix, so you stop sending it with every request.",
+    model: null,
+    why: "Compresses a long, static context into a small trained prefix, so you stop sending it with every request. Requires a self-hosted prefix_kv base (such as qwen/qwen3-8b) configured via GRAD_EXTRA_MODELS_JSON.",
     record: `{"messages": [{"role": "user", "content": "Which endpoint lists invoices?"}]}`,
   },
   embedding: {
@@ -111,7 +111,7 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     href: "/docs/training/recipes/embeddings/",
     name: "docs-embedder",
     model: null,
-    why: "Fine-tunes a small encoder so your queries land next to the documents that answer them.",
+    why: "Fine-tunes a small encoder so your queries land next to the documents that answer them. Requires a self-hosted encoder (such as baai/bge-small-en-v1.5) configured via GRAD_EXTRA_MODELS_JSON.",
     record: `{"query": "rotate an API key",
  "positive": "Keys: revoke the old key, then create one with the same scopes...",
  "negatives": ["Billing: invoices are issued monthly..."]}`,
@@ -139,8 +139,8 @@ const pyArgs: Record<RecipeKind, string> = {
   grpo: 'model="qwen/qwen3.5-9b", validator="math"',
   distill: 'model="qwen/qwen3.5-4b", teacher="qwen/qwen3.5-9b"',
   cartridge:
-    'model="qwen/qwen3.5-9b", context=Context.from_file("./api-docs.md")',
-  embedding: "",
+    'model="qwen/qwen3-8b", context=Context.from_file("./api-docs.md")',
+  embedding: 'model="baai/bge-small-en-v1.5"',
   reward: 'model="qwen/qwen3.5-9b"',
 };
 
@@ -153,10 +153,10 @@ const tsCall: Record<RecipeKind, string> = {
   distill:
     'recipes.distill({ model: "qwen/qwen3.5-4b", teacher: "qwen/qwen3.5-9b" })',
   cartridge: `recipes.cartridge({
-      model: "qwen/qwen3.5-9b",
+      model: "qwen/qwen3-8b",
       context: Context.fromFile("./api-docs.md"),
     })`,
-  embedding: "recipes.embedding()",
+  embedding: 'recipes.embedding({ model: "baai/bge-small-en-v1.5" })',
   reward: 'recipes.rewardModel({ model: "qwen/qwen3.5-9b" })',
 };
 
@@ -174,10 +174,11 @@ const goRecipe: Record<RecipeKind, string> = {
 		Teacher: "qwen/qwen3.5-9b",
 	}`,
   cartridge: `grad.CartridgeRecipe{
-		Common:  grad.Common{Model: "qwen/qwen3.5-9b"},
+		Common:  grad.Common{Model: "qwen/qwen3-8b"},
 		Context: grad.ContextFromFile("./api-docs.md"),
 	}`,
-  embedding: "grad.EmbeddingRecipe{}",
+  embedding:
+    'grad.EmbeddingRecipe{Common: grad.Common{Model: "baai/bge-small-en-v1.5"}}',
   reward:
     'grad.RewardModelRecipe{Common: grad.Common{Model: "qwen/qwen3.5-9b"}}',
 };
@@ -212,8 +213,11 @@ const rustRecipe = (info: RecipeInfo): string => {
   if (info.kind === "cartridge") {
     return `RecipeSpec {
     context_text: Some(std::fs::read_to_string("./api-docs.md")?),
-    ..${base}
+    ..RecipeSpec::new(RecipeKind::Cartridge).model("qwen/qwen3-8b")
 };`;
+  }
+  if (info.kind === "embedding") {
+    return `RecipeSpec::new(RecipeKind::Embedding).model("baai/bge-small-en-v1.5");`;
   }
   return `${base};`;
 };
@@ -223,7 +227,9 @@ const cliFlags = (info: RecipeInfo): string => {
   if (info.model) flags.push(`--model ${info.model}`);
   if (info.kind === "grpo") flags.push("--validator math");
   if (info.kind === "distill") flags.push("--teacher qwen/qwen3.5-9b");
-  if (info.kind === "cartridge") flags.push("--context-file ./api-docs.md");
+  if (info.kind === "cartridge")
+    flags.push("--model qwen/qwen3-8b --context-file ./api-docs.md");
+  if (info.kind === "embedding") flags.push("--model baai/bge-small-en-v1.5");
   return flags.join(" ");
 };
 

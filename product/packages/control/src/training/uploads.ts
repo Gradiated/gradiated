@@ -95,9 +95,16 @@ export const createModelUploads = (
           "The base model was not found.",
         );
 
+      const isActiveTrainingBase = TRAINING_BASE_MODELS.some(
+        (base) => base.id === model.id,
+      );
+      const catalogEntry: CatalogEntry | undefined = catalogModel(model.id);
+      const isExistingRetiredTrainingBase =
+        !input.create_task && catalogEntry?.training !== undefined;
       if (
         model.status !== "available" &&
-        !TRAINING_BASE_MODELS.some((base) => base.id === model.id)
+        !isActiveTrainingBase &&
+        !isExistingRetiredTrainingBase
       )
         throw new ControlServiceError(
           "conflict",

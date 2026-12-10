@@ -6,7 +6,7 @@ The word trajectory is used to describe the path an AI system takes while workin
 
 ## What to log
 
-We don't have a rigid schema. Instead we allow data imports that adhere to shapes that are useful for various training methods. Within a given shape the following fields are required unless otherwise specified. You can put your own fields in `metadata`.
+We don't have a rigid schema. Instead, we allow data imports that adhere to shapes that are useful for various training methods. Within a given shape, the following fields are required unless otherwise specified. You can put your own fields in `metadata`.
 
 ### Record shapes
 
@@ -131,7 +131,7 @@ If your records have more than one score, tell the recipe which one to train on 
 
 ### Sending scores later
 
-Scores aren't always available when a trace is logged or imported. To import scores separately, data will be joined on the `id` field. If you're importing just the scores themselves and not doing a full record update, make sure to set `score_update` to true in the `metadata` field.
+Scores aren't always available when a trace is logged or imported. If you would like to import scores separately, data will be joined on the `id` field. If you're importing just the scores themselves and not doing a full record update, make sure to set `score_update` to true in the `metadata` field.
 
 The [Langfuse](/docs/training/integrations/langfuse/), [LangSmith](/docs/training/integrations/langsmith/), [Braintrust](/docs/training/integrations/braintrust/) and [PostHog](/docs/training/integrations/posthog/) syncs do this for you.
 

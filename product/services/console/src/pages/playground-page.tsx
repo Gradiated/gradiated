@@ -79,13 +79,13 @@ export const PlaygroundPage = () => {
 
   // Wait for tasks too, or a saved task would be replaced by a hosted fallback.
   useEffect(() => {
-    if (settled && modelId && modelId !== stored?.model) {
+    if (settled && model?.available && modelId && modelId !== stored?.model) {
       update(workspaceId, (conversation) => ({
         ...conversation,
         model: modelId,
       }));
     }
-  }, [settled, modelId, stored?.model, update, workspaceId]);
+  }, [settled, model?.available, modelId, stored?.model, update, workspaceId]);
 
   const settings: PlaygroundSettings = {
     ...options,

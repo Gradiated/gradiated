@@ -38,6 +38,7 @@ export type SkippedCatalogModel = {
     | "private_model_conflict"
     | "owner_changed"
     | "type_changed"
+    | "approval_changed"
     | "namespace_conflict";
 };
 
@@ -176,6 +177,16 @@ export const applyCatalog = async (
       const current = existing.find((model) => model.id === definition.id);
       if (current && current.type !== definition.type) {
         skipped.push({ id: definition.id, reason: "type_changed" });
+        continue;
+      }
+
+      // Gateways cache models under model:v3:<id>; changing approval gating in place takes a new ID.
+      if (
+        current &&
+        current.requiresCyberAccess !==
+          (definition.requiresCyberAccess ?? false)
+      ) {
+        skipped.push({ id: definition.id, reason: "approval_changed" });
         continue;
       }
 

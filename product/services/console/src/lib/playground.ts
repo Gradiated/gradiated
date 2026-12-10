@@ -272,7 +272,9 @@ export const playgroundModels = (
         description: model.properties.description,
         available:
           model.status === "available" && (!requiresApproval || cyberAccess),
-        ...(requiresApproval && !cyberAccess ? { requiresApproval: true } : {}),
+        ...(model.status === "available" && requiresApproval && !cyberAccess
+          ? { requiresApproval: true }
+          : {}),
         capabilities: capabilities(model),
       };
     });

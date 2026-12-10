@@ -112,7 +112,9 @@ impl Fixture {
     }
 
     async fn mark_refreshed(&self) -> Result<(), ServingStateError> {
-        self.state.mark_account_refreshed(&self.keys).await
+        self.state
+            .mark_account_refreshed(&self.keys, 1, Utc::now().timestamp_millis())
+            .await
     }
 
     async fn apply(&self, transactions: &[BalanceTransaction]) -> Result<(), ServingStateError> {

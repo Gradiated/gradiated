@@ -153,6 +153,7 @@ fn encodes_the_registered_metric_contract() {
     let none = BTreeSet::new();
     let expected: BTreeMap<String, (String, BTreeSet<String>)> = [
         ("service_info", "gauge", none.clone()),
+        ("cyber_access_gate_enabled", "gauge", none.clone()),
         (
             "http_requests_total",
             "counter",
@@ -260,7 +261,7 @@ fn encodes_the_registered_metric_contract() {
     })
     .collect();
 
-    assert_eq!(expected.len(), 24);
+    assert_eq!(expected.len(), 25);
     assert_eq!(encoded_families(&metrics.encode()), expected);
 }
 
@@ -330,6 +331,7 @@ fn exposes_generation_dashboard_metrics_without_identity_labels() {
 
     assert!(body.contains("model=\"model-a\""));
     assert!(body.contains("gradiated_gateway_service_info 1"));
+    assert!(body.contains("gradiated_gateway_cyber_access_gate_enabled 1"));
     assert!(body.contains("stream=\"true\""));
     assert!(body.contains("service_tier=\"fast\""));
     // Dashboards split ordinary LLM traffic from other protocols on this label.

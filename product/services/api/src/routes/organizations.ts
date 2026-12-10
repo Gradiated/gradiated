@@ -187,6 +187,8 @@ export const registerOrganizationRoutes = (
         throw new ApiProblem(
           problems.forbidden("Only active organizations can request access."),
         );
+      if (organization.cyberAccess)
+        return context.json({ status: "ok" as const }, 200);
 
       let validatedModelId: string | undefined;
       if (input.model_id) {

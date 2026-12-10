@@ -406,6 +406,7 @@ jobs:
           kubectl --request-timeout=20s -n gradiated rollout status deployment/worker --timeout=10m
           kubectl --request-timeout=20s -n gradiated rollout status deployment/collector --timeout=10m
           node tools/deployment/wait-rollouts.mjs
+          node tools/deployment/gateway-approval-readiness.mjs
           node tools/deployment/inference-probe-readiness.mjs
 
   publish-console:

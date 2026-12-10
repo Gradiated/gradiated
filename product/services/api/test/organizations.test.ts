@@ -569,6 +569,27 @@ describe("cyber access requests", () => {
     expect(delivered).toEqual([]);
   });
 
+  it("returns ok without emitting an event when the organization already has cyber_access", async () => {
+    const delivered: unknown[] = [];
+    const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        organizations: {
+          listForUser: async () => [
+            { ...organizationSummary, cyberAccess: true },
+          ],
+        },
+      },
+    });
+
+    const response = await postJson(app, endpoint, {});
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ status: "ok" });
+    expect(delivered).toEqual([]);
+  });
+
   it("rejects unknown or non-cyber model_id values before delivering an event", async () => {
     const delivered: unknown[] = [];
     const app = createTestApp({

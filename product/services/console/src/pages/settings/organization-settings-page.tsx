@@ -162,24 +162,24 @@ const CyberAccessSetting = ({
   approved: boolean;
   requestedModelId?: string | undefined;
 }) => {
+  const [modelId, setModelId] = useState(requestedModelId);
   const [open, setOpen] = useState(
     Boolean(requestedModelId) && active && !approved,
   );
   const [requested, setRequested] = useState(false);
 
   useEffect(() => {
+    setModelId(requestedModelId);
     if (requestedModelId && active && !approved) setOpen(true);
   }, [requestedModelId, active, approved]);
 
   const submit = useMutation({
     mutationFn: () =>
-      requestCyberAccess(
-        organizationId,
-        requestedModelId ? { model_id: requestedModelId } : {},
-      ),
+      requestCyberAccess(organizationId, modelId ? { model_id: modelId } : {}),
     onSuccess: () => {
       setRequested(true);
       setOpen(false);
+      setModelId(undefined);
       toast.success(
         "Cyber access request submitted. Our team will review it shortly.",
       );
@@ -189,6 +189,11 @@ const CyberAccessSetting = ({
         errorMessage(error, "Could not submit your cyber access request."),
       ),
   });
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) setModelId(undefined);
+  };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -223,7 +228,7 @@ const CyberAccessSetting = ({
         </Button>
       ) : null}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <DialogHeader>
@@ -238,7 +243,7 @@ const CyberAccessSetting = ({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={() => handleOpenChange(false)}
               >
                 Cancel
               </Button>

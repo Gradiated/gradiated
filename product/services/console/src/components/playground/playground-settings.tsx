@@ -42,7 +42,9 @@ export const ModelPicker = ({
     disabled: !model.available,
   }));
 
-  const hasLockedCyberModels = models.some((model) => model.requiresApproval);
+  const lockedCyberModel =
+    models.find((model) => model.id === value && model.requiresApproval) ??
+    models.find((model) => model.requiresApproval);
 
   return (
     <Field>
@@ -72,11 +74,12 @@ export const ModelPicker = ({
           );
         }}
       />
-      {hasLockedCyberModels ? (
+      {lockedCyberModel ? (
         <FieldDescription>
           Cyber models require manual approval.{" "}
           <Link
             to="/settings/organization"
+            search={{ requestCyberAccess: lockedCyberModel.id }}
             className="underline underline-offset-4 hover:text-foreground"
           >
             Request access

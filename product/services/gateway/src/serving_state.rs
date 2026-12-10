@@ -342,6 +342,7 @@ impl ValkeyServingState {
         keys: &SettlementKeys,
         organization_id: Uuid,
     ) -> Result<Option<GatewayAccount>, ServingStateError> {
+        let read_at = Utc::now().timestamp_millis();
         let Some(record) = self.database.account(organization_id).await? else {
             return Ok(None);
         };
@@ -349,7 +350,8 @@ impl ValkeyServingState {
         self.ensure_account(keys, organization_id, &record).await?;
         self.apply_balance_transactions(keys, organization_id)
             .await?;
-        self.mark_account_refreshed(keys).await?;
+        self.mark_account_refreshed(keys, record.cyber_access_version, read_at)
+            .await?;
 
         account_from_hash(self.account_hash(&keys.account).await?).map(Some)
     }
@@ -403,11 +405,18 @@ impl ValkeyServingState {
         Ok(())
     }
 
-    async fn mark_account_refreshed(&self, keys: &SettlementKeys) -> Result<(), ServingStateError> {
+    async fn mark_account_refreshed(
+        &self,
+        keys: &SettlementKeys,
+        cyber_access_version: i64,
+        cyber_access_read_at: i64,
+    ) -> Result<(), ServingStateError> {
         let _: i64 = self
             .mark_refreshed_script
             .key(&keys.account)
             .arg(Utc::now().timestamp_millis())
+            .arg(cyber_access_version)
+            .arg(cyber_access_read_at)
             .invoke_async(&mut self.connection.clone())
             .await?;
 

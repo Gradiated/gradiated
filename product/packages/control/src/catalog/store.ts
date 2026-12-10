@@ -72,12 +72,10 @@ export const createCatalogStore = (
           tokenizerPath: record.tokenizerPath,
           tokenizerRevision: record.tokenizerRevision,
           type: record.type,
-          requiresCyberAccess: record.requiresCyberAccess,
           updatedAt: now,
         },
-        // A model's owner is fixed when it is first written, as gateways cache
-        // records under the ID; a write with another owner returns no row.
-        setWhere: sql`${models.organizationId} is not distinct from ${record.organizationId}`,
+        // Owner and approval gating are fixed on first write because gateways cache records by ID.
+        setWhere: sql`${models.organizationId} is not distinct from ${record.organizationId} and ${models.requiresCyberAccess} = ${record.requiresCyberAccess}`,
       })
       .returning();
     const stored = ModelRecordSchema.parse(

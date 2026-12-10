@@ -327,12 +327,24 @@ textarea {
 [data-pixel-icon].size-8 {
   padding: 4px;
 }
-/* The sidebar's navigation: 24px, in Chippy's 2px pixels. */
+/* The sidebar's navigation: 18px, 1.5px pixels (whole device pixels on
+   retina screens), sized to the 14px labels beside them. */
 [data-sidebar="menu-button"] > [data-pixel-icon] {
-  width: 24px;
-  height: 24px;
-  margin: -4px 0 -4px -4px;
+  width: 18px;
+  height: 18px;
+  margin: -1px;
   padding: 0;
+}
+/* A little more room between the sidebar's edge and its contents, when
+   it's open (collapsed, the icons stay centred). */
+[data-state="expanded"]
+  .app-sidebar
+  :is(
+    [data-sidebar="header"],
+    [data-sidebar="group"],
+    [data-sidebar="footer"]
+  ) {
+  padding-inline: 12px;
 }
 /* The dropdown's radio mark: an 8px filled dot becomes one solid pixel
    square. */

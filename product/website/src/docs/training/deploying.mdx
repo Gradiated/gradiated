@@ -1,6 +1,6 @@
 # Deployments
 
-<DocsLead>Host your model on Gradiated Cloud</DocsLead>
+<DocsLead>Deploy your model with one command</DocsLead>
 
 Once you're happy with a training run, use the `grad deploy` command to put your model on Gradiated Cloud.
 
@@ -15,6 +15,84 @@ grad deploy <run> --model <your-model-name>
 This publishes your model as `<your-org>/<your-model-name>`. Gradiated Cloud loads and tests it before it goes live, which can take a few minutes. When it's done, `grad deploy` prints an example of how to call it.
 
 You can also deploy the latest with `<your-artifact-name>@latest`.
+
+## Sending requests to your model
+
+Both the [Anthropic](/docs/anthropic-sdk/) and [OpenAI](/docs/openai-sdk/) SDKs allow you to set the `base_url` for the client.
+You can point either of these clients at your deployed model and add your Gradiated API key. Similarly, for decision models, you can use the [TypeSafe SDK](/docs/systemone-sdk/) client.
+
+<DocsCodeTabs action={<DocsApiKeyAction />}>
+  <DocsCodeTab label="OpenAI SDK">
+
+```python
+from openai import OpenAI
+import os
+
+client = OpenAI(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+)
+
+response = client.chat.completions.create(
+    model="<your-org>/<your-model-name>",
+    messages=[{"role": "user", "content": "Where's my order #4417?"}],
+)
+
+print(response.choices[0].message.content)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Anthropic SDK">
+
+```python
+from anthropic import Anthropic
+import os
+
+client = Anthropic(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+)
+
+message = client.messages.create(
+    model="<your-org>/<your-model-name>",
+    max_tokens=256,
+    messages=[{"role": "user", "content": "Where's my order #4417?"}],
+)
+
+print(message.content[0].text)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeSafe SDK">
+
+```python
+import os
+from typesafe_sdk import Choice, TypeSafeClient
+
+with TypeSafeClient(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+    model="<your-org>/<your-model-name>",
+) as client:
+    response = client.system_one(
+        state={"ticket": "I was charged twice. Please fix this today."},
+        questions={
+            "category": Choice(
+                instructions="Choose the department for this ticket.",
+                criteria={
+                    "billing": "Charges or payments",
+                    "technical": "Something is broken",
+                    "other": "Anything else",
+                },
+            ),
+        },
+    )
+
+print(response.choices["category"].choice)
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
 
 ## Model versions
 
@@ -41,9 +119,3 @@ To go back to an earlier version, deploy it again:
 ```bash
 grad deploy <your-artifact-name>@2026-12-01-1 --model <your-model-name>
 ```
-
-## If a deploy doesn't finish
-
-- **It timed out:** Gradiated Cloud didn't have capacity to test your model in time. Run the same command again. It picks up the same version rather than starting over.
-- **It was rejected:** The error says why. Usually the model needs retraining with the current recipe.
-- **The run has no artifact:** The run hasn't finished yet. Wait for it to complete, then deploy.

@@ -1,19 +1,19 @@
 # Trainer API
 
 <DocsLead>
-  Drive a custom training loop from your own process while weight updates and
-  sampling run on a managed GPU.
+  Drive a custom training loop from your own code while weight updates and
+  sampling run on a cloud GPU.
 </DocsLead>
 
-Start with a built-in [recipe](/docs/training/recipes/) when standard SFT, routing, or a decision model fits your task. Use the **Trainer API** when a managed recipe isn't flexible enough — for example, when you want to run reinforcement learning against your own grader or environment, distill from a teacher on the fly, write a custom loss or learning-rate schedule, or sample from the model mid-run.
+When a managed [recipe](/docs/training/recipes/) isn't flexible enough, you can drive a training loop yourself with the Trainer API.
 
-The Trainer API splits the work in two. Your training loop, data loading, and any environment or scoring code run on your laptop, backend, or CI runner. The model weights, optimizer state, and sampling run on a GPU worker — on Gradiated Cloud or your own [self-hosted](/docs/training/self-hosting/) cluster.
+This splits the work in two. Your training loop, data loading, and any environment or scoring code run on your laptop, backend, or CI runner. Weight updates, optimizer state, and sampling run on a GPU worker, either on Gradiated Cloud or in your own [self-hosted](/docs/training/self-hosting/) cluster.
 
-## Your first training loop
+## Run a training loop
 
-SDKs authenticate with an API key in `GRADIATED_API_KEY` (create one with `grad keys create` or in the console), or `GRADIATED_PROFILE=local` if you're testing against a local `grad local up` stack.
+SDKs authenticate with an API key in `GRADIATED_API_KEY`. Create one with `grad keys create` or in the console. If you are testing against a local `grad local up` stack, set `GRADIATED_PROFILE=local` instead.
 
-Each trainer owns a LoRA adapter and AdamW optimizer state on one GPU worker under a hard `max_cost_usd` spend cap. Open it with a context manager so exiting drains pending work, saves a final checkpoint, and releases the GPU.
+Each trainer holds a LoRA adapter and AdamW optimizer state on one GPU under a `max_cost_usd` spend cap. Open it in a context manager so exiting drains pending work, saves a final checkpoint, and releases the GPU.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -156,42 +156,37 @@ async fn train_step(client: &Client) -> grad::Result<()> {
   </DocsCodeTab>
 </DocsCodeTabs>
 
-All four SDKs support the same trainer operations, so you can run training loops from your own backend or CI in whichever language you already use.
+All four SDKs support the same operations, so you can run training loops from your own backend or in CI in the language you already use.
 
-### Pipelining operations
+### Queue operations back to back
 
-Every trainer op (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) executes in strict submission order and returns a future immediately.
-
-Queue `optim_step` before calling `.result()` on `forward_backward`. That way the GPU runs the gradient pass and optimizer update back to back instead of sitting idle for a network round trip between them:
+Every trainer op (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) runs in submission order and returns a future right away. Send `optim_step` before calling `.result()` on `forward_backward`. The GPU runs the gradient pass and weight update back to back without waiting for a network round trip between them.
 
 <DocsPipelineSchematic />
 
-A few handy details on day-to-day loops:
+In Python and TypeScript, `trainer.train_step(...)` (`trainStep` in TypeScript) combines `forward_backward`, `optim_step`, and metric logging in one call.
 
-- **One-call step helper:** In Python and TypeScript, `trainer.train_step(batch, loss=..., optim=..., metrics=...)` (`trainStep` in TS) pipelines `forward_backward`, `optim_step`, and metric logging in one call.
-- **Calibrated learning rates:** `optim.AdamW(lr="auto", objective=...)` looks up the base model's calibrated learning rate for `"sft"` (default), `"rl"`, or `"dpo"`. Pass a float when you want your own schedule.
-- **Waiting for the worker:** Call `trainer.wait_ready()` if you want to block until the GPU has loaded the base weights before timing your loop.
-- **Progress tracking:** Pass `total_steps=` to `trainers.create(...)` so `grad runs watch` and the web UI can display a progress bar.
-- **Async code:** In Python, trainer futures support `await fut` in `asyncio` and `fut.future()` for `concurrent.futures`. In TypeScript, futures are `PromiseLike`.
+Pass `lr="auto"` to `optim.AdamW` to use the base model's calibrated learning rate. Set `objective` to `"sft"` (the default), `"rl"`, or `"dpo"`, or pass a float if you want your own learning-rate schedule.
 
-## Data formats and tokens
+Call `trainer.wait_ready()` if you want to wait for the worker to finish loading weights before timing your loop. Pass `total_steps` to `trainers.create(...)` to get a progress bar in `grad runs watch` and the web UI. In async Python code, trainer futures support `await fut`.
 
-You can pass examples to a trainer in two ways:
+## Chat messages and token datums
 
-1. **Chat messages:** Pass `Record(messages=...)` (or plain `{"messages": [...]}` dicts). The worker applies the base model's pinned chat template and sets weight `1.0` on the last assistant turn (or every assistant turn with `train_on="all_assistant"`).
-2. **Token datums (`Datum`):** Pass exact token IDs and aligned per-token float arrays — `weights`, `coefficients`, `sampling_logprobs`, `advantages`, and `ref_logprobs` — up to `trainer.max_seq_len` (at most 32,768 tokens).
+You can send examples to a trainer as chat messages or as pre-tokenized `Datum` objects.
 
-Index `i` in every array describes predicting `tokens[i]` from `tokens[:i]`. Index `0` must always be `0.0` because nothing precedes the first token.
+With chat messages (`Record(messages=...)` or plain `{"messages": [...]}` dicts), the worker applies the base model's chat template and sets weight `1.0` on the last assistant turn. Pass `train_on="all_assistant"` to train on every assistant turn instead.
+
+With `Datum`, you send token IDs directly along with per-token float arrays (`weights`, `coefficients`, `sampling_logprobs`, `advantages`, and `ref_logprobs`), up to `trainer.max_seq_len` (32,768 tokens). Index `i` corresponds to predicting `tokens[i]` from `tokens[:i]`. Index `0` must always be `0.0` because nothing comes before the first token.
 
 <DocsDatumAnatomy />
 
-For RL and distillation, always build training datums directly from sampled tokens (`Datum.from_sample(...)` or `Datum.from_trajectory(...)`) rather than re-tokenizing text. Re-tokenizing text can split tokens differently and throw off importance ratios.
+For RL and distillation, build training datums from the sampled tokens with `Datum.from_sample(...)` or `Datum.from_trajectory(...)` instead of re-tokenizing text. Re-tokenizing can split tokens differently and throw off importance ratios.
 
-### Gradient accumulation and held-out eval
+### Gradient accumulation and eval loss
 
-`forward_backward` accumulates gradients on the worker until you call `optim_step`. By default, `losses.CrossEntropy()` divides by the sum of weights in that single call. To get an exact per-token mean across microbatches, render the full batch once with `trainer.render(...)`, sum the weights, and pass `scale=1.0 / total_w` on each microbatch.
+`forward_backward` accumulates gradients on the worker until you call `optim_step`. By default, `losses.CrossEntropy()` divides by the total weight of that one call. To compute an exact mean across microbatches, render the full batch once with `trainer.render(...)`, sum the weights, and pass `scale=1.0 / total_w` on each microbatch.
 
-To check loss on a held-out set without computing gradients, call `trainer.forward(val_batch)`:
+Call `trainer.forward(...)` to measure loss on held-out examples without computing gradients.
 
 ```python
 import itertools
@@ -231,13 +226,13 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
             print(f"step={step} train_loss={train_loss:.4f} eval_loss={eval_loss:.4f}")
 ```
 
-## Sampling, snapshots, and multi-turn rollouts
+## Sampling and snapshots
 
-You can generate completions from the weights you're training in three ways, depending on how your loop runs:
+Call `trainer.sample(...)` to generate completions from the current weights, or `trainer.sample_stream(...)` to stream tokens as they arrive over SSE.
 
-- **`trainer.sample(...)` / `trainer.sample_stream(...)`:** Sample directly from the current adapter on the train lane, or iterate over token deltas as they stream over SSE.
-- **Snapshots (`trainer.snapshot()`):** Freeze an immutable copy of the adapter on the GPU so concurrent rollouts can run on the sample lane while gradients and optimizer steps run on the train lane. Up to `max_snapshots` (1–8, default 4) can stay live at once. Release snapshots with `with trainer.snapshot() as snap:` when you're done.
-- **Sample-only sessions (`client.open_sampler(...)`):** Open a GPU worker with no optimizer or gradient memory overhead. You can hot-swap compatible adapters on the same loaded base model by passing `weights="artifact:<ref>"`, `"checkpoint:<id>"`, `"base"`, or `"initial"` to `sampler.sample(...)`.
+When you want to run rollouts in parallel with weight updates, freeze an immutable copy of the adapter with `trainer.snapshot()`. Samples sent to a snapshot run on the sample lane while gradient updates run on the train lane. Up to `max_snapshots` (1 to 8, default 4) can stay live at once. Wrap snapshots in `with trainer.snapshot() as snap:` so they release when the rollout finishes.
+
+If you only want to sample or score without paying for optimizer memory, open a sample-only session with `client.open_sampler(...)`. You can swap compatible adapters on the same loaded base model by passing `weights="artifact:<ref>"`, `"checkpoint:<id>"`, `"base"`, or `"initial"` to `sample(...)`.
 
 ```python
 from grad import Grad
@@ -258,19 +253,19 @@ with client.open_sampler(model="qwen/qwen3-8b", max_cost_usd=5) as sampler:
     print(swapped.results[0].samples[0].text)
 ```
 
-### Continuing multi-turn rollouts
+### Multi-turn rollouts
 
-In a multi-turn rollout, re-rendering the entire conversation from text on every turn risks token drift. Pass `{"continue": {"tokens": ..., "messages": ...}}` instead, where `tokens` is the trajectory so far and `messages` includes the new `user` or `tool` reply:
+In a multi-turn rollout, pass `{"continue": {"tokens": ..., "messages": ...}}` instead of re-rendering the whole conversation from text. `tokens` holds the trajectory so far, and `messages` includes the new `user` or `tool` reply.
 
-- When the chat template extends `tokens` verbatim, the worker appends only the new turn tokens and returns `reset=False`.
-- When the template rewrites earlier history (for instance, stripping earlier `<think>` blocks unless `preserve_thinking=True`), the worker renders fresh and returns `reset=True` so your loop knows to start a new training segment.
-- Only a turn that ended on the model's end-of-turn token (`finish_reason == "stop"`) can be continued. A turn cut off by `max_tokens` or a stop string ends the rollout.
+When the chat template extends `tokens` without changing earlier turns, the worker appends only the new turn tokens and sets `reset=False`. If the template rewrites earlier history (such as stripping old `<think>` blocks unless `preserve_thinking=True`), it renders fresh and sets `reset=True` so your loop can start a new training segment.
+
+Only a turn that finished on the model's end-of-turn token (`finish_reason == "stop"`) can be continued. If a turn hits `max_tokens` or a stop string, end the rollout there.
 
 ## Reinforcement learning
 
-A typical RL loop samples several answers per prompt, scores them with your own code, turns the scores into per-token advantages, and updates the weights with a policy-gradient loss.
+An RL loop samples several answers for each prompt, grades them with your own code, converts the scores into per-token advantages with `grad.with_advantages`, and updates the weights with a policy-gradient loss.
 
-When sampling for RL, keep `top_p=1.0` and omit `top_k` so importance ratios match the exact sampling distribution.
+Sample with `top_p=1.0` and no `top_k` during RL so importance ratios match the exact sampling distribution.
 
 ```python
 import re
@@ -319,13 +314,13 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
         )
 ```
 
-Every RL `forward_backward` returns diagnostic metrics on `fb.result().metrics`, including `entropy`, `kl_sample_train`, `kl_sample_train_v2`, `ratio_mean`, `ratio_max`, `staleness_mean`, and `clip_fraction` (for clipped losses).
+Every RL `forward_backward` returns diagnostics on `fb.result().metrics`, including `entropy`, `kl_sample_train`, `ratio_mean`, `ratio_max`, `staleness_mean`, and `clip_fraction`.
 
-To overlap rollouts with training updates, pass `max_snapshots=2` to `trainers.create(...)`, take a snapshot for step `N+1` in a background thread while training step `N`, and use `losses.PPO(...)` so off-policy staleness stays bounded.
+To hide rollout latency, set `max_snapshots=2` on `trainers.create(...)`, run step `N+1` rollouts against a snapshot in a background thread while step `N` trains, and use `losses.PPO(...)` to bound off-policy staleness.
 
 ### Paper implementations
 
-We've implemented popular RL and distillation methods on top of the Trainer API with full runnable scripts in the [paper library](/papers):
+We've implemented popular training methods using the Trainer API in the [paper library](/papers):
 
 - [GRPO](/papers/grpo): Generate several answers to the same question and reinforce the ones that score above the group average.
 - [DAPO](/papers/dapo): Trains on questions with mixed outcomes and gives promising rare tokens more room to gain probability.
@@ -337,13 +332,15 @@ We've implemented popular RL and distillation methods on top of the Trainer API 
 
 ## Distillation
 
-In on-policy distillation, the student writes its own answers and a teacher scores those exact completion tokens. The Python SDK ships three drivers built on the Trainer API:
+In on-policy distillation, the student writes its own answer and a teacher scores those completion tokens. The Python SDK includes three helpers built on the Trainer API:
 
-- **`OnPolicyDistiller`:** Score student rollouts against a teacher (`TrainerTeacher`, `SnapshotTeacher`, or `OpenAITeacher`).
-- **`PromptDistiller`:** Bake a long system prompt into a LoRA by having the student answer bare prompts while the teacher sees the full system prompt.
-- **`SelfDistiller` ([SDFT](/papers/sdft)):** Condition the teacher on a per-prompt hint or worked example while the student sees only the question.
+| Helper                                 | What it does                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `OnPolicyDistiller`                    | Scores student rollouts with a teacher (`TrainerTeacher`, `SnapshotTeacher`, or `OpenAITeacher`)       |
+| `PromptDistiller`                      | Bakes a long system prompt into the LoRA by scoring bare student rollouts under the full system prompt |
+| `SelfDistiller` ([SDFT](/papers/sdft)) | Shows the teacher a hint or worked example while the student sees only the question                    |
 
-When the teacher uses `"base"` or `"initial"` weights on the same trainer, scoring runs on the same GPU with no extra model copy:
+When the teacher uses `"base"` or `"initial"` weights on the same trainer, scoring runs on the same GPU without loading a second copy of the model.
 
 ```python
 from grad import Grad, SelfDistiller, optim
@@ -375,26 +372,26 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
 
 ## Built-in trainer losses
 
-All losses below run server-side on the GPU worker across every SDK:
+These losses run on the GPU worker and work across all four SDKs:
 
-| Loss                                                                 | What it computes                                                                            | Typical use                                                    |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `losses.CrossEntropy(scale=)`                                        | Weighted negative log-likelihood (`scale` defaults to `1 / sum(weights)`)                   | SFT and exact gradient accumulation                            |
-| `losses.Linear(scale=)`                                              | `scale * sum(coefficients * logprob)` (`scale` defaults to `1`)                             | Sending custom per-token gradients from any SDK                |
-| `losses.PPO(clip_low=0.2, clip_high=0.2)`                            | Clipped surrogate policy gradient                                                           | Default RL loss, including 1-step async rollouts               |
-| `losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0)`  | Asymmetric Clip-Higher REINFORCE with optional bounded Schulman k3 KL guard                 | Reasoning and math RL                                          |
-| `losses.ImportanceSampling()`                                        | Unclipped importance-weighted policy gradient                                               | Strictly on-policy RL and distillation                         |
-| `losses.CISPO(clip_low=0.2, clip_high=0.2)`                          | Stop-gradient clipped importance weight                                                     | Near-on-policy RL                                              |
-| `losses.DRO(beta=0.05)`                                              | Direct Reward Optimization with quadratic log-prob regularization                           | RL with a quadratic trust region                               |
-| `losses.SimPO(beta=2.0, gamma=0.5)`                                  | Reference-free length-normalized preference margin on paired `[chosen, rejected]` datums    | Preference tuning without a reference pass                     |
-| `losses.ORPO(beta=0.1)`                                              | SFT loss on chosen plus odds-ratio preference margin                                        | Single-stage SFT and preference alignment                      |
-| `losses.KTO(beta=0.1, desirable_weight=1.0, undesirable_weight=1.0)` | Kahneman–Tversky optimization on unpaired datums (`advantages` `+1` / `-1`, `ref_logprobs`) | Unpaired thumbs-up / thumbs-down feedback                      |
-| `losses.NPO(beta=0.1)`                                               | Negative Preference Optimization on datums with `ref_logprobs`                              | Targeted unlearning                                            |
-| `losses.KLAnchor(beta=0.1, mode="k3"\|"mse")`                        | Cross-entropy plus KL penalty against `ref_logprobs`                                        | Anchoring a retain set during continual training or unlearning |
+| Loss                                                                 | What it computes                                                                            | Typical use                                                           |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `losses.CrossEntropy(scale=)`                                        | Weighted negative log-likelihood (`scale` defaults to `1 / sum(weights)`)                   | SFT and gradient accumulation                                         |
+| `losses.Linear(scale=)`                                              | `scale * sum(coefficients * logprob)` (`scale` defaults to `1`)                             | Custom per-token gradients from any SDK                               |
+| `losses.PPO(clip_low=0.2, clip_high=0.2)`                            | Clipped surrogate policy gradient                                                           | Default RL loss, including async rollouts                             |
+| `losses.StableReinforce(clip_low=0.2, clip_high=0.28, kl_coef=0.0)`  | Asymmetric Clip-Higher REINFORCE with optional Schulman k3 KL guard                         | Reasoning and math RL                                                 |
+| `losses.ImportanceSampling()`                                        | Unclipped importance-weighted policy gradient                                               | On-policy RL and distillation                                         |
+| `losses.CISPO(clip_low=0.2, clip_high=0.2)`                          | Stop-gradient clipped importance weight                                                     | Near-on-policy RL                                                     |
+| `losses.DRO(beta=0.05)`                                              | Direct Reward Optimization with quadratic log-prob regularization                           | RL with a quadratic trust region                                      |
+| `losses.SimPO(beta=2.0, gamma=0.5)`                                  | Reference-free preference margin on paired `[chosen, rejected]` datums                      | Preference tuning without a reference pass                            |
+| `losses.ORPO(beta=0.1)`                                              | SFT loss on chosen plus odds-ratio preference margin                                        | Single-stage SFT and preference tuning                                |
+| `losses.KTO(beta=0.1, desirable_weight=1.0, undesirable_weight=1.0)` | Kahneman-Tversky optimization on unpaired datums (`advantages` `+1` / `-1`, `ref_logprobs`) | Unpaired thumbs-up / thumbs-down feedback                             |
+| `losses.NPO(beta=0.1)`                                               | Negative Preference Optimization on datums with `ref_logprobs`                              | Targeted unlearning                                                   |
+| `losses.KLAnchor(beta=0.1, mode="k3"\|"mse")`                        | Cross-entropy plus KL penalty against `ref_logprobs`                                        | Keeping a retain set anchored during continual training or unlearning |
 
 ### Custom PyTorch losses
 
-If you need an objective that isn't built in, install `pip install 'grad-sdk[torch]'` and subclass `losses.CustomLoss`. The SDK runs `forward` on the GPU, computes your loss and autograd gradients locally in Python, and sends the resulting per-token gradients back via `losses.Linear`. No user code runs on the GPU workers.
+If you want a loss that isn't built in, install `pip install 'grad-sdk[torch]'` and subclass `losses.CustomLoss`. The SDK runs `forward` on the GPU, computes your loss and autograd gradients locally in Python, and sends the per-token gradients back using `losses.Linear`. None of your code runs on the GPU workers.
 
 ```python
 import torch
@@ -423,11 +420,11 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
     print(fb.result().loss)
 ```
 
-In TypeScript, Go, and Rust, you can achieve the same thing by calling `forward`, computing `d(loss)/d(logprob)` per token locally, and passing those values as `coefficients` to `forward_backward` with a linear loss.
+In TypeScript, Go, and Rust, you can do the same thing by calling `forward`, computing `d(loss)/d(logprob)` per token locally, and passing those values as `coefficients` to `forward_backward` with a linear loss.
 
 ## Checkpoints, pausing, and exporting
 
-Trainers separate **checkpoints** (resumable training state: weights, AdamW moments, and step count) from **artifacts** (immutable, versioned PEFT LoRA weights you can serve or build on).
+A **checkpoint** saves resumable training state (weights, AdamW moments, and step count). An **artifact** is an immutable, versioned PEFT LoRA you can serve or use as the starting point for another stage.
 
 ```python
 from grad import Grad, Record, losses, optim
@@ -466,13 +463,15 @@ with client.trainers.create(model=sft_artifact, max_cost_usd=20) as rl_trainer:
     print(rl_trainer.model, rl_trainer.step)
 ```
 
-- **Idle pausing:** After `idle_timeout_s` (default 300 s, configurable from 30 to 900 s) with no pending ops, the trainer saves full state and releases the GPU at `$0/hr` idle cost. Sending a new op resumes it automatically.
-- **Periodic autosaves:** Set `autosave_every` on long runs so a worker preemption or crash never loses more than a few steps. If a worker is lost, `TrainerOpError` includes the last saved `checkpoint_id` and `step` so you can resume cleanly.
-- **Serving exported weights:** Download an exported artifact with `grad artifacts download warmup-sft@latest --output ./warmup-sft` and serve it with vLLM or SGLang (see [Deploying](/docs/training/deploying/)).
+If a trainer sits idle for `idle_timeout_s` (300 seconds by default, configurable from 30 to 900 seconds), Grad saves its state and releases the GPU so you don't pay while waiting. The next op resumes it automatically.
 
-## Inspecting sessions from the CLI
+On long runs, set `autosave_every` so a worker restart or crash never loses more than a few steps. If a worker is lost, `TrainerOpError` includes the last saved `checkpoint_id` and `step` so you can resume from there.
 
-Interactive trainers show up alongside managed runs in `grad runs`:
+To serve exported weights yourself, download the artifact with `grad artifacts download warmup-sft@latest --output ./warmup-sft` and load it in vLLM or SGLang. See [Deploying](/docs/training/deploying/).
+
+## Inspect sessions from the CLI
+
+Interactive trainers appear alongside managed runs in `grad runs`:
 
 ```bash
 grad runs list --kind interactive          # add --samples to include sample-only sessions
@@ -483,4 +482,4 @@ grad runs snapshots release TRAINER_ID --all
 grad runs cancel TRAINER_ID                # drain, save final state, and close (--abort drops queued ops)
 ```
 
-See the [Training API reference](/docs/reference/training-api/) for the underlying HTTP endpoints, payload limits, and error codes.
+See the [Training API reference](/docs/reference/training-api/) for the underlying HTTP endpoints, limits, and error codes.

@@ -335,6 +335,15 @@ textarea {
   margin: -1px;
   padding: 0;
 }
+/* Buttons with a label: 18px, as in the sidebar, so the icon holds its
+   own beside the 14px text. Small and icon-only buttons keep 12px. */
+[data-slot="button"]:is([data-size="default"], [data-size="lg"])
+  > [data-pixel-icon]:is(:not([class*="size-"]), .size-4) {
+  width: 18px;
+  height: 18px;
+  margin: -1px;
+  padding: 0;
+}
 /* A little more room between the sidebar's edge and its contents, when
    it's open (collapsed, the icons stay centred). */
 [data-state="expanded"]

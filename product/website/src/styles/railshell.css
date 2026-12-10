@@ -1466,8 +1466,8 @@
 }
 
 /* -- leaving for the console's sign-in ---------------------------------------
-   The page wipes off to the right over the rail's ink, so the rail seems to
-   grow across the screen, while everything in the rail slides out left. */
+   The content plane slides off to the right, uncovering the empty ink layer
+   beneath, while everything in the rail drifts out to the left. */
 .gr-rail-root[data-signing-in]::before {
   content: "";
   position: fixed;
@@ -1477,13 +1477,14 @@
 }
 
 .gr-rail-root[data-signing-in] .gr-rail-sheet {
-  animation: rail-take 0.6s cubic-bezier(0.65, 0, 0.15, 1) forwards;
+  box-shadow: -32px 0 64px rgb(0 0 0 / 0.35);
+  animation: rail-plane-out 0.8s cubic-bezier(0.7, 0, 0.2, 1) forwards;
 }
 
 .gr-rail-root[data-signing-in]
   :is(.gr-rail-rail, .gr-rail-strip, .gr-rail-menu)
   > * {
-  animation: rail-contents-out 0.32s ease-in forwards;
+  animation: rail-contents-out 0.6s cubic-bezier(0.55, 0, 0.3, 1) forwards;
 }
 
 .gr-rail-root[data-signing-in] .gr-rail-strip-reveal,
@@ -1493,22 +1494,18 @@
 
 .gr-rail-root[data-signing-in] :is(.gr-rail-rail, .gr-rail-strip) {
   border-right-color: transparent;
-  transition: border-right-color 0.32s ease-in;
+  transition: border-right-color 0.4s ease;
 }
 
-@keyframes rail-take {
-  from {
-    clip-path: inset(0);
-  }
-
+@keyframes rail-plane-out {
   to {
-    clip-path: inset(0 0 0 100%);
+    translate: 100vw 0;
   }
 }
 
 @keyframes rail-contents-out {
   to {
     opacity: 0;
-    translate: -24px 0;
+    translate: -48px 0;
   }
 }

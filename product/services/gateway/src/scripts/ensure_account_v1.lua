@@ -10,7 +10,7 @@
 -- ARGV[6] balance_seeded_at, the ledger head the balance includes, as epoch milliseconds
 -- ARGV[7] balance_seeded_id, the ledger head's id
 -- ARGV[8] cyber_access, 'true' or 'false'
--- ARGV[9] cyber_access_version, organizations.updated_at as epoch microseconds
+-- ARGV[9] cyber_access_version, organizations.cyber_access_version monotonic counter
 -- ARGV[10..] ids of entries the balance includes that a replay from the seeded
 --            watermark fetches again, used only when the hash is created
 --

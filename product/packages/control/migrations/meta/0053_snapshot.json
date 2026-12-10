@@ -3144,6 +3144,13 @@
           "notNull": true,
           "default": false
         },
+        "cyber_access_version": {
+          "name": "cyber_access_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "metadata": {
           "name": "metadata",
           "type": "jsonb",

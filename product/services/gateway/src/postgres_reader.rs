@@ -235,7 +235,7 @@ select
       '{}'
     ),
     coalesce((to_jsonb(organizations)->>'cyber_access')::boolean, false),
-    floor(extract(epoch from organizations.updated_at) * 1000000)::bigint
+    coalesce((to_jsonb(organizations)->>'cyber_access_version')::bigint, 0)
 from organizations
 join billing_accounts on billing_accounts.organization_id = organizations.id
 left join lateral (

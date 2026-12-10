@@ -99,6 +99,9 @@ export const organizations = pgTable(
       mode: "date",
     }),
     cyberAccess: boolean("cyber_access").notNull().default(false),
+    cyberAccessVersion: bigint("cyber_access_version", { mode: "number" })
+      .notNull()
+      .default(0),
     metadata: jsonb("metadata")
       .$type<OrganizationMetadata>()
       .default({ schema_version: 1 })

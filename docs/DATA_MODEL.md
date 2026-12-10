@@ -835,7 +835,7 @@ Valkey key at seed: `account:{settlement-0}:<organization_id>`.
 | `billing_mode`              | `prepaid`, `invoiced`              |
 | `balance`                   | bigint                             |
 | `cyber_access`              | boolean (`"true"`, `"false"`)      |
-| `cyber_access_version`      | `organizations.updated_at` epoch microseconds |
+| `cyber_access_version`      | `organizations.cyber_access_version` monotonic counter |
 | `cyber_access_refreshed_at` | epoch milliseconds                 |
 
 ## 17. `GatewayWorkspace`

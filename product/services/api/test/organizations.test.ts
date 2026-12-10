@@ -508,6 +508,7 @@ describe("cyber access requests", () => {
   const cyberRecord = {
     ...modelRecord,
     id: "kimi-k3.1-pro-cyber",
+    aliases: ["kimi-k3.1-pro-abliterated"],
     name: "Kimi K3.1 Pro Cyber",
     requiresCyberAccess: true,
   };
@@ -604,7 +605,7 @@ describe("cyber access requests", () => {
     });
 
     const withDetails = await postJson(app, endpoint, {
-      model_id: "  kimi-k3.1-pro-cyber  ",
+      model_id: "  Kimi-K3.1-Pro-Abliterated  ",
     });
 
     expect(withDetails.status).toBe(200);

@@ -180,7 +180,7 @@ impl GatewayError {
             Self::WorkspaceArchived => "The workspace is archived.",
             Self::OrganizationSuspended => "The organization is suspended.",
             Self::ModelApprovalRequired => {
-                "This model requires approval. Request access in the Gradiated models catalog."
+                "This model requires approval. Request access in your Gradiated organization settings."
             }
             Self::ProviderUnavailable => "The provider connection failed.",
             Self::ProviderTimeout => "The provider request timed out.",

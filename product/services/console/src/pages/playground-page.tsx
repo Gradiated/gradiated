@@ -67,10 +67,13 @@ export const PlaygroundPage = () => {
   const decisions = useDecisionRuns(workspaceId);
 
   // A model in the URL wins; otherwise reopen the last one used here.
+  // Keep an approval-locked selection visible rather than silently switching models.
+  const requestedModelId = search.model ?? stored?.model;
   const model =
     models.find(
       (entry) =>
-        entry.available && entry.id === (search.model ?? stored?.model),
+        (entry.available || entry.requiresApproval) &&
+        entry.id === requestedModelId,
     ) ?? models.find((entry) => entry.available);
   const modelId = model?.id;
 
@@ -217,9 +220,13 @@ export const PlaygroundPage = () => {
                 <Conversation messages={chat.messages} model={model} />
                 <div className="border-t p-3">
                   <ChatComposer
-                    disabled={!model}
+                    disabled={!model || !model.available}
                     streaming={chat.streaming}
-                    placeholder={`Message ${model?.label ?? "the model"}`}
+                    placeholder={
+                      model?.requiresApproval
+                        ? "Approval required before messaging this model"
+                        : `Message ${model?.label ?? "the model"}`
+                    }
                     onStop={chat.stop}
                     tools={
                       <McpPicker mcp={mcp} toolsSupported={toolsSupported} />

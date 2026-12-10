@@ -342,6 +342,7 @@ export const createOrganizationStore = (database: ControlDatabase) => {
         .update(organizations)
         .set({
           cyberAccess: update.cyber_access,
+          cyberAccessVersion: sql`${organizations.cyberAccessVersion} + 1`,
           updatedAt: new Date(),
         })
         .where(

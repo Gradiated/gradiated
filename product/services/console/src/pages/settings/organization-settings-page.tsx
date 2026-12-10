@@ -82,9 +82,10 @@ export const OrganizationSettingsPage = () => {
             onSave={(domain) => save({ auto_join_domain: domain })}
           />
           <CyberAccessSetting
-            key={`${selectedOrganization.id}:${selectedOrganization.cyber_access}`}
+            key={`${selectedOrganization.id}:${selectedOrganization.cyber_access}:${selectedOrganization.status}`}
             organizationId={selectedOrganization.id}
             organizationName={selectedOrganization.name}
+            active={selectedOrganization.status === "active"}
             approved={selectedOrganization.cyber_access}
             requestedModelId={search.requestCyberAccess}
           />
@@ -151,20 +152,24 @@ const AutoJoinSetting = ({
 const CyberAccessSetting = ({
   organizationId,
   organizationName,
+  active,
   approved,
   requestedModelId,
 }: {
   organizationId: string;
   organizationName: string;
+  active: boolean;
   approved: boolean;
   requestedModelId?: string | undefined;
 }) => {
-  const [open, setOpen] = useState(Boolean(requestedModelId) && !approved);
+  const [open, setOpen] = useState(
+    Boolean(requestedModelId) && active && !approved,
+  );
   const [requested, setRequested] = useState(false);
 
   useEffect(() => {
-    if (requestedModelId && !approved) setOpen(true);
-  }, [requestedModelId, approved]);
+    if (requestedModelId && active && !approved) setOpen(true);
+  }, [requestedModelId, active, approved]);
 
   const submit = useMutation({
     mutationFn: () =>
@@ -202,14 +207,16 @@ const CyberAccessSetting = ({
         <p className="mt-1 text-sm leading-5 text-muted-foreground">
           {approved
             ? `${organizationName} is approved to call cyber models.`
-            : "Cyber models require manual approval before your organization's API keys can call them."}
+            : !active
+              ? "Only active organizations can request cyber model access."
+              : "Cyber models require manual approval before your organization's API keys can call them."}
         </p>
       </div>
       {!approved ? (
         <Button
           variant="outline"
           size="sm"
-          disabled={requested}
+          disabled={!active || requested}
           onClick={() => setOpen(true)}
         >
           {requested ? "Requested" : "Request access"}

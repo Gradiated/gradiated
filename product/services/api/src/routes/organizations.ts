@@ -190,13 +190,17 @@ export const registerOrganizationRoutes = (
 
       let validatedModelId: string | undefined;
       if (input.model_id) {
+        const requested = input.model_id.toLowerCase();
         const models = await catalogBilling.listModels();
         const model = models.find(
           (record) =>
             record.organizationId === null &&
             record.status !== "retired" &&
             record.requiresCyberAccess &&
-            record.id === input.model_id,
+            (record.id.toLowerCase() === requested ||
+              record.aliases.some(
+                (alias) => alias.toLowerCase() === requested,
+              )),
         );
         if (!model)
           throw new ApiProblem(problems.notFound("Cyber model not found."));

@@ -2,7 +2,7 @@ import NiceModal, {
   useModal,
   type NiceModalHocProps,
 } from "@ebay/nice-modal-react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/pixel-icons";
 import { useState, type FC, type FormEvent } from "react";
 
 import {

@@ -1965,12 +1965,83 @@
 .gr-dx-pipe {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: calc(0.6 * var(--u));
+  gap: calc(0.75 * var(--u));
+}
+
+.gr-dx-pipe-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.gr-dx-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gr-dx-pipe-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.gr-dx-pipe-stat-dot {
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: var(--radius-full);
+  background: var(--color-interactive);
+}
+
+.gr-dx-pipe-stat--warn {
+  border-color: color-mix(
+    in srgb,
+    var(--color-emphasis) 35%,
+    var(--color-rule)
+  );
+  color: var(--color-emphasis);
+}
+
+.gr-dx-pipe-stat--warn .gr-dx-pipe-stat-dot {
+  background: var(--color-emphasis);
+}
+
+.gr-dx-pipe-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .gr-dx-pipe-chart {
+  display: block;
   width: 100%;
+  min-width: 520px;
   height: auto;
+  overflow: visible;
+}
+
+.gr-dx-pipe-lane {
+  fill: var(--color-text-muted);
+  font-family: var(--font-code);
+  font-size: 11px;
+}
+
+.gr-dx-pipe-track {
+  stroke: var(--color-rule);
+  stroke-width: 1;
 }
 
 .gr-dx-pipe-bar {
@@ -1982,65 +2053,107 @@
 }
 
 .gr-dx-pipe-bar--idle {
-  fill: none;
+  fill: color-mix(in srgb, var(--color-emphasis) 8%, transparent);
   stroke: var(--color-emphasis);
+  stroke-width: 1.25;
   stroke-dasharray: 4 3;
 }
 
-.gr-dx-pipe-label {
-  fill: var(--color-text-muted);
+.gr-dx-pipe-bar-text {
+  fill: var(--color-inverse);
   font-family: var(--font-code);
   font-size: 11px;
+  font-weight: 500;
+}
+
+.gr-dx-pipe-bar-text--idle {
+  fill: var(--color-emphasis);
+}
+
+.gr-dx-pipe-saved-bar {
+  fill: color-mix(in srgb, var(--color-text-muted) 6%, transparent);
+  stroke: var(--color-rule);
+  stroke-dasharray: 3 3;
+}
+
+.gr-dx-pipe-saved-label {
+  fill: var(--color-text-muted);
+  font-family: var(--font-code);
+  font-size: 10.5px;
 }
 
 .gr-dx-pipe-call {
   fill: var(--color-text);
   font-family: var(--font-code);
   font-size: 11px;
+  font-weight: 500;
 }
 
-.gr-dx-pipe-hop {
-  stroke: var(--color-text-muted);
-  stroke-width: 1.25;
+.gr-dx-pipe-call--opt {
+  fill: var(--color-interactive);
 }
 
-.gr-dx-pipe-head {
+.gr-dx-pipe-call--return {
+  fill: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.gr-dx-pipe-leader {
+  stroke: var(--color-rule);
+  stroke-width: 1;
+}
+
+.gr-dx-pipe-node {
+  fill: var(--color-text);
+}
+
+.gr-dx-pipe-node--opt {
+  fill: var(--color-interactive);
+}
+
+.gr-dx-pipe-node--return {
   fill: var(--color-text-muted);
 }
 
-.gr-dx-datum-scroll {
-  overflow-x: auto;
+.gr-dx-pipe-hop {
+  stroke: var(--color-text);
+  stroke-width: 1.35;
 }
 
-.gr-root .gr-dx-datum table {
-  width: auto;
-  border-collapse: collapse;
+.gr-dx-pipe-hop--opt {
+  stroke: var(--color-interactive);
+}
+
+.gr-dx-pipe-hop--return {
+  stroke: var(--color-text-muted);
+}
+
+.gr-dx-pipe-hop--up {
+  stroke-dasharray: 3 2.5;
+}
+
+.gr-dx-pipe-head {
+  fill: var(--color-text);
+}
+
+.gr-dx-pipe-head--opt {
+  fill: var(--color-interactive);
+}
+
+.gr-dx-pipe-head--return {
+  fill: var(--color-text-muted);
+}
+
+.gr-dx-pipe-time {
+  fill: var(--color-text-muted);
   font-family: var(--font-code);
-  font-size: 0.75rem;
+  font-size: 10px;
 }
 
-.gr-root .gr-dx-datum th,
-.gr-root .gr-dx-datum td {
-  padding: 0.35em 0.55em;
-  border: 0;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.gr-root .gr-dx-datum th {
-  padding-inline-start: 0;
-  color: var(--color-text-muted);
-  font-weight: 400;
-  text-align: left;
-}
-
-.gr-dx-datum td[data-trained] {
-  background: color-mix(in srgb, var(--color-interactive) 14%, transparent);
-}
-
-.gr-root .gr-dx-datum code {
-  padding: 0;
-  background: none;
+.gr-root .gr-dx-pipe .gr-dx-caption {
+  margin-block-start: 0;
+  padding-block-start: calc(0.65 * var(--u));
+  border-block-start: 1px solid var(--color-rule);
 }
 
 /* -- decision examples ------------------------------------------------------- */

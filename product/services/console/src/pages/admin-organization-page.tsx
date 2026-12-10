@@ -1,7 +1,7 @@
 import NiceModal from "@ebay/nice-modal-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/pixel-icons";
 import { toast } from "sonner";
 
 import {

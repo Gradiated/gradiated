@@ -16,7 +16,7 @@ import {
   Plus,
   Trash2,
   TriangleAlert,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -276,7 +276,6 @@ const VersionReport = ({
     <ConsolePage
       page="tasks"
       title={version.name}
-      width="wide"
       description={`${report.data?.title ? `${report.data.title} · ` : ""}Delivered ${new Date(
         version.created_at,
       ).toLocaleDateString(undefined, { dateStyle: "medium" })}`}
@@ -542,7 +541,7 @@ const VersionReport = ({
                         candidate.is_production
                           ? "bg-[#3f6d8f]"
                           : candidate.id === version.id
-                            ? "bg-[#6e7f31]"
+                            ? "bg-success"
                             : "bg-muted-foreground/30"
                       }`}
                     />

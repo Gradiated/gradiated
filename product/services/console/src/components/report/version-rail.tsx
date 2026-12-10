@@ -3,7 +3,7 @@ import {
   type CatalogEntry,
 } from "@gradiated/contracts/model-catalog";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "@/components/pixel-icons";
 import type { ReactNode } from "react";
 
 import { modelsQuery } from "@/api/queries";

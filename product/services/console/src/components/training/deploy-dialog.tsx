@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CircleCheck, Clock, LoaderCircle } from "lucide-react";
+import { CircleCheck, Clock, LoaderCircle } from "@/components/pixel-icons";
 import { useId, useState, type FormEvent } from "react";
 
 import { DeployUnavailableError } from "@/api/grad";
@@ -69,7 +69,7 @@ export const DeployDialog = ({
           <>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <CircleCheck className="size-5 text-[#6e7f31]" />
+                <CircleCheck className="size-5 text-success" />
                 Published
               </DialogTitle>
               <DialogDescription>

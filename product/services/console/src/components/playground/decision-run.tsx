@@ -1,4 +1,4 @@
-import { CircleAlert, LoaderCircle, Undo2 } from "lucide-react";
+import { CircleAlert, LoaderCircle, Undo2 } from "@/components/pixel-icons";
 
 import { Timestamp } from "@/components/timestamp";
 import { Button } from "@/components/ui/button";

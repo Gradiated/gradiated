@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { KeyRound } from "lucide-react";
+import { KeyRound } from "@/components/pixel-icons";
 import { useState } from "react";
 import { toast } from "sonner";
 

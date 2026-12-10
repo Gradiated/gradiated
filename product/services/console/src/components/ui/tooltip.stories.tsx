@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Info } from "lucide-react";
+import { Info } from "@/components/pixel-icons";
 
 import { Canvas } from "@/stories/states";
 import { Button } from "./button";

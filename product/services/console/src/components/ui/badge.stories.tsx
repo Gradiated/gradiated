@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck } from "@/components/pixel-icons";
 
 import { State, States } from "@/stories/states";
 import { Badge } from "./badge";

@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, LoaderCircle } from "@/components/pixel-icons";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -189,4 +189,10 @@ export const TableCard = ({
     <div className="overflow-x-auto">{children}</div>
     {footer}
   </section>
+);
+
+export const QuickstartButton = () => (
+  <Button asChild>
+    <Link to="/quickstart">Start the quickstart</Link>
+  </Button>
 );

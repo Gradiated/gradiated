@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { ExternalLink, LoaderCircle } from "lucide-react";
+import { ExternalLink, LoaderCircle } from "@/components/pixel-icons";
 import type { ReactNode } from "react";
 
 import { createPaymentMethodSession, type BillingAccount } from "@/api/queries";
@@ -68,7 +68,7 @@ const StatusBadge = ({ on }: { on: boolean }) => (
     <span
       className={cn(
         "size-1.5 rounded-full",
-        on ? "bg-[#7a9a1f]" : "bg-muted-foreground/40",
+        on ? "bg-success" : "bg-muted-foreground/40",
       )}
     />
     {on ? "On" : "Off"}

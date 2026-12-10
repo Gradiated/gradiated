@@ -1,6 +1,10 @@
 import { modelDisplayName } from "@gradiated/contracts/model-catalog";
 import { TrafficChart } from "./traffic-chart";
-import { ChevronDown, FlaskConical, MoreHorizontal } from "lucide-react";
+import {
+  ChevronDown,
+  FlaskConical,
+  MoreHorizontal,
+} from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { UntrainedTaskState } from "@/components/fine-tuning/untrained-task-state";
@@ -154,7 +158,7 @@ const CurrentVersion = ({
                 : modelName(task.name, version.name)}
             </h2>
             {version.is_production ? (
-              <Badge className="bg-[#6e7f31] text-white hover:bg-[#6e7f31]">
+              <Badge className="bg-success text-white hover:bg-success">
                 Production
               </Badge>
             ) : (

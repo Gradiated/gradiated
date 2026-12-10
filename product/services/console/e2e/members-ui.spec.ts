@@ -326,13 +326,13 @@ test("settings groups stay labelled on mobile", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Invite" })).toBeVisible();
 });
 
-test("an invited user joins and lands on Models", async ({ page }) => {
+test("an invited user joins and lands on Models (/tasks)", async ({ page }) => {
   const { requests } = await setup(page, { email: "morgan@acme.com" });
 
   await page.goto(`/invitations/accept?token=${token}`);
   await page.getByRole("button", { name: "Join Acme" }).click();
 
-  await expect(page).toHaveURL(/\/models$/);
+  await expect(page).toHaveURL(/\/tasks$/);
   expect(
     requests.find((request) => request.path === "/api/v1/invitations/accept")
       ?.body,
@@ -683,7 +683,7 @@ test("impersonation, return and sign-out synchronize identity across tabs", asyn
   }
 
   await page.getByRole("button", { name: "Account menu" }).click();
-  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Log out", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(other).toHaveURL(/\/login\?next=%2Fadmin$/);
 });

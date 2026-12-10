@@ -9,7 +9,7 @@ test("account menus create and select organizations and workspaces", async ({
 
   const accountMenu = page.getByRole("button", { name: "Account menu" });
   await accountMenu.click();
-  await page.getByRole("menuitem", { name: "Change organization" }).hover();
+  await page.getByRole("menuitem", { name: "Switch organization" }).hover();
   await expect(
     page.getByRole("menuitem", { name: account.organizationName }),
   ).toBeVisible();
@@ -35,7 +35,7 @@ test("account menus create and select organizations and workspaces", async ({
   const workspaceMenu = page.getByRole("button", { name: "Workspace menu" });
   await expect(workspaceMenu).toContainText("Default");
   await accountMenu.click();
-  await page.getByRole("menuitem", { name: "Change organization" }).hover();
+  await page.getByRole("menuitem", { name: "Switch organization" }).hover();
   await expect(
     page.getByRole("menuitem", { name: organizationName }),
   ).toBeVisible();
@@ -110,7 +110,8 @@ test("settings save organization and workspace names across reloads", async ({
   page,
 }) => {
   await page.goto("/api-keys");
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeVisible();

@@ -195,6 +195,7 @@ export const problems = {
 const PUBLISH_CONFLICTS = new Set<PublishErrorCode>([
   "artifact_checksum_mismatch",
   "model_base_mismatch",
+  "model_name_taken",
   "version_name_taken",
   "version_in_production",
 ]);

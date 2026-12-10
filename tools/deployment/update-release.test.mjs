@@ -44,6 +44,12 @@ async function fixture() {
     path.join(gpu, "gpu-fleet.yaml"),
     "image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product:gpu-fleet-release-required\n",
   );
+  const training = path.join(workloads, "../training");
+  await mkdir(training, { recursive: true });
+  await writeFile(
+    path.join(training, "training-autoscaler.yaml"),
+    "image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product:training-autoscaler-release-required\n",
+  );
   await writeFile(
     path.join(workloads, "kustomization.yaml"),
     "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\n# deployment-images:start\n# deployment-images:end\n",

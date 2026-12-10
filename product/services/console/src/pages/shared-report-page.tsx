@@ -1,7 +1,7 @@
 import { VERSION_REPORT_FILE } from "@gradiated/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/pixel-icons";
 import { useMemo } from "react";
 
 import {

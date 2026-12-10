@@ -5,13 +5,15 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { ArrowRight, LoaderCircle } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { LoaderCircle } from "@/components/pixel-icons";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { updateOrganization, type CurrentUser } from "@/api/queries";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { AuthCard } from "@/components/auth-card";
+import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
@@ -28,8 +30,10 @@ import {
   useFollowingSlug,
 } from "@/components/organization-slug-field";
 import { httpStatus } from "@/lib/errors";
+import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import {
   organizationToOnboard,
+  organizationToRevisit,
   suggestedOrganizationName,
 } from "@/lib/onboarding";
 import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
@@ -39,6 +43,9 @@ import {
   chooseAccount,
   parseOnboardingSearch,
 } from "@/lib/engineer-onboarding";
+import { Split } from "@/onboarding/split";
+import { Stage } from "@/onboarding/stage";
+import { WelcomeScreen } from "@/onboarding/welcome-screen";
 import { PostTrainingOnboarding } from "@/pages/engineer-onboarding/post-training-onboarding";
 import { useWorkspaceSelection } from "@/store/workspace-selection";
 
@@ -50,18 +57,27 @@ export const OnboardingPage = () => {
     organization: requestedOrganization,
     from,
     next,
+    step,
   } = parseOnboardingSearch(useSearch({ from: "/onboarding" }));
   const router = useRouter();
+  const navigate = useNavigate();
   const postTraining = journey === POST_TRAINING_JOURNEY;
   const { user, signOut } = useSession();
   const me = useCurrentUser();
   const [onboarded, setOnboarded] = useState<string>();
+  const [welcomed, setWelcomed] = useState(false);
+  const finishWelcome = useCallback(() => setWelcomed(true), []);
+  const [setUp, setSetUp] = useState(false);
   /* Post-training sets up only the organization it will use: none until one
      is picked from several, and only an active one the user administers. */
   const choice =
     postTraining && user ? chooseAccount(user, requestedOrganization) : null;
+  /* Back from the quickstart, until the organization is saved again. */
+  const revisiting = step === "organization" && !postTraining && !setUp;
   const organization = !choice
-    ? organizationToOnboard(user, requestedOrganization)
+    ? revisiting
+      ? organizationToRevisit(user, requestedOrganization)
+      : organizationToOnboard(user, requestedOrganization)
     : choice.kind === "ready"
       ? organizationToOnboard(user, choice.account.organizationId)
       : undefined;
@@ -98,19 +114,72 @@ export const OnboardingPage = () => {
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
         </main>
       );
-    return <Navigate to="/models" />;
+    return (
+      <Navigate to={setUp && TRAINING_AVAILABLE ? "/quickstart" : "/tasks"} />
+    );
   }
 
   return (
     <>
       <ImpersonationBanner user={user} />
-      {organization ? (
+      {organization && !postTraining && !welcomed && !revisiting ? (
+        <WelcomeScreen
+          userId={user.id}
+          name={user.name}
+          onStart={finishWelcome}
+        />
+      ) : organization && !postTraining ? (
+        <Stage home={false} footer={false}>
+          <Split
+            pose="org"
+            title="Organization setup"
+            lede={
+              <p>
+                Your organization holds your team&apos;s workspaces, API keys
+                and billing. You can change this later in Settings.
+              </p>
+            }
+            {...(revisiting && TRAINING_AVAILABLE
+              ? {
+                  actions: (
+                    <button
+                      className="stage-link"
+                      data-caps
+                      onClick={() => void navigate({ to: "/quickstart" })}
+                      type="button"
+                    >
+                      Back to quickstart
+                      <PixelArrow />
+                    </button>
+                  ),
+                }
+              : {})}
+          >
+            <Card className="stage-card overflow-hidden p-0">
+              <CardContent className="p-0">
+                <OrganizationSetup
+                  key={organization.id}
+                  stage
+                  user={user}
+                  organization={organization}
+                  next={next}
+                  onSetUp={() => setSetUp(true)}
+                  onOnboarded={undefined}
+                  onSignOut={() => void signOut()}
+                />
+              </CardContent>
+            </Card>
+          </Split>
+        </Stage>
+      ) : organization ? (
         <AuthCard>
           <OrganizationSetup
+            key={organization.id}
             user={user}
             organization={organization}
             next={next}
-            onOnboarded={postTraining ? setOnboarded : undefined}
+            onSetUp={() => setSetUp(true)}
+            onOnboarded={setOnboarded}
             onSignOut={() => void signOut()}
           />
         </AuthCard>
@@ -126,22 +195,42 @@ export const OnboardingPage = () => {
 };
 
 const OrganizationSetup = ({
+  stage = false,
   user,
   organization,
   next,
+  onSetUp,
   onSignOut,
   onOnboarded,
 }: {
+  stage?: boolean;
   user: CurrentUser;
   organization: CurrentUser["organizations"][number];
   next?: string | undefined;
+  onSetUp: () => void;
   onSignOut: () => void;
   onOnboarded: ((organizationId: string) => void) | undefined;
 }) => {
   const domain = user.company_email_domain;
-  const [name, setName] = useState(suggestedOrganizationName(domain));
-  const slug = useFollowingSlug(name);
-  const [autoJoin, setAutoJoin] = useState(true);
+  const [name, setName] = useState(() =>
+    organization.onboarding_completed
+      ? organization.name
+      : suggestedOrganizationName(domain),
+  );
+  const slug = useFollowingSlug(
+    name,
+    organization.onboarding_completed ? organization.slug : undefined,
+  );
+  /* On a revisit, keep the organization's saved joining policy: renaming
+     it mustn't quietly turn auto-join back on. */
+  const revisit = organization.onboarding_completed;
+  const savedAutoJoin = organization.auto_join_domain !== null;
+  const [autoJoin, setAutoJoin] = useState(() =>
+    revisit ? savedAutoJoin : true,
+  );
+  const autoJoinDomain =
+    revisit && savedAutoJoin ? organization.auto_join_domain : domain;
+  const selected = useWorkspaceSelection((s) => s.organizationId);
   const client = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
@@ -153,10 +242,15 @@ const OrganizationSetup = ({
       updateOrganization(organization.id, {
         name: name.trim(),
         slug: slug.slug,
-        ...(domain ? { auto_join_domain: autoJoin ? domain : null } : {}),
+        /* First setup sets the policy. A revisit sends it only if the
+           checkbox changed: the saved domain may not be this admin's. */
+        ...(autoJoinDomain && (!revisit || autoJoin !== savedAutoJoin)
+          ? { auto_join_domain: autoJoin ? autoJoinDomain : null }
+          : {}),
         onboarding_completed: true,
       }),
     onSuccess: async (updated) => {
+      onSetUp();
       onOnboarded?.(updated.id);
       client.setQueryData<CurrentUser>(
         queryKeys.me,
@@ -168,8 +262,12 @@ const OrganizationSetup = ({
             ),
           },
       );
-      selectOrganization(updated.id);
-      selectWorkspace(updated.default_workspace_id);
+      /* Back in the organization already being worked in, keep its
+         workspace (the quickstart may be running in another one). */
+      if (!revisit || selected !== updated.id) {
+        selectOrganization(updated.id);
+        selectWorkspace(updated.default_workspace_id);
+      }
       if (onOnboarded) return;
 
       if (next) {
@@ -177,7 +275,7 @@ const OrganizationSetup = ({
         return;
       }
 
-      await navigate({ to: "/models", search: { welcome: true } });
+      await navigate({ to: TRAINING_AVAILABLE ? "/quickstart" : "/tasks" });
     },
   });
 
@@ -190,13 +288,26 @@ const OrganizationSetup = ({
     <form className="p-6 md:p-9" onSubmit={submit}>
       <FieldGroup>
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold tracking-tight">
-            Set up your organization
-          </h1>
-          <p className="text-sm leading-6 text-muted-foreground">
-            Your organization holds your team&apos;s workspaces, API keys and
-            billing. You can change this later in Settings.
-          </p>
+          {stage ? (
+            <>
+              <h2 className="text-2xl font-bold tracking-tight">
+                Set up your org
+              </h2>
+              <p className="leading-6 text-muted-foreground">
+                Name it after your company, or yourself if it&apos;s just you.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold tracking-tight">
+                Set up your organization
+              </h1>
+              <p className="text-sm leading-6 text-muted-foreground">
+                Your organization holds your team&apos;s workspaces, API keys
+                and billing. You can change this later in Settings.
+              </p>
+            </>
+          )}
         </div>
         <Field>
           <FieldLabel htmlFor="organization-name">Organization name</FieldLabel>
@@ -213,7 +324,7 @@ const OrganizationSetup = ({
             data-1p-ignore="true"
             disabled={save.isPending}
           />
-          {domain ? null : (
+          {autoJoinDomain ? null : (
             <FieldDescription>
               Your company or project name. Just you? Use your own name.
             </FieldDescription>
@@ -224,7 +335,7 @@ const OrganizationSetup = ({
           slug={slug}
           disabled={save.isPending}
         />
-        {domain ? (
+        {autoJoinDomain ? (
           <Field
             orientation="horizontal"
             className="rounded-lg border bg-muted/30 p-4"
@@ -237,12 +348,12 @@ const OrganizationSetup = ({
             />
             <FieldContent>
               <FieldLabel htmlFor="auto-join">
-                Let anyone with an @{domain} email join
+                Let anyone with an @{autoJoinDomain} email join
               </FieldLabel>
               <FieldDescription>
                 Teammates who sign in with a verified{" "}
                 <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                  @{domain}
+                  @{autoJoinDomain}
                 </code>{" "}
                 address are added to {name.trim() || "your organization"} as
                 members automatically.
@@ -261,7 +372,7 @@ const OrganizationSetup = ({
               <LoaderCircle className="size-4 animate-spin" />
             ) : null}
             Continue
-            {save.isPending ? null : <ArrowRight className="size-4" />}
+            {save.isPending ? null : <PixelArrow />}
           </Button>
           <p className="text-center text-sm text-muted-foreground">
             Signed in as {user.email} ·{" "}

@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 
 const DOT = {
   neutral: "border-muted-foreground/50 bg-card",
-  active: "border-[#7a9a1f] bg-[#7a9a1f]",
-  success: "border-[#7a9a1f] bg-[#7a9a1f]",
+  active: "border-success bg-success",
+  success: "border-success bg-success",
   warning: "border-[#c48a12] bg-[#c48a12]",
   danger: "border-destructive bg-destructive",
 } as const;
@@ -27,7 +27,6 @@ export const RunTimeline = ({
   return (
     <SectionCard
       title="Timeline"
-      description="Phases and attempts, newest first."
       actions={live}
       contentClassName="max-h-[440px] overflow-y-auto"
     >

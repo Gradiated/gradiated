@@ -48,7 +48,7 @@ test("an admin invites someone who joins from the emailed link", async ({
   await invitee
     .getByRole("button", { name: `Open ${account.organizationName}` })
     .click();
-  await expect(invitee).toHaveURL(/\/models$/);
+  await expect(invitee).toHaveURL(/\/tasks$/);
   await context.close();
 
   await page.reload();

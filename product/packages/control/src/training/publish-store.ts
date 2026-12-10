@@ -14,7 +14,7 @@ import {
   VersionRecordSchema,
   VersionUpdateSchema,
 } from "./records.js";
-import { isTakenModelName, TAKEN_MODEL_NAME } from "./model-names.js";
+import { isTakenModelName } from "./model-names.js";
 
 const artifactIdOf = sql`${taskVersions.adapter}->'source'->>'artifact_id'`;
 
@@ -136,7 +136,7 @@ export const createPublishStore = (database: ControlDatabase) => ({
       })
       .catch((error: unknown) => {
         if (isTakenModelName(error))
-          throw new ControlServiceError("conflict", TAKEN_MODEL_NAME, error);
+          return { outcome: "model_name_taken" as const, cause: error };
         throw error;
       });
   },

@@ -1,63 +1,121 @@
-# Deploying
+# Deployments
 
-<DocsLead>
-  Deploy decision models to Gradiated Cloud with `grad deploy`, or serve any
-  trained artifact on your own vLLM or SGLang fleet.
-</DocsLead>
+<DocsLead>Deploy your model with one command</DocsLead>
 
-Every training run exports a versioned, immutable `Artifact` (`fast-diff-merge@2026-11-26-1`). Deploy a decision model to Gradiated Cloud with `grad deploy`, or download any artifact and serve it on your own GPUs.
+Once you're happy with a training run, use the `grad deploy` command to put your model on Gradiated Cloud.
 
-<DocsRunLifecycle start="artifact" />
+If you'd rather run your model on your own GPUs, then download it instead. See [Self-hosting](/docs/training/self-hosting/).
 
-## Serve it yourself
-
-`grad artifacts download` verifies the bundle's SHA-256 and extracts standard weights. SFT, DPO, GRPO, distillation, and Trainer runs export a Hugging Face PEFT LoRA (`adapter_config.json`, `adapter_model.safetensors`, stamped with accurate `recipe_kind`). Pass `--max-lora-rank 32` to match `grad`'s default rank:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="vLLM">
+## Deploy a model
 
 ```bash
-grad artifacts download fast-diff-merge@2026-11-26-1 --output ./fast-diff-merge
-
-vllm serve Qwen/Qwen3-8B \
-  --enable-lora --max-lora-rank 32 \
-  --lora-modules fast-diff-merge=./fast-diff-merge
+grad deploy <run> --model <your-model-name>
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="SGLang">
+This publishes your model as `<your-org>/<your-model-name>`. Gradiated Cloud loads and tests it before it goes live, which can take a few minutes. When it's done, `grad deploy` prints an example of how to call it.
 
-```bash
-grad artifacts download fast-diff-merge@2026-11-26-1 --output ./fast-diff-merge
+You can also deploy the latest with `<your-artifact-name>@latest`.
 
-python -m sglang.launch_server \
-  --model-path Qwen/Qwen3-8B \
-  --enable-lora --max-lora-rank 32 \
-  --lora-paths fast-diff-merge=./fast-diff-merge
-```
+## Sending requests to your model
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Python">
+Both the [Anthropic](/docs/anthropic-sdk/) and [OpenAI](/docs/openai-sdk/) SDKs allow you to set the `base_url` for the client.
+You can point either of these clients at your deployed model and add your Gradiated API key. Similarly, for decision models, you can use the [TypeSafe SDK](/docs/systemone-sdk/) client.
+
+<DocsCodeTabs action={<DocsApiKeyAction />}>
+  <DocsCodeTab label="OpenAI SDK">
 
 ```python
-from grad import Grad
+from openai import OpenAI
+import os
 
-client = Grad()
-art = client.artifacts.get("fast-diff-merge@2026-11-26-1")
-art.download("./fast-diff-merge")
+client = OpenAI(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+)
 
-print(art.manifest["base_model_repo"], art.manifest["base_model_revision"])
+response = client.chat.completions.create(
+    model="<your-org>/<your-model-name>",
+    messages=[{"role": "user", "content": "Where's my order #4417?"}],
+)
+
+print(response.choices[0].message.content)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Anthropic SDK">
+
+```python
+from anthropic import Anthropic
+import os
+
+client = Anthropic(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+)
+
+message = client.messages.create(
+    model="<your-org>/<your-model-name>",
+    max_tokens=256,
+    messages=[{"role": "user", "content": "Where's my order #4417?"}],
+)
+
+print(message.content[0].text)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeSafe SDK">
+
+```python
+import os
+from typesafe_sdk import Choice, TypeSafeClient
+
+with TypeSafeClient(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+    model="<your-org>/<your-model-name>",
+) as client:
+    response = client.system_one(
+        state={"ticket": "I was charged twice. Please fix this today."},
+        questions={
+            "category": Choice(
+                instructions="Choose the department for this ticket.",
+                criteria={
+                    "billing": "Charges or payments",
+                    "technical": "Something is broken",
+                    "other": "Anything else",
+                },
+            ),
+        },
+    )
+
+print(response.choices["category"].choice)
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-### Serving notes by model & bundle type
+## Model versions
 
-- **Pinning base weights:** Pass `--revision <base_model_revision>` from `manifest.json` to match the exact weights trained against.
-- **Merged exports:** Runs trained with `merge_on_export=True` (bases up to 2B) serve directly with `vllm serve ./fast-diff-merge`.
-- **Qwen3.5, Qwen3.6, Qwen3.8, and Gemma 4:** Load language-only LoRAs directly on the published multimodal checkpoint in vLLM (`vllm serve Qwen/Qwen3.5-9B --enable-lora --max-lora-rank 32 --lora-modules support-sft=./support-sft`; add `--limit-mm-per-prompt '{"image": 0, "video": 0, "audio": 0}'` for text-only serving). In `transformers`, load these bases with `AutoModelForImageTextToText` (or the architecture listed in `config.json`), not `AutoModelForCausalLM`.
-- **Thinking mode:** Serve with the model's published chat template; if you trained with `thinking="off"`, pass `chat_template_kwargs={"enable_thinking": false}`.
-- **Non-LoRA bundles:** Routers ship with the zero-dependency `RouterPolicy` class in both Python (`from grad import RouterPolicy`) and TypeScript (`import { RouterPolicy } from "@gradiated/grad"`), and routers, decision models, reward models, cartridges, and embedding encoders all have standalone reference loaders in the [artifact format spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md).
+Each deploy adds a version to your model. Versions are named after the run they came from, for example `2026-12-03-1`.
 
-Because every artifact version is immutable, rollbacks simply point your server or traffic router back at the previous version's directory. Log production outcomes to your observability tool and connect a [source](/docs/training/trajectories/#send-feedback-from-production) to close the training loop.
+A version can be:
+
+- **Production:** Requests to `<your-org>/<your-model-name>` go to this version.
+- **Available:** Tested and ready, but not receiving traffic. You can still call it directly by its version name.
+- **Pending:** Gradiated Cloud hasn't tested it yet.
+
+## Try a new version first
+
+```bash
+grad deploy <run> --model <your-model-name> --no-promote
+```
+
+This tests the new version without sending it any production traffic. The same command without `--no-promote` will make it live.
+
+## Roll back
+
+To go back to an earlier version, deploy it again:
+
+```bash
+grad deploy <your-artifact-name>@2026-12-01-1 --model <your-model-name>
+```

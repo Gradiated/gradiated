@@ -120,11 +120,12 @@ export const documents = {
   },
   "training-recipes": {
     title: "Recipes",
+    sidebarLabel: "Overview",
     path: "/docs/training/recipes/",
     Component: DocsTrainingRecipes,
   },
   "training-deploying": {
-    title: "Deploying",
+    title: "Deployments",
     path: "/docs/training/deploying/",
     Component: DocsTrainingDeploying,
   },
@@ -276,12 +277,17 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
     items: ["training-overview"],
   },
   {
-    heading: "Recipe guides",
-    items: ["recipe-router", "recipe-decision-model", "recipe-sft"],
+    heading: "Recipes",
+    items: [
+      "training-recipes",
+      "recipe-router",
+      "recipe-decision-model",
+      "recipe-sft",
+    ],
   },
   {
     heading: "Concepts",
-    items: ["training-trajectories", "training-recipes", "training-deploying"],
+    items: ["training-trajectories", "training-deploying"],
   },
   {
     heading: "Import data",

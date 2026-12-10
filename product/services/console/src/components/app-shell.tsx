@@ -1,9 +1,10 @@
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/pixel-icons";
 import type { ReactNode } from "react";
 
 import type { CurrentUser, Workspace } from "@/api/queries";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { AppSidebar } from "@/components/app-sidebar";
+import { NotificationsBell } from "@/components/notifications-bell";
 import { Button } from "@/components/ui/button";
 import {
   Breadcrumb,
@@ -43,7 +44,6 @@ export const AppShell = ({
     | "api-keys"
     | "billing"
     | "logs"
-    | "models"
     | "playground"
     | "tasks"
     | "training"
@@ -112,6 +112,7 @@ export const AppShell = ({
               </BreadcrumbList>
             </Breadcrumb>
           </div>
+          <NotificationsBell />
         </header>
         {children}
       </SidebarInset>

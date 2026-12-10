@@ -1,24 +1,17 @@
 import NiceModal from "@ebay/nice-modal-react";
 import { Link, useMatchRoute, type LinkProps } from "@tanstack/react-router";
 import {
-  Building2,
-  ChartNoAxesCombined,
   Check,
   ChevronsUpDown,
   Database,
   FlaskRound,
   KeyRound,
-  LogOut,
-  Logs,
   MessagesSquare,
-  PackageOpen,
   Plus,
   Rocket,
-  Settings,
   ShieldCheck,
-  WalletCards,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useState } from "react";
 
 import {
@@ -27,6 +20,7 @@ import {
   type CurrentUser,
   type Workspace,
 } from "@/api/queries";
+import { AccountMenuContent } from "@/components/account-menu";
 import { CreateNameDialog } from "@/components/create-name-dialog";
 import { CreateOrganizationDialog } from "@/components/create-organization-dialog";
 import { Logo } from "@/components/logo";
@@ -62,7 +56,8 @@ import { useScopeCreation } from "@/hooks/use-product-context";
 import type { SignOutResult } from "@/hooks/use-session";
 
 interface NavGroup {
-  label: string;
+  /* Shown above the items; the main navigation has none. */
+  label?: string;
   items: {
     to: NonNullable<LinkProps["to"]>;
     label: string;
@@ -71,9 +66,9 @@ interface NavGroup {
   }[];
 }
 
-const DEPLOYED_MODELS_ITEM: NavGroup["items"][number] = {
+const MODELS_ITEM: NavGroup["items"][number] = {
   to: "/tasks",
-  label: "Deployed models",
+  label: "Models",
   icon: Rocket,
 };
 
@@ -85,28 +80,28 @@ export const TRAINING_ITEMS: NavGroup["items"] = [
     icon: FlaskRound,
     activeRoutes: ["/training/runs", "/training/trainers"],
   },
-  DEPLOYED_MODELS_ITEM,
 ];
 
-const INFERENCE_GROUP: NavGroup = {
-  label: "Inference",
-  items: [
-    { to: "/models", label: "Models", icon: PackageOpen },
-    { to: "/playground", label: "Playground", icon: MessagesSquare },
-    { to: "/api-keys", label: "API keys", icon: KeyRound },
-    { to: "/usage", label: "Usage", icon: ChartNoAxesCombined },
-    { to: "/logs", label: "Logs", icon: Logs },
-    { to: "/billing", label: "Billing", icon: WalletCards },
-  ],
-};
-
-export const sidebarNavGroups = (gradTraining: boolean): NavGroup[] => [
-  {
-    label: "Training",
-    items: gradTraining ? TRAINING_ITEMS : [DEPLOYED_MODELS_ITEM],
-  },
-  INFERENCE_GROUP,
+const INFERENCE_ITEMS: NavGroup["items"] = [
+  { to: "/playground", label: "Playground", icon: MessagesSquare },
+  { to: "/api-keys", label: "API keys", icon: KeyRound },
 ];
+
+/* One list, in the order of the work: data, runs, the models they make,
+   then trying and calling them. Usage, Logs and Billing live in Settings. */
+export const sidebarNavItems = (gradTraining: boolean): NavGroup["items"] => [
+  ...(gradTraining ? TRAINING_ITEMS : []),
+  MODELS_ITEM,
+  ...INFERENCE_ITEMS,
+];
+
+/* The pages Settings (in the account menu) stands for. */
+export const SETTINGS_ROUTES = [
+  "/settings",
+  "/usage",
+  "/logs",
+  "/billing",
+] as const satisfies readonly NonNullable<LinkProps["to"]>[];
 
 export const AppSidebar = ({
   user,
@@ -127,8 +122,13 @@ export const AppSidebar = ({
 }) => {
   const { isMobile } = useSidebar();
   const matchRoute = useMatchRoute();
-  const groups = sidebarNavGroups(TRAINING_AVAILABLE);
+  const items = sidebarNavItems(TRAINING_AVAILABLE);
   const [signOutFailed, setSignOutFailed] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  /* Settings lives in the account menu: its trigger stands for it. */
+  const onSettings = SETTINGS_ROUTES.some((to) =>
+    Boolean(matchRoute({ to, fuzzy: true })),
+  );
   const { organizationCreated, workspaceCreated } = useScopeCreation();
   const selectedWorkspace = workspaces.find(
     (workspace) => workspace.id === workspaceId,
@@ -159,7 +159,7 @@ export const AppSidebar = ({
     });
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar className="app-sidebar" collapsible="icon">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -215,9 +215,7 @@ export const AppSidebar = ({
       </SidebarHeader>
 
       <SidebarContent>
-        {groups.map((group) => (
-          <NavSection key={group.label} group={group} />
-        ))}
+        <NavSection group={{ items }} />
       </SidebarContent>
 
       <SidebarFooter>
@@ -234,24 +232,13 @@ export const AppSidebar = ({
         ) : null}
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              asChild
-              tooltip="Settings"
-              isActive={Boolean(matchRoute({ to: "/settings", fuzzy: true }))}
-            >
-              <Link to="/settings">
-                <Settings />
-                <span>Settings</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <DropdownMenu>
+            <DropdownMenu open={accountOpen} onOpenChange={setAccountOpen}>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
                   size="lg"
                   className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                   aria-label="Account menu"
+                  isActive={onSettings}
                 >
                   <Avatar className="size-8 rounded-lg">
                     <AvatarFallback className="rounded-lg bg-muted text-xs">
@@ -268,55 +255,36 @@ export const AppSidebar = ({
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
-                className="min-w-56 rounded-lg"
+                className="w-72 rounded-xl"
                 side={isMobile ? "bottom" : "right"}
                 align="end"
                 sideOffset={4}
               >
-                <DropdownMenuLabel className="font-normal">
-                  <div className="grid gap-1">
-                    <span className="font-medium">{user?.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {user?.email}
-                    </span>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <Building2 />
-                    Change organization
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="min-w-56 rounded-lg">
-                    <DropdownMenuLabel className="text-xs text-muted-foreground">
-                      Organizations
-                    </DropdownMenuLabel>
-                    {user?.organizations.map((organization) => (
-                      <SwitcherItem
-                        key={organization.id}
-                        name={organization.name}
-                        selected={organization.id === organizationId}
-                        onSelect={() => onSelectOrganization(organization.id)}
+                <AccountMenuContent
+                  open={accountOpen}
+                  signOutFailed={signOutFailed}
+                  onSignOut={() => void signOut()}
+                  organizations={
+                    <>
+                      <DropdownMenuLabel className="text-xs text-muted-foreground">
+                        Organizations
+                      </DropdownMenuLabel>
+                      {user?.organizations.map((organization) => (
+                        <SwitcherItem
+                          key={organization.id}
+                          name={organization.name}
+                          selected={organization.id === organizationId}
+                          onSelect={() => onSelectOrganization(organization.id)}
+                        />
+                      ))}
+                      <DropdownMenuSeparator />
+                      <AddItem
+                        label="Add organization"
+                        onSelect={addOrganization}
                       />
-                    ))}
-                    <DropdownMenuSeparator />
-                    <AddItem
-                      label="Add organization"
-                      onSelect={addOrganization}
-                    />
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className={signOutFailed ? "text-destructive" : undefined}
-                  onSelect={(event) => {
-                    event.preventDefault();
-                    void signOut();
-                  }}
-                >
-                  <LogOut />
-                  {signOutFailed ? "Sign out failed. Retry" : "Sign out"}
-                </DropdownMenuItem>
+                    </>
+                  }
+                />
               </DropdownMenuContent>
             </DropdownMenu>
           </SidebarMenuItem>
@@ -338,7 +306,9 @@ const NavSection = ({
 
   return (
     <SidebarGroup className={className}>
-      <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+      {group.label ? (
+        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+      ) : null}
       <SidebarGroupContent>
         <SidebarMenu>
           {group.items.map(({ to, label, icon: Icon, activeRoutes }) => {

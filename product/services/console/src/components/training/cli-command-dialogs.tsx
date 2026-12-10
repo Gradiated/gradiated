@@ -1,4 +1,4 @@
-import { Check, Copy, Terminal } from "lucide-react";
+import { Check, Copy, Terminal } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { CodeSnippet } from "@/components/code-snippet";
@@ -275,7 +275,7 @@ export const CopyIdChip = ({
     >
       <span className="truncate">{id}</span>
       {copied ? (
-        <Check className="size-3 shrink-0 text-[#5b6f19]" />
+        <Check className="size-3 shrink-0 text-success" />
       ) : (
         <Copy className="size-3 shrink-0" />
       )}

@@ -3,7 +3,7 @@ import {
   type CatalogEntry,
 } from "@gradiated/contracts/model-catalog";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ArrowUpRight, Download } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { getAdapterDownload } from "@/api/tasks";

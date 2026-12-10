@@ -12,13 +12,6 @@ const pages = [
     recovered: "No active API keys",
   },
   {
-    path: "/models",
-    route: apiPathEndsWith("/api/v1/models"),
-    failure: "Could not load models.",
-    empty: "No models are currently available.",
-    recovered: "Price per 1M tokens",
-  },
-  {
     path: "/billing",
     route: apiPathEndsWith("/billing"),
     failure: "Could not load the balance.",

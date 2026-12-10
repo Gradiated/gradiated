@@ -2,13 +2,13 @@
 
 <DocsLead> Train small models that do one job well.</DocsLead>
 
-`grad` is our open-source post-training stack. Import your data, use our training recipes to train your own model, and download or deploy it to Gradiated Cloud.
+`grad` is our open-source post-training stack. Import your data, train a model, and download or deploy it to Gradiated Cloud.
 
-### Why !?
+### Why
 
-The best model for your task is a model that is:
+The best model for your task is a model that:
 
-- Very likely to succeed
+- Is very likely to succeed
 - Meets your latency requirements
 - Isn't prohibitively expensive for the use case
 
@@ -55,7 +55,7 @@ Much to learn, your model has.
 <DocsStep title="See what training will cost">
 
 ```bash
-grad train --plan --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off
+grad train --plan --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off
 ```
 
 Use the plan flag to estimate cost before training.
@@ -66,19 +66,27 @@ Use the plan flag to estimate cost before training.
 The following training run will spend a maximum of $0.05 of your $5.00 tutorial balance.
 
 ```bash
-grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.05 --wait
+grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.05 --wait
 ```
 
 Use `--max-cost-usd` to set a price cap.
 
 </DocsStep>
-<DocsStep title="Deploy and chat">
+<DocsStep title="Download or deploy">
+
+Download the trained `qwen/qwen3.5-0.8b` LoRA to serve on your own vLLM or SGLang instance (see [Deploying](/docs/training/deploying/)):
+
+```bash
+grad artifacts download yoda@latest --output ./yoda
+```
+
+For LoRA adapters trained on a Gradiated Cloud serving base (such as `z-ai/glm-5.3-flash` or `deepseek/deepseek-v4.1-flash-1017`), or for decision models (`gradiated/linden-1`) and routers, deploy directly to Cloud:
 
 ```bash
 grad deploy run_id
 ```
 
-Learned, you have. Your model, you must see. Chat in the playground you will.
+Learned, you have. Your model, you must see.
 
 </DocsStep>
 </DocsSteps>

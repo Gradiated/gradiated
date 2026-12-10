@@ -1,0 +1,95 @@
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { IntroAnimation } from "@/onboarding/intro-animation";
+import { Mascot } from "@/onboarding/mascot";
+import { PixelArrow } from "@/onboarding/pixel-arrow";
+import { Stage, useStageTheme } from "@/onboarding/stage";
+import { storageGet, storageSet } from "@/lib/safe-storage";
+
+/* The first sign-in: the intro plays centred on the page as dithered pixel
+   art, fades out as it lands on the G, and the welcome rises in underneath
+   it as it goes. Later visits go straight to the welcome. */
+
+const FADE_START_S = 5.4; // the fade takes 0.8s, so it is gone by 6.2s
+const FADE_MS = 800;
+
+const introKey = (userId: string) => `gradiated:intro-seen:${userId}`;
+
+const reducedMotion = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+type Phase = "playing" | "fading" | "done";
+
+export const WelcomeScreen = ({
+  userId,
+  name,
+  onStart,
+}: {
+  userId: string;
+  name: string | null;
+  onStart: () => void;
+}) => {
+  const [phase, setPhase] = useState<Phase>(() =>
+    storageGet(introKey(userId)) || reducedMotion() ? "done" : "playing",
+  );
+  const theme = useStageTheme();
+
+  const fade = () => setPhase((now) => (now === "playing" ? "fading" : now));
+
+  useEffect(() => {
+    if (phase === "playing") storageSet(introKey(userId), "1");
+    if (phase !== "fading") return;
+    const timer = setTimeout(() => setPhase("done"), FADE_MS);
+    return () => clearTimeout(timer);
+  }, [phase, userId]);
+
+  const first = name?.trim().split(/\s+/)[0];
+  const entered = phase !== "playing";
+
+  return (
+    <Stage
+      home={false}
+      footer={false}
+      overlay={
+        phase === "done" ? null : (
+          <div
+            aria-hidden
+            className="intro"
+            data-fading={phase === "fading" || undefined}
+            data-theme={theme}
+            onClick={fade}
+          >
+            <IntroAnimation
+              ink={theme === "light" ? "#09090b" : "#ffffff"}
+              onEnd={fade}
+              onTime={(seconds) => {
+                if (seconds >= FADE_START_S) fade();
+              }}
+              paper={theme === "light" ? "#f4f4f5" : "#000000"}
+            />
+          </div>
+        )
+      }
+    >
+      <div className="welcome" data-entered={entered || undefined}>
+        <Mascot pose="welcome" />
+        <h1 className="welcome-title">
+          {first ? `${first}, welcome to` : "Welcome to"}
+        </h1>
+        <span aria-label="Gradiated" className="welcome-wordmark" role="img" />
+        <p className="welcome-lede">
+          Let&rsquo;s post-train some models! By the time you&rsquo;re done with
+          this onboarding you will have learned how the Grad SDK helps in
+          building small and powerful custom models.
+        </p>
+        <div className="welcome-actions">
+          <Button onClick={onStart}>
+            Get started
+            <PixelArrow />
+          </Button>
+        </div>
+      </div>
+    </Stage>
+  );
+};

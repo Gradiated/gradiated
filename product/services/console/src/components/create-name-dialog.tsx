@@ -3,7 +3,7 @@ import NiceModal, {
   type NiceModalHocProps,
 } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/pixel-icons";
 import { useId, type FC } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";

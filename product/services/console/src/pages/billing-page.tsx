@@ -3,7 +3,11 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ArrowDownLeft, ArrowUpRight, WalletCards } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  WalletCards,
+} from "@/components/pixel-icons";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -253,9 +257,10 @@ export const BillingPage = () => {
 
   return (
     <ConsolePage
+      inSettings
       page="billing"
       title="Billing"
-      description={`Balance and transaction history for ${context.selectedOrganization?.name ?? "the selected organization"}.`}
+      description="Manage the balance, payment method and invoices for this organization."
     >
       <Card className="mb-8 shadow-sm">
         <div className="flex items-center justify-between gap-6 p-6">

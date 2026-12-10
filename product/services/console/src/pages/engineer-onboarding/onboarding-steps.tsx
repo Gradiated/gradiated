@@ -1,4 +1,9 @@
-import { ArrowRight, Check, CircleAlert, LoaderCircle } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  CircleAlert,
+  LoaderCircle,
+} from "@/components/pixel-icons";
 import type { ReactNode } from "react";
 
 import type { EngineerOnboarding } from "@/api/engineer-onboarding";

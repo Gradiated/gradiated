@@ -28,6 +28,8 @@ export const settingsNavGroups = (
             },
           ]
         : []),
+      { to: "/usage", label: "Usage" },
+      { to: "/logs", label: "Logs" },
     ],
   },
   {
@@ -35,6 +37,7 @@ export const settingsNavGroups = (
     links: [
       { to: "/settings/organization", label: "General" },
       { to: "/settings/members", label: "Members" },
+      { to: "/billing", label: "Billing" },
     ],
   },
 ];
@@ -50,7 +53,7 @@ export const SettingsLayout = () => (
   </ConsolePage>
 );
 
-const SettingsNav = () => {
+export const SettingsNav = () => {
   const groups = settingsNavGroups(TRAINING_AVAILABLE);
 
   return (

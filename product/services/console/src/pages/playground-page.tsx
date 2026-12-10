@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { MessagesSquare, RotateCcw } from "lucide-react";
+import { MessagesSquare, RotateCcw } from "@/components/pixel-icons";
 import { useEffect, useMemo, useRef } from "react";
 
 import { ModelIcon } from "@/components/model-label";
@@ -41,6 +41,8 @@ import {
   type PlaygroundSettings,
   type PlaygroundSettingsPatch,
 } from "@/lib/playground";
+import { PixelConfetti } from "@/components/pixel-confetti";
+import { useFirstVisit } from "@/hooks/use-first-visit";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import { usePlaygroundStore } from "@/store/playground";
 
@@ -53,7 +55,8 @@ export const PlaygroundPage = () => {
       ? { name: search.model, task: search.task }
       : undefined,
   );
-  const { workspaceId } = useProductContext();
+  const { workspaceId, user } = useProductContext();
+  const celebrate = useFirstVisit("playground", user?.id);
   const stored = usePlaygroundStore(
     ({ conversations }) => conversations[workspaceId],
   );
@@ -131,8 +134,7 @@ export const PlaygroundPage = () => {
     <ConsolePage
       page="playground"
       title="Playground"
-      description="Chat with hosted and fine-tuned models, or ask decision models and routers, before calling them from your application."
-      width="wide"
+      description="Try hosted and fine-tuned models in a chat before calling them from code."
       actions={
         decision ? (
           <>
@@ -181,6 +183,9 @@ export const PlaygroundPage = () => {
         )
       }
     >
+      {celebrate.show ? (
+        <PixelConfetti onStart={celebrate.seen} onDone={celebrate.done} />
+      ) : null}
       {hosted.isError ? (
         <LoadFailed
           subject="models"

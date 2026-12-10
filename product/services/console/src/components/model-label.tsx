@@ -4,7 +4,7 @@ import {
   modelDisplayName,
   modelProviderIcon,
 } from "@gradiated/contracts/model-catalog";
-import { Boxes } from "lucide-react";
+import { Boxes } from "@/components/pixel-icons";
 
 import type { Option } from "@/components/option-select";
 import { cn } from "@/lib/utils";

@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "@/components/pixel-icons";
 import { Button } from "@/components/ui/button";
 import {
   Command,

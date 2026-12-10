@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Sigma,
   Zap,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import {
   Area,
@@ -74,13 +74,13 @@ const METRIC_OPTIONS = [
 type ChartMetric = (typeof METRIC_OPTIONS)[number]["value"];
 
 const chartConfig = {
-  cost: { label: "Cost", color: "#171714" },
-  requests: { label: "Requests", color: "#6e7f31" },
-  tokens: { label: "Tokens", color: "#6e7f31" },
+  cost: { label: "Cost", color: "var(--foreground)" },
+  requests: { label: "Requests", color: "#4cbd79" },
+  tokens: { label: "Tokens", color: "#4cbd79" },
 } satisfies ChartConfig;
 
 const modelChartConfig = {
-  cost: { label: "Cost", color: "#171714" },
+  cost: { label: "Cost", color: "var(--foreground)" },
 } satisfies ChartConfig;
 
 export const UsagePage = () => {
@@ -319,7 +319,7 @@ export const UsagePage = () => {
                       width: `${(Number(usage.data?.input_tokens ?? 0) / Number(totalTokens)) * 100}%`,
                     }}
                   />
-                  <span className="flex-1 bg-[#b6cf5a]" />
+                  <span className="flex-1 bg-[#4cbd79]" />
                 </div>
                 <TokenRow
                   label="Input"
@@ -329,7 +329,7 @@ export const UsagePage = () => {
                 <TokenRow
                   label="Output"
                   value={usage.data?.output_tokens ?? "0"}
-                  color="bg-[#b6cf5a]"
+                  color="bg-[#4cbd79]"
                 />
               </div>
             ) : (
@@ -343,10 +343,10 @@ export const UsagePage = () => {
 
   return (
     <ConsolePage
+      inSettings
       page="usage"
       title="Usage"
-      description="Review spend and model activity for the selected workspace."
-      width="wide"
+      description="See how much this workspace spends and how its models are being used."
       actions={
         activeTab === "inference" ? (
           <>

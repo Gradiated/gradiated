@@ -1,4 +1,4 @@
-import { Code } from "lucide-react";
+import { Code } from "@/components/pixel-icons";
 import { useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
@@ -33,11 +33,11 @@ import type { Trainer, TrainerOp } from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 
 const SERIES_COLORS = [
-  "#6e7f31",
+  "#4cbd79",
   "#4a6fa5",
   "#b0702c",
   "#8c5a9e",
-  "#171714",
+  "var(--foreground)",
 ] as const;
 
 const TONE_CLASS: Record<TrainerActivityTone, string> = {
@@ -219,7 +219,7 @@ export const TrainerMetricCharts = ({
             <MetricChart
               key={s.id}
               series={s}
-              color={SERIES_COLORS[i % SERIES_COLORS.length] ?? "#6e7f31"}
+              color={SERIES_COLORS[i % SERIES_COLORS.length] ?? "#4cbd79"}
             />
           ))}
         </div>

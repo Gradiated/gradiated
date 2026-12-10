@@ -3,7 +3,12 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import { PanelLeft } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+} from "@/components/pixel-icons";
 
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -299,7 +304,13 @@ const SidebarTrigger = React.forwardRef<
   React.ElementRef<typeof Button>,
   React.ComponentProps<typeof Button>
 >(({ className, onClick, ...props }, ref) => {
-  const { toggleSidebar } = useSidebar();
+  const { toggleSidebar, state, isMobile, openMobile } = useSidebar();
+  /* A chevron pointing the way the sidebar will go, which becomes an arrow
+     on hover. */
+  const open = isMobile ? openMobile : state === "expanded";
+  const [Chevron, Arrow] = open
+    ? [ChevronLeft, ArrowLeft]
+    : [ChevronRight, ArrowRight];
 
   return (
     <Button
@@ -307,15 +318,18 @@ const SidebarTrigger = React.forwardRef<
       data-sidebar="trigger"
       variant="ghost"
       size="icon"
-      className={cn("h-7 w-7", className)}
+      className={cn("group/trigger h-7 w-7", className)}
       onClick={(event) => {
         onClick?.(event);
         toggleSidebar();
       }}
       {...props}
     >
-      <PanelLeft />
-      <span className="sr-only">Toggle Sidebar</span>
+      <Chevron className="group-hover/trigger:hidden group-focus-visible/trigger:hidden" />
+      <Arrow className="hidden group-hover/trigger:block group-focus-visible/trigger:block" />
+      <span className="sr-only">
+        {open ? "Collapse sidebar" : "Expand sidebar"}
+      </span>
     </Button>
   );
 });

@@ -36,6 +36,7 @@ export type CreateBurstVmInput = {
   preset: string;
   diskGib: number;
   imageFamily: string;
+  imageId?: string | undefined;
   cloudInitUserData: string;
 };
 
@@ -365,7 +366,11 @@ export const createNebiusClient = (options: {
               spec: {
                 size_bytes: String(input.diskGib * 1024 * 1024 * 1024),
                 type: "NETWORK_SSD",
-                source_image_family: { image_family: input.imageFamily },
+                ...(input.imageId
+                  ? { source_image_id: input.imageId }
+                  : {
+                      source_image_family: { image_family: input.imageFamily },
+                    }),
               },
             },
           },

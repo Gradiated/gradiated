@@ -1,5 +1,10 @@
 import { useParams } from "@tanstack/react-router";
-import { AlertCircle, CircleStop, Info, LoaderCircle } from "lucide-react";
+import {
+  AlertCircle,
+  CircleStop,
+  Info,
+  LoaderCircle,
+} from "@/components/pixel-icons";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -73,12 +78,7 @@ const TrainerPageBody = ({ id }: { id: string }) => {
 
   if (trainer.isPending) {
     return (
-      <ConsolePage
-        page="training"
-        title="Interactive run"
-        width="wide"
-        back={back}
-      >
+      <ConsolePage page="training" title="Interactive run" back={back}>
         <div
           role="status"
           aria-label="Loading interactive run"
@@ -93,12 +93,7 @@ const TrainerPageBody = ({ id }: { id: string }) => {
 
   if (trainer.isError) {
     return (
-      <ConsolePage
-        page="training"
-        title="Interactive run"
-        width="wide"
-        back={back}
-      >
+      <ConsolePage page="training" title="Interactive run" back={back}>
         <LoadFailed
           subject="this interactive run"
           retrying={trainer.isFetching}
@@ -170,7 +165,6 @@ const TrainerDetail = ({
     <ConsolePage
       page="training"
       title={trainer.name}
-      width="wide"
       back={back}
       description={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">

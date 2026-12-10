@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ArrowUpRight, Download } from "@/components/pixel-icons";
 import { useState, type ReactNode } from "react";
 
 import { CodeSnippet } from "@/components/code-snippet";

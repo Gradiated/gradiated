@@ -4,7 +4,7 @@ import {
   CircleCheck,
   LoaderCircle,
   Wrench,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 
 import { CopyStateIcon } from "@/components/copy-state-icon";
 import { MessageMarkdown } from "@/components/playground/message-markdown";

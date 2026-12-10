@@ -102,7 +102,7 @@ export const AdapterLayerMap = ({
         <span className="text-xs text-muted-foreground">Layers</span>
         <span className="flex items-center gap-3 text-[11px] text-muted-foreground">
           <span className="flex items-center gap-1">
-            <span className="size-2 rounded-[2px] bg-[#6e7f31]" />
+            <span className="size-2 rounded-[2px] bg-success" />
             Adapted
           </span>
           <span className="flex items-center gap-1">
@@ -143,7 +143,7 @@ export const AdapterLayerMap = ({
                     "h-2.5",
                     layerCount <= 48 && "rounded-[1px]",
                     isAdapted
-                      ? "bg-[#6e7f31]"
+                      ? "bg-success"
                       : exists && "bg-muted-foreground/20",
                   )}
                 />

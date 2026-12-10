@@ -9,7 +9,7 @@ import {
   TriangleAlert,
   UserRound,
   X,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import type { ReactNode } from "react";
 
 import {
@@ -282,8 +282,9 @@ const ConsoleButton = () => {
 
 const TONES = {
   neutral: "bg-muted text-foreground",
-  success: "bg-[#e9f6b9] text-[#3f4c12]",
-  warning: "bg-[#fff3c4] text-[#5a4a10]",
+  success: "bg-success/15 text-success",
+  warning:
+    "bg-[#fff3c4] text-[#5a4a10] dark:bg-amber-500/15 dark:text-amber-300",
   danger: "bg-destructive/10 text-destructive",
 } as const;
 
@@ -332,7 +333,7 @@ const useOpenOrganization = () => {
     selectOrganization(organization.id);
     selectWorkspace(organization.default_workspace_id);
     await client.invalidateQueries({ queryKey: queryKeys.me });
-    await navigate({ to: "/models" });
+    await navigate({ to: "/tasks" });
   };
 };
 

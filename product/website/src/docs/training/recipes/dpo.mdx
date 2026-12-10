@@ -36,10 +36,11 @@ Additional preference layouts work automatically:
 ## Quick start on a public dataset
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import DPORecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 prefs = client.datasets.from_hf(
     "trl-lib/ultrafeedback_binarized",
     split="train",
@@ -65,10 +66,11 @@ Pass an existing PEFT LoRA artifact as `model=`. DPO continues training that ada
   <DocsCodeTab label="From an SFT artifact">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import DPORecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 sft_art = client.artifacts.get("fast-diff-merge@latest")
 prefs = client.datasets.get("diff-merge-preferences")
 
@@ -85,10 +87,11 @@ print(dpo.artifact.id, dpo.eval_report)
   <DocsCodeTab label="SFT, then DPO">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import DPORecipe, SFTRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 sft = client.runs.create(
     dataset=client.datasets.get("diff-merge-gold"),
@@ -111,7 +114,7 @@ dpo = client.runs.create(
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const sftArt = await grad.artifacts.get("fast-diff-merge@latest");
 const prefs = await grad.datasets.get("diff-merge-preferences");
 

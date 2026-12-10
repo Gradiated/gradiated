@@ -1,0 +1,1090 @@
+/* Full-screen onboarding stage: sign-in, the intro, welcome, organization
+   setup, the quickstart and the finish. Everything here is scoped to .stage,
+   so the rest of the console keeps its own theme. The screens use the
+   console's shadcn components; the stage rebinds shadcn's colour variables
+   to the brand's dark theme (the default) or light theme
+   (data-theme="light"), and sets the brand fonts. */
+
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
+@import "@fontsource/barlow/700.css";
+@import "@fontsource-variable/jetbrains-mono";
+
+.stage {
+  --stage-title:
+    "Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif;
+  --stage-body: "Barlow", system-ui, sans-serif;
+  --stage-code:
+    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  --stage-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* The website's brand radius, on every button and field. */
+  --stage-radius: 0.3125rem;
+  /* One height for every button and field: the field's natural height
+     (16px type, 11px padding, hairline border). */
+  --stage-control-h: 2.875rem;
+
+  /* Dark. */
+  --background: #0a0a0a;
+  --foreground: #ffffff;
+  --card: #222222;
+  --card-foreground: #ffffff;
+  --popover: #222222;
+  --popover-foreground: #ffffff;
+  --primary: #ffffff;
+  --primary-foreground: #0a0a0a;
+  --secondary: #3d3d3d;
+  --secondary-foreground: #ffffff;
+  --muted: #3d3d3d;
+  --muted-foreground: #d4d4d8;
+  --accent: #4a4a4a;
+  --accent-foreground: #ffffff;
+  --destructive: #f87171;
+  --border: #3f3f46;
+  --input: #d4d4d8;
+  --ring: #a1a1aa;
+  --stage-interactive: #a28fe9;
+  --stage-chrome: #a1a1aa;
+
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  /* A screen's worth, scrolling when a card is taller than a short screen
+     (a phone on its side, a high zoom) so nothing ends up out of reach. */
+  overflow: hidden auto;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--stage-body);
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease;
+}
+
+/* Light is the website's panel grey (zinc-100), shared with the console. */
+.stage[data-theme="light"] {
+  --background: #f4f4f5;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --primary: #09090b;
+  --primary-foreground: #ffffff;
+  --secondary: #e4e4e7;
+  --secondary-foreground: #09090b;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --accent: #d4d4d8;
+  --accent-foreground: #09090b;
+  --destructive: #dc2626;
+  --border: #e4e4e7;
+  --input: #09090b;
+  --ring: #52525b;
+  --stage-interactive: #472f96;
+  --stage-chrome: #71717a;
+}
+
+.stage h1,
+.stage h2 {
+  font-family: var(--stage-title);
+}
+
+.stage h1 {
+  letter-spacing: -0.04em;
+}
+
+/* -- buttons: the website's gr-button ---------------------------------------
+   40px, caps, the brand radius, the pixel chevron that grows into an arrow on
+   hover. default is gr-button--main, secondary is gr-button--secondary. */
+
+.stage [data-slot="button"]:not([data-variant="link"]) {
+  height: var(--stage-control-h);
+  gap: 0.6em;
+  padding: 0 1.5rem;
+  border: none;
+  border-radius: var(--stage-radius);
+  box-shadow: none;
+  font-family: var(--stage-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition:
+    opacity 120ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    background 120ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.stage [data-slot="button"][data-variant="default"],
+.stage [data-slot="button"][data-variant="default"]:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.stage [data-slot="button"][data-variant="secondary"],
+.stage [data-slot="button"][data-variant="secondary"]:hover {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.stage [data-slot="button"]:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.stage [data-slot="button"]:hover .pixel-arrow {
+  translate: 0.15em 0;
+}
+
+.stage [data-slot="button"]:hover .pixel-arrow-shaft {
+  clip-path: inset(0);
+}
+
+/* -- fields: the website's waitlist form -------------------------------------
+   A caps label over a tinted field with a hairline rule; 16px type so iOS
+   doesn't zoom. Hover and focus take the interactive colour. */
+
+.stage [data-slot="field-label"] {
+  font-family: var(--stage-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.stage [data-slot="input"] {
+  height: var(--stage-control-h);
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--stage-radius);
+  background: color-mix(in srgb, var(--foreground) 4%, var(--card));
+  box-shadow: none;
+  font-family: var(--stage-body);
+  font-size: 1rem;
+  color: var(--foreground);
+  transition: border-color 120ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.stage [data-slot="input"]::placeholder {
+  color: var(--muted-foreground);
+}
+
+.stage [data-slot="input"]:hover {
+  border-color: var(--stage-interactive);
+}
+
+.stage [data-slot="input"]:focus-visible {
+  outline: 2px solid var(--stage-interactive);
+  outline-offset: 1px;
+  border-color: var(--stage-interactive);
+  box-shadow: none;
+}
+
+.stage-content {
+  position: relative;
+  z-index: 2;
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.stage-content > * {
+  pointer-events: auto;
+}
+
+/* Dark: the card is a flat panel. Light: a white card lifted off the page. */
+.stage-card {
+  border-color: transparent;
+  animation: stage-rise 0.7s var(--stage-ease) 0.1s both;
+}
+
+.stage[data-theme="light"] .stage-card {
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 12px 32px -12px rgb(0 0 0 / 0.18);
+}
+
+/* The corners: Back home on the left, the theme switch on the right. Both
+   from the website rail, above everything so a dropped sticker can't hide
+   them. */
+.stage-back,
+.stage-theme {
+  position: absolute;
+  z-index: 3;
+  top: 24px;
+  color: var(--stage-chrome);
+  transition: color 0.2s ease;
+}
+
+.stage-back:hover,
+.stage-theme:hover {
+  color: var(--foreground);
+}
+
+.stage-back {
+  left: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  font-family: var(--stage-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.stage-back .pixel-arrow {
+  rotate: 180deg;
+  margin-inline-end: -0.38em;
+}
+
+.stage-back:hover .pixel-arrow {
+  translate: -0.15em 0;
+}
+
+.stage-back:hover .pixel-arrow-shaft {
+  clip-path: inset(0);
+}
+
+.stage-theme {
+  right: 24px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.pixel-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* The website's footer bar along the bottom: ownership left, the GMT clock
+   centred, copyright right. Under the stickers, which may overlap it. */
+.stage-footer {
+  position: absolute;
+  z-index: 0;
+  right: 28px;
+  bottom: 20px;
+  left: 28px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: last baseline;
+  color: var(--muted-foreground);
+  font-family: var(--stage-body);
+  font-size: 0.9375rem;
+}
+
+.stage-footer p {
+  margin: 0;
+}
+
+.stage-footer-ownership {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.stage-footer-ownership a {
+  display: inline-flex;
+  color: var(--foreground);
+  transition: color 120ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.stage-footer-ownership a:hover {
+  color: var(--stage-interactive);
+}
+
+.stage-footer-ownership svg {
+  display: block;
+  width: 108px;
+  height: auto;
+}
+
+.stage-footer-clock {
+  justify-self: center;
+}
+
+.stage-footer-clock span {
+  font-family: var(--stage-code);
+}
+
+.stage-footer-legal {
+  justify-self: end;
+}
+
+/* The stickers can be dragged anywhere on screen but sit under the card. */
+.stage-stickers {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  /* Stickers hang off the edges; they mustn't make the stage scroll. */
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@keyframes stage-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-card {
+    animation: none;
+  }
+}
+
+/* -- the intro: the brand film as dithered pixel art, 540px square, centred.
+   Ink and paper follow the theme, so light needs no inversion. */
+
+.intro {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #000000;
+  transition: opacity 0.8s ease;
+}
+
+.intro[data-theme="light"] {
+  background: #f4f4f5;
+}
+
+.intro[data-fading] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.intro-canvas {
+  width: min(540px, 100vw, 100vh);
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+}
+
+/* -- welcome ---------------------------------------------------------------
+   Waits under the intro, then rises in line by line as the video fades. */
+
+.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 40rem;
+  text-align: center;
+}
+
+.welcome > * {
+  opacity: 0;
+}
+
+.welcome[data-entered] > * {
+  animation: stage-rise 0.9s var(--stage-ease) both;
+}
+
+.welcome[data-entered] > :nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.welcome[data-entered] > :nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+.welcome[data-entered] > :nth-child(4) {
+  animation-delay: 0.38s;
+}
+
+.welcome[data-entered] > :nth-child(5) {
+  animation-delay: 0.52s;
+}
+
+.welcome[data-entered] > :nth-child(6) {
+  animation-delay: 0.66s;
+}
+
+/* The screens' title face, at the lede's size: a greeting, lighter than
+   a headline, so the wordmark below carries the weight. */
+.welcome-title {
+  margin: 28px 0 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* A mask, so the wordmark takes the text colour in either theme. */
+.welcome-wordmark {
+  display: block;
+  width: min(327px, 80vw); /* 3px a pixel */
+  aspect-ratio: 109 / 12;
+  margin-top: 18px;
+  background: var(--foreground);
+  mask: url("/brand/wordmark-8bit.svg") center / contain no-repeat;
+}
+
+/* As wide as the wordmark, so the copy sits as three lines under it. */
+.welcome-lede {
+  max-width: min(480px, 85vw);
+  margin: 40px 0 0;
+  color: var(--muted-foreground);
+  font-size: 1.5rem;
+  line-height: 1.4;
+}
+
+/* The main action, and under it the way out as a quiet text link. */
+.welcome-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  margin-top: 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome > *,
+  .welcome[data-entered] > * {
+    opacity: 1;
+    animation: none;
+  }
+}
+
+/* -- the website's text link (gr-link) -------------------------------------
+   The interactive colour; a rule draws across as the chevron becomes an
+   arrow, both from the same origin. */
+
+.stage-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--stage-interactive);
+  font-family: var(--stage-body);
+  font-size: 0.9375rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.stage-link::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -0.15em;
+  left: 0;
+  height: 1px;
+  background: currentColor;
+  transform-origin: left;
+  scale: 0 1;
+  transition: scale 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.stage-link:hover::after,
+.stage-link:focus-visible::after {
+  scale: 1 1;
+}
+
+.stage-link:hover .pixel-arrow,
+.stage-link:focus-visible .pixel-arrow {
+  translate: 0.15em 0;
+}
+
+.stage-link:hover .pixel-arrow-shaft,
+.stage-link:focus-visible .pixel-arrow-shaft {
+  clip-path: inset(0);
+}
+
+/* -- the pixel arrow (website icons.tsx) ----------------------------------- */
+
+.pixel-arrow {
+  --arrow-pixel: 2px;
+
+  width: calc(7 * var(--arrow-pixel));
+  height: calc(5 * var(--arrow-pixel));
+  margin-inline-start: calc(-2 * var(--arrow-pixel));
+  flex: none;
+  overflow: visible;
+  transition: translate 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.pixel-arrow-shaft {
+  clip-path: inset(0 0 0 100%);
+  transition: clip-path 240ms steps(5, end);
+}
+
+/* The quiet links in caps: Do this later, Next. */
+.stage-link[data-caps] {
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* -- the mascot --------------------------------------------------------------
+   Chippy on one canvas for every pose, with room around the body for its
+   props, so the body stays put from step to step. --u is one unit of the
+   original artwork. The canvas reaches 300 units above the head (the party
+   hat) and 260 to its left; the margins take that back out of the layout.
+   On a dark ground Chippy is a sticker: black ink on a white die-cut. */
+
+.mascot {
+  --u: 0.0775px;
+
+  display: block;
+  width: calc(1600 * var(--u));
+  height: calc(1280 * var(--u));
+  margin-top: calc(-300 * var(--u));
+  overflow: visible;
+}
+
+.mascot-sticker {
+  display: var(--mascot-sticker, none);
+  fill: #ffffff;
+  stroke: #ffffff;
+  stroke-width: 100;
+  stroke-linejoin: round;
+}
+
+.mascot-ink {
+  fill: var(--mascot-ink, var(--foreground));
+}
+
+.stage:not([data-theme="light"]) .mascot {
+  --mascot-sticker: inline;
+  --mascot-ink: #000000;
+}
+
+.mascot-bob {
+  animation: mascot-bob 1.2s steps(1) infinite;
+}
+
+.mascot-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-blink 4.2s steps(1) infinite;
+}
+
+.mascot-wave {
+  animation: mascot-wave 0.5s steps(1) infinite;
+}
+
+.mascot-float {
+  animation: mascot-bob 1.6s steps(1) infinite reverse;
+}
+
+.mascot-cursor {
+  animation: mascot-cursor 1s steps(1) infinite;
+}
+
+@keyframes mascot-bob {
+  50% {
+    transform: translateY(-24px);
+  }
+}
+
+@keyframes mascot-blink {
+  96% {
+    transform: scaleY(0.15);
+  }
+}
+
+@keyframes mascot-wave {
+  50% {
+    transform: translate(36px, -24px);
+  }
+}
+
+@keyframes mascot-cursor {
+  50% {
+    opacity: 0;
+  }
+}
+
+.welcome .welcome-actions {
+  margin-top: 48px;
+}
+
+/* -- split screens: the story on the left, the work on the right -----------
+   Both halves sit on the one page ground; on the quickstart only the right
+   half scrolls. */
+
+/* A split is exactly a screen tall: its right half scrolls on its own. */
+.stage-content:has(> .split) {
+  height: 100%;
+  padding: 0;
+}
+
+.split {
+  display: grid;
+  /* One gutter at both outer edges: the story sits in from the left by it,
+     the work in from the right. It grows with the screen so the two halves
+     stay within about 1168px, centred, rather than drifting apart. */
+  --split-gutter: max(clamp(32px, 8vw, 120px), calc((100vw - 1168px) / 2));
+  --split-inner: clamp(24px, 4vw, 64px);
+
+  grid-template-columns: minmax(340px, 48fr) minmax(0, 52fr);
+  width: 100%;
+  height: 100%;
+}
+
+.split-aside {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: clamp(48px, 13vh, 136px) var(--split-inner) clamp(48px, 13vh, 136px)
+    var(--split-gutter);
+}
+
+.split-aside > * {
+  animation: stage-rise 0.8s var(--stage-ease) both;
+}
+
+.split-aside > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.split-aside > :nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.split-aside > :nth-child(4) {
+  animation-delay: 0.24s;
+}
+
+.split-aside .mascot {
+  margin-left: calc(-260 * var(--u));
+}
+
+/* Back a step: the theme switch's twin, top left. */
+.stage-theme.split-back {
+  right: auto;
+  left: 24px;
+  animation: none !important;
+  opacity: 1 !important;
+}
+
+.split-title {
+  margin: 36px 0 0;
+  font-size: 2.125rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.split-lede {
+  margin-top: 22px;
+  color: var(--muted-foreground);
+  font-size: 1.5rem; /* as the welcome lede */
+  line-height: 1.4;
+}
+
+/* No last word alone on a line. */
+.split-lede p {
+  text-wrap: pretty;
+}
+
+.split-lede p + p {
+  margin-top: 1em;
+}
+
+.split-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: auto;
+  padding-top: 40px;
+}
+
+.split-main {
+  display: grid;
+  /* Centred, unless the card is taller than the screen: then it starts at
+     the top and the half scrolls, so its buttons stay in reach. */
+  place-items: safe center end;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 48px var(--split-gutter) 48px var(--split-inner);
+}
+
+.split-main .stage-card {
+  width: 100%;
+  max-width: 24rem;
+}
+
+.split-main[data-scroll] {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: clamp(48px, 13vh, 104px) 96px;
+}
+
+@media (max-width: 860px) {
+  .split {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .split-aside {
+    padding-block: 72px 32px;
+  }
+
+  .split-actions {
+    margin-top: 32px;
+  }
+
+  .split-main,
+  .split-main[data-scroll] {
+    place-items: center stretch;
+    padding-inline: var(--split-gutter);
+  }
+
+  .split-main[data-scroll] {
+    overflow: visible;
+  }
+}
+
+/* -- the quickstart -------------------------------------------------------- */
+
+.qs {
+  width: 100%;
+  min-width: 0;
+  max-width: 48rem;
+  margin-left: auto;
+}
+
+.qs-step,
+.codewin {
+  min-width: 0;
+}
+
+/* The same size as the rail's "Quickstart guide". */
+.qs-title {
+  margin: 0;
+  font-size: 2.125rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+/* "grad sdk": highlighted in the timeline's hardware green, its tooltip on hover or
+   focus. */
+.qs-mark {
+  position: relative;
+  padding: 0 0.12em;
+  border-radius: 3px;
+  background: linear-gradient(
+    transparent 12%,
+    color-mix(in srgb, #4cbd79 45%, transparent) 12% 92%,
+    transparent 92%
+  );
+  box-decoration-break: clone;
+  cursor: help;
+  outline: none;
+}
+
+.qs-mark:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.qs-tip {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 10px);
+  left: 50%;
+  width: max-content;
+  max-width: 280px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--foreground);
+  color: var(--background);
+  font-family: var(--stage-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-align: left;
+  text-wrap: pretty;
+  opacity: 0;
+  pointer-events: none;
+  translate: -50% -4px;
+  transition:
+    opacity 0.15s ease,
+    translate 0.15s ease;
+}
+
+.qs-mark:hover .qs-tip,
+.qs-mark:focus .qs-tip {
+  opacity: 1;
+  translate: -50% 0;
+}
+
+/* -- the timeline: a node per step, joined by a line ---------------------- */
+
+.qs-steps {
+  --qs-node: 28px;
+  --qs-gap: 16px;
+  --qs-line: #2e2e33;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--qs-gap);
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage[data-theme="light"] .qs-steps {
+  --qs-line: #cfd0d4;
+}
+
+.qs-step {
+  --qs-node-top: 22px;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--qs-node) minmax(0, 1fr);
+  gap: 20px;
+  scroll-margin: 32px;
+}
+
+.qs-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--qs-node);
+  height: var(--qs-node);
+  margin-top: var(--qs-node-top);
+  border: 1.5px solid var(--qs-line);
+  border-radius: 50%;
+  background: var(--background);
+}
+
+/* The line down to the next node. */
+.qs-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--qs-node-top) + var(--qs-node));
+  bottom: calc(-1 * var(--qs-gap) - 14px);
+  left: calc(var(--qs-node) / 2 - 0.75px);
+  width: 1.5px;
+  background: var(--qs-line);
+}
+
+/* The card: lifted like the website's, not outlined. Dark keeps a hairline,
+   as the website's dark themes have no shadow. */
+.qs-card {
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 2px 6px -1px rgb(0 0 0 / 0.16);
+}
+
+.stage:not([data-theme="light"]) .qs-card {
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.qs-step-open {
+  padding: 22px 24px 24px;
+}
+
+.qs-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+}
+
+.qs-step-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.qs-step-desc {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.qs-step-desc p + p {
+  margin-top: 10px;
+}
+
+.qs-step-desc code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-family: var(--stage-code);
+  font-size: 0.875em;
+}
+
+.qs-step-desc a {
+  color: var(--stage-interactive);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.qs-step .codewin {
+  margin-top: 18px;
+}
+
+.qs-step-swap {
+  margin-top: 12px;
+  font-size: 0.9375rem;
+}
+
+/* -- the code window (website CodeWindow) ----------------------------------
+   Always the website's dark terminal, in either theme. */
+
+.codewin {
+  overflow: hidden;
+  border: 1px solid #27272a;
+  border-radius: 6px;
+  background: #111111;
+  color: #fafafa;
+}
+
+.codewin-bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid #27272a;
+  background: #18181b;
+}
+
+.codewin-tabs {
+  position: relative;
+  display: flex;
+  gap: 20px;
+}
+
+.codewin-tab,
+.codewin-caption {
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: #a1a1aa;
+  font-family: var(--stage-code);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.codewin-caption {
+  color: #fafafa;
+  cursor: default;
+}
+
+.codewin-tab:hover,
+.codewin-tab[aria-selected="true"] {
+  color: #fafafa;
+}
+
+.codewin-rule {
+  position: absolute;
+  bottom: 0;
+  height: 2px;
+  background: #fafafa;
+  transition:
+    left 240ms var(--stage-ease),
+    width 240ms var(--stage-ease);
+}
+
+.codewin-copy {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #a1a1aa;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.codewin-copy:hover,
+.codewin-copy[data-copied] {
+  background: #27272a;
+  color: #fafafa;
+}
+
+.codewin-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.codewin-body {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  font-family: var(--stage-code);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+/* Centred screens: the mascot's body on the centre line. */
+.welcome .mascot {
+  translate: calc(48.5 * var(--u)) 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot *,
+  .split-aside > *,
+  .qs-step,
+  .qs-node,
+  .pixel-arrow,
+  .pixel-arrow-shaft {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Barlow joins "--" into a dash; flags in the copy must stay two hyphens. */
+.qs-step-desc {
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+}
+
+/* A checkbox's label reads as a sentence, not a field caption. */
+.stage [data-slot="field-content"] [data-slot="field-label"] {
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}

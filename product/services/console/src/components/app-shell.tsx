@@ -9,6 +9,7 @@ import {
   onboardingTasks,
 } from "@/components/onboarding-banner";
 import { AppSidebar } from "@/components/app-sidebar";
+import { NotificationsBell } from "@/components/notifications-bell";
 import { Button } from "@/components/ui/button";
 import {
   Breadcrumb,
@@ -126,6 +127,7 @@ export const AppShell = ({
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
+            <NotificationsBell />
           </header>
           {children}
         </SidebarInset>

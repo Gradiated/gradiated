@@ -344,6 +344,12 @@ textarea {
   margin: -1px;
   padding: 0;
 }
+/* The header's sidebar toggle: 18px, as in the nav. */
+[data-sidebar="trigger"] > [data-pixel-icon] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+}
 /* A little more room between the sidebar's edge and its contents, when
    it's open (collapsed, the icons stay centred). */
 [data-state="expanded"]

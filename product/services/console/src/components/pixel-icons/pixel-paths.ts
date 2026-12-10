@@ -1,7 +1,7 @@
 /* Generated: pixelarticons (MIT, github.com/halfmage/pixelarticons) drawn
    down to a 12x12 grid (their lines are two units of 24 thick), plus a few
    drawn by hand where the 24-unit icon did not survive the halving: info,
-   key, link, list, scale, share, settings, and a filled square. Crisp at 12px, and at 24px in 2px
+   key, link, list, scale, share, settings, bell, and a filled square. Crisp at 12px, and at 24px in 2px
    pixels. */
 export const PIXEL_ICON_PATHS = {
   analytics:
@@ -16,6 +16,7 @@ export const PIXEL_ICON_PATHS = {
     "M5 2h1v1h-1zM4 3h3v1h-3zM3 4h5v1h-5zM2 5h7v1h-7zM5 6h1v1h-1zM5 7h1v1h-1zM5 8h1v1h-1zM5 9h1v1h-1z",
   "arrow-up-box":
     "M2 1h8v1h-8zM1 2h1v1h-1zM10 2h1v1h-1zM1 3h1v1h-1zM5 3h2v1h-2zM10 3h1v1h-1zM1 4h1v1h-1zM4 4h4v1h-4zM10 4h1v1h-1zM1 5h1v1h-1zM3 5h6v1h-6zM10 5h1v1h-1zM1 6h1v1h-1zM5 6h2v1h-2zM10 6h1v1h-1zM1 7h1v1h-1zM5 7h2v1h-2zM10 7h1v1h-1zM1 8h1v1h-1zM5 8h2v1h-2zM10 8h1v1h-1zM1 9h1v1h-1zM10 9h1v1h-1zM2 10h8v1h-8z",
+  bell: "M5 1h2v1h-2zM4 2h4v1h-4zM3 3h1v1h-1zM8 3h1v1h-1zM3 4h1v1h-1zM8 4h1v1h-1zM3 5h1v1h-1zM8 5h1v1h-1zM2 6h1v1h-1zM9 6h1v1h-1zM2 7h1v1h-1zM9 7h1v1h-1zM1 8h10v1h-10zM5 10h2v1h-2z",
   "book-open":
     "M1 1h10v1h-10zM0 2h1v1h-1zM5 2h2v1h-2zM11 2h1v1h-1zM0 3h1v1h-1zM5 3h5v1h-5zM11 3h1v1h-1zM0 4h1v1h-1zM5 4h2v1h-2zM11 4h1v1h-1zM0 5h1v1h-1zM5 5h5v1h-5zM11 5h1v1h-1zM0 6h1v1h-1zM5 6h2v1h-2zM11 6h1v1h-1zM0 7h1v1h-1zM5 7h4v1h-4zM11 7h1v1h-1zM0 8h1v1h-1zM5 8h2v1h-2zM11 8h1v1h-1zM0 9h12v1h-12zM5 10h2v1h-2z",
   box: "M5 1h2v1h-2zM3 2h2v1h-2zM7 2h2v1h-2zM1 3h2v1h-2zM9 3h2v1h-2zM1 4h1v1h-1zM3 4h2v1h-2zM7 4h2v1h-2zM10 4h1v1h-1zM1 5h1v1h-1zM5 5h2v1h-2zM10 5h1v1h-1zM1 6h1v1h-1zM6 6h1v1h-1zM10 6h1v1h-1zM1 7h1v1h-1zM6 7h1v1h-1zM10 7h1v1h-1zM1 8h2v1h-2zM6 8h1v1h-1zM9 8h2v1h-2zM3 9h2v1h-2zM6 9h3v1h-3zM5 10h2v1h-2z",
@@ -215,4 +216,5 @@ export const LUCIDE_TO_PIXEL = {
   UserRound: "user",
   Zap: "zap",
   Brain: "lightbulb",
+  Bell: "bell",
 } as const satisfies Record<string, PixelIconPathName>;

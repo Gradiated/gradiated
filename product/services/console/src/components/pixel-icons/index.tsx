@@ -65,6 +65,7 @@ export const {
   ArrowRight,
   ArrowUp,
   ArrowUpRight,
+  Bell,
   BookOpen,
   Boxes,
   Brain,

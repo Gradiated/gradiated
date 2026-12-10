@@ -55,7 +55,7 @@ Much to learn, your model has.
 <DocsStep title="See what training will cost">
 
 ```bash
-grad train --plan --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off
+grad train --plan --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off
 ```
 
 Use the plan flag to estimate cost before training.
@@ -66,7 +66,7 @@ Use the plan flag to estimate cost before training.
 The following training run will spend a maximum of $0.05 of your $5.00 tutorial balance.
 
 ```bash
-grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.05 --wait
+grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.05 --wait
 ```
 
 Use `--max-cost-usd` to set a price cap.

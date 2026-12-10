@@ -29,7 +29,7 @@ By providing a set of hundreds or thousands of correct and desirable responses t
 Quality data is the most important requirement for Supervised Fine-Tuning. Your model will learn only from the data provided, and fewer high quality examples are better than a mixed bag.
 
 Your examples should showcase what a desirable and correct response looks like.
-Upload a JSONL file that adheres to the standard [OpenAI chat completions format](/docs/training/trajectories/#start-from-chat-messages).
+Upload a JSONL file that adheres to the standard [OpenAI chat completions format](/docs/training/trajectories/#record-shapes).
 
 Each record can contain many messages between the user and assistant, but a record should end with the answer you'd most like your model to learn from. By default, the last assistant message will be the target of training.
 

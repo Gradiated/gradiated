@@ -76,7 +76,7 @@ Runs and evals need `runs:read` to read and `runs:write` to create or change.
 
 <DocsCallout label="Coming soon on Gradiated Cloud">Publishing artifacts as model versions isn't live yet. Today, download the artifact and serve it on vLLM or SGLang; see [Serve it yourself](/docs/training/deploying/#serve-it-yourself).</DocsCallout>
 
-The training API keeps no serving state. Publishing an artifact as a model version is Gradiated Cloud's Models API, not this one (see [Deploying](/docs/training/deploying/)); self-hosted, download the artifact and serve it on vLLM or SGLang. grad has no routing, embedding or feedback API either. Call a published model through the inference endpoints above, and keep production outcomes in your observability tool (or the Gradiated gateway); a [source](/docs/training/trajectories/#send-feedback-from-production) syncs them into a dataset.
+The training API keeps no serving state. Publishing an artifact as a model version is Gradiated Cloud's Models API, not this one (see [Deploying](/docs/training/deploying/)); self-hosted, download the artifact and serve it on vLLM or SGLang. grad has no routing, embedding or feedback API either. Call a published model through the inference endpoints above, and keep production outcomes in your observability tool (or the Gradiated gateway); a [source](/docs/training/trajectories/#sending-scores-later) syncs them into a dataset.
 
 `/v1/trainer-jobs/*` is the internal protocol between the server and its workers, not part of the SDKs. Workers authenticate with a worker token (a static key, a Kubernetes service-account token or a lease token minted by an orchestrator), never a workspace key; see [Deploying to production (Helm)](/docs/training/self-hosting/#deploying-to-production-helm).
 

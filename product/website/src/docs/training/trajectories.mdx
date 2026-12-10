@@ -1,20 +1,21 @@
 # Trajectories
 
-<DocsLead>Turning your production traces into a dataset</DocsLead>
+<DocsLead>Turn your production traces into a dataset</DocsLead>
 
 The word trajectory is used to describe the path an AI system takes while working towards an outcome. Practically, a trajectory is just a log of a multi-turn interaction with a model. Models learn best when they have context on what was asked, what was returned, and whether that was a desirable response.
 
+
 ## What to log
 
-Depending on your model and what kind of training approach you'd like to follow different data requirements apply.
+Depending on the model you plan to train and the training method, different data shapes and requirements apply. The fields within a given shape are required unless otherwise specified. You can put your own fields in `metadata`.
 
 ### Record shapes
 
 | Shape                 | Fields                                                                                                                  | Description                                                                                                                                                                  |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chat                  | `messages`: array of messages<br />`tools` (optional): array of tools                                                   | A conversation record in [OpenAI's chat completions format](https://platform.openai.com/docs/api-reference/chat). This is the most common shape for SFT and router training. |
-| Prompt and completion | `prompt`: string or messages<br />`completion`: string or messages                                                      | Simple input and output pairs, such as a Hugging Face dataset. This is really only useful for SFT.                                                                           |
-| Decision              | `state`: object<br />`questions`: object, keyed by question name<br />`expected_output`: object, keyed by question name | A shape specific to decision models.                                                                                                                                         |
+| Chat                  | `messages`: array of messages<br />`tools` (optional): array of tools                                                   | A conversation record in [OpenAI's chat completions format](https://platform.openai.com/docs/api-reference/chat). This is the shape your data most likely already has, it's useful for SFT and router training. |
+| Prompt and completion | `prompt`: string or messages<br />`completion`: string or messages                                                      | Simple input and output pairs, such as a Hugging Face dataset. This can be useful for SFT.                                                                           |
+| Decision              | `state`: object<br />`questions`: object, keyed by question name<br />`expected_output`: object, keyed by question name | A shape specific to decision models. State is the context for your question.                                                                                                                                          |
 
 <DocsCodeTabs>
   <DocsCodeTab label="Chat">
@@ -66,8 +67,8 @@ Depending on your model and what kind of training approach you'd like to follow 
 
 ```json
 {
-  "prompt": "Glue the sheet to the dark blue background.",
-  "completion": "Glue the sheet to the dark blue background, you must."
+  "prompt": "Translate to French: Where is the train station?",
+  "completion": "Où est la gare ?"
 }
 ```
 
@@ -95,24 +96,58 @@ Depending on your model and what kind of training approach you'd like to follow 
   </DocsCodeTab>
 </DocsCodeTabs>
 
+### Shapes for each recipe
+
+| Recipe                                                    | Fields                                                                                                         |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) | `messages`<br />or `prompt` + `completion`<br />or `messages` + `expected_output`                             |
+| [Model router](/docs/training/recipes/router/)            | `messages` + `scores` + `metadata.model`<br />or `messages` + `scores` keyed by model ID                       |
+| [Decision models](/docs/training/recipes/decision-model/) | `state` + `questions` + `expected_output`<br />or `messages` + `questions` + `expected_output`                 |
+
 ### Supporting fields
 
 | Field        | Format                       | Description                                                                                               |
 | ------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `scores`     | Object of numbers            | How well it went, such as `{"resolved": 1}`. You choose the names. True and false are stored as 1 and 0   |
-| `metrics`    | Object of numbers            | Measurements, such as `{"cost_usd": 0.0006, "latency_ms": 840}`                                           |
-| `metadata`   | Object                       | Any other details, such as `{"model": "claude-haiku-5-5", "prompt_version": "v3"}`. Routers read `model`  |
-| `session_id` | String                       | The conversation the record is part of, so all of its turns stay on the same side of the train/test split |
-| `id`         | String, up to 160 characters | Your own ID for the record. Pushing a record with the same `id` again updates it                          |
-| `timestamp`  | ISO 8601 string              | When it happened, such as `"2026-12-09T18:00:05Z"`                                                        |
+| `scores`     | Object of numbers            | A measure of response quality, such as `{"resolved": 1}`. You may decide the names of the scoring field(s).  |
+| `metrics`    | Object of numbers            | Measurements that may be useful, such as `{"cost_usd": 0.0006, "latency_ms": 840}`.                                            |
+| `metadata`   | Object                       | Any other details, such as `{"model": "claude-haiku-5-5", "prompt_version": "v3"}`. Routers look for the read `model` field.  |
+| `session_id` | String                       | The conversation the record is part of. If a conversation is distributed across many records use this field to ensure all turns stay on the same side of the train/test split. |
+| `id`         | String, up to 160 characters | Your own ID for the record. Pushing a record with the same `id` again updates the existing record.                          |
+| `timestamp`  | ISO 8601 string              |  `"2026-12-09T18:00:05Z"`                                                        |
 | `source`     | String                       | Where the record came from, such as `"langfuse"`                                                          |
 
 See the [Primitives reference](/docs/reference/primitives/) for every field.
 
-## Where to log
 
 ## Scoring
 
-## Sessions
+Score names are up to you, such as `resolved`, `task_success`, `tests_passed` or `user_thumbs`. True and false are stored as 1 and 0. You can pass `recipe.rubric` to pick one score when your records carry several.
+
+| Where scores come from  | How it works |
+| ----------------------- | ------------ |
+| Your observability tool | Feedback synced from Langfuse, LangSmith, Braintrust or PostHog comes in as scores |
+| With the record         | Add `scores` to the record when you push it |
+| Later, by `id`          | Send a score update for a record you already pushed |
+
+
+### Sending scores later
+
+To send a score on its own, include just the `id`, the `scores` and `"score_update": true` in `metadata`. Without it, the record replaces the existing one and its `messages` are lost. The Langfuse, LangSmith, Braintrust and PostHog syncs do this for you.
+
+```json
+{ "id": "trace_4417", "scores": { "resolved": 1 }, "metadata": { "score_update": true } }
+```
+
+## IDs and sessions
+
+Give every record an `id`. Pushing a record with the same `id` again replaces it, and scores sent later find their record by `id`. A record without one can't be updated.
+
+A conversation is often logged as several records, one per turn. Records with the same `session_id` always stay on the same side of the train/test split, so your model is never tested on a conversation it trained on. Use `group_id` for records that belong together but aren't a conversation. You can also sync only some sessions from your observability tool with the `session_id` filter.
 
 ## Datasets
+
+Records live in a dataset, which keeps one record per `id`. Datasets are versioned, and every push, import or sync creates a new version of the dataset. A run is fixed to a dataset version, so adding new data doesn't change a run that has already started.
+
+When you plan a run, the plan tells you how many records are usable and why the rest were skipped, with example IDs. A plan with no usable records is refused.
+
+Our [Data Import](/docs/training/integrations/) guide covers how to import data from a range of sources, and how to map your own column names to `grad`'s.

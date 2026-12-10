@@ -92,16 +92,16 @@ grad runs view latest
 </DocsStep>
 <DocsStep title="Download or deploy">
 
-Deploy to Gradiated Cloud (`<run>` is the run ID `grad train` prints):
-
-```bash
-grad deploy <run> --model yoda-qwen
-```
-
-Or download it:
+Download your trained LoRA artifact and serve it on vLLM or SGLang (see [Deploying](/docs/training/deploying/)):
 
 ```bash
 grad artifacts download yoda-qwen@latest --output ./yoda-qwen
+```
+
+To deploy directly on Gradiated Cloud with `grad deploy` (available for LoRA adapters trained on hosted serving bases such as `z-ai/glm-5.3-flash` or `deepseek/deepseek-v4.1-flash-1017`), pass the run ID `grad train` prints:
+
+```bash
+grad deploy <run> --model yoda-qwen
 ```
 
 The best test is your own. Try the model in the Playground (`grad ui`) on real requests.
@@ -182,8 +182,8 @@ dataset = client.datasets.get("yoda_sentences")
 recipe = SFTRecipe(model="qwen/qwen3.5-0.8b", batch_size=8, epochs=3, thinking="off")
 run = client.runs.create(dataset=dataset, name="yoda-qwen", recipe=recipe, max_cost_usd=0.10).wait()
 
-# 3. Deploy
-client.deploy(run, model="yoda-qwen")  # or: grad deploy <run> --model yoda-qwen
+# 3. Download to serve on vLLM / SGLang (or use client.deploy() for a Cloud-hosted base such as z-ai/glm-5.3-flash)
+run.download("./yoda-qwen")
 ```
 
   </DocsCodeTab>
@@ -212,8 +212,8 @@ const run = await grad.runs
   })
   .wait();
 
-// 3. Deploy
-await grad.deploy(run, { model: "yoda-qwen" });
+// 3. Download to serve on vLLM / SGLang (or use grad.deploy() for a Cloud-hosted base such as z-ai/glm-5.3-flash)
+await run.download("./yoda-qwen", { extract: true });
 ```
 
   </DocsCodeTab>
@@ -247,8 +247,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// 2. Deploy
-	if _, err := client.Deploy(ctx, run.ID, &grad.DeployOptions{Model: "yoda-qwen"}); err != nil {
+	// 2. Download to serve on vLLM / SGLang (or use client.Deploy() for a Cloud-hosted base such as z-ai/glm-5.3-flash)
+	if _, err := run.Download(ctx, "./yoda-qwen", grad.Extract()); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -259,7 +259,7 @@ func main() {
 
 ```rust
 use grad::{
-    Client, CreateOptions, DeployOptions, PlanRunRequest, RecipeKind, RecipeSpec,
+    Client, CreateOptions, DownloadOptions, PlanRunRequest, RecipeKind, RecipeSpec,
     RecipeSpecThinking, WaitOptions,
 };
 
@@ -276,9 +276,13 @@ async fn main() -> grad::Result<()> {
     let run = client.runs().create(&req, &CreateOptions::default()).await?;
     let run = client.runs().wait(&run.id, &WaitOptions::default()).await?;
 
-    // 2. Deploy
-    let options = DeployOptions { model: Some("yoda-qwen".into()), ..Default::default() };
-    client.deploy(&run.id, options).await?;
+    // 2. Download to serve on vLLM / SGLang (or use client.deploy() for a Cloud-hosted base such as z-ai/glm-5.3-flash)
+    let artifact_id = run
+        .artifact_id
+        .as_deref()
+        .expect("completed run has an artifact");
+    let opts = DownloadOptions::extract("./yoda-qwen");
+    client.artifacts().download(artifact_id, &opts).await?;
     Ok(())
 }
 ```
@@ -287,11 +291,11 @@ async fn main() -> grad::Result<()> {
   <DocsCodeTab label="CLI">
 
 ```bash
-# 1. Train
-grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait
+# 1. Train and capture the exact artifact produced by this run
+ARTIFACT=$(grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait --json | jq -er '.data.run.artifact_id')
 
-# 2. Deploy (<run> is the run ID grad train prints)
-grad deploy <run> --model yoda-qwen
+# 2. Download to serve on vLLM / SGLang (or use `grad deploy "$ARTIFACT"` for a Cloud-hosted base such as z-ai/glm-5.3-flash)
+grad artifacts download "$ARTIFACT" --output ./yoda-qwen
 ```
 
   </DocsCodeTab>

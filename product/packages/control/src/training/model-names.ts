@@ -13,9 +13,9 @@ import {
 type Transaction = Parameters<Parameters<ControlDatabase["transaction"]>[0]>[0];
 
 export const TAKEN_MODEL_NAME =
-  "Another workspace in this organization has a model with this name.";
+  "Another workspace in this organization already has a model with this name. Model names are shared across your organization (<org>/<name>) — choose a different name.";
 export const OWNED_MODEL_NAME =
-  "This organization already has a hosted model with this name.";
+  "This organization already has a hosted model with this name. Model names are shared across your organization (<org>/<name>) — choose a different name.";
 
 /** Why a task's name can't become `<organization slug>/<task>`, if it can't. */
 export const modelNameProblem = async (

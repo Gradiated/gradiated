@@ -822,7 +822,7 @@ export const RailShell = ({
           </button>
           <a
             aria-label="GitHub"
-            className="gr-rail-strip-hide"
+            className="gr-rail-strip-icon"
             href={GRAD_REPO_URL}
             rel="noreferrer"
             target="_blank"

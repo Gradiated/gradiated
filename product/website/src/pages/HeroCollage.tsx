@@ -189,7 +189,9 @@ const useTextClearance = (collage: RefObject<HTMLDivElement | null>) => {
     const stage = element?.parentElement;
     const hero = stage?.querySelector<HTMLElement>(".gr-lab-hero");
     const actions = hero?.querySelector(".gr-home-actions");
-    const title = hero?.querySelector(".gr-home-title");
+    const title =
+      hero?.querySelector(".gr-lab-announce") ??
+      hero?.querySelector(".gr-home-title");
     if (!element || !stage || !hero || !actions || !title) return;
 
     const pieces = [...element.querySelectorAll<HTMLElement>(".gr-lab-piece")];

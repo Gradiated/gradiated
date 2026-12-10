@@ -24,8 +24,6 @@ CAPTURES = (
     ("docs-desktop", "/docs/quickstart/", 1440, 1000, None, False),
     ("inference-desktop", "/inference/", 1440, 1000, None, True),
     ("training-desktop", "/training/", 1440, 1000, None, True),
-    ("training-waitlist-desktop", "/training/", 1440, 1000, "waitlist", False),
-    ("training-waitlist-mobile", "/training/", 390, 844, "waitlist", False),
 )
 
 
@@ -87,23 +85,18 @@ def main() -> None:
                     page.evaluate("document.fonts.ready")
                     if path == "/training/":
                         for button in page.get_by_role(
-                            "button", name="Join post-training waitlist"
+                            "link", name="Start research"
                         ).all():
                             visible_text = button.evaluate(
                                 "element => { const style = getComputedStyle(element); return style.color !== style.backgroundColor; }"
                             )
                             if not visible_text:
                                 raise RuntimeError(
-                                    f"{name}: waitlist button text blends into its background"
+                                    f"{name}: Start research text blends into its background"
                                 )
                     if interaction == "menu":
                         page.get_by_role("button", name="Open menu", exact=True).click()
                         expect(page.locator(".gr-nav-sheet-actions")).to_be_visible()
-                    elif interaction == "waitlist":
-                        page.get_by_role(
-                            "button", name="Join post-training waitlist"
-                        ).first.click()
-                        expect(page.get_by_role("dialog")).to_be_visible()
                     else:
                         # Scroll through the page so lazy media loads before the full-page capture.
                         page.evaluate("""async () => {

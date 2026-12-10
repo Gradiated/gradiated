@@ -603,6 +603,14 @@ const LegacyNav = (): ReactElement => {
                 >
                   Book a call
                 </a>
+                <a
+                  className="gr-button gr-button--secondary"
+                  href={GRAD_REPO_URL}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  GitHub
+                </a>
                 <a className="gr-button gr-button--main" href={LOGIN_URL}>
                   Login
                   <Arrow />

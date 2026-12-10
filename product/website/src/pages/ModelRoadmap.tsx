@@ -119,7 +119,12 @@ export const ModelRoadmap = (): ReactElement => {
           <h2 className="gr-display gr-roadmap-title" id="model-roadmap-title">
             Small models shaped by the community, open to all
           </h2>
-          <a className="gr-link" href={DISCORD_URL} rel="noreferrer">
+          <a
+            className="gr-link"
+            href={DISCORD_URL}
+            rel="noreferrer"
+            target="_blank"
+          >
             Join our Discord <Arrow />
           </a>
         </header>

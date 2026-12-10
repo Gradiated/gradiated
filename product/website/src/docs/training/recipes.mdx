@@ -201,7 +201,7 @@ client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-prod")
 
 recipe = RouterRecipe(
-    model="qwen/qwen3-0.6b",
+    model="qwen/qwen3.5-0.8b",
     models=["qwen/qwen3-8b", "qwen/qwen3-32b"],
     rubric=Judge(
         name="resolved",

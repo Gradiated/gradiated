@@ -68,7 +68,7 @@ const PRINCIPLES = [
     title: "One company",
   },
   {
-    body: "Inference rewards depth. Gradiated exists so one team can concentrate on models, serving systems, and hardware without diluting that work.",
+    body: "Gradiated exists so one team can concentrate on models, serving systems, and hardware without diluting that work.",
     icon: <PixelIcon name="crosshair" />,
     title: "A distinct focus",
   },

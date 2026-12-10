@@ -506,38 +506,23 @@ export const OAuthDevicePage = () => {
           </p>
         ) : null}
 
-        <div className="flex items-center justify-between gap-2">
+        {/* Two choices, half the card each. A code that doesn't match the
+            terminal is a Cancel; another code comes from its own link. */}
+        <div className="grid grid-cols-2 gap-3">
           <Button
-            type="button"
-            variant="ghost"
-            size="sm"
+            variant="outline"
             disabled={pending}
-            onClick={() => {
-              allow.reset();
-              deny.reset();
-              setSubmittedCode("");
-            }}
+            onClick={() => deny.mutate()}
           >
-            Different code
+            Cancel
           </Button>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => deny.mutate()}
-            >
-              Deny
-            </Button>
-            <Button
-              disabled={pending || !workspaceId}
-              onClick={() => workspaceId && allow.mutate(workspaceId)}
-            >
-              {allow.isPending ? (
-                <LoaderCircle className="animate-spin" />
-              ) : null}
-              Allow
-            </Button>
-          </div>
+          <Button
+            disabled={pending || !workspaceId}
+            onClick={() => workspaceId && allow.mutate(workspaceId)}
+          >
+            {allow.isPending ? <LoaderCircle className="animate-spin" /> : null}
+            Allow
+          </Button>
         </div>
       </div>
     </DeviceStage>

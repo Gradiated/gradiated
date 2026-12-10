@@ -12,7 +12,7 @@ import {
   Substrate,
 } from "../components/design";
 import { Arrow } from "../components/design";
-import { WaitlistButton } from "../components/WaitlistButton";
+import { POST_TRAINING_LOGIN_URL } from "../urls";
 import "../styles/index.css";
 
 const FEATURES = [
@@ -47,10 +47,13 @@ export const TrainingPage = (): ReactElement => (
       <Module index={1}>
         <Features items={FEATURES} />
         <div className="gr-features-action">
-          <WaitlistButton className="gr-button gr-button--main">
+          <a
+            className="gr-button gr-button--main"
+            href={POST_TRAINING_LOGIN_URL}
+          >
             Start research
             <Arrow />
-          </WaitlistButton>
+          </a>
         </div>
       </Module>
 
@@ -70,10 +73,13 @@ export const TrainingPage = (): ReactElement => (
               new model is ready to take on.
             </p>
             <div style={{ marginBlockStart: "1.5rem" }}>
-              <WaitlistButton className="gr-button gr-button--main">
+              <a
+                className="gr-button gr-button--main"
+                href={POST_TRAINING_LOGIN_URL}
+              >
                 Start research
                 <Arrow />
-              </WaitlistButton>
+              </a>
             </div>
           </div>
           <div>

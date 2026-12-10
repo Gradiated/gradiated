@@ -68,12 +68,12 @@ const PRINCIPLES = [
     title: "One company",
   },
   {
-    body: "Inference rewards depth. Gradiated exists so one team can concentrate on models, serving systems, and hardware without diluting that work.",
+    body: "Gradiated exists so one team can concentrate on models, serving systems, and hardware without diluting that work.",
     icon: <PixelIcon name="crosshair" />,
     title: "A distinct focus",
   },
   {
-    body: "Make open-model inference more affordable by improving the whole stack, from the API developers use to the systems and silicon that run it.",
+    body: "Make open models more affordable by improving the whole stack, from the API developers use to the systems and silicon that run it.",
     icon: <PixelIcon name="flag" />,
     title: "A practical goal",
   },

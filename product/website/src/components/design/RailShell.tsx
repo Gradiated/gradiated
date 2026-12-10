@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Arrow } from "./icons";
 import { ModelThumb } from "./ModelThumb";
 import { FEATURED_WRITING as WRITING_PICKS, NOTE_ART } from "../../library-art";
@@ -17,7 +17,7 @@ import { paperMeta } from "../../papers/meta";
 import type { PaperMeta } from "../../papers/meta";
 import type { PaperCategory } from "../../papers/types";
 import { PixelIcon } from "./PixelIcon";
-import { WAITLIST_URL } from "../../urls";
+import { GRAD_REPO_URL, isLoginUrl, LOGIN_URL } from "../../urls";
 import { applyTheme, readStoredTheme, storeTheme } from "../../theme";
 import type { ThemeId } from "../../theme";
 import "../../styles/railshell.css";
@@ -555,6 +555,10 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
   </>
 );
 
+/* Matches the rail's exit in railshell.css. */
+const LEAVE_MS = 820;
+const GIVE_BACK_MS = 15000;
+
 export const RailShell = ({
   children,
 }: {
@@ -595,6 +599,88 @@ export const RailShell = ({
   const [menuTouched, setMenuTouched] = useState(false);
   const [theme, chooseTheme] = useRailTheme();
   const [stripHidden, setStripHidden] = useStripHidden();
+  const [signingIn, setSigningIn] = useState(false);
+  const signInTimer = useRef<number | undefined>(undefined);
+  const { key: locationKey } = useLocation();
+
+  /* Moving to another page of the site calls a pending exit off. */
+  useEffect(() => {
+    if (signInTimer.current === undefined) return;
+    window.clearTimeout(signInTimer.current);
+    signInTimer.current = undefined;
+    setSigningIn(false);
+  }, [locationKey]);
+
+  /* Into the console's sign-in: the rail grows across the screen and its
+     contents slide out, then the browser goes on. */
+  useEffect(() => {
+    let leaving: HTMLAnchorElement | undefined;
+    const leave = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      )
+        return;
+
+      const link = (event.target as Element | null)?.closest("a[href]");
+      if (
+        !(link instanceof HTMLAnchorElement) ||
+        link.target === "_blank" ||
+        !isLoginUrl(link.href)
+      )
+        return;
+
+      event.preventDefault();
+      if (signInTimer.current !== undefined) return;
+
+      setSigningIn(true);
+      leaving = link;
+      signInTimer.current = window.setTimeout(() => {
+        window.location.assign(link.href);
+        /* Still here long after (stopped, or the console never answered):
+           give the page back rather than leave it blank. */
+        signInTimer.current = window.setTimeout(cancel, GIVE_BACK_MS);
+      }, LEAVE_MS);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && signInTimer.current !== undefined) cancel();
+    };
+    /* Going anywhere else first (Back, another link) calls the exit off;
+       back from the console, the page is restored as it was left. */
+    const cancel = () => {
+      window.clearTimeout(signInTimer.current);
+      signInTimer.current = undefined;
+      setSigningIn(false);
+      /* Back to the link that started it, once the shell takes focus again. */
+      const link = leaving;
+      leaving = undefined;
+      if (link)
+        requestAnimationFrame(() => {
+          if (link.isConnected) link.focus({ preventScroll: true });
+        });
+    };
+    const returned = (event: PageTransitionEvent) => {
+      if (event.persisted) cancel();
+    };
+
+    document.addEventListener("click", leave);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("pageshow", returned);
+    window.addEventListener("popstate", cancel);
+
+    return () => {
+      cancel();
+      document.removeEventListener("click", leave);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("pageshow", returned);
+      window.removeEventListener("popstate", cancel);
+    };
+  }, []);
   const stripToggle = useRef<HTMLButtonElement>(null);
   const stripReveal = useRef<HTMLButtonElement>(null);
   const stripMoved = useRef(false);
@@ -649,6 +735,8 @@ export const RailShell = ({
       data-doc={doc ? true : undefined}
       data-menu={menu || undefined}
       data-strip={stripHidden ? "hidden" : undefined}
+      data-signing-in={signingIn || undefined}
+      inert={signingIn || undefined}
       data-peek={peek ?? undefined}
     >
       {/* LAYER 1 — the base. Leaving it (entering the sheet) closes the
@@ -742,8 +830,16 @@ export const RailShell = ({
                 {section.label}
               </a>
             ))}
-            <a className="gr-rail-link" href={WAITLIST_URL}>
-              Join Waitlist
+            <a
+              className="gr-rail-link"
+              href={GRAD_REPO_URL}
+              rel="noreferrer"
+              target="_blank"
+            >
+              GitHub
+            </a>
+            <a className="gr-rail-link" href={LOGIN_URL}>
+              Login
             </a>
           </nav>
           <RailThemeToggle onChoose={chooseTheme} theme={theme} />
@@ -800,6 +896,13 @@ export const RailShell = ({
           ) : null}
           <a aria-label="Gradiated" className="gr-rail-strip-mark" href="/">
             <img alt="" src="/brand/wordmark-hx-white.svg" />
+            {/* Short screens: the mark in place of the wordmark. */}
+            <svg aria-hidden="true" viewBox="0 0 32 32">
+              <path
+                d="M31.7539 31.7539H0V0H31.7539V31.7539ZM6.70605 11.8359V20.9824H12.2314V25.4375H18.332L25.0469 18.7227V14.9004L20.8887 14.8945L16.1523 19.9023H12.2314V11.8359H25.0469V6.31445H12.2314L6.70605 11.8359Z"
+                fill="currentColor"
+              />
+            </svg>
           </a>
         </div>
         <div className="gr-rail-strip-bottom">
@@ -812,6 +915,15 @@ export const RailShell = ({
           >
             <PixelIcon name="sidebar-simple" />
           </button>
+          <a
+            aria-label="GitHub"
+            className="gr-rail-strip-icon"
+            href={GRAD_REPO_URL}
+            rel="noreferrer"
+            target="_blank"
+          >
+            <PixelIcon name="github" />
+          </a>
           <RailThemeToggle onChoose={chooseTheme} theme={theme} />
           <button
             aria-expanded={menu}
@@ -925,7 +1037,13 @@ export const RailShell = ({
           ))}
           <div className="gr-rail-menu-item">
             <hr className="gr-rail-menu-rule" />
-            <a href={WAITLIST_URL}>Join Waitlist</a>
+            <a href={GRAD_REPO_URL} rel="noreferrer" target="_blank">
+              GitHub
+            </a>
+          </div>
+          <div className="gr-rail-menu-item">
+            <hr className="gr-rail-menu-rule" />
+            <a href={LOGIN_URL}>Login</a>
           </div>
           <a className="gr-rail-menu-cta" href={BOOKING_URL}>
             Book a Call

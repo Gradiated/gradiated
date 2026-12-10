@@ -23,7 +23,7 @@ import type {
   SizeLevel,
 } from "../models";
 import { SIZE_SCALE } from "../models";
-import { WAITLIST_URL } from "../urls";
+import { LOGIN_URL } from "../urls";
 import { useRailBack } from "../components/design/RailShell";
 import "../styles/index.css";
 
@@ -340,9 +340,9 @@ export const ModelDetailPage = ({
                   {inPlayground ? (
                     <a
                       className="gr-button gr-button--main gr-model-btn"
-                      href={WAITLIST_URL}
+                      href={LOGIN_URL}
                     >
-                      Join Waitlist
+                      Start Research
                       <Arrow />
                     </a>
                   ) : null}

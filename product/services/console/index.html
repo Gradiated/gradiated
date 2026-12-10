@@ -8,6 +8,19 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Gradiated</title>
+    <!-- From the website's rail: its ink until the sign-in takes over. -->
+    <script>
+      // The same test as isWebsiteArrival in src/lib/website-arrival.ts.
+      if (
+        location.pathname === "/login" &&
+        /[?&]from=website(&|$)/.test(location.search)
+      ) {
+        const ink = document.createElement("style");
+        ink.id = "website-arrival-ink";
+        ink.textContent = "html,body{background:#18181b!important}";
+        document.head.append(ink);
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

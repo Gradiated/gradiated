@@ -88,21 +88,23 @@ export class WorkerMetrics {
   private readonly topUpChargeOldestPending: Gauge;
 
   private readonly catalogModels:
-    (() => Promise<readonly { modelId: string }[]>) | undefined;
+    (() => Promise<readonly { modelId: string; routed?: false }[]>) | undefined;
   private readonly catalogTargets: Gauge<"model">;
   private readonly catalogInventory: Gauge;
 
   constructor(
     options: {
       collectProcessMetrics?: boolean;
-      catalogModels?: () => Promise<readonly { modelId: string }[]>;
+      catalogModels?: () => Promise<
+        readonly { modelId: string; routed?: false }[]
+      >;
     } = {},
   ) {
     this.registry.setDefaultLabels({ service: "worker" });
     this.catalogModels = options.catalogModels;
     this.catalogTargets = new Gauge({
       name: "gradiated_inference_catalog_model_target",
-      help: "Available catalog model expected to have routed inference probes, independent of leadership.",
+      help: "Available catalog model: 1 when routed inference probes are expected, 0 when it is never called by its own name. Independent of leadership.",
       labelNames: ["model"],
       registers: [this.registry],
     });
@@ -382,8 +384,10 @@ export class WorkerMetrics {
     if (this.catalogModels) {
       const models = await this.catalogModels();
       this.catalogTargets.reset();
-      for (const { modelId } of models)
-        this.catalogTargets.set({ model: modelId }, 1);
+      // InferenceProbeMonitoringStalled reads 0 as "no routed probe expected", overriding the
+      // model's replica probe targets; removing the series would page instead.
+      for (const { modelId, routed } of models)
+        this.catalogTargets.set({ model: modelId }, routed === false ? 0 : 1);
       this.catalogInventory.set(Date.now() / 1000);
     }
 

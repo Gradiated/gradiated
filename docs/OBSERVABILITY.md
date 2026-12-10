@@ -164,6 +164,11 @@ availability separately from targeted replica results.
 `InferenceProbeMonitoringStalled` also pages if a serving model has no routed
 target or success metric on the fresh probe leader, including during a worker
 rollback. Stale gauges from the previous leader cannot satisfy that check.
+A model that is never called by its own name, such as the router base
+`gradiated/router-1` (its catalog uses lack `serving`), has no routed check: the
+gateway answers that name with `model_unavailable` by design, and customers call
+their published routers. Its replicas keep their targeted probes, and its catalog
+target reports 0 so `InferenceProbeMonitoringStalled` expects no routed metric.
 
 The incident.io Alertmanager source pauses timeout resolution while an alert is
 attached to an incident. Unattached alerts have a 48-hour timeout, longer than

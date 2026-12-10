@@ -30,6 +30,19 @@ describe("worker metrics", () => {
     await expect(metrics.render()).rejects.toThrow("synthetic catalog failure");
   });
 
+  it("reports a catalog model that is not routed with a zero target", async () => {
+    const metrics = new WorkerMetrics({
+      collectProcessMetrics: false,
+      catalogModels: async () => [
+        { modelId: "gradiated/router-1", routed: false },
+      ],
+    });
+
+    expect(await metrics.render()).toContain(
+      'gradiated_inference_catalog_model_target{model="gradiated/router-1",service="worker"} 0',
+    );
+  });
+
   it("reports loop health, pipeline progress, lag, and bounded object kinds", async () => {
     const metrics = createMetrics();
 

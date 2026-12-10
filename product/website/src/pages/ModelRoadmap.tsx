@@ -125,6 +125,7 @@ export const ModelRoadmap = (): ReactElement => {
             rel="noreferrer"
             target="_blank"
           >
+            <PixelIcon name="discord" />
             Join our Discord <Arrow />
           </a>
         </header>

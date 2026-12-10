@@ -8,7 +8,7 @@
 
 ## Interactive trainer observability
 
-Track custom RL and distillation loops with the same live visibility as managed recipes — without wiring an external dashboard first.
+Track custom RL and distillation loops with the same live visibility as managed recipes, without wiring an external dashboard first.
 
 ### Log custom RL metrics and step progress
 
@@ -75,11 +75,11 @@ Enabling `metrics.prometheusRule.enabled: true` installs warning-level alerts wi
 | `GradApiErrorRateHigh`                     | >5% 5xx rate over 5m (excludes intentional 501s)                    | `error5xxRatio`                  |
 | `GradJobQueuedTooLong`                     | Oldest claimable job waited >30m                                    | `oldestQueuedSeconds`            |
 | `GradRunSetupSlow`                         | p90 claim-to-first-step setup >10m (usually missing `models.cache`) | `runSetupSeconds`                |
-| `GradNoWorkersForQueuedJobs`               | Queued jobs with zero online workers of that kind for 15m           | —                                |
+| `GradNoWorkersForQueuedJobs`               | Queued jobs with zero online workers of that kind for 15m           | -                                |
 | `GradJobFailureRateHigh`                   | >25% job failure rate over 30m (min 3 failures)                     | `failureRatio`, `failureMinJobs` |
 | `GradUsageFlushLagging`                    | Active attempt hasn't flushed usage for >15m                        | `usageFlushLagSeconds`           |
 | `GradDatabaseErrors` / `GradStorageErrors` | Elevated Postgres or S3 errors                                      | `dbErrorRatio`                   |
-| `GradSourcePaused`                         | A trace source paused after repeated failures                       | —                                |
+| `GradSourcePaused`                         | A trace source paused after repeated failures                       | -                                |
 
 ## Enable in Helm or locally
 

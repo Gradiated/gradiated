@@ -14,7 +14,7 @@ If the base model doesn't reliably follow your output or tool-call format yet, r
 
 ## Server-managed verifiable RL (`GRPORecipe`)
 
-Train any Qwen3, Qwen3.5/3.6/3.8, or Gemma 4 base (or continue from an SFT/DPO LoRA artifact) with one managed command — zero local rollout loop required. `GRPORecipe` samples `group_size` completions per prompt, scores them with a built-in validator against `expected_output`, computes group-relative advantages (`group_std`, `dr_grpo`, or `rloo`) with single-GPU initial-weight KL (`kl_coef=0.04`), and exports a `peft_lora` artifact (`recipe_kind: "grpo"`):
+Train any Qwen3, Qwen3.5/3.6/3.8, or Gemma 4 base (or continue from an SFT/DPO LoRA artifact) with one managed command, with no local rollout loop required. `GRPORecipe` samples `group_size` completions per prompt, scores them with a built-in validator against `expected_output`, computes group-relative advantages (`group_std`, `dr_grpo`, or `rloo`) with single-GPU initial-weight KL (`kl_coef=0.04`), and exports a `peft_lora` artifact (`recipe_kind: "grpo"`):
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">

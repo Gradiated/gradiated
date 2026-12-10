@@ -5,7 +5,7 @@
   and train under a hard spend cap.
 </DocsLead>
 
-A **recipe** wires up a complete training workflow — data splitting, calibrated learning rate and schedule, checkpoints, held-out evaluation, and versioned `Artifact` export — with one call from any SDK, the CLI, or a YAML file.
+A **recipe** wires up a complete training workflow (data splitting, calibrated learning rate and schedule, checkpoints, held-out evaluation, and versioned `Artifact` export) with one call from any SDK, the CLI, or a YAML file.
 
 <DocsRecipeFinder />
 
@@ -166,7 +166,7 @@ Plan for fast-diff-merge (sft on qwen/qwen3-8b, dataset diff-merge-prod v3)
 
 `plan.cost_breakdown` separates `train_usd`, `teacher_usd` (on-policy distillation), and `eval_usd` (router/off-policy labeling evals and checkpoint `evals=`). Held-out split evaluations during training are free. Datasets over 100,000 records are sampled across the version for fast planning while training runs on the full version.
 
-Run names don't need to be unique — each completed run publishes a new versioned artifact under that name. If another run with the same name is currently queued or running, `plan()` and `create()` emit a warning so you don't start duplicates by accident.
+Run names don't need to be unique; each completed run publishes a new versioned artifact under that name. If another run with the same name is currently queued or running, `plan()` and `create()` emit a warning so you don't start duplicates by accident.
 
 Export any run's resolved configuration to YAML for version control:
 
@@ -180,7 +180,7 @@ Training runs execute on trainer workers, so closing your laptop or CI job never
 
 - **Server-side:** `Judge`, built-in `validators.*` (`JSON`, `NonEmpty`, `ExactMatch`, `Regex`, `MathEquivalence`, `IFEval`), and field filters (`dataset.filter(scores=...)`).
 - **Your local process:** Custom Python `Scorer`, `StatefulScorer`, and `GroupScorer` functions in evaluations and RL environments, plus Python predicate filters (`dataset.filter(fn)`).
-- **Managed recipes:** Accept server-side `Judge` / validator rubrics or precomputed score names (`rubric="resolved"`). Custom Python scorers inside managed recipes require hosted sandboxes (coming soon) — pre-score your dataset first and pass the score name.
+- **Managed recipes:** Accept server-side `Judge` / validator rubrics or precomputed score names (`rubric="resolved"`). Custom Python scorers inside managed recipes require hosted sandboxes (coming soon); pre-score your dataset first and pass the score name.
 
 See the [training parameters reference](/docs/reference/training-parameters/#where-code-runs) for full details.
 

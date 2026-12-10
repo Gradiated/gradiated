@@ -57,7 +57,7 @@ for run in runs:
 ## LoRA rank, batch size, and epochs
 
 - **LoRA rank:** Defaults to `adapters.LoRA(rank=32)`. Rank has minimal effect on cost. Raise to `64`–`128` on large SFT datasets (>50k records) if the model underfits.
-- **Batch size & step count:** Defaults to `batch_size=128` (automatically reduced on tiny datasets so there are multiple optimizer steps per epoch; `EmbeddingRecipe` keeps 128 for in-batch negatives). `runs.plan()` warns if a run has fewer than 100 steps — fix with a smaller `batch_size`, more data, or `epochs=2`.
+- **Batch size & step count:** Defaults to `batch_size=128` (automatically reduced on tiny datasets so there are multiple optimizer steps per epoch; `EmbeddingRecipe` keeps 128 for in-batch negatives). `runs.plan()` warns if a run has fewer than 100 steps; fix with a smaller `batch_size`, more data, or `epochs=2`.
 - **Epochs:** Defaults to `1`. Beyond 2–3 epochs on SFT data, held-out loss usually climbs from overfitting; prefer more diverse examples over extra epochs.
 
 ## Chat templates and loss masks
@@ -115,7 +115,7 @@ Training sequences cap at 8,192 tokens in managed recipes (longer examples are t
 
 Managed runs save checkpoints automatically (every 10% of steps or 5 minutes) and evaluate on the held-out split every 25% of steps (`eval_every=`). By default `run.artifact` exports the best held-out checkpoint (`select="best"`; pass `select="last"` to keep the final step). Best and final checkpoints never expire; intermediate checkpoints keep the last 3 plus best for 30 days (`checkpoint_ttl_days=`).
 
-Always set `max_cost_usd=`: if reached, the run stops cleanly (`stopped_budget`), saves a checkpoint, and bills at most the cap. Resume with a higher cap — steps before the checkpoint are never billed twice:
+Always set `max_cost_usd=`: if reached, the run stops cleanly (`stopped_budget`), saves a checkpoint, and bills at most the cap. Resume with a higher cap; steps before the checkpoint are never billed twice:
 
 ```python
 from grad import Grad
@@ -235,7 +235,7 @@ run = client.runs.create(
 ).wait()
 ```
 
-Tracker outages never fail a training run — errors log as a single run warning while training continues.
+Tracker outages never fail a training run. Errors log as a single run warning while training continues.
 
 ## Troubleshooting common failure modes
 

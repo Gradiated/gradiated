@@ -1,8 +1,8 @@
 # Model distillation
 
 <DocsLead>
-  Distill a larger teacher model — or a long system prompt — into a fast,
-  compact LoRA student using only your prompts.
+  Distill a larger teacher model, or a long system prompt, into a fast, compact
+  LoRA student using only your prompts.
 </DocsLead>
 
 Fine-tuning a small model on static teacher outputs often drifts as soon as the student generates slightly different wording. **`DistillRecipe`** avoids exposure bias by training on-policy by default: the student $\pi_S$ generates answers $y \sim \pi_S(\cdot \mid x)$ to your prompts, and the teacher $\pi_T$ scores those exact tokens with top-$k$ KL divergence so the student learns to recover from its own trajectories:

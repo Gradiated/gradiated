@@ -9,9 +9,9 @@
 
 Start with the simplest grader that works for your problem:
 
-1. **Deterministic `Scorer` / `validators.*`** — instant and free for schemas, parsers, or unit tests.
-2. **Prompted `Judge`** — requires no training data and adapts quickly as criteria evolve.
-3. **`RewardModelRecipe`** — pays off when you have domain taste that is easier to show with preference pairs than to prompt, or when you need millisecond single-forward-pass scoring at scale.
+1. **Deterministic `Scorer` / `validators.*`:** Instant and free for schemas, parsers, or unit tests.
+2. **Prompted `Judge`:** Requires no training data and adapts quickly as criteria evolve.
+3. **`RewardModelRecipe`:** Pays off when you have domain taste that is easier to show with preference pairs than to prompt, or when you need millisecond single-forward-pass scoring at scale.
 
 ## What data you need
 
@@ -140,7 +140,7 @@ if score([*messages, {"role": "assistant", "content": draft}]) < 0.75:
     draft = oai.chat.completions.create(model="Qwen/Qwen3-32B", messages=messages).choices[0].message.content
 ```
 
-Pairwise-only reward scores rank candidate answers to the same prompt rather than producing calibrated probabilities — pick your gating threshold on held-out examples. For custom PyTorch losses over `out.logprobs`, see [Custom loops](/docs/training/trainer-api/).
+Pairwise-only reward scores rank candidate answers to the same prompt rather than producing calibrated probabilities; pick your gating threshold on held-out examples. For custom PyTorch losses over `out.logprobs`, see [Custom loops](/docs/training/trainer-api/).
 
 <DocsNext>
   <a href="/docs/training/recipes/embeddings/">

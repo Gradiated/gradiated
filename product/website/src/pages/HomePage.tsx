@@ -6,6 +6,7 @@ import {
   Footer,
   Module,
   Nav,
+  PixelIcon,
   StoryRow,
   Substrate,
 } from "../components/design";
@@ -82,6 +83,7 @@ export const HomePage = (): ReactElement => (
         <div className="gr-news-head">
           <h2 className="gr-heading">Latest from the lab</h2>
           <a className="gr-link" href="/library/">
+            <PixelIcon name="book-open" />
             Read the Library <Arrow />
           </a>
         </div>

@@ -61,11 +61,11 @@
   --ring: #71717a;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --sidebar: #e6e7e9;
+  --sidebar: #ffffff;
   --sidebar-foreground: #27272a;
   --sidebar-primary: #09090b;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #d9dadd;
+  --sidebar-accent: #ececee;
   --sidebar-accent-foreground: #09090b;
   --sidebar-border: #d4d4d8;
   --sidebar-ring: #71717a;
@@ -107,20 +107,21 @@ textarea {
 }
 
 .dark {
-  /* Dark: the onboarding's near-black page and #222 cards. */
-  --background: #0a0a0a;
+  /* Dark: a near-black sidebar beside a #181818 page with the onboarding's
+     #222 cards. */
+  --background: #181818;
   --foreground: #fafafa;
-  --card: #1a1a1a;
+  --card: #222222;
   --card-foreground: #fafafa;
-  --popover: #222222;
+  --popover: #262626;
   --popover-foreground: #fafafa;
   --primary: #fafafa;
   --primary-foreground: #0a0a0a;
-  --secondary: #2a2a2a;
+  --secondary: #2e2e2e;
   --secondary-foreground: #fafafa;
-  --accent: #2a2a2a;
+  --accent: #2e2e2e;
   --accent-foreground: #fafafa;
-  --muted: #222222;
+  --muted: #262626;
   --muted-foreground: #a1a1aa;
   --border: #2e2e33;
   --input: #3f3f46;

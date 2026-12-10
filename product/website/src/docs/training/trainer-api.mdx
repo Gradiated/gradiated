@@ -247,9 +247,11 @@ All four SDKs support the same operations, so you can run training loops from yo
 
 ### Queue operations back to back
 
-Every trainer operation (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) runs in the order it's submitted in. Instead of blocking while the GPU finishes, each call returns a `Future` right away: a handle for the in-flight work that you resolve later with `.result()` (or `await`).
+Every trainer operation (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) runs on the worker in the order you submit it. Instead of blocking while the GPU finishes, each call returns a `Future` right away: a handle for the in-flight work that you wait on later with `.result()` (or `await`).
 
-Because each call returns immediately, send `optim_step` before calling `.result()` on `forward_backward`. The GPU runs the gradient pass and weight update back to back without waiting for a network round trip between them.
+If you call `forward_backward(...).result()` before sending `optim_step(...)`, your script waits for the result to travel back over the network and then sends the next request. The GPU sits idle during that round trip on every step.
+
+Instead, queue `optim_step` before calling `.result()` on `forward_backward`. Both requests are already on the worker, so the GPU starts the weight update the moment gradients finish with no idle gap in between.
 
 <DocsPipelineSchematic />
 

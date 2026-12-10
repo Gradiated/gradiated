@@ -1,0 +1,303 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type {
+  DemandSnapshot,
+  GradInternalClient,
+  TailscaleClient,
+} from "../src/clients.js";
+import {
+  NebiusCapacityError,
+  type BurstVm,
+  type NebiusClient,
+} from "../src/nebius.js";
+import { createReconciler, type AutoscalerConfig } from "../src/reconcile.js";
+
+const baseConfig: AutoscalerConfig = {
+  standingWorkers: 1,
+  maxBurst: 100,
+  maxLaunchesPerTick: 4,
+  regions: ["us-central1", "eu-west1", "eu-north1"],
+  idleCooldownMs: 5 * 60 * 1000,
+  bootTimeoutMs: 15 * 60 * 1000,
+  maxVmAgeMs: 24 * 60 * 60 * 1000,
+  platform: "gpu-h200-sxm",
+  preset: "1gpu-16vcpu-200gb",
+  gpuMemoryGb: 141,
+  diskGib: 500,
+  imageFamily: "ubuntu24.04-cuda13.0",
+  gradServerUrl: "http://grad.tail186117.ts.net",
+  trainerImage: "docker.io/gradiated/grad-trainer:0.2.0-alpha.26-gpu",
+  workerKinds: ["train", "trainer"],
+  tailscaleTags: ["tag:grad-worker"],
+};
+
+const makeMocks = () => {
+  const created: Array<{ name: string; region: string; leaseId: string }> = [];
+  const deleted: string[] = [];
+  const revoked: string[] = [];
+  const callOrder: string[] = [];
+
+  const nebius: NebiusClient = {
+    listBurstInstances: vi.fn(async () => []),
+    createBurstInstance: vi.fn(async (input) => {
+      created.push({
+        name: input.name,
+        region: input.region,
+        leaseId: input.leaseId,
+      });
+      callOrder.push(`create:${input.region}:${input.name}`);
+      return { id: `vm-${created.length}` };
+    }),
+    deleteInstance: vi.fn(async (id) => {
+      deleted.push(id);
+      callOrder.push(`delete:${id}`);
+    }),
+  };
+
+  const grad: GradInternalClient = {
+    mintWorkerToken: vi.fn(async ({ hostId, leaseId }) => {
+      callOrder.push(`mint:${hostId}`);
+      return { token: `gradwt_${leaseId}` };
+    }),
+    revokeWorkerToken: vi.fn(async (leaseId) => {
+      revoked.push(leaseId);
+      callOrder.push(`revoke:${leaseId}`);
+    }),
+  };
+
+  const tailscale: TailscaleClient = {
+    mintEphemeralAuthKey: vi.fn(async () => "tskey-auth-ephemeral"),
+  };
+
+  return { nebius, grad, tailscale, created, deleted, revoked, callOrder };
+};
+
+describe("training-autoscaler reconciler", () => {
+  it("scales up when jobs are queued beyond the standing worker", async () => {
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, mocks);
+    const demand: DemandSnapshot = {
+      queued: 2,
+      open: 3, // 1 running on standing worker + 2 queued
+      workerPhases: new Map([["grad-worker-us-h200-1", "running"]]),
+    };
+
+    const result = await reconciler.reconcile(demand, []);
+
+    expect(result.launched).toHaveLength(2);
+    expect(result.launched.every((v) => v.region === "us-central1")).toBe(true);
+    expect(result.burstCount).toBe(2);
+    expect(mocks.created).toHaveLength(2);
+  });
+
+  it("respects maxLaunchesPerTick and maxBurst caps", async () => {
+    const mocks = makeMocks();
+    const reconciler = createReconciler(
+      { ...baseConfig, maxBurst: 5, maxLaunchesPerTick: 3 },
+      mocks,
+    );
+    const existing: BurstVm[] = [
+      {
+        id: "vm-a",
+        name: "grad-worker-h200-burst-aaaa",
+        region: "us-central1",
+        state: "RUNNING",
+        createdAtMs: 1_000,
+        leaseId: "lease-a",
+      },
+      {
+        id: "vm-b",
+        name: "grad-worker-h200-burst-bbbb",
+        region: "us-central1",
+        state: "RUNNING",
+        createdAtMs: 1_000,
+        leaseId: "lease-b",
+      },
+      {
+        id: "vm-c",
+        name: "grad-worker-h200-burst-cccc",
+        region: "us-central1",
+        state: "RUNNING",
+        createdAtMs: 1_000,
+        leaseId: "lease-c",
+      },
+    ];
+    const demand: DemandSnapshot = {
+      queued: 10,
+      open: 14,
+      workerPhases: new Map([
+        ["grad-worker-h200-burst-aaaa", "running"],
+        ["grad-worker-h200-burst-bbbb", "running"],
+        ["grad-worker-h200-burst-cccc", "running"],
+      ]),
+    };
+
+    const result = await reconciler.reconcile(demand, existing);
+
+    // maxBurst=5, 3 already active -> headroom is 2 (even though deficit=10 and maxLaunchesPerTick=3)
+    expect(result.launched).toHaveLength(2);
+    expect(result.burstCount).toBe(5);
+  });
+
+  it("spills across ordered regions when preferred region has no capacity", async () => {
+    const mocks = makeMocks();
+    mocks.nebius.createBurstInstance = vi.fn(async (input) => {
+      if (input.region === "us-central1") {
+        throw new NebiusCapacityError("us-central1", 429, "RESOURCE_EXHAUSTED");
+      }
+      mocks.created.push({
+        name: input.name,
+        region: input.region,
+        leaseId: input.leaseId,
+      });
+      return { id: `vm-${mocks.created.length}` };
+    });
+
+    const reconciler = createReconciler(baseConfig, mocks);
+    const demand: DemandSnapshot = {
+      queued: 2,
+      open: 3,
+      workerPhases: new Map(),
+    };
+
+    const result = await reconciler.reconcile(demand, []);
+
+    expect(result.exhaustedRegions).toEqual(["us-central1"]);
+    expect(result.launched).toHaveLength(2);
+    expect(result.launched.every((v) => v.region === "eu-west1")).toBe(true);
+  });
+
+  it("revokes unused lease token if all regions are exhausted", async () => {
+    const mocks = makeMocks();
+    mocks.nebius.createBurstInstance = vi.fn(async (input) => {
+      throw new NebiusCapacityError(input.region, 503, "no capacity");
+    });
+
+    const reconciler = createReconciler(baseConfig, mocks);
+    const result = await reconciler.reconcile(
+      { queued: 1, open: 2, workerPhases: new Map() },
+      [],
+    );
+
+    expect(result.launched).toHaveLength(0);
+    expect(result.exhaustedRegions).toEqual([
+      "us-central1",
+      "eu-west1",
+      "eu-north1",
+    ]);
+    expect(mocks.revoked).toHaveLength(1);
+  });
+
+  it("scales down idle burst VM only after idleCooldownMs and revokes token before deleting VM", async () => {
+    let now = 10_000_000;
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      now: () => now,
+    });
+
+    const vm: BurstVm = {
+      id: "vm-1",
+      name: "grad-worker-h200-burst-1111",
+      region: "us-central1",
+      state: "RUNNING",
+      createdAtMs: now - 60_000,
+      leaseId: "lease-1111",
+    };
+    const idleDemand: DemandSnapshot = {
+      queued: 0,
+      open: 0,
+      workerPhases: new Map([[vm.name, "idle"]]),
+    };
+
+    // First observation starts the cooldown timer.
+    const r1 = await reconciler.reconcile(idleDemand, [vm]);
+    expect(r1.deleted).toHaveLength(0);
+
+    // 4m59s later: still within cooldown.
+    now += 4 * 60 * 1000 + 59_000;
+    const r2 = await reconciler.reconcile(idleDemand, [vm]);
+    expect(r2.deleted).toHaveLength(0);
+
+    // Past 5m cooldown: revoke lease token BEFORE deleting VM.
+    now += 2_000;
+    const r3 = await reconciler.reconcile(idleDemand, [vm]);
+    expect(r3.deleted).toEqual([
+      {
+        id: "vm-1",
+        name: vm.name,
+        region: "us-central1",
+        reason: "idle_cooldown",
+      },
+    ]);
+    expect(mocks.callOrder).toEqual(["revoke:lease-1111", "delete:vm-1"]);
+  });
+
+  it("resets idle timer if a job starts or queue becomes non-empty", async () => {
+    let now = 10_000_000;
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      now: () => now,
+    });
+    const vm: BurstVm = {
+      id: "vm-1",
+      name: "grad-worker-h200-burst-1111",
+      region: "us-central1",
+      state: "RUNNING",
+      createdAtMs: now - 60_000,
+      leaseId: "lease-1111",
+    };
+
+    await reconciler.reconcile(
+      { queued: 0, open: 0, workerPhases: new Map([[vm.name, "idle"]]) },
+      [vm],
+    );
+    now += 4 * 60 * 1000;
+
+    // Worker becomes busy -> resets idle timer.
+    await reconciler.reconcile(
+      { queued: 0, open: 1, workerPhases: new Map([[vm.name, "running"]]) },
+      [vm],
+    );
+    now += 2 * 60 * 1000;
+
+    // Back to idle -> cooldown restarts from here, so not deleted yet.
+    const r = await reconciler.reconcile(
+      { queued: 0, open: 0, workerPhases: new Map([[vm.name, "idle"]]) },
+      [vm],
+    );
+    expect(r.deleted).toHaveLength(0);
+  });
+
+  it("cleans up burst VMs that never come online past bootTimeoutMs", async () => {
+    const now = 20_000_000;
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      now: () => now,
+    });
+    const stuckVm: BurstVm = {
+      id: "vm-stuck",
+      name: "grad-worker-h200-burst-dead",
+      region: "eu-north1",
+      state: "RUNNING",
+      createdAtMs: now - 16 * 60 * 1000,
+      leaseId: "lease-dead",
+    };
+
+    const r = await reconciler.reconcile(
+      { queued: 0, open: 0, workerPhases: new Map() },
+      [stuckVm],
+    );
+    expect(r.deleted).toEqual([
+      {
+        id: "vm-stuck",
+        name: stuckVm.name,
+        region: "eu-north1",
+        reason: "boot_timeout",
+      },
+    ]);
+    expect(mocks.callOrder).toEqual(["revoke:lease-dead", "delete:vm-stuck"]);
+  });
+});

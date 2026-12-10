@@ -12,7 +12,7 @@ This document defines how the Gradiated training platform (`grad-server`, `grad-
 2. **LoRA & Cartridges only for LLMs (no `adapters.Full()`):** Every LLM training run produces a small adapter (`LoRA`) or `PrefixKV` Cartridge (~100–300 MB trainable state). This enables multi-tenant parallel LoRA training on shared base weights, compact S3 checkpoints, and guaranteed hot-loading onto shared SGLang serving pools via `ART-01`/`SERV-01`. `EmbeddingRecipe` (`baai/bge-small-en-v1.5`, 33M params) trains its full encoder weights internally.
 3. **Per-token billing:** All v0 recipes are offline and throughput-deterministic, billed per million tokens processed (matching inference billing and enabling accurate `runs.plan()` cost estimates).
 4. **Deploy, route and feedback are inference-side:** Artifacts are the only boundary. grad-server keeps no deployments, deploy stubs or feedback. The SDKs' `deploy()` / `grad deploy` call the product API, which publishes a Version from the artifact (pinning it) and uses the existing qualification, promote and rollback; `route`, `embeddings` and `feedback` call the gateway. No canaries, shadowing or automated rollback in v0. See [TRAINING_CLOUD_INTEGRATION.md](TRAINING_CLOUD_INTEGRATION.md#2-artifacts).
-5. **GPU sharing, plus sandbox isolation:** Training is a preemptible tenant of the gpu-fleet: the operator leases spare serving hosts to grad, inference reclaims them immediately with a graceful drain, and a host is never serving and training at once and is wiped on every switch ([§6](TRAINING_CLOUD_INTEGRATION.md#6-gpu-sharing)). Trainer hosts get only a per-lease train-only key, no AWS or DB credentials. Untrusted customer code/environments (post-v0) run in a separate sandbox AWS account via AWS Lambda MicroVMs behind the same rollout-worker protocol as `grad env serve`.
+5. **Dedicated training GPU pool, plus sandbox isolation:** Training runs on its own dedicated Nebius on-demand 1× H200 SXM pool (min 1 standing worker + autoscaled burst VMs via `product/services/training-autoscaler`, completely decoupled from the inference `gpu-fleet`; see [§6](TRAINING_CLOUD_INTEGRATION.md#6-dedicated-nebius-h200-training-pool-training-autoscaler)). Trainer hosts get only a per-lease train-only key, no AWS or DB credentials. Untrusted customer code/environments (post-v0) run in a separate sandbox AWS account via AWS Lambda MicroVMs behind the same rollout-worker protocol as `grad env serve`.
 6. **v0 recipe scope:** Ship `SFTRecipe`, `DPORecipe`, `RouterRecipe`, `DecisionModelRecipe`, `CartridgeRecipe`, `EmbeddingRecipe`, `DistillRecipe` and `RewardModelRecipe` in v0, single-GPU only (no FSDP/DeepSpeed): every catalog base trains on one 80 GB GPU. Keep typed SDK definitions for `GRPORecipe` and `Environment` so the SDK contract does not break when Wave 2 lands.
 7. **One orchestration path, no Temporal:** Cloud and self-hosted both use the Postgres `SKIP LOCKED` queue with pull workers scaled by KEDA.
 8. **License:** grad is MIT-licensed.
@@ -36,9 +36,9 @@ This document defines how the Gradiated training platform (`grad-server`, `grad-
      │                                 │      │                                     │
      │  • `api` + `worker` (EKS)       │      │  • Orchestration (Cloud and OSS):   │
      │  • Rust `gateway` + Valkey      │      │    PG queue + pull workers (KEDA)   │
-     │  • Production SGLang Pool       │      │  • GPUs: spare gpu-fleet hosts      │
-     │    (RunPod + gradiated-gpu-prod)│      │    leased to grad, preemptible      │
-     │  • Host-owned loader (SERV-01)  │      │    by inference                     │
+     │  • Production SGLang Pool       │      │  • GPUs: dedicated Nebius H200 pool │
+     │    (RunPod + gradiated-gpu-prod)│      │    (min 1 + training-autoscaler,    │
+     │  • Host-owned loader (SERV-01)  │      │    decoupled from inference fleet)  │
      │    LoRA + Cartridges + SystemOne│      │  • `grad-trainer` container         │
      └─────────────────────────────────┘      └──────────────────▲──────────────────┘
                                                                  │
@@ -63,8 +63,8 @@ CI runs integration tests against the **self-hosted (Postgres + S3 only)** mode 
 
 ## Isolation Boundaries
 
-1. **Serving vs. Training Compute (GPU sharing):**
-   - Superseded by GPU sharing ([TRAINING_CLOUD_INTEGRATION.md §6](TRAINING_CLOUD_INTEGRATION.md#6-gpu-sharing)): serving and training never share a host at once, and a host is wiped on every switch.
+1. **Serving vs. Training Compute (strict separation):**
+   - Training and inference never share GPU hosts or pool controllers ([TRAINING_CLOUD_INTEGRATION.md §6](TRAINING_CLOUD_INTEGRATION.md#6-dedicated-nebius-h200-training-pool-training-autoscaler)). Training scales independently on Nebius on-demand H200 VMs.
    - Training hosts receive no Postgres, Valkey, AWS or provider credentials, only a per-lease train-only key, short-lived presigned S3 grants and the Tailscale route to grad's worker listener.
    - RL rollouts (post-v0) never hit production customer SGLang replicas; they use dedicated/colocated rollout engines inside the training plane.
 2. **Multi-Tenant Training Compute:**

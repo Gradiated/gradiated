@@ -1,0 +1,365 @@
+import { randomUUID, sign } from "node:crypto";
+
+export const AUTOSCALE_PURPOSE_LABEL = "grad-autoscale-worker";
+export const DEFAULT_NEBIUS_PROJECTS: Readonly<Record<string, string>> = {
+  "us-central1": "project-u00cxzs2kc003f79bc8q92",
+  "eu-west1": "project-e01tccwdpa00pdx8xc3h4v",
+  "eu-north1": "project-e00fawgppr00tk23765708",
+};
+
+const USER_AGENT = "gradiated-training-autoscaler/1.0";
+const TOKEN_EXCHANGE_URL = "https://auth.eu.nebius.com/oauth2/token/exchange";
+const API_BASE_URL = "https://api.nebius.cloud";
+
+export type NebiusServiceAccountCredentials = {
+  "subject-credentials": {
+    type: string;
+    alg: string;
+    "private-key": string;
+    kid: string;
+    iss: string;
+    sub: string;
+  };
+};
+
+export type BurstVm = {
+  id: string;
+  name: string;
+  region: string;
+  state: string;
+  createdAtMs: number;
+  leaseId?: string | undefined;
+};
+
+export type CreateBurstVmInput = {
+  name: string;
+  region: string;
+  leaseId: string;
+  platform: string;
+  preset: string;
+  diskGib: number;
+  imageFamily: string;
+  cloudInitUserData: string;
+};
+
+export class NebiusCapacityError extends Error {
+  readonly region: string;
+  readonly status: number;
+
+  constructor(region: string, status: number, detail: string) {
+    super(`Nebius capacity unavailable in ${region} (${status}): ${detail}`);
+    this.name = "NebiusCapacityError";
+    this.region = region;
+    this.status = status;
+  }
+}
+
+export interface NebiusClient {
+  listBurstInstances(regions: readonly string[]): Promise<BurstVm[]>;
+  createBurstInstance(input: CreateBurstVmInput): Promise<{ id: string }>;
+  deleteInstance(id: string): Promise<void>;
+}
+
+const isCapacityError = (status: number, body: string): boolean => {
+  if (status === 429 || status === 503) return true;
+  const lower = body.toLowerCase();
+  return (
+    lower.includes("resource_exhausted") ||
+    lower.includes("quota") ||
+    lower.includes("capacity") ||
+    lower.includes("insufficient") ||
+    lower.includes("not enough") ||
+    lower.includes("out of stock")
+  );
+};
+
+export const signServiceAccountJwt = (
+  creds: NebiusServiceAccountCredentials["subject-credentials"],
+  nowSeconds = Math.floor(Date.now() / 1000),
+): string => {
+  const b64u = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = { alg: creds.alg || "RS256", typ: "JWT", kid: creds.kid };
+  const payload = {
+    iss: creds.iss,
+    sub: creds.sub,
+    iat: nowSeconds,
+    exp: nowSeconds + 300,
+  };
+  const signingInput = `${b64u(header)}.${b64u(payload)}`;
+  const signature = sign(
+    "RSA-SHA256",
+    Buffer.from(signingInput),
+    creds["private-key"],
+  ).toString("base64url");
+  return `${signingInput}.${signature}`;
+};
+
+type NebiusApiInstance = {
+  metadata?: {
+    id?: string;
+    name?: string;
+    createdAt?: string;
+    created_at?: string;
+    labels?: Record<string, string>;
+  };
+  status?: {
+    state?: string;
+  };
+};
+
+export const createNebiusClient = (options: {
+  credentials: () => Promise<NebiusServiceAccountCredentials>;
+  projects?: Readonly<Record<string, string>>;
+  fetchImpl?: typeof fetch;
+  apiBaseUrl?: string;
+  tokenExchangeUrl?: string;
+}): NebiusClient => {
+  const projects = options.projects ?? DEFAULT_NEBIUS_PROJECTS;
+  const fetchFn = options.fetchImpl ?? fetch;
+  const apiBase = (options.apiBaseUrl ?? API_BASE_URL).replace(/\/$/, "");
+  const tokenUrl = options.tokenExchangeUrl ?? TOKEN_EXCHANGE_URL;
+
+  let cachedToken: { value: string; expiresAtMs: number } | undefined;
+  const subnetCache = new Map<string, string>();
+
+  const projectFor = (region: string): string => {
+    const id = projects[region];
+    if (!id)
+      throw new Error(`No Nebius project configured for region ${region}`);
+    return id;
+  };
+
+  const accessToken = async (): Promise<string> => {
+    const now = Date.now();
+    if (cachedToken && now < cachedToken.expiresAtMs - 5 * 60 * 1000) {
+      return cachedToken.value;
+    }
+    const creds = (await options.credentials())["subject-credentials"];
+    const jwt = signServiceAccountJwt(creds, Math.floor(now / 1000));
+    const body = new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+      requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+      subject_token: jwt,
+      subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
+    });
+    const res = await fetchFn(tokenUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": USER_AGENT,
+      },
+      body,
+      signal: AbortSignal.timeout(15_000),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      throw new Error(
+        `Nebius token exchange failed (${res.status}): ${text.slice(0, 300)}`,
+      );
+    }
+    const data = JSON.parse(text) as {
+      access_token: string;
+      expires_in?: number;
+    };
+    const ttlSeconds = data.expires_in ?? 3600;
+    cachedToken = {
+      value: data.access_token,
+      expiresAtMs: now + ttlSeconds * 1000,
+    };
+    return cachedToken.value;
+  };
+
+  const request = async <T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    extraHeaders?: Record<string, string>,
+  ): Promise<{ status: number; data: T | undefined; raw: string }> => {
+    const token = await accessToken();
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+      "User-Agent": USER_AGENT,
+      ...extraHeaders,
+    };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+    const init: RequestInit = {
+      method,
+      headers,
+      signal: AbortSignal.timeout(30_000),
+    };
+    if (body !== undefined) {
+      init.body = JSON.stringify(body);
+    }
+    const res = await fetchFn(`${apiBase}${path}`, init);
+    const raw = await res.text();
+    let data: T | undefined;
+    if (raw) {
+      try {
+        data = JSON.parse(raw) as T;
+      } catch {
+        data = undefined;
+      }
+    }
+    return { status: res.status, data, raw };
+  };
+
+  const getSubnetId = async (region: string): Promise<string> => {
+    const cached = subnetCache.get(region);
+    if (cached) return cached;
+    const parentId = projectFor(region);
+    const res = await request<{
+      items?: Array<{ metadata?: { id?: string } }>;
+    }>("GET", `/vpc/v1/subnets?parent_id=${encodeURIComponent(parentId)}`);
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(
+        `Nebius list subnets failed in ${region} (${res.status}): ${res.raw.slice(0, 300)}`,
+      );
+    }
+    const subnetId = res.data?.items?.[0]?.metadata?.id;
+    if (!subnetId) {
+      throw new Error(`No VPC subnet found in Nebius region ${region}`);
+    }
+    subnetCache.set(region, subnetId);
+    return subnetId;
+  };
+
+  const listRegionInstances = async (region: string): Promise<BurstVm[]> => {
+    const parentId = projectFor(region);
+    const vms: BurstVm[] = [];
+    let pageToken: string | undefined;
+
+    for (;;) {
+      const qs = new URLSearchParams({ parent_id: parentId });
+      if (pageToken) qs.set("page_token", pageToken);
+      const res = await request<{
+        items?: NebiusApiInstance[];
+        nextPageToken?: string;
+        next_page_token?: string;
+      }>("GET", `/compute/v1/instances?${qs.toString()}`);
+      if (res.status < 200 || res.status >= 300) {
+        throw new Error(
+          `Nebius list instances failed in ${region} (${res.status}): ${res.raw.slice(0, 300)}`,
+        );
+      }
+      for (const item of res.data?.items ?? []) {
+        const labels = item.metadata?.labels ?? {};
+        if (labels.purpose !== AUTOSCALE_PURPOSE_LABEL) continue;
+        const id = item.metadata?.id;
+        const name = item.metadata?.name;
+        if (!id || !name) continue;
+        const createdRaw =
+          item.metadata?.createdAt ?? item.metadata?.created_at;
+        const parsedCreated = createdRaw ? Date.parse(createdRaw) : Number.NaN;
+        vms.push({
+          id,
+          name,
+          region,
+          state: item.status?.state ?? "UNKNOWN",
+          createdAtMs: Number.isFinite(parsedCreated) ? parsedCreated : 0,
+          leaseId: labels["lease-id"],
+        });
+      }
+      pageToken = res.data?.nextPageToken ?? res.data?.next_page_token;
+      if (!pageToken) break;
+    }
+
+    return vms;
+  };
+
+  return {
+    async listBurstInstances(regions) {
+      const perRegion = await Promise.all(
+        regions.map((region) => listRegionInstances(region)),
+      );
+      return perRegion.flat();
+    },
+
+    async createBurstInstance(input) {
+      const parentId = projectFor(input.region);
+      const subnetId = await getSubnetId(input.region);
+      const payload = {
+        metadata: {
+          parent_id: parentId,
+          name: input.name,
+          labels: {
+            purpose: AUTOSCALE_PURPOSE_LABEL,
+            service: "grad-worker",
+            "managed-by": "grad-training-autoscaler",
+            "lease-id": input.leaseId,
+          },
+        },
+        spec: {
+          resources: {
+            platform: input.platform,
+            preset: input.preset,
+          },
+          network_interfaces: [
+            {
+              name: "eth0",
+              subnet_id: subnetId,
+              ip_address: {},
+              public_ip_address: {},
+            },
+          ],
+          boot_disk: {
+            attach_mode: "READ_WRITE",
+            managed_disk: {
+              name: `${input.name}-boot`,
+              spec: {
+                size_bytes: String(input.diskGib * 1024 * 1024 * 1024),
+                type: "NETWORK_SSD",
+                source_image_family: { image_family: input.imageFamily },
+              },
+            },
+          },
+          cloud_init_user_data: input.cloudInitUserData,
+        },
+      };
+
+      const res = await request<{
+        resource_id?: string;
+        resourceId?: string;
+        metadata?: { id?: string };
+      }>("POST", "/compute/v1/instances", payload, {
+        "X-Idempotency-Key": randomUUID(),
+      });
+
+      if (res.status < 200 || res.status >= 300) {
+        if (isCapacityError(res.status, res.raw)) {
+          throw new NebiusCapacityError(
+            input.region,
+            res.status,
+            res.raw.slice(0, 300),
+          );
+        }
+        throw new Error(
+          `Nebius create instance failed in ${input.region} (${res.status}): ${res.raw.slice(0, 300)}`,
+        );
+      }
+
+      const id =
+        res.data?.resourceId ??
+        res.data?.resource_id ??
+        res.data?.metadata?.id ??
+        input.name;
+      return { id };
+    },
+
+    async deleteInstance(id) {
+      const res = await request<unknown>(
+        "DELETE",
+        `/compute/v1/instances/${encodeURIComponent(id)}`,
+      );
+      if (res.status === 404) return;
+      if (res.status < 200 || res.status >= 300) {
+        throw new Error(
+          `Nebius delete instance ${id} failed (${res.status}): ${res.raw.slice(0, 300)}`,
+        );
+      }
+    },
+  };
+};

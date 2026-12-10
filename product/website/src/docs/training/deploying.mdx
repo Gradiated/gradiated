@@ -14,7 +14,7 @@ grad deploy <run> --model <your-model-name>
 
 This publishes your model as `<your-org>/<your-model-name>`. Gradiated Cloud loads and tests it before it goes live, which can take a few minutes. When it's done, `grad deploy` prints an example of how to call it.
 
-You can also deploy the latest with `<your-model-name>@latest`. 
+You can also deploy the latest with `<your-artifact-name>@latest`. 
 
 ## Model versions
 
@@ -39,7 +39,7 @@ This tests the new version without sending it any production traffic. The same c
 To go back to an earlier version, deploy it again:
 
 ```bash
-grad deploy <your-model-name>@2026-12-01-1 --model <your-model-name>
+grad deploy <your-artifact-name>@2026-12-01-1 --model <your-model-name>
 ```
 
 ## If a deploy doesn't finish

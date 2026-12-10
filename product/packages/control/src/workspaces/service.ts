@@ -322,6 +322,7 @@ export const createWorkspaceApiKeyService = (
           "forbidden",
           "Only organization admins can manage this workspace.",
         );
+
       if (input.default_judge_model !== undefined)
         await validateEvaluationModel?.(input.default_judge_model, {
           cyberAccess: membership.organizationCyberAccess,

@@ -144,6 +144,7 @@ export const createTrainingService = (
           "forbidden",
           "Only organization admins can manage this workspace.",
         );
+
       const task = await findTask(workspaceId, name);
 
       if (input.comparison_model_id !== undefined)
@@ -162,6 +163,7 @@ export const createTrainingService = (
             "unavailable",
             "The base model is unavailable.",
           );
+
         if (model.requiresCyberAccess && !membership.organizationCyberAccess)
           throw new ControlServiceError(
             "forbidden",

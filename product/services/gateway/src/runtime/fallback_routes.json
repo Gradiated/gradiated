@@ -98,6 +98,16 @@
         "cached_input": 180,
         "output": 4400
       }
+    },
+    {
+      "provider": "modal",
+      "base_url": "https://gradiated-prod--ep-glm-5-4-server.us-west.modal.direct/v1",
+      "model": "zai-org/GLM-5.4",
+      "nano_usd_per_token": {
+        "input": 1400,
+        "cached_input": 260,
+        "output": 4400
+      }
     }
   ]
 }

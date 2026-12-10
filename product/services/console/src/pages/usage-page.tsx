@@ -347,7 +347,6 @@ export const UsagePage = () => {
       page="usage"
       title="Usage"
       description="Review spend and model activity for the selected workspace."
-      width="wide"
       actions={
         activeTab === "inference" ? (
           <>

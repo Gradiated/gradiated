@@ -125,7 +125,6 @@ const RunsPageBody = () => {
       page="training"
       title="Runs"
       description="Managed recipe runs and interactive training sessions in this workspace, newest first."
-      width="wide"
       actions={<NewRunButton onClick={() => setNewRunOpen(true)} />}
     >
       <div className="space-y-4">

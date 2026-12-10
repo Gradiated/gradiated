@@ -51,7 +51,6 @@ const DatasetsPageBody = () => {
       page="training"
       title="Datasets"
       description="Versioned training data. Every push or source sync adds a version; runs pin the version they train on."
-      width="wide"
       actions={pushButton}
     >
       {datasets.isError ? (

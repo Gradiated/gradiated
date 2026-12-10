@@ -11,10 +11,9 @@ import { onboardingSkipped, organizationToOnboard } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 import { SettingsNav } from "@/pages/settings/settings-layout";
 
-const WIDTH_CLASS = {
-  default: "max-w-5xl",
-  wide: "max-w-7xl",
-} as const;
+/* One width for every page, so titles and content start at the same x
+   whichever page you're on. */
+const PAGE_WIDTH = "max-w-7xl";
 
 export const ConsolePage = ({
   page,
@@ -23,7 +22,6 @@ export const ConsolePage = ({
   description,
   actions,
   back,
-  width = "default",
   inSettings = false,
   children,
 }: {
@@ -33,7 +31,6 @@ export const ConsolePage = ({
   description?: ReactNode;
   actions?: ReactNode;
   back?: ReactNode;
-  width?: keyof typeof WIDTH_CLASS;
   /* Usage, Logs and Billing live in Settings: they keep their own URL and
      header, under Settings' title and beside its menu. */
   inSettings?: boolean;
@@ -83,12 +80,7 @@ export const ConsolePage = ({
       pageTitle={title}
     >
       <main className="min-w-0 flex-1 px-5 py-8 lg:px-10 lg:py-10">
-        <div
-          className={cn(
-            "mx-auto w-full",
-            WIDTH_CLASS[inSettings ? "wide" : width],
-          )}
-        >
+        <div className={cn("mx-auto w-full", PAGE_WIDTH)}>
           {back}
           {inSettings ? (
             <>

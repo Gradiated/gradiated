@@ -62,7 +62,7 @@ const DatasetPageBody = ({ name }: { name: string }) => {
 
   if (dataset.isPending) {
     return (
-      <ConsolePage page="training" title={name} width="wide" back={back}>
+      <ConsolePage page="training" title={name} back={back}>
         <div role="status" aria-label="Loading dataset" className="space-y-4">
           <Skeleton className="h-9 w-80" />
           <Skeleton className="h-72 w-full rounded-xl" />
@@ -73,7 +73,7 @@ const DatasetPageBody = ({ name }: { name: string }) => {
 
   if (dataset.isError) {
     return (
-      <ConsolePage page="training" title={name} width="wide" back={back}>
+      <ConsolePage page="training" title={name} back={back}>
         <LoadFailed
           subject="this dataset"
           retrying={dataset.isFetching}
@@ -131,7 +131,6 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
     <ConsolePage
       page="training"
       title={dataset.name}
-      width="wide"
       back={back}
       description={benchmarkName ? `${benchmarkName} benchmark` : undefined}
       actions={

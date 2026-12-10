@@ -133,7 +133,6 @@ export const LogsPage = () => {
       page="logs"
       title="Logs"
       description="Inspect request status, token usage, timing, and cost."
-      width="wide"
     >
       <div className="mb-4 flex flex-col gap-2 rounded-lg border bg-card p-2 shadow-xs xl:flex-row xl:items-center">
         <div className="relative min-w-0 flex-1 xl:max-w-lg">

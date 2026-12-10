@@ -276,7 +276,6 @@ const VersionReport = ({
     <ConsolePage
       page="tasks"
       title={version.name}
-      width="wide"
       description={`${report.data?.title ? `${report.data.title} · ` : ""}Delivered ${new Date(
         version.created_at,
       ).toLocaleDateString(undefined, { dateStyle: "medium" })}`}

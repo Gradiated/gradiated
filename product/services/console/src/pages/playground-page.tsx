@@ -132,7 +132,6 @@ export const PlaygroundPage = () => {
       page="playground"
       title="Playground"
       description="Chat with hosted and fine-tuned models, or ask decision models and routers, before calling them from your application."
-      width="wide"
       actions={
         decision ? (
           <>

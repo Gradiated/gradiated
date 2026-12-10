@@ -77,12 +77,7 @@ const RunPageBody = ({ runId }: { runId: string }) => {
 
   if (run.isPending) {
     return (
-      <ConsolePage
-        page="training"
-        title="Training run"
-        width="wide"
-        back={back}
-      >
+      <ConsolePage page="training" title="Training run" back={back}>
         <div role="status" aria-label="Loading run" className="space-y-5">
           <Skeleton className="h-36 w-full rounded-xl" />
           <Skeleton className="h-24 w-full rounded-xl" />
@@ -94,12 +89,7 @@ const RunPageBody = ({ runId }: { runId: string }) => {
 
   if (run.isError) {
     return (
-      <ConsolePage
-        page="training"
-        title="Training run"
-        width="wide"
-        back={back}
-      >
+      <ConsolePage page="training" title="Training run" back={back}>
         <LoadFailed
           subject="this run"
           retrying={run.isFetching}
@@ -208,7 +198,6 @@ const RunDetail = ({ run }: { run: Run }) => {
       page="training"
       title={run.name}
       badge={<RunStatusBadge status={run.status} />}
-      width="wide"
       back={back}
       description={
         <span className="flex flex-wrap items-center gap-y-1.5 divide-x divide-border">

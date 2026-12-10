@@ -7,6 +7,10 @@ export const WEBSITE_ARRIVAL =
 let pending = WEBSITE_ARRIVAL;
 
 /* True once, for the first screen that plays the arrival. */
+/* index.html paints the rail's ink over the page until the sign-in is up. */
+export const releaseArrivalInk = () =>
+  document.getElementById("website-arrival-ink")?.remove();
+
 export const takeWebsiteArrival = () => {
   const arrived = pending;
   pending = false;

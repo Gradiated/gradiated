@@ -11,7 +11,8 @@ import { z } from "zod";
 import { previewInvitation } from "@/api/queries";
 import { authClient } from "@/auth";
 import { signInCallbacks } from "@/lib/engineer-onboarding";
-import { takeWebsiteArrival } from "@/lib/website-arrival";
+import { holdTheme, releaseTheme } from "@/lib/theme";
+import { releaseArrivalInk, takeWebsiteArrival } from "@/lib/website-arrival";
 import { analytics } from "@/lib/analytics";
 import { Stage } from "@/onboarding/stage";
 import { Card, CardContent } from "@/components/ui/card";
@@ -46,21 +47,30 @@ export const LoginPage = () => {
   const navigate = useNavigate();
   const [arrival] = useState(takeWebsiteArrival);
 
-  /* The marker has done its job: a reload shouldn't replay the arrival, and
-     the page's own colour takes over from the rail's once it has faded. */
+  /* The marker has done its job: a reload shouldn't replay the arrival. */
   useEffect(() => {
     if (!arrival) return;
 
     const url = new URL(window.location.href);
     url.searchParams.delete("from");
     void navigate({ href: `${url.pathname}${url.search}`, replace: true });
-    const settled = window.setTimeout(
-      () => document.documentElement.style.removeProperty("background"),
-      600,
-    );
-
-    return () => window.clearTimeout(settled);
   }, [arrival, navigate]);
+
+  /* The sign-in is dark for the arrival only: the page's own colour takes
+     over from the rail's once it has faded, and leaving the sign-in goes
+     back to the theme the user chose. */
+  useEffect(() => {
+    if (!arrival) return;
+
+    holdTheme("dark");
+    const settled = window.setTimeout(releaseArrivalInk, 600);
+
+    return () => {
+      window.clearTimeout(settled);
+      releaseArrivalInk();
+      releaseTheme();
+    };
+  }, [arrival]);
   const { invitation } = search;
   const preview = useQuery({
     queryKey: ["invitation", invitation],

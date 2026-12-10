@@ -11,7 +11,7 @@ import {
   Substrate,
 } from "../components/design";
 import { libraryStories } from "../library-stories";
-import { GRAD_REPO_URL, LOGIN_URL } from "../urls";
+import { GRAD_REPO_URL, POST_TRAINING_LOGIN_URL } from "../urls";
 import { ChipRunner } from "./ChipRunner";
 import { HeroCollage } from "./HeroCollage";
 import { ModelRoadmap } from "./ModelRoadmap";
@@ -55,7 +55,10 @@ export const HomePage = (): ReactElement => (
               the weights so you can run them yourself.
             </p>
             <div className="gr-home-actions">
-              <a className="gr-button gr-button--main" href={LOGIN_URL}>
+              <a
+                className="gr-button gr-button--main"
+                href={POST_TRAINING_LOGIN_URL}
+              >
                 Start Research <Arrow />
               </a>
               <Link
@@ -107,7 +110,10 @@ export const HomePage = (): ReactElement => (
             post-training tools.
           </p>
           <div className="gr-home-actions">
-            <a className="gr-button gr-button--main" href={LOGIN_URL}>
+            <a
+              className="gr-button gr-button--main"
+              href={POST_TRAINING_LOGIN_URL}
+            >
               Start Research <Arrow />
             </a>
           </div>

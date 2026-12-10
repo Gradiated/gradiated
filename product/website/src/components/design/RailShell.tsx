@@ -17,7 +17,7 @@ import { paperMeta } from "../../papers/meta";
 import type { PaperMeta } from "../../papers/meta";
 import type { PaperCategory } from "../../papers/types";
 import { PixelIcon } from "./PixelIcon";
-import { GRAD_REPO_URL, LOGIN_URL } from "../../urls";
+import { GRAD_REPO_URL, isLoginUrl, LOGIN_URL } from "../../urls";
 import { applyTheme, readStoredTheme, storeTheme } from "../../theme";
 import type { ThemeId } from "../../theme";
 import "../../styles/railshell.css";
@@ -599,6 +599,7 @@ export const RailShell = ({
   const [theme, chooseTheme] = useRailTheme();
   const [stripHidden, setStripHidden] = useStripHidden();
   const [signingIn, setSigningIn] = useState(false);
+  const signInTimer = useRef<number | undefined>(undefined);
 
   /* Into the console's sign-in: the rail grows across the screen and its
      contents slide out, then the browser goes on. */
@@ -619,25 +620,39 @@ export const RailShell = ({
       if (
         !(link instanceof HTMLAnchorElement) ||
         link.target === "_blank" ||
-        !link.href.startsWith(LOGIN_URL)
+        !isLoginUrl(link.href)
       )
         return;
 
       event.preventDefault();
+      if (signInTimer.current !== undefined) return;
+
       setSigningIn(true);
-      window.setTimeout(() => window.location.assign(link.href), LEAVE_MS);
+      signInTimer.current = window.setTimeout(
+        () => window.location.assign(link.href),
+        LEAVE_MS,
+      );
     };
-    /* Back from the console, the page is restored as it was left. */
+    /* Going anywhere else first (Back, another link) calls the exit off;
+       back from the console, the page is restored as it was left. */
+    const cancel = () => {
+      window.clearTimeout(signInTimer.current);
+      signInTimer.current = undefined;
+      setSigningIn(false);
+    };
     const returned = (event: PageTransitionEvent) => {
-      if (event.persisted) setSigningIn(false);
+      if (event.persisted) cancel();
     };
 
     document.addEventListener("click", leave);
     window.addEventListener("pageshow", returned);
+    window.addEventListener("popstate", cancel);
 
     return () => {
+      cancel();
       document.removeEventListener("click", leave);
       window.removeEventListener("pageshow", returned);
+      window.removeEventListener("popstate", cancel);
     };
   }, []);
   const stripToggle = useRef<HTMLButtonElement>(null);
@@ -986,6 +1001,12 @@ export const RailShell = ({
               )}
             </div>
           ))}
+          <div className="gr-rail-menu-item">
+            <hr className="gr-rail-menu-rule" />
+            <a href={GRAD_REPO_URL} rel="noreferrer" target="_blank">
+              GitHub
+            </a>
+          </div>
           <div className="gr-rail-menu-item">
             <hr className="gr-rail-menu-rule" />
             <a href={LOGIN_URL}>Login</a>

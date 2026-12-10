@@ -620,7 +620,8 @@ describe("papers pages SSR", () => {
     expect(html).toContain("Related papers");
     expect(html).not.toContain('id="paper-grpo-comparison"');
     expect(html).toMatch(
-      /gr-paper-rail-cta" href="[^"]+\/login\?from=website"/,
+      // Sign-in carries on to the paper's run form, recipe and model kept.
+      /gr-paper-rail-cta" href="[^"]+\/login\?from=website&amp;next=%2Ftraining%2Fruns%2Fnew%3F[^"]*recipe%3D[^"]*model%3D/,
     );
     expect(html).toContain(">Start Research<svg");
     expect(html).toContain("Copy agent prompt");

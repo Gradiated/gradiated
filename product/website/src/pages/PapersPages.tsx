@@ -23,8 +23,12 @@ import { DocsToc } from "../components/docs/DocsPageNav";
 import { papers, paperCategories } from "../papers";
 import { paperMeta } from "../papers/meta";
 import { paperComparison } from "../papers/paper-comparison";
-import { buildAgentPrompt, singleGpuModelsFor } from "../papers/helpers";
-import { LOGIN_URL } from "../urls";
+import {
+  buildAgentPrompt,
+  buildOneClickConsoleUrl,
+  singleGpuModelsFor,
+} from "../papers/helpers";
+import { CONSOLE_BASE_URL, loginThen, POST_TRAINING_LOGIN_URL } from "../urls";
 import {
   paperModelDisplayName,
   paperModelIcon,
@@ -365,6 +369,10 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
     () => buildAgentPrompt(paper, selectedModel),
     [paper, selectedModel],
   );
+  const runUrl = useMemo(
+    () => buildOneClickConsoleUrl(paper, selectedModel),
+    [paper, selectedModel],
+  );
 
   if (paper.oneClick) {
     const oc = paper.oneClick;
@@ -422,7 +430,14 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
           </div>
         </dl>
 
-        <a className="gr-button gr-paper-rail-cta" href={LOGIN_URL}>
+        <a
+          className="gr-button gr-paper-rail-cta"
+          href={
+            runUrl
+              ? loginThen(runUrl.slice(CONSOLE_BASE_URL.length))
+              : POST_TRAINING_LOGIN_URL
+          }
+        >
           Start Research
           <Arrow />
         </a>

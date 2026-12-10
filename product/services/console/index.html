@@ -10,8 +10,12 @@
     <title>Gradiated</title>
     <!-- From the website's rail: its ink until the sign-in takes over. -->
     <script>
-      if (/[?&]from=website(&|$)/.test(location.search))
-        document.documentElement.style.background = "#18181b";
+      if (/[?&]from=website(&|$)/.test(location.search)) {
+        const ink = document.createElement("style");
+        ink.id = "website-arrival-ink";
+        ink.textContent = "html,body{background:#18181b!important}";
+        document.head.append(ink);
+      }
     </script>
   </head>
   <body>

@@ -189,9 +189,9 @@ const useTextClearance = (collage: RefObject<HTMLDivElement | null>) => {
     const stage = element?.parentElement;
     const hero = stage?.querySelector<HTMLElement>(".gr-lab-hero");
     const actions = hero?.querySelector(".gr-home-actions");
-    const title =
-      hero?.querySelector(".gr-lab-announce") ??
-      hero?.querySelector(".gr-home-title");
+    const title = hero?.querySelector(".gr-home-title");
+    /* The text block starts at the announcement above the headline. */
+    const top = hero?.querySelector(".gr-lab-announce") ?? title;
     if (!element || !stage || !hero || !actions || !title) return;
 
     const pieces = [...element.querySelectorAll<HTMLElement>(".gr-lab-piece")];
@@ -208,13 +208,14 @@ const useTextClearance = (collage: RefObject<HTMLDivElement | null>) => {
       /* The text block, in the collage's coordinates. */
       const origin = element.getBoundingClientRect();
       const words = [
+        top,
         title,
         ...hero.querySelectorAll(".gr-lab-lede, .gr-home-actions"),
-      ].map((node) => node.getBoundingClientRect());
+      ].map((node) => node!.getBoundingClientRect());
       const text = {
         left: Math.min(...words.map((r) => r.left)) - origin.left,
         right: Math.max(...words.map((r) => r.right)) - origin.left,
-        top: title.getBoundingClientRect().top - origin.top,
+        top: top!.getBoundingClientRect().top - origin.top,
         bottom: actions.getBoundingClientRect().bottom - origin.top,
       };
 

@@ -1465,6 +1465,14 @@
   height: 50%;
 }
 
+/* Short landscape phones: the wordmark gives way so the strip's controls,
+   the menu above all, stay on screen. */
+@media (max-width: 60rem) and (max-height: 520px) {
+  .gr-rail-strip-mark {
+    display: none;
+  }
+}
+
 /* -- leaving for the console's sign-in ---------------------------------------
    The content plane slides off to the right, uncovering the empty ink layer
    beneath, while everything in the rail drifts out to the left. */
@@ -1482,11 +1490,23 @@
 }
 
 .gr-rail-root[data-signing-in]
-  :is(.gr-rail-rail, .gr-rail-strip, .gr-rail-menu)
+  :is(.gr-rail-rail, .gr-rail-strip, .gr-rail-menu, .gr-rail-under)
   > * {
   animation: rail-contents-out 0.6s cubic-bezier(0.55, 0, 0.3, 1) forwards;
 }
 
+/* The sliding plane mustn't widen the page, and fixed controls inside it
+   would re-anchor to it as it moves, so they leave at once. */
+html:has(.gr-rail-root[data-signing-in]) {
+  overflow-x: hidden;
+}
+
+.gr-rail-root[data-signing-in] {
+  overflow-x: clip;
+  pointer-events: none;
+}
+
+.gr-rail-root[data-signing-in] .gr-fab,
 .gr-rail-root[data-signing-in] .gr-rail-strip-reveal,
 .gr-rail-root[data-signing-in]:not([data-menu]) .gr-rail-menu {
   visibility: hidden;

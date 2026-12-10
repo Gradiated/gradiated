@@ -58,7 +58,7 @@ else
 fi
 ```
 
-For one new trace, expect `1 new` and `0 updated`, and a dataset version in the completed sync. `version` holds that number, and the block lists its records and opens the first one. Check that Grad imported its messages and scores from Langfuse. A thumbs-up logged as `user-feedback` appears as `"scores": {"user-feedback": 1}`. Add `--raw` to the `--json` record command (CLI and server `0.2.0-alpha.26` or later) to see the Langfuse IDs and source payloads. If the version is `pending`, run the records commands again once `grad datasets versions agent-traces` shows it `ready`.
+For one new trace, expect `1 new` and `0 updated`, and a dataset version in the completed sync. `version` holds that number, and the block lists its records and opens the first one. Check that Grad imported its messages and scores from Langfuse. A thumbs-up logged as `user-feedback` appears as `"scores": {"user-feedback": 1}`. Add `--raw` to the `--json` record command to see the Langfuse IDs and source payloads. If the version is `pending`, run the records commands again once `grad datasets versions agent-traces` shows it `ready`.
 
 A sync that changed nothing publishes no version, so the block skips the records. Inspect that sync's job instead of syncing again:
 
@@ -72,18 +72,18 @@ If the job fetched no traces, check the project, host, tag, and time range. If i
 
 Each Langfuse trace becomes one Grad record. Grad uses the trace's root observation for input and output. Child observations do not become separate records.
 
-| In Langfuse                                | In Grad                                                                                                                                          |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Trace ID                                   | Preserved in `raw` (inspect with `--raw --json`); new `0.2.0-alpha.26`+ sources assign a generated `record_…` `id`, older sources use it as `id` |
-| Root observation input and output          | `messages`                                                                                                                                       |
-| Numeric and boolean scores                 | `scores`, keyed by score name                                                                                                                    |
-| A `CORRECTION` score                       | `expected_output`                                                                                                                                |
-| Session ID                                 | `session_id`                                                                                                                                     |
-| User ID, tags, release, version, and model | `metadata`                                                                                                                                       |
+| In Langfuse                                | In Grad                                                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Trace ID                                   | Preserved in `raw` (`record_…` `id` on `0.2.0-alpha.26`+ sources; older sources use the trace ID) |
+| Root observation input and output          | `messages`                                                                                        |
+| Numeric and boolean scores                 | `scores`, keyed by score name                                                                     |
+| A `CORRECTION` score                       | `expected_output`                                                                                 |
+| Session ID                                 | `session_id`                                                                                      |
+| User ID, tags, release, version, and model | `metadata`                                                                                        |
 
 Grad skips categorical and text scores. A correction is stored separately from the original assistant message, so check which field your training recipe uses before training on corrected answers.
 
-Grad also stores token usage and cost under `metrics` when Langfuse reports them. The original observations, child spans, and every score type stay in the version's raw data (`--raw`), which training doesn't read.
+Grad also stores token usage and cost under `metrics` when Langfuse reports them. The original observations, child spans, and every score type stay in `raw` (`--raw --json`), which training doesn't read.
 
 New scores can update records that have already synced. If you edit an existing score more than an hour after it was created, use a full sync to pick up the edit.
 

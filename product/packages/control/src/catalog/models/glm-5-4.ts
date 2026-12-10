@@ -5,7 +5,7 @@ export const glm54ModelId = "z-ai/glm-5.4";
 
 // Weights and tokenizer are unpublished: the gateway serves only through its
 // fallback routes, and count-tokens answers model_unavailable rather than guess.
-// Prices match GLM-5.3, at or above Baseten's GLM-5.4 rates.
+// Prices match GLM-5.3, at or above Baseten's and Modal's GLM-5.4 rates.
 export const createGlm54ModelConfiguration = () =>
   ({
     id: glm54ModelId,
@@ -25,7 +25,7 @@ export const createGlm54ModelConfiguration = () =>
         {
           type: "text",
           supported_inputs: {
-            // Baseten lists 1M context and 128K output (checked 2026-12-10).
+            // Baseten and Modal list 1M context; Baseten lists 128K output (checked 2026-12-10).
             max_context_length: { value: 1_048_576, unit: "token" },
           },
           pricing: [

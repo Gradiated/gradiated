@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   anonymousEventSchemas,
   anonymousEventSources,
@@ -10,6 +11,25 @@ import {
   type EventProperties,
   type GroupProperties,
 } from "./index.js";
+
+const ANONYMOUS_EVENT_UUID_NAMESPACE = "6f3f6c2e-9b1c-4b7d-8f0e-2a7d1e4c9a11";
+
+const deterministicAnonymousUuid = (
+  source: string,
+  distinctId: string,
+  eventId: string,
+): string => {
+  const bytes = createHash("sha1")
+    .update(
+      `${ANONYMOUS_EVENT_UUID_NAMESPACE}:${source}:${distinctId}:${eventId}`,
+    )
+    .digest()
+    .subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+};
 
 export const createPostHogServer = ({
   key,
@@ -136,11 +156,15 @@ export const createPostHogServer = ({
       distinctId: string,
       event: Event,
       properties: AnonymousEventProperties<Event>,
+      eventId?: string,
     ): boolean => {
       const parsed = anonymousEventSchemas[event].safeParse(properties);
       if (!parsed.success) return false;
 
       const source = anonymousEventSources[event];
+      const uuid = eventId
+        ? deterministicAnonymousUuid(source, distinctId, eventId)
+        : crypto.randomUUID();
       enqueueTo(
         anonymousPending,
         250,
@@ -155,7 +179,7 @@ export const createPostHogServer = ({
           $ip: null,
           $geoip_disable: true,
         },
-        crypto.randomUUID(),
+        uuid,
       );
       return true;
     },

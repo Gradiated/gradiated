@@ -164,5 +164,33 @@ describe("CLI telemetry route", () => {
     // Management routes for the same IP are unaffected by exhausted telemetry quota.
     const mgmt = await app.request("/api/v1/models", { headers });
     expect(mgmt.status).not.toBe(429);
+    expect(mgmt.headers.get("RateLimit-Remaining")).toBe("299");
+  });
+
+  it("derives a stable, namespaced PostHog UUID when event_id is retried", async () => {
+    const events: Array<{ uuid: string }> = [];
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+      events.push(JSON.parse(String(init?.body)));
+      return new Response(null, { status: 200 });
+    });
+    const client = createPostHogServer({ key: "test", fetch });
+    const analytics = createApiAnalytics(
+      client,
+      async () => undefined,
+      vi.fn(),
+    );
+    const app = createTestApp({ analytics });
+
+    expect(
+      (await postJson(app, "/api/v1/cli/telemetry", validPayload)).status,
+    ).toBe(202);
+    expect(
+      (await postJson(app, "/api/v1/cli/telemetry", validPayload)).status,
+    ).toBe(202);
+    await analytics.flush();
+
+    expect(events).toHaveLength(2);
+    expect(events[0]!.uuid).toBe(events[1]!.uuid);
+    expect(events[0]!.uuid).not.toBe(validPayload.event_id);
   });
 });

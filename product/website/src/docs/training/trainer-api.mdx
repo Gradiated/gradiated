@@ -342,7 +342,7 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
 
 Call `trainer.sample(...)` to generate completions from the current weights, or `trainer.sample_stream(...)` to stream tokens as they arrive over SSE.
 
-When you want to run rollouts in parallel with weight updates, freeze an immutable copy of the adapter with `trainer.snapshot()`. Snapshots will remain available to sample from, and won't be modified by weight updates from training. Wrap snapshots in `with trainer.snapshot() as snap:` so they release when the rollout finishes.
+When you want to run rollouts in parallel with weight updates, freeze an immutable copy of the adapter with `trainer.snapshot()`. Snapshots stay available to sample from while training updates the live adapter (and release automatically after `snapshot_ttl_s`, 10 minutes idle by default). Wrap snapshots in `with trainer.snapshot() as snap:` so they release as soon as the rollout finishes.
 
 If you only want to sample or score without paying for optimizer memory, open a sample-only session with `client.open_sampler(...)`. You can swap compatible adapters on the same loaded base model by passing `weights="artifact:<ref>"`, `"checkpoint:<id>"`, `"base"`, or `"initial"` to `sample(...)`.
 
@@ -373,7 +373,7 @@ In a multi-turn rollout, pass `{"continue": {"tokens": ..., "messages": ...}}` i
 
 When the chat template extends `tokens` without changing earlier turns, the worker appends only the new turn tokens and sets `reset=False`. If the template rewrites earlier history (such as stripping old `<think>` blocks unless `preserve_thinking=True`), it renders fresh and sets `reset=True` so your loop can start a new training segment.
 
-Only a turn that finished on the model's end-of-turn token (`finish_reason == "stop"`) can be continued. If a turn hits `max_tokens` or a stop string, end the rollout there.
+Only a turn that finished on the model's end-of-turn token can be continued. If a turn hits `max_tokens` (`finish_reason == "length"`) or a custom `stop` string, end the rollout there. Because `finish_reason == "stop"` covers both stop tokens and custom stop strings, check `sample.tokens[-1] in trainer.stop_token_ids` when you pass `stop=[...]`.
 
 ## Reinforcement learning
 
@@ -439,7 +439,7 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
 
 Every RL `forward_backward` returns diagnostics on `fb.result().metrics`, including `entropy`, `kl_sample_train`, `ratio_mean`, `ratio_max`, `staleness_mean`, and (for clipped losses like `PPO`, `StableReinforce`, and `CISPO`) `clip_fraction`.
 
-To hide rollout latency, set `max_snapshots=2` on `trainers.create(...)`, queue `trainer.snapshot()` before submitting step `N`'s training ops, run step `N+1` rollouts against that snapshot in a background thread while step `N` trains, and use `losses.PPO(...)` to bound off-policy staleness.
+To hide rollout latency, queue `trainer.snapshot()` before submitting step `N`'s training ops, run step `N+1` rollouts against that snapshot in a background thread while step `N` trains, and use `losses.PPO(...)` to bound off-policy staleness.
 
 ### Paper implementations
 

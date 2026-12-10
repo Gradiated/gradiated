@@ -56,9 +56,9 @@ export const distillationPapers: PaperGuide[] = [
       {
         title: "Step on unlabeled prompt batches and monitor KL",
         explanation:
-          "Use optim.AdamW(lr='auto', objective='distill') and push distill_kl_reverse / loss to grad runs watch via trainer.log_metrics(). Tracking `distill_kl_reverse` in `grad runs watch` shows exactly when the student stops absorbing teacher signal.",
+          "Use optim.AdamW(lr='auto', objective='rl') and push distill_kl_reverse / loss to grad runs watch via trainer.log_metrics(). Tracking `distill_kl_reverse` in `grad runs watch` shows exactly when the student stops absorbing teacher signal.",
         gradCall:
-          'distiller.step(batch, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="distill"))',
+          'distiller.step(batch, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="rl"))',
       },
     ],
     gotchas: [
@@ -139,11 +139,11 @@ with (
         res = distiller.step(
             prompts[start : start + 32],
             sample={"max_tokens": 256, "temperature": 1.0},
-            optim=optim.AdamW(lr="auto", objective="distill"),
+            optim=optim.AdamW(lr="auto", objective="rl"),
         )
         trainer.log_metrics(
-            res.optim_step.step,
             {"kl_reverse": res.metrics["distill_kl_reverse"], "loss": res.metrics["loss"]},
+            step=res.optim_step.step,
         )
 
     artifact = trainer.export(name="gkd-4b-from-32b").result().artifact
@@ -261,11 +261,11 @@ Exported  gkd-4b-from-32b@2026-12-01-1 (merged_safetensors · 1× H100 · ~$1.35
           'OnPolicyDistiller(student, teacher, mode="reverse_kl", center_baseline=True)',
       },
       {
-        title: "Update student with calibrated distill LR",
+        title: "Update student with calibrated RL LR",
         explanation:
-          "Run distiller.step() with optim.AdamW(lr='auto', objective='distill') and export the mode-seeking 4B adapter. Calibrated `objective='distill'` AdamW keeps adapter updates proportional to token-level KL scale.",
+          "Run distiller.step() with optim.AdamW(lr='auto', objective='rl') and export the mode-seeking 4B adapter. Calibrated `objective='rl'` AdamW keeps adapter updates proportional to token-level KL scale.",
         gradCall:
-          'distiller.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="distill"))',
+          'distiller.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="rl"))',
       },
     ],
     gotchas: [
@@ -353,11 +353,11 @@ with (
         res = distiller.step(
             prompts[start : start + 32],
             sample={"max_tokens": 256, "temperature": 1.0},
-            optim=optim.AdamW(lr="auto", objective="distill"),
+            optim=optim.AdamW(lr="auto", objective="rl"),
         )
         student.log_metrics(
-            res.optim_step.step,
             {"kl_reverse": res.metrics["distill_kl_reverse"], "baseline": res.metrics["distill_baseline"]},
+            step=res.optim_step.step,
         )
     artifact = student.export(name="minillm-4b").result().artifact
     print(artifact.ref)`,
@@ -541,7 +541,7 @@ with client.trainers.create(
     distiller = SelfDistiller(
         trainer, hint_fn=hints.__getitem__, teacher_weights="initial", mode="reverse_kl"
     )
-    optimizer = optim.AdamW(lr="auto", objective="distill")
+    optimizer = optim.AdamW(lr="auto", objective="rl")
     for start in range(0, len(prompts), 8):
         batch = prompts[start : start + 8]
         result = distiller.step(batch, sample={"max_tokens": 256}, optim=optimizer)

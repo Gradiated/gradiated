@@ -469,7 +469,7 @@ To plot an entire curve in one request (for notebooks or dashboards), use `GET /
 
 ## When to write a custom loop
 
-Use a built-in recipe whenever a standard train/eval workflow fits. Drop down to [Custom loops](/docs/training/trainer-api/) (the `Trainer` API) when you need:
+Use a built-in recipe whenever a standard train/eval workflow fits. Drop down to the [Trainer API](/docs/training/trainer-api/) when you need:
 
 - Interactive multi-turn RL against client-side environments, MCP tools, or server-side trainer endpoints (`trainer.endpoint()`).
 - Server-side preference and unlearning losses (`losses.SimPO`, `losses.ORPO`, `losses.KTO`, `losses.NPO`, `losses.KLAnchor`), custom PyTorch loss functions (`losses.CustomLoss`), or on-policy / self-distillation (`grad.distillation`).

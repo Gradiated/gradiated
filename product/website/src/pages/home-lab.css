@@ -811,7 +811,7 @@
   align-items: last baseline;
   justify-content: space-between;
   gap: var(--u);
-  margin-block-end: calc(3 * var(--u));
+  margin-block-end: calc(2 * var(--u));
   text-align: start;
 }
 

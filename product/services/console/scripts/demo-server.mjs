@@ -62,21 +62,43 @@ const CALLBACK = (denied) => `<!doctype html>
 <p class="lede">${denied ? "Nothing was connected. Run grad login to try again." : "Head back to your terminal."}</p>
 </main></body></html>`;
 
+/* Only the demo console may use this from a browser: another page open
+   while the demo runs mustn't reset it or open Terminal windows. The dummy
+   CLI sends no Origin at all. */
+const CONSOLE_ORIGINS = new Set([
+  "http://localhost:3100",
+  "http://127.0.0.1:3100",
+]);
+const allowed = (request) =>
+  !request.headers.origin || CONSOLE_ORIGINS.has(request.headers.origin);
+
 const send = (response, status, body, type = "application/json") => {
+  const origin = response.req.headers.origin;
   response.writeHead(status, {
     "content-type": type,
-    "access-control-allow-origin": "*",
+    ...(origin && CONSOLE_ORIGINS.has(origin)
+      ? { "access-control-allow-origin": origin, vary: "origin" }
+      : {}),
     "access-control-allow-headers": "content-type",
     "access-control-allow-methods": "GET, POST, OPTIONS",
   });
   response.end(type === "application/json" ? JSON.stringify(body) : body);
 };
 
+/* The body as an object, or null when it isn't one. */
 const readBody = (request) =>
   new Promise((resolve) => {
     let body = "";
     request.on("data", (chunk) => (body += chunk));
-    request.on("end", () => resolve(body ? JSON.parse(body) : {}));
+    request.on("end", () => {
+      try {
+        const parsed = body ? JSON.parse(body) : {};
+        resolve(parsed && typeof parsed === "object" ? parsed : null);
+      } catch {
+        resolve(null);
+      }
+    });
+    request.on("error", () => resolve(null));
   });
 
 http
@@ -84,12 +106,16 @@ http
     const url = new URL(request.url, `http://127.0.0.1:${PORT}`);
 
     if (request.method === "OPTIONS") return send(response, 204, "");
+    if (request.method === "POST" && !allowed(request))
+      return send(response, 403, { error: "forbidden_origin" });
 
     if (url.pathname === "/state" && request.method === "GET")
       return send(response, 200, state);
 
     if (url.pathname === "/state" && request.method === "POST") {
-      state = { ...state, ...(await readBody(request)) };
+      const patch = await readBody(request);
+      if (!patch) return send(response, 400, { error: "invalid_json" });
+      state = { ...state, ...patch };
       return send(response, 200, state);
     }
 

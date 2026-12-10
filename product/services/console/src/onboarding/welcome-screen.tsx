@@ -6,6 +6,7 @@ import { Mascot } from "@/onboarding/mascot";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { PixelIcon } from "@/onboarding/pixel-icon";
 import { Stage, useStageTheme } from "@/onboarding/stage";
+import { storageGet, storageSet } from "@/lib/safe-storage";
 
 /* The first sign-in: the intro plays centred on the page as dithered pixel
    art, fades out as it lands on the G, and the welcome rises in underneath
@@ -35,16 +36,14 @@ export const WelcomeScreen = ({
   onSkip: () => void;
 }) => {
   const [phase, setPhase] = useState<Phase>(() =>
-    window.localStorage.getItem(introKey(userId)) || reducedMotion()
-      ? "done"
-      : "playing",
+    storageGet(introKey(userId)) || reducedMotion() ? "done" : "playing",
   );
   const theme = useStageTheme();
 
   const fade = () => setPhase((now) => (now === "playing" ? "fading" : now));
 
   useEffect(() => {
-    if (phase === "playing") window.localStorage.setItem(introKey(userId), "1");
+    if (phase === "playing") storageSet(introKey(userId), "1");
     if (phase !== "fading") return;
     const timer = setTimeout(() => setPhase("done"), FADE_MS);
     return () => clearTimeout(timer);

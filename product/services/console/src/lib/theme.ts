@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { storageGet, storageSet } from "@/lib/safe-storage";
 
 /* One theme for the whole console, chosen on the onboarding screens or in
    the account menu: light unless dark was chosen. Kept per browser. */
@@ -8,7 +9,7 @@ const THEME_KEY = "gradiated:stage-theme";
 const listeners = new Set<() => void>();
 
 export const readTheme = (): Theme =>
-  window.localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+  storageGet(THEME_KEY) === "dark" ? "dark" : "light";
 
 /* The app's colours follow the .dark class on <html>. The onboarding's
    stage sets its own, from the same choice. */
@@ -18,7 +19,7 @@ export const applyTheme = (theme: Theme = readTheme()) => {
 };
 
 export const setTheme = (theme: Theme) => {
-  window.localStorage.setItem(THEME_KEY, theme);
+  storageSet(THEME_KEY, theme);
   applyTheme(theme);
   listeners.forEach((listener) => listener());
 };

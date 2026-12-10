@@ -120,9 +120,13 @@ export const OnboardingPage = () => {
     );
   }
 
+  /* Skipping still finishes what brought the person here: a `grad login`
+     or other sign-in waiting on its approval page resumes, rather than
+     leaving the CLI waiting until its code expires. */
   const skip = () => {
     skipOnboarding(user.id);
-    void navigate({ to: "/tasks" });
+    if (next) router.history.push(next);
+    else void navigate({ to: "/tasks" });
   };
 
   return (
@@ -222,7 +226,13 @@ const OrganizationSetup = ({
     name,
     organization.onboarding_completed ? organization.slug : undefined,
   );
-  const [autoJoin, setAutoJoin] = useState(true);
+  /* On a revisit, keep the organization's saved joining policy: renaming
+     it mustn't quietly turn auto-join back on. */
+  const [autoJoin, setAutoJoin] = useState(() =>
+    organization.onboarding_completed
+      ? organization.auto_join_domain !== null
+      : true,
+  );
   const client = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();

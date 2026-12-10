@@ -183,7 +183,9 @@ export const PlaygroundPage = () => {
         )
       }
     >
-      {celebrate.show ? <PixelConfetti onDone={celebrate.done} /> : null}
+      {celebrate.show ? (
+        <PixelConfetti onStart={celebrate.seen} onDone={celebrate.done} />
+      ) : null}
       {hosted.isError ? (
         <LoadFailed
           subject="models"

@@ -1,4 +1,5 @@
 import type { CurrentUser } from "@/api/queries";
+import { storageGet, storageSet } from "@/lib/safe-storage";
 
 export const organizationToOnboard = (
   user: CurrentUser | undefined,
@@ -43,7 +44,7 @@ export const suggestedOrganizationName = (domain: string | null) => {
 const skipKey = (userId: string) => `gradiated:onboarding-skipped:${userId}`;
 
 export const skipOnboarding = (userId: string) =>
-  window.localStorage.setItem(skipKey(userId), "1");
+  storageSet(skipKey(userId), "1");
 
 export const onboardingSkipped = (userId: string | undefined) =>
-  Boolean(userId && window.localStorage.getItem(skipKey(userId)));
+  Boolean(userId && storageGet(skipKey(userId)));

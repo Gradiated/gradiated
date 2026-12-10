@@ -249,7 +249,7 @@ const selectFiles = async (page: Page, rank = 2) => {
 };
 
 for (const flags of ["absent", "unavailable"]) {
-  test(`deployed models navigation and direct reload work with flags ${flags}`, async ({
+  test(`models navigation and direct reload work with flags ${flags}`, async ({
     page,
   }) => {
     await setup(page);
@@ -262,7 +262,7 @@ for (const flags of ["absent", "unavailable"]) {
     ).toBeVisible();
     const navigation = page.locator('[data-sidebar="content"]');
     const deployed = navigation.getByRole("link", {
-      name: "Deployed models",
+      name: "Models",
       exact: true,
     });
     await expect(deployed).toBeVisible();
@@ -861,18 +861,18 @@ test("report charts keep visible colors for column names with spaces and punctua
       .filter({ hasText: title })
       .locator(selector);
     await expect(curves).toHaveCount(2);
-    await expect(curves.nth(0)).toHaveAttribute(attribute, "#6e7f31");
+    await expect(curves.nth(0)).toHaveAttribute(attribute, "#4cbd79");
     await expect(curves.nth(1)).toHaveAttribute(attribute, "#3f6d8f");
   }
   const bars = page.locator("figure").filter({ hasText: "Bar colors" });
   await expect(
-    bars.locator('.recharts-bar-rectangle path[fill="#6e7f31"]'),
+    bars.locator('.recharts-bar-rectangle path[fill="#4cbd79"]'),
   ).toHaveCount(3);
   await expect(
     bars.locator('.recharts-bar-rectangle path[fill="#3f6d8f"]'),
   ).toHaveCount(3);
   await expect(
-    page.locator('.recharts-line-curve[stroke="#6e7f31"]'),
+    page.locator('.recharts-line-curve[stroke="#4cbd79"]'),
   ).toHaveCount(2);
 });
 

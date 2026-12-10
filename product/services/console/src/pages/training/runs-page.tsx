@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   AlertTriangle,
   FlaskConical,
@@ -38,6 +38,7 @@ import { RECIPE_LABEL } from "@/lib/grad/labels";
 import { runModelId } from "@/lib/grad/run-report";
 import {
   mergePaginatedUnifiedRuns,
+  parseRunsSearch,
   type RunsKindFilter,
   type UnifiedRunItem,
 } from "@/lib/grad/runs-unified";
@@ -59,8 +60,11 @@ export const RunsPage = () => {
 
 const RunsPageBody = () => {
   const navigate = useNavigate();
-  /* Every run, managed and interactive; the Type column tells them apart. */
-  const kind: RunsKindFilter = "all";
+  /* Every run, managed and interactive, with the Type column telling them
+     apart. There's no filter control, but links that ask for one kind
+     (such as /training/trainers, for interactive runs) still get it. */
+  const kind: RunsKindFilter =
+    parseRunsSearch(useSearch({ strict: false })).kind ?? "all";
   const [newRunOpen, setNewRunOpen] = useState(false);
 
   const runs = useRuns();

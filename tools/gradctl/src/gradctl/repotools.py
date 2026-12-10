@@ -133,6 +133,10 @@ TOOLS = (
     Tool('product', 'desmond-test', (('bash', 'product/scripts/desmond-test.sh'),),
          'Build desmondd and run its native tests with CMake', effects='read', network=False,
          requires=('cmake', 'git')),
+    Tool('product', 'console-demo', (('pnpm', '--dir', 'product/services/console', 'demo'),),
+         'Run the console on :3100 with dummy data, a dummy grad CLI and a Terminal for the quickstart '
+         '(state server on 127.0.0.1:3999); no backend needed',
+         effects='read', network=False, interactive=True, requires=('node',)),
     Tool('product', 'sync-grad-docs', (('node', 'product/website/scripts/sync-grad-docs.mjs'),),
          "Copy the training docs' API reference, error codes and changelog and the console's dataset client "
          'from a grad checkout (--grad PATH; --check verifies; --console-dataset-only)',

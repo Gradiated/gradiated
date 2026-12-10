@@ -43,11 +43,11 @@ test("sign-in returns to the page that needed it", async ({
 
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Deployed models" }),
+    page.getByRole("heading", { level: 1, name: "Models" }),
   ).toBeVisible();
 });
 
-test("signed-in navigation includes deployed models and sign out returns to login", async ({
+test("signed-in navigation includes models and log out returns to login", async ({
   page,
 }) => {
   await page.goto("/");
@@ -56,25 +56,22 @@ test("signed-in navigation includes deployed models and sign out returns to logi
   await page.goto("/tasks");
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Deployed models" }),
+    page.getByRole("heading", { level: 1, name: "Models" }),
   ).toBeVisible();
 
   const navigation = page.locator('[data-sidebar="content"]');
   await expect(
-    navigation.getByRole("link", { name: "Deployed models", exact: true }),
+    navigation.getByRole("link", { name: "Models", exact: true }),
   ).toBeVisible();
   await expect(
-    navigation.getByRole("link", { name: "Deployed models" }),
-  ).toHaveAttribute("data-active", "true");
-  await expect(
     navigation.getByRole("link", { name: "Models", exact: true }),
-  ).toHaveAttribute("data-active", "false");
+  ).toHaveAttribute("data-active", "true");
   await expect(
     navigation.getByRole("link", { name: "API keys" }),
   ).toHaveAttribute("data-active", "false");
 
   await page.getByRole("button", { name: "Account menu" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/login$/);
 
   await page.goto("/api-keys");
@@ -181,7 +178,7 @@ test("a failed sign-out keeps the session", async ({ page }) => {
   );
 
   await page.getByRole("button", { name: "Account menu" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
   const retry = page.getByRole("menuitem", { name: "Sign out failed. Retry" });
   await expect(retry).toBeVisible();
   await expect(page).toHaveURL(/\/api-keys$/);
@@ -198,7 +195,7 @@ test("a sign-out network failure keeps the session", async ({ page }) => {
   await page.route("**/api/auth/sign-out", (route) => route.abort());
 
   await page.getByRole("button", { name: "Account menu" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
   await expect(
     page.getByRole("menuitem", { name: "Sign out failed. Retry" }),
   ).toBeVisible();

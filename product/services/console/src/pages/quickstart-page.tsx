@@ -6,9 +6,11 @@ import { DEMO_SERVER } from "@/demo/state";
 import { useDatasets, useRuns } from "@/hooks/use-grad";
 import { useSession } from "@/hooks/use-session";
 import { useProductContext } from "@/hooks/use-product-context";
+import { usePrivateModelName } from "@/hooks/use-private-model-name";
 import { useTasks } from "@/hooks/use-tasks";
+import { isTerminalRun, RUN_STATUS } from "@/lib/grad/labels";
 import {
-  CLI_SIGNED_IN_KEY,
+  cliSignedInKey,
   PLATFORMS,
   QUICKSTART_DATASET,
   QUICKSTART_DOWNLOAD_COMMAND,
@@ -32,6 +34,7 @@ import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { PixelIcon } from "@/onboarding/pixel-icon";
 import { Split } from "@/onboarding/split";
 import { Stage, WEBSITE_URL } from "@/onboarding/stage";
+import { storageGet, storageSet } from "@/lib/safe-storage";
 
 const POLL_MS = 4_000;
 const JUST_DONE_MS = 1_600;
@@ -46,18 +49,22 @@ export const QuickstartPage = () => {
   return <QuickstartBody key={workspaceId} workspaceId={workspaceId} />;
 };
 
-const useCliSignedIn = () => {
-  const [signedIn, setSignedIn] = useState(readCliSignedIn);
+const useCliSignedIn = (userId: string, workspaceId: string) => {
+  const [signedIn, setSignedIn] = useState(() =>
+    readCliSignedIn(userId, workspaceId),
+  );
 
   useEffect(() => {
+    setSignedIn(readCliSignedIn(userId, workspaceId));
+    const key = cliSignedInKey(userId, workspaceId);
     const onStorage = (event: StorageEvent) => {
-      if (event.key === CLI_SIGNED_IN_KEY) setSignedIn(readCliSignedIn());
+      if (event.key === key) setSignedIn(readCliSignedIn(userId, workspaceId));
     };
 
     window.addEventListener("storage", onStorage);
 
     return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  }, [userId, workspaceId]);
 
   return signedIn;
 };
@@ -85,7 +92,7 @@ const useDemoInstalled = () => {
 
 const usePlatform = () => {
   const [platform, setPlatform] = useState<Platform>(() => {
-    const saved = localStorage.getItem(PLATFORM_KEY);
+    const saved = storageGet(PLATFORM_KEY);
 
     return (PLATFORMS as readonly string[]).includes(saved ?? "")
       ? (saved as Platform)
@@ -94,7 +101,7 @@ const usePlatform = () => {
 
   const choose = (next: string) => {
     setPlatform(next as Platform);
-    localStorage.setItem(PLATFORM_KEY, next);
+    storageSet(PLATFORM_KEY, next);
   };
 
   return [platform, choose] as const;
@@ -166,10 +173,11 @@ const useHandoff = () => {
 const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
   const navigate = useNavigate();
   const { user } = useSession();
+  const { organizationId } = useProductContext();
   const datasets = useDatasets();
   const runs = useRuns();
   const tasks = useTasks();
-  const cliSignedIn = useCliSignedIn();
+  const cliSignedIn = useCliSignedIn(user?.id ?? "", workspaceId);
   const cliInstalled = useDemoInstalled();
   const [platform, setPlatform] = usePlatform();
   const [downloaded, setDownloaded] = useState(() =>
@@ -177,20 +185,6 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
   );
   const [finish, setFinish] = useState<"deploy" | "download">("deploy");
   const [handoff, setHandoff] = useHandoff();
-
-  const refetchDatasets = datasets.refetch;
-  const refetchRuns = runs.refetch;
-  const refetchTasks = tasks.refetch;
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      void refetchDatasets();
-      void refetchRuns();
-      void refetchTasks();
-    }, POLL_MS);
-
-    return () => clearInterval(timer);
-  }, [refetchDatasets, refetchRuns, refetchTasks]);
 
   const dataset = datasets.data?.pages
     .flatMap((page) => page.data)
@@ -202,7 +196,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
     ? "none"
     : run.status === "completed"
       ? "completed"
-      : run.status === "failed" || run.status === "cancelled"
+      : isTerminalRun(run.status)
         ? "failed"
         : "running";
   const deployed = Boolean(
@@ -220,6 +214,26 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
     deployed,
     downloaded,
   });
+  const refetchDatasets = datasets.refetch;
+  const refetchRuns = runs.refetch;
+  const refetchTasks = tasks.refetch;
+  /* Watch for the CLI's progress only while there is some to see: once the
+     workspace and session are known (a manual refetch ignores the queries'
+     own guards), until the guide is done, and while the tab is in view. */
+  const watching = workspaceId !== "" && Boolean(user) && !progress.complete;
+
+  useEffect(() => {
+    if (!watching) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void refetchDatasets();
+      void refetchRuns();
+      void refetchTasks();
+    }, POLL_MS);
+
+    return () => clearInterval(timer);
+  }, [watching, refetchDatasets, refetchRuns, refetchTasks]);
+
   const states = Object.fromEntries(
     QUICKSTART_STEPS.map((step) => [step.id, progress.state(step.id)]),
   ) as Record<QuickstartStepId, StepState>;
@@ -274,7 +288,12 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
   const currentStep =
     QUICKSTART_STEPS.find((step) => step.id === progress.current) ??
     QUICKSTART_STEPS[0]!;
-  const nextCommand = commandFor(currentStep.command, platform);
+  /* What the card shows is what Open terminal copies: on the last step,
+     the download command once the person chose to download instead. */
+  const nextCommand =
+    currentStep.id === "finish" && finish === "download"
+      ? QUICKSTART_DOWNLOAD_COMMAND
+      : commandFor(currentStep.command, platform);
 
   const openTerminal = () => {
     void navigator.clipboard?.writeText(nextCommand).catch(() => {});
@@ -311,7 +330,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
           {training === "running"
             ? `Training is ${run.status}. Watch the loss`
             : training === "failed"
-              ? `The run ${run.status}. See what happened`
+              ? `${RUN_STATUS[run.status].label}. See what happened`
               : "Trained. See the run"}
         </Link>
       );
@@ -421,7 +440,11 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
           onClick: () =>
             void navigate({
               to: "/onboarding",
-              search: { step: "organization" },
+              // The organization this quickstart's workspace belongs to.
+              search: {
+                step: "organization",
+                ...(organizationId ? { organization: organizationId } : {}),
+              },
             }),
         }}
         lede={
@@ -624,43 +647,53 @@ const Finish = ({
   deployed: boolean;
   runId: string | undefined;
   onSkip: () => void;
-}) => (
-  <Stage home={false} footer={false}>
-    <div className="welcome" data-entered>
-      <Mascot pose="done" />
-      <h1 className="welcome-title">
-        {QUICKSTART_MODEL_NAME} is{" "}
-        {deployed ? "ready to roll" : "trained and yours"}
-      </h1>
-      <p className="welcome-lede">
-        {deployed
-          ? "Congratulations on post-training your first model. Take it for a spin in the playground."
-          : "Congratulations on post-training your first model. The weights are yours to serve with vLLM or SGLang."}
-      </p>
-      <div className="welcome-actions">
-        <Button asChild>
-          {deployed ? (
-            <Link to="/playground" search={{ task: QUICKSTART_MODEL_NAME }}>
-              Test in playground
-              <PixelArrow />
-            </Link>
-          ) : runId ? (
-            <Link to="/training/runs/$runId" params={{ runId }}>
-              See your run
-              <PixelArrow />
-            </Link>
-          ) : (
-            <Link to="/training/runs">
-              See your runs
-              <PixelArrow />
-            </Link>
-          )}
-        </Button>
-        <button className="stage-link" onClick={onSkip} type="button">
-          Skip for now
-          <PixelArrow />
-        </button>
+}) => {
+  const modelName = usePrivateModelName();
+
+  return (
+    <Stage home={false} footer={false}>
+      <div className="welcome" data-entered>
+        <Mascot pose="done" />
+        <h1 className="welcome-title">
+          {QUICKSTART_MODEL_NAME} is{" "}
+          {deployed ? "ready to roll" : "trained and yours"}
+        </h1>
+        <p className="welcome-lede">
+          {deployed
+            ? "Congratulations on post-training your first model. Take it for a spin in the playground."
+            : "Congratulations on post-training your first model. The weights are yours to serve with vLLM or SGLang."}
+        </p>
+        <div className="welcome-actions">
+          <Button asChild>
+            {deployed ? (
+              <Link
+                to="/playground"
+                search={{
+                  model: modelName(QUICKSTART_MODEL_NAME),
+                  task: QUICKSTART_MODEL_NAME,
+                }}
+              >
+                Test in playground
+                <PixelArrow />
+              </Link>
+            ) : runId ? (
+              <Link to="/training/runs/$runId" params={{ runId }}>
+                See your run
+                <PixelArrow />
+              </Link>
+            ) : (
+              <Link to="/training/runs">
+                See your runs
+                <PixelArrow />
+              </Link>
+            )}
+          </Button>
+          <button className="stage-link" onClick={onSkip} type="button">
+            Skip for now
+            <PixelArrow />
+          </button>
+        </div>
       </div>
-    </div>
-  </Stage>
-);
+    </Stage>
+  );
+};

@@ -119,11 +119,8 @@ test("capture settings send the real workspace policy", async ({ page }) => {
     updates.push(route.request().postDataJSON());
     return fulfillJson(route, route.request().postDataJSON());
   });
-  await page.goto("/tasks");
-  await expect(
-    page.getByRole("link", { name: "support-triage", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  // Capture settings live under Settings › Privacy.
+  await page.goto("/settings/workspace/privacy");
   await expect(
     page.getByRole("switch", { name: "Trace capture" }),
   ).toBeChecked();
@@ -160,11 +157,8 @@ test("settings stay responsive during a save and roll back failed edits", async 
 
     return fulfillJson(route, route.request().postDataJSON());
   });
-  await page.goto("/tasks");
-  await expect(
-    page.getByRole("link", { name: "support-triage", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  // Capture settings live under Settings › Privacy.
+  await page.goto("/settings/workspace/privacy");
   const capture = page.getByRole("switch", { name: "Trace capture" });
   await expect(capture).toBeChecked();
   await capture.click();

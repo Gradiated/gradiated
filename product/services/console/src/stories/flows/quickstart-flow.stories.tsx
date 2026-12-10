@@ -5,7 +5,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { http, HttpResponse } from "msw";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
-import { CLI_SIGNED_IN_KEY } from "@/lib/quickstart";
+import { cliSignedInKey } from "@/lib/quickstart";
+import {
+  storybookUserId,
+  workspaceId as storyWorkspaceId,
+} from "@/stories/handlers";
 import { createConsoleRouter } from "@/router";
 import { gradHandlers } from "@/stories/grad-handlers";
 import {
@@ -495,8 +499,9 @@ const QuickstartFlow = () => {
 
   /* Set before the browser content mounts, so its first fetch sees it. */
   flow = dataAt(index);
-  if (flow.cliSignedIn) localStorage.setItem(CLI_SIGNED_IN_KEY, "storybook");
-  else localStorage.removeItem(CLI_SIGNED_IN_KEY);
+  const cliKey = cliSignedInKey(storybookUserId, storyWorkspaceId);
+  if (flow.cliSignedIn) localStorage.setItem(cliKey, "storybook");
+  else localStorage.removeItem(cliKey);
 
   useEffect(() => {
     if (!scene.later) return;

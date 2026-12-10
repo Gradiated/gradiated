@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { storageGet, storageSet } from "@/lib/safe-storage";
 
 /* Notifications pushed into the console. There is no feed yet: this is the
    one place a source plugs in (an API query, a websocket, a release
@@ -18,7 +19,7 @@ const NOTIFICATIONS: readonly ConsoleNotification[] = [];
 const READ_KEY = "gradiated:notifications-read";
 const listeners = new Set<() => void>();
 
-const readIds = (): string => window.localStorage.getItem(READ_KEY) ?? "[]";
+const readIds = (): string => storageGet(READ_KEY) ?? "[]";
 
 export const useNotifications = () => {
   const raw = useSyncExternalStore(
@@ -33,10 +34,7 @@ export const useNotifications = () => {
   const notifications = NOTIFICATIONS;
 
   const markAllRead = useCallback(() => {
-    window.localStorage.setItem(
-      READ_KEY,
-      JSON.stringify(notifications.map((n) => n.id)),
-    );
+    storageSet(READ_KEY, JSON.stringify(notifications.map((n) => n.id)));
     listeners.forEach((listener) => listener());
   }, [notifications]);
 

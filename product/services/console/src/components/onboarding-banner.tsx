@@ -17,7 +17,8 @@ export const onboardingTasks = (
 ) => {
   if (!user) return null;
 
-  const organizationPending = Boolean(organizationToOnboard(user));
+  const pendingOrganization = organizationToOnboard(user);
+  const organizationPending = Boolean(pendingOrganization);
   const quickstartSkipped =
     onboardingSkipped(user.id) || readFlag("skipped", workspaceId);
   const quickstartPending =
@@ -27,7 +28,11 @@ export const onboardingTasks = (
 
   if (!organizationPending && !quickstartPending) return null;
 
-  return { organizationPending, quickstartPending };
+  return {
+    organizationPending,
+    organizationId: pendingOrganization?.id,
+    quickstartPending,
+  };
 };
 
 export const ONBOARDING_BANNER_HEIGHT = "4rem";
@@ -53,7 +58,17 @@ export const OnboardingBanner = ({
     <Link
       className="onboarding-banner-link flex min-w-0 items-center gap-2"
       {...(tasks.organizationPending
-        ? { to: "/onboarding", search: { step: "organization" } }
+        ? {
+            to: "/onboarding",
+            search: {
+              step: "organization",
+              // The organization still to set up, not the first one the
+              // person administers.
+              ...(tasks.organizationId
+                ? { organization: tasks.organizationId }
+                : {}),
+            },
+          }
         : { to: "/quickstart" })}
     >
       <span className="truncate">

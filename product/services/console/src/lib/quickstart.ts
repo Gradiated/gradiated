@@ -1,3 +1,5 @@
+import { storageGet, storageSet } from "@/lib/safe-storage";
+
 export const QUICKSTART_DATASET = "yoda_sentences";
 export const QUICKSTART_MODEL_NAME = "yoda";
 
@@ -140,36 +142,20 @@ export const quickstartProgress = (signals: QuickstartSignals) => {
 const storageKey = (name: string, workspaceId: string) =>
   `gradiated:quickstart:${name}:${workspaceId}`;
 
-export const CLI_SIGNED_IN_KEY = "gradiated:quickstart:cli-signed-in";
+/* `grad login` approved in this browser, by this person, for this
+   workspace: approving for one workspace doesn't sign the CLI in to another,
+   and another person on the same browser starts over. */
+export const cliSignedInKey = (userId: string, workspaceId: string) =>
+  `gradiated:quickstart:cli-signed-in:${userId}:${workspaceId}`;
 
-export const markCliSignedIn = () => {
-  try {
-    localStorage.setItem(CLI_SIGNED_IN_KEY, new Date().toISOString());
-  } catch {
-    /* Storage can be unavailable (private mode); the step then ticks off later. */
-  }
-};
+export const markCliSignedIn = (userId: string, workspaceId: string) =>
+  storageSet(cliSignedInKey(userId, workspaceId), new Date().toISOString());
 
-export const readFlag = (name: string, workspaceId: string) => {
-  try {
-    return localStorage.getItem(storageKey(name, workspaceId)) !== null;
-  } catch {
-    return false;
-  }
-};
+export const readCliSignedIn = (userId: string, workspaceId: string) =>
+  storageGet(cliSignedInKey(userId, workspaceId)) !== null;
 
-export const writeFlag = (name: string, workspaceId: string) => {
-  try {
-    localStorage.setItem(storageKey(name, workspaceId), "1");
-  } catch {
-    /* See markCliSignedIn. */
-  }
-};
+export const readFlag = (name: string, workspaceId: string) =>
+  storageGet(storageKey(name, workspaceId)) !== null;
 
-export const readCliSignedIn = () => {
-  try {
-    return localStorage.getItem(CLI_SIGNED_IN_KEY) !== null;
-  } catch {
-    return false;
-  }
-};
+export const writeFlag = (name: string, workspaceId: string) =>
+  storageSet(storageKey(name, workspaceId), "1");

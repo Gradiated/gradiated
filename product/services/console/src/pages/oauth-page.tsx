@@ -169,8 +169,13 @@ export const OAuthConsentPage = () => {
   const allow = useMutation({
     mutationFn: async (selected: string) => {
       await selectOAuthWorkspace(selected);
-      if (scopes.includes("training")) markCliSignedIn();
       await respond(query, true);
+    },
+    /* Only once the approval went through: a failed one leaves the
+       quickstart's sign-in step open. */
+    onSuccess: (_, selected) => {
+      if (scopes.includes("training") && session.data)
+        markCliSignedIn(session.data.user.id, selected);
     },
   });
   const deny = useMutation({ mutationFn: () => respond(query, false) });
@@ -317,7 +322,8 @@ export const OAuthDevicePage = () => {
         workspace_id: selected,
       }),
     onSuccess: (response, selected) => {
-      if ((device.data?.scopes ?? []).includes("training")) markCliSignedIn();
+      if ((device.data?.scopes ?? []).includes("training") && session.data)
+        markCliSignedIn(session.data.user.id, selected);
 
       const selectedOption = options.find(
         (option) => option.value === selected,

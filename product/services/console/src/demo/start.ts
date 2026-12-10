@@ -2,7 +2,8 @@ import { setupWorker } from "msw/browser";
 
 import { handlers } from "@/demo/handlers";
 import { loadState } from "@/demo/state";
-import { CLI_SIGNED_IN_KEY, markCliSignedIn } from "@/lib/quickstart";
+import { markCliSignedIn, readCliSignedIn } from "@/lib/quickstart";
+import { storybookUserId, workspaceId } from "@/stories/handlers";
 
 const EPOCH_KEY = "gradiated:demo:epoch";
 const POLL_MS = 1_000;
@@ -34,8 +35,9 @@ export const startDemo = async () => {
         window.location.assign("/login");
       }
 
-      if (next.cliSignedIn && !localStorage.getItem(CLI_SIGNED_IN_KEY))
-        markCliSignedIn();
+      /* The dummy CLI signs in as the demo's one person and workspace. */
+      if (next.cliSignedIn && !readCliSignedIn(storybookUserId, workspaceId))
+        markCliSignedIn(storybookUserId, workspaceId);
     });
   }, POLL_MS);
 };

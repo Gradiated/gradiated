@@ -34,7 +34,14 @@ interface Bit {
 
 const snap = (value: number) => Math.round(value / PIXEL) * PIXEL;
 
-export const PixelConfetti = ({ onDone }: { onDone?: () => void }) => {
+export const PixelConfetti = ({
+  onStart,
+  onDone,
+}: {
+  /* Called once the burst is on screen. */
+  onStart?: () => void;
+  onDone?: () => void;
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -49,6 +56,7 @@ export const PixelConfetti = ({ onDone }: { onDone?: () => void }) => {
       return;
     }
 
+    onStart?.();
     const ratio = window.devicePixelRatio || 1;
     const width = window.innerWidth;
     const height = window.innerHeight;

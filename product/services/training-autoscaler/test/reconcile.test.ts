@@ -672,4 +672,42 @@ describe("training-autoscaler reconciler", () => {
       },
     ]);
   });
+
+  it("deletes STOPPED burst VMs and spills over to the next region", async () => {
+    let now = 50_000_000;
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      now: () => now,
+    });
+    const stoppedVm: BurstVm = {
+      id: "vm-stopped",
+      name: "grad-worker-h200-burst-stopped1",
+      region: "us-central1",
+      state: "STOPPED",
+      createdAtMs: now - 10_000,
+      leaseId: "lease-stopped1",
+    };
+
+    const r1 = await reconciler.reconcile(
+      {
+        queued: 1,
+        open: 2,
+        busyWorkers: 1,
+        onlineWorkers: 1,
+        workerPhases: new Map(),
+      },
+      [stoppedVm],
+    );
+    expect(r1.deleted).toEqual([
+      {
+        id: "vm-stopped",
+        name: stoppedVm.name,
+        region: "us-central1",
+        reason: "error_state",
+      },
+    ]);
+    expect(r1.launched).toHaveLength(1);
+    expect(r1.launched[0]?.region).toBe("eu-west1");
+  });
 });

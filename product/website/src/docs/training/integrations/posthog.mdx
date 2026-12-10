@@ -32,7 +32,7 @@ Use your integration name after `--from` if it differs from `posthog`. To test w
 
 ### 3. Run a sync and check the dataset
 
-Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below.
+Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below (and CLI and server `0.2.0-alpha.26` or later for `--raw`).
 
 Replace `SOURCE_ID` with the ID you copied. For your first sync, pick a generation logged at least 10 minutes ago. Newer events can be deferred to the next sync.
 
@@ -42,7 +42,7 @@ grad datasets records agent-traces \
   --table --limit 5
 ```
 
-Pick a record from the list and inspect the messages and feedback.
+Pick a record ID from the list and inspect the messages and feedback.
 
 ```bash
 grad datasets record agent-traces RECORD_ID --json
@@ -50,18 +50,18 @@ grad datasets record agent-traces RECORD_ID --json
 
 ## What ends up in the dataset
 
-Grad reads `$ai_generation` events (from `posthog.ai_events` on PostHog Cloud, falling back to `events` on older or self-hosted instances) and joins `survey sent` feedback using `$ai_trace_id`, including feedback sent after the original sync. Add `--raw` to `grad datasets record` (Grad CLI `0.2.0-alpha.26` or later) to see the original PostHog IDs and payloads.
+Grad reads `$ai_generation` events (from `posthog.ai_events` on PostHog Cloud, falling back to `events` on older or self-hosted instances) and joins `survey sent` feedback using `$ai_trace_id`, including feedback sent after the original sync. Multiple `$ai_generation` events with the same `$ai_trace_id` collapse into one Grad record (the latest generation's `messages` win on merge). On Grad `0.2.0-alpha.26` or later, newly created sources assign `record_…` IDs; pass the ID from `grad datasets records` to `grad datasets record --raw` (CLI and server `0.2.0-alpha.26` or later) to inspect the original PostHog IDs and payloads.
 
-| In PostHog                                                              | In Grad                                       |
-| ----------------------------------------------------------------------- | --------------------------------------------- |
-| `$ai_trace_id`                                                          | `id`                                          |
-| `$ai_input` and `$ai_output_choices` (or `input` / `output_choices`)    | `messages`                                    |
-| Thumbs response on a matching `survey sent` event                       | `scores.thumbs` (up = `1`, down = `0`)        |
-| Other numeric survey responses                                          | `scores`, keyed by question ID when available |
-| `$ai_input_tokens`, `$ai_output_tokens`, `$ai_total_cost_usd`, latency  | `metrics`                                     |
-| `$ai_session_id`                                                        | `session_id`                                  |
-| `$ai_model`, `$ai_provider`, `distinct_id`, and custom event properties | `metadata`                                    |
-| Original generation and survey payloads                                 | `raw` (inspect with `--raw`)                  |
+| In PostHog                                                              | In Grad                                                                     |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `$ai_trace_id`                                                          | Trace key (`raw`; Grad assigns `record_…` IDs on `0.2.0-alpha.26` or later) |
+| `$ai_input` and `$ai_output_choices` (or `input` / `output_choices`)    | `messages`                                                                  |
+| Thumbs response on a matching `survey sent` event                       | `scores.thumbs` (up = `1`, down = `0`)                                      |
+| Other numeric survey responses                                          | `scores`, keyed by question ID when available                               |
+| `$ai_input_tokens`, `$ai_output_tokens`, `$ai_total_cost_usd`, latency  | `metrics`                                                                   |
+| `$ai_session_id`                                                        | `session_id`                                                                |
+| `$ai_model`, `$ai_provider`, `distinct_id`, and custom event properties | `metadata`                                                                  |
+| Original generation and survey payloads                                 | `raw` (inspect with `--raw`)                                                |
 
 If you send survey events yourself, include the trace ID and the numeric thumbs answer. PostHog sends `1` for thumbs-up and `2` for thumbs-down. Grad converts these to `1` and `0` for filtering. Non-numeric survey answers (categorical choices and open text) are not mapped into `scores`; they remain in `raw`.
 
@@ -92,6 +92,6 @@ grad train --plan \
   --recipe sft --thinking off
 ```
 
-Check the assistant replies before training. The plan defaults to `qwen/qwen3-8b` (pass `--model` to plan against another model from `grad models list`), shows how many records the recipe can use, and estimates the cost. See the [training overview](/docs/training/) to start the run.
+Check the assistant replies before training. The plan defaults to `qwen/qwen3-8b` (pass `--model` to plan against another model from `grad models list --recipe sft`), shows how many records the recipe can use, and estimates the cost. See the [training overview](/docs/training/) to start the run.
 
 To automate sync and training from your application, use the [SDK examples](/docs/training/integrations/langfuse/#sync-and-train-from-an-sdk) with your PostHog source ID. The examples train on the source dataset directly.

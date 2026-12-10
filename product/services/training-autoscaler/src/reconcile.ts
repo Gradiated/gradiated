@@ -27,6 +27,7 @@ export type AutoscalerConfig = {
   gpuMemoryGb: number;
   diskGib: number;
   imageFamily: string;
+  imageIds?: Readonly<Record<string, string>> | undefined;
   bootstrapUrl: string;
   gradServerUrl: string;
   trainerImage: string;
@@ -144,6 +145,7 @@ export const createReconciler = (
           preset: config.preset,
           diskGib: config.diskGib,
           imageFamily: config.imageFamily,
+          imageId: config.imageIds?.[region],
           cloudInitUserData,
         });
         pendingLaunches.set(name, nowFn());
@@ -215,6 +217,11 @@ export const createReconciler = (
     return { name: vm.name, region: vm.region, id: vm.id, reason };
   };
 
+  const hasPerWorkerPhases = (d: DemandSnapshot): boolean =>
+    d.workerPhases.size > 0;
+  const isPoolCompletelyIdle = (d: DemandSnapshot): boolean =>
+    d.open === 0 && (d.busyWorkers ?? 0) === 0;
+
   const teardownOne = async (
     vm: BurstVm,
     allActiveVms: readonly BurstVm[],
@@ -225,26 +232,52 @@ export const createReconciler = (
   > => {
     if (mode !== "immediate" && deps.queryDemand) {
       const fresh = await deps.queryDemand();
-      const freshPhase = workerPhaseFor(fresh.workerPhases, vm.name);
-      if (mode === "idle" && freshPhase !== "idle") {
-        idleSince.delete(vm.id);
-        log({
-          event: "teardown_aborted_worker_busy",
-          name: vm.name,
-          id: vm.id,
-          phase: freshPhase ?? "missing",
-        });
-        return undefined;
-      }
-      if (mode === "missing" && freshPhase) {
-        missingSince.delete(vm.id);
-        log({
-          event: "teardown_aborted_worker_recovered",
-          name: vm.name,
-          id: vm.id,
-          phase: freshPhase,
-        });
-        return undefined;
+      if (hasPerWorkerPhases(fresh)) {
+        const freshPhase = workerPhaseFor(fresh.workerPhases, vm.name);
+        if (mode === "idle" && freshPhase !== "idle") {
+          idleSince.delete(vm.id);
+          log({
+            event: "teardown_aborted_worker_busy",
+            name: vm.name,
+            id: vm.id,
+            phase: freshPhase ?? "missing",
+          });
+          return undefined;
+        }
+        if (mode === "missing" && freshPhase) {
+          missingSince.delete(vm.id);
+          log({
+            event: "teardown_aborted_worker_recovered",
+            name: vm.name,
+            id: vm.id,
+            phase: freshPhase,
+          });
+          return undefined;
+        }
+      } else {
+        if (mode === "idle" && !isPoolCompletelyIdle(fresh)) {
+          idleSince.delete(vm.id);
+          log({
+            event: "teardown_aborted_worker_busy",
+            name: vm.name,
+            id: vm.id,
+            phase: `open=${fresh.open},busy=${fresh.busyWorkers ?? 0}`,
+          });
+          return undefined;
+        }
+        if (
+          mode === "missing" &&
+          (fresh.onlineWorkers ?? 0) > config.standingWorkers
+        ) {
+          missingSince.delete(vm.id);
+          log({
+            event: "teardown_aborted_worker_recovered",
+            name: vm.name,
+            id: vm.id,
+            phase: `online=${fresh.onlineWorkers ?? 0}`,
+          });
+          return undefined;
+        }
       }
     }
 
@@ -310,10 +343,17 @@ export const createReconciler = (
 
       // Classify active burst VMs into online vs missing/booting.
       let healthyListedBurstCount = 0;
+      let aggregateOnlineBurstRemaining = hasPerWorkerPhases(demand)
+        ? 0
+        : Math.max(0, (demand.onlineWorkers ?? 0) - config.standingWorkers);
       for (const vm of activeVms) {
         if (isErrorState(vm)) continue;
         const phase = workerPhaseFor(demand.workerPhases, vm.name);
         if (phase) {
+          missingSince.delete(vm.id);
+          healthyListedBurstCount += 1;
+        } else if (aggregateOnlineBurstRemaining > 0) {
+          aggregateOnlineBurstRemaining -= 1;
           missingSince.delete(vm.id);
           healthyListedBurstCount += 1;
         } else {
@@ -368,14 +408,15 @@ export const createReconciler = (
           const drainState = draining.get(vm.id);
           if (drainState) {
             if (now - drainState.sinceMs < postRevokeConfirmMs) continue;
-            const drainPhase = workerPhaseFor(demand.workerPhases, vm.name);
+            const drainIdle = hasPerWorkerPhases(demand)
+              ? (() => {
+                  const p = workerPhaseFor(demand.workerPhases, vm.name);
+                  return !p || p === "idle";
+                })()
+              : isPoolCompletelyIdle(demand);
             // Delete once confirmed not active (idle or offline), or after
             // 2m drain grace if a pre-revoke job is checkpointing.
-            if (
-              !drainPhase ||
-              drainPhase === "idle" ||
-              now - drainState.sinceMs >= 2 * 60 * 1000
-            ) {
+            if (drainIdle || now - drainState.sinceMs >= 2 * 60 * 1000) {
               deleted.push(await deleteVm(vm, drainState.reason));
             }
             continue;
@@ -397,6 +438,35 @@ export const createReconciler = (
             vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
 
           if (!phase) {
+            if (!hasPerWorkerPhases(demand) && isPoolCompletelyIdle(demand)) {
+              // Aggregate-metrics mode (grad_worker_phase has no worker_id):
+              // zero open jobs and zero busy workers means every burst VM is idle.
+              const firstIdle = idleSince.get(vm.id);
+              if (firstIdle === undefined) {
+                idleSince.set(vm.id, now);
+                continue;
+              }
+              if (now - firstIdle >= config.idleCooldownMs) {
+                const removed = await teardownOne(
+                  vm,
+                  activeVms,
+                  "idle_cooldown",
+                  "idle",
+                );
+                if (removed) deleted.push(removed);
+              }
+              continue;
+            }
+            if (
+              !hasPerWorkerPhases(demand) &&
+              (demand.onlineWorkers ?? 0) > config.standingWorkers
+            ) {
+              // Pool is busy and burst capacity is online; do not retire.
+              idleSince.delete(vm.id);
+              missingSince.delete(vm.id);
+              continue;
+            }
+            idleSince.delete(vm.id);
             const firstMissing = missingSince.get(vm.id) ?? now;
             if (now - firstMissing >= config.bootTimeoutMs) {
               const reason =

@@ -58,6 +58,7 @@ const envSchema = z.object({
   GPU_MEMORY_GB: z.coerce.number().int().min(16).default(141),
   DISK_GIB: z.coerce.number().int().min(100).default(500),
   NEBIUS_IMAGE_FAMILY: z.string().min(1).default("ubuntu24.04-cuda13.0"),
+  NEBIUS_IMAGE_IDS_JSON: z.string().optional(),
   WORKER_KINDS: csv("train,trainer"),
   TAILSCALE_TAGS: csv("tag:grad-worker"),
   RECONCILE_SECONDS: z.coerce.number().int().min(5).default(30),
@@ -82,6 +83,12 @@ const log = (event: Record<string, unknown>) =>
 const projects: Record<string, string> = z
   .record(z.string(), z.string().min(1))
   .parse(JSON.parse(config.NEBIUS_PROJECTS_JSON));
+
+const imageIds: Record<string, string> = config.NEBIUS_IMAGE_IDS_JSON
+  ? z
+      .record(z.string(), z.string().min(1))
+      .parse(JSON.parse(config.NEBIUS_IMAGE_IDS_JSON))
+  : {};
 
 for (const region of config.NEBIUS_REGIONS) {
   if (!projects[region]) {
@@ -158,6 +165,7 @@ const reconciler = createReconciler(
     gpuMemoryGb: config.GPU_MEMORY_GB,
     diskGib: config.DISK_GIB,
     imageFamily: config.NEBIUS_IMAGE_FAMILY,
+    imageIds,
     bootstrapUrl: config.AUTOSCALER_BOOTSTRAP_URL.replace(/\/$/, ""),
     gradServerUrl: config.GRAD_SERVER_URL,
     trainerImage: config.GRAD_TRAINER_IMAGE,

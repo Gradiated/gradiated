@@ -446,7 +446,13 @@ describe("training-autoscaler reconciler", () => {
 
     // First observation starts missingSince (protects existing VMs on restart).
     const r0 = await reconciler.reconcile(
-      { queued: 0, open: 0, workerPhases: new Map() },
+      {
+        queued: 0,
+        open: 1,
+        busyWorkers: 1,
+        onlineWorkers: 1,
+        workerPhases: new Map(),
+      },
       [stuckVm],
     );
     expect(r0.deleted).toHaveLength(0);
@@ -454,7 +460,13 @@ describe("training-autoscaler reconciler", () => {
     // After bootTimeoutMs of sustained missing phase (even with empty workerPhases): deleted.
     now += 15 * 60 * 1000 + 1_000;
     const r = await reconciler.reconcile(
-      { queued: 0, open: 0, workerPhases: new Map() },
+      {
+        queued: 0,
+        open: 1,
+        busyWorkers: 1,
+        onlineWorkers: 1,
+        workerPhases: new Map(),
+      },
       [stuckVm],
     );
     expect(r.deleted).toEqual([
@@ -466,6 +478,61 @@ describe("training-autoscaler reconciler", () => {
       },
     ]);
     expect(mocks.callOrder).toEqual(["revoke:lease-dead", "delete:vm-stuck"]);
+  });
+
+  it("scales down after idleCooldownMs in aggregate-metrics mode when open=0 and busyWorkers=0", async () => {
+    let now = 30_000_000;
+    const mocks = makeMocks();
+    let freshDemand: DemandSnapshot = {
+      queued: 0,
+      open: 0,
+      busyWorkers: 0,
+      onlineWorkers: 2,
+      workerPhases: new Map(),
+    };
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      queryDemand: async () => freshDemand,
+      now: () => now,
+    });
+    const vm: BurstVm = {
+      id: "vm-agg",
+      name: "grad-worker-h200-burst-agg1",
+      region: "us-central1",
+      state: "RUNNING",
+      createdAtMs: now - 120_000,
+      leaseId: "lease-agg1",
+    };
+
+    // Active pool: does not start idle timer.
+    await reconciler.reconcile(
+      {
+        queued: 0,
+        open: 2,
+        busyWorkers: 2,
+        onlineWorkers: 2,
+        workerPhases: new Map(),
+      },
+      [vm],
+    );
+    now += 10 * 60 * 1000;
+
+    // Pool drains to open=0, busyWorkers=0: starts idle timer.
+    const r0 = await reconciler.reconcile(freshDemand, [vm]);
+    expect(r0.deleted).toHaveLength(0);
+
+    // After idleCooldownMs, fresh demand check confirms idle -> revokes and deletes.
+    now += 5 * 60 * 1000 + 1_000;
+    const r1 = await reconciler.reconcile(freshDemand, [vm]);
+    expect(r1.deleted).toEqual([
+      {
+        id: "vm-agg",
+        name: vm.name,
+        region: "us-central1",
+        reason: "idle_cooldown",
+      },
+    ]);
+    expect(mocks.callOrder).toEqual(["revoke:lease-agg1", "delete:vm-agg"]);
   });
 
   it("never deletes a previously-seen busy VM on a missing phase sample", async () => {

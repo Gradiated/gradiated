@@ -76,7 +76,6 @@ const MetadataRowSchema = z
 
 const StaffOrganizationUpdateRowSchema = z.object({
   cyberAccess: z.boolean(),
-  updatedAt: z.date(),
 });
 
 const onboardingPath = sql`${organizations.metadata} -> 'training_onboarding'`;
@@ -371,22 +370,10 @@ export const createOrganizationStore = (database: ControlDatabase) => {
           )
           .returning({
             cyberAccess: organizations.cyberAccess,
-            updatedAt: organizations.updatedAt,
           });
-
-        if (updated[0]) {
-          const row = StaffOrganizationUpdateRowSchema.parse(updated[0]);
-
-          return {
-            organization: {
-              ...existing,
-              cyberAccess: row.cyberAccess,
-              updatedAt: row.updatedAt,
-            },
-            changedCyberAccess: row.cyberAccess,
-          };
-        }
-
+        const changedCyberAccess = updated[0]
+          ? StaffOrganizationUpdateRowSchema.parse(updated[0]).cyberAccess
+          : null;
         const [current] = await listForUser(
           userId,
           organizationId,
@@ -394,9 +381,17 @@ export const createOrganizationStore = (database: ControlDatabase) => {
           transaction,
         );
 
+        if (!current) return undefined;
+
+        if (
+          changedCyberAccess === null &&
+          current.cyberAccess !== update.cyber_access
+        )
+          throw new ControlServiceError("forbidden", "Staff access required.");
+
         return {
-          organization: current ?? existing,
-          changedCyberAccess: null,
+          organization: current,
+          changedCyberAccess,
         };
       });
     },

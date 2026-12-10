@@ -125,6 +125,7 @@ export const createPostHogServer = ({
       if (!key) return false;
 
       const payload = prepareAnalyticsEvent("api", event, properties);
+
       if (!payload) {
         reportError();
         return false;

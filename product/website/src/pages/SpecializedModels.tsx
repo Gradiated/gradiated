@@ -60,7 +60,7 @@ export const SpecializedModels = (): ReactElement => {
         </div>
 
         <h2 className="gr-display gr-specialized-title" id="specialized-title">
-          Train small and specialised models
+          Train small and specialized models
         </h2>
 
         <div className="gr-specialized-actions">

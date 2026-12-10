@@ -276,6 +276,7 @@ export const applyCatalog = async (
           and(
             inArray(modelDeployments.modelId, aliases),
             sql`(coalesce(${modelDeployments.release}->>'protocol', '') = 'system_one') = ${definition.type === "decision"}`,
+            sql`exists (select 1 from ${models} where ${models.id} = ${modelDeployments.modelId} and ${models.requiresCyberAccess} = ${definition.requiresCyberAccess ?? false})`,
           ),
         );
     }

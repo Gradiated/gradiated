@@ -74,6 +74,11 @@ const MetadataRowSchema = z
   .object({ metadata: OrganizationMetadataSchema })
   .transform(({ metadata }) => metadata.training_onboarding ?? {});
 
+const StaffOrganizationUpdateRowSchema = z.object({
+  cyberAccess: z.boolean(),
+  updatedAt: z.date(),
+});
+
 const onboardingPath = sql`${organizations.metadata} -> 'training_onboarding'`;
 
 export const createOrganizationStore = (database: ControlDatabase) => {
@@ -346,6 +351,7 @@ export const createOrganizationStore = (database: ControlDatabase) => {
           undefined,
           transaction,
         );
+
         if (!existing) return undefined;
 
         const updated = await transaction
@@ -367,17 +373,30 @@ export const createOrganizationStore = (database: ControlDatabase) => {
             cyberAccess: organizations.cyberAccess,
             updatedAt: organizations.updatedAt,
           });
-        const row = updated[0];
+
+        if (updated[0]) {
+          const row = StaffOrganizationUpdateRowSchema.parse(updated[0]);
+
+          return {
+            organization: {
+              ...existing,
+              cyberAccess: row.cyberAccess,
+              updatedAt: row.updatedAt,
+            },
+            changedCyberAccess: row.cyberAccess,
+          };
+        }
+
+        const [current] = await listForUser(
+          userId,
+          organizationId,
+          undefined,
+          transaction,
+        );
 
         return {
-          organization: row
-            ? {
-                ...existing,
-                cyberAccess: row.cyberAccess,
-                updatedAt: row.updatedAt,
-              }
-            : existing,
-          changedCyberAccess: row?.cyberAccess ?? null,
+          organization: current ?? existing,
+          changedCyberAccess: null,
         };
       });
     },

@@ -309,6 +309,7 @@ export const createOrganizationService = (
         organizationId,
         update,
       );
+
       if (!result) throw organizationNotFound();
 
       return result;

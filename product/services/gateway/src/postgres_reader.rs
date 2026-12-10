@@ -184,6 +184,12 @@ select json_build_object(
              model_deployments.model_id = any(models.aliases)
              and (coalesce(model_deployments.release->>'protocol', '') = 'system_one')
                = (models.type = 'decision')
+             and not exists (
+               select 1 from models source
+               where source.id = model_deployments.model_id
+                 and coalesce((to_jsonb(source)->>'requires_cyber_access')::boolean, false)
+                   <> coalesce((to_jsonb(models)->>'requires_cyber_access')::boolean, false)
+             )
            )
       ),
       '[]'::json

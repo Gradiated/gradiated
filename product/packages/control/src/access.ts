@@ -39,6 +39,7 @@ export const requireVerifiedStaff = async (
       ),
     )
     .limit(1);
+
   if (!staff)
     throw new ControlServiceError("forbidden", "Staff access required.");
 };

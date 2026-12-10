@@ -40,12 +40,7 @@ export const registerCliTelemetryRoutes = (
 
     context
       .get("analytics")
-      ?.trackAnonymous(
-        payload.install_id,
-        payload.event,
-        payload.properties,
-        payload.event_id,
-      );
+      ?.trackAnonymous(payload.install_id, payload.event, payload.properties);
 
     return context.json({ status: "accepted" as const }, 202);
   });

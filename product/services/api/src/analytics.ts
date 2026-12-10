@@ -81,10 +81,8 @@ export const createApiAnalytics = (
       distinctId: string,
       event: Event,
       properties: AnonymousEventProperties<Event>,
-      eventId?: string,
     ) => {
-      if (!client.trackAnonymous(distinctId, event, properties, eventId))
-        reportError();
+      if (!client.trackAnonymous(distinctId, event, properties)) reportError();
     },
     flush: async () => {
       await Promise.all(pending);

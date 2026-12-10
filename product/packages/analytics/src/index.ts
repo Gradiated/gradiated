@@ -115,43 +115,196 @@ export type GroupProperties<Group extends AnalyticsGroup> = z.infer<
   (typeof groupSchemas)[Group]
 >;
 
-export const cliCommandPropertiesSchema = z.strictObject({
-  command: z
+const allowlisted = <const T extends readonly [string, ...string[]]>(
+  values: T,
+  fallback: T[number],
+) => {
+  const allowed = new Set<string>(values);
+  return z
     .string()
-    .regex(/^[a-z0-9]+(?:[ -][a-z0-9]+){0,3}$/)
-    .max(64),
-  command_group: z.enum([
-    "local",
-    "auth",
-    "data",
-    "sources",
-    "integrations",
-    "train",
-    "eval",
-    "artifacts",
-    "deploy",
-    "envs",
-    "proxy",
-    "ui",
-    "docs",
-    "tools",
-    "telemetry",
+    .max(64)
+    .transform((value): T[number] =>
+      allowed.has(value) ? (value as T[number]) : fallback,
+    );
+};
+
+const CLI_COMMANDS = [
+  "docs list",
+  "docs search",
+  "docs show",
+  "tools list",
+  "tools describe",
+  "tools call",
+  "login",
+  "logout",
+  "whoami",
+  "config show",
+  "config path",
+  "models list",
+  "models get",
+  "datasets list",
+  "datasets get",
+  "datasets versions",
+  "datasets view",
+  "datasets create",
+  "datasets delete",
+  "datasets push",
+  "datasets records",
+  "datasets record",
+  "datasets render",
+  "datasets score",
+  "datasets filter",
+  "datasets import file",
+  "datasets import hf",
+  "datasets import benchmark",
+  "datasets imports",
+  "datasets download",
+  "envs init",
+  "envs from-git",
+  "envs list",
+  "envs get",
+  "envs push",
+  "envs pull",
+  "envs verify",
+  "envs shell",
+  "envs delete",
+  "envs import",
+  "import",
+  "imports list",
+  "imports get",
+  "imports wait",
+  "render",
+  "train",
+  "train plan",
+  "runs plan",
+  "runs create",
+  "runs list",
+  "runs counts",
+  "runs get",
+  "runs watch",
+  "runs view",
+  "runs deployments",
+  "runs metrics",
+  "runs events",
+  "runs examples",
+  "runs checkpoints",
+  "runs snapshots list",
+  "runs snapshots release",
+  "runs cancel",
+  "runs resume",
+  "runs promote",
+  "runs wait",
+  "eval",
+  "eval plan",
+  "eval create",
+  "eval list",
+  "eval get",
+  "eval view",
+  "eval wait",
+  "eval cancel",
+  "eval results",
+  "eval outputs",
+  "eval failures",
+  "evals plan",
+  "evals create",
+  "evals list",
+  "evals get",
+  "evals view",
+  "evals wait",
+  "evals cancel",
+  "evals results",
+  "evals outputs",
+  "evals failures",
+  "artifacts list",
+  "artifacts get",
+  "artifacts view",
+  "artifacts download",
+  "artifacts upload",
+  "artifacts import",
+  "artifacts list-imports",
+  "artifacts get-import",
+  "artifacts wait-import",
+  "deploy",
+  "check",
+  "checkpoints get",
+  "checkpoints view",
+  "checkpoints update",
+  "checkpoints promote",
+  "keys list",
+  "keys get",
+  "keys create",
+  "keys revoke",
+  "usage",
+  "integrations add",
+  "integrations list",
+  "integrations get",
+  "integrations test",
+  "integrations update",
+  "integrations rm",
+  "sources add",
+  "sources get",
+  "sources update",
+  "sources list",
+  "sources sync",
+  "sources delete",
+  "ui",
+  "doctor",
+  "completion",
+  "local up",
+  "local down",
+  "local status",
+  "local logs",
+  "local reset",
+  "proxy",
+  "telemetry status",
+  "telemetry enable",
+  "telemetry disable",
+  "other",
+] as const;
+
+export const cliCommandPropertiesSchema = z.object({
+  command: allowlisted(CLI_COMMANDS, "other"),
+  command_group: allowlisted(
+    [
+      "local",
+      "auth",
+      "data",
+      "sources",
+      "integrations",
+      "train",
+      "eval",
+      "artifacts",
+      "deploy",
+      "envs",
+      "proxy",
+      "ui",
+      "docs",
+      "tools",
+      "telemetry",
+      "other",
+    ],
     "other",
-  ]),
+  ),
   cli_version: z.string().regex(/^[0-9A-Za-z.+-]{1,40}$/),
-  os: z.enum(["macos", "linux", "windows", "other"]),
-  arch: z.enum(["aarch64", "x86_64", "other"]),
-  install_method: z.enum(["homebrew", "cargo", "binary", "unknown"]),
-  target_mode: z.enum(["cloud", "self_hosted", "local", "none"]),
+  os: allowlisted(["macos", "linux", "windows", "other"], "other"),
+  arch: allowlisted(["aarch64", "x86_64", "other"], "other"),
+  install_method: allowlisted(
+    ["homebrew", "cargo", "binary", "unknown"],
+    "unknown",
+  ),
+  target_mode: allowlisted(["cloud", "self_hosted", "local", "none"], "none"),
   is_ci: z.boolean(),
   is_tty: z.boolean(),
   is_first_run: z.boolean(),
-  output_format: z.enum(["human", "json"]),
-  duration_ms: z.number().int().min(0).max(86_400_000),
-  exit_code: z.number().int().min(0).max(255),
-  outcome: z.enum(["ok", "error", "interrupted"]),
-  error_kind: z
-    .enum([
+  output_format: allowlisted(["human", "json"], "human"),
+  duration_ms: z
+    .number()
+    .finite()
+    .transform((n) => Math.min(Math.max(Math.trunc(n), 0), 604_800_000)),
+  exit_code: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  outcome: allowlisted(["ok", "error", "interrupted"], "error"),
+  error_kind: allowlisted(
+    [
       "usage",
       "auth",
       "not_found",
@@ -163,15 +316,19 @@ export const cliCommandPropertiesSchema = z.strictObject({
       "network",
       "interrupted",
       "other",
-    ])
-    .nullable(),
-  auth_method: z.enum(["browser", "device", "api_key"]).optional(),
+    ],
+    "other",
+  ).nullable(),
+  auth_method: allowlisted(
+    ["browser", "device", "api_key", "other"],
+    "other",
+  ).optional(),
   local_detach: z.boolean().optional(),
   local_build: z.boolean().optional(),
   local_dev_models: z.boolean().optional(),
   local_gpu: z.boolean().optional(),
-  format: z
-    .enum([
+  format: allowlisted(
+    [
       "auto",
       "jsonl",
       "json",
@@ -189,10 +346,11 @@ export const cliCommandPropertiesSchema = z.strictObject({
       "tar",
       "url",
       "other",
-    ])
-    .optional(),
-  provider: z
-    .enum([
+    ],
+    "other",
+  ).optional(),
+  provider: allowlisted(
+    [
       "langfuse",
       "langsmith",
       "braintrust",
@@ -203,10 +361,11 @@ export const cliCommandPropertiesSchema = z.strictObject({
       "wandb",
       "mlflow",
       "other",
-    ])
-    .optional(),
-  recipe: z
-    .enum([
+    ],
+    "other",
+  ).optional(),
+  recipe: allowlisted(
+    [
       "router",
       "sft",
       "dpo",
@@ -219,26 +378,35 @@ export const cliCommandPropertiesSchema = z.strictObject({
       "distill",
       "reward-model",
       "other",
-    ])
-    .optional(),
+    ],
+    "other",
+  ).optional(),
   wait: z.boolean().optional(),
   has_max_cost: z.boolean().optional(),
   has_trainfile: z.boolean().optional(),
-  shell: z
-    .enum(["bash", "zsh", "fish", "powershell", "elvish", "other"])
-    .optional(),
-  eval_mode: z.enum(["dataset", "env", "local", "other"]).optional(),
+  shell: allowlisted(
+    ["bash", "zsh", "fish", "powershell", "elvish", "other"],
+    "other",
+  ).optional(),
+  eval_mode: allowlisted(
+    ["dataset", "env", "local", "other"],
+    "other",
+  ).optional(),
 });
 
 export const anonymousEventSchemas = {
   cli_command: cliCommandPropertiesSchema,
 } as const;
 
+export const anonymousEventSources: Record<AnonymousAnalyticsEvent, string> = {
+  cli_command: "cli",
+};
+
 export type AnonymousAnalyticsEvent = keyof typeof anonymousEventSchemas;
 export type AnonymousEventProperties<Event extends AnonymousAnalyticsEvent> =
-  z.infer<(typeof anonymousEventSchemas)[Event]>;
+  z.input<(typeof anonymousEventSchemas)[Event]>;
 
-export const cliTelemetryPayloadSchema = z.strictObject({
+export const cliTelemetryPayloadSchema = z.object({
   install_id: z.string().uuid(),
   event_id: z.string().uuid().optional(),
   event: z.literal("cli_command"),

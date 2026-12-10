@@ -24,13 +24,13 @@ const validPayload = {
     exit_code: 0,
     outcome: "ok" as const,
     error_kind: null,
-    local_dev_models: true,
-    local_gpu: false,
+    local_detach: true,
+    local_build: false,
   },
 };
 
 describe("CLI telemetry route", () => {
-  it("accepts anonymous CLI command telemetry without auth and forwards without person profiles or IP", async () => {
+  it("accepts anonymous CLI command telemetry without auth and forwards namespaced without person profiles or IP", async () => {
     const events: Record<string, unknown>[] = [];
     const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
       events.push(JSON.parse(String(init?.body)));
@@ -59,19 +59,19 @@ describe("CLI telemetry route", () => {
     await analytics.flush();
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
-      distinct_id: validPayload.install_id,
-      uuid: validPayload.event_id,
+      distinct_id: `cli:${validPayload.install_id}`,
       event: "cli_command",
       properties: {
         $process_person_profile: false,
         $ip: null,
+        $geoip_disable: true,
         source: "cli",
         schema_version: 1,
         command: "local up",
         command_group: "local",
         is_first_run: true,
-        local_dev_models: true,
-        local_gpu: false,
+        local_detach: true,
+        local_build: false,
       },
     });
     expect(JSON.stringify(events)).not.toContain("203.0.113.42");
@@ -83,6 +83,39 @@ describe("CLI telemetry route", () => {
     ).toBeUndefined();
   });
 
+  it("strips extra fields and normalizes unknown command names instead of forwarding arbitrary text", async () => {
+    const events: Record<string, unknown>[] = [];
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+      events.push(JSON.parse(String(init?.body)));
+      return new Response(null, { status: 200 });
+    });
+    const client = createPostHogServer({ key: "test", fetch });
+    const analytics = createApiAnalytics(
+      client,
+      async () => undefined,
+      vi.fn(),
+    );
+    const app = createTestApp({ analytics });
+
+    const response = await postJson(app, "/api/v1/cli/telemetry", {
+      ...validPayload,
+      properties: {
+        ...validPayload.properties,
+        command: "datasets get secret-customer-dataset",
+        argv: ["grad", "train", "--dataset", "secret"],
+      },
+    });
+
+    expect(response.status).toBe(202);
+    await analytics.flush();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      properties: { command: "other" },
+    });
+    expect(JSON.stringify(events)).not.toContain("secret-customer-dataset");
+    expect(JSON.stringify(events)).not.toContain("argv");
+  });
+
   it("accepts telemetry cleanly even when analytics is not configured", async () => {
     const app = createTestApp();
     const response = await postJson(app, "/api/v1/cli/telemetry", validPayload);
@@ -90,17 +123,8 @@ describe("CLI telemetry route", () => {
     await expect(response.json()).resolves.toEqual({ status: "accepted" });
   });
 
-  it("rejects payloads with unexpected fields or non-UUID install_id", async () => {
+  it("rejects non-UUID install_id and invalid event names", async () => {
     const app = createTestApp();
-
-    const withExtraField = await postJson(app, "/api/v1/cli/telemetry", {
-      ...validPayload,
-      properties: {
-        ...validPayload.properties,
-        argv: ["grad", "train", "--dataset", "secret"],
-      },
-    });
-    expect(withExtraField.status).toBe(422);
 
     const withBadInstallId = await postJson(app, "/api/v1/cli/telemetry", {
       ...validPayload,
@@ -108,13 +132,37 @@ describe("CLI telemetry route", () => {
     });
     expect(withBadInstallId.status).toBe(422);
 
-    const withBadCommand = await postJson(app, "/api/v1/cli/telemetry", {
+    const withBadEvent = await postJson(app, "/api/v1/cli/telemetry", {
       ...validPayload,
-      properties: {
-        ...validPayload.properties,
-        command: "train --dataset /secret/path",
-      },
+      event: "user_signed_up",
     });
-    expect(withBadCommand.status).toBe(422);
+    expect(withBadEvent.status).toBe(422);
+  });
+
+  it("isolates telemetry rate limiting from the shared management API quota", async () => {
+    const app = createTestApp();
+    const headers = { "X-Forwarded-For": "198.51.100.7" };
+
+    for (let i = 0; i < 120; i++) {
+      const res = await postJson(
+        app,
+        "/api/v1/cli/telemetry",
+        validPayload,
+        headers,
+      );
+      expect(res.status).toBe(202);
+    }
+
+    const limited = await postJson(
+      app,
+      "/api/v1/cli/telemetry",
+      validPayload,
+      headers,
+    );
+    expect(limited.status).toBe(429);
+
+    // Management routes for the same IP are unaffected by exhausted telemetry quota.
+    const mgmt = await app.request("/api/v1/models", { headers });
+    expect(mgmt.status).not.toBe(429);
   });
 });

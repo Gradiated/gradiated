@@ -145,9 +145,12 @@ export const createApp = ({
     context.header("X-Request-Id", context.get("requestId"));
   });
 
-  app.use("/api/*", apiRateLimit());
+  app.use(
+    "/api/*",
+    apiRateLimit(300, ["/api/webhooks/stripe", "/api/v1/cli/telemetry"]),
+  );
   app.use("/api/v1/waitlist", apiRateLimit(10));
-  app.use("/api/v1/cli/telemetry", apiRateLimit(120));
+  app.use("/api/v1/cli/telemetry", apiRateLimit(120, []));
   app.use("/api/v1/shared-reports/*", apiRateLimit(120));
   for (const [path, limit] of ONBOARDING_RATE_LIMITS)
     app.use(

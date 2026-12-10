@@ -24,6 +24,7 @@ export const publicRoutes = new Set([
   "GET /health/ready",
   "GET /api/v1/models",
   "POST /api/v1/waitlist",
+  "POST /api/v1/cli/telemetry",
   "GET /api/v1/shared-reports/:version_id/:signature",
   "GET /api/v1/shared-reports/:version_id/:signature/files/:file_id/content",
   "GET /api/v1/shared-reports/:version_id/:signature/files/:file_id/download",

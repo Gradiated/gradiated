@@ -113,7 +113,7 @@ describe("server PostHog delivery", () => {
     expect(onError).toHaveBeenCalledOnce();
   });
 
-  it("sends anonymous CLI telemetry without person profiles or IP", async () => {
+  it("sends anonymous CLI telemetry with namespaced distinct_id, no person profiles, and GeoIP disabled", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 200 }));
@@ -133,7 +133,7 @@ describe("server PostHog delivery", () => {
         is_tty: true,
         is_first_run: false,
         output_format: "human",
-        duration_ms: 1420,
+        duration_ms: 93_600_000,
         exit_code: 0,
         outcome: "ok",
         error_kind: null,
@@ -141,7 +141,6 @@ describe("server PostHog delivery", () => {
         wait: true,
         has_max_cost: true,
       },
-      "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
     );
     expect(accepted).toBe(true);
     await analytics.flush();
@@ -149,15 +148,16 @@ describe("server PostHog delivery", () => {
     expect(fetch).toHaveBeenCalledOnce();
     const payload = JSON.parse(String(fetch.mock.calls[0]![1]!.body));
     expect(payload).toMatchObject({
-      distinct_id: "550e8400-e29b-41d4-a716-446655440000",
-      uuid: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+      distinct_id: "cli:550e8400-e29b-41d4-a716-446655440000",
       event: "cli_command",
       properties: {
         $process_person_profile: false,
         $ip: null,
+        $geoip_disable: true,
         source: "cli",
         schema_version: 1,
         command: "train",
+        duration_ms: 93_600_000,
         recipe: "router",
         wait: true,
         has_max_cost: true,
@@ -167,33 +167,47 @@ describe("server PostHog delivery", () => {
     expect(payload.properties.$groups).toBeUndefined();
   });
 
-  it("rejects anonymous CLI telemetry with extra or malformed fields", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>();
+  it("strips unknown fields and normalizes unknown commands/enums to safe fallbacks", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
     const analytics = createPostHogServer({ key: "test", fetch });
-    const rejected = analytics.trackAnonymous(
+    const accepted = analytics.trackAnonymous(
       "550e8400-e29b-41d4-a716-446655440000",
       "cli_command",
       {
-        command: "train",
-        command_group: "train",
-        cli_version: "0.3.0",
+        command: "datasets get secret-customer-name",
+        command_group: "future-group",
+        cli_version: "0.4.0",
         os: "linux",
         arch: "x86_64",
-        install_method: "binary",
+        install_method: "nix",
         target_mode: "local",
         is_ci: true,
         is_tty: false,
         is_first_run: true,
         output_format: "json",
-        duration_ms: 50,
-        exit_code: 0,
-        outcome: "ok",
-        error_kind: null,
-        email: "must-not-be-allowed@example.com",
+        duration_ms: 999_999_999,
+        exit_code: -15,
+        outcome: "error",
+        error_kind: "future_error",
+        email: "must-not-leave@example.com",
       } as never,
     );
-    expect(rejected).toBe(false);
+    expect(accepted).toBe(true);
     await analytics.flush();
-    expect(fetch).not.toHaveBeenCalled();
+
+    expect(fetch).toHaveBeenCalledOnce();
+    const payload = JSON.parse(String(fetch.mock.calls[0]![1]!.body));
+    expect(payload.properties).toMatchObject({
+      command: "other",
+      command_group: "other",
+      install_method: "unknown",
+      duration_ms: 604_800_000,
+      exit_code: -15,
+      error_kind: "other",
+    });
+    expect(JSON.stringify(payload)).not.toContain("secret-customer-name");
+    expect(JSON.stringify(payload)).not.toContain("must-not-leave");
   });
 });

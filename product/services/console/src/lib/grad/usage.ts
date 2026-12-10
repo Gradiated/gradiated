@@ -35,6 +35,79 @@ export const usageRange = (key: UsageRangeKey, now: Date) => {
 export type UsageKind = models.UsageKind;
 export type UsageSummary = models.UsageSummary;
 
+export interface TrainingUsagePoint {
+  date: string;
+  cost: number;
+  tokens: number;
+}
+
+const MAX_SERIES_DAYS = 400;
+
+const parseDailyBounds = (bounds: {
+  from: string;
+  to: string;
+}): { start: Date; end: Date } | null => {
+  const isIsoWindow = bounds.from.includes("T") && bounds.to.includes("T");
+  const start = new Date(
+    isIsoWindow ? bounds.from : `${bounds.from}T00:00:00Z`,
+  );
+  const end = new Date(isIsoWindow ? bounds.to : `${bounds.to}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+
+  start.setUTCHours(0, 0, 0, 0);
+  if (!isIsoWindow) {
+    end.setUTCHours(0, 0, 0, 0);
+    end.setUTCDate(end.getUTCDate() + 1);
+  }
+  if (start >= end) return null;
+
+  return { start, end };
+};
+
+export const dailyTrainingUsageSeries = (
+  groups: readonly Pick<
+    UsageSummary["groups"][number],
+    "key" | "costUsd" | "tokens"
+  >[],
+  bounds: { from: string; to: string },
+  fallbackRange?: { from: string; to: string },
+): TrainingUsagePoint[] => {
+  const parsed =
+    parseDailyBounds(bounds) ??
+    (fallbackRange ? parseDailyBounds(fallbackRange) : null);
+  if (!parsed) return [];
+
+  const byDay = new Map<string, { cost: number; tokens: number }>();
+  for (const group of groups) {
+    if (!group.key) continue;
+    const key = group.key.slice(0, 10);
+    const existing = byDay.get(key);
+    if (existing) {
+      existing.cost += group.costUsd;
+      existing.tokens += group.tokens;
+    } else {
+      byDay.set(key, { cost: group.costUsd, tokens: group.tokens });
+    }
+  }
+
+  const series: TrainingUsagePoint[] = [];
+  for (
+    const day = new Date(parsed.start);
+    day < parsed.end && series.length < MAX_SERIES_DAYS;
+    day.setUTCDate(day.getUTCDate() + 1)
+  ) {
+    const date = isoDay(day);
+    const point = byDay.get(date);
+    series.push({
+      date,
+      cost: point?.cost ?? 0,
+      tokens: point?.tokens ?? 0,
+    });
+  }
+
+  return series;
+};
+
 export const USAGE_KIND_LABEL: Record<UsageKind, string> = {
   training: "Training",
   trainer: "Interactive",

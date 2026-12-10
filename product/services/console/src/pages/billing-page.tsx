@@ -32,6 +32,7 @@ import { TopUpDialog } from "@/components/billing/top-up-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useProductContext } from "@/hooks/use-product-context";
+import { transactionLabel } from "@/lib/billing-transactions";
 import { formatNanoUsd } from "@/lib/format";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
@@ -117,16 +118,6 @@ const pendingCheckout = (): Pending | null => {
   }
 
   return readPending(PENDING_CHECKOUT);
-};
-
-const TRANSACTION_LABEL: Record<BalanceTransaction["type"], string> = {
-  adjustment: "Adjustment",
-  chargeback: "Chargeback",
-  credit: "Credit",
-  payment: "Payment",
-  refund: "Refund",
-  topup: "Top-up",
-  usage: "Inference usage",
 };
 
 export const BillingPage = () => {
@@ -382,7 +373,7 @@ const BalanceHistory = ({ organizationId }: { organizationId: string }) => {
                         </span>
                         <div className="min-w-0">
                           <p className="font-medium">
-                            {TRANSACTION_LABEL[transaction.type]}
+                            {transactionLabel(transaction)}
                           </p>
                           <p className="mt-0.5 text-xs text-muted-foreground">
                             {transactionTime.format(

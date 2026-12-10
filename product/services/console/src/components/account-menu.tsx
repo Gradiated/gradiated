@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import type { CurrentUser } from "@/api/queries";
 import {
   BookOpen,
   Building2,
@@ -25,9 +24,10 @@ import {
 import { cn } from "@/lib/utils";
 import { PixelIcon } from "@/onboarding/pixel-icon";
 
-/* The account menu, laid out like Vercel's: who you are with a way to
-   settings, then the things you reach for (feedback, theme, docs), sign
-   out, and the platform's status at the foot. Labels on the left, icons on
+/* The account menu, laid out like Vercel's: Settings (the sidebar's
+   trigger already shows who you are), then the things you reach for
+   (feedback, theme, docs), sign out, and the platform's status at the
+   foot. Labels on the left, icons on
    the right. */
 
 const WEBSITE_URL =
@@ -38,29 +38,23 @@ const FEEDBACK_URL = "mailto:hello@gradiated.com?subject=Console%20feedback";
 const ROW = "h-10 justify-between gap-6 px-3 text-sm";
 
 export const AccountMenuContent = ({
-  user,
   open,
   organizations,
   signOutFailed,
   onSignOut,
 }: {
-  user: CurrentUser | undefined;
   open: boolean;
   organizations: ReactNode;
   signOutFailed: boolean;
   onSignOut: () => void;
 }) => (
   <>
-    <DropdownMenuItem asChild className="items-center gap-6 px-3 py-3">
-      <Link to="/settings" aria-label="Settings">
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="truncate font-medium">{user?.name}</span>
-          <span className="truncate text-muted-foreground">{user?.email}</span>
-        </span>
+    <DropdownMenuItem asChild className={ROW}>
+      <Link to="/settings">
+        Settings
         <Settings className="size-6 text-muted-foreground" />
       </Link>
     </DropdownMenuItem>
-    <DropdownMenuSeparator />
     <DropdownMenuSub>
       <DropdownMenuSubTrigger className={cn(ROW, "[&>svg:last-child]:hidden")}>
         Switch organization

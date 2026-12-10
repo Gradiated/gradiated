@@ -9,7 +9,6 @@ import {
   MessagesSquare,
   Plus,
   Rocket,
-  Settings,
   ShieldCheck,
   type LucideIcon,
 } from "@/components/pixel-icons";
@@ -96,7 +95,7 @@ export const sidebarNavItems = (gradTraining: boolean): NavGroup["items"] => [
   ...INFERENCE_ITEMS,
 ];
 
-/* The pages the sidebar's Settings item stands for. */
+/* The pages Settings (in the account menu) stands for. */
 export const SETTINGS_ROUTES = [
   "/settings",
   "/usage",
@@ -126,6 +125,10 @@ export const AppSidebar = ({
   const items = sidebarNavItems(TRAINING_AVAILABLE);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  /* Settings lives in the account menu: its trigger stands for it. */
+  const onSettings = SETTINGS_ROUTES.some((to) =>
+    Boolean(matchRoute({ to, fuzzy: true })),
+  );
   const { organizationCreated, workspaceCreated } = useScopeCreation();
   const selectedWorkspace = workspaces.find(
     (workspace) => workspace.id === workspaceId,
@@ -229,26 +232,13 @@ export const AppSidebar = ({
         ) : null}
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              asChild
-              tooltip="Settings"
-              isActive={SETTINGS_ROUTES.some((to) =>
-                Boolean(matchRoute({ to, fuzzy: true })),
-              )}
-            >
-              <Link to="/settings">
-                <Settings />
-                <span>Settings</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
             <DropdownMenu open={accountOpen} onOpenChange={setAccountOpen}>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
                   size="lg"
                   className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                   aria-label="Account menu"
+                  isActive={onSettings}
                 >
                   <Avatar className="size-8 rounded-lg">
                     <AvatarFallback className="rounded-lg bg-muted text-xs">
@@ -271,7 +261,6 @@ export const AppSidebar = ({
                 sideOffset={4}
               >
                 <AccountMenuContent
-                  user={user}
                   open={accountOpen}
                   signOutFailed={signOutFailed}
                   onSignOut={() => void signOut()}

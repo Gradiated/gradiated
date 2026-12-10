@@ -108,7 +108,7 @@ def main() -> None:
         tr = client.trainers.resume(state["checkpoint"], max_cost_usd=max(5.0, round(cap - spent_before, 2)), **common)
     else:
         tr = client.trainers.create(T.MODEL, max_cost_usd=cap, adapter=adapters.LoRA(32, alpha=64),
-                                    idempotency_key=f"{SEED}-{run.name}", **common)
+                                    idempotency_key=f"{SEED}-{run.name}-{int(time.time())}", **common)  # unique per attempt
     log(f"trainer {tr.id} {tr.raw.get('console_url', '')}")
 
     def emit(m: dict, step: int) -> None:

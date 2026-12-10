@@ -67,6 +67,8 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     `  -e GRAD_WORKER_KINDS=${shellQuote(kinds)} \\`,
     "  -e GRAD_WORKER_TOKEN_FILE=/run/grad/worker.token \\",
     "  -e GRAD_RECLAIM_GRACE_SECONDS=30 \\",
+    "  -e GRAD_MAX_JOBS=1 \\",
+    "  -e GRAD_WORKDIR=/var/tmp/grad-scratch \\",
     "  -e HF_HOME=/var/cache/grad-models \\",
     "  -e TMPDIR=/var/tmp/grad-scratch \\",
     ...(input.modelsMirror
@@ -89,7 +91,7 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     "Type=simple",
     "ExecStart=/usr/local/bin/grad-trainer-run.sh",
     "Restart=always",
-    "RestartSec=5",
+    "RestartSec=1",
     "",
     "[Install]",
     "WantedBy=multi-user.target",

@@ -300,4 +300,53 @@ describe("training-autoscaler reconciler", () => {
     ]);
     expect(mocks.callOrder).toEqual(["revoke:lease-dead", "delete:vm-stuck"]);
   });
+
+  it("matches grad-trainer worker_id suffixes and prefers active phases on overlap", async () => {
+    let now = 10_000_000;
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      now: () => now,
+    });
+    const vm: BurstVm = {
+      id: "vm-1",
+      name: "grad-worker-h200-burst-1111",
+      region: "us-central1",
+      state: "RUNNING",
+      createdAtMs: now - 20 * 60 * 1000, // older than bootTimeoutMs
+      leaseId: "lease-1111",
+    };
+
+    // Old container reports idle while new container reports running: must NOT delete.
+    const r1 = await reconciler.reconcile(
+      {
+        queued: 0,
+        open: 1,
+        workerPhases: new Map([
+          [`${vm.name}-a1b2c3`, "idle"],
+          [`${vm.name}-d4e5f6`, "running"],
+        ]),
+      },
+      [vm],
+    );
+    expect(r1.deleted).toHaveLength(0);
+
+    // Once only idle suffixed worker remains past cooldown, scales down cleanly.
+    const idleOnly: DemandSnapshot = {
+      queued: 0,
+      open: 0,
+      workerPhases: new Map([[`${vm.name}-d4e5f6`, "idle"]]),
+    };
+    await reconciler.reconcile(idleOnly, [vm]);
+    now += 5 * 60 * 1000 + 1_000;
+    const r2 = await reconciler.reconcile(idleOnly, [vm]);
+    expect(r2.deleted).toEqual([
+      {
+        id: "vm-1",
+        name: vm.name,
+        region: "us-central1",
+        reason: "idle_cooldown",
+      },
+    ]);
+  });
 });

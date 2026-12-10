@@ -51,6 +51,25 @@ export type ReconcilerDeps = {
 const isDeleting = (vm: BurstVm): boolean =>
   vm.state.toUpperCase() === "DELETING";
 
+// grad-trainer appends a random "-<6hex>" suffix to GRAD_WORKER_ID on each
+// container start, so match both exact vm.name and `${vm.name}-*` entries.
+const workerPhaseFor = (
+  workerPhases: ReadonlyMap<string, string>,
+  vmName: string,
+): string | undefined => {
+  const exact = workerPhases.get(vmName);
+  const prefix = `${vmName}-`;
+  let matched: string | undefined = exact;
+  for (const [workerId, phase] of workerPhases) {
+    if (!workerId.startsWith(prefix)) continue;
+    // Prefer any active (non-idle) phase if old + new containers briefly overlap.
+    if (!matched || matched === "idle") {
+      matched = phase;
+    }
+  }
+  return matched;
+};
+
 export const createReconciler = (
   config: AutoscalerConfig,
   deps: ReconcilerDeps,
@@ -197,7 +216,7 @@ export const createReconciler = (
 
       // 2. Track idle duration and tear down idle / stuck / expired burst VMs.
       for (const vm of activeVms) {
-        const phase = demand.workerPhases.get(vm.name);
+        const phase = workerPhaseFor(demand.workerPhases, vm.name);
         const ageMs =
           vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
 

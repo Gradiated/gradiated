@@ -60,13 +60,19 @@ export type ReconcilerDeps = {
 
 const PENDING_LAUNCH_TTL_MS = 3 * 60 * 1000;
 const SILENT_CAPACITY_GRACE_MS = 2 * 60 * 1000;
+const REGION_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_POST_REVOKE_CONFIRM_MS = 20_000;
 
 const isDeleting = (vm: BurstVm): boolean =>
   vm.state.toUpperCase() === "DELETING";
 
-const isErrorState = (vm: BurstVm): boolean =>
-  vm.state.toUpperCase() === "ERROR";
+const isStoppedState = (vm: BurstVm): boolean =>
+  vm.state.toUpperCase() === "STOPPED";
+
+const isErrorState = (vm: BurstVm): boolean => {
+  const s = vm.state.toUpperCase();
+  return s === "ERROR" || s === "STOPPED";
+};
 
 // grad-trainer appends a random "-<6hex>" suffix to GRAD_WORKER_ID on each
 // container start, so match both exact vm.name and `${vm.name}-*` entries.
@@ -102,6 +108,9 @@ export const createReconciler = (
   // - Permanently silent/dead VMs are deleted once missing for bootTimeoutMs.
   const missingSince = new Map<string, number>();
   const pendingLaunches = new Map<string, number>();
+  // Nebius can return 200 OK and create a STOPPED VM when a region lacks GPUs.
+  const regionCooldownUntil = new Map<string, number>();
+  const seenStoppedVms = new Map<string, string>(); // vmId -> region
   const nowFn = deps.now ?? Date.now;
   const postRevokeConfirmMs =
     config.postRevokeConfirmMs ?? DEFAULT_POST_REVOKE_CONFIRM_MS;
@@ -371,7 +380,34 @@ export const createReconciler = (
 
       const launched: ReconcileResult["launched"] = [];
       const deleted: ReconcileResult["deleted"] = [];
-      const exhausted = new Set<string>();
+      const newlyExhausted = new Set<string>();
+      const skipRegions = new Set<string>();
+      for (const [region, until] of regionCooldownUntil) {
+        if (now < until) {
+          skipRegions.add(region);
+        } else {
+          regionCooldownUntil.delete(region);
+        }
+      }
+      if (!options?.skipScaleUp) {
+        for (const id of seenStoppedVms.keys()) {
+          if (!activeIds.has(id)) {
+            seenStoppedVms.delete(id);
+          }
+        }
+      }
+      for (const vm of activeVms) {
+        if (isStoppedState(vm) && !seenStoppedVms.has(vm.id)) {
+          seenStoppedVms.set(vm.id, vm.region);
+          const ageMs =
+            vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
+          if (ageMs < config.bootTimeoutMs) {
+            skipRegions.add(vm.region);
+            newlyExhausted.add(vm.region);
+            regionCooldownUntil.set(vm.region, now + REGION_COOLDOWN_MS);
+          }
+        }
+      }
       const errors: string[] = [];
 
       // 1. Scale up when claimable jobs are queued and open jobs exceed healthy
@@ -390,8 +426,20 @@ export const createReconciler = (
         const toLaunch = Math.min(deficit, headroom, config.maxLaunchesPerTick);
         for (let i = 0; i < toLaunch; i++) {
           try {
-            const created = await launchOne(config.regions, exhausted);
-            if (!created) break;
+            const beforeSkip = new Set(skipRegions);
+            const created = await launchOne(config.regions, skipRegions);
+            for (const r of skipRegions) {
+              if (!beforeSkip.has(r)) newlyExhausted.add(r);
+            }
+            if (!created) {
+              if (config.regions.every((r) => skipRegions.has(r))) {
+                log({
+                  event: "all_regions_in_cooldown",
+                  regions: [...skipRegions],
+                });
+              }
+              break;
+            }
             launched.push(created);
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
@@ -557,7 +605,7 @@ export const createReconciler = (
         burstCount: activeVms.length + launched.length - deleted.length,
         launched,
         deleted,
-        exhaustedRegions: [...exhausted],
+        exhaustedRegions: [...newlyExhausted],
         errors,
       };
     },

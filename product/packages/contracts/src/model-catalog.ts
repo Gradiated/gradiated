@@ -105,6 +105,12 @@ export const MODEL_CATALOG = [
     supportedUses: ["judge", "comparison", "serving"],
   },
   {
+    id: "z-ai/glm-5.4",
+    displayName: "GLM-5.4",
+    icon: "/model-providers/zai.svg",
+    supportedUses: ["judge", "comparison", "serving"],
+  },
+  {
     id: "gradiated/linden-1",
     displayName: "linden-1",
     icon: null,

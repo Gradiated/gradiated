@@ -6523,8 +6523,10 @@ a.gr-read-author-name:focus-visible {
 
 @media (min-width: 53.5rem) {
   .gr-root .gr-library-grid .gr-story-row[data-uniform] {
-    /* Three posters spanning the row with a modest gutter. At 25% / 12.5%
-       the gaps between posters dwarfed the margins beside them. */
+    /* Three posters spanning the row with a modest gutter (the homepage
+       teaser, and the Library up to 64rem). At 25% / 12.5% the gaps beat
+       the margins beside them on a tablet-width row; the Library takes
+       wider gutters only once the row is wide enough, below. */
     --card-narrow: 30%;
     --card-gutter: 5%;
 
@@ -6532,12 +6534,19 @@ a.gr-read-author-name:focus-visible {
     column-gap: var(--card-gutter);
     row-gap: calc(3 * var(--u));
   }
+}
 
-  /* The Library page itself (not the homepage's teaser, .gr-news, which
-     shares the grid): each poster 85% of an even third (25.5%), the rest
-     going to the gutters (11.75%), for a calmer field. Its type keeps
-     reaching full size on the narrower poster: the coefficients below are
-     the shared ones scaled by 30 / 25.5. */
+/* The Library page itself (not the homepage's teaser, .gr-news, which
+   shares the grid), once the row is desktop-wide: each poster 85% of an
+   even third (25.5%), the rest going to the gutters (11.75%), for a calmer
+   field. Starting at 64rem keeps the step up from two columns at 53.5rem
+   what it was. --poster-scale tells the type below the posters are
+   narrower, so it still reaches full size. */
+@media (min-width: 64rem) {
+  .gr-root .gr-library-grid:not(.gr-news) {
+    --poster-scale: calc(30 / 25.5);
+  }
+
   .gr-root .gr-library-grid:not(.gr-news) .gr-story-row[data-uniform] {
     --card-narrow: 25.5%;
     --card-gutter: 11.75%;
@@ -6546,23 +6555,11 @@ a.gr-read-author-name:focus-visible {
     justify-content: space-between;
     row-gap: calc(4.5 * var(--u));
   }
-
-  .gr-root .gr-library-grid:not(.gr-news) .gr-story-title {
-    font-size: clamp(1.125rem, 10.1cqi, var(--text-heading));
-  }
-
-  .gr-root .gr-library-grid:not(.gr-news) .gr-story-lede {
-    font-size: clamp(1rem, 7.8cqi, var(--text-lede));
-  }
-
-  .gr-root .gr-library-grid:not(.gr-news) .gr-story-excerpt,
-  .gr-root .gr-library-grid:not(.gr-news) .gr-story-byline {
-    font-size: clamp(0.9375rem, 6.9cqi, var(--text-note));
-  }
 }
 
 /* Side by side, a poster's type is sized by the poster, not the window:
-   full size on a ~300px card (desktop three-up), smaller as three share a
+   full size on a ~300px card (a 30% poster; narrower Library posters
+   scale up by --poster-scale to reach it too), smaller as three share a
    tablet, with a floor so it never reads as a caption. A phone's single
    column keeps the full size. */
 @media (min-width: 40rem) {
@@ -6571,15 +6568,27 @@ a.gr-read-author-name:focus-visible {
   }
 
   .gr-root .gr-library-grid .gr-story-title {
-    font-size: clamp(1.125rem, 8.6cqi, var(--text-heading));
+    font-size: clamp(
+      1.125rem,
+      calc(8.6cqi * var(--poster-scale, 1)),
+      var(--text-heading)
+    );
   }
 
   .gr-root .gr-library-grid .gr-story-lede {
-    font-size: clamp(1rem, 6.6cqi, var(--text-lede));
+    font-size: clamp(
+      1rem,
+      calc(6.6cqi * var(--poster-scale, 1)),
+      var(--text-lede)
+    );
   }
 
   .gr-root .gr-library-grid .gr-story-excerpt,
   .gr-root .gr-library-grid .gr-story-byline {
-    font-size: clamp(0.9375rem, 5.9cqi, var(--text-note));
+    font-size: clamp(
+      0.9375rem,
+      calc(5.9cqi * var(--poster-scale, 1)),
+      var(--text-note)
+    );
   }
 }

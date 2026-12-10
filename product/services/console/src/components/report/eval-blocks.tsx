@@ -1,5 +1,5 @@
 import type { EvalMetric, EvalModel } from "@gradiated/contracts";
-import { Search } from "lucide-react";
+import { Search } from "@/components/pixel-icons";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { MultiCombobox } from "@/components/multi-combobox";

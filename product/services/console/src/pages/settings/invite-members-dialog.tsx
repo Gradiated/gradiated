@@ -3,7 +3,7 @@ import NiceModal, {
   type NiceModalHocProps,
 } from "@ebay/nice-modal-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/pixel-icons";
 import { useId, useState, type FC, type FormEvent } from "react";
 import { toast } from "sonner";
 

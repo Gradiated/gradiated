@@ -1,4 +1,4 @@
-import { Trash2 } from "lucide-react";
+import { Trash2 } from "@/components/pixel-icons";
 
 import { Timestamp } from "@/components/timestamp";
 import {

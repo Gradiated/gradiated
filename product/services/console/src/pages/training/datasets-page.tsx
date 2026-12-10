@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Database, Terminal } from "lucide-react";
+import { Database, Terminal } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { Timestamp } from "@/components/timestamp";
@@ -7,6 +7,7 @@ import { PushDatasetDialog } from "@/components/training/cli-command-dialogs";
 import { StatusBadge } from "@/components/training/status-badge";
 import {
   EmptyState,
+  QuickstartButton,
   LoadMore,
   SkeletonRows,
   TableCard,
@@ -49,8 +50,7 @@ const DatasetsPageBody = () => {
     <ConsolePage
       page="training"
       title="Datasets"
-      description="Versioned training data. Every push or source sync adds a version; runs pin the version they train on."
-      width="wide"
+      description="Your training data, versioned so every run knows exactly what it trained on."
       actions={pushButton}
     >
       {datasets.isError ? (
@@ -65,7 +65,12 @@ const DatasetsPageBody = () => {
           icon={<Database />}
           title="No datasets yet"
           description="Push a JSONL, JSON, or Parquet file with the grad CLI or SDK, or connect an observability source."
-          action={pushButton}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <QuickstartButton />
+              {pushButton}
+            </div>
+          }
         />
       ) : (
         <TableCard

@@ -10,7 +10,7 @@ import {
   TriangleAlert,
   Upload,
   X,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { toast } from "sonner";
 import {
   MAX_ADAPTER_BYTES,
@@ -528,7 +528,7 @@ export const UploadModelDialog = ({
               >
                 {config && weights ? (
                   <>
-                    <FileCheck2 className="size-5 shrink-0 text-[#6e7f31]" />
+                    <FileCheck2 className="size-5 shrink-0 text-success" />
                     <span className="flex-1 text-sm font-medium">
                       Adapter files ready
                     </span>
@@ -556,7 +556,7 @@ export const UploadModelDialog = ({
                     key={file.name}
                     className="flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-xs"
                   >
-                    <Check className="size-3.5 shrink-0 text-[#6e7f31]" />
+                    <Check className="size-3.5 shrink-0 text-success" />
                     <span className="min-w-0 flex-1 truncate font-mono">
                       {file.name}
                     </span>

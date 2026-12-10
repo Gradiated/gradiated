@@ -1,5 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { ChartNoAxesCombined, LoaderCircle, RefreshCw } from "lucide-react";
+import {
+  ChartNoAxesCombined,
+  LoaderCircle,
+  RefreshCw,
+} from "@/components/pixel-icons";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
@@ -42,7 +46,7 @@ import {
 import { LoadFailed } from "@/pages/console-page";
 
 const chartConfig = {
-  cost: { label: "Cost", color: "#171714" },
+  cost: { label: "Cost", color: "var(--foreground)" },
 } satisfies ChartConfig;
 
 const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {

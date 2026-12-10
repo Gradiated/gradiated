@@ -1,5 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { LoaderCircle, MailCheck } from "lucide-react";
+import { LoaderCircle, MailCheck } from "@/components/pixel-icons";
+import { GitHubIcon, GoogleIcon } from "@/components/icons";
+import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { useForm } from "react-hook-form";
 import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
@@ -10,10 +12,9 @@ import { previewInvitation } from "@/api/queries";
 import { authClient } from "@/auth";
 import { signInCallbacks } from "@/lib/engineer-onboarding";
 import { analytics } from "@/lib/analytics";
-import { Brand } from "@/components/brand";
-import { GitHubIcon, GoogleIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { Stage } from "@/onboarding/stage";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldError,
@@ -122,123 +123,118 @@ export const LoginPage = () => {
   };
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center bg-muted p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <div className="mb-6">
-          <Brand />
-        </div>
-        <Card className="overflow-hidden p-0 shadow-xl shadow-black/5">
-          <CardContent className="p-0">
-            <form className="p-6 md:p-9" onSubmit={form.handleSubmit(submit)}>
-              <FieldGroup>
-                <div className="flex flex-col items-center gap-2 text-center">
-                  <h1 className="text-2xl font-bold tracking-tight">
-                    {invited
-                      ? `Sign in to join ${invited.organization_name}`
-                      : "Sign in"}
-                  </h1>
-                  <p className="text-sm text-muted-foreground">
-                    {invited ? (
-                      <>
-                        {invited.invited_by_email} invited{" "}
-                        <span className="font-medium text-foreground">
-                          {invited.email}
-                        </span>{" "}
-                        to {invited.organization_name}.
-                      </>
+    <Stage stickers>
+      <Card className="stage-card w-full max-w-sm overflow-hidden p-0">
+        <CardContent className="p-0">
+          <form className="p-6 md:p-9" onSubmit={form.handleSubmit(submit)}>
+            <FieldGroup>
+              <div className="flex flex-col items-center gap-2 text-center">
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {invited
+                    ? `Sign in to join ${invited.organization_name}`
+                    : "Sign in"}
+                </h1>
+                <p className="text-sm text-muted-foreground">
+                  {invited ? (
+                    <>
+                      {invited.invited_by_email} invited{" "}
+                      <span className="font-medium text-foreground">
+                        {invited.email}
+                      </span>{" "}
+                      to {invited.organization_name}.
+                    </>
+                  ) : (
+                    "Create an account or continue to your workspace."
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-col gap-3">
+                {SOCIAL_PROVIDERS.map(({ provider, label, Icon }) => (
+                  <Button
+                    key={provider}
+                    className="w-full"
+                    disabled={
+                      socialPending !== null || form.formState.isSubmitting
+                    }
+                    onClick={() => void signInWithSocial(provider, label)}
+                    type="button"
+                    variant="secondary"
+                  >
+                    {socialPending === provider ? (
+                      <LoaderCircle className="size-4 animate-spin" />
                     ) : (
-                      "Create an account or continue to your workspace."
+                      <Icon className="size-4" />
                     )}
+                    Continue with {label}
+                    <PixelArrow />
+                  </Button>
+                ))}
+              </div>
+              <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-muted-foreground">
+                <div className="h-px flex-1 bg-border" />
+                or
+                <div className="h-px flex-1 bg-border" />
+              </div>
+              {sentTo ? (
+                <div className="rounded-lg border bg-muted/50 p-4 text-center">
+                  <MailCheck className="mx-auto mb-3 size-6" />
+                  <p className="font-medium">Check your email</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    We sent a sign-in link to {sentTo}.
                   </p>
+                  {import.meta.env.DEV ? (
+                    <LocalSignInLink email={sentTo} />
+                  ) : null}
+                  <Button
+                    className="mt-3"
+                    onClick={() => setSentTo(null)}
+                    type="button"
+                    variant="ghost"
+                  >
+                    Use another email
+                  </Button>
                 </div>
-                <div className="flex flex-col gap-3">
-                  {SOCIAL_PROVIDERS.map(({ provider, label, Icon }) => (
-                    <Button
-                      key={provider}
-                      className="w-full gap-2.5"
-                      disabled={
-                        socialPending !== null || form.formState.isSubmitting
-                      }
-                      onClick={() => void signInWithSocial(provider, label)}
-                      type="button"
-                      variant="outline"
-                    >
-                      {socialPending === provider ? (
-                        <LoaderCircle className="size-4 animate-spin" />
-                      ) : (
-                        <Icon className="size-4" />
-                      )}
-                      Continue with {label}
-                    </Button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-muted-foreground">
-                  <div className="h-px flex-1 bg-border" />
-                  or
-                  <div className="h-px flex-1 bg-border" />
-                </div>
-                {sentTo ? (
-                  <div className="rounded-lg border bg-muted/50 p-4 text-center">
-                    <MailCheck className="mx-auto mb-3 size-6" />
-                    <p className="font-medium">Check your email</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      We sent a sign-in link to {sentTo}.
-                    </p>
-                    {import.meta.env.DEV ? (
-                      <LocalSignInLink email={sentTo} />
+              ) : (
+                <>
+                  <Field data-invalid={Boolean(form.formState.errors.email)}>
+                    <FieldLabel htmlFor="email">Email</FieldLabel>
+                    <Input
+                      id="email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@company.com"
+                      {...form.register("email")}
+                    />
+                    {form.formState.errors.email ? (
+                      <FieldError errors={[form.formState.errors.email]} />
                     ) : null}
                     <Button
-                      className="mt-3"
-                      onClick={() => setSentTo(null)}
-                      type="button"
-                      variant="ghost"
+                      className="w-full"
+                      disabled={
+                        form.formState.isSubmitting || socialPending !== null
+                      }
+                      type="submit"
                     >
-                      Use another email
-                    </Button>
-                  </div>
-                ) : (
-                  <>
-                    <Field data-invalid={Boolean(form.formState.errors.email)}>
-                      <FieldLabel htmlFor="email">Email</FieldLabel>
-                      <Input
-                        id="email"
-                        type="email"
-                        autoComplete="email"
-                        placeholder="you@company.com"
-                        {...form.register("email")}
-                      />
-                      {form.formState.errors.email ? (
-                        <FieldError errors={[form.formState.errors.email]} />
+                      {form.formState.isSubmitting ? (
+                        <LoaderCircle className="size-4 animate-spin" />
                       ) : null}
-                    </Field>
-                    <Field>
-                      <Button
-                        className="w-full"
-                        disabled={
-                          form.formState.isSubmitting || socialPending !== null
-                        }
-                        type="submit"
-                      >
-                        {form.formState.isSubmitting ? (
-                          <LoaderCircle className="size-4 animate-spin" />
-                        ) : null}
-                        Email me a sign-in link
-                      </Button>
-                    </Field>
-                  </>
-                )}
-                {form.formState.errors.root?.message ? (
-                  <FieldError>{form.formState.errors.root.message}</FieldError>
-                ) : null}
-                {callbackError ? (
-                  <FieldError>Sign-in failed. Try again.</FieldError>
-                ) : null}
-              </FieldGroup>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-    </main>
+                      Email me a sign-in link
+                      <PixelArrow />
+                    </Button>
+                  </Field>
+                </>
+              )}
+              {form.formState.errors.root?.message ? (
+                <FieldError>{form.formState.errors.root.message}</FieldError>
+              ) : null}
+              {callbackError ? (
+                <FieldError>Sign-in failed. Try again.</FieldError>
+              ) : null}
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+    </Stage>
   );
 };
 

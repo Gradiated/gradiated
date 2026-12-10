@@ -5,7 +5,7 @@ import {
   MoreHorizontal,
   Play,
   Rocket,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 

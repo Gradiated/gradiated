@@ -1,5 +1,5 @@
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { FlaskConical, Plus, Terminal } from "lucide-react";
+import { FlaskConical, Plus, Terminal } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { OptionTabs } from "@/components/option-select";
@@ -75,7 +75,7 @@ const DatasetPageBody = ({ name }: { name: string }) => {
 
   if (dataset.isPending) {
     return (
-      <ConsolePage page="training" title={name} width="wide" back={back}>
+      <ConsolePage page="training" title={name} back={back}>
         <div role="status" aria-label="Loading dataset" className="space-y-4">
           <Skeleton className="h-9 w-80" />
           <Skeleton className="h-72 w-full rounded-xl" />
@@ -88,7 +88,7 @@ const DatasetPageBody = ({ name }: { name: string }) => {
   // failed background refetch keeps the cached dataset (and open dialogs).
   if (isMissingDataset(dataset.error)) {
     return (
-      <ConsolePage page="training" title={name} width="wide" back={back}>
+      <ConsolePage page="training" title={name} back={back}>
         <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
           This dataset doesn&apos;t exist. It may have been deleted.
         </p>
@@ -98,7 +98,7 @@ const DatasetPageBody = ({ name }: { name: string }) => {
 
   if (dataset.data === undefined) {
     return (
-      <ConsolePage page="training" title={name} width="wide" back={back}>
+      <ConsolePage page="training" title={name} back={back}>
         <LoadFailed
           subject="this dataset"
           retrying={dataset.isFetching}
@@ -183,7 +183,6 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
     <ConsolePage
       page="training"
       title={dataset.name}
-      width="wide"
       back={back}
       description={benchmarkName ? `${benchmarkName} benchmark` : undefined}
       actions={

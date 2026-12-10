@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/pixel-icons";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 

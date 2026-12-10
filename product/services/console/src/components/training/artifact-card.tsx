@@ -1,4 +1,4 @@
-import { Download, LoaderCircle, Rocket } from "lucide-react";
+import { Download, LoaderCircle, Rocket } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { ModelLabel } from "@/components/model-label";

@@ -1,8 +1,8 @@
 import { UploadModelDialog } from "@/components/fine-tuning/upload-model-dialog";
-import { Upload } from "lucide-react";
+import { Upload } from "@/components/pixel-icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, FlaskRound } from "lucide-react";
+import { ArrowLeft, FlaskRound } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { TaskModelTab } from "@/components/fine-tuning/task-model-tab";

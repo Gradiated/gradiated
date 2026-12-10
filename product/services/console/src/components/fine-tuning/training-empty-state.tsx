@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/pixel-icons";
 
 import { getEngineerOnboarding } from "@/api/engineer-onboarding";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,7 @@ import {
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
 
-export const TrainingEmptyState = ({
-  onConnect,
-}: {
-  onConnect: () => void;
-}) => {
+export const TrainingEmptyState = () => {
   const { organizationId } = useProductContext();
   const onboarding = useQuery({
     queryKey: engineerOnboardingKey(organizationId),
@@ -62,19 +58,12 @@ export const TrainingEmptyState = ({
         )}
         {TRAINING_AVAILABLE ? (
           <Link
-            to="/training/runs/new"
+            to="/quickstart"
             className="text-sm text-muted-foreground underline underline-offset-4"
           >
-            Or train one yourself
+            Or train one yourself with the quickstart
           </Link>
         ) : null}
-        <button
-          type="button"
-          className="text-sm text-muted-foreground underline underline-offset-4"
-          onClick={onConnect}
-        >
-          Capture traffic for a task
-        </button>
       </div>
     </div>
   );

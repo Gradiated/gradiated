@@ -13,7 +13,7 @@ export interface Outcome {
 }
 
 const SEGMENTS = [
-  { key: "win", label: "Better", className: "bg-[#6e7f31] text-white" },
+  { key: "win", label: "Better", className: "bg-success text-white" },
   { key: "tie", label: "Equivalent", className: "bg-[#a9b878] text-[#2f3a0d]" },
   { key: "loss", label: "Worse", className: "bg-[#e4c880] text-[#5c4710]" },
 ] as const;

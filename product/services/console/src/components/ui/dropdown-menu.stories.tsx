@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { LogOut, Settings, Trash2, User } from "lucide-react";
+import { LogOut, Settings, Trash2, User } from "@/components/pixel-icons";
 import { useState } from "react";
 import { userEvent, within } from "storybook/test";
 

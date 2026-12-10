@@ -65,7 +65,7 @@ export const ImpersonationBanner = ({
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-3 border-b bg-amber-100 px-5 py-3 text-sm text-amber-950"
+      className="flex flex-wrap items-center justify-between gap-3 border-b bg-amber-100 px-5 py-3 text-sm text-amber-950 dark:bg-amber-500/15 dark:text-amber-200"
     >
       <span>
         Viewing as <strong>{user.email}</strong>

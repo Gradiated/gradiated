@@ -5,7 +5,7 @@ import { Logo } from "@/components/logo";
 import { cn } from "@/lib/utils";
 
 export const MODEL_COLORS = ["#2a78d6", "#eb6834"] as const;
-export const SAME_COLOR = "#e4e3dd";
+export const SAME_COLOR = "var(--border)";
 
 const PROVIDER_ICONS = new Set([
   "anthropic",
@@ -116,10 +116,10 @@ export const ScoreChip = ({
       rate === null
         ? "border-border bg-muted text-muted-foreground"
         : rate >= 1
-          ? "border-[#cadb87] bg-[#f2f7d9] text-[#475617]"
+          ? "border-success/40 bg-success/10 text-success"
           : rate <= 0
-            ? "border-[#efc2bf] bg-[#fcecea] text-[#9c2a24]"
-            : "border-[#e4c880] bg-[#fbf3db] text-[#755b15]",
+            ? "border-[#efc2bf] bg-[#fcecea] text-[#9c2a24] dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+            : "border-[#e4c880] bg-[#fbf3db] text-[#755b15] dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300",
     )}
   >
     {model ? <ModelMark model={model} /> : null}

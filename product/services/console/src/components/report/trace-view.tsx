@@ -1,5 +1,5 @@
 import type { EvalMessage } from "@gradiated/contracts";
-import { ChevronRight, Lightbulb, Wrench } from "lucide-react";
+import { ChevronRight, Lightbulb, Wrench } from "@/components/pixel-icons";
 import { useState, type ReactNode } from "react";
 
 import { MessageMarkdown } from "@/components/playground/message-markdown";

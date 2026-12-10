@@ -8,7 +8,7 @@ import type { Appearance, Stripe } from "@stripe/stripe-js";
 // The pure entry loads Stripe.js only when card entry opens, not on every page.
 import { loadStripe } from "@stripe/stripe-js/pure";
 import { useMutation } from "@tanstack/react-query";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/pixel-icons";
 import { useEffect, useState, type FormEvent } from "react";
 
 import {
@@ -26,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useTheme, type Theme } from "@/lib/theme";
 
 // Stripe.js loads once per publishable key.
 const stripes = new Map<string, Promise<Stripe | null>>();
@@ -39,28 +40,38 @@ const stripeFor = (publishableKey: string) => {
   return loaded;
 };
 
-// The Payment Element runs in Stripe's iframe, so it takes the console's tokens as values.
-const appearance: Appearance = {
-  theme: "stripe",
-  variables: {
-    colorPrimary: "#171714",
-    colorText: "#171714",
-    colorTextSecondary: "#686760",
-    colorDanger: "#bb322b",
-    colorBackground: "#ffffff",
-    fontFamily: '"Inter Variable", Inter, system-ui, sans-serif',
-    fontSizeBase: "14px",
-    borderRadius: "6px",
-    spacingUnit: "4px",
-  },
-  rules: {
-    ".Input": { borderColor: "#d5d4cc", boxShadow: "none" },
-    ".Input:focus": {
-      borderColor: "#171714",
-      boxShadow: "0 0 0 3px rgba(23, 23, 20, 0.12)",
+// The Payment Element runs in Stripe's iframe, so it takes the console's tokens as values, one set per theme.
+const appearanceFor = (theme: Theme): Appearance => {
+  const dark = theme === "dark";
+  const ink = dark ? "#fafafa" : "#09090b";
+
+  return {
+    theme: dark ? "night" : "stripe",
+    variables: {
+      colorPrimary: ink,
+      colorText: ink,
+      colorTextSecondary: dark ? "#a1a1aa" : "#52525b",
+      colorDanger: dark ? "#f87171" : "#dc2626",
+      colorBackground: dark ? "#222222" : "#ffffff",
+      fontFamily: '"Inter Variable", Inter, system-ui, sans-serif',
+      fontSizeBase: "14px",
+      borderRadius: "6px",
+      spacingUnit: "4px",
     },
-    ".Label": { fontWeight: "500" },
-  },
+    rules: {
+      ".Input": {
+        borderColor: dark ? "#3f3f46" : "#d4d4d8",
+        boxShadow: "none",
+      },
+      ".Input:focus": {
+        borderColor: ink,
+        boxShadow: dark
+          ? "0 0 0 3px rgba(250, 250, 250, 0.16)"
+          : "0 0 0 3px rgba(9, 9, 11, 0.12)",
+      },
+      ".Label": { fontWeight: "500" },
+    },
+  };
 };
 
 export const CardDialog = ({
@@ -72,6 +83,7 @@ export const CardDialog = ({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) => {
+  const theme = useTheme();
   const organizationId = account.organization_id;
   const setup = useMutation({
     mutationFn: () => createCardSetup(organizationId),
@@ -101,7 +113,10 @@ export const CardDialog = ({
         {setup.data ? (
           <Elements
             stripe={stripeFor(setup.data.publishable_key)}
-            options={{ clientSecret: setup.data.client_secret, appearance }}
+            options={{
+              clientSecret: setup.data.client_secret,
+              appearance: appearanceFor(theme),
+            }}
           >
             <CardForm
               organizationId={organizationId}

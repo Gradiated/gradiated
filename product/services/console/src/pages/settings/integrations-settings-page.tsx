@@ -8,7 +8,7 @@ import {
   PlugZap,
   Plus,
   Trash2,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -84,7 +84,7 @@ export const IntegrationsSettingsPage = () => {
     <section aria-label="Integrations">
       <SettingsHeader
         title="Integrations"
-        description="Connect GitHub and Slack for your organization, and observability, dataset and experiment-tracking tools for this workspace."
+        description="Connect the tools your team uses for code, chat, tracing and experiments."
       />
       <div className="space-y-8">
         {selectedOrganization ? (

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/pixel-icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ApiError } from "@/api/client";

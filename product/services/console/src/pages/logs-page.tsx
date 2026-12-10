@@ -8,7 +8,7 @@ import {
   RefreshCw,
   Search,
   TerminalSquare,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useDeferredValue, useState } from "react";
 
 import {
@@ -129,10 +129,10 @@ export const LogsPage = () => {
 
   return (
     <ConsolePage
+      inSettings
       page="logs"
       title="Logs"
-      description="Inspect request status, token usage, timing, and cost."
-      width="wide"
+      description="Inspect the status, token usage, timing and cost of every request."
     >
       <div className="mb-4 flex flex-col gap-2 rounded-lg border bg-card p-2 shadow-xs xl:flex-row xl:items-center">
         <div className="relative min-w-0 flex-1 xl:max-w-lg">

@@ -6,7 +6,7 @@ import {
   Copy,
   ExternalLink,
   Terminal,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { DetailList, SectionCard } from "@/components/training/training-ui";

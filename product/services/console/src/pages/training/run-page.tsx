@@ -7,7 +7,7 @@ import {
   Play,
   RefreshCw,
   Rocket,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { ModelLabel } from "@/components/model-label";
@@ -77,12 +77,7 @@ const RunPageBody = ({ runId }: { runId: string }) => {
 
   if (run.isPending) {
     return (
-      <ConsolePage
-        page="training"
-        title="Training run"
-        width="wide"
-        back={back}
-      >
+      <ConsolePage page="training" title="Training run" back={back}>
         <div role="status" aria-label="Loading run" className="space-y-5">
           <Skeleton className="h-36 w-full rounded-xl" />
           <Skeleton className="h-24 w-full rounded-xl" />
@@ -94,12 +89,7 @@ const RunPageBody = ({ runId }: { runId: string }) => {
 
   if (run.isError) {
     return (
-      <ConsolePage
-        page="training"
-        title="Training run"
-        width="wide"
-        back={back}
-      >
+      <ConsolePage page="training" title="Training run" back={back}>
         <LoadFailed
           subject="this run"
           retrying={run.isFetching}
@@ -127,7 +117,7 @@ const LiveIndicator = ({
     </Button>
   ) : state === "live" || state === "connecting" ? (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className="size-1.5 rounded-full bg-[#7a9a1f] ring-2 ring-[#7a9a1f]/25" />
+      <span className="size-1.5 rounded-full bg-success ring-2 ring-success/25" />
       {state === "live" ? "Live" : "Connecting"}
     </span>
   ) : null;
@@ -208,7 +198,6 @@ const RunDetail = ({ run }: { run: Run }) => {
       page="training"
       title={run.name}
       badge={<RunStatusBadge status={run.status} />}
-      width="wide"
       back={back}
       description={
         <span className="flex flex-wrap items-center gap-y-1.5 divide-x divide-border">
@@ -246,7 +235,7 @@ const RunDetail = ({ run }: { run: Run }) => {
               </Button>
               {deployments.length ? (
                 <Button variant="outline" onClick={() => setDialog("deploy")}>
-                  <CircleCheck className="text-[#6e7f31]" />
+                  <CircleCheck className="text-success" />
                   Deployed
                 </Button>
               ) : canDeploy ? (

@@ -55,7 +55,11 @@ import {
   listIntegrations,
   updateIntegration,
 } from "@/api/integrations";
-import { sidebarNavGroups, TRAINING_ITEMS } from "@/components/app-sidebar";
+import {
+  SETTINGS_ROUTES,
+  sidebarNavItems,
+  TRAINING_ITEMS,
+} from "@/components/app-sidebar";
 import { ModelLabel, resolvedModelDisplayName } from "@/components/model-label";
 import {
   formatTimestamp,
@@ -161,22 +165,21 @@ import {
 } from "@/stories/grad-fixtures";
 
 describe("sidebar navigation, unified settings/usage, and redirects", () => {
-  it("shows the grad training pages and deployed models under Training", () => {
-    expect(TRAINING_ITEMS.map((item) => [item.label, item.to])).toEqual([
+  it("lists one navigation, with Usage, Logs and Billing in Settings", () => {
+    expect(sidebarNavItems(true).map((item) => [item.label, item.to])).toEqual([
       ["Datasets", "/training/datasets"],
       ["Runs", "/training/runs"],
-      ["Deployed models", "/tasks"],
+      ["Models", "/tasks"],
+      ["Playground", "/playground"],
+      ["API keys", "/api-keys"],
     ]);
 
-    const gradGroups = sidebarNavGroups(true);
-    expect(gradGroups.map((g) => g.label)).toEqual(["Training", "Inference"]);
-    expect(gradGroups[0]!.items).toEqual(TRAINING_ITEMS);
-
-    // A build without grad keeps serving: deployed models stay reachable.
-    const withoutGrad = sidebarNavGroups(false);
-    expect(withoutGrad.map((g) => g.label)).toEqual(["Training", "Inference"]);
-    expect(withoutGrad[0]!.items.map((item) => item.to)).toEqual(["/tasks"]);
-    expect(withoutGrad[1]).toEqual(gradGroups[1]);
+    // A build without grad keeps serving: models stay reachable.
+    expect(sidebarNavItems(false).map((item) => item.to)).toEqual([
+      "/tasks",
+      "/playground",
+      "/api-keys",
+    ]);
 
     const runsItem = TRAINING_ITEMS.find(
       (item) => item.to === "/training/runs",
@@ -185,6 +188,25 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
       "/training/runs",
       "/training/trainers",
     ]);
+
+    expect(SETTINGS_ROUTES).toEqual([
+      "/settings",
+      "/usage",
+      "/logs",
+      "/billing",
+    ]);
+    expect(
+      settingsNavGroups(true).map((group) => group.links.map((l) => l.to)),
+    ).toEqual([
+      [
+        "/settings/workspace",
+        "/settings/workspace/privacy",
+        "/settings/workspace/integrations",
+        "/usage",
+        "/logs",
+      ],
+      ["/settings/organization", "/settings/members", "/billing"],
+    ]);
   });
 
   it("lists Integrations in Settings nav only when training is available", () => {
@@ -192,10 +214,14 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
       "/settings/workspace",
       "/settings/workspace/privacy",
       "/settings/workspace/integrations",
+      "/usage",
+      "/logs",
     ]);
     expect(settingsNavGroups(false)[0]!.links.map((l) => l.to)).toEqual([
       "/settings/workspace",
       "/settings/workspace/privacy",
+      "/usage",
+      "/logs",
     ]);
   });
 

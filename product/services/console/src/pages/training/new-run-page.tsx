@@ -1,5 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
-import { BookOpen, ExternalLink, Terminal } from "lucide-react";
+import { BookOpen, ExternalLink, Terminal } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { CodeSnippet } from "@/components/code-snippet";

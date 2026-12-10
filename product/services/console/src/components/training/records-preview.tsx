@@ -4,7 +4,7 @@ import {
   Code2,
   MessagesSquare,
   Wrench,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { Fragment, useEffect, useState } from "react";
 
 import { OptionSelect } from "@/components/option-select";
@@ -146,8 +146,8 @@ const RetrievalView = ({
       <p className="mt-1 text-sm">{query}</p>
     </div>
     {positive ? (
-      <div className="rounded-lg border border-[#7a9a1f]/40 bg-[#7a9a1f]/5 px-3 py-2">
-        <p className="text-[11px] font-medium text-[#5b6f19]">Match</p>
+      <div className="rounded-lg border border-success/40 bg-success/5 px-3 py-2">
+        <p className="text-[11px] font-medium text-success">Match</p>
         <p className="mt-1 text-sm">{positive}</p>
       </div>
     ) : null}
@@ -263,7 +263,7 @@ export const RecordInspectorPanel = ({
           <div className="space-y-2 rounded-xl border bg-card/70 p-4">
             <Badge
               variant="secondary"
-              className="border-[#7a9a1f]/40 bg-[#7a9a1f]/10 font-medium text-[#5b6f19]"
+              className="border-success/40 bg-success/10 font-medium text-success"
             >
               Chosen
             </Badge>

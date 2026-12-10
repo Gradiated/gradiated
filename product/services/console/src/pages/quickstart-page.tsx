@@ -1,0 +1,205 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useState, type ReactNode } from "react";
+
+import { useProductContext } from "@/hooks/use-product-context";
+import { useSession } from "@/hooks/use-session";
+import { organizationToRevisit } from "@/lib/onboarding";
+import {
+  PLATFORMS,
+  QUICKSTART_DOWNLOAD_COMMAND,
+  QUICKSTART_MODEL_NAME,
+  QUICKSTART_STEPS,
+  commandFor,
+  detectPlatform,
+  type Platform,
+  type QuickstartStep,
+} from "@/lib/quickstart";
+import { CodeWindow } from "@/onboarding/code-window";
+import { PixelArrow } from "@/onboarding/pixel-arrow";
+import { Split } from "@/onboarding/split";
+import { Stage, WEBSITE_URL } from "@/onboarding/stage";
+
+export const QuickstartPage = () => {
+  const navigate = useNavigate();
+  const { user } = useSession();
+  const { organizationId } = useProductContext();
+  const [platform, setPlatform] = useState<Platform>(detectPlatform);
+  const [finish, setFinish] = useState<"deploy" | "download">("deploy");
+
+  const body = (step: QuickstartStep) => {
+    if (step.id !== "finish")
+      return step.id === "install" ? (
+        /* Only installing differs by OS; every later command is the same. */
+        <CodeWindow
+          code={commandFor(step.command, platform)}
+          onChange={(next) => setPlatform(next as Platform)}
+          tabs={PLATFORMS}
+          value={platform}
+        />
+      ) : (
+        <CodeWindow caption="Terminal" code={step.command} />
+      );
+
+    return (
+      <>
+        <CodeWindow
+          code={
+            finish === "deploy"
+              ? `grad deploy ${QUICKSTART_MODEL_NAME}@latest`
+              : QUICKSTART_DOWNLOAD_COMMAND
+          }
+          caption="Terminal"
+        />
+        <div className="qs-step-swap">
+          {finish === "deploy" ? (
+            <button
+              className="stage-link"
+              onClick={() => setFinish("download")}
+              type="button"
+            >
+              Or download the weights instead
+              <PixelArrow />
+            </button>
+          ) : (
+            <button
+              className="stage-link"
+              onClick={() => setFinish("deploy")}
+              type="button"
+            >
+              Deploy it instead
+              <PixelArrow />
+            </button>
+          )}
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <Stage home={false} footer={false}>
+      <Split
+        scroll
+        pose="guide"
+        title="Quickstart guide"
+        /* Only for someone who can set the organization up: an admin of
+           this workspace's organization. */
+        {...(organizationToRevisit(user, organizationId)
+          ? {
+              back: {
+                label: "Back to organization setup",
+                onClick: () =>
+                  void navigate({
+                    to: "/onboarding",
+                    // The organization this quickstart's workspace belongs to.
+                    search: {
+                      step: "organization",
+                      organization: organizationId,
+                    },
+                  }),
+              },
+            }
+          : {})}
+        lede={
+          <>
+            <p>
+              A small model trained on the right context outperforms Astra /
+              Fable for a tiny fraction of the cost and latency, often being
+              100&ndash;1000x cheaper.
+            </p>
+            <p>
+              The Grad SDK helps you turn your production traces into these
+              small and powerful models.
+            </p>
+          </>
+        }
+        actions={
+          <button
+            className="stage-link"
+            data-caps
+            onClick={() => void navigate({ to: "/tasks" })}
+            type="button"
+          >
+            Go to console
+            <PixelArrow />
+          </button>
+        }
+      >
+        <div className="qs">
+          <h2 className="qs-title">
+            This quickstart trains a small model with the{" "}
+            <span
+              aria-describedby="qs-grad-tip"
+              className="qs-mark"
+              tabIndex={0}
+            >
+              grad sdk
+              <span className="qs-tip" id="qs-grad-tip" role="tooltip">
+                grad is an open-source post-training stack for building
+                task-specific models.
+              </span>
+            </span>
+          </h2>
+
+          <ol className="qs-steps">
+            {QUICKSTART_STEPS.map((step) => (
+              <StepCard key={step.id} step={step}>
+                {body(step)}
+              </StepCard>
+            ))}
+          </ol>
+        </div>
+      </Split>
+    </Stage>
+  );
+};
+
+/* A step's copy: paragraphs, with `code` and [links](/path) inline. */
+const StepText = ({ text }: { text: string }) =>
+  !text ? null : (
+    <div className="qs-step-desc">
+      {text.split("\n\n").map((paragraph) => (
+        <p key={paragraph}>
+          {paragraph
+            .split(/(`[^`]+`|\[[^\]]+\]\([^)]+\))/)
+            .map((part, index) => {
+              if (part.startsWith("`"))
+                return <code key={index}>{part.slice(1, -1)}</code>;
+              const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
+              if (link)
+                return (
+                  <a
+                    href={`${WEBSITE_URL}${link[2]!}`}
+                    key={index}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    {link[1]}
+                  </a>
+                );
+              return part;
+            })}
+        </p>
+      ))}
+    </div>
+  );
+
+const StepCard = ({
+  step,
+  children,
+}: {
+  step: QuickstartStep;
+  children: ReactNode;
+}) => (
+  <li className="qs-step" id={`step-${step.id}`}>
+    <span aria-hidden className="qs-node" />
+    <div className="qs-card">
+      <div className="qs-step-open">
+        <div className="qs-step-head">
+          <h3 className="qs-step-title">{step.title}</h3>
+        </div>
+        <StepText text={step.description} />
+        {children}
+      </div>
+    </div>
+  </li>
+);

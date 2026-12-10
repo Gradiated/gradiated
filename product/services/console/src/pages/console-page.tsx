@@ -1,5 +1,5 @@
 import { Navigate, useRouter } from "@tanstack/react-router";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/pixel-icons";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { analytics, setAnalyticsScope } from "@/lib/analytics";
 
@@ -9,11 +9,11 @@ import { useProductContext } from "@/hooks/use-product-context";
 import { nextPath } from "@/lib/login-search";
 import { organizationToOnboard } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
+import { SettingsNav } from "@/pages/settings/settings-layout";
 
-const WIDTH_CLASS = {
-  default: "max-w-5xl",
-  wide: "max-w-7xl",
-} as const;
+/* One width for every page, so titles and content start at the same x
+   whichever page you're on. */
+const PAGE_WIDTH = "max-w-7xl";
 
 export const ConsolePage = ({
   page,
@@ -22,7 +22,7 @@ export const ConsolePage = ({
   description,
   actions,
   back,
-  width = "default",
+  inSettings = false,
   children,
 }: {
   page: ComponentProps<typeof AppShell>["activePage"];
@@ -31,7 +31,9 @@ export const ConsolePage = ({
   description?: ReactNode;
   actions?: ReactNode;
   back?: ReactNode;
-  width?: keyof typeof WIDTH_CLASS;
+  /* Usage, Logs and Billing live in Settings: they keep their own URL and
+     header, under Settings' title and beside its menu. */
+  inSettings?: boolean;
   children: ReactNode;
 }) => {
   const router = useRouter();
@@ -47,7 +49,8 @@ export const ConsolePage = ({
     setAnalyticsScope(user.id, organizationId, workspaceId, isDefault);
   }, [user?.id, organizationId, workspaceId, isDefault]);
 
-  if (organizationToOnboard(user)) {
+  const pendingOrganization = organizationToOnboard(user);
+  if (pendingOrganization) {
     const next = nextPath(router.state.location.href);
     return next && next !== "/" && next !== "/api-keys" ? (
       <Navigate to="/onboarding" search={{ next }} />
@@ -78,32 +81,95 @@ export const ConsolePage = ({
       pageTitle={title}
     >
       <main className="min-w-0 flex-1 px-5 py-8 lg:px-10 lg:py-10">
-        <div className={cn("mx-auto w-full", WIDTH_CLASS[width])}>
+        <div className={cn("mx-auto w-full", PAGE_WIDTH)}>
           {back}
-          <div className="mb-7 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <h1 className="text-3xl leading-none font-semibold tracking-[-0.035em] break-words">
-                  {title}
-                </h1>
-                {badge}
+          {inSettings ? (
+            <>
+              <h1 className="mb-7 text-3xl leading-none font-semibold tracking-[-0.035em]">
+                Settings
+              </h1>
+              <div className="flex flex-col gap-7 md:flex-row md:gap-10">
+                <SettingsNav />
+                <div className="min-w-0 flex-1">
+                  <SettingsPageHeader
+                    title={title}
+                    badge={badge}
+                    description={description}
+                    actions={actions}
+                  />
+                  {children}
+                </div>
               </div>
-              {description ? (
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                  {description}
-                </p>
-              ) : null}
-            </div>
-            {actions ? (
-              <div className="flex shrink-0 items-center gap-2">{actions}</div>
-            ) : null}
-          </div>
-          {children}
+            </>
+          ) : (
+            <>
+              <PageHeader
+                title={title}
+                badge={badge}
+                description={description}
+                actions={actions}
+              />
+              {children}
+            </>
+          )}
         </div>
       </main>
     </AppShell>
   );
 };
+
+type HeaderProps = {
+  title: string;
+  badge?: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+};
+
+const PageHeader = ({ title, badge, description, actions }: HeaderProps) => (
+  <div className="mb-7 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="text-3xl leading-none font-semibold tracking-[-0.035em] break-words">
+          {title}
+        </h1>
+        {badge}
+      </div>
+      {description ? (
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
+    </div>
+    {actions ? (
+      <div className="flex shrink-0 items-center gap-2">{actions}</div>
+    ) : null}
+  </div>
+);
+
+/* The settings pages' own header (as SettingsHeader), with room for actions. */
+const SettingsPageHeader = ({
+  title,
+  badge,
+  description,
+  actions,
+}: HeaderProps) => (
+  <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+        {badge}
+      </div>
+      {description ? (
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
+    </div>
+    {actions ? (
+      <div className="flex shrink-0 items-center gap-2">{actions}</div>
+    ) : null}
+  </div>
+);
 
 export const LoadFailed = ({
   subject,

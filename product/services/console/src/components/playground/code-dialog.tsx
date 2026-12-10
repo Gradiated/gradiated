@@ -1,4 +1,4 @@
-import { Code } from "lucide-react";
+import { Code } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { CodeSnippet } from "@/components/code-snippet";

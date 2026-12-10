@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "@/components/pixel-icons";
 import type { Option } from "@/components/option-select";
 import { Button } from "@/components/ui/button";
 import {

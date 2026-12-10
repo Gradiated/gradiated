@@ -266,6 +266,14 @@ const engineerRoute = async (
   return false;
 };
 
+/* Onboarding opens on the welcome screen; setup is a step past it. Reduced
+   motion skips the intro animation. */
+const openSetup = async (page: Page, path = "/onboarding") => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(path);
+  await page.getByRole("button", { name: "Get started" }).click();
+};
+
 test("a company-email owner names the organization and turns on domain joining", async ({
   page,
 }) => {
@@ -274,8 +282,10 @@ test("a company-email owner names the organization and turns on domain joining",
     companyEmailDomain: "acme.com",
   });
 
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/api-keys");
   await expect(page).toHaveURL(/\/onboarding$/);
+  await page.getByRole("button", { name: "Get started" }).click();
   const name = page.getByRole("textbox", { name: "Organization name" });
   await expect(name).toHaveValue("Acme");
   await expect(
@@ -291,7 +301,7 @@ test("a company-email owner names the organization and turns on domain joining",
   await expect(page.getByText("acme-corp/support-triage")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await expect(page).toHaveURL(/\/models\?welcome=true$/);
+  await expect(page).toHaveURL(/\/quickstart$/);
   expect(patches).toEqual([
     {
       name: "Acme Corp",
@@ -300,18 +310,6 @@ test("a company-email owner names the organization and turns on domain joining",
       onboarding_completed: true,
     },
   ]);
-  await expect(page.getByText("Acme Corp is ready")).toBeVisible();
-  await expect(
-    page.getByText(
-      "You have $5.00 in free credit. Set up your application with one of our models.",
-    ),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Read the docs" }),
-  ).toHaveAttribute("href", "https://gradiated.com/docs");
-  await page.getByRole("button", { name: "Dismiss" }).click();
-  await expect(page).toHaveURL(/\/models$/);
-  await expect(page.getByText("Acme Corp is ready")).toHaveCount(0);
 });
 
 test("a company-email owner can leave domain joining off", async ({ page }) => {
@@ -320,13 +318,13 @@ test("a company-email owner can leave domain joining off", async ({ page }) => {
     companyEmailDomain: "acme.com",
   });
 
-  await page.goto("/onboarding");
+  await openSetup(page);
   await page
     .getByRole("checkbox", { name: "Let anyone with an @acme.com email join" })
     .click();
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await expect(page).toHaveURL(/\/models\?welcome=true$/);
+  await expect(page).toHaveURL(/\/quickstart$/);
   expect(patches).toEqual([
     {
       name: "Acme",
@@ -343,7 +341,7 @@ test("a personal-email owner only names the organization", async ({ page }) => {
     companyEmailDomain: null,
   });
 
-  await page.goto("/onboarding");
+  await openSetup(page);
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   const continueButton = page.getByRole("button", { name: "Continue" });
   await expect(continueButton).toBeDisabled();
@@ -353,7 +351,7 @@ test("a personal-email owner only names the organization", async ({ page }) => {
     .fill("Side project");
   await continueButton.click();
 
-  await expect(page).toHaveURL(/\/models\?welcome=true$/);
+  await expect(page).toHaveURL(/\/quickstart$/);
   expect(patches).toEqual([
     { name: "Side project", slug: "side-project", onboarding_completed: true },
   ]);
@@ -367,7 +365,7 @@ test("an edited slug stops following the name and a taken one can be changed", a
     companyEmailDomain: "acme.com",
   });
 
-  await page.goto("/onboarding");
+  await openSetup(page);
   const slug = page.getByRole("textbox", { name: "Organization slug" });
   await slug.fill("Acme_");
   await expect(
@@ -389,7 +387,7 @@ test("an edited slug stops following the name and a taken one can be changed", a
 
   await slug.fill("acme-labs");
   await continueButton.click();
-  await expect(page).toHaveURL(/\/models\?welcome=true$/);
+  await expect(page).toHaveURL(/\/quickstart$/);
   expect(patches).toMatchObject([
     { name: "Acme Labs", slug: "taken" },
     { name: "Acme Labs", slug: "acme-labs" },
@@ -407,7 +405,7 @@ test("onboarded admins skip setup and can turn domain joining off in settings", 
   });
 
   await page.goto("/onboarding");
-  await expect(page).toHaveURL(/\/models$/);
+  await expect(page).toHaveURL(/\/tasks$/);
 
   await page.goto("/settings/organization");
   const toggle = page.getByRole("switch", {
@@ -850,5 +848,5 @@ test("onboarded admins without the journey still skip onboarding", async ({
 
   await page.goto("/onboarding/unknown");
 
-  await expect(page).toHaveURL(/\/models$/);
+  await expect(page).toHaveURL(/\/tasks$/);
 });

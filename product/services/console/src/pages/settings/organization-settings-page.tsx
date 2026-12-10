@@ -35,7 +35,7 @@ export const OrganizationSettingsPage = () => {
     <>
       <SettingsHeader
         title="Organization"
-        description="Settings shared by every workspace in this organization."
+        description="Manage the name and slug shared by every workspace in this organization."
       />
       {selectedOrganization ? (
         <div className="space-y-4">

@@ -1,7 +1,7 @@
 import NiceModal from "@ebay/nice-modal-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/pixel-icons";
 import { useEffect, useState } from "react";
 
 import { createStaffOrganization, listStaffOrganizations } from "@/api/queries";

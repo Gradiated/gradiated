@@ -34,7 +34,7 @@ export const WorkspaceSettingsPage = () => {
     <>
       <SettingsHeader
         title="Workspace"
-        description="Settings for the workspace you have selected."
+        description="Change the name of the workspace you are currently working in."
       />
       {workspace ? (
         <NameSetting

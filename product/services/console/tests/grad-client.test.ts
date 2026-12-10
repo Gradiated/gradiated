@@ -4,6 +4,7 @@ import {
   DeployUnavailableError,
   createGradSession,
   fetchTrainingToken,
+  gradDatasetApi,
   publishArtifactVersion,
   tokenStaleTime,
   trainingTokenQuery,
@@ -94,6 +95,52 @@ describe("authorizedFetch", () => {
     expect(response.status).toBe(200);
     expect(source.calls).toEqual([false, true]);
     expect(sent.at(-1)?.authorization).toBe("Bearer renewed-token");
+  });
+
+  it("resends a request body after renewing the token", async () => {
+    const bodies: string[] = [];
+    const authorizations: (string | null)[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      // Like the browser's fetch, sending reads (and so consumes) the body.
+      const request = new Request(input, init);
+      bodies.push(await request.text());
+      authorizations.push(request.headers.get("Authorization"));
+
+      return bodies.length === 1
+        ? Response.json({}, { status: 401 })
+        : Response.json(
+            {
+              id: "imp_1",
+              status: "queued",
+              sync_request: { disposition: "queued" },
+            },
+            { status: 202 },
+          );
+    };
+    const session = createGradSession({
+      baseURL: API,
+      token: tokens().token,
+      fetch,
+    });
+
+    const { data, response } = await gradDatasetApi(session).POST(
+      "/v1/sources/{id}/sync",
+      {
+        params: {
+          path: { id: "src_1" },
+          header: { "Idempotency-Key": "key-1" },
+        },
+        body: { full: false },
+      },
+    );
+
+    expect(response.status).toBe(202);
+    expect(data?.id).toBe("imp_1");
+    expect(bodies).toEqual(['{"full":false}', '{"full":false}']);
+    expect(authorizations).toEqual([
+      "Bearer first-token",
+      "Bearer renewed-token",
+    ]);
   });
 
   it("returns a second 401 instead of retrying forever", async () => {

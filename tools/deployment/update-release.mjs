@@ -21,6 +21,7 @@ export const IMAGES = [
       "worker.yaml",
       "../operations/ops-mcp/workload.yaml",
       "../gpu-inference/gpu-fleet.yaml",
+      "../training/training-autoscaler.yaml",
     ],
   },
   { name: "gateway", metadataKey: "gatewayImage", manifests: ["gateway.yaml"] },

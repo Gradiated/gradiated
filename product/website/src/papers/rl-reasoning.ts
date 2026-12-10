@@ -132,7 +132,7 @@ export const rlReasoningPapers: PaperGuide[] = [
     primitives: [
       { label: "RL & GRPO recipe", href: "/docs/training/recipes/rl-agents/" },
       { label: "Observability", href: "/docs/training/observability/" },
-      { label: "Custom loops & Trainer", href: "/docs/training/custom-loops/" },
+      { label: "Custom loops & Trainer", href: "/docs/training/trainer-api/" },
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
@@ -383,7 +383,7 @@ Estimate  ~28 min · ~$2.20 · max_steps=80 · warnings: 0`,
       },
     ],
     primitives: [
-      { label: "Custom loops & Trainer", href: "/docs/training/custom-loops/" },
+      { label: "Custom loops & Trainer", href: "/docs/training/trainer-api/" },
       {
         label: "Advanced RL objectives",
         href: "/docs/training/advanced-objectives/",
@@ -845,7 +845,7 @@ Estimate  ~24 min · ~$1.90 · max_steps=80 · warnings: 0`,
     primitives: [
       {
         label: "Custom loops & CustomLoss",
-        href: "/docs/training/custom-loops/",
+        href: "/docs/training/trainer-api/",
       },
       {
         label: "Advanced RL objectives",
@@ -899,7 +899,7 @@ with client.trainers.create(
         fb = trainer.forward_backward(batch, loss=GSPOLoss(eps_low=3e-4, eps_high=4e-4))
         opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
         fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"reward": grad.mean_reward(groups), "loss": fb_res.loss})
+        trainer.log_metrics({"reward": grad.mean_reward(groups), "loss": fb_res.loss}, step=opt_res.step)
     artifact = trainer.export(name="gspo-moe").result().artifact`,
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login
@@ -1057,7 +1057,7 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
       },
     ],
     primitives: [
-      { label: "Built-in losses.CISPO", href: "/docs/training/custom-loops/" },
+      { label: "Built-in losses.CISPO", href: "/docs/training/trainer-api/" },
       {
         label: "Advanced RL objectives",
         href: "/docs/training/advanced-objectives/",
@@ -1104,7 +1104,7 @@ with (
         fb = trainer.forward_backward(batch, loss=losses.CISPO(clip_low=0.2, clip_high=0.28))
         opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
         fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"reward": grad.mean_reward(groups), "loss": fb_res.loss})
+        trainer.log_metrics({"reward": grad.mean_reward(groups), "loss": fb_res.loss}, step=opt_res.step)
     cur_snap.release()
     artifact = trainer.export(name="cispo-async").result().artifact`,
     cliQuickstart: `pip install grad-sdk
@@ -1479,7 +1479,7 @@ Estimate  ~18 min · ~$1.45 · max_steps=80 · warnings: 0`,
     primitives: [
       {
         label: "Custom loops & CustomLoss",
-        href: "/docs/training/custom-loops/",
+        href: "/docs/training/trainer-api/",
       },
       {
         label: "Advanced objectives",
@@ -1539,7 +1539,7 @@ with client.trainers.create(
         fb = trainer.forward_backward(batch, loss=VAPOLoss(positives, eps_lo=0.2, eps_hi=0.28, nll_coef=0.1))
         opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
         fb_res, opt_res = fb.result(), opt.result()
-        trainer.log_metrics(opt_res.step, {"reward": grad.mean_reward(groups), "loss": fb_res.loss})
+        trainer.log_metrics({"reward": grad.mean_reward(groups), "loss": fb_res.loss}, step=opt_res.step)
     artifact = trainer.export(name="vapo-math").result().artifact`,
     cliQuickstart: `pip install 'grad-sdk[torch]'
 grad login

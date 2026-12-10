@@ -30,13 +30,13 @@ All four SDKs raise typed errors carrying `status`, `code`, `message`, and `requ
 
 CLI exit codes (`--json` writes `{"ok": false, "error": {...}}` to stderr):
 
-- **`2`** — invalid flags or usage
-- **`3`** — authentication or permission error (`401`, `403`)
-- **`4`** — not found (`404`)
-- **`5`** — conflict or validation error (`409`, `422`)
-- **`6`** — feature unavailable (`501` or `cloud_training_unavailable`)
-- **`7`** — waited run, eval, or import ended unsuccessfully
-- **`8`** — eval regression gate failed (`eval_regressed`)
-- **`9`** — agent eval exceeded `--max-error-rate` (`eval_error_rate`)
+- **`2`**: invalid flags or usage
+- **`3`**: authentication or permission error (`401`, `403`)
+- **`4`**: not found (`404`)
+- **`5`**: conflict or validation error (`409`, `422`)
+- **`6`**: feature unavailable (`501` or `cloud_training_unavailable`)
+- **`7`**: waited run, eval, or import ended unsuccessfully
+- **`8`**: eval regression gate failed (`eval_regressed`)
+- **`9`**: agent eval exceeded `--max-error-rate` (`eval_error_rate`)
 
 <DocsErrorCodes />

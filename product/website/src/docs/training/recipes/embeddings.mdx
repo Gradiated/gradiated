@@ -29,9 +29,10 @@ Provide **1,000–5,000 triplets** in a [`Dataset`](/docs/training/trajectories/
 - **`negatives` (optional but high-impact):** Close-miss documents that look superficially similar to the positive (e.g. wrong results returned by your current search pipeline). If omitted, `EmbeddingRecipe` uses in-batch negatives.
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.push("docs-retrieval-triplets", [
     {
         "query": "how do I rotate my api key?",
@@ -50,10 +51,11 @@ dataset = client.datasets.push("docs-retrieval-triplets", [
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad, pooling
 from grad.recipes import EmbeddingRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("docs-retrieval-triplets")
 
 run = client.runs.create(
@@ -80,7 +82,7 @@ print(run.artifact.id, run.eval_report)
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.get("docs-retrieval-triplets");
 
 const run = await grad.runs
@@ -151,10 +153,11 @@ When `matryoshka_dims` is configured, `EmbeddingRecipe` sums this InfoNCE object
 The artifact is a standard `transformers` + `sentence-transformers` directory with L2-normalized outputs:
 
 ```python
+import os
 from grad import Grad
 from sentence_transformers import SentenceTransformer
 
-Grad().artifacts.download("docs-embedder@latest", "./docs-embedder", format="files")
+Grad(api_key=os.environ["GRADIATED_API_KEY"]).artifacts.download("docs-embedder@latest", "./docs-embedder", format="files")
 
 model = SentenceTransformer("./docs-embedder")
 vectors = model.encode(["rotate api keys"])
@@ -163,9 +166,9 @@ vectors = model.encode(["rotate api keys"])
 For raw `transformers` loading without `sentence-transformers`, see `encoder_safetensors` in the [artifact formats spec](https://github.com/Gradiated/grad/blob/main/docs/ARTIFACT_FORMATS.md#encoder_safetensors). See [Deploying](/docs/training/deploying/) for hosting options.
 
 <DocsNext>
-  <a href="/docs/training/custom-loops/">
+  <a href="/docs/training/trainer-api/">
     <small>Advanced</small>
-    <strong>Custom loops</strong>
+    <strong>Trainer API</strong>
   </a>
   <a href="/docs/training/deploying/">
     <small>Deploy</small>

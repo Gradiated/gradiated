@@ -1,7 +1,7 @@
 # Building an environment from traces
 
 <DocsLead>
-  Turn existing production logs into a verifiable RL environment — starting with
+  Turn existing production logs into a verifiable RL environment, starting with
   plain prompt/rubric grading and adding mock tools or containers only when
   needed.
 </DocsLead>
@@ -16,12 +16,13 @@ You don't need Docker sandboxes on day one. Progress through three levels using 
 
 ## Step 0: Filter to prompts with learning signal
 
-Prompts the model already solves 100% of the time — or never solves — produce zero advantage variance in RL. Score your traces once and keep failures, escalations, and human corrections:
+Prompts the model already solves 100% of the time, or never solves, produce zero advantage variance in RL. Score your traces once and keep failures, escalations, and human corrections:
 
 ```python
+import os
 from grad import Grad, Judge
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-prod")
 
 judge = Judge(
@@ -42,10 +43,11 @@ print(f"Selected {hard_traces.count()} candidate traces")
 Pass your filtered `Dataset` straight to `env.rollout_groups(...)`. `grad` converts each record via `Task.from_dict(...)` (preserving prompt `messages`, `expected_output`, and `metadata`):
 
 ```python
+import os
 import grad
 from grad import Environment, Grad, Rubric, Scorer, Trajectory, advantages, losses, optim, validators
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 hard_traces = client.datasets.get("sql-assistant-prod").filter(scores={"resolved": "<0.8"})
 
 sql_valid = validators.Regex(r"^\s*(SELECT|WITH)\b", flags="i")
@@ -98,6 +100,7 @@ Multi-turn logs already contain the tool schemas, read responses (`get_order`), 
 4. Verify final state with a `StatefulScorer`.
 
 ```python
+import os
 import copy
 import json
 from dataclasses import dataclass, field
@@ -118,7 +121,7 @@ from grad import (
     optim,
 )
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 traces = client.datasets.get("support-prod").filter(scores={"resolved": "<0.8"})
 
 @dataclass
@@ -261,10 +264,11 @@ Before training, validate every generated task with a two-point check:
 Drive your existing coding-agent harness (Claude Code, Codex, OpenCode, or a custom Docker runner) against live trainer weights using server-side trainer endpoints (`snap.endpoint()`):
 
 ```python
+import os
 import grad
 from grad import Grad, losses, optim
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", name="code-agent-rl", max_cost_usd=30) as trainer:
     for step in range(1, 11):
         with trainer.snapshot() as snap, snap.endpoint(thinking="auto") as ep:

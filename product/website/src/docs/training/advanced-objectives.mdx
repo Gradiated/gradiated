@@ -5,11 +5,11 @@
   on-policy/self-distillation built on the Trainer API.
 </DocsLead>
 
-Start with the [Recipe guides](/docs/training/recipes/) when a managed recipe (including server-managed [`GRPORecipe`](/docs/training/recipes/rl-agents/#server-managed-verifiable-rl-grporecipe) for single-turn verifiable GRPO, Dr. GRPO, DAPO Clip-Higher, and RLOO) fits your task. Use the patterns below on the [`Trainer` API](/docs/training/custom-loops/) when you want fine-grained control over RL algorithms, async pipelining, promoted server-side preference/unlearning losses (`SimPO`, `ORPO`, `KTO`, `NPO`, `KLAnchor`), custom PyTorch losses (`grad-sdk[torch]`), or interactive distillation.
+Start with the [Recipe guides](/docs/training/recipes/) when a managed recipe (including server-managed [`GRPORecipe`](/docs/training/recipes/rl-agents/#server-managed-verifiable-rl-grporecipe) for single-turn verifiable GRPO, Dr. GRPO, DAPO Clip-Higher, and RLOO) fits your task. Use the patterns below on the [`Trainer` API](/docs/training/trainer-api/) when you want fine-grained control over RL algorithms, async pipelining, promoted server-side preference/unlearning losses (`SimPO`, `ORPO`, `KTO`, `NPO`, `KLAnchor`), custom PyTorch losses (`grad-sdk[torch]`), or interactive distillation.
 
 ## RL algorithm cookbook
 
-All built-in RL losses (`PPO`, `StableReinforce`, `ImportanceSampling`, `CISPO`, `DRO`) and `losses.CustomLoss` share the same `env.rollout_groups(...)` → `grad.with_advantages(...)` → `trainer.forward_backward(batch, loss=...)` loop — only the advantage estimator, KL shaping, or loss changes:
+All built-in RL losses (`PPO`, `StableReinforce`, `ImportanceSampling`, `CISPO`, `DRO`) and `losses.CustomLoss` share the same `env.rollout_groups(...)` → `grad.with_advantages(...)` → `trainer.forward_backward(batch, loss=...)` loop; only the advantage estimator, KL shaping, or loss changes:
 
 | Method                            | When to use it                                                                  | How to configure it                                                                                                |
 | --------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -23,7 +23,7 @@ All built-in RL losses (`PPO`, `StableReinforce`, `ImportanceSampling`, `CISPO`,
 | **Reference-KL RL (REINFORCE++)** | Per-token KL shaping against `"base"` or `"initial"` weights on the same GPU.   | `grad.with_advantages(groups, kl=grad.KL(trainer, coef=0.02, weights="base"))` + `losses.StableReinforce()`        |
 | **GSPO (`CustomLoss`)**           | MoE models or long trajectories where token-level importance ratios diverge.    | Sequence-level geometric mean ratio via `GSPOLoss(losses.CustomLoss)` over `out.logprobs`                          |
 
-For PPO and Clip-Higher recipes (`losses.PPO` and `losses.StableReinforce` — including GRPO, Dr. GRPO, DAPO, async 1-step overlap, and REINFORCE++), updates optimize the clipped surrogate over importance ratio $r_t(\theta) = \frac{\pi_\theta(y_t \mid x, y_{<t})}{\pi_{\text{old}}(y_t \mid x, y_{<t})}$ and advantage $A_i$:
+For PPO and Clip-Higher recipes (`losses.PPO` and `losses.StableReinforce`, including GRPO, Dr. GRPO, DAPO, async 1-step overlap, and REINFORCE++), updates optimize the clipped surrogate over importance ratio $r_t(\theta) = \frac{\pi_\theta(y_t \mid x, y_{<t})}{\pi_{\text{old}}(y_t \mid x, y_{<t})}$ and advantage $A_i$:
 
 $$
 \mathcal{L}_{\text{clip}}(\theta) = -\mathbb{E}\!\left[\min\!\left(r_t(\theta) A_i,\; \operatorname{clip}\!\left(r_t(\theta),\, 1 - \varepsilon_{\text{low}},\, 1 + \varepsilon_{\text{high}}\right) A_i\right)\right]
@@ -37,6 +37,7 @@ The other losses in the table modify this objective directly: **`losses.CISPO`**
 Overlap rollouts for step `N+1` with `forward_backward` + `optim_step` on step `N` using `max_snapshots=2`:
 
 ```python
+import os
 import itertools
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -44,7 +45,7 @@ from typing import Any
 import grad
 from grad import Environment, Grad, Rubric, Scorer, Snapshot, Trajectory, advantages, losses, optim, validators
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("math-train")
 batches = list(itertools.islice(itertools.batched(dataset.records(), 32), 100))
 
@@ -111,6 +112,7 @@ class GSPOLoss(losses.CustomLoss):
   <DocsCodeTab label="SimPO (built-in server loss)">
 
 ```python
+import os
 from grad import Grad, Record, losses, optim
 
 prompt = [{"role": "user", "content": "Explain tail latency in one sentence."}]
@@ -119,7 +121,7 @@ pair_chats = [
     Record(messages=[*prompt, {"role": "assistant", "content": "Latency is when computers wait a long time for packets."}]),
 ]
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
     step = trainer.train_step(
         pair_chats,
@@ -134,13 +136,14 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
 
 ## Interactive distillation & Self-Distillation (SDFT)
 
-Use `grad.distillation` (`OnPolicyDistiller`, `PromptDistiller`, `SelfDistiller`) to train with reverse KL, forward KL, or Jensen-Shannon divergence (`mode="reverse_kl" | "forward_kl" | "jsd"`) without extra GPU memory when using the same base model as teacher, paired with `optim.AdamW(lr="auto", objective="distill")` (or `"rl"`). On student rollouts $y \sim \pi_\theta(\cdot \mid x)$, reverse-KL distillation shapes each token's advantage against the teacher $\pi_T$ (or hinted initial weights $\pi_{\text{init}}(\cdot \mid x, c)$ in SDFT):
+Use `grad.distillation` (`OnPolicyDistiller`, `PromptDistiller`, `SelfDistiller`) to train with reverse KL, forward KL, or Jensen-Shannon divergence (`mode="reverse_kl" | "forward_kl" | "jsd"`) without extra GPU memory when using the same base model as teacher, paired with `optim.AdamW(lr="auto", objective="rl")`. On student rollouts $y \sim \pi_\theta(\cdot \mid x)$, reverse-KL distillation shapes each token's advantage against the teacher $\pi_T$ (or hinted initial weights $\pi_{\text{init}}(\cdot \mid x, c)$ in SDFT):
 
 $$
 A_t = \log \pi_T(y_t \mid x, y_{<t}) - \log \pi_\theta(y_t \mid x, y_{<t})
 $$
 
 ```python
+import os
 from grad import Grad, OnPolicyDistiller, PromptDistiller, SelfDistiller, TrainerTeacher, optim
 
 prompts = [
@@ -152,11 +155,11 @@ hints = {
     prompts[1]: "Mention SYN/SYN-ACK/ACK sequence synchronization and half-open connections.",
 }
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", name="sdft-demo", max_cost_usd=10) as trainer:
     # Self-Distillation (SDFT): teacher sees the hint in context, student sees only the prompt
     sdft = SelfDistiller(trainer, hint_fn=lambda p: hints.get(str(p), ""), teacher_weights="initial", mode="jsd")
-    res = sdft.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="distill"))
+    res = sdft.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="rl"))
     print(f"step={res.optim_step.step} kl={res.metrics['distill_kl_reverse']:.4f} loss={res.metrics['loss']:.4f}")
 
     # Or cross-model on-policy distillation against a second teacher Trainer or OpenAITeacher:
@@ -174,8 +177,8 @@ The following Trainer API extensions are planned for upcoming releases:
 - **Additional adapters & solvers:** `DoRA`, `LoReFT`, `Eagle3Draft`, per-layer `param_groups`, and closed-form `fit_batch()` solvers.
 
 <DocsNext>
-  <a href="/docs/training/custom-loops/">
+  <a href="/docs/training/trainer-api/">
     <small>Back</small>
-    <strong>Custom loops</strong>
+    <strong>Trainer API</strong>
   </a>
 </DocsNext>

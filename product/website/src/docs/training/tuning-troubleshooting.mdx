@@ -34,10 +34,11 @@ How `"auto"` scales:
 When tuning further, sweep `lr_scale` around the calibrated default rather than guessing raw numbers:
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import SFTRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-sft")
 
 runs = [
@@ -57,7 +58,7 @@ for run in runs:
 ## LoRA rank, batch size, and epochs
 
 - **LoRA rank:** Defaults to `adapters.LoRA(rank=32)`. Rank has minimal effect on cost. Raise to `64`–`128` on large SFT datasets (>50k records) if the model underfits.
-- **Batch size & step count:** Defaults to `batch_size=128` (automatically reduced on tiny datasets so there are multiple optimizer steps per epoch; `EmbeddingRecipe` keeps 128 for in-batch negatives). `runs.plan()` warns if a run has fewer than 100 steps — fix with a smaller `batch_size`, more data, or `epochs=2`.
+- **Batch size & step count:** Defaults to `batch_size=128` (automatically reduced on tiny datasets so there are multiple optimizer steps per epoch; `EmbeddingRecipe` keeps 128 for in-batch negatives). `runs.plan()` warns if a run has fewer than 100 steps; fix with a smaller `batch_size`, more data, or `epochs=2`.
 - **Epochs:** Defaults to `1`. Beyond 2–3 epochs on SFT data, held-out loss usually climbs from overfitting; prefer more diverse examples over extra epochs.
 
 ## Chat templates and loss masks
@@ -95,9 +96,10 @@ grad render support-sft --model qwen/qwen3-8b --preserve-thinking --limit 3
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-sft")
 print(client.datasets.render(dataset, model="qwen/qwen3-8b", train_on="last", limit=3))
 ```
@@ -115,13 +117,14 @@ Training sequences cap at 8,192 tokens in managed recipes (longer examples are t
 
 Managed runs save checkpoints automatically (every 10% of steps or 5 minutes) and evaluate on the held-out split every 25% of steps (`eval_every=`). By default `run.artifact` exports the best held-out checkpoint (`select="best"`; pass `select="last"` to keep the final step). Best and final checkpoints never expire; intermediate checkpoints keep the last 3 plus best for 30 days (`checkpoint_ttl_days=`).
 
-Always set `max_cost_usd=`: if reached, the run stops cleanly (`stopped_budget`), saves a checkpoint, and bills at most the cap. Resume with a higher cap — steps before the checkpoint are never billed twice:
+Always set `max_cost_usd=`: if reached, the run stops cleanly (`stopped_budget`), saves a checkpoint, and bills at most the cap. Resume with a higher cap; steps before the checkpoint are never billed twice:
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import SFTRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 run = client.runs.create(
     dataset=client.datasets.get("support-sft"),
     name="support-sft",
@@ -154,9 +157,10 @@ grad runs events support-sft --follow
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import AttemptEvent, CheckpointEvent, Grad, PhaseEvent
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 run = client.runs.get("run_01J9X")
 
 for event in run.events(follow=True):
@@ -217,10 +221,11 @@ Queued runs expose `queue_position` and `queue_message` (e.g. `Queued behind 3 r
 Stream loss, learning rate, eval metrics, and cost to Weights & Biases or MLflow by passing `loggers=` on any recipe (connect the tracker once as an [integration](/docs/training/integrations/#training-loggers), for example `grad integrations add wandb --from-env`):
 
 ```python
+import os
 from grad import Grad, loggers
 from grad.recipes import SFTRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 run = client.runs.create(
     dataset=client.datasets.get("support-sft"),
@@ -235,7 +240,7 @@ run = client.runs.create(
 ).wait()
 ```
 
-Tracker outages never fail a training run — errors log as a single run warning while training continues.
+Tracker outages never fail a training run. Errors log as a single run warning while training continues.
 
 ## Troubleshooting common failure modes
 
@@ -252,8 +257,8 @@ Tracker outages never fail a training run — errors log as a single run warning
     <small>Next</small>
     <strong>Self-hosting</strong>
   </a>
-  <a href="/docs/training/custom-loops/">
+  <a href="/docs/training/trainer-api/">
     <small>Back</small>
-    <strong>Custom loops</strong>
+    <strong>Trainer API</strong>
   </a>
 </DocsNext>

@@ -150,14 +150,6 @@ export const DocsPipelineSchematic = deferred<object>(
   260,
 );
 
-export const DocsDatumAnatomy = deferred<object>(
-  () =>
-    import("./training/Schematics").then((module) => ({
-      default: module.DatumAnatomy,
-    })),
-  260,
-);
-
 export const DocsDecisionExamples = deferred<object>(
   () => import("./training/DecisionExamples"),
   220,

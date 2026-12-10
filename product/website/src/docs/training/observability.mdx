@@ -8,11 +8,11 @@
 
 ## Interactive trainer observability
 
-Track custom RL and distillation loops with the same live visibility as managed recipes — without wiring an external dashboard first.
+Track custom RL and distillation loops with the same live visibility as managed recipes, without wiring an external dashboard first.
 
 ### Log custom RL metrics and step progress
 
-Pass `total_steps=` when opening or resuming a `Trainer` so the Web UI and TUI render progress bars, and report per-step client metrics (such as `mean_reward`, `mean_turns`, or `pass_rate`) via `trainer.log_metrics(step, metrics)` (`POST /v1/trainers/{id}/metrics`). Finite scalar entries in `Batch.metrics` from `grad.with_advantages(...)` are also forwarded automatically on `forward_backward`:
+Pass `total_steps=` when opening or resuming a `Trainer` so the Web UI and TUI render progress bars, and report per-step client metrics (such as `mean_reward`, `mean_turns`, or `pass_rate`) via `trainer.log_metrics(metrics, step=step)` (`POST /v1/trainers/{id}/metrics`). Finite scalar entries in `Batch.metrics` from `grad.with_advantages(...)` are also forwarded automatically on `forward_backward`:
 
 ```python
 with client.trainers.create(model="qwen/qwen3-8b", name="grpo-math", total_steps=100, max_cost_usd=25) as trainer:
@@ -22,7 +22,7 @@ with client.trainers.create(model="qwen/qwen3-8b", name="grpo-math", total_steps
         if data:
             trainer.forward_backward(data, loss=losses.PPO())
             trainer.optim_step(optim.AdamW(lr="auto", objective="rl")).result()
-        trainer.log_metrics(step, {"mean_reward": grad.mean_reward(groups)})
+        trainer.log_metrics({"mean_reward": grad.mean_reward(groups)}, step=step)
 ```
 
 ### Live Web UI (`/runs` and `/trainers/{id}`)
@@ -75,11 +75,11 @@ Enabling `metrics.prometheusRule.enabled: true` installs warning-level alerts wi
 | `GradApiErrorRateHigh`                     | >5% 5xx rate over 5m (excludes intentional 501s)                    | `error5xxRatio`                  |
 | `GradJobQueuedTooLong`                     | Oldest claimable job waited >30m                                    | `oldestQueuedSeconds`            |
 | `GradRunSetupSlow`                         | p90 claim-to-first-step setup >10m (usually missing `models.cache`) | `runSetupSeconds`                |
-| `GradNoWorkersForQueuedJobs`               | Queued jobs with zero online workers of that kind for 15m           | —                                |
+| `GradNoWorkersForQueuedJobs`               | Queued jobs with zero online workers of that kind for 15m           | -                                |
 | `GradJobFailureRateHigh`                   | >25% job failure rate over 30m (min 3 failures)                     | `failureRatio`, `failureMinJobs` |
 | `GradUsageFlushLagging`                    | Active attempt hasn't flushed usage for >15m                        | `usageFlushLagSeconds`           |
 | `GradDatabaseErrors` / `GradStorageErrors` | Elevated Postgres or S3 errors                                      | `dbErrorRatio`                   |
-| `GradSourcePaused`                         | A trace source paused after repeated failures                       | —                                |
+| `GradSourcePaused`                         | A trace source paused after repeated failures                       | -                                |
 
 ## Enable in Helm or locally
 

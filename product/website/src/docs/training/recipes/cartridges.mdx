@@ -23,10 +23,11 @@ Supported on `qwen/qwen3-4b`, `qwen/qwen3-8b` (default), and `qwen/qwen3-14b`:
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Context, Grad
 from grad.recipes import CartridgeRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("api-docs-qa-prompts")
 
 recipe = CartridgeRecipe(
@@ -50,7 +51,7 @@ print(run.artifact.id, run.eval_report)
 ```ts
 import { Context, Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.get("api-docs-qa-prompts");
 
 const run = await grad.runs
@@ -113,7 +114,7 @@ See [Deploying](/docs/training/deploying/) for self-hosting and Gradiated Cloud 
 ## Cartridges vs. distillation vs. RAG
 
 - **Cartridges (`CartridgeRecipe`):** Best for a large, mostly static prompt or doc set that fits in the context window and repeats on every request.
-- **[Distillation (`DistillRecipe`)](/docs/training/recipes/distillation/):** Best for transferring a larger model's general behavior — or baking a system prompt straight into a LoRA with `PromptDistiller`.
+- **[Distillation (`DistillRecipe`)](/docs/training/recipes/distillation/):** Best for transferring a larger model's general behavior, or baking a system prompt straight into a LoRA with `PromptDistiller`.
 - **[Embeddings (`EmbeddingRecipe`)](/docs/training/recipes/embeddings/):** Best for rapidly changing corpora or millions of documents that require retrieval.
 
 <DocsNext>

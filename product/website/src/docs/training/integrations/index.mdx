@@ -43,7 +43,7 @@ Repeat `--filter` to combine filters. Grad imports traces that match every filte
 
 LangSmith also accepts a custom [LangSmith filter expression](https://docs.langchain.com/langsmith/trace-query-syntax) with `--filter 'filter=EXPRESSION'`.
 
-Use `--sample-rate 0.1` to keep a consistent 10% sample by trace ID. Use `--max-records-per-sync` or `--max-records-per-day` to cap new traces. Feedback can still update existing records. A trace that picks up feedback later can start passing `has_feedback` or `min_score` on a later sync.
+Use `--sample-rate 0.1` to keep a consistent 10% sample hashed by provider trace ID. Use `--max-records-per-sync` or `--max-records-per-day` to cap new traces. Feedback can still update existing records. A trace that picks up feedback later can start passing `has_feedback` or `min_score` on a later sync.
 
 ## Manage sources and integrations
 
@@ -56,9 +56,9 @@ grad sources update SOURCE_ID \
   --schedule '*/30 * * * *'
 ```
 
-Scheduled syncs batch changes into new dataset versions, with a default interval of 15 minutes. A manual sync publishes pending changes immediately. Use `--version-interval 0` to publish changes on each scheduled sync.
+A sync that changes records publishes a new dataset version when it completes, scheduled or manual; one that changes nothing publishes none. `--version-interval` is accepted for compatibility and has no effect. Check `grad datasets versions NAME` for each version's readiness and changes, or `grad imports list --dataset NAME` for past sync runs and error counts. Add `--raw` to `grad datasets record NAME RECORD_ID --json` (CLI and server `0.2.0-alpha.26` or later) to inspect the preserved provider payload.
 
-To change which records you import going forward, update the source's filters. To rebuild the dataset as a new version using the current filters, run `grad sources sync SOURCE_ID --full --wait`. Deleting a source keeps the dataset.
+To change which records you import going forward, update the source's filters. To apply the current filters and sample rate to records synced before, run `grad sources sync SOURCE_ID --full --wait`. It rereads the provider's available history: a record that no longer matches is hidden in the new version, not deleted, and records the provider no longer returns are kept. Deleting a source keeps the dataset.
 
 Use `grad integrations list` to find a saved connection, or `grad integrations get NAME` to see its host, last error, and what uses it. Run `grad integrations test NAME` to check the connection again. Use `grad integrations update NAME` to rotate credentials. Grad resumes any sources paused after repeated failures when you update the integration. Credentials are encrypted at rest and never returned. Remove dependencies before deleting a connection with `grad integrations rm NAME`.
 

@@ -8,13 +8,13 @@
 Use reinforcement learning when you can **programmatically grade whether an answer worked** (correct math, passing tests, valid SQL/JSON, right tool calls) and want the model to discover stronger solutions beyond your existing examples.
 
 - **Single-turn verifiable RL (`GRPORecipe` / `grad train --recipe grpo`):** Fire-and-forget server-managed GRPO, Dr. GRPO, DAPO Clip-Higher, and RLOO with single-GPU initial-weight KL regularization (`GRPOKL`) and 8 built-in deterministic validators (`math`, `exact_match`, `contains`, `final_number`, `choice`, `json`, `non_empty`, `regex`).
-- **Multi-turn tool agents & custom verifiers ([Trainer API](/docs/training/custom-loops/) + Environments):** Keep your tools, MCP servers, Docker/Harbor sandboxes, or custom Python scorers in your process or CI while `grad` handles colocated vLLM sampling, token-aligned log-probs, server-side OpenAI/Anthropic trainer endpoints (`trainer.endpoint()`), and LoRA gradient updates.
+- **Multi-turn tool agents & custom verifiers ([Trainer API](/docs/training/trainer-api/) + Environments):** Keep your tools, MCP servers, Docker/Harbor sandboxes, or custom Python scorers in your process or CI while `grad` handles colocated vLLM sampling, token-aligned log-probs, server-side OpenAI/Anthropic trainer endpoints (`trainer.endpoint()`), and LoRA gradient updates.
 
 If the base model doesn't reliably follow your output or tool-call format yet, run a short [SFT](/docs/training/recipes/sft/) warmup first and pass `model=sft.artifact` to `GRPORecipe(...)` or `client.trainers.create(...)`.
 
 ## Server-managed verifiable RL (`GRPORecipe`)
 
-Train any Qwen3, Qwen3.5/3.6/3.8, or Gemma 4 base (or continue from an SFT/DPO LoRA artifact) with one managed command — zero local rollout loop required. `GRPORecipe` samples `group_size` completions per prompt, scores them with a built-in validator against `expected_output`, computes group-relative advantages (`group_std`, `dr_grpo`, or `rloo`) with single-GPU initial-weight KL (`kl_coef=0.04`), and exports a `peft_lora` artifact (`recipe_kind: "grpo"`):
+Train any Qwen3, Qwen3.5/3.6/3.8, or Gemma 4 base (or continue from an SFT/DPO LoRA artifact) with one managed command, with no local rollout loop required. `GRPORecipe` samples `group_size` completions per prompt, scores them with a built-in validator against `expected_output`, computes group-relative advantages (`group_std`, `dr_grpo`, or `rloo`) with single-GPU initial-weight KL (`kl_coef=0.04`), and exports a `peft_lora` artifact (`recipe_kind: "grpo"`):
 
 <DocsCodeTabs>
   <DocsCodeTab label="CLI">
@@ -40,10 +40,11 @@ grad train --dataset gsm8k-train --name math-grpo --recipe grpo \
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import GRPORecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.from_hf(
     "openai/gsm8k", subset="main", split="train", prompt="question", answer="answer", limit=2000
 )
@@ -71,7 +72,7 @@ print(run.artifact.id, run.eval_report)
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.get("gsm8k-train");
 
 const run = await grad.runs
@@ -97,7 +98,7 @@ console.log(run.artifact.id, run.evalReport);
   <DocsCodeTab label="Go">
 
 ```go
-client := grad.NewClient()
+client := grad.NewClient(grad.WithAPIKey(os.Getenv("GRADIATED_API_KEY")))
 dataset, _ := client.Datasets.Get(ctx, "gsm8k-train")
 
 groupSize := 8
@@ -129,6 +130,7 @@ Built-in deterministic validators for `GRPORecipe`: `math` (alias `math_equivale
 When you need custom Python scoring functions, composite rubrics, or `GroupScorer` rewards (such as conciseness bonuses), drive a `Trainer` directly with a local `Environment`, `grad.KL`, `losses.StableReinforce` (Clip-Higher `0.2 / 0.28` with bounded k3 KL guard), and `trainer.train_step(...)`. See [`examples/rl_math.py`](https://github.com/Gradiated/grad/blob/main/examples/rl_math.py) for the full script:
 
 ```python
+import os
 import re
 
 import grad
@@ -174,7 +176,7 @@ env: Environment[None] = Environment(
     system_prompt="Solve the math problem step by step and put the final numeric answer in \\boxed{...}.",
 )
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", name="rl-math", max_cost_usd=10) as trainer:
     for step in range(1, 11):
         groups = env.rollout_groups(trainer, group_size=8, max_tokens=512, temperature=1.0, seed=step * 100)
@@ -213,6 +215,7 @@ and `losses.StableReinforce` optimizes the clipped importance-sampled objective 
 Expose Python functions, MCP servers, or stateful sandboxes across multiple turns while `grad` handles token-aligned continuation sampling and LoRA updates (see [`examples/rl_tools_calculator.py`](https://github.com/Gradiated/grad/blob/main/examples/rl_tools_calculator.py)):
 
 ```python
+import os
 import ast
 import operator
 from typing import Any
@@ -262,7 +265,7 @@ env = ToolsEnvironment(
     system_prompt="Use the calculator tool for arithmetic, then state the final answer clearly.",
 )
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", name="rl-tools-calc", max_cost_usd=10) as trainer:
     for step in range(1, 6):
         groups = env.rollout_groups(trainer, group_size=8, max_tokens=256, temperature=1.0, seed=step * 50)
@@ -308,7 +311,7 @@ grad artifacts download gsm8k-calculator@latest --output ./gsm8k-calculator
 vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules gsm8k-calculator=./gsm8k-calculator
 ```
 
-For async snapshot overlap, custom PyTorch losses, and multi-language wire primitives, see [Custom loops](/docs/training/custom-loops/) and [Advanced objectives](/docs/training/advanced-objectives/).
+For async snapshot overlap, custom PyTorch losses, and multi-language wire primitives, see [Trainer API](/docs/training/trainer-api/) and [Advanced objectives](/docs/training/advanced-objectives/).
 
 <DocsNext>
   <a href="/docs/training/recipes/distillation/">

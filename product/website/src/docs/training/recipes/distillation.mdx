@@ -1,8 +1,8 @@
 # Model distillation
 
 <DocsLead>
-  Distill a larger teacher model — or a long system prompt — into a fast,
-  compact LoRA student using only your prompts.
+  Distill a larger teacher model, or a long system prompt, into a fast, compact
+  LoRA student using only your prompts.
 </DocsLead>
 
 Fine-tuning a small model on static teacher outputs often drifts as soon as the student generates slightly different wording. **`DistillRecipe`** avoids exposure bias by training on-policy by default: the student $\pi_S$ generates answers $y \sim \pi_S(\cdot \mid x)$ to your prompts, and the teacher $\pi_T$ scores those exact tokens with top-$k$ KL divergence so the student learns to recover from its own trajectories:
@@ -24,10 +24,11 @@ $$
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import DistillRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-prompts")
 
 run = client.runs.create(
@@ -46,7 +47,7 @@ print(run.artifact.id, run.eval_report)
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.get("support-prompts");
 
 const run = await grad.runs
@@ -122,13 +123,14 @@ See [Deploying](/docs/training/deploying/) for SGLang and Gradiated Cloud publis
 
 ## Interactive On-Policy, Prompt, and Self-Distillation (`grad.distillation`)
 
-For custom multi-turn distillation loops, **`grad.distillation`** (re-exported from top-level `grad`) provides three turnkey Python drivers built on the [Trainer API](/docs/training/custom-loops/):
+For custom multi-turn distillation loops, **`grad.distillation`** (re-exported from top-level `grad`) provides three turnkey Python drivers built on the [Trainer API](/docs/training/trainer-api/):
 
 - **`OnPolicyDistiller(student, teacher, mode="reverse_kl" | "forward_kl" | "jsd")`:** Samples completions from the student `Trainer`, scores them with any `TeacherScorer` (`TrainerTeacher` via `weights="base"|"initial"|"snapshot:<seq>"` or a second `Trainer`, `SnapshotTeacher`, or `OpenAITeacher` against any same-tokenizer vLLM/SGLang endpoint), and applies per-token KL-shaped RL updates (optionally blended with external rewards via `reward_weight`).
 - **`PromptDistiller(student, system_prompt=..., teacher_weights="base")`:** Rolls out without a long system prompt while scoring with `system_prompt` prepended, baking long instructions into the LoRA adapter with zero extra GPU memory.
 - **`SelfDistiller(student, hint_fn=..., teacher_weights="initial")` (SDFT):** Student rolls out on bare prompts while the teacher conditions on per-prompt hints or reference solutions from `hint_fn(prompt)`.
 
 ```python
+import os
 from grad import Grad, PromptDistiller, SelfDistiller, optim
 
 prompts = [
@@ -144,7 +146,7 @@ hints = {
     prompts[1]: "Mention random vs sequential I/O, compaction write amplification, and bloom filters.",
 }
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", name="prompt-distill", max_cost_usd=10) as trainer:
     # 1. Bake a long system prompt into the LoRA
     distiller = PromptDistiller(trainer, system_prompt=long_system_prompt, teacher_weights="base", mode="reverse_kl")

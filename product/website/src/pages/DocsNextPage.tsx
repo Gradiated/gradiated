@@ -48,7 +48,6 @@ import { DocsErrorCodes } from "../components/docs/training/ErrorCodes";
 import {
   DocsCallout,
   DocsCostEstimator,
-  DocsDatumAnatomy,
   DocsDecisionExamples,
   DocsPipelineSchematic,
   DocsRecipeFinder,
@@ -573,7 +572,6 @@ const DocsBody = (): ReactElement => {
                     DocsCodeVariant,
                     DocsCodeVariants,
                     DocsCostEstimator,
-                    DocsDatumAnatomy,
                     DocsDecisionExamples,
                     DocsErrorCodes,
                     DocsLead,

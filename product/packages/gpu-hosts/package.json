@@ -14,13 +14,13 @@
     "check": "tsc --noEmit && vitest run"
   },
   "dependencies": {
-    "@aws-sdk/client-ec2": "3.1135.0",
-    "@aws-sdk/client-secrets-manager": "3.1135.0",
-    "@aws-sdk/credential-providers": "3.1135.0",
+    "@aws-sdk/client-ec2": "3.1184.0",
+    "@aws-sdk/client-secrets-manager": "3.1184.0",
+    "@aws-sdk/credential-providers": "3.1184.0",
     "ssh2": "1.17.0",
-    "zod": "4.6.6"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/ssh2": "1.15.5"
+    "@types/ssh2": "1.15.6"
   }
 }

@@ -50,18 +50,18 @@ grad datasets record agent-traces RECORD_ID --json
 
 ## What ends up in the dataset
 
-Grad imports one record per root span from the project's logs. If you use nested spans, log the input and final output on the root span. On Grad `0.2.0-alpha.26` or later, newly created sources assign `record_…` IDs (sources created earlier keep the root log row ID as `id`); pass the ID from `grad datasets records` to `grad datasets record agent-traces RECORD_ID --raw` (CLI and server `0.2.0-alpha.26` or later) to inspect the original Braintrust span ID and payload.
+Grad imports one record per root span from the project's logs. If you use nested spans, log the input and final output on the root span. On Grad `0.2.0-alpha.26` or later, newly created sources assign a generated `record_…` `id` and preserve the root log row ID in `raw` (sources created earlier use the root log row ID as `id`); pass the `id` from `grad datasets records` to `grad datasets record agent-traces RECORD_ID --raw` (CLI and server `0.2.0-alpha.26` or later) to inspect the original Braintrust span ID and payload.
 
-| In Braintrust                                                    | In Grad                                                                         |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Root log row ID                                                  | `raw` trace key (`record_…` ID on new `0.2.0-alpha.26`+ sources; `id` on older) |
-| `input` and `output`                                             | `messages`                                                                      |
-| `scores`                                                         | `scores`, keyed by name                                                         |
-| `expected`                                                       | `expected_output`                                                               |
-| `metrics` (`prompt_tokens`, `completion_tokens`, `tokens`, cost) | `metrics`                                                                       |
-| Session ID, thread ID, or root span ID                           | `session_id`                                                                    |
-| Span metadata, name, and tags                                    | `metadata`                                                                      |
-| Original span payload (including feedback `comments`)            | `raw` (inspect with `--raw`)                                                    |
+| In Braintrust                                                    | In Grad                                                                                                                                   |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Root log row ID                                                  | Preserved in `raw` (inspect with `--raw`); new `0.2.0-alpha.26`+ sources assign a generated `record_…` `id`, older sources use it as `id` |
+| `input` and `output`                                             | `messages`                                                                                                                                |
+| `scores`                                                         | `scores`, keyed by name                                                                                                                   |
+| `expected`                                                       | `expected_output`                                                                                                                         |
+| `metrics` (`prompt_tokens`, `completion_tokens`, `tokens`, cost) | `metrics`                                                                                                                                 |
+| Session ID, thread ID, or root span ID                           | `session_id`                                                                                                                              |
+| Span metadata, name, and tags                                    | `metadata`                                                                                                                                |
+| Original span payload (including feedback `comments`)            | `raw` (inspect with `--raw`)                                                                                                              |
 
 Braintrust gives a span a new transaction ID when feedback changes, so the next incremental sync can pick up updates to spans you previously synced. Expected answers are stored separately from the logged replies. Check which field your recipe uses if you want to train on the expected answers.
 

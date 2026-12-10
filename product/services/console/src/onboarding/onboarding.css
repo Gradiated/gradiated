@@ -415,14 +415,12 @@
   animation-delay: 0.66s;
 }
 
-/* Barlow, like the lede, and as large: a greeting, lighter than a
-   headline, so the wordmark below carries the weight. */
-.stage .welcome-title {
+/* The screens' title face, at the lede's size: a greeting, lighter than
+   a headline, so the wordmark below carries the weight. */
+.welcome-title {
   margin: 28px 0 0;
-  font-family: var(--stage-body);
   font-size: 1.5rem;
-  font-weight: 500;
-  letter-spacing: 0;
+  font-weight: 700;
   line-height: 1.2;
 }
 

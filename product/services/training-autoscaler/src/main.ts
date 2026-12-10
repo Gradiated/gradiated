@@ -235,7 +235,17 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (req.url === "/hf" || req.url?.startsWith("/hf/")) {
-    await hfProxy(req, res, "/hf");
+    try {
+      await hfProxy(req, res, "/hf");
+    } catch (error) {
+      log({ level: "warn", event: "hf_proxy_error", error: String(error) });
+      if (!res.headersSent) {
+        res.writeHead(502, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "hf_proxy_failed" }));
+      } else if (!res.destroyed) {
+        res.destroy();
+      }
+    }
     return;
   }
   if (req.method === "POST" && req.url === "/v1/bootstrap") {

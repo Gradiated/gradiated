@@ -100,3 +100,24 @@ test("injects HF_TOKEN server-side, passes CDN redirects through, and rewrites H
   const ssrf = await fetch(`${baseUrl}/hf//evil.example/steal`);
   expect(ssrf.status).toBe(400);
 });
+
+test("preserves Content-Length on HEAD responses for non-LFS files", async () => {
+  const baseUrl = await startProxy({
+    hfToken: async () => "hf_test_secret_token",
+    fetchImpl: async () =>
+      new Response(null, {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "content-length": "1234",
+        },
+      }),
+  });
+
+  const head = await fetch(
+    `${baseUrl}/hf/Qwen/Qwen3.5-0.8B/resolve/main/config.json`,
+    { method: "HEAD" },
+  );
+  expect(head.status).toBe(200);
+  expect(head.headers.get("content-length")).toBe("1234");
+});

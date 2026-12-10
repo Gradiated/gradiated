@@ -15,18 +15,17 @@ const HOP_BY_HOP = new Set([
   "transfer-encoding",
   "upgrade",
   "host",
-  "content-length",
 ]);
 
 /**
  * Read-only reverse proxy for Hugging Face Hub metadata & Xet read-token
  * endpoints (`GET`/`HEAD` only).
  *
- * Keeps HF_TOKEN strictly inside the EKS training-autoscaler pod: burst VMs
- * point `HF_ENDPOINT` at `<autoscaler>/hf` with no HF credential on the VM or
- * inside the trainer container. Redirects to external CDN / Xet CAS URLs pass
- * through unchanged so multi-GB model weights download directly from HF's CDN
- * to the Nebius H200 VM at full speed.
+ * Keeps HF_TOKEN strictly inside the EKS training-autoscaler pod: all training
+ * VMs (standing and burst alike) point `HF_ENDPOINT` at `<autoscaler>/hf` with
+ * no HF credential on the VM or inside the trainer container. Redirects to
+ * external CDN / Xet CAS URLs pass through unchanged so multi-GB model weights
+ * download directly from HF's CDN to the H200 VM at full speed.
  */
 export const createHfProxyHandler = (options: {
   hfToken: () => Promise<string | undefined>;
@@ -69,7 +68,13 @@ export const createHfProxyHandler = (options: {
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers)) {
       const lower = key.toLowerCase();
-      if (HOP_BY_HOP.has(lower) || lower === "authorization") continue;
+      if (
+        HOP_BY_HOP.has(lower) ||
+        lower === "authorization" ||
+        lower === "content-length"
+      ) {
+        continue;
+      }
       if (typeof value === "string") {
         headers.set(key, value);
       } else if (Array.isArray(value)) {
@@ -91,15 +96,29 @@ export const createHfProxyHandler = (options: {
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
     } catch {
-      res.writeHead(502, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "upstream_unavailable" }));
+      if (!res.headersSent) {
+        res.writeHead(502, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "upstream_unavailable" }));
+      }
       return;
     }
+
+    // Fetch/undici auto-decompresses GET bodies with Content-Encoding, so drop
+    // Content-Length only when GET had a Content-Encoding; always preserve
+    // Content-Length on HEAD (required by huggingface_hub for non-LFS files).
+    const decodedGet =
+      method !== "HEAD" && Boolean(upstream.headers.get("content-encoding"));
 
     const outHeaders: Record<string, string> = {};
     upstream.headers.forEach((value, key) => {
       const lower = key.toLowerCase();
-      if (HOP_BY_HOP.has(lower) || lower === "content-encoding") return;
+      if (HOP_BY_HOP.has(lower)) return;
+      if (
+        decodedGet &&
+        (lower === "content-encoding" || lower === "content-length")
+      ) {
+        return;
+      }
       if (lower === "location") {
         try {
           const resolved = new URL(value, targetUrl);
@@ -120,9 +139,17 @@ export const createHfProxyHandler = (options: {
       res.end();
       return;
     }
-    await pipeline(
-      Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]),
-      res,
-    );
+    try {
+      await pipeline(
+        Readable.fromWeb(
+          upstream.body as Parameters<typeof Readable.fromWeb>[0],
+        ),
+        res,
+      );
+    } catch {
+      if (!res.destroyed) {
+        res.destroy();
+      }
+    }
   };
 };

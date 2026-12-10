@@ -14,9 +14,7 @@ import { useState, type ReactNode } from "react";
 
 import { ConnectDialog } from "@/components/fine-tuning/connect-dialog";
 import { TrainingEmptyState } from "@/components/fine-tuning/training-empty-state";
-import { SettingsCard } from "@/components/fine-tuning/settings-card";
 import { Button } from "@/components/ui/button";
-import { TraceCaptureSettings } from "@/components/fine-tuning/trace-capture-settings";
 import {
   Table,
   TableBody,
@@ -25,17 +23,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { TabsContent } from "@/components/ui/tabs";
 import { ConsolePage } from "@/pages/console-page";
-import { OptionTabs, type Option } from "@/components/option-select";
 import { useProductContext } from "@/hooks/use-product-context";
 import { useTasks } from "@/hooks/use-tasks";
 import { QueryState } from "@/components/fine-tuning/query-state";
-
-const TABS = [
-  { value: "tasks", label: "Models" },
-  { value: "settings", label: "Settings" },
-] as const satisfies readonly Option<string>[];
 
 export const TasksPage = () => {
   const { workspaceId } = useProductContext();
@@ -47,7 +38,6 @@ const TasksPageBody = () => {
   const navigate = useNavigate();
   const query = useTasks();
   const tasks = query.data?.data ?? [];
-  const [tab, setTab] = useState<(typeof TABS)[number]["value"]>("tasks");
   const [connectOpen, setConnectOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const { canEdit } = useTaskActions("");
@@ -80,36 +70,26 @@ const TasksPageBody = () => {
         </div>
       }
     >
-      <OptionTabs value={tab} options={TABS} onValueChange={setTab}>
-        <TabsContent value="tasks">
-          {query.error ? (
-            <QueryState query={query} />
-          ) : query.isPending || tasks.length ? (
-            <TasksTable loading={query.isPending}>
-              {tasks.map((task) => (
-                <TaskRowView
-                  key={task.name}
-                  task={task}
-                  onOpen={() =>
-                    void navigate({
-                      to: "/tasks/$taskId",
-                      params: { taskId: task.name },
-                    })
-                  }
-                />
-              ))}
-            </TasksTable>
-          ) : (
-            <TrainingEmptyState onConnect={() => setConnectOpen(true)} />
-          )}
-        </TabsContent>
-
-        <TabsContent value="settings">
-          <SettingsCard>
-            <TraceCaptureSettings />
-          </SettingsCard>
-        </TabsContent>
-      </OptionTabs>
+      {query.error ? (
+        <QueryState query={query} />
+      ) : query.isPending || tasks.length ? (
+        <TasksTable loading={query.isPending}>
+          {tasks.map((task) => (
+            <TaskRowView
+              key={task.name}
+              task={task}
+              onOpen={() =>
+                void navigate({
+                  to: "/tasks/$taskId",
+                  params: { taskId: task.name },
+                })
+              }
+            />
+          ))}
+        </TasksTable>
+      ) : (
+        <TrainingEmptyState onConnect={() => setConnectOpen(true)} />
+      )}
 
       <ConnectDialog open={connectOpen} onOpenChange={setConnectOpen} />
       {uploadOpen ? (

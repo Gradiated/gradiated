@@ -1,143 +1,95 @@
 # LangSmith
 
 <DocsLead>
-  Sync LangSmith root runs, feedback scores, and reviewer corrections into a
-  versioned dataset.
+  Bring LangSmith runs and reviewer feedback into a Grad dataset you can inspect
+  and train on.
 </DocsLead>
 
-## Field mapping
+## Sync your first runs
 
-Each root run becomes one record. Feedback scores populate `scores`, and a feedback `correction` becomes `expected_output` (so SFT trains on the corrected answer and DPO pairs it against the logged reply):
+In LangSmith, find a completed root run whose inputs and outputs contain the conversation you want to train on. Note the tracing project it belongs to.
 
-| LangSmith                  | `grad` record                      |
-| -------------------------- | ---------------------------------- |
-| Run ID                     | `id` (merge key for late feedback) |
-| Run inputs / outputs       | `messages`                         |
-| Feedback (`key` → `score`) | `scores`                           |
-| Feedback `correction`      | `expected_output`                  |
-| Thread / session ID        | `session_id`                       |
-| Run `metadata`, `tags`     | `metadata`, `metadata.tags`        |
+### 1. Connect LangSmith
 
-## Tag runs and log feedback
-
-```python
-from langsmith import Client, traceable
-from langsmith.run_helpers import get_current_run_tree
-
-@traceable(name="answer", metadata={"model": "your-org/support-sft", "version": "v42"}, tags=["prod"])
-def answer(question: str) -> tuple[str, str]:
-    reply = ...  # call the model
-    return reply, str(get_current_run_tree().id)
-
-reply, run_id = answer("Where is invoice #9941?")
-
-ls = Client()
-ls.create_feedback(
-    run_id,
-    key="resolved",
-    score=0,
-    correction={"outputs": {"answer": "Open Billing > Invoices and click Download."}},
-)
-```
-
-## Connect LangSmith to `grad`
-
-Connect LangSmith with a personal access token or service key that can read (`lsv2_tr_...` write-only tracing keys cannot sync), then add a source.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="CLI">
+In LangSmith settings, create a personal access token or a workspace-scoped service key with read access to the project. Grad prompts for this credential. A tracing-only key can write runs and cannot read them back. [LangSmith API keys](https://docs.langchain.com/langsmith/create-account-api-key)
 
 ```bash
-grad integrations add langsmith --from-env  # LANGSMITH_API_KEY, LANGSMITH_ENDPOINT
-
-grad sources add support-prod --from langsmith --project support-bot --schedule "*/30 * * * *"
-grad sources sync src_01J9X --wait
+grad integrations add langsmith
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Python">
+The default API host is `https://api.smith.langchain.com`. For EU Cloud, pass `--host https://eu.api.smith.langchain.com`. For scripts, `--from-env` reads `LANGSMITH_API_KEY` and the optional `LANGSMITH_ENDPOINT`.
 
-```python
-import os
-from grad import Grad
+### 2. Choose a tracing project
 
-client = Grad()
-integration = client.integrations.create(
-    "langsmith",
-    credentials={"api_key": os.environ["LANGSMITH_API_KEY"]},
-)
-print(integration.test().status)
+Replace `PROJECT` with the tracing project name or ID. Grad creates the `agent-traces` dataset if needed. Copy the source ID from the output. It starts with `src_`.
 
-source = client.datasets.get("support-prod").add_source(
-    integration="langsmith",
-    project="support-bot",
-    schedule="*/30 * * * *",
-)
-source.sync().wait()
+```bash
+grad sources add agent-traces --from langsmith \
+  --project "PROJECT"
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
+Use your integration name after `--from` if it differs from `langsmith`. To test with a subset of runs, add `--filter 'tags=["grad-training"]'` and use a tag present on the root runs.
 
-```ts
-import { Grad } from "@gradiated/grad";
+### 3. Run a sync and check the dataset
 
-const grad = new Grad();
-const integration = await grad.integrations.create({
-  provider: "langsmith",
-  credentials: { apiKey: process.env.LANGSMITH_API_KEY! },
-});
-console.log((await integration.test()).status);
+Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below.
 
-const dataset = await grad.datasets.get("support-prod");
-const source = await dataset.addSource({
-  integration: "langsmith",
-  project: "support-bot",
-  schedule: "*/30 * * * *",
-});
-await source.sync().wait();
+Replace `SOURCE_ID` with the ID you copied. For your first sync, pick a run that finished at least 10 minutes ago. Newer runs can be deferred to the next sync.
+
+```bash
+grad sources sync SOURCE_ID --wait
+grad datasets records agent-traces \
+  --table --limit 5
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
+Pick a record from the list and inspect the messages and feedback.
 
-```go
-integration, _ := client.Integrations.Create(ctx, grad.IntegrationParams{
-	Provider:    "langsmith",
-	Credentials: grad.Credentials{APIKey: os.Getenv("LANGSMITH_API_KEY")},
-})
-_ = integration.Test(ctx)
-
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Integration: grad.IntegrationName("langsmith"),
-	Project:     "support-bot",
-	Schedule:    "*/30 * * * *",
-})
-_, _ = source.Sync(ctx).Wait(ctx)
+```bash
+grad datasets record agent-traces RECORD_ID --json
 ```
 
-  </DocsCodeTab>
-</DocsCodeTabs>
+## What ends up in the dataset
 
-`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update langsmith`; that also resumes a source paused after failed syncs.
+Grad imports one record per root run. Put the input and final reply on the root run so both are available for training.
 
-## Provider details
+| In LangSmith                              | In Grad                          |
+| ----------------------------------------- | -------------------------------- |
+| Root run ID                               | `id`                             |
+| Run inputs and outputs                    | `messages`                       |
+| Feedback key and numeric or boolean score | `scores`, keyed by feedback name |
+| Feedback correction                       | `expected_output`                |
+| Thread ID or conversation ID in metadata  | `session_id`                     |
+| Run metadata, name, and tags              | `metadata`                       |
 
-- **Hosts & project:** `https://api.smith.langchain.com` (US, default), `https://eu.api.smith.langchain.com` (EU), or self-hosted LangSmith ([Private hosts](/docs/training/integrations/#private-self-hosted-providers)). `--project` defaults to `default`.
-- **Server-side filters:** `tags`, `name`, `from`/`to`, and custom LangSmith `filter` expressions push down to LangSmith's query API; `environment`, `model`, `version`, `release`, and `user_id` filter after fetch.
-- **Late feedback:** New feedback on any historical run lands on the next incremental sync; edits older than 1 hour require `grad sources sync <id> --full`.
+New feedback can update a run you synced earlier. Each sync also rereads a recent range to catch late feedback; `grad sources get SOURCE_ID` shows it. For a feedback edit older than that range, repair the affected range with `grad sources sync SOURCE_ID --from TIME --to TIME --wait`, or run `grad sources sync SOURCE_ID --full --wait` to reread all available history. Corrections are stored separately from the logged reply. Check which field your recipe uses if you want to train on corrections.
 
-## Filter before training
+## Keep the dataset up to date
 
-```python
-from grad import Grad
+Once the first sync brings in the records you expect, add a schedule. This syncs every 30 minutes in UTC.
 
-client = Grad()
-good = client.datasets.get("support-prod").filter(
-    scores={"resolved": ">=1"},
-    metadata={"version": "v42"},
-    name="support-prod-v42-good",
-)
-print(good.count())
+```bash
+grad sources update SOURCE_ID \
+  --schedule '*/30 * * * *'
 ```
+
+See [source filters and limits](/docs/training/integrations/#choose-which-traces-sync) to narrow what Grad imports.
+
+## Choose records to train on
+
+If your project logs a score called `resolved`, use it to keep the replies that resolved the request. Replace the score name and threshold with the ones you use.
+
+```bash
+grad datasets filter agent-traces \
+  --score 'resolved>=1' \
+  --name agent-traces-reviewed
+grad datasets records agent-traces-reviewed \
+  --table --limit 5
+grad train --plan \
+  --dataset agent-traces-reviewed \
+  --name agent-traces-sft \
+  --recipe sft --thinking off
+```
+
+Check the assistant replies before training. The plan shows how many records the recipe can use and estimates the cost. See the [training overview](/docs/training/) to start the run.
+
+To automate sync and training from your application, use the [SDK examples](/docs/training/integrations/langfuse/#sync-and-train-from-an-sdk) with your LangSmith source ID. The examples train on the source dataset directly.

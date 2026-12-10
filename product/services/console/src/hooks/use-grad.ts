@@ -17,10 +17,12 @@ import { useEffect, useMemo, useRef } from "react";
 import {
   createGradSession,
   gradBaseUrl,
+  gradDatasetApi,
   publishArtifactVersion,
   trainingTokenQuery,
   type GradSession,
 } from "@/api/grad";
+import { ApiError, requireData } from "@/api/client";
 import {
   createIntegration,
   deleteIntegration,
@@ -39,7 +41,7 @@ import {
 
 export { gradKeys };
 import { httpStatus } from "@/lib/errors";
-import { gradErrorMessage } from "@/lib/grad/errors";
+import { gradErrorCode, gradErrorMessage } from "@/lib/grad/errors";
 import { isTerminalEval, isTerminalRun } from "@/lib/grad/labels";
 import {
   isRunStopping,
@@ -51,6 +53,7 @@ import type {
   CloseTrainerRequest,
   CreateIntegrationRequest,
   CreateSourceRequest,
+  Dataset,
   ImportJob,
   Integration,
   PlanRunRequest,
@@ -729,15 +732,135 @@ export const useDatasets = () => {
   });
 };
 
-export const useDataset = (name: string) => {
-  const { workspaceId, session } = useGrad();
+/** One dataset's own queries, so a new version refreshes only them. */
+export const datasetKeys = (workspaceId: string, name: string) => ({
+  detail: [...gradKeys.datasets(workspaceId), "detail", name] as const,
+  versions: [...gradKeys.datasets(workspaceId), "versions", name] as const,
+  records: [...gradKeys.datasets(workspaceId), "records", name] as const,
+});
 
-  return useQuery({
-    queryKey: [...gradKeys.datasets(workspaceId), "detail", name],
+/** Older Grad servers send no `ready_version`: every version they list is readable. */
+export const withReadyVersion = <T extends Pick<Dataset, "version">>(
+  dataset: T & { readyVersion?: number | undefined },
+): T & { readyVersion: number } => ({
+  ...dataset,
+  readyVersion: dataset.readyVersion ?? dataset.version,
+});
+
+// How often an open dataset page checks for versions published elsewhere
+// (a scheduled sync, a CLI push). Hidden tabs don't poll.
+const DATASET_WATCH_MS = 60_000;
+
+// A pending version usually folds in seconds; one still pending after this
+// long is polled at the slow rate.
+const PENDING_FAST_POLL_MS = 5 * 60_000;
+
+/** Fast while a version has been pending a few minutes, then the slow rate. */
+export const pendingPollInterval = (pendingForMs: number) =>
+  pendingForMs < PENDING_FAST_POLL_MS ? ACTIVE_POLL_MS : DATASET_WATCH_MS;
+
+/**
+ * An open dataset page (`watch`) polls fast while a published version is being
+ * prepared, so `readyVersion` catches up, and slowly otherwise. Without
+ * `watch` there is no polling.
+ */
+export const datasetPollInterval = (
+  dataset: Pick<Dataset, "version" | "readyVersion"> | undefined,
+  watch: boolean,
+  pendingForMs = 0,
+) => {
+  if (!watch || !dataset) return false;
+  const pending = dataset.version > withReadyVersion(dataset).readyVersion;
+
+  return pending ? pendingPollInterval(pendingForMs) : DATASET_WATCH_MS;
+};
+
+/**
+ * How long the same version has been pending: pass the pending version on
+ * each poll (undefined when none is pending).
+ */
+const pendingSince = new Map<string, { version: number; at: number }>();
+
+/**
+ * Shared across observers of the same query (`key`), so mounting another view
+ * of it doesn't restart the backoff.
+ */
+const pendingAge = (key: string, version: number | undefined) => {
+  const now = Date.now();
+  if (version === undefined) {
+    pendingSince.delete(key);
+
+    return 0;
+  }
+  let since = pendingSince.get(key);
+  if (since?.version !== version) {
+    since = { version, at: now };
+    pendingSince.set(key, since);
+  }
+
+  return now - since.at;
+};
+
+/**
+ * Whether the imports list shows a dataset version the views haven't loaded:
+ * a rise since the last imports result or, on the first result, a version
+ * newer than the cached dataset detail.
+ */
+export const importsAhead = (
+  previous: { dataset: string; version: number } | undefined,
+  dataset: string,
+  version: number,
+  cachedVersion: number | undefined,
+) =>
+  previous?.dataset === dataset
+    ? version > previous.version
+    : cachedVersion !== undefined && version > cachedVersion;
+
+export const useDataset = (
+  name: string,
+  { watch = false }: { watch?: boolean } = {},
+) => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  const dataset = useQuery({
+    queryKey: datasetKeys(workspaceId, name).detail,
     queryFn: ({ signal }) =>
       requireSession(session).getDataset(name, { signal }),
+    select: withReadyVersion,
     enabled: Boolean(session && name),
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      const pending =
+        data && data.version > withReadyVersion(data).readyVersion
+          ? data.version
+          : undefined;
+
+      return datasetPollInterval(
+        data,
+        watch,
+        pendingAge(`${workspaceId}:${name}:detail`, pending),
+      );
+    },
+    ...(watch ? { refetchOnWindowFocus: true } : {}),
   });
+
+  // A version published elsewhere also changes the page's versions and imports.
+  const version = dataset.data?.version;
+  const seen = useRef<{ name: string; version: number } | undefined>(undefined);
+  useEffect(() => {
+    if (!watch || version === undefined) return;
+    const previous = seen.current;
+    seen.current = { name, version };
+    if (previous?.name !== name || version <= previous.version) return;
+    void queryClient.invalidateQueries({
+      queryKey: datasetKeys(workspaceId, name).versions,
+    });
+    void queryClient.invalidateQueries({
+      queryKey: datasetImportsKey(workspaceId, name),
+    });
+  }, [queryClient, workspaceId, name, version, watch]);
+
+  return dataset;
 };
 
 export const useDatasetLookup = (name: string | undefined) => {
@@ -765,7 +888,7 @@ export const useDatasetRecords = (
   const { workspaceId, session } = useGrad();
 
   return useInfiniteQuery({
-    queryKey: [...gradKeys.datasets(workspaceId), "records", name, version],
+    queryKey: [...datasetKeys(workspaceId, name).records, version],
     queryFn: ({ pageParam, signal }) =>
       requireSession(session).listDatasetRecords(
         name,
@@ -781,6 +904,79 @@ export const useDatasetRecords = (
     enabled: Boolean(session && name && version),
     placeholderData: keepPreviousData,
   });
+};
+
+/** The dataset was deleted (404 `dataset_not_found`), from the SDK or the typed client. */
+export const isMissingDataset = (error: unknown) =>
+  httpStatus(error) === 404 && gradErrorCode(error) === "dataset_not_found";
+
+/**
+ * Grad servers before dataset version history answer its route with 404
+ * `route_not_found` (or 405). Any 404 but `dataset_not_found` counts.
+ */
+export const versionsUnsupported = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.status === 405 || (error.status === 404 && !isMissingDataset(error)));
+
+export const useDatasetVersions = (name: string) => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  const versions = useInfiniteQuery({
+    queryKey: datasetKeys(workspaceId, name).versions,
+    queryFn: ({ pageParam, signal }) =>
+      requireData(
+        gradDatasetApi(requireGradSession(session)).GET(
+          "/v1/datasets/{name}/versions",
+          {
+            params: {
+              path: { name },
+              query: {
+                limit: LIST_LIMIT,
+                ...(pageParam ? { cursor: pageParam } : {}),
+              },
+            },
+            signal,
+          },
+        ),
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    enabled: Boolean(session && name),
+    refetchInterval: (query) => {
+      const pending = query.state.data?.pages
+        .flatMap((page) => page.data)
+        .filter((version) => version.state === "pending")
+        .map((version) => version.version);
+      if (!pending?.length) {
+        pendingAge(`${workspaceId}:${name}:versions`, undefined);
+
+        return false;
+      }
+
+      return pendingPollInterval(
+        pendingAge(`${workspaceId}:${name}:versions`, Math.max(...pending)),
+      );
+    },
+  });
+
+  // A version the history shows ready before the detail does: refresh the
+  // detail, so the Records tab offers it.
+  const newestReady = Math.max(
+    0,
+    ...(versions.data?.pages ?? []).flatMap((page) =>
+      page.data
+        .filter((version) => version.state === "ready")
+        .map((version) => version.version),
+    ),
+  );
+  useEffect(() => {
+    const detail = datasetKeys(workspaceId, name).detail;
+    const cached = queryClient.getQueryData<Dataset>(detail);
+    if (cached && newestReady > withReadyVersion(cached).readyVersion)
+      void queryClient.invalidateQueries({ queryKey: detail });
+  }, [queryClient, workspaceId, name, newestReady]);
+
+  return versions;
 };
 
 export const useSources = () => {
@@ -803,15 +999,25 @@ export const useSources = () => {
   });
 };
 
-export const useImports = (enabled = true) => {
-  const { workspaceId, session } = useGrad();
+/** One dataset's imports; "dataset" keeps it apart from usePaperImports' keys. */
+export const datasetImportsKey = (workspaceId: string, dataset: string) =>
+  [...gradKeys.imports(workspaceId), "dataset", dataset] as const;
 
-  return useQuery({
-    queryKey: gradKeys.imports(workspaceId),
+export const useDatasetImports = (dataset: string) => {
+  const { workspaceId, session, queryClient } = useGrad();
+
+  const imports = useQuery({
+    queryKey: datasetImportsKey(workspaceId, dataset),
     queryFn: async ({ signal }) =>
-      (await requireSession(session).listImports({ limit: 200 }, { signal }))
-        .data,
-    enabled: Boolean(session) && enabled,
+      (
+        await requireData(
+          gradDatasetApi(requireGradSession(session)).GET("/v1/imports", {
+            params: { query: { dataset, limit: 200 } },
+            signal,
+          }),
+        )
+      ).data.filter((job) => job.dataset === dataset), // in case ?dataset= is ignored
+    enabled: Boolean(session && dataset),
     refetchInterval: (query) =>
       query.state.data?.some(
         (job) => job.status === "queued" || job.status === "running",
@@ -819,6 +1025,29 @@ export const useImports = (enabled = true) => {
         ? ACTIVE_POLL_MS / 2
         : false,
   });
+
+  // A sync or import that publishes a version refreshes this dataset's views.
+  const version = imports.data
+    ? Math.max(0, ...imports.data.map((job) => job.dataset_version ?? 0))
+    : undefined;
+  const seen = useRef<{ dataset: string; version: number } | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    if (version === undefined) return;
+    const previous = seen.current;
+    seen.current = { dataset, version };
+    const cached = queryClient.getQueryData<Dataset>(
+      datasetKeys(workspaceId, dataset).detail,
+    );
+    if (!importsAhead(previous, dataset, version, cached?.version)) return;
+    // Records are keyed by version: a new ready version fetches its own.
+    const keys = datasetKeys(workspaceId, dataset);
+    void queryClient.invalidateQueries({ queryKey: keys.detail });
+    void queryClient.invalidateQueries({ queryKey: keys.versions });
+  }, [queryClient, workspaceId, dataset, version]);
+
+  return imports;
 };
 
 export const usePaperImports = (
@@ -938,12 +1167,32 @@ export const useCreateRun = () => {
   });
 };
 
+export interface SyncSourceVariables {
+  id: string;
+  /** From `newIdempotencyKey()`, once per sync the member asks for. */
+  idempotencyKey: string;
+}
+
 export const useSyncSource = () => {
   const { workspaceId, session, queryClient } = useGrad();
 
   return useMutation({
     mutationKey: GRAD_KEY,
-    mutationFn: (id: string) => requireSession(session).syncSource(id, {}),
+    // One key per click: the server answers a repeated request with the
+    // same job instead of queueing a second sync.
+    mutationFn: ({ id, idempotencyKey }: SyncSourceVariables) =>
+      requireData(
+        gradDatasetApi(requireGradSession(session)).POST(
+          "/v1/sources/{id}/sync",
+          {
+            params: {
+              path: { id },
+              header: { "Idempotency-Key": idempotencyKey },
+            },
+            body: { full: false },
+          },
+        ),
+      ),
     meta: { errorMessage: "Could not start the sync." },
     onSettled: async () => {
       await queryClient.invalidateQueries({

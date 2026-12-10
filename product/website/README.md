@@ -171,10 +171,15 @@ and navigation entry in `src/pages/DocsPage.tsx`, then run `pnpm build`.
 
 ## Training docs
 
-`src/docs/training/` documents grad's `main` branch. `node scripts/sync-grad-docs.mjs --grad GRAD`
-copies the API reference, the error codes and the changelog from a grad checkout into
-`src/docs/training/generated/` (`--check` fails on drift). grad's
-`scripts/check-docs-snippets.py` runs and compiles the code blocks.
+`src/docs/training/` documents grad's `main` branch. `gradctl product sync-grad-docs -- --grad GRAD`
+(or `node scripts/sync-grad-docs.mjs --grad GRAD`) copies the API reference, the error codes and
+the changelog from a grad checkout into `src/docs/training/generated/`, and regenerates the
+console's dataset history client (`services/console/src/api/grad-dataset-schema.ts`) from the
+same OpenAPI document. A relative `GRAD` is read from your current directory. `--check`
+fails on drift in any of them, or when the console client can't be checked (including a
+grad spec without dataset version history); `--docs-only` leaves the client out, for
+older grad tags, and `--console-dataset-only` syncs or checks only the client. grad's `scripts/check-docs-snippets.py` runs and
+compiles the code blocks.
 
 At a grad release, with `V` the new version (for example `0.2.0-alpha.8`), `OLD` the
 version the pages name now, `GRAD` a checkout of tag `vV` and `DOCS` this site's

@@ -49,7 +49,7 @@ export const MobileBarDocsOpen: WebsitePageStory = {
       bar.getByRole("navigation", { name: "Docs" }),
     ).toBeInTheDocument();
     await expect(
-      bar.getByRole("link", { name: "Overview", current: "page" }),
+      bar.getByRole("link", { name: "Overview of inference", current: "page" }),
     ).toBeInTheDocument();
   },
 };
@@ -59,7 +59,7 @@ export const MobileBarContentsOpen: WebsitePageStory = {
   play: async ({ canvasElement }) => {
     const bar = within(await findBar(canvasElement));
     const menu = bar.getByRole("button", { name: "Docs pages" });
-    const contents = bar.getByRole("button", { name: "On this page" });
+    const contents = bar.getByRole("button", { name: "Contents" });
 
     await userEvent.click(menu);
     await userEvent.click(contents);

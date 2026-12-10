@@ -13,6 +13,8 @@ export const GRAD_ERROR_GUIDANCE = {
     "This trainer session was opened in sample-only mode and cannot run training operations.",
   inference_unavailable:
     "Server-side inference evaluations and model judges are not enabled for this workspace. Submit local model outputs instead.",
+  dataset_part_missing:
+    "Part of this dataset version is missing from storage, so its records can't be read and retrying won't help. Push or import the records again as a new version.",
 } as const satisfies Record<string, string>;
 
 export type GradKnownErrorCode = keyof typeof GRAD_ERROR_GUIDANCE;
@@ -79,6 +81,7 @@ const SDK_HINT_MARKER: Record<GradKnownErrorCode, RegExp> = {
   unsupported_modality: /multimodal/i,
   sample_only_trainer: /trainers\.create|training session|training operations/i,
   inference_unavailable: /not enabled|unavailable|local|capabilities|settings/i,
+  dataset_part_missing: /push or import|new version/i,
 };
 
 // Strip self-hosted env-var hints if an older server sends them on Cloud.

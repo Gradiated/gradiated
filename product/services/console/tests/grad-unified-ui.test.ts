@@ -75,12 +75,21 @@ import { PlanSummary } from "@/components/training/plan-summary";
 import { RecordInspectorPanel } from "@/components/training/records-preview";
 import { sourceIdempotencyKey } from "@/components/training/add-source-dialog";
 import { integrationUsage } from "@/components/training/integrations";
+import { ImportsTable, syncOutcome } from "@/components/training/sources-table";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
 import {
   TrainerOpsTable,
   TrainerSnapshotsCard,
 } from "@/components/training/trainer-views";
 import {
+  datasetKeys,
+  datasetImportsKey,
+  datasetPollInterval,
+  isMissingDataset,
+  pendingPollInterval,
+  importsAhead,
+  versionsUnsupported,
+  withReadyVersion,
   fetchTrainerOpHistory,
   hasBusyTrainerInPages,
   hasLiveTrainerInPages,
@@ -90,8 +99,14 @@ import {
   trainerActivityKey,
 } from "@/hooks/use-grad";
 import { ApiError } from "@/api/client";
+import type { components as GradDatasetComponents } from "@/api/grad-dataset-schema";
 import { httpStatus } from "@/lib/errors";
-import { integrationSaveMessage } from "@/lib/grad/errors";
+import { gradErrorMessage, integrationSaveMessage } from "@/lib/grad/errors";
+import {
+  recordVersions,
+  versionRefusal,
+  type DatasetVersion,
+} from "@/lib/grad/dataset-versions";
 import { formatCronSchedule } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
 import { recordStats, recordToTraceView } from "@/lib/grad/records";
@@ -1333,5 +1348,327 @@ describe("rich router EvalReportCard and PlanSummary rendering", () => {
     expect(html).toContain("360 train · 60 selection · 60 held-out");
     expect(html).toContain("90 sessions");
     expect(html).toContain("p50 250");
+  });
+});
+
+describe("dataset sync changes", () => {
+  type ImportJob = GradDatasetComponents["schemas"]["ImportJob"];
+  const sourceSync = (overrides: Partial<ImportJob>): ImportJob => ({
+    id: "imp_1",
+    workspace_id: "ws",
+    dataset: "support",
+    status: "completed",
+    source: { kind: "source", source_id: "src_1", provider: "langfuse" },
+    connector: "langfuse",
+    attempt: 1,
+    imported_count: 42,
+    dropped_count: 0,
+    detected_scores: [],
+    drop_reasons: [],
+    dataset_version: 3,
+    error: null,
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    ...overrides,
+  });
+  const stats = (
+    overrides: Partial<NonNullable<ImportJob["sync"]>>,
+  ): NonNullable<ImportJob["sync"]> => ({
+    fetched_traces: 10,
+    fetched_scores: 0,
+    new_rows: 7,
+    updated_rows: 3,
+    filtered_rows: 0,
+    deferred_rows: 0,
+    sampled_out_rows: 0,
+    capped_rows: 0,
+    error_count: 0,
+    from: null,
+    to: null,
+    reconciled_from: null,
+    has_more: false,
+    ...overrides,
+  });
+
+  it("polls an open dataset page fast until its newest version is ready", () => {
+    expect(datasetPollInterval({ version: 2, readyVersion: 1 }, true)).toBe(
+      10_000,
+    );
+    expect(datasetPollInterval({ version: 1, readyVersion: 0 }, true)).toBe(
+      10_000,
+    );
+    // A version still pending after five minutes is polled slowly.
+    expect(
+      datasetPollInterval({ version: 2, readyVersion: 1 }, true, 5 * 60_000),
+    ).toBe(60_000);
+    expect(datasetPollInterval(undefined, true)).toBe(false);
+    // Without watch (any caller but the dataset page) it doesn't poll.
+    expect(datasetPollInterval({ version: 2, readyVersion: 1 }, false)).toBe(
+      false,
+    );
+  });
+
+  it("backs off a version that stays pending", () => {
+    expect(pendingPollInterval(0)).toBe(10_000);
+    expect(pendingPollInterval(5 * 60_000 - 1)).toBe(10_000);
+    expect(pendingPollInterval(5 * 60_000)).toBe(60_000);
+  });
+
+  it("keys a dataset's imports apart from the paper imports", () => {
+    expect(datasetImportsKey("ws", "paper")).toEqual([
+      "grad",
+      "ws",
+      "imports",
+      "dataset",
+      "paper",
+    ]);
+  });
+
+  it("refreshes one dataset's views, not every dataset", () => {
+    const keys = Object.values(datasetKeys("ws", "support"));
+    expect(keys).toEqual([
+      ["grad", "ws", "datasets", "detail", "support"],
+      ["grad", "ws", "datasets", "versions", "support"],
+      ["grad", "ws", "datasets", "records", "support"],
+    ]);
+  });
+
+  it("counts an older source sync's records as new, with updates unknown", () => {
+    const html = renderToStaticMarkup(
+      createElement(ImportsTable, { imports: [sourceSync({})] }),
+    );
+    const cells = [...html.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map(
+      (match) => match[1],
+    );
+    expect(cells).toContain("42");
+    expect(cells).toContain("—");
+  });
+
+  it("says where a sync read from when it has no end", () => {
+    const open = renderToStaticMarkup(
+      createElement(ImportsTable, {
+        imports: [
+          sourceSync({ sync: stats({ from: "2026-11-30T00:00:00Z" }) }),
+        ],
+      }),
+    );
+    expect(open).toContain("Read from");
+    expect(open).not.toContain("through");
+
+    const closed = renderToStaticMarkup(
+      createElement(ImportsTable, {
+        imports: [sourceSync({ sync: stats({ to: "2026-12-01T00:00:00Z" }) })],
+      }),
+    );
+    expect(closed).toContain("from the beginning");
+    expect(closed).toContain("through");
+  });
+
+  it("polls an open dataset page slowly for versions published elsewhere", () => {
+    expect(datasetPollInterval({ version: 2, readyVersion: 2 }, true)).toBe(
+      60_000,
+    );
+    expect(datasetPollInterval({ version: 3, readyVersion: 2 }, true)).toBe(
+      10_000,
+    );
+  });
+
+  it("treats every version as ready on servers without ready_version", () => {
+    const legacy = { version: 4 } as Parameters<typeof withReadyVersion>[0];
+    expect(withReadyVersion(legacy).readyVersion).toBe(4);
+    expect(datasetPollInterval(legacy as never, true)).toBe(60_000);
+    expect(versionsUnsupported(new ApiError(404, {}))).toBe(true);
+    expect(
+      versionsUnsupported(new ApiError(404, { code: "route_not_found" })),
+    ).toBe(true);
+    expect(versionsUnsupported(new ApiError(500, {}))).toBe(false);
+    expect(
+      versionsUnsupported(new ApiError(405, { code: "method_not_allowed" })),
+    ).toBe(true);
+    expect(versionsUnsupported(new ApiError(404, { code: "not_found" }))).toBe(
+      true,
+    );
+    // A deleted dataset is not an old server.
+    const gone = new ApiError(404, { code: "dataset_not_found" });
+    expect(versionsUnsupported(gone)).toBe(false);
+    expect(isMissingDataset(gone)).toBe(true);
+    expect(
+      isMissingDataset(new ApiError(404, { code: "route_not_found" })),
+    ).toBe(false);
+  });
+
+  it("refreshes when the first imports result is ahead of the cached dataset", () => {
+    expect(importsAhead(undefined, "d", 4, 3)).toBe(true);
+    expect(importsAhead(undefined, "d", 3, 3)).toBe(false);
+    expect(importsAhead(undefined, "d", 4, undefined)).toBe(false);
+    expect(importsAhead({ dataset: "d", version: 3 }, "d", 4, 4)).toBe(true);
+    expect(importsAhead({ dataset: "d", version: 4 }, "d", 4, 3)).toBe(false);
+  });
+
+  describe("record versions", () => {
+    const summary = (
+      version: number,
+      state: DatasetVersion["state"],
+    ): DatasetVersion => ({
+      version,
+      state,
+      created_at: "2026-12-01T00:00:00Z",
+      ready_at: null,
+      record_count: null,
+      record_count_exact: true,
+      kind: "sync",
+      job_id: null,
+      eval_id: null,
+      provider: "langfuse",
+      counts: null,
+    });
+    const history = {
+      versions: [
+        summary(5, "pending"),
+        summary(4, "ready"),
+        summary(3, "superseded"),
+        summary(2, "ready"),
+        summary(1, "superseded"),
+        summary(0, "ready"),
+      ],
+      complete: true,
+    };
+    const base = { readyVersion: 4, latestVersion: 5, history };
+
+    it("offers only ready versions", () => {
+      expect(recordVersions({ ...base, requested: undefined })).toEqual({
+        options: [4, 2],
+        version: 4,
+        notice: null,
+      });
+      expect(recordVersions({ ...base, requested: 2 }).version).toBe(2);
+    });
+
+    it("falls back to the current version for an unreadable link", () => {
+      const superseded = recordVersions({ ...base, requested: 3 });
+      expect(superseded.version).toBe(4);
+      expect(superseded.notice).toContain("Version 3 was folded");
+      expect(recordVersions({ ...base, requested: 5 }).notice).toContain(
+        "still being prepared",
+      );
+      expect(recordVersions({ ...base, requested: 9 }).notice).toContain(
+        "doesn't exist",
+      );
+    });
+
+    it("offers only the loaded history pages, plus a requested older version", () => {
+      // 120 ready versions; the first page holds 120..71.
+      const page = Array.from({ length: 50 }, (_, i) =>
+        summary(120 - i, "ready"),
+      );
+      const partial = {
+        readyVersion: 120,
+        latestVersion: 120,
+        history: { versions: page, complete: false },
+      };
+      const { options } = recordVersions({ ...partial, requested: undefined });
+      expect(options).toHaveLength(50);
+      expect(options.at(-1)).toBe(71);
+      const older = recordVersions({ ...partial, requested: 12 });
+      expect(older.version).toBe(12);
+      expect(older.options.at(-1)).toBe(12);
+      expect(older.options).toHaveLength(51);
+    });
+
+    it("falls back from a version the records API refused, with its reason", () => {
+      const partial = {
+        ...base,
+        history: { versions: history.versions.slice(0, 2), complete: false },
+      };
+      const refused = recordVersions({
+        ...partial,
+        requested: 2,
+        unreadable: { 2: "Version 2 was superseded." },
+      });
+      expect(refused).toEqual({
+        options: [4],
+        version: 4,
+        notice: "Version 2 was superseded. Showing version 4, the current one.",
+      });
+      // The current version is never dropped.
+      expect(
+        recordVersions({ ...partial, requested: 4, unreadable: { 4: "x" } }),
+      ).toMatchObject({ version: 4, notice: null });
+    });
+
+    it("lists every version up to the ready one without history", () => {
+      const legacy = { ...base, history: undefined };
+      expect(
+        recordVersions({ ...legacy, requested: undefined }).options,
+      ).toEqual([4, 3, 2, 1]);
+      expect(recordVersions({ ...legacy, requested: 5 })).toMatchObject({
+        version: 4,
+        notice: expect.stringContaining("still being prepared"),
+      });
+    });
+
+    it("treats only version-state codes as a refused version", () => {
+      const error = (status: number, code: string, detail: string) =>
+        Object.assign(new Error(detail), { status, code, detail });
+      expect(
+        versionRefusal(
+          error(409, "dataset_version_superseded", "Version 3 was superseded."),
+        ),
+      ).toBe("Version 3 was superseded.");
+      expect(
+        versionRefusal(error(422, "dataset_version_not_found", "No v9.")),
+      ).toBe("No v9.");
+      // A missing storage part keeps its own error and recovery guidance.
+      const partMissing = error(
+        410,
+        "dataset_part_missing",
+        "A part of this dataset version is missing from object storage (k), so its records can't be read. Push or import them again as a new version.",
+      );
+      expect(versionRefusal(partMissing)).toBeNull();
+      expect(gradErrorMessage(partMissing, "")).toBe(partMissing.detail);
+      expect(
+        versionRefusal(error(404, "dataset_not_found", "gone")),
+      ).toBeNull();
+    });
+  });
+
+  it("says what Sync now did", () => {
+    const job = (
+      status: ImportJob["status"],
+      sync_request?: ImportJob["sync_request"],
+    ) => sourceSync({ status, ...(sync_request ? { sync_request } : {}) });
+    expect(
+      syncOutcome(
+        job("queued", { disposition: "queued", retry_after_seconds: null }),
+      ),
+    ).toEqual({ started: true, text: "Sync queued" });
+    expect(
+      syncOutcome(
+        job("completed", { disposition: "reused", retry_after_seconds: 42 }),
+      ).text,
+    ).toBe("Synced recently. Next sync available in 42s.");
+    expect(
+      syncOutcome(
+        job("failed", { disposition: "reused", retry_after_seconds: 12 }),
+      ).text,
+    ).toBe("The last sync failed. Next sync available in 12s.");
+    expect(
+      syncOutcome(
+        job("running", { disposition: "reused", retry_after_seconds: 30 }),
+      ).text,
+    ).toBe("A sync is already running.");
+    expect(
+      syncOutcome(
+        job("running", { disposition: "active", retry_after_seconds: null }),
+      ).text,
+    ).toBe("A sync is already running.");
+    // Older servers don't say whether the sync is new: name the job's status.
+    expect(syncOutcome(job("queued"))).toEqual({
+      started: false,
+      text: "Sync requested",
+    });
+    expect(syncOutcome(job("completed")).text).toBe("Sync requested");
+    expect(syncOutcome(job("running")).text).toBe("Sync running");
+    expect(syncOutcome(job("failed")).text).toBe("The last sync failed.");
   });
 });

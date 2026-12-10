@@ -268,7 +268,7 @@
 
 @media (max-width: 22.5rem) {
   .gr-doc-bar-pill {
-    padding: 0 0.6em;
+    padding: 0 0.35em;
   }
 }
 
@@ -404,6 +404,42 @@
 
 .gr-doc-main table:not([data-model-table]) tbody tr:hover td {
   background: color-mix(in srgb, var(--color-text) 3%, transparent);
+}
+
+@container (max-width: 36rem) {
+  .gr-root .gr-doc-main h1 {
+    font-size: min(calc(1.9 * var(--text-heading)), 18cqi);
+    overflow-wrap: anywhere;
+  }
+}
+
+.gr-doc-tablewrap {
+  container-type: inline-size;
+}
+
+@container (max-width: 36rem) {
+  .gr-doc-main
+    table:not([data-model-table]):has(
+      > thead > tr > th:nth-child(2):last-child
+    ) {
+    table-layout: fixed;
+
+    & :is(th, td),
+    & td:first-child:has(> code:only-child) {
+      min-width: 0;
+      padding-inline-end: 0.5em;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    & td:first-child code {
+      overflow-wrap: anywhere;
+    }
+
+    & th:first-child {
+      width: clamp(42%, 8rem, 50%);
+    }
+  }
 }
 
 .gr-doc-actions-row .gr-doc-actions {

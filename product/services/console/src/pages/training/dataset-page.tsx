@@ -12,8 +12,10 @@ import { RecordsPreview } from "@/components/training/records-preview";
 import { AddSourceDialog } from "@/components/training/add-source-dialog";
 import {
   ImportsTable,
+  sourceSyncLabel,
   SourcesTable,
 } from "@/components/training/sources-table";
+import { StatusBadge } from "@/components/training/status-badge";
 import { BackLink, TableCard } from "@/components/training/training-ui";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,11 +28,22 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TabsContent } from "@/components/ui/tabs";
-import { useDataset, useImports, useSources } from "@/hooks/use-grad";
+import {
+  useDataset,
+  useDatasetImports,
+  useDatasetVersions,
+  isMissingDataset,
+  useSources,
+  versionsUnsupported,
+} from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
+import {
+  recordVersions,
+  type DatasetVersion,
+} from "@/lib/grad/dataset-versions";
 import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
-import type { Dataset, ImportJob } from "@/lib/grad/types";
+import type { Dataset } from "@/lib/grad/types";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -58,7 +71,7 @@ export const DatasetPage = () => {
 };
 
 const DatasetPageBody = ({ name }: { name: string }) => {
-  const dataset = useDataset(name);
+  const dataset = useDataset(name, { watch: true });
 
   if (dataset.isPending) {
     return (
@@ -71,7 +84,19 @@ const DatasetPageBody = ({ name }: { name: string }) => {
     );
   }
 
-  if (dataset.isError) {
+  // A dataset deleted while the page is open shows as missing; any other
+  // failed background refetch keeps the cached dataset (and open dialogs).
+  if (isMissingDataset(dataset.error)) {
+    return (
+      <ConsolePage page="training" title={name} back={back}>
+        <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
+          This dataset doesn&apos;t exist. It may have been deleted.
+        </p>
+      </ConsolePage>
+    );
+  }
+
+  if (dataset.data === undefined) {
     return (
       <ConsolePage page="training" title={name} back={back}>
         <LoadFailed
@@ -102,21 +127,48 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   });
   const { selectedOrganization } = useProductContext();
   const sources = useSources();
-  const imports = useImports();
+  const imports = useDatasetImports(dataset.name);
+  const versions = useDatasetVersions(dataset.name);
   const [pushOpen, setPushOpen] = useState(false);
   const [trainOpen, setTrainOpen] = useState(false);
   const [addSourceOpen, setAddSourceOpen] = useState(false);
+  // Versions the records API refused (a superseded version below the loaded
+  // history pages, say), with the server's reason: they leave the picker and
+  // the page shows the current one. A new ready version or history forgets them.
+  const [refusals, setRefusals] = useState<{
+    readyVersion: number;
+    history: unknown;
+    reasons: Readonly<Record<number, string>>;
+  }>({
+    readyVersion: dataset.readyVersion,
+    history: versions.data,
+    reasons: {},
+  });
+  const unreadable =
+    refusals.readyVersion === dataset.readyVersion &&
+    refusals.history === versions.data
+      ? refusals.reasons
+      : {};
   const canManage = canManageOrganization(selectedOrganization);
   const integrations = TRAINING_AVAILABLE;
   const canAddSource = canManage && integrations;
   const tab = search.tab ?? "records";
-  const version = search.version ?? dataset.version;
+  const history = versions.data
+    ? {
+        versions: versions.data.pages.flatMap((page) => page.data),
+        complete: !versions.hasNextPage,
+      }
+    : undefined;
+  const records = recordVersions({
+    requested: search.version,
+    readyVersion: dataset.readyVersion,
+    latestVersion: dataset.version,
+    history,
+    unreadable,
+  });
   const benchmarkName = benchmarkNameOf(dataset.metadata);
   const ownSources = (sources.data ?? []).filter(
     (source) => source.dataset === dataset.name,
-  );
-  const ownImports = (imports.data ?? []).filter(
-    (job) => job.dataset === dataset.name,
   );
 
   const show = (next: { tab?: DatasetTab; version?: number }) =>
@@ -140,7 +192,12 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
             Push records
           </Button>
           <Button
-            disabled={dataset.version === 0}
+            disabled={dataset.readyVersion === 0}
+            title={
+              dataset.version > 0 && dataset.readyVersion === 0
+                ? "The first version is being prepared."
+                : undefined
+            }
             onClick={() => setTrainOpen(true)}
           >
             <FlaskConical />
@@ -155,25 +212,51 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         onValueChange={(next) => show({ tab: next })}
       >
         <TabsContent value="records">
-          {dataset.version === 0 ? (
+          {dataset.readyVersion === 0 ? (
             <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
-              No records yet. Push a file with the CLI or sync a source to
-              create the first version.
+              {dataset.version === 0
+                ? "No records yet. Push a file with the CLI or sync a source to create the first version."
+                : "The first version is being prepared. Check the Versions tab for its status."}
             </p>
           ) : (
-            <RecordsPreview
-              dataset={dataset.name}
-              versions={dataset.version}
-              version={version}
-              onVersionChange={(next) => show({ version: next })}
-            />
+            <div className="space-y-3">
+              {records.notice ? (
+                <p
+                  role="status"
+                  className="rounded-xl border bg-card p-4 text-sm text-muted-foreground"
+                >
+                  {records.notice}
+                </p>
+              ) : null}
+              <RecordsPreview
+                dataset={dataset.name}
+                versions={records.options}
+                current={dataset.readyVersion}
+                version={records.version}
+                onVersionChange={(next) => show({ version: next })}
+                onVersionUnreadable={(refused, reason) => {
+                  if (unreadable[refused] === reason) return;
+                  setRefusals({
+                    readyVersion: dataset.readyVersion,
+                    history: versions.data,
+                    reasons: { ...unreadable, [refused]: reason },
+                  });
+                }}
+                {...(versions.hasNextPage
+                  ? {
+                      onLoadEarlier: () => void versions.fetchNextPage(),
+                      loadingEarlier: versions.isFetchingNextPage,
+                      loadEarlierFailed: versions.isFetchNextPageError,
+                    }
+                  : {})}
+              />
+            </div>
           )}
         </TabsContent>
 
         <TabsContent value="versions">
           <VersionsTable
             dataset={dataset}
-            imports={ownImports}
             onView={(next) => show({ tab: "records", version: next })}
           />
         </TabsContent>
@@ -231,8 +314,15 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
         <TabsContent value="imports">
           {imports.isPending ? (
             <Skeleton className="h-40 w-full rounded-xl" />
-          ) : ownImports.length ? (
-            <ImportsTable imports={ownImports} />
+          ) : imports.isError && !imports.data ? (
+            <LoadFailed
+              subject="imports"
+              retrying={imports.isFetching}
+              onRetry={() => void imports.refetch()}
+              className="rounded-xl border bg-card"
+            />
+          ) : imports.data?.length ? (
+            <ImportsTable imports={imports.data} />
           ) : (
             <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
               No recent imports.
@@ -268,78 +358,158 @@ const DatasetDetail = ({ dataset }: { dataset: Dataset }) => {
   );
 };
 
+const VERSION_KIND: Partial<Record<string, string>> = {
+  created: "Dataset created",
+  push: "Record push",
+  import: "Import",
+  sync: "Source sync",
+  score: "Scoring",
+  filter: "Filtered view",
+  unknown: "Unknown",
+};
+
+const VERSION_STATE: Partial<
+  Record<string, { label: string; tone: "active" | "success" | "neutral" }>
+> = {
+  pending: { label: "Pending", tone: "active" },
+  ready: { label: "Ready", tone: "success" },
+  superseded: { label: "Superseded", tone: "neutral" },
+};
+
+const VersionChanges = ({ counts }: { counts: DatasetVersion["counts"] }) => {
+  if (counts?.new_rows !== undefined || counts?.updated_rows !== undefined) {
+    return (
+      <>
+        {formatCount(counts.new_rows ?? 0)} new,{" "}
+        {formatCount(counts.updated_rows ?? 0)} updated
+      </>
+    );
+  }
+
+  return counts?.written_rows === undefined
+    ? "—"
+    : `${formatCount(counts.written_rows)} written`;
+};
+
 const VersionsTable = ({
   dataset,
-  imports,
   onView,
 }: {
   dataset: Dataset;
-  imports: readonly ImportJob[];
   onView: (version: number) => void;
 }) => {
-  const byVersion = new Map(
-    imports.flatMap((job) =>
-      job.datasetVersion ? [[job.datasetVersion, job] as const] : [],
-    ),
-  );
-  const versions = Array.from(
-    { length: dataset.version },
-    (_, index) => dataset.version - index,
-  );
+  const versions = useDatasetVersions(dataset.name);
 
-  return versions.length ? (
+  if (versions.isPending)
+    return <Skeleton className="h-40 w-full rounded-xl" />;
+  if (isMissingDataset(versions.error))
+    return (
+      <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
+        This dataset doesn&apos;t exist. It may have been deleted.
+      </p>
+    );
+  if (versions.isError && !versions.data && versionsUnsupported(versions.error))
+    return (
+      <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
+        Version history needs a newer Grad server. Records are still browsable
+        by version on the Records tab.
+      </p>
+    );
+  if (versions.isError && !versions.data) {
+    return (
+      <LoadFailed
+        subject="versions"
+        retrying={versions.isFetching}
+        onRetry={() => void versions.refetch()}
+        className="rounded-xl border bg-card"
+      />
+    );
+  }
+  const data = versions.data?.pages.flatMap((page) => page.data) ?? [];
+
+  return data.length ? (
     <TableCard label="Versions">
       <Table>
         <TableHeader className="bg-muted/40">
           <TableRow className="hover:bg-transparent">
             <TableHead className="h-11 pl-5">Version</TableHead>
-            <TableHead className="h-11">Added by</TableHead>
-            <TableHead className="h-11 text-right">Records added</TableHead>
+            <TableHead className="h-11">Produced by</TableHead>
+            <TableHead className="h-11">Status</TableHead>
+            <TableHead className="h-11 text-right">Changes</TableHead>
+            <TableHead className="h-11 text-right">Total records</TableHead>
             <TableHead className="h-11">Created</TableHead>
             <TableHead className="h-11 pr-5 text-right" />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {versions.map((version) => {
-            const job = byVersion.get(version);
-
-            return (
-              <TableRow key={version}>
-                <TableCell className="h-12 pl-5 font-medium tabular-nums">
-                  v{version}
-                  {version === dataset.version ? (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      current
-                    </span>
-                  ) : null}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {job
-                    ? job.source.kind === "upload"
-                      ? "CLI / file push"
-                      : "Import or sync"
-                    : "—"}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {job ? formatCount(job.importedCount) : "—"}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  <Timestamp value={job?.updatedAt} />
-                </TableCell>
-                <TableCell className="pr-5 text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onView(version)}
-                  >
-                    View records
-                  </Button>
-                </TableCell>
-              </TableRow>
-            );
-          })}
+          {data.map((version) => (
+            <TableRow key={version.version}>
+              <TableCell className="h-12 pl-5 font-medium tabular-nums">
+                v{version.version}
+                {version.version === dataset.readyVersion ? (
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    current
+                  </span>
+                ) : null}
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                {version.kind === "sync"
+                  ? sourceSyncLabel(version.provider)
+                  : (VERSION_KIND[version.kind] ?? version.kind)}
+              </TableCell>
+              <TableCell>
+                <StatusBadge
+                  {...(VERSION_STATE[version.state] ?? {
+                    label: version.state,
+                    tone: "neutral",
+                  })}
+                />
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                <VersionChanges counts={version.counts} />
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {version.record_count === null
+                  ? "—"
+                  : `${version.record_count_exact ? "" : "~"}${formatCount(version.record_count)}`}
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                <Timestamp value={version.created_at} />
+              </TableCell>
+              <TableCell className="pr-5 text-right">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={version.state !== "ready" || version.version === 0}
+                  onClick={() => onView(version.version)}
+                >
+                  View records
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
         </TableBody>
       </Table>
+      {versions.hasNextPage ? (
+        <div className="p-4 text-center">
+          {versions.isFetchNextPageError && !versions.isFetchingNextPage ? (
+            <p role="alert" className="mb-2 text-xs text-destructive">
+              Couldn&apos;t load earlier versions.
+            </p>
+          ) : null}
+          <Button
+            variant="outline"
+            disabled={versions.isFetchingNextPage}
+            onClick={() => void versions.fetchNextPage()}
+          >
+            {versions.isFetchingNextPage
+              ? "Loading…"
+              : versions.isFetchNextPageError
+                ? "Retry"
+                : "Load earlier versions"}
+          </Button>
+        </div>
+      ) : null}
     </TableCard>
   ) : (
     <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">

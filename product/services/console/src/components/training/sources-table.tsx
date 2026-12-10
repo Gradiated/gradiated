@@ -1,7 +1,9 @@
+import { newIdempotencyKey } from "@gradiated/grad";
 import { Link } from "@tanstack/react-router";
 import { LoaderCircle, Plus, RefreshCw } from "@/components/pixel-icons";
 import { toast } from "sonner";
 
+import type { components } from "@/api/grad-dataset-schema";
 import { Timestamp } from "@/components/timestamp";
 import {
   ImportStatusBadge,
@@ -20,7 +22,9 @@ import {
 import { useSyncSource } from "@/hooks/use-grad";
 import { formatCount, formatCronSchedule } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
-import type { ImportJob, Source } from "@/lib/grad/types";
+import type { Source } from "@/lib/grad/types";
+
+type ImportJob = components["schemas"]["ImportJob"];
 
 const PROVIDER_LABEL: Partial<Record<Source["provider"]["kind"], string>> = {
   langfuse: "Langfuse",
@@ -28,6 +32,49 @@ const PROVIDER_LABEL: Partial<Record<Source["provider"]["kind"], string>> = {
   braintrust: "Braintrust",
   posthog: "PostHog",
   gradiated: "Gradiated traces",
+};
+
+export const sourceSyncLabel = (provider: unknown) => {
+  if (typeof provider !== "string") return "Source sync";
+  const label = PROVIDER_LABEL[provider as Source["provider"]["kind"]];
+
+  return label ? `${label} sync` : "Source sync";
+};
+
+/**
+ * What a Sync now click did. Grad returns the running sync, or the last one
+ * when it started under a minute ago, instead of starting another, and says
+ * which in `sync_request`. Older servers don't, so their reply only names the
+ * job's status.
+ */
+export const syncOutcome = (
+  job: ImportJob,
+): { started: boolean; text: string } => {
+  const request = job.sync_request;
+  const running = job.status === "queued" || job.status === "running";
+  if (!request)
+    return {
+      started: false,
+      text:
+        job.status === "running"
+          ? "Sync running"
+          : job.status === "failed"
+            ? "The last sync failed."
+            : "Sync requested",
+    };
+  if (request.disposition === "queued")
+    return { started: true, text: "Sync queued" };
+  if (running) return { started: false, text: "A sync is already running." };
+  const last =
+    job.status === "failed" ? "The last sync failed." : "Synced recently.";
+
+  return {
+    started: false,
+    text:
+      request.retry_after_seconds == null
+        ? `${last} Try again in a minute.`
+        : `${last} Next sync available in ${request.retry_after_seconds}s.`,
+  };
 };
 
 export const SourcesTable = ({
@@ -75,7 +122,7 @@ export const SourcesTable = ({
               const syncing =
                 source.lastSync?.status === "queued" ||
                 source.lastSync?.status === "running" ||
-                (sync.isPending && sync.variables === source.id);
+                (sync.isPending && sync.variables?.id === source.id);
               const schedule = source.schedule
                 ? formatCronSchedule(source.schedule)
                 : null;
@@ -179,9 +226,19 @@ export const SourcesTable = ({
                           : "Only workspace admins can sync sources."
                       }
                       onClick={() =>
-                        sync.mutate(source.id, {
-                          onSuccess: () => toast.success("Sync started"),
-                        })
+                        sync.mutate(
+                          {
+                            id: source.id,
+                            idempotencyKey: newIdempotencyKey(),
+                          },
+                          {
+                            onSuccess: (job) => {
+                              const outcome = syncOutcome(job);
+                              if (outcome.started) toast.success(outcome.text);
+                              else toast.info(outcome.text);
+                            },
+                          },
+                        )
                       }
                     >
                       {syncing ? (
@@ -225,10 +282,60 @@ const importOrigin = (job: ImportJob) => {
 
     return name ? `Benchmark ${benchmarkLabel(name)}` : "Benchmark";
   }
-  if (kind === "source") return "Source sync";
+  if (isSourceSync(job)) return sourceSyncLabel(job.source.provider);
 
   return CONNECTOR_LABEL[job.connector];
 };
+
+const isSourceSync = (job: ImportJob) =>
+  job.source.kind === "source" || typeof job.source.source_id === "string";
+
+const SyncDetails = ({ sync }: { sync: NonNullable<ImportJob["sync"]> }) => (
+  <details className="mt-1.5 text-xs text-muted-foreground">
+    <summary className="cursor-pointer">Sync details</summary>
+    <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+      {(
+        [
+          ["Fetched traces", sync.fetched_traces],
+          ["Fetched scores", sync.fetched_scores],
+          ["Filtered", sync.filtered_rows],
+          ["Deferred", sync.deferred_rows],
+          ["Sampled out", sync.sampled_out_rows],
+          ["Capped", sync.capped_rows],
+          ["Errors", sync.error_count],
+        ] as const
+      ).map(([label, count]) => (
+        <div key={label} className="contents">
+          <dt>{label}</dt>
+          <dd className="tabular-nums">{formatCount(count)}</dd>
+        </div>
+      ))}
+    </dl>
+    {sync.to ? (
+      <p>
+        Read{" "}
+        {sync.from ? <Timestamp value={sync.from} /> : "from the beginning"}{" "}
+        through <Timestamp value={sync.to} />.
+      </p>
+    ) : sync.from ? (
+      <p>
+        Read from <Timestamp value={sync.from} />.
+      </p>
+    ) : null}
+    {sync.reconciled_from ? (
+      <p>
+        Reconciled from <Timestamp value={sync.reconciled_from} />.
+      </p>
+    ) : null}
+    {sync.has_more ? (
+      <p>
+        {sync.capped_rows > 0
+          ? "The record cap was reached. The rest syncs when the cap resets."
+          : "The rest of this batch continues in a follow-up sync."}
+      </p>
+    ) : null}
+  </details>
+);
 
 export const ImportsTable = ({
   imports,
@@ -241,7 +348,8 @@ export const ImportsTable = ({
         <TableRow className="hover:bg-transparent">
           <TableHead className="h-11 pl-5">Import</TableHead>
           <TableHead className="h-11">Status</TableHead>
-          <TableHead className="h-11 text-right">Added</TableHead>
+          <TableHead className="h-11 text-right">New</TableHead>
+          <TableHead className="h-11 text-right">Updated</TableHead>
           <TableHead className="h-11 text-right">Dropped</TableHead>
           <TableHead className="h-11">Version</TableHead>
           <TableHead className="h-11 pr-5">Started</TableHead>
@@ -252,22 +360,32 @@ export const ImportsTable = ({
           <TableRow key={job.id} className="align-top">
             <TableCell className="py-3 pl-5">
               <p className="font-medium">{importOrigin(job)}</p>
-              <p className="text-xs text-muted-foreground">
-                {CONNECTOR_LABEL[job.connector]} format
-              </p>
+              {!isSourceSync(job) ? (
+                <p className="text-xs text-muted-foreground">
+                  {CONNECTOR_LABEL[job.connector]} format
+                </p>
+              ) : null}
             </TableCell>
             <TableCell className="max-w-sm py-3 whitespace-normal">
               <ImportStatusBadge status={job.status} />
               {job.error ? (
                 <p className="mt-1.5 text-xs text-destructive">{job.error}</p>
               ) : null}
-              {job.dropReasons.length ? (
+              {job.sync &&
+              job.status === "completed" &&
+              !job.dataset_version ? (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  No dataset changes
+                </p>
+              ) : null}
+              {job.sync ? <SyncDetails sync={job.sync} /> : null}
+              {job.drop_reasons.length ? (
                 <details className="mt-1.5 text-xs text-muted-foreground">
                   <summary className="cursor-pointer">
                     Why rows were dropped
                   </summary>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                    {job.dropReasons.slice(0, 10).map((reason) => (
+                    {job.drop_reasons.slice(0, 10).map((reason) => (
                       <li key={reason}>{reason}</li>
                     ))}
                   </ul>
@@ -275,16 +393,19 @@ export const ImportsTable = ({
               ) : null}
             </TableCell>
             <TableCell className="py-3 text-right tabular-nums">
-              {formatCount(job.importedCount)}
+              {formatCount(job.sync?.new_rows ?? job.imported_count)}
+            </TableCell>
+            <TableCell className="py-3 text-right tabular-nums">
+              {job.sync ? formatCount(job.sync.updated_rows) : "—"}
             </TableCell>
             <TableCell className="py-3 text-right tabular-nums text-muted-foreground">
-              {formatCount(job.droppedCount)}
+              {formatCount(job.dropped_count)}
             </TableCell>
             <TableCell className="py-3 tabular-nums">
-              {job.datasetVersion ? `v${job.datasetVersion}` : "—"}
+              {job.dataset_version ? `v${job.dataset_version}` : "—"}
             </TableCell>
             <TableCell className="py-3 pr-5 text-muted-foreground">
-              <Timestamp value={job.createdAt} />
+              <Timestamp value={job.created_at} />
             </TableCell>
           </TableRow>
         ))}

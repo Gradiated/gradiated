@@ -1,149 +1,95 @@
 # Braintrust
 
 <DocsLead>
-  Sync Braintrust project logs, scores, and `expected` corrections into a
-  versioned dataset.
+  Bring Braintrust project logs, scores, and expected answers into a Grad
+  dataset you can inspect and train on.
 </DocsLead>
 
-## Field mapping
+## Sync your first spans
 
-Each root span in a Braintrust project becomes one record. `scores` carry over by name, and `expected` becomes `expected_output`:
+Start with a Braintrust project log that has a completed root span with an input and output. If you want to try filtering by quality, choose a span with a score as well.
 
-| Braintrust                        | `grad` record                      |
-| --------------------------------- | ---------------------------------- |
-| Span ID                           | `id` (merge key for late feedback) |
-| `input` / `output`                | `messages`                         |
-| `scores`                          | `scores`                           |
-| `expected`                        | `expected_output`                  |
-| `metadata` (model, version, user) | `metadata`                         |
-| `tags`                            | `metadata.tags`                    |
+### 1. Connect Braintrust
 
-## Tag spans and log feedback
-
-```ts
-import { initLogger } from "braintrust";
-
-const logger = initLogger({ projectName: "support-bot" });
-
-const spanId = await logger.traced(async (span) => {
-  const reply = "..."; // call the model
-  span.log({
-    input: question,
-    output: reply,
-    metadata: { model: "your-org/support-sft", version: "v42" },
-    tags: ["prod"],
-  });
-  return span.id;
-});
-
-logger.logFeedback({
-  id: spanId,
-  scores: { resolved: 0 },
-  expected: "Open Billing > Invoices and click Download.",
-  comment: "Pointed to the wrong menu",
-});
-```
-
-(In Python: `logger.log_feedback(id=span_id, scores=..., expected=..., comment=...)`.)
-
-## Connect Braintrust to `grad`
-
-Connect Braintrust with an API key that can read the project, then add a source (the project is required).
-
-<DocsCodeTabs>
-  <DocsCodeTab label="CLI">
+In Braintrust, open **Settings → API keys** and create a key as a user who can read the project. Grad prompts for the key. [Braintrust API authentication](https://docs.braintrust.dev/admin/authentication#api-authentication)
 
 ```bash
-grad integrations add braintrust --from-env # BRAINTRUST_API_KEY
-
-grad sources add support-prod --from braintrust --project support-bot --schedule "*/30 * * * *"
-grad sources sync src_01J9X --wait
+grad integrations add braintrust
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Python">
+The default host is `https://api.braintrust.dev`. For the EU data plane, pass `--host https://api-eu.braintrust.dev`. For a self-hosted data plane, pass its API URL with `--host`. For scripts, `--from-env` reads `BRAINTRUST_API_KEY`.
 
-```python
-import os
-from grad import Grad
+### 2. Choose a project
 
-client = Grad()
-integration = client.integrations.create(
-    "braintrust",
-    credentials={"api_key": os.environ["BRAINTRUST_API_KEY"]},
-)
-print(integration.test().status)
+Replace `PROJECT` with the project name or ID. Grad creates the `agent-traces` dataset if needed. Copy the source ID from the output. It starts with `src_`.
 
-source = client.datasets.get("support-prod").add_source(
-    integration="braintrust",
-    project="support-bot",
-    schedule="*/30 * * * *",
-)
-source.sync().wait()
+```bash
+grad sources add agent-traces --from braintrust \
+  --project "PROJECT"
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
+Use your integration name after `--from` if it differs from `braintrust`. To test with a subset, add `--filter 'tags=["grad-training"]'` and use a tag present on the root spans.
 
-```ts
-import { Grad } from "@gradiated/grad";
+### 3. Run a sync and check the dataset
 
-const grad = new Grad();
-const integration = await grad.integrations.create({
-  provider: "braintrust",
-  credentials: { apiKey: process.env.BRAINTRUST_API_KEY! },
-});
-console.log((await integration.test()).status);
+Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below.
 
-const dataset = await grad.datasets.get("support-prod");
-const source = await dataset.addSource({
-  integration: "braintrust",
-  project: "support-bot",
-  schedule: "*/30 * * * *",
-});
-await source.sync().wait();
+Replace `SOURCE_ID` with the ID you copied.
+
+```bash
+grad sources sync SOURCE_ID --wait
+grad datasets records agent-traces \
+  --table --limit 5
 ```
 
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
+Pick a record from the list and inspect the messages and feedback.
 
-```go
-integration, _ := client.Integrations.Create(ctx, grad.IntegrationParams{
-	Provider:    "braintrust",
-	Credentials: grad.Credentials{APIKey: os.Getenv("BRAINTRUST_API_KEY")},
-})
-_ = integration.Test(ctx)
-
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Integration: grad.IntegrationName("braintrust"),
-	Project:     "support-bot",
-	Schedule:    "*/30 * * * *",
-})
-_, _ = source.Sync(ctx).Wait(ctx)
+```bash
+grad datasets record agent-traces RECORD_ID --json
 ```
 
-  </DocsCodeTab>
-</DocsCodeTabs>
+## What ends up in the dataset
 
-`grad integrations add` tests the connection; from the SDKs, call `test()`. Rotate the keys later with `grad integrations update braintrust`; that also resumes a source paused after failed syncs.
+Grad imports one record per root span from the project's logs. If you use nested spans, log the input and final output on the root span.
 
-## Provider details
+| In Braintrust                          | In Grad                 |
+| -------------------------------------- | ----------------------- |
+| Root log row ID                        | `id`                    |
+| `input` and `output`                   | `messages`              |
+| `scores`                               | `scores`, keyed by name |
+| `expected`                             | `expected_output`       |
+| Session ID, thread ID, or root span ID | `session_id`            |
+| Span metadata, name, and tags          | `metadata`              |
 
-- **Hosts & project:** `https://api.braintrust.dev` (default), `https://api-eu.braintrust.dev` (EU), or a self-hosted data plane ([Private hosts](/docs/training/integrations/#private-self-hosted-providers)). `--project` takes the project ID or name.
-- **Server-side filters:** `tags`, `name`, `model`, `environment`, `version`, `release`, `metadata`, and `from`/`to` push down into Braintrust's SQL query; `user_id` and `session_id` filter after fetch.
-- **Late feedback:** Braintrust advances a span's transaction ID on every feedback update, so incremental syncs pick up edits of any age automatically.
+Braintrust gives a span a new transaction ID when feedback changes, so the next incremental sync can pick up updates to spans you previously synced. Expected answers are stored separately from the logged replies. Check which field your recipe uses if you want to train on the expected answers.
 
-## Filter before training
+## Keep the dataset up to date
 
-```python
-from grad import Grad
+Once the first sync brings in the records you expect, add a schedule. This syncs every 30 minutes in UTC.
 
-client = Grad()
-good = client.datasets.get("support-prod").filter(
-    scores={"resolved": ">=1"},
-    metadata={"version": "v42"},
-    name="support-prod-v42-good",
-)
-print(good.count())
+```bash
+grad sources update SOURCE_ID \
+  --schedule '*/30 * * * *'
 ```
+
+See [source filters and limits](/docs/training/integrations/#choose-which-traces-sync) to narrow what Grad imports.
+
+## Choose records to train on
+
+If your project logs a score called `resolved`, use it to keep the replies that resolved the request. Replace the score name and threshold with the ones you use.
+
+```bash
+grad datasets filter agent-traces \
+  --score 'resolved>=1' \
+  --name agent-traces-reviewed
+grad datasets records agent-traces-reviewed \
+  --table --limit 5
+grad train --plan \
+  --dataset agent-traces-reviewed \
+  --name agent-traces-sft \
+  --recipe sft --thinking off
+```
+
+Check the assistant replies before training. The plan shows how many records the recipe can use and estimates the cost. See the [training overview](/docs/training/) to start the run.
+
+To automate sync and training from your application, use the [SDK examples](/docs/training/integrations/langfuse/#sync-and-train-from-an-sdk) with your Braintrust source ID. The examples train on the source dataset directly.

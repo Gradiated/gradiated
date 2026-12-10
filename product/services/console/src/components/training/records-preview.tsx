@@ -5,7 +5,7 @@ import {
   MessagesSquare,
   Wrench,
 } from "@/components/pixel-icons";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import { OptionSelect } from "@/components/option-select";
 import { TraceView } from "@/components/report/trace-view";
@@ -15,6 +15,7 @@ import {
   TableCard,
 } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -24,6 +25,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useDatasetRecords } from "@/hooks/use-grad";
+import { versionRefusal } from "@/lib/grad/dataset-versions";
+import {
+  GRAD_ERROR_GUIDANCE,
+  gradErrorCode,
+  gradErrorMessage,
+} from "@/lib/grad/errors";
 import { formatCount } from "@/lib/grad/format";
 import {
   recordDetails,
@@ -380,15 +387,39 @@ export const RecordsTable = ({
 export const RecordsPreview = ({
   dataset,
   versions,
+  current,
   version,
   onVersionChange,
+  onVersionUnreadable,
+  onLoadEarlier,
+  loadingEarlier = false,
+  loadEarlierFailed = false,
 }: {
   dataset: string;
-  versions: number;
+  /** Readable versions, newest first. */
+  versions: readonly number[];
+  /** The dataset's current (newest ready) version. */
+  current: number;
   version: number;
   onVersionChange: (version: number) => void;
+  /** The records API refused this (non-current) version, with its reason. */
+  onVersionUnreadable?: (version: number, reason: string) => void;
+  /** Loads another page of version history, when there is one. */
+  onLoadEarlier?: () => void;
+  loadingEarlier?: boolean;
+  /** The last page of history failed to load; the loaded versions stay. */
+  loadEarlierFailed?: boolean;
 }) => {
   const records = useDatasetRecords(dataset, version);
+  const refusal =
+    records.isError && version !== current
+      ? versionRefusal(records.error)
+      : null;
+  useEffect(() => {
+    if (refusal) onVersionUnreadable?.(version, refusal);
+  }, [refusal, version, onVersionUnreadable]);
+  const partMissing =
+    records.isError && gradErrorCode(records.error) === "dataset_part_missing";
   const rows = records.data?.pages.flatMap((page) => page.data) ?? [];
   const total = records.data?.pages[0]?.total;
 
@@ -403,22 +434,49 @@ export const RecordsPreview = ({
         <OptionSelect
           label="Dataset version"
           value={String(version)}
-          options={Array.from({ length: versions }, (_, index) => {
-            const value = versions - index;
-
-            return {
-              value: String(value),
-              label:
-                value === versions
-                  ? `Version ${value} (current)`
-                  : `Version ${value}`,
-            };
-          })}
+          options={versions.map((value) => ({
+            value: String(value),
+            label:
+              value === current
+                ? `Version ${value} (current)`
+                : `Version ${value}`,
+          }))}
           onValueChange={(value) => onVersionChange(Number(value))}
           className="min-w-44 bg-card"
         />
+        {onLoadEarlier ? (
+          <>
+            {loadEarlierFailed && !loadingEarlier ? (
+              <span role="alert" className="text-xs text-destructive">
+                Couldn&apos;t load earlier versions.
+              </span>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={loadingEarlier}
+              onClick={onLoadEarlier}
+            >
+              {loadingEarlier
+                ? "Loading…"
+                : loadEarlierFailed
+                  ? "Retry"
+                  : "Load earlier versions"}
+            </Button>
+          </>
+        ) : null}
       </div>
-      {records.isError ? (
+      {partMissing ? (
+        <p
+          role="alert"
+          className="rounded-xl border bg-card p-5 text-sm text-destructive"
+        >
+          {gradErrorMessage(
+            records.error,
+            GRAD_ERROR_GUIDANCE.dataset_part_missing,
+          )}
+        </p>
+      ) : records.isError ? (
         <LoadFailed
           subject="records"
           retrying={records.isFetching}

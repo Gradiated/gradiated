@@ -217,11 +217,14 @@ healthy. S3 versioning keeps previous entry points for recovery.
   and reviews each PR as the `gradiated-review` GitHub App (app id 5394141).
   Each reviewer comments immediately upon finishing; the gate approves once both
   Claude and Codex pass without blocking P0/P1 findings (P2/P3 findings and
-  unresolved review comments do not block approval), every earlier P0/P1
-  finding was followed by a clean review of a newer commit from that reviewer,
-  and neither reviewer failed on the latest commit. Otherwise it leaves a comment review
-  listing what is outstanding. Comment `@gradiated-review` (or `/review`, or
-  `/review --force`) on a PR, with write access, to re-check or re-run reviews.
+  unresolved P2/P3 comments do not block approval), every earlier P0/P1
+  finding was addressed (followed by a clean review, or withdrawn/downgraded by
+  a reply re-check) or had its thread resolved by a collaborator with write
+  access, and neither reviewer failed on the latest commit. Otherwise it leaves
+  a comment review listing what is outstanding. Comment `@gradiated-review` (or
+  `/review`) with write access to re-check immediately, or `/rereview`
+  (`/review --force`) to force both reviewers to re-run even when threads are
+  resolved.
   GitHub cannot send review requests to apps. The rule is documented at the top
   of the workflow. The app's private key (`AI_REVIEW_APP_PRIVATE_KEY`) and
   gateway bearer key (`INTERNAL_AI_GATEWAY_API_KEY`) live in the

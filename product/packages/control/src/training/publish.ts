@@ -28,6 +28,7 @@ import {
   type GradArtifact,
   type GradArtifacts,
 } from "./grad.js";
+import { OWNED_MODEL_NAME, TAKEN_MODEL_NAME } from "./model-names.js";
 import { createPublishStore } from "./publish-store.js";
 import type { AdapterQualifier, QualificationLock } from "./qualification.js";
 import type { TaskRecord, TaskVersionRecord } from "./records.js";
@@ -45,6 +46,7 @@ export type PublishErrorCode =
   | "base_revision_mismatch"
   | "invalid_artifact"
   | "model_base_mismatch"
+  | "model_name_taken"
   | "version_name_taken"
   | "version_in_production";
 
@@ -52,8 +54,9 @@ export class PublishError extends Error {
   constructor(
     readonly code: PublishErrorCode,
     message: string,
+    cause?: unknown,
   ) {
-    super(message);
+    super(message, cause === undefined ? undefined : { cause });
     this.name = "PublishError";
   }
 }
@@ -186,11 +189,33 @@ const HEAD_NOUNS: Record<HeadFormat, string> = {
 };
 
 // grad names bases by catalog ID and Hugging Face repo; serving names them by
-// its own catalog ID. Configured bases win, then the catalog's training profiles.
-export const servingBase = (
+// its own catalog ID. Configured bases win, then catalog models that have both
+// a training profile and a live serving pool ("serving" in supportedUses).
+const servableAdapterBaseIds = (
+  configured: ServingBases,
+  exclude?: { baseModel: string; repo: string | null | undefined },
+): string[] => [
+  ...new Set([
+    ...Object.entries(configured)
+      .filter(
+        ([key, item]) =>
+          !exclude ||
+          key !== exclude.baseModel ||
+          item.repository === exclude.repo,
+      )
+      .map(([, item]) => item.model_id),
+    ...(MODEL_CATALOG as readonly CatalogEntry[])
+      .filter(
+        (model) => model.training && model.supportedUses.includes("serving"),
+      )
+      .map((model) => model.id),
+  ]),
+];
+
+const resolveServingBase = (
   manifest: Pick<
     GradManifest,
-    "base_model" | "base_model_repo" | "base_model_revision"
+    "base_model" | "base_model_repo" | "base_model_revision" | "format"
   > & { base_model: string },
   configured: ServingBases = {},
 ): ServingBase => {
@@ -200,6 +225,7 @@ export const servingBase = (
     : (MODEL_CATALOG as readonly CatalogEntry[]).find(
         (model) =>
           model.training &&
+          model.supportedUses.includes("serving") &&
           (model.training.model ?? model.id) === manifest.base_model_repo,
       );
   const base: ServingBase | undefined = override
@@ -213,11 +239,34 @@ export const servingBase = (
         repository: entry.training.model ?? entry.id,
         revision: entry.training.revision,
       };
-  if (!base || (override && override.repository !== manifest.base_model_repo))
+  if (!base || (override && override.repository !== manifest.base_model_repo)) {
+    const servable = servableAdapterBaseIds(configured, {
+      baseModel: manifest.base_model,
+      repo: manifest.base_model_repo,
+    });
+    const label =
+      manifest.format === "cartridge"
+        ? "Hosted base models (where cartridge serving is enabled)"
+        : "Hosted LoRA base models";
+    const supported = servable.length
+      ? ` ${label}: ${servable.join(", ")}.`
+      : "";
     throw new PublishError(
       "base_model_not_servable",
-      `No Gradiated serving pool hosts adapters for ${manifest.base_model_repo ?? manifest.base_model}.`,
+      `No Gradiated Cloud serving pool hosts adapters for ${manifest.base_model_repo ?? manifest.base_model}.${supported}`,
     );
+  }
+  return base;
+};
+
+export const servingBase = (
+  manifest: Pick<
+    GradManifest,
+    "base_model" | "base_model_repo" | "base_model_revision" | "format"
+  > & { base_model: string },
+  configured: ServingBases = {},
+): ServingBase => {
+  const base = resolveServingBase(manifest, configured);
   if (manifest.base_model_revision !== base.revision)
     throw new PublishError(
       "base_revision_mismatch",
@@ -424,6 +473,7 @@ export const createArtifactPublisher = ({
               base_model: manifest.base_model ?? artifact.base_model,
               base_model_repo: manifest.base_model_repo ?? null,
               base_model_revision: manifest.base_model_revision ?? null,
+              format: artifact.format,
             },
             servingBases,
           );
@@ -626,6 +676,76 @@ export const createArtifactPublisher = ({
         artifact.id,
       );
       if (existing) {
+        // Re-check serving-base eligibility against the saved version's target
+        // before retrying a pending version so versions whose serving pool was
+        // removed or re-pointed fail fast without doing an S3 HEAD or rejecting
+        // a valid base-revision rollout.
+        if (existing.status !== "available") {
+          const isHead =
+            artifact.format === "router_bundle" ||
+            artifact.format === "decision_bundle";
+          const savedBaseModelId = existing.baseModelId;
+          if (isHead) {
+            const backbones = headBackbones[artifact.format as HeadFormat];
+            const configured = backbones
+              ? Object.values(backbones).find(
+                  (base) => base.model_id === savedBaseModelId,
+                )
+              : undefined;
+            if (!configured) {
+              const noun = HEAD_NOUNS[artifact.format as HeadFormat];
+              throw new PublishError(
+                "base_model_not_servable",
+                `No Gradiated Cloud serving pool hosts ${noun}s for ${savedBaseModelId ?? artifact.base_model}.`,
+              );
+            }
+            if (!(await store.modelExists(configured.model_id))) {
+              throw new PublishError(
+                "format_not_servable_yet",
+                `Gradiated Cloud does not serve ${artifact.format} artifacts yet: the model ${configured.model_id} is not in the catalog.`,
+              );
+            }
+          } else {
+            const parsedManifest = GradManifestSchema.safeParse(
+              artifact.manifest,
+            );
+            if (!parsedManifest.success)
+              throw invalid("The artifact's manifest is missing or invalid.");
+            const manifestBaseRepo =
+              parsedManifest.data.base_model_repo ?? null;
+            const manifestBaseModel =
+              parsedManifest.data.base_model ?? artifact.base_model;
+            const resolved = resolveServingBase(
+              {
+                base_model: manifestBaseModel,
+                base_model_repo: manifestBaseRepo,
+                base_model_revision: null,
+                format: artifact.format,
+              },
+              servingBases,
+            );
+            if (savedBaseModelId !== resolved.modelId) {
+              const servable = servableAdapterBaseIds(servingBases);
+              if (!savedBaseModelId || !servable.includes(savedBaseModelId)) {
+                const label =
+                  artifact.format === "cartridge"
+                    ? "Hosted base models (where cartridge serving is enabled)"
+                    : "Hosted LoRA base models";
+                const supported = servable.length
+                  ? ` ${label}: ${servable.join(", ")}.`
+                  : "";
+                throw new PublishError(
+                  "base_model_not_servable",
+                  `No Gradiated Cloud serving pool hosts adapters for ${savedBaseModelId ?? manifestBaseRepo ?? manifestBaseModel}.${supported}`,
+                );
+              }
+              throw new PublishError(
+                "model_base_mismatch",
+                `The model ${existingTask.name} serves ${savedBaseModelId}; this artifact adapts ${resolved.modelId}.`,
+              );
+            }
+          }
+        }
         const { version, ...qualification } = await qualify(existing);
         return { task: existingTask, version, created: false, qualification };
       }
@@ -634,7 +754,11 @@ export const createArtifactPublisher = ({
         workspaceId,
         taskName.data,
       );
-      if (problem) throw new ControlServiceError("conflict", problem);
+      if (problem) {
+        if (problem === TAKEN_MODEL_NAME || problem === OWNED_MODEL_NAME)
+          throw new PublishError("model_name_taken", problem);
+        throw new ControlServiceError("conflict", problem);
+      }
     }
 
     const { adapter, base } = await verifiedAdapter(
@@ -656,6 +780,12 @@ export const createArtifactPublisher = ({
       name: versionName.data,
       adapter,
     });
+    if (inserted.outcome === "model_name_taken")
+      throw new PublishError(
+        "model_name_taken",
+        TAKEN_MODEL_NAME,
+        inserted.cause,
+      );
     if (inserted.outcome === "base_mismatch")
       throw new PublishError(
         "model_base_mismatch",

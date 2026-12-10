@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { tasks, taskVersions } from "../src/db/schema/index.js";
+import { tasks, taskVersions, workspaces } from "../src/db/schema/index.js";
 import {
   createArtifactPublisher,
   servingBase,
@@ -16,6 +17,9 @@ import type { AdapterQualifier } from "../src/training/qualification.js";
 import { createTestDatabase, type TestDatabase } from "./support/postgres.js";
 import { seedTrainingTask } from "./support/training.js";
 
+const SERVED_MODEL_ID = "z-ai/glm-5.3-flash";
+const SERVED_REPO = "zai-org/GLM-5.3-Flash-BF16";
+const SERVED_REVISION = "a5b45eb41df6402735dedc900be14a42e8d5e538";
 const QWEN_REPO = "Qwen/Qwen3-0.6B";
 const QWEN_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca";
 
@@ -28,9 +32,9 @@ const loraManifest = (
   format: "peft_lora",
   format_version: 2,
   recipe_kind: "sft",
-  base_model: "qwen/qwen3-0.6b",
-  base_model_repo: QWEN_REPO,
-  base_model_revision: QWEN_REVISION,
+  base_model: SERVED_MODEL_ID,
+  base_model_repo: SERVED_REPO,
+  base_model_revision: SERVED_REVISION,
   deployable: true,
   adapter: { kind: "lora", rank, alpha: rank, target_modules: ["q_proj"] },
   ...overrides,
@@ -44,9 +48,9 @@ const cartridgeManifest = (
   format: "cartridge",
   format_version: 2,
   recipe_kind: "cartridge",
-  base_model: "qwen/qwen3-0.6b",
-  base_model_repo: QWEN_REPO,
-  base_model_revision: QWEN_REVISION,
+  base_model: SERVED_MODEL_ID,
+  base_model_repo: SERVED_REPO,
+  base_model_revision: SERVED_REVISION,
   deployable: true,
   num_tokens: 4,
   hidden_size: 8,
@@ -185,7 +189,7 @@ describe("publishing grad artifacts", () => {
     routerBackbones?: HeadBackbones;
     decisionBackbones?: HeadBackbones;
   } = {}) => {
-    const member = await seedTrainingTask(db.database, "Qwen/Qwen3-0.6B");
+    const member = await seedTrainingTask(db.database, SERVED_MODEL_ID);
     // The real catalog row, which no one calls by name: publishing resolves it as
     // the router versions' base.
     if (Object.keys(backbones).length)
@@ -261,7 +265,7 @@ describe("publishing grad artifacts", () => {
         source: "run",
         format: (manifest.format as string | undefined) ?? "peft_lora",
         recipe_kind: (manifest.recipe_kind as string | undefined) ?? "sft",
-        base_model: "qwen/qwen3-0.6b",
+        base_model: SERVED_MODEL_ID,
         key: `artifacts/${member.workspaceId}/${sha256}`,
         sha256,
         size_bytes: sizeBytes,
@@ -295,7 +299,7 @@ describe("publishing grad artifacts", () => {
     expect(result).toMatchObject({
       created: true,
       qualification: { outcome: "passed" },
-      task: { name: "fast-diff-merge", baseModelId: "Qwen/Qwen3-0.6B" },
+      task: { name: "fast-diff-merge", baseModelId: SERVED_MODEL_ID },
       version: { name: "2026-11-26-1", status: "available" },
     });
     expect(result.version.adapter).toEqual({
@@ -304,8 +308,8 @@ describe("publishing grad artifacts", () => {
       sha256: artifact.sha256,
       size_bytes: artifact.size_bytes,
       rank: 2,
-      base_model_revision: QWEN_REVISION,
-      validated_base_model_revision: QWEN_REVISION,
+      base_model_revision: SERVED_REVISION,
+      validated_base_model_revision: SERVED_REVISION,
       source: {
         kind: "grad",
         artifact_id: artifact.id,
@@ -366,6 +370,21 @@ describe("publishing grad artifacts", () => {
       }) as Parameters<typeof servingBase>[0];
 
     expect(
+      servingBase(manifest(SERVED_MODEL_ID, SERVED_REPO, SERVED_REVISION)),
+    ).toEqual({
+      modelId: SERVED_MODEL_ID,
+      repository: SERVED_REPO,
+      revision: SERVED_REVISION,
+    });
+
+    // Training-only catalog models (no "serving" in supportedUses) are refused
+    // up front instead of publishing and looping on no_capacity.
+    expect(() =>
+      servingBase(manifest("qwen/qwen3-0.6b", QWEN_REPO, QWEN_REVISION)),
+    ).toThrow(
+      /No Gradiated Cloud serving pool hosts adapters for Qwen\/Qwen3-0\.6B/,
+    );
+    expect(() =>
       servingBase(
         manifest(
           "qwen/qwen3-8b",
@@ -373,11 +392,9 @@ describe("publishing grad artifacts", () => {
           "b968826d9c46dd6066d109eabc6255188de91218",
         ),
       ),
-    ).toEqual({
-      modelId: "Qwen/Qwen3-8B",
-      repository: "Qwen/Qwen3-8B",
-      revision: "b968826d9c46dd6066d109eabc6255188de91218",
-    });
+    ).toThrow(
+      /No Gradiated Cloud serving pool hosts adapters for Qwen\/Qwen3-8B/,
+    );
 
     const pinned = "e".repeat(40);
     const { member, publisher, add } = await setup({
@@ -389,7 +406,17 @@ describe("publishing grad artifacts", () => {
         },
       },
     });
-    const artifact = add(loraManifest(2, { base_model_revision: pinned }));
+    await createCatalogService(db.database).upsertModel(
+      modelInput({ id: "Qwen/Qwen3-0.6B" }),
+    );
+    const artifact = add(
+      loraManifest(2, {
+        base_model: "qwen/qwen3-0.6b",
+        base_model_repo: QWEN_REPO,
+        base_model_revision: pinned,
+      }),
+      { base_model: "qwen/qwen3-0.6b" },
+    );
 
     const { version } = await publisher.publish(
       member.userId,
@@ -925,7 +952,16 @@ describe("publishing grad artifacts", () => {
     [
       { base_model_repo: "BAAI/bge-small-en-v1.5" },
       "base_model_not_servable",
-      "No Gradiated",
+      "No Gradiated Cloud serving pool",
+    ],
+    [
+      {
+        base_model: "qwen/qwen3-0.6b",
+        base_model_repo: QWEN_REPO,
+        base_model_revision: QWEN_REVISION,
+      },
+      "base_model_not_servable",
+      "Hosted LoRA base models:",
     ],
   ])(
     "refuses an artifact whose manifest has %o with %s",
@@ -969,6 +1005,145 @@ describe("publishing grad artifacts", () => {
         task: member.task.name,
       }),
     ).rejects.toMatchObject({ code: "model_base_mismatch" });
+  });
+
+  it("refuses a model name already used by another workspace in the organization with model_name_taken", async () => {
+    const { member, publisher, add } = await setup();
+    const otherWorkspaceId = randomUUID();
+    await db.database.insert(workspaces).values({
+      id: otherWorkspaceId,
+      organizationId: member.organizationId,
+      name: "Other Workspace",
+      isDefault: false,
+    });
+    await db.database.insert(tasks).values({
+      id: randomUUID(),
+      workspaceId: otherWorkspaceId,
+      organizationId: member.organizationId,
+      name: "yoda",
+      baseModelId: SERVED_MODEL_ID,
+      comparisonModelId: "openai/gpt-5",
+      judgeModelId: "openai/gpt-5",
+      trainingSchedule: "0 3 * * 1",
+    });
+    const artifact = add(loraManifest(), { name: "yoda" });
+
+    await expect(
+      publisher.publish(member.userId, member.workspaceId, {
+        artifact: artifact.id,
+      }),
+    ).rejects.toMatchObject({
+      code: "model_name_taken",
+      message: expect.stringContaining(
+        "Model names are shared across your organization",
+      ),
+    });
+  });
+
+  it("refuses retrying an existing pending version when its base model is not servable", async () => {
+    const qualify = vi.fn<AdapterQualifier>(async () => {
+      const { ControlServiceError } = await import("../src/errors.js");
+      throw new ControlServiceError("unavailable", "No serving capacity.");
+    });
+    const pinned = QWEN_REVISION;
+    const initial = await setup({
+      qualify,
+      servingBases: {
+        "qwen/qwen3-0.6b": {
+          model_id: "Qwen/Qwen3-0.6B",
+          repository: QWEN_REPO,
+          revision: pinned,
+        },
+      },
+    });
+    await createCatalogService(db.database).upsertModel(
+      modelInput({ id: "Qwen/Qwen3-0.6B" }),
+    );
+    const artifact = initial.add(
+      loraManifest(2, {
+        base_model: "qwen/qwen3-0.6b",
+        base_model_repo: QWEN_REPO,
+        base_model_revision: pinned,
+      }),
+      { name: "yoda", base_model: "qwen/qwen3-0.6b" },
+    );
+    const first = await initial.publisher.publish(
+      initial.member.userId,
+      initial.member.workspaceId,
+      { artifact: artifact.id, task: "wahle" },
+    );
+    expect(first.version.status).toBe("unavailable");
+    expect(first.qualification.outcome).toBe("pending");
+
+    // Re-publishing the same pending artifact after Qwen/Qwen3-0.6B is no longer
+    // configured as a serving base fails fast instead of looping on no_capacity.
+    const withoutServingBase = createArtifactPublisher({
+      database: db.database,
+      grad: initial.grad,
+      bundles: { head: initial.head, uri: (key) => `s3://grad-test/${key}` },
+      qualifyAdapter: qualify,
+      servingBases: {},
+    });
+    await expect(
+      withoutServingBase.publish(
+        initial.member.userId,
+        initial.member.workspaceId,
+        { artifact: artifact.id, task: "wahle" },
+      ),
+    ).rejects.toMatchObject({ code: "base_model_not_servable" });
+
+    // Re-pointing the configured base to a different model_id also fails fast
+    // instead of looping against the old base model ID.
+    const repointedServingBase = createArtifactPublisher({
+      database: db.database,
+      grad: initial.grad,
+      bundles: { head: initial.head, uri: (key) => `s3://grad-test/${key}` },
+      qualifyAdapter: qualify,
+      servingBases: {
+        "qwen/qwen3-0.6b": {
+          model_id: "Qwen/Qwen3-0.6B-v2",
+          repository: QWEN_REPO,
+          revision: pinned,
+        },
+      },
+    });
+    await expect(
+      repointedServingBase.publish(
+        initial.member.userId,
+        initial.member.workspaceId,
+        { artifact: artifact.id, task: "wahle" },
+      ),
+    ).rejects.toMatchObject({ code: "base_model_not_servable" });
+
+    // During a base-revision rollout (same model_id, newer pinned revision),
+    // retrying the pending version still qualifies on compatible deployments
+    // without re-running S3 HEAD.
+    const headSpy = vi.fn(async () => {
+      throw new Error("should not call S3 HEAD on pending retry");
+    });
+    const qualifyPass = vi.fn(async () => undefined);
+    const rolledRevision = createArtifactPublisher({
+      database: db.database,
+      grad: initial.grad,
+      bundles: { head: headSpy, uri: (key) => `s3://grad-test/${key}` },
+      qualifyAdapter: qualifyPass,
+      servingBases: {
+        "qwen/qwen3-0.6b": {
+          model_id: "Qwen/Qwen3-0.6B",
+          repository: QWEN_REPO,
+          revision: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        },
+      },
+    });
+    const retried = await rolledRevision.publish(
+      initial.member.userId,
+      initial.member.workspaceId,
+      { artifact: artifact.id, task: "wahle" },
+    );
+    expect(retried.qualification.outcome).toBe("passed");
+    expect(retried.version.status).toBe("available");
+    expect(qualifyPass).toHaveBeenCalledTimes(1);
+    expect(headSpy).not.toHaveBeenCalled();
   });
 
   it("deletes a version and refuses the production version", async () => {

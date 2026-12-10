@@ -72,13 +72,21 @@ grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3.
 Use `--max-cost-usd` to set a price cap.
 
 </DocsStep>
-<DocsStep title="Deploy and chat">
+<DocsStep title="Download or deploy">
+
+Download the trained `qwen/qwen3.5-0.8b` LoRA to serve on your own vLLM or SGLang instance (see [Deploying](/docs/training/deploying/)):
+
+```bash
+grad artifacts download yoda@latest --output ./yoda
+```
+
+For LoRA adapters trained on a Gradiated Cloud serving base (such as `z-ai/glm-5.3-flash` or `deepseek/deepseek-v4.1-flash-1017`), or for decision models (`gradiated/linden-1`) and routers, deploy directly to Cloud:
 
 ```bash
 grad deploy run_id
 ```
 
-Learned, you have. Your model, you must see. Chat in the playground you will.
+Learned, you have. Your model, you must see.
 
 </DocsStep>
 </DocsSteps>

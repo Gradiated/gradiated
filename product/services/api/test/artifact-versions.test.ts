@@ -92,7 +92,9 @@ describe("publishing artifacts as versions", () => {
 
   it.each([
     ["format_not_servable_yet", 422],
+    ["base_model_not_servable", 422],
     ["base_revision_mismatch", 422],
+    ["model_name_taken", 409],
     ["version_name_taken", 409],
   ] as const)("maps %s to %i with its code", async (code, status) => {
     const publish = vi.fn(async () => {

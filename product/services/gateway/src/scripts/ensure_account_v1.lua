@@ -11,7 +11,9 @@
 -- ARGV[7] balance_seeded_id, the ledger head's id
 -- ARGV[8] cyber_access, 'true' or 'false'
 -- ARGV[9] cyber_access_version, organizations.cyber_access_version monotonic counter
--- ARGV[10..] ids of entries the balance includes that a replay from the seeded
+-- ARGV[10] now, as epoch milliseconds
+-- ARGV[11] record_cache_ttl, in milliseconds
+-- ARGV[12..] ids of entries the balance includes that a replay from the seeded
 --            watermark fetches again, used only when the hash is created
 --
 -- Returns 1 when the hash was created and 0 when it already existed. The balance
@@ -26,8 +28,8 @@ local function fail(message)
   return redis.error_reply('ENSURE_ACCOUNT_V1 ' .. message)
 end
 
-if #KEYS ~= 2 or #ARGV < 9 then
-  return fail('expected two keys and at least nine arguments')
+if #KEYS ~= 2 or #ARGV < 11 then
+  return fail('expected two keys and at least eleven arguments')
 end
 if not valid_uuid(ARGV[1]) then
   return fail('organization_id must be a lowercase UUID')
@@ -40,7 +42,11 @@ if ARGV[8] ~= 'true' and ARGV[8] ~= 'false' then
 end
 local cyber_access_version, version_error = safe_integer(ARGV[9], 'cyber_access_version')
 if version_error then return fail(version_error) end
-for index = 10, #ARGV do
+local now_ms, now_error = safe_integer(ARGV[10], 'now_ms')
+if now_error then return fail(now_error) end
+local ttl_ms, ttl_error = safe_integer(ARGV[11], 'ttl_ms')
+if ttl_error then return fail(ttl_error) end
+for index = 12, #ARGV do
   if not valid_uuid(ARGV[index]) then
     return fail('applied transaction id must be a lowercase UUID')
   end
@@ -72,9 +78,10 @@ if account_type == 'none' then
     'balance_seeded_at', ARGV[6],
     'balance_seeded_id', ARGV[7],
     'cyber_access', ARGV[8],
-    'cyber_access_version', ARGV[9]
+    'cyber_access_version', ARGV[9],
+    'cyber_access_seen_at', ARGV[10]
   )
-  for index = 10, #ARGV do
+  for index = 12, #ARGV do
     redis.call('SADD', KEYS[2], ARGV[index])
   end
   return 1
@@ -89,7 +96,18 @@ if current_version_raw then
   end
 end
 
-if current_version == nil or cyber_access_version >= current_version then
+local current_seen_at_raw = redis.call('HGET', KEYS[1], 'cyber_access_seen_at')
+local current_seen_at = nil
+if current_seen_at_raw then
+  local parsed, parse_error = safe_integer(current_seen_at_raw, 'cyber_access_seen_at')
+  if not parse_error then
+    current_seen_at = parsed
+  end
+end
+
+local current_is_stale = current_seen_at == nil or (now_ms - current_seen_at) >= ttl_ms
+
+if current_version == nil or cyber_access_version >= current_version or current_is_stale then
   redis.call(
     'HSET',
     KEYS[1],
@@ -98,7 +116,8 @@ if current_version == nil or cyber_access_version >= current_version then
     'organization_status', ARGV[3],
     'billing_mode', ARGV[4],
     'cyber_access', ARGV[8],
-    'cyber_access_version', ARGV[9]
+    'cyber_access_version', ARGV[9],
+    'cyber_access_seen_at', ARGV[10]
   )
 else
   redis.call(

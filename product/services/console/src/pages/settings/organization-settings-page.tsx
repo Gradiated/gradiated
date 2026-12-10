@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -162,6 +162,7 @@ const CyberAccessSetting = ({
   approved: boolean;
   requestedModelId?: string | undefined;
 }) => {
+  const navigate = useNavigate({ from: "/settings/organization" });
   const [modelId, setModelId] = useState(requestedModelId);
   const [open, setOpen] = useState(
     Boolean(requestedModelId) && active && !approved,
@@ -180,6 +181,13 @@ const CyberAccessSetting = ({
       setRequested(true);
       setOpen(false);
       setModelId(undefined);
+      if (requestedModelId) {
+        void navigate({
+          to: "/settings/organization",
+          search: {},
+          replace: true,
+        });
+      }
       toast.success(
         "Cyber access request submitted. Our team will review it shortly.",
       );

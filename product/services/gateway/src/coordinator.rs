@@ -490,6 +490,7 @@ impl RequestCoordinator {
             if model.requires_cyber_access && !cyber_access && !is_verification_workspace {
                 continue;
             }
+
             let model = self.prefer_ready_release(model, requested_at, None).await?;
             let mut statuses = Vec::new();
             if listed_release_digest(&model).is_some() {

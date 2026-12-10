@@ -142,11 +142,14 @@ export const applyCatalog = async (
       includeRetired: true,
       includeOrganizationModels: true,
     });
-    // Who answers to each name now, by ID or alias.
+    // Who answers to each name now, by ID or alias, and whether it requires cyber access.
     const holders = new Map<string, string | null>();
+    const approvalHolders = new Map<string, boolean>();
     for (const model of existing)
-      for (const name of [model.id, ...model.aliases])
+      for (const name of [model.id, ...model.aliases]) {
         holders.set(name, model.organizationId);
+        approvalHolders.set(name, model.requiresCyberAccess);
+      }
 
     const skipped: SkippedCatalogModel[] = [];
     const writes: CatalogModelUpsert[] = [];
@@ -180,11 +183,14 @@ export const applyCatalog = async (
         continue;
       }
 
-      // Gateways cache models under model:v3:<id>; changing approval gating in place takes a new ID.
+      // Gateways cache models under every ID and alias; changing approval gating in place takes a new name.
+      const requiresCyberAccess = definition.requiresCyberAccess ?? false;
       if (
-        current &&
-        current.requiresCyberAccess !==
-          (definition.requiresCyberAccess ?? false)
+        names.some(
+          (name) =>
+            approvalHolders.has(name) &&
+            approvalHolders.get(name) !== requiresCyberAccess,
+        )
       ) {
         skipped.push({ id: definition.id, reason: "approval_changed" });
         continue;

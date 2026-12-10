@@ -1030,6 +1030,8 @@ mod account {
                 .arg(Uuid::max().to_string())
                 .arg(cyber_access)
                 .arg(1)
+                .arg(Utc::now().timestamp_millis())
+                .arg(60_000)
                 .arg(extra);
             let mut connection = fixture.state.connection.clone();
 

@@ -384,6 +384,7 @@ impl ValkeyServingState {
             .map(Uuid::to_string)
             .collect();
 
+        let ttl_ms = i64::try_from(self.record_cache_ttl.as_millis()).unwrap_or(i64::MAX);
         let mut connection = self.connection.clone();
         let _: i64 = self
             .ensure_account_script
@@ -398,6 +399,8 @@ impl ValkeyServingState {
             .arg(seed.ledger_head.id.to_string())
             .arg(record.cyber_access.to_string())
             .arg(record.cyber_access_version)
+            .arg(Utc::now().timestamp_millis())
+            .arg(ttl_ms)
             .arg(replayed_ids)
             .invoke_async(&mut connection)
             .await?;

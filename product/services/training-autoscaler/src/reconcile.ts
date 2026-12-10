@@ -60,13 +60,19 @@ export type ReconcilerDeps = {
 
 const PENDING_LAUNCH_TTL_MS = 3 * 60 * 1000;
 const SILENT_CAPACITY_GRACE_MS = 2 * 60 * 1000;
+const REGION_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_POST_REVOKE_CONFIRM_MS = 20_000;
 
 const isDeleting = (vm: BurstVm): boolean =>
   vm.state.toUpperCase() === "DELETING";
 
-const isErrorState = (vm: BurstVm): boolean =>
-  vm.state.toUpperCase() === "ERROR";
+const isStoppedState = (vm: BurstVm): boolean =>
+  vm.state.toUpperCase() === "STOPPED";
+
+const isErrorState = (vm: BurstVm): boolean => {
+  const s = vm.state.toUpperCase();
+  return s === "ERROR" || s === "STOPPED";
+};
 
 // grad-trainer appends a random "-<6hex>" suffix to GRAD_WORKER_ID on each
 // container start, so match both exact vm.name and `${vm.name}-*` entries.
@@ -102,6 +108,10 @@ export const createReconciler = (
   // - Permanently silent/dead VMs are deleted once missing for bootTimeoutMs.
   const missingSince = new Map<string, number>();
   const pendingLaunches = new Map<string, number>();
+  // Remember regions that recently hit capacity exhaustion or spawned STOPPED
+  // VMs (Nebius creates instances in STOPPED state when a region lacks GPUs)
+  // so subsequent ticks immediately spill over to the next region.
+  const regionCooldownUntil = new Map<string, number>();
   const nowFn = deps.now ?? Date.now;
   const postRevokeConfirmMs =
     config.postRevokeConfirmMs ?? DEFAULT_POST_REVOKE_CONFIRM_MS;
@@ -164,6 +174,7 @@ export const createReconciler = (
             await deps.nebius.deleteInstance(error.instanceId).catch(() => {});
           }
           exhausted.add(region);
+          regionCooldownUntil.set(region, nowFn() + REGION_COOLDOWN_MS);
           log({
             event: "region_capacity_exhausted",
             region,
@@ -372,6 +383,19 @@ export const createReconciler = (
       const launched: ReconcileResult["launched"] = [];
       const deleted: ReconcileResult["deleted"] = [];
       const exhausted = new Set<string>();
+      for (const [region, until] of regionCooldownUntil) {
+        if (now < until) {
+          exhausted.add(region);
+        } else {
+          regionCooldownUntil.delete(region);
+        }
+      }
+      for (const vm of activeVms) {
+        if (isStoppedState(vm)) {
+          exhausted.add(vm.region);
+          regionCooldownUntil.set(vm.region, now + REGION_COOLDOWN_MS);
+        }
+      }
       const errors: string[] = [];
 
       // 1. Scale up when claimable jobs are queued and open jobs exceed healthy

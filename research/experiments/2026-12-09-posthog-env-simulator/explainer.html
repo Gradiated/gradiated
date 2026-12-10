@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulator SFT Explained</title>
+<style>
+:root{
+  --background:#fcfcfc;--foreground:#27272a;--muted-foreground:#71717b;
+  --popover:#ffffff;--popover-foreground:#27272a;--chart-1:#1b4ed8;--primary-foreground:#ffffff;
+  --radius:8px;
+  --font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --acc:var(--chart-1);
+  --acc-soft:color-mix(in srgb,var(--chart-1) 30%,transparent);
+  --ctx:color-mix(in srgb,var(--muted-foreground) 42%,transparent);
+  --ctx-hi:color-mix(in srgb,var(--muted-foreground) 78%,transparent);
+  --ghost:color-mix(in srgb,var(--muted-foreground) 55%,transparent);
+  --rule:color-mix(in srgb,var(--muted-foreground) 28%,transparent);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --background:#0a0a0a;--foreground:#f5f5f5;--muted-foreground:#818181;
+  --popover:#171717;--popover-foreground:#f5f5f5;--chart-1:#346bf1;--primary-foreground:#ffffff}}
+:root[data-theme="dark"]{
+  --background:#0a0a0a;--foreground:#f5f5f5;--muted-foreground:#818181;
+  --popover:#171717;--popover-foreground:#f5f5f5;--chart-1:#346bf1;--primary-foreground:#ffffff}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.45}
+main{max-width:1000px;margin:0 auto;padding:28px 16px 48px;position:relative}
+h2{font-size:17px;font-weight:620;margin:0 0 4px}
+h3{font-size:12px;font-weight:600;margin:16px 0 6px;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.04em}
+section{margin:0 0 40px}
+.sub{color:var(--muted-foreground);margin:0 0 12px;font-size:13.5px}
+code{font-family:var(--font-mono);font-size:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:flex;gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--rule);font-size:13px}
+.rows li:last-child{border-bottom:0}
+.role{flex:0 0 40px;font-family:var(--font-mono);font-size:11.5px;color:var(--muted-foreground)}
+.txt{flex:1;min-width:0}
+.gone .txt{text-decoration:line-through;color:var(--muted-foreground)}
+.note{flex:0 0 auto;font-size:11.5px;color:var(--muted-foreground);white-space:nowrap}
+.w{flex:0 0 auto;font-family:var(--font-mono);font-size:11.5px;color:var(--muted-foreground);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:2px;display:inline-block}
+.d-acc{background:var(--acc)}.d-soft{background:var(--acc-soft)}.d-ctx{background:var(--ctx)}.d-head{background:var(--ctx-hi)}.d-ghost{box-shadow:inset 0 0 0 1px var(--ghost)}
+.fig{position:relative}
+#fig2{padding-top:18px}
+.seqrow{display:flex;align-items:center;gap:10px;margin:6px 0}
+.seqlab{flex:0 0 112px;font-size:12.5px;color:var(--muted-foreground);text-align:right;line-height:1.2}
+.seqlab b{color:var(--foreground);font-weight:600}
+.track{position:relative;flex:1;height:26px}
+.blk{position:absolute;top:0;height:26px;border-radius:3px;background:var(--ctx);cursor:default;outline:none;transition:opacity .12s,background .12s;overflow:hidden;display:flex;align-items:center}
+.blk.resp{background:var(--acc)}
+.blk.masked{background:var(--acc-soft)}
+.blk.ghost{background:transparent;box-shadow:inset 0 0 0 1px var(--ghost)}
+.blk.head{background:var(--ctx-hi)}
+.blk .in{font-size:11px;padding:0 7px;white-space:nowrap;color:var(--foreground)}
+.blk.resp .in{color:var(--primary-foreground)}
+.track.focus .blk.seen{background:var(--ctx-hi)}
+.track.focus .blk.seen.resp{background:var(--acc)}
+.track.focus .blk.seen.masked{background:var(--acc-soft)}
+.track.focus .blk.after{opacity:.22}
+.fig.focus .track:not(.focus) .blk{opacity:.22}
+.blk.cur{box-shadow:0 0 0 2px var(--foreground)}
+.axis{position:relative;height:18px;margin-left:122px;font-size:11px;color:var(--muted-foreground)}
+.axis.ws{margin-right:160px}
+.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
+.limit{position:absolute;border-left:1px solid var(--foreground);pointer-events:none}
+.limit span{position:absolute;top:-17px;right:4px;font-size:11px;white-space:nowrap;color:var(--foreground)}
+.side{flex:0 0 150px;font-size:12px;color:var(--muted-foreground);line-height:1.25}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12.5px;color:var(--muted-foreground);margin-top:12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.cap{font-size:13px;color:var(--muted-foreground);margin:10px 0 0}
+#tip{position:fixed;pointer-events:none;z-index:10;max-width:280px;background:var(--popover);color:var(--popover-foreground);border:1px solid var(--rule);border-radius:var(--radius);padding:8px 10px;font-size:12.5px;display:none}
+#tip b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+#tip .m{color:var(--muted-foreground)}
+@media (max-width:720px){.two{grid-template-columns:1fr}}
+@media (max-width:620px){.seqlab{flex-basis:78px;font-size:11px}.axis{margin-left:88px}.axis.ws{margin-right:0}.side{display:none}.note{display:none}}
+</style></head><body>
+<main>
+<section>
+  <h2>1 · One trace becomes one training example</h2>
+  <p class="sub">What the run you have did. Illustrative trace: 5 tool calls, 16.7k tokens (real traces under the limit average 20k).</p>
+  <div class="two">
+    <div>
+      <h3>Recorded agent run</h3>
+      <ol class="rows">
+        <li class="gone"><span class="role">sys</span><span class="txt">Agent system prompt, tool schemas, harness reminders</span><span class="note">step 1: removed</span></li>
+        <li><span class="role">user</span><span class="txt">Task prompt + signal report</span><span class="note">kept as context</span></li>
+        <li><span class="role">asst</span><span class="txt"><s style="color:var(--muted-foreground)">thinking</s> · call #1 <code>git log …</code></span></li>
+        <li><span class="role">user</span><span class="txt">Result #1</span></li>
+        <li><span class="role">asst</span><span class="txt">Calls #2 + #3 in parallel: <code>execute-sql</code>, <code>scratchpad-search</code></span></li>
+        <li><span class="role">user</span><span class="txt">Results #2, #3</span></li>
+        <li><span class="role">asst</span><span class="txt">“Signal 1 done …” · call #4 <code>sed -n …</code></span></li>
+        <li><span class="role">user</span><span class="txt">Result #4, cut by the harness (<code>…[truncated]</code>)</span></li>
+        <li><span class="role">asst</span><span class="txt">Call #5 <code>task_summary_update</code></span></li>
+        <li><span class="role">user</span><span class="txt">Result #5 “Summary saved.”</span></li>
+        <li class="gone"><span class="role">asst</span><span class="txt">Final answer</span><span class="note">removed: no call follows</span></li>
+      </ol>
+    </div>
+    <div>
+      <h3>Step 2 · role-flipped chat it trains on</h3>
+      <ol class="rows">
+        <li><span class="role">sys</span><span class="txt">Simulator prompt: “reply with only the raw tool response”</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[END_USER]</code> task + signal · <code>[AGENT_TOOL_CALL name=Bash]</code> git log</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">Result #1</span><span class="w"><span class="dot d-acc"></span>w 1</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[AGENT_TOOL_CALL]</code> execute-sql</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">Result #2</span><span class="w"><span class="dot d-acc"></span>w 1</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[AGENT_TOOL_CALL]</code> scratchpad-search (split from #2)</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">Result #3</span><span class="w"><span class="dot d-acc"></span>w 1</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[AGENT_MESSAGE]</code> Signal 1 done … · <code>[AGENT_TOOL_CALL]</code> sed -n</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">Result #4, truncated → masked</span><span class="w"><span class="dot d-soft"></span>w 0</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[AGENT_TOOL_CALL]</code> task_summary_update</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">“Summary saved.”</span><span class="w"><span class="dot d-acc"></span>w 1</span></li>
+      </ol>
+    </div>
+  </div>
+  <h3>Steps 3–4 · one forward pass, loss only on the blue tokens</h3>
+  <div class="fig" id="fig1"></div>
+  <p class="cap">Width is token count. Each blue block is one tool response plus its closing <code>&lt;|im_end|&gt;</code>, predicted from everything to its left: the real history, never the model's own output. Hover or focus a block to see what it conditions on.</p>
+  <div class="legend"><span><i class="dot d-acc"></i>tool response, trained (w 1)</span><span><i class="dot d-ctx"></i>context, no loss (w 0)</span><span><i class="dot d-soft"></i>truncated response, masked (w 0)</span><span><i class="dot d-ghost"></i>never seen</span></div>
+</section>
+
+<section>
+  <h2>2 · What changes for traces over 32,768 tokens: only step 3</h2>
+  <p class="sub">70.6% of the 136,954 archived runs are longer than the trainer's 32,768-token sequence. Illustrative 41k-token run (the archive median is 42k) with 13 tool calls.</p>
+  <div class="fig" id="fig2"></div>
+  <div class="legend"><span><i class="dot d-acc"></i>trained (w 1)</span><span><i class="dot d-ctx"></i>context (w 0)</span><span><i class="dot d-head"></i>task prompt, repeated in each window (w 0)</span><span><i class="dot d-soft"></i>response kept as context only: carried, or cut (w 0)</span><span><i class="dot d-ghost"></i>never seen</span></div>
+</section>
+<div id="tip" role="tooltip"></div>
+</main>
+<script>
+(() => {
+const tip = document.getElementById('tip');
+const fmt = n => Number(n).toLocaleString('en-US');
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else e.setAttribute(k, v); }
+  for (const k of kids.flat()) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+function showTip(lines, x, y) {
+  tip.replaceChildren();
+  lines.forEach((l, i) => tip.append(i === 0 ? el('b', {}, l) : el('div', {class: i > 1 ? 'm' : ''}, l)));
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = x + 14; if (left + w > innerWidth - 8) left = Math.max(8, x - w - 14);
+  let top = y + 14; if (top + h > innerHeight - 8) top = Math.max(8, y - h - 14);
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+
+// A sequence: ordered blocks {t: tokens, k: 'ctx'|'resp'|'masked'|'ghost'|'head', name, inner?}
+function track(blocks, scale) {
+  const tr = el('div', {class: 'track'});
+  let pos = 0;
+  blocks.forEach((b, i) => {
+    const e = el('div', {class: 'blk ' + b.k, tabindex: 0, 'aria-label': `${fmt(b.t)} tokens: ${b.name}`});
+    e.style.left = (pos / scale * 100) + '%';
+    e.style.width = `max(3px, calc(${b.t / scale * 100}% - 2px))`;
+    pos += b.t; b.el = e; b.i = i;
+    if (b.inner) e.append(el('span', {class: 'in'}, b.inner));
+    const show = ev => focusBlock(tr, blocks, b, ev);
+    e.addEventListener('pointerenter', show); e.addEventListener('pointermove', show); e.addEventListener('focus', show);
+    e.addEventListener('pointerleave', () => clearFocus(tr)); e.addEventListener('blur', () => clearFocus(tr));
+    tr.append(e);
+  });
+  return tr;
+}
+function focusBlock(tr, blocks, b, ev) {
+  const fig = tr.closest('.fig'); fig.classList.add('focus'); tr.classList.add('focus');
+  blocks.forEach(x => { x.el.classList.toggle('seen', x.i < b.i && x.k !== 'ghost'); x.el.classList.toggle('after', x.i > b.i); x.el.classList.toggle('cur', x === b); });
+  const hist = blocks.filter(x => x.i < b.i && x.k !== 'ghost').reduce((a, x) => a + x.t, 0);
+  const lines = [fmt(b.t) + ' tokens', b.name];
+  if (b.k === 'resp') lines.push(`Predicted from ${fmt(hist)} tokens of real history in this sequence.`);
+  if (b.k === 'masked') lines.push('In the context for later calls, but no loss.');
+  const r = b.el.getBoundingClientRect();
+  showTip(lines, ev && ev.clientX ? ev.clientX : r.left + r.width / 2, r.bottom - 6);
+}
+function clearFocus(tr) {
+  const fig = tr.closest('.fig'); fig.classList.remove('focus');
+  fig.querySelectorAll('.track').forEach(t => t.classList.remove('focus'));
+  fig.querySelectorAll('.blk').forEach(e => e.classList.remove('seen', 'after', 'cur'));
+  hideTip();
+}
+function row(label, side, tr) {
+  const r = el('div', {class: 'seqrow'});
+  const l = el('div', {class: 'seqlab'}); l.innerHTML = label;
+  r.append(l, tr);
+  if (side !== undefined) r.append(el('div', {class: 'side'}, side));
+  return r;
+}
+function axis(scale, ticks, withSide) {
+  const a = el('div', {class: 'axis' + (withSide ? ' ws' : '')});
+  ticks.forEach(t => { const s = el('span', {}, t === 0 ? '0' : (t / 1000) + 'k'); s.style.left = (t / scale * 100) + '%'; a.append(s); });
+  return a;
+}
+
+// ---- Figure 1: one short trace, one sequence
+const short = [
+  {t:150,k:'ctx',name:'System: simulator prompt'},
+  {t:7200,k:'ctx',name:'User turn 1: [END_USER] task prompt + signal report, then call #1 (git log)',inner:'task prompt + call #1'},
+  {t:900,k:'resp',name:'Result #1 (git log)'},
+  {t:180,k:'ctx',name:'User turn 2: call #2 (execute-sql)'},
+  {t:1300,k:'resp',name:'Result #2 (execute-sql rows)'},
+  {t:160,k:'ctx',name:'User turn 3: call #3 (scratchpad-search), split from the parallel pair'},
+  {t:2600,k:'resp',name:'Result #3 (scratchpad-search)',inner:'#3'},
+  {t:450,k:'ctx',name:'User turn 4: [AGENT_MESSAGE] + call #4 (sed -n)'},
+  {t:3400,k:'masked',name:'Result #4: cut by the harness (…[truncated]), so masked',inner:'#4 masked'},
+  {t:300,k:'ctx',name:'User turn 5: call #5 (task_summary_update)'},
+  {t:60,k:'resp',name:'Result #5: “Summary saved.”, trained even though #4 was masked'},
+];
+const f1 = document.getElementById('fig1');
+const s1 = short.reduce((a, b) => a + b.t, 0);
+f1.append(row('<b>one sequence</b><br>16.7k tokens', undefined, track(short, s1)));
+f1.append(axis(s1, [0, 4000, 8000, 12000, 16000]));
+
+// ---- Figure 2: one long trace under Spec / A / B (windows + carry)
+const pairs = [[7200,900],[250,2400],[300,600],[200,4800],[350,1500],[1200,3100],[300,700],[250,5200],[400,1800],[300,2900],[300,3800],[250,900],[900,400]];
+const L = 32768, SCALE = 42000, CARRY = 8000;
+function seqBlocks(list, startCall) {
+  const out = [];
+  list.forEach(([u, a], j) => {
+    const n = startCall + j;
+    out.push({t:u,k:'ctx',name: n === 1 ? 'User turn 1: task prompt + signal report, then call #1' : `User turn ${n}: call #${n}`, inner: n === 1 ? 'task prompt' : undefined});
+    out.push({t:a,k:'resp',name:`Result #${n}`});
+  });
+  return out;
+}
+const fig2 = document.getElementById('fig2');
+const total = 150 + pairs.reduce((s, [u, a]) => s + u + a, 0);
+fig2.append(row('<b>Spec</b> · run 1', 'whole trace excluded', track([{t: total, k: 'ghost', name: 'Not used: longer than the ~30k-token Filter #1 limit (80% of runs are)', inner: 'excluded: over the ~30k limit'}], SCALE)));
+// A: one sequence cut at 32,768
+const aBlocks = [{t:150,k:'ctx',name:'System: simulator prompt'}];
+let pos = 150, cutIdx = -1;
+for (let j = 0; j < pairs.length; j++) {
+  const [u, a] = pairs[j], n = j + 1;
+  if (pos + u + a <= L) { aBlocks.push(...seqBlocks([pairs[j]], n)); pos += u + a; continue; }
+  aBlocks.push({t:u,k:'ctx',name:`User turn ${n}: call #${n}`}); pos += u;
+  aBlocks.push({t:L - pos,k:'masked',name:`Result #${n}: crosses the 32,768 cut, so masked`});
+  aBlocks.push({t:total - L,k:'ghost',name:`Never seen: the rest of result #${n} and calls #${n+1}–#${pairs.length}`,inner:'never seen'});
+  cutIdx = n; break;
+}
+fig2.append(row('<b>A</b> · truncate', `#${cutIdx} masked, #${cutIdx+1}–${pairs.length} lost`, track(aBlocks, SCALE)));
+// B: consecutive windows; each later window restarts with the task prompt + carried recent history
+let w1 = [{t:150,k:'ctx',name:'System: simulator prompt'}], cur = 150, n2 = 0;
+for (let j = 0; j < pairs.length; j++) {
+  const [u, a] = pairs[j];
+  if (cur + u + a <= L) { w1.push(...seqBlocks([pairs[j]], j + 1)); cur += u + a; continue; }
+  n2 = j + 1; break;
+}
+let carried = 0, firstCarried = n2;
+for (let j = n2 - 2; j >= 1; j--) { const [u, a] = pairs[j]; if (carried + u + a > CARRY) break; carried += u + a; firstCarried = j + 1; }
+const w2 = [{t:150 + 7200,k:'head',name:'System + task prompt again: every later window restarts with it',inner:'task prompt'}];
+for (let n = firstCarried; n < n2; n++) {
+  const [u, a] = pairs[n - 1];
+  w2.push({t:u,k:'ctx',name:`Call #${n}, carried from window 1 (no loss)`});
+  w2.push({t:a,k:'masked',name:`Result #${n}, carried from window 1: context only, no loss`,inner: n === firstCarried ? 'carry' : undefined});
+}
+for (let n = n2; n <= pairs.length; n++) w2.push(...seqBlocks([pairs[n - 1]], n));
+fig2.append(row('<b>B</b> · window 1', `#1–${n2-1} trained`, track(w1, SCALE)));
+fig2.append(row('<b>B</b> · window 2', `#${n2}–${pairs.length} trained, seeing #${firstCarried}–${n2-1} carried`, track(w2, SCALE)));
+fig2.append(axis(SCALE, [0, 10000, 20000, 30000, 40000], true));
+const limit = el('div', {class: 'limit'}, el('span', {}, '32,768 max_seq_len'));
+fig2.append(limit);
+function placeLimit() {
+  const tracks = fig2.querySelectorAll('.track');
+  const a = tracks[0].getBoundingClientRect(), b = tracks[tracks.length - 1].getBoundingClientRect(), fr = fig2.getBoundingClientRect();
+  limit.style.left = (a.left - fr.left + a.width * (L / SCALE)) + 'px';
+  limit.style.top = (a.top - fr.top - 2) + 'px'; limit.style.height = (b.bottom - a.top + 4) + 'px';
+}
+// in-block labels: show only where they fit with padding (never clipped)
+function fitLabels() { document.querySelectorAll('.blk .in').forEach(s => { s.style.display = ''; if (s.scrollWidth > s.parentElement.clientWidth) s.style.display = 'none'; }); }
+function layout() { placeLimit(); fitLabels(); }
+requestAnimationFrame(layout);
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layout, 100); });
+addEventListener('scroll', hideTip, {passive: true});
+})();
+</script>
+</body></html>

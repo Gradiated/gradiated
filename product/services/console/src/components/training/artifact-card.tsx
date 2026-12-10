@@ -5,11 +5,9 @@ import { formatBytes } from "@/lib/grad/format";
 import { DEPLOYABLE_FORMATS, FORMAT_LABEL } from "@/lib/grad/labels";
 import type { Artifact } from "@/lib/grad/types";
 
-/** Whether the console's Deploy can publish this artifact's format. */
 export const isDeployableArtifact = (artifact: Artifact) =>
   Boolean(artifact.format && DEPLOYABLE_FORMATS.has(artifact.format));
 
-/** What the run trained. Download and Deploy live in the run page's header. */
 export const ArtifactCard = ({
   artifact,
   loading,

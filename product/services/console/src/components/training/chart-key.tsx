@@ -9,7 +9,6 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-/** An (i) beside a chart's title that explains what the chart shows. */
 export const InfoTip = ({
   label = "What this shows",
   children,
@@ -35,7 +34,6 @@ export const InfoTip = ({
   </TooltipProvider>
 );
 
-/** One line of an InfoTip's key: the mark a series draws, then what it means. */
 export const Key = ({
   mark,
   color,
@@ -68,7 +66,6 @@ export const Key = ({
   </div>
 );
 
-/** Series labels under a chart. */
 export const Legend = ({
   items,
 }: {

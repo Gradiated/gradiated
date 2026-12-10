@@ -114,8 +114,9 @@ export const ExampleOpen: PageStory = {
       { timeout: 5000 },
     );
     await userEvent.click(first!);
-    await within(canvasElement.ownerDocument.body).findByText(
-      "Predicted success",
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole(
+      "dialog",
     );
+    await within(dialog).findByText("Predicted score");
   },
 };

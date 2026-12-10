@@ -6,9 +6,6 @@ import { gradStoryHandlers } from "@/stories/grad-handlers";
 import { settle } from "@/stories/grad-story";
 import { Page, pageMeta, type PageStory } from "@/stories/page-story";
 
-// Supervised fine-tuning runs use the generic run page: stats, loss and
-// held-out eval charts, the eval report, artifact, checkpoints and timeline.
-
 const meta = {
   ...pageMeta,
   title: "Pages/Training runs/SFT",
@@ -24,7 +21,6 @@ export const Finished: PageStory = {
   args: { path: runPath(completedSftRun.id) },
 };
 
-/** Mid-run on its second attempt, after the GPU was reclaimed at step 860. */
 export const Training: PageStory = {
   args: { path: runPath(runningRun.id) },
   play: async ({ canvasElement }) => {

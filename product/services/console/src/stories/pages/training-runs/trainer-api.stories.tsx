@@ -5,9 +5,6 @@ import { gradStoryHandlers } from "@/stories/grad-handlers";
 import { settle } from "@/stories/grad-story";
 import { Page, pageMeta, type PageStory } from "@/stories/page-story";
 
-// Trainer API runs: a custom loop drives a trainer from the customer's own
-// code. The console lists them as interactive runs.
-
 const meta = {
   ...pageMeta,
   title: "Pages/Training runs/Trainer API",

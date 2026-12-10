@@ -265,7 +265,6 @@ export const completedRun: Run = {
 };
 
 const SFT_ID = "run_01jdw2s9t7supportsft";
-/** The checkpoint the SFT run kept: its lowest eval loss. */
 const sftBest = metric(1800, 1, day("24", "08:58:00"));
 export const SFT_BEST_CHECKPOINT = `ckpt_${SFT_ID}_1800`;
 
@@ -289,7 +288,7 @@ export const completedSftRun: Run = {
   totalSteps: 2000,
   attempt: 1,
   phase: "completing",
-  latestMetric: metric(2000, 1, day("24", "09:00:00")),
+  latestMetric: metric(2000, 1, day("24", "08:58:00")),
   evalReport: {
     metricName: "eval_loss",
     metricMode: "min",
@@ -429,7 +428,8 @@ const buildEvents = (
     } as RunEvent);
   const at = (offset: number) => minutes(start, offset);
   // Uploading starts five minutes after the last step (8 steps a minute).
-  const done = (finished ? run.totalSteps : run.currentStep) / 8 + 5;
+  const last = finished ? run.totalSteps : run.currentStep;
+  const done = (run.attempt > 1 ? 116 + (last - 800) / 8 : last / 8) + 5;
 
   push({
     type: "phase",
@@ -625,7 +625,7 @@ const buildEvents = (
     events.push({
       type: "completed",
       runId: run.id,
-      seq: events.length,
+      seq: events.length + 1,
       attempt: run.attempt,
       timestamp: at(done + 3),
       status: run.status,
@@ -676,7 +676,7 @@ export const runEvents: Record<string, RunEvent[]> = {
   ],
 };
 
-const bestStep = (run: Run) => run.evalReport?.selectedStep ?? 400;
+const bestStep = (run: Run) => (run.evalReport ? run.evalReport.bestStep : 400);
 
 export const checkpoints = (run: Run): Checkpoint[] =>
   (runEvents[run.id] ?? []).flatMap((event) =>

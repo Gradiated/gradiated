@@ -94,6 +94,8 @@ export const ExampleOpen: PageStory = {
       { timeout: 5000 },
     );
     await userEvent.click(first!);
-    await within(canvasElement.ownerDocument.body).findByText("Probabilities");
+    await within(canvasElement.ownerDocument.body).findByText(
+      "Predicted answer",
+    );
   },
 };

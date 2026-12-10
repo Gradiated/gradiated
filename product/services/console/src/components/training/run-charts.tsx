@@ -148,7 +148,6 @@ export const LossChart = ({ events }: { events: readonly RunEvent[] }) => {
   );
 };
 
-/** What each held-out metric measures, for the chart's (i). */
 const METRIC_MEANING: Record<string, string> = {
   eval_loss: "error on held-out examples. Lower is better.",
   eval_token_accuracy:
@@ -194,10 +193,14 @@ const EvalInfo = ({
 export const EvalChart = ({ events }: { events: readonly RunEvent[] }) => {
   const points = useMemo(() => evalSeries(events), [events]);
   const names = useMemo(() => evalMetricNames(points), [points]);
+  const others = names.filter((name) => name !== "eval_loss");
   const colors: Record<string, string> = Object.fromEntries(
-    names.map((name, index) => [
+    names.map((name) => [
       name,
-      SERIES_COLORS[index % SERIES_COLORS.length] ?? SERIES_COLORS[0],
+      name === "eval_loss"
+        ? lossConfig.evalLoss.color
+        : (SERIES_COLORS[others.indexOf(name) % SERIES_COLORS.length] ??
+          SERIES_COLORS[0]),
     ]),
   );
   const colorOf = (name: string) => colors[name] ?? SERIES_COLORS[0];

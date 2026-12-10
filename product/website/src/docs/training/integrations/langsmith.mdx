@@ -11,7 +11,7 @@ In LangSmith, find a completed root run whose inputs and outputs contain the con
 
 ### 1. Connect LangSmith
 
-In LangSmith settings, create a **Personal Access Token** (`lsv2_pt_...`) or workspace-scoped **Service Key** (`lsv2_sk_...`) with read access to the project. Grad prompts for this credential. A tracing-only key (`lsv2_tr_...`) can write runs and cannot read them back. [LangSmith API keys](https://docs.langchain.com/langsmith/create-account-api-key)
+In LangSmith settings, create a **Personal Access Token** (`lsv2_pt_...`) or workspace-scoped **Service Key** (`lsv2_sk_...`) with read access to the project. Grad prompts for this credential. A tracing-only key can write runs and cannot read them back. [LangSmith API keys](https://docs.langchain.com/langsmith/create-account-api-key)
 
 ```bash
 grad integrations add langsmith
@@ -32,7 +32,7 @@ Use your integration name after `--from` if it differs from `langsmith`. To test
 
 ### 3. Run a sync and check the dataset
 
-Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below (and CLI and server `0.2.0-alpha.26` or later for `--raw`).
+Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below.
 
 Replace `SOURCE_ID` with the ID you copied. For your first sync, pick a run that finished at least 10 minutes ago. Newer runs can be deferred to the next sync.
 
@@ -50,18 +50,18 @@ grad datasets record agent-traces RECORD_ID --json
 
 ## What ends up in the dataset
 
-Grad imports one record per root run across LangSmith's available retention window (14 days on base plans, or up to 400 days on extended retention), bounded by Grad's default 400-day query lookback (pass `--filter from=TIME` to narrow it). Put the input and final reply on the root run so both are available for training. On Grad `0.2.0-alpha.26` or later, newly created sources assign a generated `record_…` `id` and preserve the root run `id` in `raw` (sources created earlier use the root run `id` as `id`); pass the `id` from `grad datasets records` to `grad datasets record agent-traces RECORD_ID --raw --json` (CLI and server `0.2.0-alpha.26` or later) to inspect the original LangSmith run `id` and payloads.
+Grad imports one record per root run across LangSmith's retention window (14 days on base plans; Grad's default query lookback covers up to 399 days on extended retention). Put the input and final reply on the root run so both are available for training. Pass `--raw --json` to `grad datasets record` to inspect the original LangSmith run `id` and payloads.
 
-| In LangSmith                                                                                              | In Grad                                                                                                                                          |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Root run `id`                                                                                             | Preserved in `raw` (inspect with `--raw --json`); new `0.2.0-alpha.26`+ sources assign a generated `record_…` `id`, older sources use it as `id` |
-| Run `inputs` and `outputs`                                                                                | `messages`                                                                                                                                       |
-| Feedback `key` and numeric or boolean `score`                                                             | `scores`, keyed by feedback `key`                                                                                                                |
-| Feedback `correction`                                                                                     | `expected_output`                                                                                                                                |
-| `prompt_tokens`, `completion_tokens`, `total_tokens`, `total_cost`                                        | `metrics` (`input_tokens` / `cost_usd` on `llm` root runs; `trace_*` prefix on `chain`/agent root runs)                                          |
-| `thread_id` (or `metadata.conversation_id` / `metadata.session_id`)                                       | `session_id` (distinct from LangSmith's API `session_id`, which identifies the tracing project)                                                  |
-| Run `metadata` (`ls_model_name`, `ls_provider`), `name`, and `tags`                                       | `metadata`                                                                                                                                       |
-| Original run (`extra`/`invocation_params`, `status`, `error`, `end_time`) & feedback (`value`, `comment`) | `raw` (inspect with `--raw --json`)                                                                                                              |
+| In LangSmith                                                        | In Grad                                               |
+| ------------------------------------------------------------------- | ----------------------------------------------------- |
+| Root run `id`                                                       | Preserved in `raw` (Grad assigns a `record_…` `id`)   |
+| Run `inputs` and `outputs`                                          | `messages`                                            |
+| Feedback `key` and numeric or boolean `score`                       | `scores`, keyed by feedback `key`                     |
+| Feedback `correction`                                               | `expected_output`                                     |
+| `prompt_tokens`, `completion_tokens`, `total_tokens`, `total_cost`  | `metrics` (`trace_*`-prefixed on non-`llm` root runs) |
+| `thread_id` (or `metadata.conversation_id` / `metadata.session_id`) | `session_id`                                          |
+| Run `metadata` (`ls_model_name`, `ls_provider`), `name`, and `tags` | `metadata`                                            |
+| Original run and feedback payloads                                  | `raw`                                                 |
 
 New feedback can update a run you synced earlier. Each sync also rereads a recent range to catch late feedback; `grad sources get SOURCE_ID` shows it. For a feedback edit older than that range, repair the affected range with `grad sources sync SOURCE_ID --from TIME --to TIME --wait`, or run `grad sources sync SOURCE_ID --full --wait` to reread all available history. Corrections are stored separately from the logged reply. Check which field your recipe uses if you want to train on corrections.
 

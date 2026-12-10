@@ -32,7 +32,7 @@ Use your integration name after `--from` if it differs from `braintrust`. Projec
 
 ### 3. Run a sync and check the dataset
 
-Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below (and CLI and server `0.2.0-alpha.26` or later for `--raw`).
+Use Grad CLI `0.2.0-alpha.24` or later for the record inspection commands below.
 
 Replace `SOURCE_ID` with the ID you copied.
 
@@ -50,20 +50,20 @@ grad datasets record agent-traces RECORD_ID --json
 
 ## What ends up in the dataset
 
-Grad imports one record per root span from the project's logs. If you use nested spans, log the input and final output on the root span. On Grad `0.2.0-alpha.26` or later, newly created sources assign a generated `record_…` `id` and preserve the root log row `id` in `raw` (sources created earlier use the root log row `id` as `id`); pass the `id` from `grad datasets records` to `grad datasets record agent-traces RECORD_ID --raw --json` (CLI and server `0.2.0-alpha.26` or later) to inspect the original Braintrust root log row `id` and payload.
+Grad imports one record per root span from the project's logs. If you use nested spans, log the input and final output on the root span. Pass `--raw --json` to `grad datasets record` to inspect the original Braintrust root log row `id` and payload.
 
-| In Braintrust                                                                            | In Grad                                                                                                                                          |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Root log row `id`                                                                        | Preserved in `raw` (inspect with `--raw --json`); new `0.2.0-alpha.26`+ sources assign a generated `record_…` `id`, older sources use it as `id` |
-| `input` and `output`                                                                     | `messages`                                                                                                                                       |
-| `scores`                                                                                 | `scores`, keyed by name                                                                                                                          |
-| `expected`                                                                               | `expected_output`                                                                                                                                |
-| `metrics` (`prompt_tokens`, `completion_tokens`, `tokens`, `estimated_cost`)             | `metrics`                                                                                                                                        |
-| `metadata.session_id`, `metadata.thread_id`, or `root_span_id`                           | `session_id`                                                                                                                                     |
-| `metadata` (including `metadata.model`), `span_attributes.name`, and `tags`              | `metadata` (`--filter name=…` matches `span_attributes.name`, `--filter model=…` matches `metadata.model`)                                       |
-| Original span payload (`context`, `span_attributes`, `comments`, `_xact_id`, extra data) | `raw` (inspect with `--raw --json`)                                                                                                              |
+| In Braintrust                                                                          | In Grad                                             |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Root log row `id`                                                                      | Preserved in `raw` (Grad assigns a `record_…` `id`) |
+| `input` and `output`                                                                   | `messages`                                          |
+| `scores`                                                                               | `scores`, keyed by name                             |
+| `expected`                                                                             | `expected_output`                                   |
+| `metrics` (`prompt_tokens`, `completion_tokens`, `tokens`, `estimated_cost` if logged) | `metrics`                                           |
+| `metadata.session_id`, `metadata.thread_id`, or `root_span_id`                         | `session_id`                                        |
+| `metadata`, `span_attributes.name`, and `tags`                                         | `metadata`                                          |
+| Original span payload (including `context`, `comments`, and `_xact_id`)                | `raw`                                               |
 
-Braintrust assigns a span a new transaction ID (`_xact_id`) when scores, expected answers, or comments change, so the next incremental sync picks up updates to spans you previously synced. Expected answers are stored separately from the logged replies. Check which field your recipe uses if you want to train on the expected answers.
+Braintrust assigns a span a new transaction ID (`_xact_id`) when scores or expected answers change, so the next incremental sync picks up updates to spans you previously synced. Expected answers are stored separately from the logged replies. Check which field your recipe uses if you want to train on the expected answers.
 
 ## Keep the dataset up to date
 

@@ -110,7 +110,7 @@ export const createReconciler = (
   const pendingLaunches = new Map<string, number>();
   // Nebius can return 200 OK and create a STOPPED VM when a region lacks GPUs.
   const regionCooldownUntil = new Map<string, number>();
-  const seenStoppedVms = new Set<string>();
+  const seenStoppedVms = new Map<string, string>(); // vmId -> region
   const nowFn = deps.now ?? Date.now;
   const postRevokeConfirmMs =
     config.postRevokeConfirmMs ?? DEFAULT_POST_REVOKE_CONFIRM_MS;
@@ -173,7 +173,6 @@ export const createReconciler = (
             await deps.nebius.deleteInstance(error.instanceId).catch(() => {});
           }
           exhausted.add(region);
-          regionCooldownUntil.set(region, nowFn() + REGION_COOLDOWN_MS);
           log({
             event: "region_capacity_exhausted",
             region,
@@ -390,15 +389,23 @@ export const createReconciler = (
           regionCooldownUntil.delete(region);
         }
       }
-      for (const id of seenStoppedVms) {
-        if (!activeIds.has(id)) seenStoppedVms.delete(id);
+      if (!options?.skipScaleUp) {
+        for (const id of seenStoppedVms.keys()) {
+          if (!activeIds.has(id)) {
+            seenStoppedVms.delete(id);
+          }
+        }
       }
       for (const vm of activeVms) {
         if (isStoppedState(vm) && !seenStoppedVms.has(vm.id)) {
-          seenStoppedVms.add(vm.id);
-          skipRegions.add(vm.region);
-          newlyExhausted.add(vm.region);
-          regionCooldownUntil.set(vm.region, now + REGION_COOLDOWN_MS);
+          seenStoppedVms.set(vm.id, vm.region);
+          const ageMs =
+            vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
+          if (ageMs < config.bootTimeoutMs) {
+            skipRegions.add(vm.region);
+            newlyExhausted.add(vm.region);
+            regionCooldownUntil.set(vm.region, now + REGION_COOLDOWN_MS);
+          }
         }
       }
       const errors: string[] = [];
@@ -424,7 +431,15 @@ export const createReconciler = (
             for (const r of skipRegions) {
               if (!beforeSkip.has(r)) newlyExhausted.add(r);
             }
-            if (!created) break;
+            if (!created) {
+              if (config.regions.every((r) => skipRegions.has(r))) {
+                log({
+                  event: "all_regions_in_cooldown",
+                  regions: [...skipRegions],
+                });
+              }
+              break;
+            }
             launched.push(created);
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);

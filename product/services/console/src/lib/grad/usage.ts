@@ -1,14 +1,9 @@
 import type { models } from "@gradiated/grad";
 
 import type { Option } from "@/components/option-select";
+import { RANGE_DAYS, type RangeKey } from "@/lib/usage-range";
 
-export type UsageRangeKey = "7d" | "30d" | "90d";
-
-const RANGE_DAYS: Record<UsageRangeKey, number> = {
-  "7d": 7,
-  "30d": 30,
-  "90d": 90,
-};
+export type UsageRangeKey = RangeKey;
 
 export const USAGE_GROUP_OPTIONS = [
   { value: "day", label: "By day" },
@@ -20,7 +15,7 @@ export const USAGE_GROUP_OPTIONS = [
 
 export type UsageGroupBy = (typeof USAGE_GROUP_OPTIONS)[number]["value"];
 
-export const isTimeGroup = (groupBy: UsageGroupBy) =>
+export const isTimeGroup = (groupBy: models.UsageGroupBy) =>
   groupBy === "day" || groupBy === "week";
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);

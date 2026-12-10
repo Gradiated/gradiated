@@ -1101,8 +1101,7 @@ export const useUsageSummary = (
         { signal },
       ),
     enabled: Boolean(session),
-    placeholderData: (previousData, previousQuery) =>
-      previousQuery?.queryKey[4] === groupBy ? previousData : undefined,
+    placeholderData: keepPreviousData,
   });
 };
 

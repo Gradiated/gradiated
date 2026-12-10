@@ -134,6 +134,7 @@ export const UsagePage = () => {
   };
 
   const setTab = (next: UsageTab) => {
+    setAsOf(new Date());
     void navigate({
       to: "/usage",
       search: next === "training" ? { tab: "training" } : {},

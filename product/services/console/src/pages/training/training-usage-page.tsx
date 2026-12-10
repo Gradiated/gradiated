@@ -1,3 +1,4 @@
+import type { models } from "@gradiated/grad";
 import { Link } from "@tanstack/react-router";
 import { ChartNoAxesCombined, LoaderCircle } from "@/components/pixel-icons";
 import { useState } from "react";
@@ -41,7 +42,7 @@ const chartConfig = {
   cost: { label: "Cost", color: "var(--foreground)" },
 } satisfies ChartConfig;
 
-const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
+const groupLabel = (groupBy: models.UsageGroupBy, key: string | null) => {
   if (key === null) return "No recipe";
   if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKind] ?? key;
   if (groupBy === "recipe") return RECIPE_LABEL[key as RecipeKind] ?? key;
@@ -122,11 +123,14 @@ const UsageBody = ({
     0,
   );
   const sampledTokens = sampledTokensOf(summary);
+  // Format with the grouping the data was fetched for so keepPreviousData never
+  // mislabels previous groups while a newly selected grouping is loading.
+  const dataGroupBy = summary.groupBy ?? groupBy;
   const data = summary.groups.map((group) => ({
-    label: groupLabel(groupBy, group.key),
+    label: groupLabel(dataGroupBy, group.key),
     cost: group.costUsd,
   }));
-  const vertical = !isTimeGroup(groupBy);
+  const vertical = !isTimeGroup(dataGroupBy);
 
   return (
     <div className="space-y-5">
@@ -155,7 +159,8 @@ const UsageBody = ({
       <SectionCard
         title="Spend"
         description={
-          USAGE_GROUP_OPTIONS.find((option) => option.value === groupBy)?.label
+          USAGE_GROUP_OPTIONS.find((option) => option.value === dataGroupBy)
+            ?.label
         }
         actions={
           <OptionSelect
@@ -234,6 +239,7 @@ const UsageBody = ({
         )}
       </SectionCard>
 
+      {/* Standalone evals are not yet enabled on Cloud (topEvals is always empty), so only show Top runs. */}
       <TopTable
         title="Top runs"
         rows={summary.topRuns}

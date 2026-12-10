@@ -129,7 +129,8 @@ def main() -> None:
         metrics_f.flush()
 
     try:
-        tr.wait_ready(timeout_s=3600)
+        if tr.status != "parked":  # a parked trainer wakes on its first op (the render below)
+            tr.wait_ready(timeout_s=3600)
         rstats = collections.Counter(T.render_all(tr, evals, log))
         evals = [c for c in evals if "drop" not in c and c["n_trained"] > 0]
         top_tools = [t for t, _ in collections.Counter(l for c in evals for a, b, l, k in c["spans"] if k).most_common(12)]

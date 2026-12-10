@@ -412,7 +412,8 @@ def main() -> None:
     log(f"trainer {tr.id} {tr.raw.get('console_url', '')}")
     (run_dir / "trainer.json").write_text(json.dumps({"id": tr.id, "console_url": tr.raw.get("console_url"), "max_cost_usd": max_cost}))
     try:
-        tr.wait_ready(timeout_s=1800)
+        if tr.status != "parked":  # a parked trainer wakes on its first op (the render below)
+            tr.wait_ready(timeout_s=1800)
         rstats = {"train": render_all(tr, train, log), "eval": render_all(tr, evals, log)}
         train = [c for c in train if "drop" not in c and c["n_trained"] > 0]
         evals = [c for c in evals if "drop" not in c and c["n_trained"] > 0]

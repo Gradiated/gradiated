@@ -1497,13 +1497,13 @@
 
 .gr-rail-root[data-signing-in] .gr-rail-sheet {
   box-shadow: -32px 0 64px rgb(0 0 0 / 0.35);
-  animation: rail-plane-out 0.8s cubic-bezier(0.7, 0, 0.2, 1) forwards;
+  animation: rail-plane-out 0.55s cubic-bezier(0.5, 0, 0.15, 1) forwards;
 }
 
 .gr-rail-root[data-signing-in]
   :is(.gr-rail-rail, .gr-rail-strip, .gr-rail-menu, .gr-rail-under)
   > * {
-  animation: rail-contents-out 0.6s cubic-bezier(0.55, 0, 0.3, 1) forwards;
+  animation: rail-contents-out 0.35s cubic-bezier(0.4, 0, 0.6, 1) forwards;
 }
 
 /* The sliding plane mustn't widen the page, and fixed controls inside it
@@ -1525,7 +1525,7 @@ html:has(.gr-rail-root[data-signing-in]) {
 
 .gr-rail-root[data-signing-in] :is(.gr-rail-rail, .gr-rail-strip) {
   border-right-color: transparent;
-  transition: border-right-color 0.4s ease;
+  transition: border-right-color 0.25s ease;
 }
 
 @keyframes rail-plane-out {

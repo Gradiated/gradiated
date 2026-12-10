@@ -194,7 +194,7 @@ const pageMetadata: Record<string, PageMetadataContent> = {
       "Pick a recipe, check the cost with a dry run, and train routers, decision models, fine-tunes, cartridges and embedding models.",
   },
   "/docs/training/deploying/": {
-    title: "Deploying",
+    title: "Deployments",
     description:
       "Host trained artifacts on Gradiated Cloud, or download standard weights to run on your own vLLM or SGLang servers.",
   },

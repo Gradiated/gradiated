@@ -1,611 +1,156 @@
 # Trajectories
 
-<DocsLead>
-  Bring production logs, labeled examples, Hugging Face datasets, or
-  observability traces into a versioned `Dataset` any recipe can train on.
-</DocsLead>
+<DocsLead>Turn your production traces into a dataset</DocsLead>
 
-A **trajectory** is a recorded model interaction: input messages, assistant outputs, optional tool calls, and outcome scores. Populate a `Dataset` from:
+The word trajectory is used to describe the path an AI system takes while working towards an outcome. Practically, a trajectory is just a log of a multi-turn interaction with a model. Models learn best when they have context on what was asked, what was returned, and whether that was a desirable response.
 
-1. **Chat records** pushed from code or JSONL (standard OpenAI fine-tuning format).
-2. **Hugging Face datasets** imported server-side by repo name.
-3. **Trace exports** in JSONL, JSON, or Parquet.
-4. **Scheduled syncs** from Langfuse, LangSmith, Braintrust or PostHog.
+## What to log
 
-## Start from chat messages
+Depending on the model you plan to train and the training method, different data shapes and requirements apply. The fields within a given shape are required unless otherwise specified. You can put your own fields in `metadata`.
 
-Push plain `{"messages": [...]}` records with no wrapper schema required. By default, the final assistant turn is the training target and everything before it is the prompt.
+### Record shapes
 
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-import os
-from grad import Grad
-
-client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
-
-dataset = client.datasets.push("support-sft", [
-    {"messages": [
-        {"role": "user", "content": "How do I reset my password?"},
-        {"role": "assistant", "content": "Go to Settings → Security → Reset password, then check your email for the link."},
-    ]},
-    {"messages": [
-        {"role": "system", "content": "You are a concise billing assistant."},
-        {"role": "user", "content": "Can I get an invoice for last month?"},
-        {"role": "assistant", "content": "Yes. Open Billing → Invoices and click Download next to October."},
-    ]},
-])
-print(client.datasets.count("support-sft"))
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad } from "@gradiated/grad";
-
-const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
-
-const dataset = await grad.datasets.push("support-sft", [
-  {
-    messages: [
-      { role: "user", content: "How do I reset my password?" },
-      {
-        role: "assistant",
-        content:
-          "Go to Settings → Security → Reset password, then check your email for the link.",
-      },
-    ],
-  },
-]);
-console.log(await grad.datasets.count("support-sft"));
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
-
-```bash
-# Auto-detect and parse an OpenAI chat JSONL or provider export
-grad import ./train.jsonl --dataset support-sft
-
-# Or push strict grad records directly
-grad datasets push support-sft ./train.jsonl
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-`client.datasets.push(name, ...)` creates the dataset if missing and appends otherwise. Small pushes send one inline request, while larger multi-chunk pushes gzip and upload once via `/v1/uploads` (`upload_id`) so they commit atomically as a single dataset version. It accepts dicts, `Trajectory` objects, or a `.jsonl`/`.json`/`.parquet` path. Delete unreferenced datasets anytime with `client.datasets.delete(name)` (`grad datasets delete <name>`). Optional per-record keys:
-
-- **`tools`:** OpenAI-format tool definitions. Assistant `tool_calls` and `tool` messages train natively.
-- **`session_id`:** Groups related turns so they always land on the same side of the train/eval split.
-- **`scores`:** Known outcome metrics, e.g. `{"tests_passed": 1.0}`.
-- **`timestamp`:** ISO 8601 event time (enables date-range filtering).
-- **`metadata`:** Arbitrary key-value tags (`model`, `env`, `version`). Unknown top-level keys are rejected on direct push; put custom fields under `metadata`.
-
-To control which turns receive loss, pass `train_on="all_assistant"` on the recipe or set `"train": true|false` on individual assistant messages. Preview exact token masks before training with `grad render <dataset> --model qwen/qwen3-8b`.
-
-## Import a Hugging Face dataset
-
-Import public or gated Hugging Face Hub datasets directly on the server. Nothing downloads to your machine:
-
-```python
-import os
-from grad import Grad
-
-client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
-chats = client.datasets.from_hf("HuggingFaceH4/ultrachat_200k", split="train_sft")
-print(chats.count())
-```
-
-Datasets with a `messages` column (as well as standard ShareGPT/OpenHermes (`conversations`), Alpaca (`instruction`/`input`/`output`), and QA/Math (`question`/`answer`, `problem`/`solution`) layouts) are auto-detected with zero mapping. For custom schemas, map columns (including dotted paths like `data.question`) to the fields your recipe expects:
-
-| Training data                         | Column mapping                                          |
-| ------------------------------------- | ------------------------------------------------------- |
-| **Chat (SFT)**                        | `messages="messages"` (default)                         |
-| **Prompt + completion (SFT)**         | `prompt="question", completion="answer"`                |
-| **Preferences (DPO)**                 | `prompt="prompt", chosen="chosen", rejected="rejected"` |
-| **Tasks with a known answer (evals)** | `prompt="question", answer="answer"`                    |
+| Shape                 | Fields                                                                                                                  | Description                                                                                                                                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat                  | `messages`: array of messages<br />`tools` (optional): array of tools                                                   | A conversation record in [OpenAI's chat completions format](https://platform.openai.com/docs/api-reference/chat). This is the shape your data most likely already has, it's useful for SFT and router training. |
+| Prompt and completion | `prompt`: string or messages<br />`completion`: string or messages                                                      | Simple input and output pairs, such as a Hugging Face dataset. This can be useful for SFT.                                                                                                                      |
+| Decision              | `state`: object<br />`questions`: object, keyed by question name<br />`expected_output`: object, keyed by question name | A shape specific to decision models. State is the context for your question.                                                                                                                                    |
 
 <DocsCodeTabs>
-  <DocsCodeTab label="Python">
+  <DocsCodeTab label="Chat">
 
-```python
-math = client.datasets.from_hf(
-    "openai/gsm8k",
-    subset="main",
-    split="train",
-    prompt="question",
-    answer="answer",
-)
-
-prefs = client.datasets.from_hf(
-    "trl-lib/ultrafeedback_binarized",
-    split="train",
-    chosen="chosen",
-    rejected="rejected",
-)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-const math = await grad.datasets.fromHf("openai/gsm8k", {
-  subset: "main",
-  split: "train",
-  prompt: "question",
-  answer: "answer",
-});
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-math, err := client.Datasets.FromHF(ctx, "openai/gsm8k", grad.HFOptions{
-	Subset: "main", Split: "train", Prompt: "question", Answer: "answer",
-})
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
-
-```bash
-grad datasets import hf openai/gsm8k --config main --split train \
-  --column prompt=question --column answer=answer
-
-# Preserve selected or unmapped columns in record.metadata
-grad datasets import hf HuggingFaceH4/MATH-500 --split test \
-  --column prompt=problem --column answer=answer \
-  --metadata-column subject=subject --metadata-column level=level \
-  --keep-extra-metadata
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-`answer` populates `expected_output` and `completion` populates the target assistant turn. Preserve extra Hugging Face columns in `record.metadata` with repeatable `--metadata-column KEY=COLUMN` mappings or `--keep-extra-metadata` (useful for benchmark metadata and custom scorers). Pass `limit=N` to cap rows. For private or gated repos, connect Hugging Face once (`grad integrations add huggingface`); imports use it by default, and with several Hugging Face integrations you name one (`integration="huggingface"`, `--integration huggingface`). See [Hugging Face imports](/docs/training/integrations/#hugging-face-imports).
-
-## Push trajectories with metadata
-
-Use `Trajectory.from_messages(...)` when attaching `session_id`, `scores`, `metadata`, or per-turn `train` flags from code:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-import os
-from grad import Grad, Trajectory
-
-client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
-
-traj = Trajectory.from_messages(
-    [
-        {"role": "user", "content": "Merge these two diffs into one patch."},
-        {"role": "assistant", "content": "--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-print('hi')\n+print('hello')"},
-    ],
-    session_id="pr_481",
-)
-traj.scores["tests_passed"] = 1.0
-
-client.datasets.push("diff-merge-gold", [traj])
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad, Trajectory } from "@gradiated/grad";
-
-const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
-
-const traj = Trajectory.fromMessages(
-  [
-    { role: "user", content: "Merge these two diffs into one patch." },
+```json
+{
+  "messages": [
+    { "role": "system", "content": "You are a support agent for Acme." },
+    { "role": "user", "content": "Where's my order #4417?" },
     {
-      role: "assistant",
-      content:
-        "--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-print('hi')\n+print('hello')",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1",
+          "type": "function",
+          "function": { "name": "get_order", "arguments": "{\"id\": \"4417\"}" }
+        }
+      ]
     },
+    {
+      "role": "tool",
+      "tool_call_id": "call_1",
+      "content": "{\"status\": \"shipped\", \"eta\": \"Friday\"}"
+    },
+    {
+      "role": "assistant",
+      "content": "Your order has shipped and should arrive on Friday."
+    }
   ],
-  { sessionId: "pr_481" },
-);
-traj.scores.tests_passed = 1.0;
-
-await grad.datasets.push("diff-merge-gold", [traj]);
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-traj := grad.TrajectoryFromMessages([]grad.Message{
-	{Role: "user", Content: "Merge these two diffs into one patch."},
-	{Role: "assistant", Content: "--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-print('hi')\n+print('hello')"},
-}, grad.WithSessionID("pr_481"))
-traj.Scores["tests_passed"] = 1.0
-
-_, _ = client.Datasets.Push(ctx, "diff-merge-gold", []grad.Trajectory{traj})
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="cURL">
-
-```bash
-curl "$GRADIATED_BASE_URL/v1/datasets/diff-merge-gold/records" \
-  -H "Authorization: Bearer $GRADIATED_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "records": [{
-      "session_id": "pr_481",
-      "messages": [
-        {"role": "user", "content": "Merge these two diffs into one patch."},
-        {"role": "assistant", "content": "..."}
-      ],
-      "scores": {"tests_passed": 1.0}
-    }]
-  }'
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-## Import from files
-
-Upload JSONL, JSON, or Parquet exports into a dataset. `grad` auto-detects OpenAI chat JSONL, `grad.trajectory/1`, OpenTelemetry, Langfuse, LangSmith, Braintrust, and PostHog exports, mapping messages, tool calls, sessions, models, and scores automatically. Pass `--format` only to force a specific parser.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-import os
-from grad import Grad
-
-client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
-dataset = client.datasets.create("support-prod")
-
-job = dataset.import_file("./traces.parquet").wait()
-print(job.imported_count, job.dropped_count, job.detected_scores)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad } from "@gradiated/grad";
-
-const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
-const dataset = await grad.datasets.create("support-prod");
-
-const job = await dataset.importFile("./traces.parquet").wait();
-console.log(job.importedCount, job.droppedCount, job.detectedScores);
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-dataset, _ := client.Datasets.Create(ctx, "support-prod")
-job, _ := dataset.ImportFile(ctx, "./traces.parquet").Wait(ctx)
-fmt.Println(job.ImportedCount, job.DetectedScores)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
-
-```bash
-grad import ./traces.parquet --dataset support-prod
-
-# Force a specific parser:
-grad import ./traces.parquet --format otel --dataset support-prod --json
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-The import summary reports `imported_count`, `dropped_count`, and every key found under `scores`. Note that file imports are point-in-time snapshots; use a [source](#sync-from-observability-providers) if you want late user feedback to fold in automatically.
-
-## Score and filter datasets
-
-Filter any dataset server-side by score, metadata, or date range at `$0` to create a named view you can train or evaluate on:
-
-```python
-import os
-from grad import Grad
-
-client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
-dataset = client.datasets.get("support-prod")
-
-recent_good = dataset.filter(
-    scores={"resolved": ">=0.8"},
-    metadata={"env": "prod"},
-    created_after="2026-11-01",
-    name="support-good",
-)
-print(recent_good.count())
-```
-
-Score conditions support `>=`, `<=`, `>`, `<`, `==`, and `!=`. Records missing the score or timestamp don't match.
-
-When your logs don't have scores yet, grade them once with `dataset.score(rubric)`. Scoring runs on the server, skips records that already carry every rubric score, and writes results to a new dataset version so you can adjust filter thresholds later for free:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-import os
-from grad import Grad, Judge
-
-client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
-dataset = client.datasets.get("support-prod")
-
-judge = Judge(
-    name="resolved",
-    model="{{SONNET_MODEL}}",
-    prompt="Did the assistant accurately resolve the user's request without hallucinating?",
-)
-scored = dataset.score(judge).wait()
-
-passing = scored.filter(scores={"resolved": ">=0.8"})
-print(passing.count())
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```typescript
-import { Grad, Judge } from "@gradiated/grad";
-
-const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
-const dataset = await grad.datasets.get("support-prod");
-
-const judge = new Judge({
-  name: "resolved",
-  model: "{{SONNET_MODEL}}",
-  prompt:
-    "Did the assistant accurately resolve the user's request without hallucinating?",
-});
-const scored = await dataset.score(judge).wait();
-
-const passing = await scored.filter({ scores: { resolved: ">=0.8" } });
-console.log(passing.recordCount);
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-judge := grad.Judge{
-	Name:   "resolved",
-	Model:  "{{SONNET_MODEL}}",
-	Prompt: "Did the assistant accurately resolve the user's request without hallucinating?",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "get_order",
+        "description": "Look up an order by its ID.",
+        "parameters": {
+          "type": "object",
+          "properties": { "id": { "type": "string" } },
+          "required": ["id"]
+        }
+      }
+    }
+  ]
 }
-scored, _ := dataset.Score(ctx, grad.Rubric{judge}, grad.ScoreOptions{}).Wait(ctx)
-
-passing, _ := scored.Filter(ctx, grad.FilterOptions{Scores: map[string]string{"resolved": ">=0.8"}})
-fmt.Println(passing.RecordCount)
 ```
 
   </DocsCodeTab>
-  <DocsCodeTab label="CLI">
+  <DocsCodeTab label="Prompt and completion">
 
-```bash
-cat > judge.yaml <<'YAML'
-- name: resolved
-  kind: judge
-  model: {{SONNET_MODEL}}
-  prompt: Did the assistant accurately resolve the user's request without hallucinating?
-YAML
-grad datasets score support-prod --rubric judge.yaml --wait
-grad datasets filter support-prod --score 'resolved>=0.8' --name support-good
+```json
+{
+  "prompt": "Translate to French: Where is the train station?",
+  "completion": "Où est la gare ?"
+}
 ```
 
   </DocsCodeTab>
-</DocsCodeTabs>
+  <DocsCodeTab label="Decision">
 
-A scoring job is an eval (`mode: "score"`): inspect progress anytime with `grad evals get <id>`. Local Python `Scorer` functions work too (`wait()` executes them locally).
-
-For custom logic a field filter can't express, pass a predicate function. The SDK streams records, evaluates your predicate locally, and saves the matching IDs as a server-side view:
-
-```python
-short_chats = dataset.filter(lambda t: len(t.input.messages) <= 6)
-```
-
-## Sync from observability providers
-
-Connect your observability provider once as an [integration](/docs/training/integrations/), then add a source to pull new traces and late feedback on a UTC cron schedule. Credentials are encrypted at rest, never returned by the API, and only sent to the integration's host.
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-import os
-from grad import Grad
-
-client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
-dataset = client.datasets.get("support-prod")
-
-source = dataset.add_source(integration="langfuse", schedule="*/15 * * * *")
-source.sync().wait()
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad } from "@gradiated/grad";
-
-const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
-const dataset = await grad.datasets.get("support-prod");
-
-const source = await dataset.addSource({
-  integration: "langfuse",
-  schedule: "*/15 * * * *",
-});
-await source.sync().wait();
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Go">
-
-```go
-dataset, _ := client.Datasets.Get(ctx, "support-prod")
-
-source, _ := dataset.AddSource(ctx, grad.SourceParams{
-	Integration: grad.IntegrationName("langfuse"),
-	Schedule: "*/15 * * * *",
-})
-_, _ = source.Sync(ctx).Wait(ctx)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
-
-```bash
-# Reads LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST, then tests the connection
-grad integrations add langfuse --from-env
-
-grad sources add support-prod --from langfuse --schedule "*/15 * * * *"
-
-grad sources sync src_01J9X --wait
+```json
+{
+  "state": { "ticket": "I was charged twice. Please fix this today." },
+  "questions": {
+    "category": {
+      "type": "choice",
+      "instructions": "Choose the department for this ticket.",
+      "criteria": {
+        "billing": "Charges or payments",
+        "technical": "Something is broken",
+        "other": "Anything else"
+      }
+    }
+  },
+  "expected_output": { "category": "billing" }
+}
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-### How syncing works
+### Shapes for each recipe
 
-- **Incremental with late feedback:** Each sync fetches traces since the last watermark plus newly added scores/corrections for existing traces (latest score wins). Traces under 10 minutes old wait for the next sync so provider indexing settles.
-- **Versioned and safe to retry:** A sync that changes records publishes a dataset version when it completes, scheduled or manual; one that changes nothing publishes none. `version_interval` is accepted for compatibility and has no effect. Existing versions are immutable so active runs never shift. Calling `sync()` while a sync is already running returns that job.
-- **Filterable and capped:** Use `filters`, `sample_rate`, `max_records_per_sync`, and `max_records_per_day` to control volume; see [Choose which traces sync](/docs/training/integrations/#choose-which-traces-sync).
-- **Full syncs:** After changing filters or the sample rate, or editing old scores, run `grad sources sync <id> --full` (`source.sync(full=True)`). It rereads the provider's history and applies the source's current filters and sample rate to every record it rereads. A record that no longer matches is hidden in the new version, not deleted; earlier versions still contain it. Records the provider no longer returns are kept.
-- **One dataset per source:** A source feeds one dataset; a dataset can have multiple sources. `grad sources delete <id>` disconnects the source while keeping the dataset.
+| Recipe                                                      | Fields                                                                                         |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [Supervised fine-tuning (SFT)](/docs/training/recipes/sft/) | `messages`<br />or `prompt` + `completion`<br />or `messages` + `expected_output`              |
+| [Model router](/docs/training/recipes/router/)              | `messages` + `scores` + `metadata.model`<br />or `messages` + `scores` keyed by model ID       |
+| [Decision models](/docs/training/recipes/decision-model/)   | `state` + `questions` + `expected_output`<br />or `messages` + `questions` + `expected_output` |
 
-### When a sync fails
+### Supporting fields
 
-A failed sync leaves the dataset and watermark untouched so no records are skipped. Failed scheduled sources back off exponentially (up to 1 hour) and pause after 10 consecutive failures; running `grad sources sync <id>` or rotating the integration's keys (`grad integrations update NAME`) resumes them.
+| Field        | Format                       | Description                                                                                                                                                                    |
+| ------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scores`     | Object of numbers            | A measure of response quality, such as `{"resolved": 1}`. You may decide the names of the scoring field(s).                                                                    |
+| `metrics`    | Object of numbers            | Measurements that may be useful, such as `{"cost_usd": 0.0006, "latency_ms": 840}`.                                                                                            |
+| `metadata`   | Object                       | Any other details, such as `{"model": "claude-haiku-5-5", "prompt_version": "v3"}`. Routers look for the `model` field.                                                        |
+| `session_id` | String                       | The conversation the record is part of. If a conversation is distributed across many records use this field to ensure all turns stay on the same side of the train/test split. |
+| `id`         | String, up to 160 characters | Your own ID for the record. Pushing a record with the same `id` again updates the existing record.                                                                             |
+| `timestamp`  | ISO 8601 string              | `"2026-12-09T18:00:05Z"`                                                                                                                                                       |
+| `source`     | String                       | Where the record came from, such as `"langfuse"`                                                                                                                               |
 
-```bash
-grad sources list
-# id         dataset       provider  schedule      status             last sync  synced  last error
-# src_01J9X  support-prod  langfuse  */15 * * * *  active (2 failed)  failed     12:00   langfuse: 401 Unauthorized
+See the [Primitives reference](/docs/reference/primitives/) for every field.
+
+## Scoring
+
+Score names are up to you, for example, any of the following are acceptable: `resolved`, `task_success`, `tests_passed` or `user_thumbs`. True and false are stored as 1 and 0.
+
+If your records have more than one score, tell the recipe which one to train on with `--rubric`, such as `--rubric resolved` (`rubric="resolved"` in the SDK).
+
+| Where scores come from  | How it works                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------- |
+| Your observability tool | Feedback synced from Langfuse, LangSmith, Braintrust or PostHog comes in as scores |
+| With the record         | Add `scores` to the record when you push it                                        |
+| Later, by `id`          | Send a score update for a record you already pushed                                |
+
+### Sending scores later
+
+To send a score on its own, include just the `id`, the `scores` and `"score_update": true` in `metadata`. Without it, the record replaces the existing one and its `messages` are lost. The Langfuse, LangSmith, Braintrust and PostHog syncs do this for you.
+
+```json
+{
+  "id": "trace_4417",
+  "scores": { "resolved": 1 },
+  "metadata": { "score_update": true }
+}
 ```
 
-### Supported providers
+## IDs and sessions
 
-| Provider                | File import `--format` | Sync provider (`grad sources create`) | Guide                                                           |
-| ----------------------- | ---------------------- | ------------------------------------- | --------------------------------------------------------------- |
-| Langfuse                | `langfuse`             | `langfuse`                            | [Langfuse](/docs/training/integrations/langfuse/)               |
-| LangSmith               | `langsmith`            | `langsmith`                           | [LangSmith](/docs/training/integrations/langsmith/)             |
-| Braintrust              | `braintrust`           | `braintrust`                          | [Braintrust](/docs/training/integrations/braintrust/)           |
-| PostHog                 | `posthog`              | `posthog`                             | [PostHog](/docs/training/integrations/posthog/)                 |
-| OpenAI chat fine-tuning | `openai_chat`          | - (`dataset.push()`)                  |                                                                 |
-| Native schema           | `grad_trajectories`    | - (`dataset.push()`)                  |                                                                 |
-| Hugging Face Hub        | -                      | - (`grad datasets import hf`)         | [Import a Hugging Face dataset](#import-a-hugging-face-dataset) |
+The `id` field is your id for the record. Pushing a record with the same `id` again replaces it, and scores sent later find their record by `id`.
 
-Braintrust and PostHog require `--project` (Braintrust project ID/name; numeric PostHog project ID). OpenTelemetry GenAI exports import with `--format otel`. Automatic gateway capture via the `gradiated` source is coming soon on Gradiated Cloud.
+A conversation is often logged as several records, one per turn. Records with the same `session_id` always stay on the same side of the train/test split, so your model is never tested on a conversation it trained on. Use `group_id` for records that belong together but aren't a conversation. You can also sync only some sessions from your observability tool with the `session_id` filter.
 
-## Send feedback from production
+## Datasets
 
-`grad` intentionally has no separate feedback API. Log user ratings, test outcomes, and human corrections in the observability tool you already use, tagged with model and version, and let your source sync them into the next dataset version:
+Records are imported to a `grad` dataset, which keeps one record per `id`. Datasets are versioned, and every push, import or sync creates a new version of the dataset.
 
-<DocsCodeTabs>
-  <DocsCodeTab label="Langfuse">
+When you plan a run, the plan tells you how many records are usable and why the rest were skipped, with example IDs. A plan with no usable records is refused.
 
-```python
-from langfuse import Langfuse, propagate_attributes
-
-langfuse = Langfuse(release="support-bot@2026-11-27")
-
-with langfuse.start_as_current_observation(as_type="span", name="answer", version="v42"):
-    with propagate_attributes(session_id="sess_42", user_id="user_7", metadata={"model": "your-org/support-sft"}):
-        trace_id = langfuse.get_current_trace_id()
-        ...  # call the model
-
-# Later, when the user rates the answer:
-langfuse.create_score(trace_id=trace_id, name="resolved", value=1.0, comment="Fixed my invoice")
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="LangSmith">
-
-```python
-from langsmith import Client, traceable
-from langsmith.run_helpers import get_current_run_tree
-
-@traceable(name="answer", metadata={"model": "your-org/support-sft", "version": "v42"}, tags=["prod"])
-def answer(question: str) -> tuple[str, str]:
-    reply = ...  # call the model
-    return reply, str(get_current_run_tree().id)
-
-reply, run_id = answer("Where is invoice #9941?")
-Client().create_feedback(run_id, key="resolved", score=0, correction={"outputs": {"answer": "It is in Billing > Invoices."}})
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="Braintrust">
-
-```ts
-import { initLogger } from "braintrust";
-
-const logger = initLogger({ projectName: "support-bot" });
-
-const spanId = await logger.traced(async (span) => {
-  const reply = "..."; // call the model
-  span.log({
-    output: reply,
-    metadata: { model: "your-org/support-sft", version: "v42" },
-  });
-  return span.id;
-});
-
-logger.logFeedback({
-  id: spanId,
-  scores: { resolved: 0 },
-  expected: "It is in Billing > Invoices.",
-  comment: "Wrong menu",
-});
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="PostHog">
-
-```python
-from posthog import Posthog
-
-posthog = Posthog("<ph_project_api_key>", host="https://us.i.posthog.com")
-
-posthog.capture(
-    distinct_id="user_7",
-    event="$ai_generation",
-    properties={"$ai_trace_id": trace_id, "$ai_model": "your-org/support-sft", "model_version": "v42"},
-)
-
-# Later: thumbs survey response tied to the same trace (1 = up, 2 = down)
-posthog.capture(
-    distinct_id="user_7",
-    event="survey sent",
-    properties={"$survey_id": survey_id, f"$survey_response_{question_id}": 1, "$ai_trace_id": trace_id},
-)
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-## What to include in your data
-
-Every record requires `messages` (or `input.messages`). Add only the fields your recipe reads:
-
-| Recipe                       | Required / helpful extra fields                                                                                                                                                                           |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`SFTRecipe`**              | None; the final assistant turn is the target. `expected_output` is used as the completion only when no assistant turn is present (existing assistant turns, including CoT turns, are never overwritten).  |
-| **`GRPORecipe`**             | Prompt (`messages` or `prompt`) and ground-truth `expected_output` checked by your chosen built-in validator (`math`, `exact_match`, `contains`, `final_number`, `choice`, `json`, `non_empty`, `regex`). |
-| **`DecisionModelRecipe`**    | `state`, `questions` (validated upfront against `choice` / `noul` / `score`), and `expected_output`                                                                                                       |
-| **`RouterRecipe`**           | `metadata.model`, `scores`, and optional `metrics.cost_usd`, or pass `models=` and a `Judge` to label automatically                                                                                       |
-| **`DPORecipe`**              | `prompt`, `chosen`, and `rejected` (or paired `group_id` records with `role="chosen"` / `role="rejected"`)                                                                                                |
-| **Multi-turn conversations** | `session_id` so turns from one conversation never split across train and eval                                                                                                                             |
-
-For inline images/audio (`grad.Image` / `grad.Audio`), tools, and the full field schema, see [Primitives](/docs/reference/primitives/).
+Our [Data Import](/docs/training/integrations/) guide covers how to import data from a range of sources, and how to map your own column names to `grad`'s.

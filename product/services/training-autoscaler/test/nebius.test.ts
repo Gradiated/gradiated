@@ -157,7 +157,9 @@ describe("renderCloudInit", () => {
     expect(script.startsWith("#cloud-config\n")).toBe(true);
     expect(script).toContain("tailscale ip -4 'training-autoscaler'");
     expect(script).toContain("tailscale ip -4 'grad'");
-    expect(script).toContain("--auth-key=file:/run/gradiated/tailscale-auth-key");
+    expect(script).toContain(
+      "--auth-key=file:/run/gradiated/tailscale-auth-key",
+    );
     expect(script).toContain("nvidia-ctk runtime configure --runtime=docker");
     expect(script).toContain("HF_HOME=/var/cache/grad-models");
     expect(script).toContain("TMPDIR=/var/tmp/grad-scratch");

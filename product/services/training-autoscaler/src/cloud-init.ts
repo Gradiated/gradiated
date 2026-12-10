@@ -103,7 +103,7 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     "",
     "# 3. Redeem short-lived bootstrap proof over Tailscale for scoped lease token",
     "install -d -m 0755 /var/lib/grad",
-    'printf \'%s\' "$RESOLVED_GRAD_URL" > /var/lib/grad/server-url',
+    "printf '%s' \"$RESOLVED_GRAD_URL\" > /var/lib/grad/server-url",
     `BOOTSTRAP_PAYLOAD=${shellQuote(proofPayload)}`,
     "TOKEN=''",
     "for attempt in $(seq 1 20); do",

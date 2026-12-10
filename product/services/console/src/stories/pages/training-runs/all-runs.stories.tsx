@@ -4,10 +4,7 @@ import { userEvent, within } from "storybook/test";
 import {
   completedRun,
   failedRun,
-  pausedTrainer,
   queuedRun,
-  readyTrainer,
-  runningRun,
   stoppedRun,
 } from "@/stories/grad-fixtures";
 import { gradStoryHandlers } from "@/stories/grad-handlers";
@@ -16,7 +13,7 @@ import { Page, pageMeta, type PageStory } from "@/stories/page-story";
 
 const meta = {
   ...pageMeta,
-  title: "Pages/Training runs",
+  title: "Pages/Training runs/All runs",
   parameters: { msw: gradStoryHandlers() },
   play: async ({ canvasElement }) => settle(canvasElement),
 } satisfies Meta<typeof Page>;
@@ -26,18 +23,6 @@ export default meta;
 const runPath = (id: string) => `/training/runs/${id}`;
 
 export const Runs: PageStory = { args: { path: "/training/runs" } };
-
-export const InteractiveRuns: PageStory = {
-  args: { path: "/training/runs?kind=interactive" },
-};
-
-export const InteractiveRunDetail: PageStory = {
-  args: { path: `/training/trainers/${readyTrainer.id}` },
-};
-
-export const PausedInteractiveRun: PageStory = {
-  args: { path: `/training/trainers/${pausedTrainer.id}` },
-};
 
 export const Empty: PageStory = {
   args: { path: "/training/runs" },
@@ -49,14 +34,6 @@ export const Loading: PageStory = {
   parameters: { msw: gradStoryHandlers({ loading: true }) },
   play: async ({ canvasElement }) => {
     await within(canvasElement).findByRole("heading", { level: 1 });
-  },
-};
-
-export const LiveRun: PageStory = {
-  args: { path: runPath(runningRun.id) },
-  play: async ({ canvasElement }) => {
-    await settle(canvasElement);
-    await within(canvasElement).findByText("Compute reclaimed at step 860");
   },
 };
 

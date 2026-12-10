@@ -1,16 +1,12 @@
+import type { models } from "@gradiated/grad";
 import { Link } from "@tanstack/react-router";
-import {
-  ChartNoAxesCombined,
-  LoaderCircle,
-  RefreshCw,
-} from "@/components/pixel-icons";
-import { useMemo, useState } from "react";
+import { ChartNoAxesCombined, LoaderCircle } from "@/components/pixel-icons";
+import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import { resolvedModelDisplayName } from "@/components/model-label";
 import { OptionSelect } from "@/components/option-select";
 import { SectionCard, Stat, StatGrid } from "@/components/training/training-ui";
-import { Button } from "@/components/ui/button";
 import {
   ChartContainer,
   ChartTooltip,
@@ -33,14 +29,11 @@ import type { RecipeKind } from "@/lib/grad/types";
 import {
   USAGE_GROUP_OPTIONS,
   USAGE_KIND_LABEL,
-  USAGE_RANGE_OPTIONS,
   isTimeGroup,
   isTrainingUsageKind,
   sampledTokensOf,
-  usageRange,
   type UsageGroupBy,
   type UsageKind,
-  type UsageRangeKey,
   type UsageSummary,
 } from "@/lib/grad/usage";
 import { LoadFailed } from "@/pages/console-page";
@@ -49,7 +42,7 @@ const chartConfig = {
   cost: { label: "Cost", color: "var(--foreground)" },
 } satisfies ChartConfig;
 
-const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
+const groupLabel = (groupBy: models.UsageGroupBy, key: string | null) => {
   if (key === null) return "No recipe";
   if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKind] ?? key;
   if (groupBy === "recipe") return RECIPE_LABEL[key as RecipeKind] ?? key;
@@ -64,65 +57,54 @@ const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
   return key;
 };
 
-export const TrainingUsagePanel = () => {
+export const TrainingUsagePanel = ({
+  range,
+  onRetry,
+}: {
+  range: { from: string; to: string };
+  onRetry: () => void;
+}) => {
   const { workspaceId } = useProductContext();
 
-  return <TrainingUsageBody key={workspaceId} />;
+  return (
+    <TrainingUsageBody key={workspaceId} range={range} onRetry={onRetry} />
+  );
 };
 
-const TrainingUsageBody = () => {
-  const [rangeKey, setRangeKey] = useState<UsageRangeKey>("month");
+const TrainingUsageBody = ({
+  range,
+  onRetry,
+}: {
+  range: { from: string; to: string };
+  onRetry: () => void;
+}) => {
   const [groupBy, setGroupBy] = useState<UsageGroupBy>("day");
-  const range = useMemo(() => usageRange(rangeKey, new Date()), [rangeKey]);
   const usage = useUsageSummary(range, groupBy);
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Spend on training runs, evals, scoring and labeling in this workspace.
-        </p>
-        <div className="flex items-center gap-2">
-          <OptionSelect
-            label="Training usage time range"
-            value={rangeKey}
-            options={USAGE_RANGE_OPTIONS}
-            onValueChange={setRangeKey}
-            className="min-w-36 bg-card"
-          />
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Refresh training usage"
-            onClick={() => void usage.refetch()}
-          >
-            <RefreshCw className={usage.isFetching ? "animate-spin" : ""} />
-          </Button>
-        </div>
-      </div>
+  if (usage.isError) {
+    return (
+      <LoadFailed
+        subject="training usage"
+        retrying={usage.isFetching}
+        onRetry={onRetry}
+        className="min-h-80 rounded-xl border bg-card"
+      />
+    );
+  }
 
-      {usage.isError ? (
-        <LoadFailed
-          subject="training usage"
-          retrying={usage.isFetching}
-          onRetry={() => void usage.refetch()}
-          className="min-h-80 rounded-xl border bg-card"
+  if (usage.isPending) {
+    return (
+      <div className="grid min-h-80 place-items-center rounded-xl border bg-card">
+        <LoaderCircle
+          aria-label="Loading usage"
+          className="size-5 animate-spin text-muted-foreground"
         />
-      ) : usage.isPending ? (
-        <div className="grid min-h-80 place-items-center rounded-xl border bg-card">
-          <LoaderCircle
-            aria-label="Loading usage"
-            className="size-5 animate-spin text-muted-foreground"
-          />
-        </div>
-      ) : (
-        <UsageBody
-          summary={usage.data}
-          groupBy={groupBy}
-          onGroupBy={setGroupBy}
-        />
-      )}
-    </div>
+      </div>
+    );
+  }
+
+  return (
+    <UsageBody summary={usage.data} groupBy={groupBy} onGroupBy={setGroupBy} />
   );
 };
 
@@ -147,11 +129,32 @@ const UsageBody = ({
     0,
   );
   const sampledTokens = sampledTokensOf(summary);
+  // Format with the grouping the data was fetched for so keepPreviousData never
+  // mislabels previous groups while a newly selected grouping is loading.
+  const dataGroupBy = summary.groupBy ?? groupBy;
   const data = summary.groups.map((group) => ({
-    label: groupLabel(groupBy, group.key),
+    label: groupLabel(dataGroupBy, group.key),
     cost: group.costUsd,
   }));
-  const vertical = !isTimeGroup(groupBy);
+  const vertical = !isTimeGroup(dataGroupBy);
+
+  const topRunsTable = (
+    <TopTable
+      title="Top runs"
+      rows={summary.topRuns}
+      link={(row) =>
+        row.kind === "trainer"
+          ? {
+              to: "/training/trainers/$trainerId",
+              params: { trainerId: row.id },
+            }
+          : {
+              to: "/training/runs/$runId",
+              params: { runId: row.id },
+            }
+      }
+    />
+  );
 
   return (
     <div className="space-y-5">
@@ -180,7 +183,8 @@ const UsageBody = ({
       <SectionCard
         title="Spend"
         description={
-          USAGE_GROUP_OPTIONS.find((option) => option.value === groupBy)?.label
+          USAGE_GROUP_OPTIONS.find((option) => option.value === dataGroupBy)
+            ?.label
         }
         actions={
           <OptionSelect
@@ -259,24 +263,14 @@ const UsageBody = ({
         )}
       </SectionCard>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <TopTable
-          title="Top runs"
-          rows={summary.topRuns}
-          link={(row) =>
-            row.kind === "trainer"
-              ? {
-                  to: "/training/trainers/$trainerId",
-                  params: { trainerId: row.id },
-                }
-              : {
-                  to: "/training/runs/$runId",
-                  params: { runId: row.id },
-                }
-          }
-        />
-        <TopTable title="Top evals and labeling" rows={summary.topEvals} />
-      </div>
+      {summary.topEvals.length > 0 ? (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {topRunsTable}
+          <TopTable title="Top evals and labeling" rows={summary.topEvals} />
+        </div>
+      ) : (
+        topRunsTable
+      )}
     </div>
   );
 };

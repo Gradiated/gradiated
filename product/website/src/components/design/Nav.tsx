@@ -439,6 +439,7 @@ const LegacyNav = (): ReactElement => {
             className="gr-link gr-nav-action"
             href={GRAD_REPO_URL}
             rel="noreferrer"
+            target="_blank"
           >
             GitHub
           </a>

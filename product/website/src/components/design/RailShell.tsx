@@ -742,7 +742,12 @@ export const RailShell = ({
                 {section.label}
               </a>
             ))}
-            <a className="gr-rail-link" href={GRAD_REPO_URL} rel="noreferrer">
+            <a
+              className="gr-rail-link"
+              href={GRAD_REPO_URL}
+              rel="noreferrer"
+              target="_blank"
+            >
               GitHub
             </a>
             <a className="gr-rail-link" href={LOGIN_URL}>
@@ -820,6 +825,7 @@ export const RailShell = ({
             className="gr-rail-strip-hide"
             href={GRAD_REPO_URL}
             rel="noreferrer"
+            target="_blank"
           >
             <PixelIcon name="github" />
           </a>

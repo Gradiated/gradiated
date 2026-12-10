@@ -31,6 +31,7 @@ export const HomePage = (): ReactElement => (
               className="gr-lab-announce"
               href={GRAD_REPO_URL}
               rel="noreferrer"
+              target="_blank"
             >
               <img
                 alt=""

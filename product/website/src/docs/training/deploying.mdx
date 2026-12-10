@@ -2,7 +2,7 @@
 
 <DocsLead>Host your model on Gradiated Cloud</DocsLead>
 
-Once you're happy with a training run, use the `grad deploy` command to put your model on Gradiated Cloud.  Every deploy creates a new version of your model.
+Once you're happy with a training run, use the `grad deploy` command to put your model on Gradiated Cloud.  
 
 If you'd rather run your model on your own GPUs, then download it instead. See [Self-hosting](/docs/training/self-hosting/).
 
@@ -12,13 +12,13 @@ If you'd rather run your model on your own GPUs, then download it instead. See [
 grad deploy <run> --model support-triage
 ```
 
-This publishes your model as `your-org/support-triage`. Gradiated Cloud loads and tests it before it goes live, which can take a few minutes. When it's done, `grad deploy` prints an example of how to call it.
+This publishes your model as `<your-org>/support-triage`. Gradiated Cloud loads and tests it before it goes live, which can take a few minutes. When it's done, `grad deploy` prints an example of how to call it.
 
-You can deploy a run, or a trained artifact such as `support-triage@latest`. If you leave out `--model`, your model is named after the artifact.
+You can also deploy the latest with `support-triage@latest`. 
 
 ## Model versions
 
-Each deploy adds a version to your model. Versions are named after the artifact they came from, for example `2026-12-03-1`.
+Each deploy adds a version to your model. Versions are named after the run they came from, for example `2026-12-03-1`.
 
 A version can be:
 
@@ -32,7 +32,7 @@ A version can be:
 grad deploy <run> --model support-triage --no-promote
 ```
 
-This tests the new version without sending it any production traffic. Call it directly as `your-org/support-triage/2026-12-03-1` to check it, then run the same command without `--no-promote` to make it live.
+This tests the new version without sending it any production traffic. The same command without `--no-promote` will make it live.
 
 ## Roll back
 
@@ -41,25 +41,6 @@ To go back to an earlier version, deploy it again:
 ```bash
 grad deploy support-triage@2026-12-01-1 --model support-triage
 ```
-
-Deploying something that's already published doesn't create a new version. It makes that version production again.
-
-## Call your model
-
-Models trained with SFT work with the OpenAI SDK:
-
-```python
-import os
-from openai import OpenAI
-
-client = OpenAI(base_url="https://api.gradiated.com/v1", api_key=os.environ["GRADIATED_API_KEY"])
-reply = client.chat.completions.create(
-    model="your-org/support-triage",
-    messages=[{"role": "user", "content": "Hello"}],
-)
-```
-
-Routers and decision models have their own SDK methods. See [Use the router](/docs/training/recipes/router/#use-the-router) and [Use the decision model](/docs/training/recipes/decision-model/#use-the-decision-model).
 
 ## If a deploy doesn't finish
 

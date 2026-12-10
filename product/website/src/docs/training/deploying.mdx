@@ -9,12 +9,12 @@ If you'd rather run your model on your own GPUs, then download it instead. See [
 ## Deploy a model
 
 ```bash
-grad deploy <run> --model support-triage
+grad deploy <run> --model <your-model-name>
 ```
 
-This publishes your model as `<your-org>/support-triage`. Gradiated Cloud loads and tests it before it goes live, which can take a few minutes. When it's done, `grad deploy` prints an example of how to call it.
+This publishes your model as `<your-org>/<your-model-name>`. Gradiated Cloud loads and tests it before it goes live, which can take a few minutes. When it's done, `grad deploy` prints an example of how to call it.
 
-You can also deploy the latest with `support-triage@latest`. 
+You can also deploy the latest with `<your-model-name>@latest`. 
 
 ## Model versions
 
@@ -22,14 +22,14 @@ Each deploy adds a version to your model. Versions are named after the run they 
 
 A version can be:
 
-- **Production:** Requests to `your-org/support-triage` go to this version.
+- **Production:** Requests to `your-org/<your-model-name>` go to this version.
 - **Available:** Tested and ready, but not receiving traffic. You can still call it directly by its version name.
 - **Pending:** Gradiated Cloud hasn't tested it yet.
 
 ## Try a new version first
 
 ```bash
-grad deploy <run> --model support-triage --no-promote
+grad deploy <run> --model <your-model-name> --no-promote
 ```
 
 This tests the new version without sending it any production traffic. The same command without `--no-promote` will make it live.
@@ -39,7 +39,7 @@ This tests the new version without sending it any production traffic. The same c
 To go back to an earlier version, deploy it again:
 
 ```bash
-grad deploy support-triage@2026-12-01-1 --model support-triage
+grad deploy <your-model-name>@2026-12-01-1 --model <your-model-name>
 ```
 
 ## If a deploy doesn't finish

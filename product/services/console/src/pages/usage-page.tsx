@@ -346,7 +346,7 @@ export const UsagePage = () => {
       inSettings
       page="usage"
       title="Usage"
-      description="Review spend and model activity for the selected workspace."
+      description="See how much this workspace spends and how its models are being used."
       actions={
         activeTab === "inference" ? (
           <>

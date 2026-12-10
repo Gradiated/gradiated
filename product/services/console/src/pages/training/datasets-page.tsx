@@ -50,7 +50,7 @@ const DatasetsPageBody = () => {
     <ConsolePage
       page="training"
       title="Datasets"
-      description="Versioned training data. Every push or source sync adds a version; runs pin the version they train on."
+      description="Your training data, versioned so every run knows exactly what it trained on."
       actions={pushButton}
     >
       {datasets.isError ? (

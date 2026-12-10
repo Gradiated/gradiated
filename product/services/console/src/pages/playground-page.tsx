@@ -131,7 +131,7 @@ export const PlaygroundPage = () => {
     <ConsolePage
       page="playground"
       title="Playground"
-      description="Chat with hosted and fine-tuned models, or ask decision models and routers, before calling them from your application."
+      description="Try hosted and fine-tuned models in a chat before calling them from code."
       actions={
         decision ? (
           <>

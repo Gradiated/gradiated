@@ -149,7 +149,7 @@ export const ApiKeysPage = () => {
     <ConsolePage
       page="api-keys"
       title="API keys"
-      description="Create an API key to call models from your agents."
+      description="Create and manage the API keys your applications use to call models."
       actions={
         <>
           <OptionSelect

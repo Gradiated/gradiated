@@ -115,7 +115,7 @@ export const MembersSettingsPage = () => {
     <>
       <SettingsHeader
         title="Members"
-        description="Admins can invite people, manage members and billing."
+        description="Invite people to this organization and manage what each member can do."
         actions={
           canManage ? (
             <Button onClick={invite}>

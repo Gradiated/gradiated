@@ -46,6 +46,7 @@ const TasksPageBody = () => {
     <ConsolePage
       page="tasks"
       title="Models"
+      description="The models deployed in this workspace, ready to call from your application."
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {tasks.length ? (

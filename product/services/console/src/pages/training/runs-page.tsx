@@ -108,7 +108,7 @@ const RunsPageBody = () => {
     <ConsolePage
       page="training"
       title="Runs"
-      description="Managed recipe runs and interactive training sessions in this workspace, newest first."
+      description="Every training run in this workspace, managed and interactive, with the newest first."
       actions={<NewRunButton onClick={() => setNewRunOpen(true)} />}
     >
       <div className="space-y-4">

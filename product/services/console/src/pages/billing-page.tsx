@@ -260,7 +260,7 @@ export const BillingPage = () => {
       inSettings
       page="billing"
       title="Billing"
-      description={`Balance and transaction history for ${context.selectedOrganization?.name ?? "the selected organization"}.`}
+      description="Manage the balance, payment method and invoices for this organization."
     >
       <Card className="mb-8 shadow-sm">
         <div className="flex items-center justify-between gap-6 p-6">

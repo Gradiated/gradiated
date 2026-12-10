@@ -11,7 +11,7 @@ export const WorkspacePrivacySettingsPage = () => {
     <>
       <SettingsHeader
         title="Privacy"
-        description="Control how content is captured and retained for this workspace."
+        description="Control how request content is captured and how long it is kept."
       />
       {workspace ? (
         <SettingsCard>

@@ -66,7 +66,7 @@ grad datasets import hf dvgodoy/yoda_sentences \
 <DocsStep title="Estimate training costs">
 
 ```bash
-grad train --plan --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off
+grad train --plan --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off
 ```
 
 The plan shows the settings grad will use, how many tokens it will train on, the estimated cost and any warnings about your data.
@@ -75,7 +75,7 @@ The plan shows the settings grad will use, how many tokens it will train on, the
 <DocsStep title="Train your model">
 
 ```bash
-grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait
+grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait
 ```
 
 grad sets aside 10% of your examples to test with, and keeps the version of the model that does best on them.
@@ -179,7 +179,7 @@ client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("yoda_sentences")
 
 # 2. Train
-recipe = SFTRecipe(model="qwen/qwen3-0.6b", batch_size=8, epochs=3, thinking="off")
+recipe = SFTRecipe(model="qwen/qwen3.5-0.8b", batch_size=8, epochs=3, thinking="off")
 run = client.runs.create(dataset=dataset, name="yoda-qwen", recipe=recipe, max_cost_usd=0.10).wait()
 
 # 3. Deploy
@@ -203,7 +203,7 @@ const run = await grad.runs
     dataset,
     name: "yoda-qwen",
     recipe: recipes.sft({
-      model: "qwen/qwen3-0.6b",
+      model: "qwen/qwen3.5-0.8b",
       batchSize: 8,
       epochs: 3,
       thinking: "off",
@@ -239,7 +239,7 @@ func main() {
 		Dataset: grad.DatasetName("yoda_sentences"),
 		Name:    "yoda-qwen",
 		Recipe: grad.SFTRecipe{Common: grad.Common{
-			Model: "qwen/qwen3-0.6b", BatchSize: 8, Epochs: 3, Thinking: "off",
+			Model: "qwen/qwen3.5-0.8b", BatchSize: 8, Epochs: 3, Thinking: "off",
 		}},
 		MaxCostUSD: 0.10,
 	}).Wait(ctx)
@@ -268,7 +268,7 @@ async fn main() -> grad::Result<()> {
     let client = Client::new().with_api_key(std::env::var("GRADIATED_API_KEY").expect("GRADIATED_API_KEY"));
 
     // 1. Train on your dataset
-    let mut recipe = RecipeSpec::new(RecipeKind::Sft).model("qwen/qwen3-0.6b");
+    let mut recipe = RecipeSpec::new(RecipeKind::Sft).model("qwen/qwen3.5-0.8b");
     recipe.batch_size = Some(8);
     recipe.epochs = Some(3);
     recipe.thinking = Some(RecipeSpecThinking::Off);
@@ -288,7 +288,7 @@ async fn main() -> grad::Result<()> {
 
 ```bash
 # 1. Train
-grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait
+grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait
 
 # 2. Deploy (<run> is the run ID grad train prints)
 grad deploy <run> --model yoda-qwen

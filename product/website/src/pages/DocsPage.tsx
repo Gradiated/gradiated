@@ -129,7 +129,7 @@ export const documents = {
     Component: DocsTrainingDeploying,
   },
   "training-custom-loops": {
-    title: "Custom loops (soon)",
+    title: "Trainer API",
     path: "/docs/training/custom-loops/",
     Component: DocsTrainingCustomLoops,
   },
@@ -294,7 +294,7 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
   },
   {
     heading: "Advanced",
-    items: ["training-self-hosting"],
+    items: ["training-custom-loops", "training-self-hosting"],
   },
   {
     heading: "Inference",

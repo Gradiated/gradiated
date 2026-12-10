@@ -199,9 +199,9 @@ const pageMetadata: Record<string, PageMetadataContent> = {
       "Host trained artifacts on Gradiated Cloud, or download standard weights to run on your own vLLM or SGLang servers.",
   },
   "/docs/training/custom-loops/": {
-    title: "Custom training loops",
+    title: "Trainer API",
     description:
-      "Coming soon: write your own Python training loop on Gradiated Trainer and Artifact when a built-in recipe isn't flexible enough.",
+      "Drive a custom training loop from your own process while LoRA weight updates and sampling run on a managed GPU.",
   },
   "/docs/training/advanced-objectives/": {
     title: "Advanced objectives",

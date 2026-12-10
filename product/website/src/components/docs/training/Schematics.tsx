@@ -234,7 +234,7 @@ export const DatumAnatomy = (): ReactElement => (
             ))}
           </tr>
           <tr>
-            <th scope="row">loss_mask</th>
+            <th scope="row">weights</th>
             {TOKENS.map((token, i) => (
               <td
                 data-trained={token.role === "assistant" ? "true" : undefined}
@@ -242,12 +242,6 @@ export const DatumAnatomy = (): ReactElement => (
               >
                 {token.role === "assistant" ? "1.0" : "0.0"}
               </td>
-            ))}
-          </tr>
-          <tr>
-            <th scope="row">turn_ids</th>
-            {TOKENS.map((token, i) => (
-              <td key={i}>{token.turn}</td>
             ))}
           </tr>
           <tr>
@@ -260,11 +254,12 @@ export const DatumAnatomy = (): ReactElement => (
       </table>
     </div>
     <figcaption className="gr-dx-caption">
-      One record, one index per token: every per-token array has the same
-      length, so column <code>i</code> describes the same token in each. Model
-      tokens carry <code>loss_mask = 1.0</code>; the prompt and the tool's
-      output are context only. <code>A</code> stands for the record's advantage,
-      repeated on each token it applies to.
+      One datum, one index per token: every per-token array has the same length,
+      so column <code>i</code> describes predicting <code>tokens[i]</code> from{" "}
+      <code>tokens[:i]</code>. Model tokens carry <code>weights = 1.0</code>;
+      the prompt, tool output, and index <code>0</code> stay at <code>0.0</code>
+      . In RL, <code>advantages</code> repeats the rollout's advantage{" "}
+      <code>A</code> across the tokens it applies to.
     </figcaption>
   </figure>
 );

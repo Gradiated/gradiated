@@ -79,7 +79,11 @@ const groupLabel = (groupBy: models.UsageGroupBy, key: string | null) => {
   if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKind] ?? key;
   if (groupBy === "recipe") return RECIPE_LABEL[key as RecipeKind] ?? key;
   if (groupBy === "model") return resolvedModelDisplayName(key);
-  if (isTimeGroup(groupBy)) return utcDayLabel(key);
+  if (isTimeGroup(groupBy)) {
+    const parsed = new Date(`${key}T00:00:00Z`);
+
+    return Number.isNaN(parsed.getTime()) ? key : utcDayLabel(key);
+  }
 
   return key;
 };

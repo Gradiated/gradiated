@@ -577,6 +577,30 @@ describe("training billing", () => {
       }
     });
 
+    it("continues billing in-flight events pinned to the superseded price version", async () => {
+      const { organizationId, workspaceId } = await customer();
+      const quantity = 1_000_000;
+      const supersededPrice = 400_000_000n;
+      const amount = amountForQuantity(BigInt(quantity), supersededPrice);
+      const event = usageEvent(workspaceId, {
+        sku: "train:qwen/qwen3-8b",
+        quantity,
+        amount_nano_usd: amount.toString(),
+        price_version: ENCODER_PLACEHOLDER,
+      });
+
+      expect(await service().ingestUsageEvents([event])).toEqual({
+        accepted: 1,
+        duplicates: 0,
+      });
+      expect(await ledgerRows(testDatabase.database, organizationId)).toEqual([
+        expect.objectContaining({
+          sourceId: event.event_id,
+          amount: -supersededPrice,
+        }),
+      ]);
+    });
+
     it("never accepts inference or eval usage", () => {
       const event = {
         ...usageEvent(randomUUID()),

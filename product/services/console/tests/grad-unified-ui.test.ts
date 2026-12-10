@@ -114,7 +114,6 @@ import { recordStats, recordToTraceView } from "@/lib/grad/records";
 import {
   mergePaginatedUnifiedRuns,
   mergeUnifiedRuns,
-  parseRunsSearch,
 } from "@/lib/grad/runs-unified";
 import {
   defaultIntegrationName,
@@ -246,7 +245,7 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
     };
 
     expect(readRedirect("/training/trainers")).toMatchObject({
-      options: { to: "/training/runs", search: { kind: "interactive" } },
+      options: { to: "/training/runs" },
     });
     expect(readRedirect("/training/settings")).toMatchObject({
       options: { to: "/settings/workspace/integrations" },
@@ -258,20 +257,10 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
 });
 
 describe("unified runs filtering, sorting, and Paused copy", () => {
-  it("validates ?kind query param", () => {
-    expect(parseRunsSearch({})).toEqual({});
-    expect(parseRunsSearch({ kind: "managed" })).toEqual({ kind: "managed" });
-    expect(parseRunsSearch({ kind: "interactive" })).toEqual({
-      kind: "interactive",
-    });
-    expect(parseRunsSearch({ kind: "invalid" })).toEqual({});
-  });
-
   it("merges managed and interactive runs chronologically, sample sessions included", () => {
     const allDefault = mergeUnifiedRuns({
       runs: [completedRun, runningRun],
       trainers,
-      kind: "all",
     });
 
     expect(allDefault.some((item) => item.id === sampleTrainer.id)).toBe(true);
@@ -285,24 +274,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
         Date.parse(allDefault[i]!.createdAt),
       );
     }
-
-    const managedOnly = mergeUnifiedRuns({
-      runs: [completedRun, runningRun],
-      trainers,
-      kind: "managed",
-    });
-    expect(managedOnly.every((item) => item.kind === "managed")).toBe(true);
-
-    const interactiveOnly = mergeUnifiedRuns({
-      runs: [completedRun, runningRun],
-      trainers,
-      kind: "interactive",
-    });
-    expect(interactiveOnly.map((item) => item.id)).toEqual([
-      sampleTrainer.id,
-      readyTrainer.id,
-      pausedTrainer.id,
-    ]);
   });
 
   it("renders Paused badge and tooltip for parked status without stale Parked copy", () => {
@@ -346,7 +317,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
     const beforeAdvance = mergePaginatedUnifiedRuns({
       runs: page1Runs,
       trainers: allTrainers,
-      kind: "all",
       runsHasNextPage: true,
       trainersHasNextPage: false,
     });
@@ -370,7 +340,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
         runAt("run_030", "2026-11-26T05:00:00Z"),
       ],
       trainers: allTrainers,
-      kind: "all",
       runsHasNextPage: false,
       trainersHasNextPage: false,
     });
@@ -409,7 +378,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
         trainerAt("trn_095", "2026-11-26T11:30:00Z"),
         trainerAt("trn_050", "2026-11-26T07:00:00Z"),
       ],
-      kind: "all",
       runsHasNextPage: true,
       trainersHasNextPage: true,
     });
@@ -426,7 +394,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
   it("surfaces partial feed failures instead of misleading empty state in All view", () => {
     const managedFailedEmpty = renderToStaticMarkup(
       createElement(RunsFeedContent, {
-        kind: "all",
         items: [],
         loading: false,
         managedFailed: true,
@@ -444,7 +411,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
 
     const interactiveFailedEmpty = renderToStaticMarkup(
       createElement(RunsFeedContent, {
-        kind: "all",
         items: [],
         loading: false,
         managedFailed: false,

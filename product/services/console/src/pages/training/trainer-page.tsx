@@ -24,6 +24,8 @@ import {
 import {
   BackLink,
   DetailList,
+  HeaderMeta,
+  HeaderMetaItem,
   SectionCard,
   Stat,
   StatGrid,
@@ -187,18 +189,32 @@ const TrainerDetail = ({
     <ConsolePage
       page="training"
       title={trainer.name}
-      back={back}
-      description={
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      badge={
+        <>
           <TrainerStatusBadge status={trainer.status} />
           {trainer.closing && !ended ? (
             <Badge variant="outline" className="text-amber-700">
               Closing
             </Badge>
           ) : null}
-          <ModelLabel id={trainer.model} className="text-sm text-foreground" />
-          <Timestamp value={trainer.createdAt} />
-        </span>
+        </>
+      }
+      back={back}
+      description={
+        <HeaderMeta>
+          <HeaderMetaItem label="Base model">
+            <ModelLabel
+              id={trainer.model}
+              className="text-foreground"
+              iconClassName="size-3.5"
+            />
+          </HeaderMetaItem>
+          <HeaderMetaItem label="Created">
+            <span className="text-foreground">
+              <Timestamp value={trainer.createdAt} relative="always" />
+            </span>
+          </HeaderMetaItem>
+        </HeaderMeta>
       }
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">

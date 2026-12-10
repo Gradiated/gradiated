@@ -33,6 +33,8 @@ import { RunStatusBadge } from "@/components/training/status-badge";
 import {
   BackLink,
   DetailList,
+  HeaderMeta,
+  HeaderMetaItem,
   SectionCard,
   Stat,
   StatGrid,
@@ -145,13 +147,6 @@ const LiveIndicator = ({
     </span>
   ) : null;
 
-const Meta = ({ label, children }: { label: string; children: ReactNode }) => (
-  <span className="inline-flex items-center gap-1.5 px-4 leading-4 first:pl-0 last:pr-0">
-    <span>{label}</span>
-    {children}
-  </span>
-);
-
 const RunDetail = ({ run }: { run: Run }) => {
   const { selectedOrganization } = useProductContext();
   const stream = useRunEvents(run.id);
@@ -224,15 +219,15 @@ const RunDetail = ({ run }: { run: Run }) => {
       badge={<RunStatusBadge status={run.status} />}
       back={back}
       description={
-        <span className="flex flex-wrap items-center gap-y-1.5 divide-x divide-border">
-          <Meta label="Base model">
+        <HeaderMeta>
+          <HeaderMetaItem label="Base model">
             <ModelLabel
               id={runModelId(run)}
               className="text-foreground"
               iconClassName="size-3.5"
             />
-          </Meta>
-          <Meta label="Dataset">
+          </HeaderMetaItem>
+          <HeaderMetaItem label="Dataset">
             <Link
               to="/training/datasets/$datasetName"
               params={{ datasetName: run.datasetName }}
@@ -240,13 +235,13 @@ const RunDetail = ({ run }: { run: Run }) => {
             >
               {run.datasetName} v{run.datasetVersion}
             </Link>
-          </Meta>
-          <Meta label="Created">
+          </HeaderMetaItem>
+          <HeaderMetaItem label="Created">
             <span className="text-foreground">
               <Timestamp value={run.createdAt} relative="always" />
             </span>
-          </Meta>
-        </span>
+          </HeaderMetaItem>
+        </HeaderMeta>
       }
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">

@@ -170,3 +170,5 @@ python build_dataset.py --mode windows  --min-est 30001 --max-convs 2200
 python train.py --dataset .agents/runtime/learning-env/dataset-truncate --eval-dataset .agents/runtime/learning-env/dataset-windows
 python train.py --dataset .agents/runtime/learning-env/dataset-windows
 ```
+
+Streaming B (`train_stream.py`): a single pass with no epochs. Archive shards are read in a seeded random order. Each run becomes windows with carry, is mixed in a shuffle buffer, rendered with `tr.render`, and packed into ~128k-token steps until `--budget-tokens` is spent. Every run is used once. The held-out set is the fixed `dataset-windows/eval.jsonl`, and its teams never enter the stream. Cosine LR with 5% warmup is planned over the budget, with an eval every 5% of it. A resumable checkpoint and the stream position are saved every 100 steps, so `--resume` continues without repeating data. Checked with a fake-trainer end-to-end and resume test, and a render-only dry run on the real trainer ($0): stream windows average 22.9k rendered tokens (max 31.7k) and none were cut. Launch through `.agents/runtime/learning-env/stream.sh <run-name> [--budget-tokens 6e8] [--resume]`.

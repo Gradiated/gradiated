@@ -360,13 +360,18 @@ def closed_loop(tr, eval_convs: list[dict], tag: str) -> list[dict]:
 
 
 def main() -> None:
+    global EPOCHS, EVAL_EVERY_EPOCH  # set from --epochs / --eval-every
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default=str(DATASET))
     ap.add_argument("--eval-dataset", default=None, help="eval split from another build of the same runs (e.g. windows), "
                                                          "to score A and B on the same held-out sequences")
     ap.add_argument("--run-dir", default=None)
+    ap.add_argument("--epochs", type=int, default=EPOCHS)
+    ap.add_argument("--eval-every", type=float, default=EVAL_EVERY_EPOCH, help="epochs between full held-out evals")
+    ap.add_argument("--export-name", default="posthog-env-sim-qwen35-4b", help="name of the exported LoRA artifact")
     ap.add_argument("--dry-run", action="store_true", help="render and report stats, then close without training")
     args = ap.parse_args()
+    EPOCHS, EVAL_EVERY_EPOCH = args.epochs, args.eval_every
 
     ds = Path(args.dataset)
     run_dir = Path(args.run_dir or ds.parent / f"run-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}")
@@ -484,7 +489,7 @@ def main() -> None:
         clF = closed_loop(tr, evals, "final")
         results["gen"]["final"], results["closed_loop"]["final"] = gF, clF
         log(f"final gen {gF}; closed-loop pass {sum(r['pass'] for r in clF)}/{len(clF)}")
-        art = tr.export("posthog-env-sim-qwen35-4b").result().artifact
+        art = tr.export(args.export_name).result().artifact
         results["artifact"] = getattr(art, "ref", None) or getattr(art, "id", None) or str(art)
         log(f"exported {results['artifact']}")
         (run_dir / "generations.json").write_text(json.dumps(rows0 + rowsF, indent=2))

@@ -33,8 +33,8 @@ export const onboardingTasks = (
 export const ONBOARDING_BANNER_HEIGHT = "4rem";
 
 /* Above the whole console, sidebar included, until onboarding is done. Not
-   dismissible: it goes when the last task does. Teary Chippy in the
-   middle, the ask on its left and the way in on its right. */
+   dismissible: it goes when the last task does. Teary Chippy peeping up,
+   then the ask, then the way in. */
 export const OnboardingBanner = ({
   tasks,
 }: {
@@ -43,14 +43,18 @@ export const OnboardingBanner = ({
   <div
     role="region"
     aria-label="Onboarding"
-    className="sticky top-0 z-20 grid h-[var(--onboarding-banner)] grid-cols-[1fr_auto_1fr] items-center gap-6 overflow-hidden bg-foreground px-4 text-sm font-medium text-background"
+    className="sticky top-0 z-20 flex h-[var(--onboarding-banner)] items-center justify-center gap-4 overflow-hidden bg-foreground px-4 text-sm font-medium text-background"
   >
-    <span className="truncate text-right">
+    {/* Peeping up from the bottom edge: 100px wide, the banner shows its
+        crown, brows, teary eyes and frown; the rest is below the edge. */}
+    <span className="relative h-full w-[100px] shrink-0">
+      <SadChippy className="absolute top-2 left-0 h-[94px] w-[100px]" />
+    </span>
+    <span className="truncate">
       Chippy wants you to complete the onboarding.
     </span>
-    <SadChippy className="h-[52px] w-[55px]" />
     <Link
-      className="onboarding-banner-link flex w-fit items-center gap-2"
+      className="onboarding-banner-link ml-4 flex shrink-0 items-center gap-2"
       {...(tasks.organizationPending
         ? { to: "/onboarding", search: { step: "organization" } }
         : { to: "/quickstart" })}

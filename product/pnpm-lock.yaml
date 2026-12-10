@@ -551,6 +551,15 @@ importers:
         specifier: 0.126.0
         version: 0.126.0(zod@4.6.6)
 
+  services/training-autoscaler:
+    dependencies:
+      prom-client:
+        specifier: 15.1.3
+        version: 15.1.3
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
+
   services/wizard:
     dependencies:
       '@clack/prompts':

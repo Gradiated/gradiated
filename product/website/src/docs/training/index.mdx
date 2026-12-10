@@ -1,18 +1,26 @@
 # Training overview
 
-<DocsLead> Train high-performing small, specific models</DocsLead>
+<DocsLead> Train small models that do one job well.</DocsLead>
 
-Training large models requires incredibly large amounts of data, compute, time and expertise. The same is not true for small models.
+`grad` is our open-source post-training stack. Import your data, use our training recipes to train your own model, and download or deploy it to Gradiated Cloud.
 
-For reasonably sized data (thousands not millions), and a reasonable budget (hundreds not millions) you can continue training a small open model on your specific use case. Small specialized models can match or out perform large generic models on narrow tasks.
+### Why !?
 
-Grad is our open-source platform for post-training small open models. Our training recipes, SDK and CLI are free to use and customize. Run them locally, self-host or connect to [Gradiated Cloud](https://api.gradiated.com). You own your models. We'll serve them for you if you like.
+The best model for your task is a model that is:
+
+- Very likely to succeed
+- Meets your latency requirements
+- Isn't prohibitively expensive for the use case
+
+Out of the box, small open models might not meet your bar for quality, but their speed and cost efficiency make it very accessible to post-train one until it does. Trained on the right context, small models (100M-27B parameters) outperform large frontier models.
+
+`grad` was built to streamline small model post-training. The `grad` CLI, SDK and training recipes can be run locally, <a href="/docs/training/self-hosting/" target="_blank" rel="noopener noreferrer">self-hosted on Kubernetes</a>, or used with Gradiated Cloud. Once you're happy with your model we'll host it for you if you like, else it's yours to download.
+
+Building a [Model Router](/docs/training/recipes/router/) or a [Decision Model](/docs/training/recipes/decision-model/) is a great place to start.
 
 ## Quickstart
 
-Our quickstart walks you through a couple starter tasks to orient you on the platform. It uses Gradiated Cloud for convenience.
-
-If you'd rather not, then head straight to our [Model Router](/docs/training/recipes/router/), or [Decision Model](/docs/training/recipes/decision-model/) recipes. If you're keen to self-host anyways, then this is for you, [Self Hosting Guide](/docs/training/self-hosting/).
+Our quickstart walks you through a starter task to orient you on the platform. It uses Gradiated Cloud for convenience.
 
 <DocsSteps id="training-quickstart">
 <DocsStep title="Install the CLI">
@@ -20,6 +28,8 @@ If you'd rather not, then head straight to our [Model Router](/docs/training/rec
 ```bash
 brew install gradiated/tap/grad
 ```
+
+On Linux without Homebrew, download `grad-x86_64-unknown-linux-musl.tar.gz` or `grad-aarch64-unknown-linux-musl.tar.gz` from the [newest GitHub release](https://github.com/Gradiated/grad/releases), extract `grad`, and place it on your `PATH`.
 
 Did it work? `grad --version`.
 
@@ -59,7 +69,7 @@ The following training run will spend a maximum of $0.05 of your $5.00 tutorial 
 grad train --dataset yoda_sentences --name yoda --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.05 --wait
 ```
 
-Use `--max-cost-usd` to set a price caps.
+Use `--max-cost-usd` to set a price cap.
 
 </DocsStep>
 <DocsStep title="Deploy and chat">

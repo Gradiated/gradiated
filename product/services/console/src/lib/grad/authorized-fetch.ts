@@ -33,9 +33,20 @@ export const authorizedFetch =
   async (input, init) => {
     if (requestUrl(input).origin !== apiOrigin) return send(input, init);
 
-    const attempt = async (renew: boolean) => {
+    // Sending a Request consumes its body, so the resend after a 401 needs a
+    // copy taken before the first send (openapi-fetch passes a Request). GET
+    // and HEAD have no body and are sent twice as is; the method decides, as
+    // some browsers don't expose Request.body. Large uploads go to presigned
+    // URLs with the plain fetch, so a copied body here is small.
+    const resend =
+      input instanceof Request && !["GET", "HEAD"].includes(input.method)
+        ? input.clone()
+        : input;
+
+    const attempt = async (request: RequestInfo | URL, renew: boolean) => {
       const headers = new Headers(
-        init?.headers ?? (input instanceof Request ? input.headers : undefined),
+        init?.headers ??
+          (request instanceof Request ? request.headers : undefined),
       );
 
       try {
@@ -44,13 +55,13 @@ export const authorizedFetch =
         return tokenUnavailable(error);
       }
 
-      return send(input, { ...init, headers });
+      return send(request, { ...init, headers });
     };
 
-    const response = await attempt(false);
+    const response = await attempt(input, false);
     if (response.status !== 401) return response;
 
     await response.body?.cancel();
 
-    return attempt(true);
+    return attempt(resend, true);
   };

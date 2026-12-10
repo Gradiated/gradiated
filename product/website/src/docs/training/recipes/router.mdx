@@ -2,7 +2,7 @@
 
 <DocsLead>Use the best models for your hardest work.</DocsLead>
 
-A good router ensures your work goes to cheapest model with the best chance of succeeding. This is a recipe for how to train one specifically for your work.
+A good router ensures your work goes to the cheapest model with the best chance of succeeding. This is a recipe for how to train one specifically for your work.
 
 ## Before getting started
 
@@ -40,12 +40,17 @@ In this tutorial we train a router to decide between Haiku and Sonnet on text-to
 <DocsSteps id="router-quickstart">
 <DocsStep title="Download the example traces">
 
+This dataset is made of 1,236 entries, the results of sending the same 618 prompts to Haiku and Sonnet. The traces also include a score indicating if the model's response was correct.
+
 ```bash
 curl -LO https://www.gradiated.com/examples/text-to-sql-traces.jsonl
 ```
 
 </DocsStep>
 <DocsStep title="Import them to grad">
+
+The following command adds the data downloaded above to a new dataset in `grad`.
+You can view it with `grad datasets view sql-examples`.
 
 ```bash
 grad datasets push sql-examples text-to-sql-traces.jsonl
@@ -54,29 +59,42 @@ grad datasets push sql-examples text-to-sql-traces.jsonl
 </DocsStep>
 <DocsStep title="Estimate training costs">
 
+Using the `--plan` flag estimates cost and time for the training run. It does not start training.
+
 ```bash
 grad train --plan --dataset sql-examples --name sql-router --recipe router --rubric correct
 ```
 
-The plan lists the models found in your dataset, how many prompts will be used, estimated cost and time, and warnings about your data.
-
 </DocsStep>
 <DocsStep title="Train your router">
+
+`grad` sets aside 15% of your prompts to make a test set. It uses your test prompts to check the router and tune how much quality it trades for savings. The following starts training, and uses a flag to add a price cap.
 
 ```bash
 grad train --dataset sql-examples --name sql-router --recipe router --rubric correct --max-cost-usd 1 --wait
 ```
 
-grad sets aside 15% of your prompts to make a test set. It uses your test prompts to check the router and tune how much quality it trades for savings.
-
 </DocsStep>
 <DocsStep title="Read the result">
 
-- **Offload rate:** The share of prompts being sent to a cheaper model(s).
+```bash
+grad runs get sql-router
+```
+
+- **Offload rate:** The share of prompts being sent to cheaper model(s).
 - **Cost savings:** Compared with sending all requests to the best model in your dataset.
 
-```bash
-grad runs view latest
+`grad runs get` prints something like this:
+
+```text title="Output"
+candidates         2
+offload rate       63.0%
+estimated savings  41.0%
+...
+...
+CANDIDATE          REPORT PICKS  SHARE
+claude-haiku-5-5   29            63.0%
+claude-sonnet-5-5  17            37.0%
 ```
 
 </DocsStep>
@@ -97,10 +115,73 @@ grad artifacts download sql-router@latest --output ./sql-router
 </DocsStep>
 </DocsSteps>
 
+## Use the router
+
+If your router is deployed to Gradiated Cloud you can use our SDK and any LLM client (Anthropic, OpenAI, OpenRouter, etc.) to start asking your router where to send requests.
+
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
+
+```python
+from typing import Literal
+from anthropic import Anthropic
+from grad import Grad
+
+Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5"]
+
+router = Grad().router("sql-router", candidates=Models)
+llm = Anthropic()  # your usual LLM client
+
+messages = [{"role": "user", "content": "How many customers placed an order last month?"}]
+pick = router.select(messages)
+resp = llm.messages.create(model=pick.model, max_tokens=1024, messages=messages)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { Grad } from "@gradiated/grad";
+import { z } from "zod";
+
+const Models = z.enum(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+
+const router = new Grad().router("sql-router", { candidates: Models });
+const llm = new Anthropic(); // your usual LLM client
+
+const messages = [
+  {
+    role: "user" as const,
+    content: "How many customers placed an order last month?",
+  },
+];
+const pick = await router.select(messages);
+const resp = await llm.messages.create({
+  model: pick.model,
+  max_tokens: 1024,
+  messages,
+});
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
+
+Note: the `select` method never throws; on errors it returns your default model.
+
+## Settings
+
+| Flag                 | Default                                                    | When to change it                                                                                             |
+| -------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `--rubric`           | If your traces only have one scoring field we will find it | If your traces contain more than one kind of score, specify which should be used.                             |
+| `--models`           | Every model in your dataset                                | If you'd like to route between only some of the models in your provided data, specify which.                  |
+| `--max-quality-drop` | `0.02` (2%)                                                | If you'd like stricter quality, drop this value (`0.01`). If you'd like bigger savings, increase it (`0.05`). |
+
+See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for every option.
+
 ## Training recipe
 
-You can use our SDK, or CLI to train and deploy your router.
-The following is an example script for how to use the SDK.
+If you want to run the training jobs in CI, or in a cron job in your code, the following outlines how to do so with the `grad` SDKs.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -306,65 +387,3 @@ grad deploy <run> --model sql-router
 
   </DocsCodeTab>
 </DocsCodeTabs>
-
-## Use the router
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-from typing import Literal
-from anthropic import Anthropic
-from grad import Grad
-
-Models = Literal["claude-haiku-5-5", "claude-sonnet-5-5"]
-
-router = Grad().router("sql-router", candidates=Models)
-llm = Anthropic()  # your usual LLM client
-
-messages = [{"role": "user", "content": "How many customers placed an order last month?"}]
-pick = router.select(messages)
-resp = llm.messages.create(model=pick.model, max_tokens=1024, messages=messages)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import Anthropic from "@anthropic-ai/sdk";
-import { Grad } from "@gradiated/grad";
-import { z } from "zod";
-
-const Models = z.enum(["claude-haiku-5-5", "claude-sonnet-5-5"]);
-
-const router = new Grad().router("sql-router", { candidates: Models });
-const llm = new Anthropic(); // your usual LLM client
-
-const messages = [
-  {
-    role: "user" as const,
-    content: "How many customers placed an order last month?",
-  },
-];
-const pick = await router.select(messages);
-const resp = await llm.messages.create({
-  model: pick.model,
-  max_tokens: 1024,
-  messages,
-});
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-Note: the `select` method never throws; on errors it returns your default model.
-
-## Settings
-
-| Flag                 | Default                                                    | When to change it                                                                                             |
-| -------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `--rubric`           | If your traces only have one scoring field we will find it | If your traces contain more than one kind of score, specify which should be used.                             |
-| `--models`           | Every model in your dataset                                | If you'd like to route between only some of the models in your provided data, specify which.                  |
-| `--max-quality-drop` | `0.02` (2%)                                                | If you'd like stricter quality, drop this value (`0.01`). If you'd like bigger savings, increase it (`0.05`). |
-
-See the [training parameters reference](/docs/reference/training-parameters/#routerrecipe) for every option.

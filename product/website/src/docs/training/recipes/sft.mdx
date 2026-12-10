@@ -1,206 +1,130 @@
 # Supervised fine-tuning (SFT)
 
-<DocsLead>
-  Fine-tune an open model on curated examples of the exact outputs you want.
-</DocsLead>
+<DocsLead>Tune a model to respond in the way you need it to.</DocsLead>
 
-Use **`SFTRecipe`** when you have verified examples of ideal outputs, such as code edits, structured JSON, SQL queries, tool calls, or a specific voice. Once the model reliably matches your format, you can continue training the resulting LoRA `Artifact` with [DPO](/docs/training/recipes/dpo/) or [RL](/docs/training/recipes/rl-agents/).
+SFT is a useful tool when you'd like a model to respond with a particular tone or structure. It can also be used to teach a model desired behaviours, like asking a clarifying question instead of guessing.
 
-## What data you need
+By providing a set of hundreds or thousands of correct and desirable responses to learn from, a small model can be fine-tuned to respond with the style or behaviours featured in your examples.
 
-- **Volume:** 300–1,000 clean examples for focused tasks; 2,000+ for broader tasks.
-- **Quality over volume:** Score raw logs with a `Judge` (or filter on an outcome score like `tests_passed`) and train only on passing examples.
-- **Format:** Plain chat JSONL (standard OpenAI fine-tuning format). The last assistant turn is the training target. Add `session_id` to group multi-turn records so they stay on the same side of the train/eval split.
+## Before getting started
+
+### When is SFT a good fit?
+
+- **Structured data extraction.** Using a model to extract structured JSON from things like receipts, invoices, and emails often requires a detailed system prompt. SFT can teach a model your desired structured output and train it on every example of good behaviour that you have. This is more effective than putting a handful of examples in the system prompt.
+
+- **PR descriptions and error summaries.** Do you have thousands of well-written, concise descriptions in your git history? SFT can help a model learn to generate summaries in your desired style.
+
+- **General language tasks like editing and paraphrasing.** Grammarly fine-tuned its [CoEdIT](https://arxiv.org/abs/2305.09857) models on editing examples, and they outperformed general-purpose models many times their size.
+
+### When is SFT not a good fit?
+
+- **Adding knowledge.** SFT works poorly as a way to teach a model new information. It shapes how a model responds, but not how it reasons or what it knows.
+
+- **Rules your code could enforce.** What your code can check, it should check. Permissions, calculations, and business logic can be provided as relevant context if necessary. SFT helps improve response structures but it does not replace checking a given response is permissible or valid.
+
+- **Picking between models, or giving a choice or a score.** Use the [Model Router](/docs/training/recipes/router/) or a [Decision Model](/docs/training/recipes/decision-model/).
+
+## Required data
+
+Quality data is the most important requirement for Supervised Fine-Tuning. Your model will learn only from the data provided, and fewer high quality examples are better than a mixed bag.
+
+Your examples should showcase what a desirable and correct response looks like.
+Upload a JSONL file that adheres to the standard [OpenAI chat completions format](/docs/training/trajectories/#start-from-chat-messages).
+
+Each record can contain many messages between the user and assistant, but a record should end with the answer you'd most like your model to learn from. By default, the last assistant message will be the target of training.
 
 ```json
 {
   "messages": [
     {
-      "role": "system",
-      "content": "Apply the edit snippet to the original file. Return only the merged file."
+      "role": "user",
+      "content": "Glue the sheet to the dark blue background."
     },
-    { "role": "user", "content": "<original>...</original>\n<edit>...</edit>" },
-    { "role": "assistant", "content": "export const retry = ..." }
+    {
+      "role": "assistant",
+      "content": "Glue the sheet to the dark blue background, you must."
+    }
   ]
 }
 ```
 
-## Quick start on a public dataset
+## Getting started
 
-Import 2,000 conversations from Hugging Face and train with calibrated defaults:
+In this tutorial we'll train a small model to talk like Yoda.
+
+<DocsSteps id="sft-quickstart">
+<DocsStep title="Import the example dataset">
+
+```bash
+grad datasets import hf dvgodoy/yoda_sentences \
+  --split train \
+  --column prompt=sentence \
+  --column completion=translation_extra
+```
+
+</DocsStep>
+<DocsStep title="Estimate training costs">
+
+```bash
+grad train --plan --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off
+```
+
+The plan shows the settings grad will use, how many tokens it will train on, the estimated cost and any warnings about your data.
+
+</DocsStep>
+<DocsStep title="Train your model">
+
+```bash
+grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait
+```
+
+grad sets aside 10% of your examples to test with, and keeps the version of the model that does best on them.
+
+</DocsStep>
+<DocsStep title="Read the result">
+
+- **Eval loss:** How well the model predicts your answers on the test portion of your dataset. Lower is better.
+
+```bash
+grad runs view latest
+```
+
+</DocsStep>
+<DocsStep title="Download or deploy">
+
+Deploy to Gradiated Cloud (`<run>` is the run ID `grad train` prints):
+
+```bash
+grad deploy <run> --model yoda-qwen
+```
+
+Or download it:
+
+```bash
+grad artifacts download yoda-qwen@latest --output ./yoda-qwen
+```
+
+The best test is your own. Try the model in the Playground (`grad ui`) on real requests.
+
+</DocsStep>
+</DocsSteps>
+
+## Use your model
+
+You can use the Anthropic SDK or OpenAI SDK to start sending requests to your fine-tuned model. A direct HTTP call also works. In the example below we use the OpenAI SDK.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
 
 ```python
-from grad import Grad
-from grad.recipes import SFTRecipe
-
-client = Grad()
-chats = client.datasets.from_hf(
-    "HuggingFaceH4/ultrachat_200k",
-    split="train_sft",
-    messages="messages",
-    limit=2000,
-)
-
-run = client.runs.create(
-    dataset=chats,
-    name="ultrachat-sft",
-    recipe=SFTRecipe(model="qwen/qwen3-8b"),
-    max_cost_usd=20,
-).wait()
-print(run.artifact.id)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
-
-```bash
-grad datasets import hf HuggingFaceH4/ultrachat_200k --split train_sft --limit 2000 --name ultrachat
-grad runs plan --dataset ultrachat --name ultrachat-sft --recipe sft
-grad runs create --dataset ultrachat --name ultrachat-sft --recipe sft --max-cost-usd 20 --wait
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-To train on your own JSONL file instead, push it with `client.datasets.push("my-sft", "train.jsonl")` or `grad import ./train.jsonl --dataset my-sft`.
-
-## Curate and train from production logs
-
-Score your logs once with a `Judge`, filter server-side to keep only passing answers, and train a LoRA adapter:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
-from grad import Grad, Judge
-from grad.recipes import SFTRecipe
-
-client = Grad()
-dataset = client.datasets.get("diff-merge-prod")
-
-judge = Judge(
-    name="clean_merge",
-    model="{{SONNET_MODEL}}",
-    prompt="Did the assistant apply the edit accurately without breaking surrounding code?",
-)
-clean_dataset = dataset.score(judge).wait().filter(scores={"clean_merge": ">=0.8"})
-
-sft = client.runs.create(
-    dataset=clean_dataset,
-    name="fast-diff-merge",
-    recipe=SFTRecipe(model="qwen/qwen3-8b"),
-    max_cost_usd=25,
-).wait(
-    on_metric=lambda m: print(f"step={m.step} loss={m.loss:.4f}"),
-)
-print(sft.artifact.id)
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="TypeScript">
-
-```ts
-import { Grad, Judge, recipes } from "@gradiated/grad";
-
-const grad = new Grad();
-const dataset = await grad.datasets.get("diff-merge-prod");
-
-const judge = new Judge({
-  name: "clean_merge",
-  model: "{{SONNET_MODEL}}",
-  prompt:
-    "Did the assistant apply the edit accurately without breaking surrounding code?",
-});
-const cleanDataset = await (
-  await dataset.score(judge).wait()
-).filter({
-  scores: { clean_merge: ">=0.8" },
-});
-
-const sft = await grad.runs
-  .create({
-    dataset: cleanDataset,
-    name: "fast-diff-merge",
-    recipe: recipes.sft({ model: "qwen/qwen3-8b" }),
-    maxCostUsd: 25,
-  })
-  .wait();
-
-console.log(sft.artifact.id);
-```
-
-  </DocsCodeTab>
-  <DocsCodeTab label="CLI">
-
-```bash
-cat > clean-merge.yaml <<'YAML'
-- name: clean_merge
-  kind: judge
-  model: {{SONNET_MODEL}}
-  prompt: Did the assistant apply the edit accurately without breaking surrounding code?
-YAML
-grad datasets score diff-merge-prod --rubric clean-merge.yaml --wait
-grad datasets filter diff-merge-prod --score 'clean_merge>=0.8' --name diff-merge-judged
-grad runs create --dataset diff-merge-judged --name fast-diff-merge --recipe sft \
-  --model qwen/qwen3-8b --max-cost-usd 25 --wait
-```
-
-  </DocsCodeTab>
-</DocsCodeTabs>
-
-If your records already carry a deterministic score (like `tests_passed`), skip `dataset.score()` and filter directly: `dataset.filter(scores={"tests_passed": "==1.0"})`.
-
-## Key parameters
-
-| Parameter  | Default                  | When to change it                                                                                                                                                                                         |
-| ---------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`    | `"qwen/qwen3-8b"`        | Accepts any trainable Qwen3, Qwen3.5, Qwen3.6, Qwen3.8, or Gemma 4 base, or a prior SFT/DPO LoRA artifact.                                                                                                |
-| `adapter`  | `adapters.LoRA(rank=32)` | Raise `rank=64` or `128` for >50k examples; set `merge_on_export=True` on ≤2B bases for standalone safetensors; set `train_multimodal_projector=True` on multimodal bases to also adapt projector layers. |
-| `train_on` | `"last"`                 | Set `"all_assistant"` to train on every assistant turn of multi-turn agent traces.                                                                                                                        |
-| `epochs`   | `1`                      | Increase when `runs.plan()` warns that a small dataset yields too few steps.                                                                                                                              |
-
-On multimodal bases (Qwen3.5/3.6/3.8 and Gemma 4), `SFTRecipe` natively trains on inline PNG/JPEG/WebP images (≤ 5 MiB) and RIFF/WAVE audio clips (≤ 10 MiB) in `user` and `tool` messages (`grad.Image` / `grad.Audio`). Preview exact tokenization and loss masks before training with `grad render <dataset> --model qwen/qwen3-8b`. See the [training parameters reference](/docs/reference/training-parameters/#sftrecipe) for every option.
-
-## Serve your model
-
-Download the PEFT LoRA adapter and load it on vLLM or SGLang (pass `--max-lora-rank 32` to match the default LoRA rank):
-
-```bash
-grad artifacts download fast-diff-merge@latest --output ./fast-diff-merge
-
-vllm serve Qwen/Qwen3-8B \
-  --enable-lora \
-  --max-lora-rank 32 \
-  --lora-modules fast-diff-merge=./fast-diff-merge
-```
-
-Call it through any OpenAI-compatible client, optionally validating structured output and falling back on invalid responses:
-
-<DocsCodeTabs>
-  <DocsCodeTab label="Python">
-
-```python
+import os
 from openai import OpenAI
 
-oai = OpenAI(base_url="http://localhost:8000/v1", api_key="unused")
+llm = OpenAI(base_url="https://api.gradiated.com/v1", api_key=os.environ["GRADIATED_API_KEY"])
 
-messages = [
-    {"role": "system", "content": "Apply the edit snippet to the original file. Return only the merged file."},
-    {"role": "user", "content": "<original>export const retry = 1</original>\n<edit>export const retry = 3</edit>"},
-]
-
-def check_ts(code: str) -> bool:
-    return all(code.count(a) == code.count(b) for a, b in ("{}", "()", "[]"))
-
-res = oai.chat.completions.create(model="fast-diff-merge", messages=messages)
-code = res.choices[0].message.content
-
-if not check_ts(code):
-    res = oai.chat.completions.create(model="Qwen/Qwen3-8B", messages=messages)
-    code = res.choices[0].message.content
+messages = [{"role": "user", "content": "The birch canoe slid on the smooth planks."}]
+resp = llm.chat.completions.create(model="your-org/yoda-qwen", messages=messages)
+print(resp.choices[0].message.content)
 ```
 
   </DocsCodeTab>
@@ -209,54 +133,164 @@ if not check_ts(code):
 ```ts
 import OpenAI from "openai";
 
-const oai = new OpenAI({
-  baseURL: "http://localhost:8000/v1",
-  apiKey: "unused",
+const llm = new OpenAI({
+  baseURL: "https://api.gradiated.com/v1",
+  apiKey: process.env.GRADIATED_API_KEY,
 });
 
-const messages = [
-  {
-    role: "system" as const,
-    content:
-      "Apply the edit snippet to the original file. Return only the merged file.",
-  },
-  {
-    role: "user" as const,
-    content:
-      "<original>export const retry = 1</original>\n<edit>export const retry = 3</edit>",
-  },
-];
-
-const checkTs = (code: string): boolean =>
-  ["{}", "()", "[]"].every(
-    ([a, b]) => code.split(a).length === code.split(b).length,
-  );
-
-let res = await oai.chat.completions.create({
-  model: "fast-diff-merge",
-  messages,
+const resp = await llm.chat.completions.create({
+  model: "your-org/yoda-qwen",
+  messages: [
+    { role: "user", content: "The birch canoe slid on the smooth planks." },
+  ],
 });
-let code = res.choices[0].message.content ?? "";
-
-if (!checkTs(code)) {
-  res = await oai.chat.completions.create({ model: "Qwen/Qwen3-8B", messages });
-  code = res.choices[0].message.content ?? "";
-}
+console.log(resp.choices[0].message.content);
 ```
 
   </DocsCodeTab>
 </DocsCodeTabs>
 
-See [Deploying](/docs/training/deploying/) for SGLang, merged weights, and Gradiated Cloud publishing.
+## Settings
 
-<DocsCallout label="Turn production misses into your next dataset" tone="tip">
-  Log human fixes as corrections in your observability tool (LangSmith
-  `correction`, Braintrust `expected`). The next [source
-  sync](/docs/training/trajectories/#send-feedback-from-production) imports the
-  failed answer and fix together for your next SFT or
-  [DPO](/docs/training/recipes/dpo/) run.
-</DocsCallout>
+| Flag         | Default         | When to change it                                                                             |
+| ------------ | --------------- | --------------------------------------------------------------------------------------------- |
+| `--model`    | `qwen/qwen3-8b` | Pick a smaller model for faster, cheaper answers, or a larger one if the task is challenging. |
+| `--epochs`   | `1`             | If you have a small dataset, or the plan warns that there are too few steps, raise it.        |
+| `--thinking` | `auto`          | If your answers don't include reasoning, set it to `off`.                                     |
+| `--train-on` | `last`          | Set it to `all_assistant` to train on every assistant turn of multi-turn agent traces.        |
 
-## Need custom losses or interactive sampling?
+See the [training parameters reference](/docs/reference/training-parameters/#sftrecipe) for every option.
 
-Use the [Trainer API](/docs/training/trainer-api/) for custom gradient accumulation, PyTorch `losses.CustomLoss`, or live sampling during training.
+## Training recipe
+
+If you want to run the training jobs in CI, or in a cron job in your code, the following outlines how to do so with the `grad` SDKs.
+
+<DocsCodeTabs>
+  <DocsCodeTab label="Python">
+
+```python
+from grad import Grad
+from grad.recipes import SFTRecipe
+
+client = Grad()  # GRADIATED_API_KEY, or `grad login`
+
+# 1. Get your dataset
+dataset = client.datasets.get("yoda_sentences")
+
+# 2. Train
+recipe = SFTRecipe(model="qwen/qwen3-0.6b", batch_size=8, epochs=3, thinking="off")
+run = client.runs.create(dataset=dataset, name="yoda-qwen", recipe=recipe, max_cost_usd=0.10).wait()
+
+# 3. Deploy
+client.deploy(run, model="yoda-qwen")  # or: grad deploy <run> --model yoda-qwen
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeScript">
+
+```ts
+import { Grad, recipes } from "@gradiated/grad";
+
+const grad = new Grad();
+
+// 1. Get your dataset
+const dataset = await grad.datasets.get("yoda_sentences");
+
+// 2. Train
+const run = await grad.runs
+  .create({
+    dataset,
+    name: "yoda-qwen",
+    recipe: recipes.sft({
+      model: "qwen/qwen3-0.6b",
+      batchSize: 8,
+      epochs: 3,
+      thinking: "off",
+    }),
+    maxCostUsd: 0.1,
+  })
+  .wait();
+
+// 3. Deploy
+await grad.deploy(run, { model: "yoda-qwen" });
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Go">
+
+```go
+package main
+
+import (
+	"context"
+	"log"
+
+	grad "github.com/Gradiated/grad/sdks/go"
+)
+
+func main() {
+	ctx := context.Background()
+	client := grad.NewClient() // GRADIATED_API_KEY
+
+	// 1. Train on your dataset
+	run, err := client.Runs.Create(ctx, grad.RunParams{
+		Dataset: grad.DatasetName("yoda_sentences"),
+		Name:    "yoda-qwen",
+		Recipe: grad.SFTRecipe{Common: grad.Common{
+			Model: "qwen/qwen3-0.6b", BatchSize: 8, Epochs: 3, Thinking: "off",
+		}},
+		MaxCostUSD: 0.10,
+	}).Wait(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// 2. Deploy
+	if _, err := client.Deploy(ctx, run.ID, &grad.DeployOptions{Model: "yoda-qwen"}); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Rust">
+
+```rust
+use grad::{
+    Client, CreateOptions, DeployOptions, PlanRunRequest, RecipeKind, RecipeSpec,
+    RecipeSpecThinking, WaitOptions,
+};
+
+#[tokio::main]
+async fn main() -> grad::Result<()> {
+    let client = Client::new(); // GRADIATED_API_KEY
+
+    // 1. Train on your dataset
+    let mut recipe = RecipeSpec::new(RecipeKind::Sft).model("qwen/qwen3-0.6b");
+    recipe.batch_size = Some(8);
+    recipe.epochs = Some(3);
+    recipe.thinking = Some(RecipeSpecThinking::Off);
+    let req = PlanRunRequest::new("yoda_sentences", "yoda-qwen", recipe).max_cost_usd(0.10);
+    let run = client.runs().create(&req, &CreateOptions::default()).await?;
+    let run = client.runs().wait(&run.id, &WaitOptions::default()).await?;
+
+    // 2. Deploy
+    let options = DeployOptions { model: Some("yoda-qwen".into()), ..Default::default() };
+    client.deploy(&run.id, options).await?;
+    Ok(())
+}
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="CLI">
+
+```bash
+# 1. Train
+grad train --dataset yoda_sentences --name yoda-qwen --recipe sft --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off --max-cost-usd 0.10 --wait
+
+# 2. Deploy (<run> is the run ID grad train prints)
+grad deploy <run> --model yoda-qwen
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>

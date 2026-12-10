@@ -216,9 +216,10 @@ healthy. S3 versioning keeps previous entry points for recovery.
   the tailnet Internal AI Gateway (`tag:ai-review` -> `tag:internal-ai-gateway:8317`)
   and reviews each PR as the `gradiated-review` GitHub App (app id 5394141).
   Each reviewer comments immediately upon finishing; the gate approves once both
-  Claude and Codex pass without blocking P0/P1 findings, every earlier P0/P1
+  Claude and Codex pass without blocking P0/P1 findings (P2/P3 findings and
+  unresolved review comments do not block approval), every earlier P0/P1
   finding was followed by a clean review of a newer commit from that reviewer,
-  and every review thread is resolved. Otherwise it leaves a comment review
+  and neither reviewer failed on the latest commit. Otherwise it leaves a comment review
   listing what is outstanding. Comment `@gradiated-review` (or `/review`, or
   `/review --force`) on a PR, with write access, to re-check or re-run reviews.
   GitHub cannot send review requests to apps. The rule is documented at the top

@@ -472,9 +472,9 @@ grad sources sync src_01J9X --wait
 ### How syncing works
 
 - **Incremental with late feedback:** Each sync fetches traces since the last watermark plus newly added scores/corrections for existing traces (latest score wins). Traces under 10 minutes old wait for the next sync so provider indexing settles.
-- **Versioned and safe to retry:** Scheduled syncs cut a new dataset version at most every `version_interval` (15 minutes by default); manual syncs cut one immediately. Existing versions are immutable so active runs never shift. Calling `sync()` while a sync is already running returns that job.
+- **Versioned and safe to retry:** A sync that changes records publishes a dataset version when it completes, scheduled or manual; one that changes nothing publishes none. `version_interval` is accepted for compatibility and has no effect. Existing versions are immutable so active runs never shift. Calling `sync()` while a sync is already running returns that job.
 - **Filterable and capped:** Use `filters`, `sample_rate`, `max_records_per_sync`, and `max_records_per_day` to control volume; see [Choose which traces sync](/docs/training/integrations/#choose-which-traces-sync).
-- **Full rebuilds:** Run `grad sources sync <id> --full` (`source.sync(full=True)`) to rebuild the dataset from scratch as a new version after changing filters or editing old scores.
+- **Full syncs:** After changing filters or the sample rate, or editing old scores, run `grad sources sync <id> --full` (`source.sync(full=True)`). It rereads the provider's history and applies the source's current filters and sample rate to every record it rereads. A record that no longer matches is hidden in the new version, not deleted; earlier versions still contain it. Records the provider no longer returns are kept.
 - **One dataset per source:** A source feeds one dataset; a dataset can have multiple sources. `grad sources delete <id>` disconnects the source while keeping the dataset.
 
 ### When a sync fails

@@ -1,13 +1,11 @@
 import NiceModal from "@ebay/nice-modal-react";
 import { Link, useMatchRoute, type LinkProps } from "@tanstack/react-router";
 import {
-  Building2,
   Check,
   ChevronsUpDown,
   Database,
   FlaskRound,
   KeyRound,
-  LogOut,
   MessagesSquare,
   Plus,
   Rocket,
@@ -23,6 +21,7 @@ import {
   type CurrentUser,
   type Workspace,
 } from "@/api/queries";
+import { AccountMenuContent } from "@/components/account-menu";
 import { CreateNameDialog } from "@/components/create-name-dialog";
 import { CreateOrganizationDialog } from "@/components/create-organization-dialog";
 import { Logo } from "@/components/logo";
@@ -126,6 +125,7 @@ export const AppSidebar = ({
   const matchRoute = useMatchRoute();
   const items = sidebarNavItems(TRAINING_AVAILABLE);
   const [signOutFailed, setSignOutFailed] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const { organizationCreated, workspaceCreated } = useScopeCreation();
   const selectedWorkspace = workspaces.find(
     (workspace) => workspace.id === workspaceId,
@@ -243,7 +243,7 @@ export const AppSidebar = ({
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <DropdownMenu>
+            <DropdownMenu open={accountOpen} onOpenChange={setAccountOpen}>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
                   size="lg"
@@ -265,55 +265,37 @@ export const AppSidebar = ({
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
-                className="min-w-56 rounded-lg"
+                className="w-72 rounded-xl"
                 side={isMobile ? "bottom" : "right"}
                 align="end"
                 sideOffset={4}
               >
-                <DropdownMenuLabel className="font-normal">
-                  <div className="grid gap-1">
-                    <span className="font-medium">{user?.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {user?.email}
-                    </span>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <Building2 />
-                    Change organization
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="min-w-56 rounded-lg">
-                    <DropdownMenuLabel className="text-xs text-muted-foreground">
-                      Organizations
-                    </DropdownMenuLabel>
-                    {user?.organizations.map((organization) => (
-                      <SwitcherItem
-                        key={organization.id}
-                        name={organization.name}
-                        selected={organization.id === organizationId}
-                        onSelect={() => onSelectOrganization(organization.id)}
+                <AccountMenuContent
+                  user={user}
+                  open={accountOpen}
+                  signOutFailed={signOutFailed}
+                  onSignOut={() => void signOut()}
+                  organizations={
+                    <>
+                      <DropdownMenuLabel className="text-xs text-muted-foreground">
+                        Organizations
+                      </DropdownMenuLabel>
+                      {user?.organizations.map((organization) => (
+                        <SwitcherItem
+                          key={organization.id}
+                          name={organization.name}
+                          selected={organization.id === organizationId}
+                          onSelect={() => onSelectOrganization(organization.id)}
+                        />
+                      ))}
+                      <DropdownMenuSeparator />
+                      <AddItem
+                        label="Add organization"
+                        onSelect={addOrganization}
                       />
-                    ))}
-                    <DropdownMenuSeparator />
-                    <AddItem
-                      label="Add organization"
-                      onSelect={addOrganization}
-                    />
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className={signOutFailed ? "text-destructive" : undefined}
-                  onSelect={(event) => {
-                    event.preventDefault();
-                    void signOut();
-                  }}
-                >
-                  <LogOut />
-                  {signOutFailed ? "Sign out failed. Retry" : "Sign out"}
-                </DropdownMenuItem>
+                    </>
+                  }
+                />
               </DropdownMenuContent>
             </DropdownMenu>
           </SidebarMenuItem>

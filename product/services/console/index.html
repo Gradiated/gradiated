@@ -8,6 +8,11 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Gradiated</title>
+    <!-- From the website's rail: its ink until the sign-in takes over. -->
+    <script>
+      if (/[?&]from=website(&|$)/.test(location.search))
+        document.documentElement.style.background = "#18181b";
+    </script>
   </head>
   <body>
     <div id="root"></div>

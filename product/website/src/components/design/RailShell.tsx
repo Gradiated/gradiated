@@ -555,6 +555,9 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
   </>
 );
 
+/* Matches the rail's exit in railshell.css. */
+const LEAVE_MS = 650;
+
 export const RailShell = ({
   children,
 }: {
@@ -595,6 +598,48 @@ export const RailShell = ({
   const [menuTouched, setMenuTouched] = useState(false);
   const [theme, chooseTheme] = useRailTheme();
   const [stripHidden, setStripHidden] = useStripHidden();
+  const [signingIn, setSigningIn] = useState(false);
+
+  /* Into the console's sign-in: the rail grows across the screen and its
+     contents slide out, then the browser goes on. */
+  useEffect(() => {
+    const leave = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      )
+        return;
+
+      const link = (event.target as Element | null)?.closest("a[href]");
+      if (
+        !(link instanceof HTMLAnchorElement) ||
+        link.target === "_blank" ||
+        !link.href.startsWith(LOGIN_URL)
+      )
+        return;
+
+      event.preventDefault();
+      setSigningIn(true);
+      window.setTimeout(() => window.location.assign(link.href), LEAVE_MS);
+    };
+    /* Back from the console, the page is restored as it was left. */
+    const returned = (event: PageTransitionEvent) => {
+      if (event.persisted) setSigningIn(false);
+    };
+
+    document.addEventListener("click", leave);
+    window.addEventListener("pageshow", returned);
+
+    return () => {
+      document.removeEventListener("click", leave);
+      window.removeEventListener("pageshow", returned);
+    };
+  }, []);
   const stripToggle = useRef<HTMLButtonElement>(null);
   const stripReveal = useRef<HTMLButtonElement>(null);
   const stripMoved = useRef(false);
@@ -649,6 +694,7 @@ export const RailShell = ({
       data-doc={doc ? true : undefined}
       data-menu={menu || undefined}
       data-strip={stripHidden ? "hidden" : undefined}
+      data-signing-in={signingIn || undefined}
       data-peek={peek ?? undefined}
     >
       {/* LAYER 1 — the base. Leaving it (entering the sheet) closes the

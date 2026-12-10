@@ -19,7 +19,8 @@ import { isGradKey } from "@/lib/grad/config";
 import { loginSearchFor } from "@/lib/engineer-onboarding";
 import { toastMutationError } from "@/lib/mutation-errors";
 import { endSession } from "@/lib/session";
-import { applyTheme } from "@/lib/theme";
+import { applyTheme, setTheme } from "@/lib/theme";
+import { WEBSITE_ARRIVAL } from "@/lib/website-arrival";
 import { router } from "@/router";
 
 import "./styles.css";
@@ -67,6 +68,8 @@ const queryClient: QueryClient = new QueryClient({
 });
 
 applyTheme();
+// From the website the sign-in starts dark; its switch changes it back.
+if (WEBSITE_ARRIVAL) setTheme("dark");
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("The console needs a #root element.");

@@ -1464,3 +1464,51 @@
   width: 50%;
   height: 50%;
 }
+
+/* -- leaving for the console's sign-in ---------------------------------------
+   The page wipes off to the right over the rail's ink, so the rail seems to
+   grow across the screen, while everything in the rail slides out left. */
+.gr-rail-root[data-signing-in]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: var(--rail-ink);
+}
+
+.gr-rail-root[data-signing-in] .gr-rail-sheet {
+  animation: rail-take 0.6s cubic-bezier(0.65, 0, 0.15, 1) forwards;
+}
+
+.gr-rail-root[data-signing-in]
+  :is(.gr-rail-rail, .gr-rail-strip, .gr-rail-menu)
+  > * {
+  animation: rail-contents-out 0.32s ease-in forwards;
+}
+
+.gr-rail-root[data-signing-in] .gr-rail-strip-reveal,
+.gr-rail-root[data-signing-in]:not([data-menu]) .gr-rail-menu {
+  visibility: hidden;
+}
+
+.gr-rail-root[data-signing-in] :is(.gr-rail-rail, .gr-rail-strip) {
+  border-right-color: transparent;
+  transition: border-right-color 0.32s ease-in;
+}
+
+@keyframes rail-take {
+  from {
+    clip-path: inset(0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+@keyframes rail-contents-out {
+  to {
+    opacity: 0;
+    translate: -24px 0;
+  }
+}

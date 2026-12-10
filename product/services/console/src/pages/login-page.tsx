@@ -4,13 +4,14 @@ import { GitHubIcon, GoogleIcon } from "@/components/icons";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { useForm } from "react-hook-form";
 import { useQuery } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
 import { previewInvitation } from "@/api/queries";
 import { authClient } from "@/auth";
 import { signInCallbacks } from "@/lib/engineer-onboarding";
+import { takeWebsiteArrival } from "@/lib/website-arrival";
 import { analytics } from "@/lib/analytics";
 import { Stage } from "@/onboarding/stage";
 import { Card, CardContent } from "@/components/ui/card";
@@ -42,6 +43,24 @@ type SocialProvider = (typeof SOCIAL_PROVIDERS)[number]["provider"];
 
 export const LoginPage = () => {
   const search = useSearch({ from: "/login" });
+  const navigate = useNavigate();
+  const [arrival] = useState(takeWebsiteArrival);
+
+  /* The marker has done its job: a reload shouldn't replay the arrival, and
+     the page's own colour takes over from the rail's once it has faded. */
+  useEffect(() => {
+    if (!arrival) return;
+
+    const url = new URL(window.location.href);
+    url.searchParams.delete("from");
+    void navigate({ href: `${url.pathname}${url.search}`, replace: true });
+    const settled = window.setTimeout(
+      () => document.documentElement.style.removeProperty("background"),
+      600,
+    );
+
+    return () => window.clearTimeout(settled);
+  }, [arrival, navigate]);
   const { invitation } = search;
   const preview = useQuery({
     queryKey: ["invitation", invitation],
@@ -123,7 +142,7 @@ export const LoginPage = () => {
   };
 
   return (
-    <Stage stickers>
+    <Stage arrival={arrival} stickers>
       <Card className="stage-card w-full max-w-sm overflow-hidden p-0">
         <CardContent className="p-0">
           <form className="p-6 md:p-9" onSubmit={form.handleSubmit(submit)}>

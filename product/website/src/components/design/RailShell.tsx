@@ -17,7 +17,7 @@ import { paperMeta } from "../../papers/meta";
 import type { PaperMeta } from "../../papers/meta";
 import type { PaperCategory } from "../../papers/types";
 import { PixelIcon } from "./PixelIcon";
-import { LOGIN_URL } from "../../urls";
+import { GRAD_REPO_URL, LOGIN_URL } from "../../urls";
 import { applyTheme, readStoredTheme, storeTheme } from "../../theme";
 import type { ThemeId } from "../../theme";
 import "../../styles/railshell.css";
@@ -742,6 +742,9 @@ export const RailShell = ({
                 {section.label}
               </a>
             ))}
+            <a className="gr-rail-link" href={GRAD_REPO_URL} rel="noreferrer">
+              GitHub
+            </a>
             <a className="gr-rail-link" href={LOGIN_URL}>
               Login
             </a>
@@ -923,6 +926,12 @@ export const RailShell = ({
               )}
             </div>
           ))}
+          <div className="gr-rail-menu-item">
+            <hr className="gr-rail-menu-rule" />
+            <a href={GRAD_REPO_URL} rel="noreferrer">
+              GitHub
+            </a>
+          </div>
           <div className="gr-rail-menu-item">
             <hr className="gr-rail-menu-rule" />
             <a href={LOGIN_URL}>Login</a>

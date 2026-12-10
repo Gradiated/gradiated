@@ -1,4 +1,4 @@
-import { LOGIN_URL, SAND_TO_THOUGHT_URL } from "../../urls";
+import { GRAD_REPO_URL, LOGIN_URL, SAND_TO_THOUGHT_URL } from "../../urls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactElement } from "react";
 import { articles } from "../../articles";
@@ -434,6 +434,13 @@ const LegacyNav = (): ReactElement => {
             rel="noreferrer"
           >
             Book a call
+          </a>
+          <a
+            className="gr-link gr-nav-action"
+            href={GRAD_REPO_URL}
+            rel="noreferrer"
+          >
+            GitHub
           </a>
           <a className="gr-link gr-nav-action" href={LOGIN_URL}>
             Login

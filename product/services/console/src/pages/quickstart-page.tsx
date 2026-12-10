@@ -426,8 +426,10 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
         }}
         lede={
           <p>
-            Small models that do one thing well are faster and cheaper to run.
-            Run each command in your terminal, and this page ticks it off.
+            A small model trained on the right context outperforms Astra / Fable
+            for a tiny fraction of the cost and latency, often being
+            100&ndash;1000x cheaper. The Grad SDK helps you turn your production
+            traces into these small and powerful models.
           </p>
         }
         actions={

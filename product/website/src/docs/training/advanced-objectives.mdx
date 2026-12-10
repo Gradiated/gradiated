@@ -37,6 +37,7 @@ The other losses in the table modify this objective directly: **`losses.CISPO`**
 Overlap rollouts for step `N+1` with `forward_backward` + `optim_step` on step `N` using `max_snapshots=2`:
 
 ```python
+import os
 import itertools
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -44,7 +45,7 @@ from typing import Any
 import grad
 from grad import Environment, Grad, Rubric, Scorer, Snapshot, Trajectory, advantages, losses, optim, validators
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("math-train")
 batches = list(itertools.islice(itertools.batched(dataset.records(), 32), 100))
 
@@ -111,6 +112,7 @@ class GSPOLoss(losses.CustomLoss):
   <DocsCodeTab label="SimPO (built-in server loss)">
 
 ```python
+import os
 from grad import Grad, Record, losses, optim
 
 prompt = [{"role": "user", "content": "Explain tail latency in one sentence."}]
@@ -119,7 +121,7 @@ pair_chats = [
     Record(messages=[*prompt, {"role": "assistant", "content": "Latency is when computers wait a long time for packets."}]),
 ]
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
     step = trainer.train_step(
         pair_chats,
@@ -141,6 +143,7 @@ A_t = \log \pi_T(y_t \mid x, y_{<t}) - \log \pi_\theta(y_t \mid x, y_{<t})
 $$
 
 ```python
+import os
 from grad import Grad, OnPolicyDistiller, PromptDistiller, SelfDistiller, TrainerTeacher, optim
 
 prompts = [
@@ -152,7 +155,7 @@ hints = {
     prompts[1]: "Mention SYN/SYN-ACK/ACK sequence synchronization and half-open connections.",
 }
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", name="sdft-demo", max_cost_usd=10) as trainer:
     # Self-Distillation (SDFT): teacher sees the hint in context, student sees only the prompt
     sdft = SelfDistiller(trainer, hint_fn=lambda p: hints.get(str(p), ""), teacher_weights="initial", mode="jsd")

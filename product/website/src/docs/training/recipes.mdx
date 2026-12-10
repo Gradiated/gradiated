@@ -33,10 +33,11 @@ Every recipe ships with calibrated defaults for base model, train/eval split, le
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import RouterRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-prod")
 
 # $0 pre-flight check: resolved defaults, data warnings, tokens, cost
@@ -62,7 +63,7 @@ print(run.eval_report)
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.get("support-prod");
 
 const plan = await grad.runs.plan({
@@ -192,10 +193,11 @@ Override only the parameters you care about (`model`, `adapter`, `loss`, `optimi
   <DocsCodeTab label="Router">
 
 ```python
+import os
 from grad import Grad, Judge
 from grad.recipes import RouterRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-prod")
 
 recipe = RouterRecipe(
@@ -215,10 +217,11 @@ run = client.runs.create(dataset=dataset, name="support-router", recipe=recipe).
   <DocsCodeTab label="Decision model">
 
 ```python
+import os
 from grad import Grad, splits
 from grad.recipes import DecisionModelRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("ticket-triage")
 
 recipe = DecisionModelRecipe(  # always trains on gradiated/linden-1
@@ -232,10 +235,11 @@ run = client.runs.create(dataset=dataset, name="ticket-triage", recipe=recipe).w
   <DocsCodeTab label="SFT">
 
 ```python
+import os
 from grad import Grad, adapters
 from grad.recipes import SFTRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("diff-merge-prod")
 
 recipe = SFTRecipe(
@@ -250,10 +254,11 @@ run = client.runs.create(dataset=dataset, name="fast-diff-merge", recipe=recipe)
   <DocsCodeTab label="DPO">
 
 ```python
+import os
 from grad import Grad, losses
 from grad.recipes import DPORecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-preferences")
 sft_art = client.artifacts.get("support-responder-sft@latest")
 
@@ -269,10 +274,11 @@ run = client.runs.create(dataset=dataset, name="support-responder", recipe=recip
   <DocsCodeTab label="GRPO">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import GRPORecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("gsm8k-train")
 
 recipe = GRPORecipe(
@@ -292,10 +298,11 @@ run = client.runs.create(dataset=dataset, name="math-grpo", recipe=recipe, max_c
   <DocsCodeTab label="Cartridge">
 
 ```python
+import os
 from grad import Context, Grad
 from grad.recipes import CartridgeRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("api-docs-corpus")
 
 recipe = CartridgeRecipe(
@@ -337,10 +344,11 @@ SFT and DPO runs can continue from an existing SFT or DPO LoRA artifact (`merge_
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import DPORecipe, SFTRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 sft = client.runs.create(
     dataset=client.datasets.get("support-gold"),
@@ -362,7 +370,7 @@ dpo = client.runs.create(
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 
 const sft = await grad.runs
   .create({
@@ -424,9 +432,10 @@ Stream step metrics or lifecycle events while a run is active, and query past ru
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 run = client.runs.get("run_01J9X")
 
 for metric in run.metrics(follow=True):
@@ -442,7 +451,7 @@ counts = client.runs.counts(search="support")
 ```ts
 import { Grad } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const run = await grad.runs.get("run_01J9X");
 
 for await (const metric of run.metrics({ follow: true })) {

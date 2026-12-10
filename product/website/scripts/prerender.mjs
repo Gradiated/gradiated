@@ -154,7 +154,7 @@ const toPortableMarkdown = (source) =>
       (_match, name) => generated.markdown[name],
     )
     .replace(
-      /<Docs(?:RunLifecycle|RecipeFinder|CostEstimator|TokenMask|RunReplay|RouterFrontier|PipelineSchematic|DatumAnatomy)(?:\s[^>]*)?\s*\/>/g,
+      /<Docs(?:RunLifecycle|RecipeFinder|CostEstimator|TokenMask|RunReplay|RouterFrontier|PipelineSchematic)(?:\s[^>]*)?\s*\/>/g,
       "",
     )
     .replace(/<\/?Docs[A-Za-z]+(?:\s[^>]*)?>/g, "")

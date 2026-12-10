@@ -169,10 +169,11 @@ If you want to run the training jobs in CI, or in a cron job in your code, the f
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import SFTRecipe
 
-client = Grad()  # GRADIATED_API_KEY, or `grad login`
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 # 1. Get your dataset
 dataset = client.datasets.get("yoda_sentences")
@@ -191,7 +192,7 @@ client.deploy(run, model="yoda-qwen")  # or: grad deploy <run> --model yoda-qwen
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 
 // 1. Get your dataset
 const dataset = await grad.datasets.get("yoda_sentences");
@@ -224,13 +225,14 @@ package main
 import (
 	"context"
 	"log"
+	"os"
 
 	grad "github.com/Gradiated/grad/sdks/go"
 )
 
 func main() {
 	ctx := context.Background()
-	client := grad.NewClient() // GRADIATED_API_KEY
+	client := grad.NewClient(grad.WithAPIKey(os.Getenv("GRADIATED_API_KEY")))
 
 	// 1. Train on your dataset
 	run, err := client.Runs.Create(ctx, grad.RunParams{
@@ -263,7 +265,7 @@ use grad::{
 
 #[tokio::main]
 async fn main() -> grad::Result<()> {
-    let client = Client::new(); // GRADIATED_API_KEY
+    let client = Client::new().with_api_key(std::env::var("GRADIATED_API_KEY").expect("GRADIATED_API_KEY"));
 
     // 1. Train on your dataset
     let mut recipe = RecipeSpec::new(RecipeKind::Sft).model("qwen/qwen3-0.6b");

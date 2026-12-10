@@ -27,10 +27,10 @@ Here is that loop in code.
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad, Record, losses, optim
 
-# Reads GRADIATED_API_KEY, or GRADIATED_PROFILE=local for a local stack
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 batches = [
     [
@@ -68,8 +68,7 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
 ```ts
 import { Grad, losses, optim } from "@gradiated/grad";
 
-// Reads GRADIATED_API_KEY, or GRADIATED_PROFILE=local for a local stack
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 
 const batches = [
   [
@@ -127,13 +126,13 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 
 	grad "github.com/Gradiated/grad/sdks/go"
 )
 
 func run(ctx context.Context) error {
-	// Reads GRADIATED_API_KEY, or GRADIATED_PROFILE=local for a local stack
-	client := grad.NewClient()
+	client := grad.NewClient(grad.WithAPIKey(os.Getenv("GRADIATED_API_KEY")))
 
 	batches := [][]grad.Datum{
 		{
@@ -202,7 +201,11 @@ func main() {
 use std::collections::BTreeMap;
 use grad::{AdamW, ChatMessage, Client, Datum, Loss, TrainerOptions};
 
-async fn train_loop(client: &Client) -> grad::Result<()> {
+#[tokio::main]
+async fn main() -> grad::Result<()> {
+    let client = Client::new()
+        .with_api_key(std::env::var("GRADIATED_API_KEY").expect("GRADIATED_API_KEY"));
+
     let mut trainer = client
         .trainers()
         .create("qwen/qwen3-8b", &TrainerOptions::new(20.0))
@@ -285,8 +288,6 @@ With chat messages (`Record(messages=...)` or plain `{"messages": [...]}` dicts)
 
 With `Datum`, you send token IDs directly along with per-token float arrays (`weights`, `coefficients`, `sampling_logprobs`, `advantages`, and `ref_logprobs`). Index `i` corresponds to predicting `tokens[i]` from `tokens[:i]`.
 
-<DocsDatumAnatomy />
-
 For RL and distillation, build training datums from the sampled tokens with `Datum.from_sample(...)` or `Datum.from_trajectory(...)` instead of re-tokenizing text. Re-tokenizing can split tokens differently and throw off importance ratios.
 
 ### Gradient accumulation and eval loss
@@ -296,10 +297,11 @@ For RL and distillation, build training datums from the sampled tokens with `Dat
 Call `trainer.forward(...)` to measure loss on held-out examples without computing gradients.
 
 ```python
+import os
 import itertools
 from grad import Grad, losses, optim
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 # Load train and held-out validation splits
 train = client.datasets.from_hf(
@@ -347,9 +349,10 @@ When you want to run rollouts in parallel with weight updates, freeze an immutab
 If you only want to sample or score without paying for optimizer memory, open a sample-only session with `client.open_sampler(...)`. You can swap compatible adapters on the same loaded base model by passing `weights="artifact:<ref>"`, `"checkpoint:<id>"`, `"base"`, or `"initial"` to `sample(...)`.
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 prompt = [{"messages": [{"role": "user", "content": "Write a haiku about LoRA."}]}]
 
 with client.open_sampler(model="qwen/qwen3-8b", max_cost_usd=5) as sampler:
@@ -382,6 +385,7 @@ An RL loop samples several answers for each prompt, grades them with your own co
 Sample with `top_p=1.0` and no `top_k` during RL so importance ratios match the exact sampling distribution.
 
 ```python
+import os
 import re
 import grad
 from grad import Environment, Grad, KL, Rubric, Scorer, Task, advantages, losses, optim
@@ -404,7 +408,7 @@ env: Environment[None] = Environment(
     max_turns=1,
 )
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
     for step in range(1, 11):
@@ -443,15 +447,15 @@ To hide rollout latency, queue `trainer.snapshot()` before submitting step `N`'s
 
 ### Paper implementations
 
-We've implemented popular training methods using the Trainer API in the [paper library](/papers/):
+We've implemented popular training methods using the Trainer API:
 
 - [GRPO](/papers/grpo/): Generate several answers to the same question and reinforce the ones that score above the group average.
 - [DAPO](/papers/dapo/): Trains on questions with mixed outcomes and gives promising rare tokens more room to gain probability.
 - [Dr. GRPO](/papers/dr-grpo/): Keeps long mistakes from getting a lighter penalty per token.
-- [CISPO](/papers/cispo/): Lets useful tokens keep contributing when clipped ratios would stop reinforcing them.
-- [GSPO](/papers/gspo/): Makes one clipping decision for the whole answer when individual token probabilities are noisy.
 - [GKD](/papers/gkd/): The student writes its own answer and learns what the teacher would predict next at each step.
 - [SDFT](/papers/sdft/): Helps a model learn to answer on its own by using a version of itself that sees a worked example as its teacher.
+
+See more in the [paper library](/papers/).
 
 ## Distillation
 
@@ -466,6 +470,7 @@ In on-policy distillation, the student writes its own answer and a teacher score
 When the teacher uses `"base"` or `"initial"` weights on the same trainer, scoring runs on the same GPU without loading a second copy of the model.
 
 ```python
+import os
 from grad import Grad, SelfDistiller, optim
 
 prompts = [
@@ -479,7 +484,7 @@ hints = {
     prompts[1]: "Mention SYN, SYN-ACK, and ACK sequence synchronization.",
 }
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
     sdft = SelfDistiller(
@@ -524,6 +529,7 @@ If you want a loss that isn't built in, install `pip install 'grad-sdk[torch]'` 
 The SDK runs `forward` on the GPU, computes your loss and autograd gradients locally in Python, and sends the per-token gradients back using `losses.Linear`. None of your code runs on the GPU workers.
 
 ```python
+import os
 import torch
 import grad
 from grad import Grad, Record, losses, optim
@@ -548,7 +554,7 @@ batch = [
     ),
 ]
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
     # Runs forward on GPU, differentiates locally, and sends gradients back via losses.Linear
@@ -564,9 +570,10 @@ In TypeScript, Go, and Rust, you can do the same thing by calling `forward`, com
 A **checkpoint** saves resumable training state (weights, AdamW moments, and step count). An **artifact** is an immutable, versioned PEFT LoRA you can serve or use as the starting point for another stage.
 
 ```python
+import os
 from grad import Grad, Record, losses, optim
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 records = [
     Record(
         messages=[

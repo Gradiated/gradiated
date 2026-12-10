@@ -40,10 +40,11 @@ grad train --dataset gsm8k-train --name math-grpo --recipe grpo \
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import GRPORecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.from_hf(
     "openai/gsm8k", subset="main", split="train", prompt="question", answer="answer", limit=2000
 )
@@ -71,7 +72,7 @@ print(run.artifact.id, run.eval_report)
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.get("gsm8k-train");
 
 const run = await grad.runs
@@ -97,7 +98,7 @@ console.log(run.artifact.id, run.evalReport);
   <DocsCodeTab label="Go">
 
 ```go
-client := grad.NewClient()
+client := grad.NewClient(grad.WithAPIKey(os.Getenv("GRADIATED_API_KEY")))
 dataset, _ := client.Datasets.Get(ctx, "gsm8k-train")
 
 groupSize := 8
@@ -129,6 +130,7 @@ Built-in deterministic validators for `GRPORecipe`: `math` (alias `math_equivale
 When you need custom Python scoring functions, composite rubrics, or `GroupScorer` rewards (such as conciseness bonuses), drive a `Trainer` directly with a local `Environment`, `grad.KL`, `losses.StableReinforce` (Clip-Higher `0.2 / 0.28` with bounded k3 KL guard), and `trainer.train_step(...)`. See [`examples/rl_math.py`](https://github.com/Gradiated/grad/blob/main/examples/rl_math.py) for the full script:
 
 ```python
+import os
 import re
 
 import grad
@@ -174,7 +176,7 @@ env: Environment[None] = Environment(
     system_prompt="Solve the math problem step by step and put the final numeric answer in \\boxed{...}.",
 )
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", name="rl-math", max_cost_usd=10) as trainer:
     for step in range(1, 11):
         groups = env.rollout_groups(trainer, group_size=8, max_tokens=512, temperature=1.0, seed=step * 100)
@@ -213,6 +215,7 @@ and `losses.StableReinforce` optimizes the clipped importance-sampled objective 
 Expose Python functions, MCP servers, or stateful sandboxes across multiple turns while `grad` handles token-aligned continuation sampling and LoRA updates (see [`examples/rl_tools_calculator.py`](https://github.com/Gradiated/grad/blob/main/examples/rl_tools_calculator.py)):
 
 ```python
+import os
 import ast
 import operator
 from typing import Any
@@ -262,7 +265,7 @@ env = ToolsEnvironment(
     system_prompt="Use the calculator tool for arithmetic, then state the final answer clearly.",
 )
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", name="rl-tools-calc", max_cost_usd=10) as trainer:
     for step in range(1, 6):
         groups = env.rollout_groups(trainer, group_size=8, max_tokens=256, temperature=1.0, seed=step * 50)

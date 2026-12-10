@@ -73,7 +73,7 @@ const PRINCIPLES = [
     title: "A distinct focus",
   },
   {
-    body: "Make open-model inference more affordable by improving the whole stack, from the API developers use to the systems and silicon that run it.",
+    body: "Make open models more affordable by improving the whole stack, from the API developers use to the systems and silicon that run it.",
     icon: <PixelIcon name="flag" />,
     title: "A practical goal",
   },

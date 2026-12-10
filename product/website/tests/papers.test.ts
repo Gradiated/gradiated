@@ -260,7 +260,18 @@ describe("paper model display formatting", () => {
     expect(paperModelIcon("z-ai/glm-5.3-flash")).toBe(
       "/model-providers/zai.svg",
     );
+    expect(paperModelIcon("thinkingmachines/inkling-2-mini")).toBe(
+      "/model-providers/thinkingmachines.svg",
+    );
+    expect(
+      existsSync(
+        join(websitePublicDir, "model-providers/thinkingmachines.svg"),
+      ),
+    ).toBe(true);
 
+    expect(paperModelDisplayName("thinkingmachines/inkling-2-mini")).toBe(
+      "Inkling 2 Mini",
+    );
     expect(paperModelDisplayName("qwen/qwen3-8b")).toBe("Qwen3 8B");
     expect(
       paperModelNote("qwen/qwen3-8b", "qwen/qwen3-8b (recommended · 36 GB)"),

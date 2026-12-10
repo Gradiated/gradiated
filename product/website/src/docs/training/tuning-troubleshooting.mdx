@@ -11,22 +11,20 @@ Built-in [recipes](/docs/training/recipes/) resolve calibrated hyperparameters f
 
 Every recipe defaults to `lr="auto"`, backed by per-model learning-rate sweeps measured at `batch_size=128`, `LoRA(rank=32, alpha=32)`, linear decay with 3% warmup, and `AdamW(betas=(0.9, 0.95))`:
 
-| Recipe                 | Default model            | `lr`     | Notes                                                       |
-| ---------------------- | ------------------------ | -------- | ----------------------------------------------------------- |
-| **SFT** (LoRA)         | `qwen/qwen3-8b`          | `5e-4`   |                                                             |
-| **DPO**                | `qwen/qwen3-8b`          | `2e-5`   | ~0.04× SFT LR so formatting learned in SFT stays intact.    |
-| **GRPO**               | `qwen/qwen3-8b`          | `2.5e-5` | Single-GPU verifiable RL with initial-weight KL (`GRPOKL`). |
-| **Model routers**      | `qwen/qwen3-0.6b`        | `5e-4`   |                                                             |
-| **Decision models**    | `gradiated/linden-1`     | `3e-4`   |                                                             |
-| **Context Cartridges** | `qwen/qwen3-8b`          | `1e-2`   | Prefix embeddings require a much higher LR than LoRA.       |
-| **Embeddings**         | `baai/bge-small-en-v1.5` | `2e-5`   | Full encoder fine-tuning.                                   |
-| **Distillation**       | `qwen/qwen3-4b`          | `2e-4`   |                                                             |
-| **Reward models**      | `qwen/qwen3-8b`          | `1e-4`   | Backbone LoRA + scoring head.                               |
+| Recipe              | Default model        | `lr`     | Notes                                                       |
+| ------------------- | -------------------- | -------- | ----------------------------------------------------------- |
+| **SFT** (LoRA)      | `qwen/qwen3.5-9b`    | `5e-4`   |                                                             |
+| **DPO**             | `qwen/qwen3.5-9b`    | `2e-5`   | ~0.04× SFT LR so formatting learned in SFT stays intact.    |
+| **GRPO**            | `qwen/qwen3.5-9b`    | `2.5e-5` | Single-GPU verifiable RL with initial-weight KL (`GRPOKL`). |
+| **Model routers**   | `qwen/qwen3.5-2b`    | `5e-4`   |                                                             |
+| **Decision models** | `gradiated/linden-1` | `3e-4`   |                                                             |
+| **Distillation**    | `qwen/qwen3.5-4b`    | `2e-4`   |                                                             |
+| **Reward models**   | `qwen/qwen3.5-9b`    | `1e-4`   | Backbone LoRA + scoring head.                               |
 
 How `"auto"` scales:
 
 - **Batch size:** Scales with `sqrt(batch_size / 128)` (doubling batch size raises `lr` by ~1.41×).
-- **Model size:** Smaller models in a family use a slightly higher LR (e.g. SFT `8e-4` on `qwen3-0.6b`, `4e-4` on `qwen3-14b`).
+- **Model size:** Smaller models in a family use a slightly higher LR (e.g. SFT `8e-4` on `qwen3.5-0.8b`, `3e-4` on `qwen3.8-27b`).
 - **LoRA rank:** `alpha` defaults to `32` across ranks, so the optimal LR stays steady when you change `rank`.
 
 ### Sweeping with `lr_scale`
@@ -71,13 +69,12 @@ for run in runs:
 
 ### Templates by model family
 
-| Bases                       | Template                 | Key differences                                                                                                       |
-| --------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| Qwen3                       | `qwen3@3`                | Standard `<think>` blocks and `<tool_response>` user blocks.                                                          |
-| Qwen3.5 & Qwen3.6           | `qwen3.5@1`, `qwen3.6@1` | XML `<function=NAME>` tool calls; requires at least one `user` message.                                               |
-| Qwen3.8                     | `qwen3.8@1`              | Preserves reasoning across turns by default; prepends reasoning system framing.                                       |
-| Gemma 4 (12B, 26B-A4B, 31B) | `gemma4@1`               | `<\|turn>user` / `<\|turn>model` framing; `<\|channel>thought` reasoning; tool calls train up to `<\|tool_response>`. |
-| Gemma 4 (E2B, E4B)          | `gemma4-e@1`             | Same as `gemma4@1`, without an empty thought channel when thinking is off.                                            |
+| Bases                         | Template     | Key differences                                                                                        |
+| ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
+| Qwen3.5 (0.8B, 2B, 4B, 9B)    | `qwen3.5@1`  | XML `<function=NAME>` tool calls; requires at least one `user` message.                                |
+| Qwen3.8 (27B)                 | `qwen3.8@1`  | Preserves reasoning across turns by default; prepends reasoning system framing.                        |
+| Thinking Machines (Inkling-2) | `inkling2@1` | Native `<\|message_*\|>` / `<\|content_thinking\|>` framing with 1M context window.                    |
+| Linden-1 (decision models)    | `gemma4@1`   | `<\|turn>user` / `<\|turn>model` framing used by `DecisionModelRecipe` on frozen `gradiated/linden-1`. |
 
 Image and audio parts in `user`/`tool` messages are conditioning inputs only (never trained targets). Pass `adapters.LoRA(train_multimodal_projector=True)` on multimodal bases to adapt vision/audio-to-language projector layers alongside the language decoder while keeping encoders frozen.
 

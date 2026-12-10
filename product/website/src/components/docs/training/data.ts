@@ -38,29 +38,8 @@ export type RecipeKind =
   | "distill"
   | "reward";
 
-const QWEN3_SMALL: RecipeKind[] = [
-  "sft",
-  "dpo",
-  "grpo",
-  "router",
-  "distill",
-  "reward",
-];
-const QWEN3_LARGE: RecipeKind[] = [
-  "sft",
-  "dpo",
-  "grpo",
-  "cartridge",
-  "distill",
-  "reward",
-];
-const MULTIMODAL_RECIPES: RecipeKind[] = [
-  "sft",
-  "dpo",
-  "grpo",
-  "distill",
-  "reward",
-];
+const LLM_RECIPES: RecipeKind[] = ["sft", "dpo", "grpo", "distill", "reward"];
+const ROUTER_LLM_RECIPES: RecipeKind[] = [...LLM_RECIPES, "router"];
 
 const model = (
   id: string,
@@ -82,30 +61,13 @@ const model = (
 
 // prettier-ignore
 export const CATALOG: CatalogModel[] = [
-  model("qwen/qwen3-0.6b", 0.15, 32_768, 8, "qwen3@3", QWEN3_SMALL, ["router"]),
-  model("qwen/qwen3-1.7b", 0.22, 32_768, 12, "qwen3@3", QWEN3_SMALL),
-  model("qwen/qwen3-4b", 0.3, 32_768, 20, "qwen3@3", QWEN3_LARGE, ["distill"]),
-  model("qwen/qwen3-8b", 0.4, 32_768, 36, "qwen3@3", QWEN3_LARGE, ["sft", "dpo", "grpo", "cartridge", "reward"]),
-  model("qwen/qwen3-14b", 0.7, 32_768, 56, "qwen3@3", QWEN3_LARGE),
-  model("qwen/qwen3-32b", 1.2, 32_768, 96, "qwen3@3", []),
-  model("qwen/qwen3.5-0.8b", 0.15, 262_144, 12, "qwen3.5@1", MULTIMODAL_RECIPES),
-  model("qwen/qwen3.5-2b", 0.22, 262_144, 16, "qwen3.5@1", MULTIMODAL_RECIPES),
-  model("qwen/qwen3.5-4b", 0.3, 262_144, 28, "qwen3.5@1", MULTIMODAL_RECIPES),
-  model("qwen/qwen3.5-9b", 0.45, 262_144, 40, "qwen3.5@1", MULTIMODAL_RECIPES),
-  model("qwen/qwen3.8-27b", 1.0, 262_144, 76, "qwen3.8@1", MULTIMODAL_RECIPES),
-  model("qwen/qwen3.6-35b-a3b", 1.2, 262_144, 76, "qwen3.6@1", MULTIMODAL_RECIPES),
-  model("google/gemma-4-e2b-it", 0.22, 131_072, 24, "gemma4-e@1", MULTIMODAL_RECIPES),
-  model("google/gemma-4-e4b-it", 0.3, 131_072, 32, "gemma4-e@1", MULTIMODAL_RECIPES),
-  model("google/gemma-4-12b-it", 0.6, 262_144, 48, "gemma4@1", MULTIMODAL_RECIPES),
-  model("google/gemma-4-26b-a4b-it", 0.9, 262_144, 68, "gemma4@1", MULTIMODAL_RECIPES),
-  model("google/gemma-4-31b-it", 1.2, 262_144, 96, "gemma4@1", []),
-  model("gradiated/linden-1", 0.2, 16_384, null, "systemone@1", ["decision"], ["decision"]),
-  model("baai/bge-small-en-v1.5", 0.08, 512, 4, "bge@1", ["embedding"], ["embedding"]),
-  model("baai/bge-base-en-v1.5", 0.1, 512, 4, "bge@1", ["embedding"]),
-  model("baai/bge-large-en-v1.5", 0.15, 512, 8, "bge@1", ["embedding"]),
-  model("baai/bge-m3", 0.2, 8_192, 16, "bge@1", ["embedding"]),
-  model("nomic-ai/nomic-embed-text-v1.5", 0.1, 8_192, 8, "nomic@1", ["embedding"]),
-  model("qwen/qwen3-embedding-0.6b", 0.2, 32_768, 16, "qwen3-embedding@1", ["embedding"]),
+  model("qwen/qwen3.5-0.8b", 0.15, 262_144, 12, "qwen3.5@1", LLM_RECIPES),
+  model("qwen/qwen3.5-2b", 0.22, 262_144, 16, "qwen3.5@1", ROUTER_LLM_RECIPES, ["router"]),
+  model("qwen/qwen3.5-4b", 0.3, 262_144, 28, "qwen3.5@1", LLM_RECIPES, ["distill"]),
+  model("qwen/qwen3.5-9b", 0.45, 262_144, 40, "qwen3.5@1", LLM_RECIPES, ["sft", "dpo", "grpo", "reward"]),
+  model("qwen/qwen3.8-27b", 1.0, 262_144, 76, "qwen3.8@1", LLM_RECIPES),
+  model("thinkingmachines/inkling-2-mini", 0.9, 1_048_576, 68, "inkling2@1", LLM_RECIPES),
+  model("gradiated/linden-1", 0.2, 32_768, 78, "gemma4@1", ["decision"], ["decision"]),
 ];
 
 const FALLBACK = CATALOG[3];

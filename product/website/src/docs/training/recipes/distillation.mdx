@@ -87,14 +87,14 @@ grad runs create -f distill-4b.yaml --max-cost-usd 25 --wait
 
 ### Off-policy distillation (larger teachers, artifacts, or multimodal prompts)
 
-When your teacher is larger than `qwen/qwen3-14b`, uses a different tokenizer, is a workspace `Artifact`, or when distilling multimodal datasets (Qwen3.5/3.6/3.8 and Gemma 4, with optional `adapters.LoRA(train_multimodal_projector=True)`), switch to `OffPolicy()`. The server generates teacher answers through your configured inference endpoint first, then trains the student with cross-entropy:
+When your teacher does not share the student's tokenizer, is a workspace `Artifact`, or when distilling multimodal datasets (with optional `adapters.LoRA(train_multimodal_projector=True)`), switch to `OffPolicy()`. The server generates teacher answers through your configured inference endpoint first, then trains the student with cross-entropy:
 
 ```python
 from grad.recipes import DistillRecipe, OffPolicy
 
 recipe = DistillRecipe(
-    model="qwen/qwen3-4b",
-    teacher="qwen/qwen3-32b",
+    model="qwen/qwen3.5-4b",
+    teacher="qwen/qwen3.8-27b",
     rollout=OffPolicy(max_new_tokens=512),
 )
 ```

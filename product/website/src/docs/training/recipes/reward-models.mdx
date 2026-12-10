@@ -86,11 +86,11 @@ grad runs create --dataset sql-preferences --name sql-verifier --recipe reward-m
 
 ## Key parameters
 
-| Parameter | Default                  | Notes                                                                                                                         |
-| --------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `model`   | `"qwen/qwen3-8b"`        | Supports Qwen3 and multimodal Qwen3.5/3.6/3.8 and Gemma 4 bases (including multimodal pairwise and pointwise datasets).       |
-| `adapter` | `adapters.LoRA(rank=32)` | Trained jointly with the scalar scoring head; add `train_multimodal_projector=True` on multimodal bases when needed.          |
-| `rubric`  | `None`                   | Optional score key in `[0, 1]` on single-answer records (CLI: `--score <name>`) to add pointwise supervision alongside pairs. |
+| Parameter | Default                  | Notes                                                                                                                                                                       |
+| --------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`   | `"qwen/qwen3.5-9b"`      | Supports all trainable catalog LLM bases (`qwen/qwen3.5-*`, `qwen/qwen3.8-27b`, `thinkingmachines/inkling-2-mini`) with text and multimodal pairwise or pointwise datasets. |
+| `adapter` | `adapters.LoRA(rank=32)` | Trained jointly with the scalar scoring head; add `train_multimodal_projector=True` on multimodal bases when needed.                                                        |
+| `rubric`  | `None`                   | Optional score key in `[0, 1]` on single-answer records (CLI: `--score <name>`) to add pointwise supervision alongside pairs.                                               |
 
 `run.artifact` selects the checkpoint with the highest held-out `preference_accuracy` (`eval_report` also reports `reward_margin` and, with `rubric=`, `pointwise_brier`). See the [training parameters reference](/docs/reference/training-parameters/#rewardmodelrecipe) for every option.
 

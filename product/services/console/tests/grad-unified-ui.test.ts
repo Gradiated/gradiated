@@ -569,13 +569,21 @@ describe("interactive run detail helpers and views", () => {
     expect(formatCronSchedule("0 0 * * *").label).toBe("Daily at 00:00");
     expect(formatCronSchedule("15 4 1,15 * *").label).toBe("15 4 1,15 * *");
 
-    expect(resolvedModelDisplayName("qwen3-8b")).toBe("Qwen3 8B");
-    expect(resolvedModelDisplayName("qwen3-1.7b")).toBe("Qwen3 1.7B");
+    expect(resolvedModelDisplayName("qwen3.5-9b")).toBe("Qwen3.5 9B");
+    expect(resolvedModelDisplayName("qwen3.5-2b")).toBe("Qwen3.5 2B");
+    expect(resolvedModelDisplayName("thinkingmachines/inkling-2-mini")).toBe(
+      "Inkling 2 Mini",
+    );
     const modelHtml = renderToStaticMarkup(
-      createElement(ModelLabel, { id: "qwen3-8b" }),
+      createElement(ModelLabel, { id: "qwen3.5-9b" }),
     );
     expect(modelHtml).toContain("/model-providers/qwen.svg");
-    expect(modelHtml).toContain("Qwen3 8B");
+    expect(modelHtml).toContain("Qwen3.5 9B");
+    const tmModelHtml = renderToStaticMarkup(
+      createElement(ModelLabel, { id: "thinkingmachines/inkling-2-mini" }),
+    );
+    expect(tmModelHtml).toContain("/model-providers/thinkingmachines.svg");
+    expect(tmModelHtml).toContain("Inkling 2 Mini");
 
     const agenticTrace = recordToTraceView(agenticTrajectoryRecord);
     expect(agenticTrace.kind).toBe("trace");

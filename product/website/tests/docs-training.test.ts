@@ -383,6 +383,21 @@ describe("recipe snippets", () => {
 
   it("only names catalog models", () => {
     const ids = new Set(CATALOG.map((model) => model.id));
+    expect([...ids]).toEqual([
+      "qwen/qwen3.5-0.8b",
+      "qwen/qwen3.5-2b",
+      "qwen/qwen3.5-4b",
+      "qwen/qwen3.5-9b",
+      "qwen/qwen3.8-27b",
+      "thinkingmachines/inkling-2-mini",
+      "gradiated/linden-1",
+    ]);
+    expect(
+      CATALOG.find((model) => model.id === "qwen/qwen3.5-2b")?.defaultFor,
+    ).toContain("router");
+    expect(
+      CATALOG.find((model) => model.id === "gradiated/linden-1")?.defaultFor,
+    ).toContain("decision");
     for (const recipe of Object.values(RECIPES)) {
       if (recipe.model) expect(ids.has(recipe.model)).toBe(true);
     }

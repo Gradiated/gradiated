@@ -152,12 +152,12 @@ console.log(resp.choices[0].message.content);
 
 ## Settings
 
-| Flag         | Default         | When to change it                                                                             |
-| ------------ | --------------- | --------------------------------------------------------------------------------------------- |
-| `--model`    | `qwen/qwen3-8b` | Pick a smaller model for faster, cheaper answers, or a larger one if the task is challenging. |
-| `--epochs`   | `1`             | If you have a small dataset, or the plan warns that there are too few steps, raise it.        |
-| `--thinking` | `auto`          | If your answers don't include reasoning, set it to `off`.                                     |
-| `--train-on` | `last`          | Set it to `all_assistant` to train on every assistant turn of multi-turn agent traces.        |
+| Flag         | Default           | When to change it                                                                             |
+| ------------ | ----------------- | --------------------------------------------------------------------------------------------- |
+| `--model`    | `qwen/qwen3.5-9b` | Pick a smaller model for faster, cheaper answers, or a larger one if the task is challenging. |
+| `--epochs`   | `1`               | If you have a small dataset, or the plan warns that there are too few steps, raise it.        |
+| `--thinking` | `auto`            | If your answers don't include reasoning, set it to `off`.                                     |
+| `--train-on` | `last`            | Set it to `all_assistant` to train on every assistant turn of multi-turn agent traces.        |
 
 See the [training parameters reference](/docs/reference/training-parameters/#sftrecipe) for every option.
 

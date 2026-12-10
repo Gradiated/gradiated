@@ -135,43 +135,50 @@ export const MODEL_CATALOG = [
     id: "Qwen/Qwen3-0.6B",
     displayName: "Qwen3 0.6B",
     icon: "/model-providers/qwen.svg",
-    supportedUses: ["judge", "training", "comparison"],
+    supportedUses: ["judge", "comparison"],
     training: { revision: "c1899de289a04d12100db370d81485cdf75e47ca" },
   },
   {
-    id: "Qwen/Qwen3-1.7B",
-    displayName: "Qwen3 1.7B",
+    id: "Qwen/Qwen3.5-0.8B",
+    displayName: "Qwen3.5 0.8B",
     icon: "/model-providers/qwen.svg",
     supportedUses: ["training"],
-    training: { revision: "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e" },
+    training: { revision: "2fc06364715b967f1860aea9cf38778875588b17" },
   },
   {
-    id: "Qwen/Qwen3-4B",
-    displayName: "Qwen3 4B",
+    id: "Qwen/Qwen3.5-2B",
+    displayName: "Qwen3.5 2B",
     icon: "/model-providers/qwen.svg",
     supportedUses: ["training"],
-    training: { revision: "1cfa9a7208912126459214e8b04321603b3df60c" },
+    training: { revision: "15852e8c16360a2fea060d615a32b45270f8a8fc" },
   },
   {
-    id: "Qwen/Qwen3-8B",
-    displayName: "Qwen3 8B",
+    id: "Qwen/Qwen3.5-4B",
+    displayName: "Qwen3.5 4B",
     icon: "/model-providers/qwen.svg",
     supportedUses: ["training"],
-    training: { revision: "b968826d9c46dd6066d109eabc6255188de91218" },
+    training: { revision: "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a" },
   },
   {
-    id: "Qwen/Qwen3-14B",
-    displayName: "Qwen3 14B",
+    id: "Qwen/Qwen3.5-9B",
+    displayName: "Qwen3.5 9B",
     icon: "/model-providers/qwen.svg",
     supportedUses: ["training"],
-    training: { revision: "40c069824f4251a91eefaf281ebe4c544efd3e18" },
+    training: { revision: "c202236235762e1c871ad0ccb60c8ee5ba337b9a" },
   },
   {
-    id: "Qwen/Qwen3-32B",
-    displayName: "Qwen3 32B",
+    id: "Qwen/Qwen3.8-27B",
+    displayName: "Qwen3.8 27B",
     icon: "/model-providers/qwen.svg",
     supportedUses: ["training"],
-    training: { revision: "9216db5781bf21249d130ec9da846c4624c16137" },
+    training: { revision: "37561816e66b5b9153b1b64c10968c18c1e6f4a0" },
+  },
+  {
+    id: "thinkingmachines/Inkling-2-Mini",
+    displayName: "Inkling 2 Mini",
+    icon: "/model-providers/thinkingmachines.svg",
+    supportedUses: ["training"],
+    training: { revision: "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9" },
   },
   {
     id: "openai/gpt-6.1-sol",
@@ -354,4 +361,6 @@ export const modelProviderIcon = (id: string) =>
     ? "/model-providers/openai.svg"
     : id.startsWith("anthropic/")
       ? "/model-providers/anthropic.svg"
-      : null);
+      : id.toLowerCase().startsWith("thinkingmachines/")
+        ? "/model-providers/thinkingmachines.svg"
+        : null);

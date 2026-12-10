@@ -32,6 +32,5 @@ export const isLoginUrl = (href: string) => {
 
 export const GRAD_REPO_URL = "https://github.com/Gradiated/grad";
 
-/* The community's Discord invite. Until there is one, the roadmap's
-   "Join our Discord" link stays hidden. */
-export const DISCORD_URL: string | undefined = undefined;
+/* The roadmap's "Join our Discord" link shows only while this is set. */
+export const DISCORD_URL: string | undefined = "https://discord.gg/RbpyBCX29q";

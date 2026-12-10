@@ -35,6 +35,10 @@ export const eventSchemas = {
       )
       .min(1),
   }),
+  cyber_access_requested: z.strictObject({
+    ...organization,
+    model_id: id.optional(),
+  }),
   organization_members_invited: z.strictObject({
     ...organization,
     invitation_count: z.number().int().min(1).max(20),
@@ -136,6 +140,27 @@ export const groupsFor = (properties: {
   ...(properties.workspace_id ? { workspace: properties.workspace_id } : {}),
 });
 
+export const prepareAnalyticsEvent = <Event extends AnalyticsEvent>(
+  source: AnalyticsSource,
+  event: Event,
+  properties: EventProperties<Event>,
+): Record<string, unknown> | null => {
+  if (consoleEvents.has(event) !== (source === "console")) return null;
+
+  const parsed = eventSchemas[event].safeParse(properties);
+
+  if (!parsed.success) return null;
+
+  return {
+    ...parsed.data,
+    schema_version: 1,
+    source,
+    $groups: groupsFor(
+      parsed.data as { organization_id?: string; workspace_id?: string },
+    ),
+  };
+};
+
 export const createAnalytics = (
   source: AnalyticsSource,
   capture: (event: AnalyticsEvent, properties: Record<string, unknown>) => void,
@@ -144,20 +169,12 @@ export const createAnalytics = (
     event: Event,
     properties: EventProperties<Event>,
   ): boolean => {
-    if (consoleEvents.has(event) !== (source === "console")) return false;
+    const payload = prepareAnalyticsEvent(source, event, properties);
 
-    const parsed = eventSchemas[event].safeParse(properties);
-    if (!parsed.success) return false;
+    if (!payload) return false;
 
     try {
-      capture(event, {
-        ...parsed.data,
-        schema_version: 1,
-        source,
-        $groups: groupsFor(
-          parsed.data as { organization_id?: string; workspace_id?: string },
-        ),
-      });
+      capture(event, payload);
       return true;
     } catch {
       return false;

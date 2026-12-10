@@ -233,4 +233,27 @@ describe("model catalog route", () => {
     const body = (await response.json()) as { data: { id: string }[] };
     expect(body.data.map((model) => model.id)).toEqual([modelRecord.id]);
   });
+
+  it("publishes requires_approval on cyber models", async () => {
+    const cyberRecord = {
+      ...modelRecord,
+      id: "kimi-k3.1-pro-cyber",
+      name: "Kimi K3.1 Pro Cyber",
+      requiresCyberAccess: true,
+    };
+    const app = createTestApp({
+      services: {
+        catalogBilling: { listModels: async () => [modelRecord, cyberRecord] },
+      },
+    });
+
+    const response = await app.request("/api/v1/models");
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      data: { id: string; properties: { requires_approval?: boolean } }[];
+    };
+    expect(body.data[0]?.properties.requires_approval).toBe(false);
+    expect(body.data[1]?.properties.requires_approval).toBe(true);
+  });
 });

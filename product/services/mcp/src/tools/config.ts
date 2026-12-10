@@ -203,6 +203,8 @@ export const TOOL_CONFIG: Record<OperationId, ToolConfig> = {
   listStaffOrganizations: { enabled: false, reason: CONSOLE },
   createStaffOrganization: { enabled: false, reason: CONSOLE },
   getStaffOrganization: { enabled: false, reason: CONSOLE },
+  updateStaffOrganization: { enabled: false, reason: CONSOLE },
+  requestCyberAccess: { enabled: false, reason: CONSOLE },
   createOrganization: { enabled: false, reason: ORGANIZATION },
   listMembers: { enabled: false, reason: ORGANIZATION },
   updateMember: { enabled: false, reason: ORGANIZATION },

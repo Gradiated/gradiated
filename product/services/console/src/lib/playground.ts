@@ -116,6 +116,7 @@ export interface PlaygroundModel {
   task?: string;
   description?: string;
   available: boolean;
+  requiresApproval?: boolean;
   capabilities: ModelCapabilities;
 }
 
@@ -235,6 +236,7 @@ export const playgroundModels = (
   tasks: readonly TaskRow[],
   organizationSlug: string,
   version?: { name: string; task: string },
+  cyberAccess = false,
 ): PlaygroundModel[] => {
   const servedTask = (task: TaskRow, id: string): PlaygroundModel => ({
     id,
@@ -256,16 +258,26 @@ export const playgroundModels = (
         callableById(model) &&
         !TRAINING_ONLY_MODELS.some((base) => base.id === model.id),
     )
-    .map((model): PlaygroundModel => ({
-      id: model.id,
-      label: catalogModel(model.id)?.displayName ?? model.name,
-      iconId: model.id,
-      source: "hosted",
-      kind: hostedKind(model),
-      description: model.properties.description,
-      available: model.status === "available",
-      capabilities: capabilities(model),
-    }));
+    .map((model): PlaygroundModel => {
+      const requiresApproval =
+        "requires_approval" in model.properties &&
+        model.properties.requires_approval === true;
+
+      return {
+        id: model.id,
+        label: catalogModel(model.id)?.displayName ?? model.name,
+        iconId: model.id,
+        source: "hosted",
+        kind: hostedKind(model),
+        description: model.properties.description,
+        available:
+          model.status === "available" && (!requiresApproval || cyberAccess),
+        ...(model.status === "available" && requiresApproval && !cyberAccess
+          ? { requiresApproval: true }
+          : {}),
+        capabilities: capabilities(model),
+      };
+    });
 
   return [
     ...hostedModels.filter(({ kind }) => kind === "chat"),

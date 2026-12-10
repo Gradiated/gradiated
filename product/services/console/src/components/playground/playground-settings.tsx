@@ -1,4 +1,5 @@
 import { ChevronRight } from "@/components/pixel-icons";
+import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 
 import type { ServiceTierPricingPolicy } from "@/api/queries";
@@ -6,6 +7,7 @@ import { ModelLabel } from "@/components/model-label";
 import { OptionCombobox } from "@/components/option-combobox";
 import { OptionSelect } from "@/components/option-select";
 import { SegmentedControl } from "@/components/segmented-control";
+import { Badge } from "@/components/ui/badge";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -27,11 +29,13 @@ export const ModelPicker = ({
   loading,
   value,
   onChange,
+  canRequestAccess = true,
 }: {
   models: readonly PlaygroundModel[];
   loading: boolean;
   value: string;
   onChange: (model: string) => void;
+  canRequestAccess?: boolean;
 }) => {
   const options = models.map((model) => ({
     value: model.id,
@@ -39,6 +43,11 @@ export const ModelPicker = ({
     group: modelGroup(model),
     disabled: !model.available,
   }));
+
+  const hasLockedCyberModels = models.some((model) => model.requiresApproval);
+  const selectedLockedModel = models.find(
+    (model) => model.id === value && model.requiresApproval,
+  );
 
   return (
     <Field>
@@ -53,13 +62,42 @@ export const ModelPicker = ({
         disabled={!options.length}
         placeholder={loading ? "Loading models…" : "No models available"}
         onValueChange={onChange}
-        renderOption={(option) => (
-          <ModelLabel
-            id={models.find((model) => model.id === option.value)?.iconId}
-            label={option.label}
-          />
-        )}
+        renderOption={(option) => {
+          const model = models.find((entry) => entry.id === option.value);
+
+          return (
+            <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+              <ModelLabel id={model?.iconId} label={option.label} />
+              {model?.requiresApproval ? (
+                <Badge variant="outline" className="shrink-0 text-[10px]">
+                  Approval required
+                </Badge>
+              ) : null}
+            </span>
+          );
+        }}
       />
+      {hasLockedCyberModels ? (
+        <FieldDescription>
+          Cyber models require manual approval.
+          {canRequestAccess ? (
+            <>
+              {" "}
+              <Link
+                to="/settings/organization"
+                search={
+                  selectedLockedModel
+                    ? { requestCyberAccess: selectedLockedModel.id }
+                    : {}
+                }
+                className="underline underline-offset-4 hover:text-foreground"
+              >
+                Request access
+              </Link>
+            </>
+          ) : null}
+        </FieldDescription>
+      ) : null}
     </Field>
   );
 };
@@ -77,12 +115,14 @@ export const PlaygroundSettingsPanel = ({
   tiers,
   settings,
   onChange,
+  canRequestAccess = true,
 }: {
   models: readonly PlaygroundModel[];
   loading: boolean;
   tiers: readonly ServiceTierPricingPolicy[];
   settings: PlaygroundSettings;
   onChange: (patch: PlaygroundSettingsPatch) => void;
+  canRequestAccess?: boolean;
 }) => {
   const systemPromptId = useId();
   const efforts = reasoningEfforts(settings.capabilities);
@@ -97,6 +137,7 @@ export const PlaygroundSettingsPanel = ({
         loading={loading}
         value={settings.model}
         onChange={(model) => onChange({ model })}
+        canRequestAccess={canRequestAccess}
       />
       <Field>
         <FieldLabel htmlFor={systemPromptId}>System prompt</FieldLabel>

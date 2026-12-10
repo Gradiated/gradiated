@@ -71,4 +71,5 @@ export const toCurrentOrganization = (
   default_workspace_id: organization.defaultWorkspaceId,
   auto_join_domain: organization.autoJoinDomain,
   onboarding_completed: organization.onboardingCompleted,
+  cyber_access: organization.cyberAccess,
 });

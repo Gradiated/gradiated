@@ -12,7 +12,7 @@ import {
   catalogModel,
   type CatalogEntry,
 } from "@gradiated/contracts/model-catalog";
-import { requireWorkspaceEditor } from "../access.js";
+import { isAdmin, requireWritableWorkspace } from "../access.js";
 import type { ControlDatabase } from "../db/client.js";
 import { ControlServiceError } from "../errors.js";
 import type { ObjectStorage } from "../storage/object-storage.js";
@@ -83,7 +83,17 @@ export const createModelUploads = (
       workspaceId: string,
       value: CreateModelUploadInput,
     ) {
-      await requireWorkspaceEditor(database, { userId, workspaceId });
+      const { membership } = await requireWritableWorkspace(database, {
+        userId,
+        workspaceId,
+      });
+
+      if (!isAdmin(membership.role))
+        throw new ControlServiceError(
+          "forbidden",
+          "Only organization admins can manage this workspace.",
+        );
+
       if (closed) throw new ModelUploadsClosedError();
 
       const objects = requireStorage();
@@ -102,6 +112,12 @@ export const createModelUploads = (
         throw new ControlServiceError(
           "conflict",
           "The base model is unavailable for training.",
+        );
+
+      if (model.requiresCyberAccess && !membership.organizationCyberAccess)
+        throw new ControlServiceError(
+          "forbidden",
+          "This model requires manual approval. Request access in your organization settings.",
         );
 
       const task = await records.getTask(workspaceId, input.task);
@@ -157,7 +173,17 @@ export const createModelUploads = (
       };
     },
     async complete(userId: string, workspaceId: string, id: string) {
-      await requireWorkspaceEditor(database, { userId, workspaceId });
+      const { membership } = await requireWritableWorkspace(database, {
+        userId,
+        workspaceId,
+      });
+
+      if (!isAdmin(membership.role))
+        throw new ControlServiceError(
+          "forbidden",
+          "Only organization admins can manage this workspace.",
+        );
+
       const objects = requireStorage();
       const upload = await uploads.get(workspaceId, id);
       if (!upload)
@@ -199,6 +225,12 @@ export const createModelUploads = (
           throw new ControlServiceError(
             "not_found",
             "The base model was not found.",
+          );
+
+        if (model.requiresCyberAccess && !membership.organizationCyberAccess)
+          throw new ControlServiceError(
+            "forbidden",
+            "This model requires manual approval. Request access in your organization settings.",
           );
 
         const entry = catalogModel(input.base_model_id) as

@@ -27,7 +27,12 @@ import { LOGIN_URL } from "../urls";
 import { useRailBack } from "../components/design/RailShell";
 import "../styles/index.css";
 
-type PriceRow = { name: string; id: string; vitals: ModelVitals };
+type PriceRow = {
+  name: string;
+  id: string;
+  requiresApproval?: boolean;
+  vitals: ModelVitals;
+};
 
 const formatPrice = (
   entries: { type: string; cost: number }[] | undefined,
@@ -103,7 +108,14 @@ const PriceTable = ({ rows }: { rows: PriceRow[] }): ReactElement => {
             const vitals = live[row.id] ?? row.vitals;
             return (
               <tr key={row.id}>
-                <th scope="row">{row.name}</th>
+                <th scope="row">
+                  <span>{row.name}</span>
+                  {row.requiresApproval ? (
+                    <span className="ml-2 inline-flex items-center rounded-full border border-line bg-[color-mix(in_srgb,var(--soft)_80%,transparent)] px-2 py-0.5 font-site-mono text-[9px] font-medium uppercase tracking-[0.06em] text-muted">
+                      Approval required
+                    </span>
+                  ) : null}
+                </th>
                 <td>{vitals.input}</td>
                 <td>{vitals.cachedInput}</td>
                 <td>{vitals.output}</td>
@@ -278,6 +290,7 @@ export const ModelDetailPage = ({
       ...(model.variants ?? []).map((entry) => ({
         name: entry.name ?? `${model.name} ${entry.label}`,
         id: entry.id,
+        requiresApproval: entry.requiresApproval,
         vitals: entry.vitals,
       })),
     ],

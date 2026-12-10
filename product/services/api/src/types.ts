@@ -89,6 +89,7 @@ export interface ApiServices {
     | "listForUser"
     | "createForUser"
     | "updateForUser"
+    | "updateByStaff"
     | "getOnboarding"
     | "recordOnboardingNda"
     | "submitOnboarding"

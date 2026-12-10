@@ -65,7 +65,11 @@ export const createKubernetesDeploymentStore = (database: ControlDatabase) => ({
             and(eq(instances.id, pod.instanceId), isNull(instances.retiredAt)),
           );
         const [model] = await tx
-          .select({ id: models.id, type: models.type })
+          .select({
+            id: models.id,
+            type: models.type,
+            requiresCyberAccess: models.requiresCyberAccess,
+          })
           .from(models)
           .where(
             sql`${pod.modelId} = any(${models.aliases})
@@ -73,12 +77,26 @@ export const createKubernetesDeploymentStore = (database: ControlDatabase) => ({
                 select 1 from models aliased where ${pod.modelId} = any(aliased.aliases)
               )))`,
           );
-        // An organization's model serves one declared interface; a pod of the
-        // other protocol never becomes one of its deployments, or the gateway
-        // could route a request to a release that can't answer it.
+        const [sourceModel] =
+          model && model.id !== pod.modelId
+            ? await tx
+                .select({ requiresCyberAccess: models.requiresCyberAccess })
+                .from(models)
+                .where(eq(models.id, pod.modelId))
+            : [];
+
+        // A model serves one declared interface and approval gate; a pod of
+        // another protocol or approval level is withdrawn rather than attached.
+        const approvalMismatch =
+          model !== undefined &&
+          sourceModel !== undefined &&
+          sourceModel.requiresCyberAccess !== model.requiresCyberAccess;
         const mismatched =
-          model !== undefined && !releaseServesType(pod.release, model.type);
+          model !== undefined &&
+          (!releaseServesType(pod.release, model.type) || approvalMismatch);
+
         if (mismatched) refused.push(pod.id);
+
         if (!host || !model || mismatched) {
           await withdraw(pod.id);
           continue;

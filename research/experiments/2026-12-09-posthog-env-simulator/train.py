@@ -370,6 +370,7 @@ def main() -> None:
     ap.add_argument("--eval-every", type=float, default=EVAL_EVERY_EPOCH, help="epochs between full held-out evals")
     ap.add_argument("--export-name", default="posthog-env-sim-qwen35-4b", help="name of the exported LoRA artifact")
     ap.add_argument("--dry-run", action="store_true", help="render and report stats, then close without training")
+    ap.add_argument("--attach", default=None, help="continue a parked/ready trainer of this run (same --run-dir) at its step")
     args = ap.parse_args()
     EPOCHS, EVAL_EVERY_EPOCH = args.epochs, args.eval_every
 
@@ -399,7 +400,7 @@ def main() -> None:
     log(f"est tokens train={t_train:,} eval={t_eval:,}; literal cap ${literal:.2f}, planned ${planned:.2f} -> max_cost_usd ${max_cost}")
 
     client = Grad(api_key=os.environ.get("GRADIATED_API_KEY") or os.environ["AI_GATEWAY_GRADIATED_API_KEY"], timeout=60)
-    tr = client.trainers.create(
+    tr = client.trainers.get(args.attach) if args.attach else client.trainers.create(
         MODEL,
         max_cost_usd=max_cost,
         adapter=adapters.LoRA(32, alpha=64),
@@ -440,20 +441,31 @@ def main() -> None:
             metrics_f.write(json.dumps({"step": step, "t": time.time(), **m}) + "\n")
             metrics_f.flush()
 
-        results = {"trainer": tr.id, "stats": stats, "evals": [], "gen": {}, "closed_loop": {}}
-        m0 = evaluate(tr, evals, top_tools)
-        emit(m0, 0)
-        results["evals"].append({"step": 0, **m0})
-        log(f"step 0 eval/nll {m0['eval/nll']:.4f} ppl {m0['eval/ppl']:.3f}")
-        g0, rows0 = generation_eval(tr, gen_items, "step0")
-        emit(g0, 0)
-        cl0 = closed_loop(tr, evals, "step0")
-        results["gen"]["step0"], results["closed_loop"]["step0"] = g0, [{k: v for k, v in r.items()} for r in cl0]
-        log(f"step 0 gen {g0}; closed-loop pass {sum(r['pass'] for r in cl0)}/{len(cl0)}")
-        best = (m0["eval/nll"], None)
+        start = int(tr.refresh().raw.get("step") or 0) if args.attach else 0
+        prev = json.loads((run_dir / "results.json").read_text()) if args.attach and (run_dir / "results.json").exists() else None
+        if prev:  # keep step-0 baselines and earlier evals; continue the deterministic plan after the trainer's step
+            results = {**prev, "trainer": tr.id, "stats": stats}
+            best = (min(e["eval/nll"] for e in prev["evals"]), prev.get("best_so_far"))
+            log(f"attached to {tr.id} at step {start}; best so far {best[0]:.4f}")
         trained_cum, t_last = 0, time.time()
+        if not prev:
+            results = {"trainer": tr.id, "stats": stats, "evals": [], "gen": {}, "closed_loop": {}}
+            m0 = evaluate(tr, evals, top_tools)
+            emit(m0, 0)
+            results["evals"].append({"step": 0, **m0})
+            log(f"step 0 eval/nll {m0['eval/nll']:.4f} ppl {m0['eval/ppl']:.3f}")
+            g0, rows0 = generation_eval(tr, gen_items, "step0")
+            emit(g0, 0)
+            cl0 = closed_loop(tr, evals, "step0")
+            results["gen"]["step0"], results["closed_loop"]["step0"] = g0, [{k: v for k, v in r.items()} for r in cl0]
+            (run_dir / "generations_step0.json").write_text(json.dumps(rows0, indent=2))
+            log(f"step 0 gen {g0}; closed-loop pass {sum(r['pass'] for r in cl0)}/{len(cl0)}")
+            best = (m0["eval/nll"], None)
         for idx, st in enumerate(steps):
             step_trained = sum(c["n_trained"] for c in st["convs"])
+            if idx < start:  # already applied by the attached trainer
+                trained_cum += step_trained
+                continue
             step_tokens = sum(c["n_tokens"] for c in st["convs"])
             scale = 1.0 / step_trained
             fbs = [tr.forward_backward([datum(c) for c in mb], loss=losses.CrossEntropy(scale=scale)) for mb in pack(st["convs"], MICRO_TOKENS)]
@@ -480,6 +492,7 @@ def main() -> None:
                 if me["eval/nll"] < best[0]:
                     ck = tr.save_state(name=f"posthog-env-sim-best-s{step}", metadata={"step": step, "eval_nll": me["eval/nll"]}).result().checkpoint
                     best = (me["eval/nll"], {"step": step, "checkpoint": ck.id})
+                    results["best_so_far"] = best[1]
                     log(f"  new best -> checkpoint {ck.id}")
                 t_last = time.time()
             (run_dir / "results.json").write_text(json.dumps(results, indent=2, default=str))
@@ -492,7 +505,8 @@ def main() -> None:
         art = tr.export(args.export_name).result().artifact
         results["artifact"] = getattr(art, "ref", None) or getattr(art, "id", None) or str(art)
         log(f"exported {results['artifact']}")
-        (run_dir / "generations.json").write_text(json.dumps(rows0 + rowsF, indent=2))
+        step0_f = run_dir / "generations_step0.json"
+        (run_dir / "generations.json").write_text(json.dumps((json.loads(step0_f.read_text()) if step0_f.exists() else []) + rowsF, indent=2))
         results["usage"] = dict(tr.usage())
         (run_dir / "results.json").write_text(json.dumps(results, indent=2, default=str))
         log(f"usage {results['usage']}")

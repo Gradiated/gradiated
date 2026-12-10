@@ -78,12 +78,20 @@ def main() -> None:
     ap.add_argument("--export-name", default="posthog-env-sim-stream-qwen35-4b")
     ap.add_argument("--resume", action="store_true", help="continue from run-dir/stream_state.json if it exists")
     ap.add_argument("--dry-run", action="store_true", help="render the eval set and 64 stream windows, report, close")
+    ap.add_argument("--attach", default=None, help="continue this run's parked/ready trainer instead of a new one")
     args = ap.parse_args()
 
     run = Path(args.run_dir)
     run.mkdir(parents=True, exist_ok=True)
     state_f = run / "stream_state.json"
-    state = json.loads(state_f.read_text()) if args.resume and state_f.exists() else None
+    state = json.loads(state_f.read_text()) if (args.resume or args.attach) and state_f.exists() else None
+    if args.attach and not state:  # died before the first resumable save: rebuild from this run's metrics
+        rows = [json.loads(l) for l in open(run / "metrics.jsonl")]
+        last = [r for r in rows if "train/loss" in r][-1]
+        ev = [r for r in rows if "eval/nll" in r]
+        b = min(ev, key=lambda r: r["eval/nll"])
+        state = {"checkpoint": None, "step": last["step"], "shard_pos": last["train/shards_read"], "best": {"nll": b["eval/nll"], "step": b["step"], "checkpoint": None},
+                 "trained_tokens": last["train/trained_tokens"], "windows_seen": last["train/windows_seen"], "runs_read": last["train/runs_read"], "cost_usd": 0.0}
     logf, metrics_f = open(run / "train.log", "a"), open(run / "metrics.jsonl", "a")
 
     def log(msg: str) -> None:
@@ -104,7 +112,10 @@ def main() -> None:
 
     client = Grad(api_key=os.environ.get("GRADIATED_API_KEY") or os.environ["AI_GATEWAY_GRADIATED_API_KEY"], timeout=60)
     common = dict(idle_timeout_s=900, total_steps=total_steps, name="posthog-env-sim-stream")
-    if state:
+    if args.attach:
+        tr = client.trainers.get(args.attach)
+        state["step"] = int(tr.raw.get("step") or state["step"])  # the trainer may have applied queued steps after the client died
+    elif state:
         tr = client.trainers.resume(state["checkpoint"], max_cost_usd=max(5.0, round(cap - spent_before, 2)), **common)
     else:
         tr = client.trainers.create(T.MODEL, max_cost_usd=cap, adapter=adapters.LoRA(32, alpha=64),

@@ -1,7 +1,7 @@
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useRouter } from "@tanstack/react-router";
-import { ArrowRight, Check, LoaderCircle } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Check, LoaderCircle } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   decideOAuthDevice,
@@ -14,6 +14,7 @@ import { authClient } from "@/auth";
 import { AuthCard } from "@/components/auth-card";
 import { OptionSelect, type Option } from "@/components/option-select";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
@@ -27,6 +28,9 @@ import {
   organizationLabel,
 } from "@/lib/oauth";
 import { queryKeys } from "@/lib/query-keys";
+import { Mascot } from "@/onboarding/mascot";
+import { PixelArrow } from "@/onboarding/pixel-arrow";
+import { Stage } from "@/onboarding/stage";
 import { markCliSignedIn } from "@/lib/quickstart";
 import { useWorkspaceSelection } from "@/store/workspace-selection";
 
@@ -246,6 +250,26 @@ export const OAuthConsentPage = () => {
   );
 };
 
+/* grad login's page: the onboarding stage, as the sign-in before it. */
+const DeviceStage = ({ children }: { children: ReactNode }) => (
+  <Stage stickers>
+    <Card className="stage-card w-full max-w-sm overflow-hidden p-0">
+      <CardContent className="p-0">{children}</CardContent>
+    </Card>
+  </Stage>
+);
+
+const DeviceLoading = () => (
+  <DeviceStage>
+    <div className="grid place-items-center p-10">
+      <LoaderCircle
+        aria-label="Loading"
+        className="size-5 animate-spin text-muted-foreground"
+      />
+    </div>
+  </DeviceStage>
+);
+
 export const OAuthDevicePage = () => {
   const session = authClient.useSession();
   const query = useOAuthQuery().search;
@@ -333,38 +357,38 @@ export const OAuthDevicePage = () => {
     },
   });
 
-  if (session.isPending) return <Loading />;
+  if (session.isPending) return <DeviceLoading />;
   if (!session.data) return <SignIn />;
 
   if (decision) {
-    return (
-      <AuthCard>
-        <div className="space-y-6 p-6 md:p-8">
-          <div className="space-y-1">
-            <h1 className="text-xl font-semibold">
-              {decision.status === "approved"
-                ? `${decision.clientName} is connected`
-                : "Authorization denied"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {decision.status === "approved"
-                ? "Return to your terminal, or open the Gradiated console."
-                : `${decision.clientName} was not granted access. You can close this tab or open the Gradiated console.`}
-            </p>
-          </div>
+    const approved = decision.status === "approved";
 
-          <Button asChild className="w-full">
-            <Link to={decision.destination}>
+    return (
+      <Stage home={false} footer={false}>
+        <div className="welcome" data-entered>
+          <Mascot pose={approved ? "terminal" : "org"} />
+          <h1 className="welcome-title">
+            {approved
+              ? `${decision.clientName} is connected`
+              : "Authorization denied"}
+          </h1>
+          <p className="welcome-lede">
+            {approved
+              ? "Head back to your terminal. This tab can close."
+              : `${decision.clientName} was not granted access. Run grad login to try again.`}
+          </p>
+          <div className="welcome-actions">
+            <Link className="stage-link" to={decision.destination}>
               Go to console
-              <ArrowRight />
+              <PixelArrow />
             </Link>
-          </Button>
+          </div>
         </div>
-      </AuthCard>
+      </Stage>
     );
   }
 
-  if (submittedCode !== "" && device.isPending) return <Loading />;
+  if (submittedCode !== "" && device.isPending) return <DeviceLoading />;
 
   const handleSubmitCode = (event: FormEvent) => {
     event.preventDefault();
@@ -376,7 +400,7 @@ export const OAuthDevicePage = () => {
 
   if (!device.data) {
     return (
-      <AuthCard>
+      <DeviceStage>
         <form onSubmit={handleSubmitCode} className="space-y-6 p-6 md:p-8">
           <div className="space-y-1">
             <h1 className="text-xl font-semibold">
@@ -422,24 +446,24 @@ export const OAuthDevicePage = () => {
             </Button>
           </div>
         </form>
-      </AuthCard>
+      </DeviceStage>
     );
   }
 
-  if (loadingWorkspaces) return <Loading />;
+  if (loadingWorkspaces) return <DeviceLoading />;
 
   const name = device.data.client_name;
   const failure = allow.error ?? deny.error ?? me.error;
   const pending = allow.isPending || deny.isPending;
 
   return (
-    <AuthCard>
+    <DeviceStage>
       <div className="space-y-6 p-6 md:p-8">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold">Connect {name} to Gradiated</h1>
           <p className="text-sm text-muted-foreground">
             Signed in as {session.data.user.email}. Confirm code{" "}
-            <span className="font-mono font-medium text-foreground">
+            <span className="font-mono font-medium whitespace-nowrap text-foreground">
               {formatDeviceUserCode(submittedCode)}
             </span>{" "}
             matches your terminal.
@@ -516,6 +540,6 @@ export const OAuthDevicePage = () => {
           </div>
         </div>
       </div>
-    </AuthCard>
+    </DeviceStage>
   );
 };

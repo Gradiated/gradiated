@@ -882,7 +882,7 @@
   text-wrap: balance;
 }
 
-/* "grad sdk": highlighted in the brand lavender, its tooltip on hover or
+/* "grad sdk": highlighted in the timeline's hardware green, its tooltip on hover or
    focus. */
 .qs-mark {
   position: relative;
@@ -890,7 +890,7 @@
   border-radius: 3px;
   background: linear-gradient(
     transparent 12%,
-    color-mix(in srgb, #a28fe9 45%, transparent) 12% 92%,
+    color-mix(in srgb, #4cbd79 45%, transparent) 12% 92%,
     transparent 92%
   );
   box-decoration-break: clone;

@@ -106,6 +106,22 @@ const demoHandlers = [
     "/api/v1/me/oauth-workspace",
     () => new HttpResponse(null, { status: 204 }),
   ),
+  /* grad login's default: a device code, confirmed on /oauth/device. */
+  http.get("/api/v1/me/oauth-device", () =>
+    HttpResponse.json({
+      client_name: "grad CLI",
+      scopes: ["training", "offline_access"],
+      resources: [],
+      expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+    }),
+  ),
+  http.post("/api/v1/me/oauth-device", async ({ request }) => {
+    const body = (await request.json()) as { accept?: boolean };
+
+    if (body.accept) await patchState({ cliSignedIn: true });
+
+    return HttpResponse.json({ status: body.accept ? "approved" : "denied" });
+  }),
   http.post("/api/auth/oauth2/consent", async ({ request }) => {
     const body = (await request.json()) as { accept: boolean };
 

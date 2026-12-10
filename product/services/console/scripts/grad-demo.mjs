@@ -109,21 +109,18 @@ const welcome = async () => {
   out(`Start with ${bold("grad login")}. Your browser follows along.`);
 };
 
+/* As the real grad login on Gradiated Cloud: a device code, its page opened
+   in the browser, then a wait for the approval. */
 const login = async () => {
-  const query = new URLSearchParams({
-    response_type: "code",
-    client_id: "grad-cli",
-    redirect_uri: "http://127.0.0.1:53682/callback",
-    scope: "training offline_access",
-    state: "demo",
-    sig: "demo",
-    exp: "1893456000",
-  });
-  const url = `${CONSOLE}/oauth/consent?${query}`;
+  const code = "WDJB-MJHT";
+  const page = `${CONSOLE}/oauth/device`;
+  const direct = `${page}?user_code=${code}`;
 
-  out(`Opening your browser to sign in to Gradiated…`);
-  out(muted(`  ${url}`));
-  execFile("open", [url]);
+  out(`Sign in to Gradiated using a browser on any device:`);
+  out(`  Direct link: ${direct}`);
+  out(`  URL:         ${page}`);
+  out(`  Code:        ${bold(code)}`);
+  execFile("open", [direct]);
 
   const done = spinner("Waiting for you to approve in the browser");
   for (;;) {

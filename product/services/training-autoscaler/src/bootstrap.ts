@@ -90,23 +90,28 @@ export const createBootstrapStore = (options: {
         return undefined;
       }
 
-      // Serialize concurrent redemption attempts BEFORE async verification/mint
-      // so two overlapping requests can never mint two tokens for the same VM.
+      // Always verify the HMAC signature BEFORE sharing any in-flight
+      // redemption so an unauthenticated caller can never receive a token.
+      const expected = Buffer.from(
+        await signProof(proof.workerId, proof.leaseId, proof.expiresAtMs),
+      );
+      const provided = Buffer.from(proof.signature);
+      if (
+        expected.length !== provided.length ||
+        !timingSafeEqual(expected, provided)
+      ) {
+        return undefined;
+      }
+
+      // Re-check redeemed/cancelled after the async secret read and serialize
+      // concurrent valid requests for the same workerId.
+      if (cancelled.has(proof.workerId) || redeemed.has(proof.workerId)) {
+        return undefined;
+      }
       const existing = inFlight.get(proof.workerId);
       if (existing) return existing;
 
       const promise = (async (): Promise<{ token: string } | undefined> => {
-        const expected = Buffer.from(
-          await signProof(proof.workerId, proof.leaseId, proof.expiresAtMs),
-        );
-        const provided = Buffer.from(proof.signature);
-        if (
-          expected.length !== provided.length ||
-          !timingSafeEqual(expected, provided)
-        ) {
-          return undefined;
-        }
-
         if (options.verifyInstance) {
           const exists = await options.verifyInstance(
             proof.workerId,

@@ -3,6 +3,8 @@ import { randomUUID, sign } from "node:crypto";
 export const AUTOSCALE_PURPOSE_LABEL = "grad-autoscale-worker";
 
 const USER_AGENT = "gradiated-training-autoscaler/1.0";
+// Nebius exposes HTTP/JSON REST gateways alongside gRPC for IAM token exchange,
+// Compute v1, and VPC v1 (verified live against api.nebius.cloud).
 const TOKEN_EXCHANGE_URL = "https://auth.eu.nebius.com/oauth2/token/exchange";
 const API_BASE_URL = "https://api.nebius.cloud";
 
@@ -74,8 +76,7 @@ export interface NebiusClient {
   deleteInstance(id: string): Promise<void>;
 }
 
-const isCapacityError = (status: number, body: string): boolean => {
-  if (status === 429 || status === 503) return true;
+const isCapacityMessage = (body: string): boolean => {
   const lower = body.toLowerCase();
   return (
     lower.includes("resource_exhausted") ||
@@ -85,6 +86,11 @@ const isCapacityError = (status: number, body: string): boolean => {
     lower.includes("not enough") ||
     lower.includes("out of stock")
   );
+};
+
+const isCapacityError = (status: number, body: string): boolean => {
+  if (status === 429 || status === 503) return true;
+  return isCapacityMessage(body);
 };
 
 export const signServiceAccountJwt = (
@@ -392,7 +398,7 @@ export const createNebiusClient = (options: {
           const errCode = op.data?.status?.code;
           const errMsg = op.data?.status?.message ?? "";
           if (errCode && errCode !== 0) {
-            if (isCapacityError(503, errMsg) || errCode === 8) {
+            if (isCapacityMessage(errMsg) || errCode === 8) {
               throw new NebiusCapacityError(input.region, 503, errMsg, id);
             }
             throw new NebiusCreateError(

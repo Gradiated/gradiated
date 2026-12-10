@@ -97,6 +97,7 @@ export const createReconciler = (
   // results so eventual consistency cannot cause duplicate launches.
   const pendingLaunches = new Map<string, number>();
   const nowFn = deps.now ?? Date.now;
+  const startedAtMs = nowFn();
   const log = deps.log ?? (() => {});
 
   const launchOne = async (
@@ -113,7 +114,7 @@ export const createReconciler = (
       const shortId = randomBytes(4).toString("hex");
       const name = `grad-worker-h200-burst-${shortId}`;
       const leaseId = randomUUID();
-      const bootstrapNonce = deps.bootstrap.issue(name, leaseId);
+      const bootstrapProof = await deps.bootstrap.issue(name, leaseId);
 
       try {
         const tailscaleAuthKey = await deps.tailscale.mintEphemeralAuthKey(
@@ -123,7 +124,7 @@ export const createReconciler = (
           workerId: name,
           tailscaleAuthKey,
           bootstrapUrl: config.bootstrapUrl,
-          bootstrapNonce,
+          bootstrapProof,
           gradServerUrl: config.gradServerUrl,
           trainerImage: config.trainerImage,
           workerKinds: config.workerKinds,
@@ -193,13 +194,17 @@ export const createReconciler = (
     if (requireStillIdle && deps.queryDemand) {
       const fresh = await deps.queryDemand();
       const freshPhase = workerPhaseFor(fresh.workerPhases, vm.name);
-      if (freshPhase && freshPhase !== "idle") {
+      if (
+        freshPhase !== "idle" ||
+        (reason === "idle_cooldown" && fresh.queued > 0)
+      ) {
         idleSince.delete(vm.id);
         log({
           event: "teardown_aborted_worker_busy",
           name: vm.name,
           id: vm.id,
-          phase: freshPhase,
+          phase: freshPhase ?? "missing",
+          queued: fresh.queued,
         });
         return undefined;
       }
@@ -279,8 +284,12 @@ export const createReconciler = (
             healthyListedBurstCount += 1;
           }
         } else {
-          // Newly booting VM (not yet seen online).
-          healthyListedBurstCount += 1;
+          // Newly booting VM: only count as healthy capacity while within bootTimeoutMs.
+          const ageMs =
+            vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
+          if (ageMs < config.bootTimeoutMs) {
+            healthyListedBurstCount += 1;
+          }
         }
       }
 
@@ -336,16 +345,23 @@ export const createReconciler = (
             vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
 
           if (!phase) {
-            if (demand.workerPhases.size === 0) continue;
-            if (!seenOnline.has(vm.id) && ageMs >= config.bootTimeoutMs) {
-              const removed = await teardownOne(
-                vm,
-                activeVms,
-                "boot_timeout",
-                false,
-              );
-              if (removed) deleted.push(removed);
-            } else if (seenOnline.has(vm.id)) {
+            if (!seenOnline.has(vm.id)) {
+              // Apply boot_timeout even when workerPhases is empty (Prometheus
+              // up check already succeeded), after a brief startup grace window
+              // so a pod restart right as a worker recycles doesn't false-fire.
+              const pastStartupGrace =
+                demand.workerPhases.size > 0 ||
+                now - startedAtMs >= SILENT_CAPACITY_GRACE_MS;
+              if (pastStartupGrace && ageMs >= config.bootTimeoutMs) {
+                const removed = await teardownOne(
+                  vm,
+                  activeVms,
+                  "boot_timeout",
+                  false,
+                );
+                if (removed) deleted.push(removed);
+              }
+            } else if (demand.workerPhases.size > 0) {
               const firstMissing = missingSince.get(vm.id) ?? now;
               if (now - firstMissing >= config.bootTimeoutMs) {
                 const removed = await teardownOne(

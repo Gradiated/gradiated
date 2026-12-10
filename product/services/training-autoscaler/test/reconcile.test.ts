@@ -73,6 +73,7 @@ const makeMocks = () => {
 
   const bootstrap = createBootstrapStore({
     grad,
+    signingSecret: async () => "test-orchestrator-secret",
     workerKinds: baseConfig.workerKinds,
     gpuMemoryGb: baseConfig.gpuMemoryGb,
     maxVmAgeMs: baseConfig.maxVmAgeMs,
@@ -215,13 +216,34 @@ describe("training-autoscaler reconciler", () => {
     ]);
   });
 
-  it("redeems single-use bootstrap nonce once and rejects replays", async () => {
+  it("redeems HMAC bootstrap proof across restarts, retries transient mint failures, and rejects replays", async () => {
     const mocks = makeMocks();
-    const nonce = mocks.bootstrap.issue("vm-x", "lease-x");
-    const first = await mocks.bootstrap.redeem("vm-x", nonce);
-    expect(first).toEqual({ token: "gradwt_lease-x" });
-    const replay = await mocks.bootstrap.redeem("vm-x", nonce);
-    expect(replay).toBeUndefined();
+    const proof = await mocks.bootstrap.issue("vm-x", "lease-x");
+
+    // Simulate pod restart: brand-new BootstrapStore with same signing secret.
+    let failOnce = true;
+    mocks.grad.mintWorkerToken = vi.fn(async ({ leaseId }) => {
+      if (failOnce) {
+        failOnce = false;
+        throw new Error("503 transient");
+      }
+      return { token: `gradwt_${leaseId}` };
+    });
+    const restartedStore = createBootstrapStore({
+      grad: mocks.grad,
+      signingSecret: async () => "test-orchestrator-secret",
+      workerKinds: baseConfig.workerKinds,
+      gpuMemoryGb: baseConfig.gpuMemoryGb,
+      maxVmAgeMs: baseConfig.maxVmAgeMs,
+    });
+
+    // First attempt fails transiently -> proof stays redeemable.
+    await expect(restartedStore.redeem(proof)).rejects.toThrow("503 transient");
+    // Retry succeeds.
+    const redeemed = await restartedStore.redeem(proof);
+    expect(redeemed).toEqual({ token: "gradwt_lease-x" });
+    // Replay is rejected.
+    expect(await restartedStore.redeem(proof)).toBeUndefined();
   });
 
   it("does not scale up when an existing burst VM is already idle despite queued jobs", async () => {

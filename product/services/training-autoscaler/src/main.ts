@@ -63,7 +63,7 @@ const envSchema = z.object({
   RECONCILE_SECONDS: z.coerce.number().int().min(5).default(30),
   IDLE_COOLDOWN_SECONDS: z.coerce.number().int().min(30).default(300),
   BOOT_TIMEOUT_SECONDS: z.coerce.number().int().min(60).default(900),
-  MAX_VM_AGE_HOURS: z.coerce.number().int().min(1).default(24),
+  MAX_VM_AGE_HOURS: z.coerce.number().int().min(1).max(120).default(24),
   METRICS_PORT: z.coerce.number().int().min(1).max(65535).default(9090),
 });
 
@@ -107,10 +107,12 @@ const prometheus = createPrometheusClient({
   kindsRegex: config.WORKER_KINDS.join("|"),
 });
 
+const readOrchestratorKey = async () =>
+  (await readFile(config.GRAD_ORCHESTRATOR_KEY_FILE, "utf8")).trim();
+
 const grad = createGradInternalClient({
   baseUrl: config.GRAD_INTERNAL_URL,
-  orchestratorKey: async () =>
-    (await readFile(config.GRAD_ORCHESTRATOR_KEY_FILE, "utf8")).trim(),
+  orchestratorKey: readOrchestratorKey,
 });
 
 const tailscale = createTailscaleClient({
@@ -127,6 +129,7 @@ const maxVmAgeMs = config.MAX_VM_AGE_HOURS * 60 * 60 * 1000;
 
 const bootstrap = createBootstrapStore({
   grad,
+  signingSecret: readOrchestratorKey,
   workerKinds: config.WORKER_KINDS,
   gpuMemoryGb: config.GPU_MEMORY_GB,
   maxVmAgeMs,
@@ -192,17 +195,24 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && req.url === "/v1/bootstrap") {
     try {
       const parsed = z
-        .object({ worker_id: z.string().min(1), nonce: z.string().min(1) })
+        .object({
+          worker_id: z.string().min(1),
+          lease_id: z.string().min(1),
+          expires_at_ms: z.number().int().positive(),
+          signature: z.string().min(1),
+        })
         .safeParse(JSON.parse(await readBody(req)));
       if (!parsed.success) {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "invalid_request" }));
         return;
       }
-      const redeemed = await bootstrap.redeem(
-        parsed.data.worker_id,
-        parsed.data.nonce,
-      );
+      const redeemed = await bootstrap.redeem({
+        workerId: parsed.data.worker_id,
+        leaseId: parsed.data.lease_id,
+        expiresAtMs: parsed.data.expires_at_ms,
+        signature: parsed.data.signature,
+      });
       if (!redeemed) {
         res.writeHead(401, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "invalid_or_expired_nonce" }));
@@ -231,9 +241,9 @@ const server = createServer(async (req, res) => {
 
 let stopping = false;
 let timer: NodeJS.Timeout | undefined;
+let inFlightTick: Promise<void> | undefined;
 
-const tick = async () => {
-  if (stopping) return;
+const runTick = async () => {
   try {
     const demand = await prometheus.queryDemand();
     const vms = await nebius.listBurstInstances(config.NEBIUS_REGIONS);
@@ -256,22 +266,39 @@ const tick = async () => {
       event: "reconcile_failed",
       message: error instanceof Error ? error.message : String(error),
     });
-  } finally {
-    if (!stopping) {
-      timer = setTimeout(tick, config.RECONCILE_SECONDS * 1000);
-    }
   }
 };
 
-const shutdown = (signal: string) => {
+const tick = () => {
+  if (stopping) return;
+  inFlightTick = runTick().finally(() => {
+    inFlightTick = undefined;
+    if (!stopping) {
+      timer = setTimeout(tick, config.RECONCILE_SECONDS * 1000);
+    }
+  });
+};
+
+const shutdown = async (signal: string) => {
+  if (stopping) return;
   stopping = true;
   if (timer) clearTimeout(timer);
   log({ event: "shutting_down", signal });
+  if (inFlightTick) {
+    await Promise.race([
+      inFlightTick,
+      new Promise((resolve) => setTimeout(resolve, 25_000)),
+    ]);
+  }
   server.close(() => process.exit(0));
 };
 
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});
 
 server.listen(config.METRICS_PORT, () => {
   log({

@@ -16,7 +16,9 @@ Built into the `product` container image (`node services/training-autoscaler/dis
 
 - `GRAD_ORCHESTRATOR_KEY_FILE` — path to the `grad-server` orchestrator bearer key (for `/internal/v1/worker-tokens`)
 - `NEBIUS_CREDENTIALS_FILE` — path to Nebius service account JSON (raw or base64)
+- `NEBIUS_PROJECTS_JSON` — JSON map of region → Nebius project ID (e.g. `{"us-central1":"project-..."}`)
 - `TAILSCALE_OAUTH_FILE` — path to `{ "client_id": "...", "client_secret": "..." }` with `tag:grad-worker` scope
 - `GRAD_TRAINER_IMAGE` — pinned `docker.io/gradiated/grad-trainer:<tag>-gpu` image
+- `AUTOSCALER_BOOTSTRAP_URL` — Tailscale Service URL reaching this pod's HTTP server (maps port 80 → `METRICS_PORT`, default `http://training-autoscaler.tail186117.ts.net`)
 
-Metrics are exposed on `METRICS_PORT` (`9090`) at `/metrics` and `/healthz`.
+Use `strategy: { type: Recreate }` on the 1-replica Deployment so rolling updates never run two reconcilers at once. Metrics are exposed on `METRICS_PORT` (`9090`) at `/metrics`, `/healthz`, and `POST /v1/bootstrap`.

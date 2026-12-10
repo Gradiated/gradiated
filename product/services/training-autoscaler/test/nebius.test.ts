@@ -140,7 +140,12 @@ describe("renderCloudInit", () => {
       workerId: "grad-worker-h200-burst-1234",
       tailscaleAuthKey: "tskey-auth-1",
       bootstrapUrl: "http://training-autoscaler.tail186117.ts.net",
-      bootstrapNonce: "nonce-single-use",
+      bootstrapProof: {
+        workerId: "grad-worker-h200-burst-1234",
+        leaseId: "lease-1",
+        expiresAtMs: 1_700_000_000_000,
+        signature: "sig-test",
+      },
       gradServerUrl: "http://grad.tail186117.ts.net",
       trainerImage: "docker.io/gradiated/grad-trainer:0.2.0-alpha.26-gpu",
       workerKinds: ["train", "trainer"],
@@ -151,13 +156,14 @@ describe("renderCloudInit", () => {
     expect(script).toContain("GRAD_WORKDIR=/var/tmp/grad-scratch");
     expect(script).toContain("GRAD_MAX_JOBS=1");
     expect(script).toContain("RestartSec=1");
-    expect(script).toContain("chown 10001:10001 /run/grad/worker.token");
+    expect(script).toContain("StartLimitIntervalSec=0");
+    expect(script).toContain("chown 10001:10001 /var/lib/grad/worker.token");
     expect(script).toContain("169.254.169.254");
     expect(script).toContain("/v1/bootstrap");
     expect(script).toContain("claim-deadline");
     expect(script).not.toContain("gradwt_");
     expect(script).not.toContain("exec docker run");
     expect(script).not.toContain("GRAD_MODELS_MIRROR");
-    expect(script).not.toContain("\\\n\n  -v /run/grad/worker.token");
+    expect(script).not.toContain("\\\n\n  -v /var/lib/grad/worker.token");
   });
 });

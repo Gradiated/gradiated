@@ -76,7 +76,10 @@ describe("Nebius REST client", () => {
       fetchImpl: fetchMock,
     });
 
-    const vms = await client.listBurstInstances(["us-central1"]);
+    const { vms, failedRegions } = await client.listBurstInstances([
+      "us-central1",
+    ]);
+    expect(failedRegions).toEqual([]);
     expect(vms).toHaveLength(1);
     expect(vms[0]).toMatchObject({
       id: "vm-burst-1",

@@ -40,7 +40,7 @@ const makeMocks = () => {
   const callOrder: string[] = [];
 
   const nebius: NebiusClient = {
-    listBurstInstances: vi.fn(async () => []),
+    listBurstInstances: vi.fn(async () => ({ vms: [], failedRegions: [] })),
     createBurstInstance: vi.fn(async (input) => {
       created.push({
         name: input.name,
@@ -246,7 +246,7 @@ describe("training-autoscaler reconciler", () => {
     expect(await restartedStore.redeem(proof)).toBeUndefined();
   });
 
-  it("does not scale up when an existing burst VM is already idle despite queued jobs", async () => {
+  it("subtracts idle burst VMs from scale-up deficit instead of halting scale-up", async () => {
     const mocks = makeMocks();
     const reconciler = createReconciler(baseConfig, mocks);
     const idleVm: BurstVm = {
@@ -266,7 +266,8 @@ describe("training-autoscaler reconciler", () => {
       },
       [idleVm],
     );
-    expect(result.launched).toHaveLength(0);
+    // open=6, totalCapacity=2 (standing 1 + idleVm 1), minus idleBurstCount=1 -> 3
+    expect(result.launched).toHaveLength(3);
   });
 
   it("deletes a previously-seen VM if it stays silently missing past bootTimeoutMs", async () => {
@@ -410,7 +411,7 @@ describe("training-autoscaler reconciler", () => {
   });
 
   it("cleans up burst VMs that never come online past bootTimeoutMs", async () => {
-    const now = 20_000_000;
+    let now = 20_000_000;
     const mocks = makeMocks();
     const reconciler = createReconciler(baseConfig, {
       ...mocks,
@@ -421,16 +422,21 @@ describe("training-autoscaler reconciler", () => {
       name: "grad-worker-h200-burst-dead",
       region: "eu-north1",
       state: "RUNNING",
-      createdAtMs: now - 16 * 60 * 1000,
+      createdAtMs: now - 60_000,
       leaseId: "lease-dead",
     };
 
+    // First observation starts missingSince (protects existing VMs on restart).
+    const r0 = await reconciler.reconcile(
+      { queued: 0, open: 0, workerPhases: new Map() },
+      [stuckVm],
+    );
+    expect(r0.deleted).toHaveLength(0);
+
+    // After bootTimeoutMs of sustained missing phase (even with empty workerPhases): deleted.
+    now += 15 * 60 * 1000 + 1_000;
     const r = await reconciler.reconcile(
-      {
-        queued: 0,
-        open: 0,
-        workerPhases: new Map([["grad-worker-us-h200-1", "idle"]]),
-      },
+      { queued: 0, open: 0, workerPhases: new Map() },
       [stuckVm],
     );
     expect(r.deleted).toEqual([

@@ -89,7 +89,13 @@ export const createPrometheusClient = (options: {
         );
       }
 
-      const [queuedSamples, openSamples, phaseSamples] = await Promise.all([
+      const [
+        queuedSamples,
+        openSamples,
+        overLimitSamples,
+        unfitSamples,
+        phaseSamples,
+      ] = await Promise.all([
         promQuery(
           fetchFn,
           options.baseUrl,
@@ -100,6 +106,16 @@ export const createPrometheusClient = (options: {
           options.baseUrl,
           `max(sum by (pod) (grad_jobs_open{namespace="${ns}", service="${svc}", kind=~"${kinds}"}))`,
         ),
+        promQuery(
+          fetchFn,
+          options.baseUrl,
+          `max(sum by (pod) (grad_jobs_over_workspace_limit{namespace="${ns}", service="${svc}", kind=~"${kinds}"}))`,
+        ).catch(() => []),
+        promQuery(
+          fetchFn,
+          options.baseUrl,
+          `max(sum by (pod) (grad_jobs_unfit{namespace="${ns}", service="${svc}", kind=~"${kinds}"}))`,
+        ).catch(() => []),
         promQuery(
           fetchFn,
           options.baseUrl,
@@ -121,9 +137,15 @@ export const createPrometheusClient = (options: {
         }
       }
 
+      const rawQueued = Math.round(parseScalar(queuedSamples));
+      const rawOpen = Math.round(parseScalar(openSamples));
+      const unclaimable =
+        Math.round(parseScalar(overLimitSamples)) +
+        Math.round(parseScalar(unfitSamples));
+
       return {
-        queued: Math.round(parseScalar(queuedSamples)),
-        open: Math.round(parseScalar(openSamples)),
+        queued: Math.max(0, rawQueued - unclaimable),
+        open: Math.max(0, rawOpen - unclaimable),
         workerPhases,
       };
     },

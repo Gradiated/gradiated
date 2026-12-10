@@ -70,8 +70,13 @@ export class NebiusCreateError extends Error {
   }
 }
 
+export type ListBurstResult = {
+  vms: BurstVm[];
+  failedRegions: string[];
+};
+
 export interface NebiusClient {
-  listBurstInstances(regions: readonly string[]): Promise<BurstVm[]>;
+  listBurstInstances(regions: readonly string[]): Promise<ListBurstResult>;
   createBurstInstance(input: CreateBurstVmInput): Promise<{ id: string }>;
   deleteInstance(id: string): Promise<void>;
 }
@@ -301,10 +306,29 @@ export const createNebiusClient = (options: {
 
   return {
     async listBurstInstances(regions) {
-      const perRegion = await Promise.all(
-        regions.map((region) => listRegionInstances(region)),
+      const settled = await Promise.allSettled(
+        regions.map(async (region) => ({
+          region,
+          vms: await listRegionInstances(region),
+        })),
       );
-      return perRegion.flat();
+      const vms: BurstVm[] = [];
+      const failedRegions: string[] = [];
+      for (let i = 0; i < settled.length; i++) {
+        const entry = settled[i]!;
+        if (entry.status === "fulfilled") {
+          vms.push(...entry.value.vms);
+        } else {
+          failedRegions.push(regions[i]!);
+        }
+      }
+      if (failedRegions.length === regions.length && regions.length > 0) {
+        const first = settled[0];
+        throw first?.status === "rejected"
+          ? first.reason
+          : new Error("All Nebius region list calls failed");
+      }
+      return { vms, failedRegions };
     },
 
     async createBurstInstance(input) {
@@ -415,6 +439,8 @@ export const createNebiusClient = (options: {
       return { id };
     },
 
+    // Nebius automatically cascades deletion of the instance's managed_disk
+    // boot disk when the instance is deleted (verified live).
     async deleteInstance(id) {
       const res = await request<unknown>(
         "DELETE",

@@ -193,6 +193,14 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (req.method === "POST" && req.url === "/v1/bootstrap") {
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(await readBody(req));
+    } catch {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "invalid_request" }));
+      return;
+    }
     try {
       const parsed = z
         .object({
@@ -201,7 +209,7 @@ const server = createServer(async (req, res) => {
           expires_at_ms: z.number().int().positive(),
           signature: z.string().min(1),
         })
-        .safeParse(JSON.parse(await readBody(req)));
+        .safeParse(rawJson);
       if (!parsed.success) {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "invalid_request" }));
@@ -246,8 +254,20 @@ let inFlightTick: Promise<void> | undefined;
 const runTick = async () => {
   try {
     const demand = await prometheus.queryDemand();
-    const vms = await nebius.listBurstInstances(config.NEBIUS_REGIONS);
-    const result = await reconciler.reconcile(demand, vms);
+    const { vms, failedRegions } = await nebius.listBurstInstances(
+      config.NEBIUS_REGIONS,
+    );
+    if (failedRegions.length > 0) {
+      metrics.recordError("list_partial");
+      log({
+        level: "warn",
+        event: "nebius_list_partial_failure",
+        failed_regions: failedRegions,
+      });
+    }
+    const result = await reconciler.reconcile(demand, vms, {
+      skipScaleUp: failedRegions.length > 0,
+    });
     metrics.recordSnapshot(vms, result);
     if (result.launched.length > 0 || result.deleted.length > 0) {
       log({

@@ -51,12 +51,16 @@ batches = [
 
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
     for step, batch in enumerate(batches, start=1):
+        # Queue gradient calculation and weight update back to back
         fb = trainer.forward_backward(batch, loss=losses.CrossEntropy())
         opt = trainer.optim_step(optim.AdamW(lr="auto"))
+
+        # Wait for both ops, then log metrics to the training UI
         fb_res, opt_res = fb.result(), opt.result()
         trainer.log_metrics({"loss": fb_res.loss}, step=opt_res.step)
         print(f"step={step} loss={fb_res.loss:.4f} lr={opt_res.lr}")
 
+    # Export a versioned artifact once the loop finishes
     artifact = trainer.export("my-lora").result().artifact
 ```
 
@@ -91,8 +95,11 @@ await using trainer = await grad.trainers.create({
 });
 
 for (const [index, batch] of batches.entries()) {
+  // Queue gradient calculation and weight update back to back
   const fb = trainer.forwardBackward(batch, losses.crossEntropy());
   const opt = trainer.optimStep(optim.adamW({ lr: "auto" }));
+
+  // Wait for both ops, then log metrics to the training UI
   const fbRes = await fb.result();
   const optRes = await opt.result();
   await trainer.logMetrics({ loss: fbRes.loss }, { step: optRes.step });
@@ -101,6 +108,7 @@ for (const [index, batch] of batches.entries()) {
   );
 }
 
+// Export a versioned artifact once the loop finishes
 const { artifact } = await trainer.export({ name: "my-lora" }).result();
 console.log(artifact.ref);
 ```
@@ -151,8 +159,11 @@ func main() {
 	defer trainer.Close(context.Background(), false)
 
 	for i, batch := range batches {
+		// Queue gradient calculation and weight update back to back
 		fb := trainer.ForwardBackward(ctx, batch, grad.CrossEntropy{})
 		opt := trainer.OptimStep(ctx, grad.AdamW{AutoLR: true})
+
+		// Wait for both ops, then log metrics to the training UI
 		fbRes, err := fb.Result(ctx)
 		if err != nil {
 			log.Fatal(err)
@@ -167,6 +178,7 @@ func main() {
 		fmt.Printf("step=%d loss=%.4f lr=%v\n", i+1, fbRes.Loss, optRes.LR)
 	}
 
+	// Export a versioned artifact once the loop finishes
 	exported, err := trainer.Export(ctx, "my-lora").Result(ctx)
 	if err != nil {
 		log.Fatal(err)
@@ -200,8 +212,11 @@ async fn train_loop(client: &Client) -> grad::Result<()> {
     ]];
 
     for (i, batch) in batches.iter().enumerate() {
+        // Queue gradient calculation and weight update back to back
         let fb = trainer.forward_backward(batch, Loss::default()).await?;
         let opt = trainer.optim_step(AdamW::auto(None)).await?;
+
+        // Wait for both ops, then log metrics to the training UI
         let fb_res = fb.result().await?;
         let opt_res = opt.result().await?;
         let metrics = BTreeMap::from([("loss".to_string(), fb_res.loss)]);
@@ -217,6 +232,7 @@ async fn train_loop(client: &Client) -> grad::Result<()> {
         );
     }
 
+    // Export a versioned artifact once the loop finishes
     let exported = trainer.export(Some("my-lora")).await?.result().await?;
     println!("{}", exported.artifact.id);
     trainer.close(false).await?;
@@ -231,7 +247,9 @@ All four SDKs support the same operations, so you can run training loops from yo
 
 ### Queue operations back to back
 
-Every trainer operation (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) runs in the order it's submitted in and returns a future right away. Send `optim_step` before calling `.result()` on `forward_backward`. The GPU runs the gradient pass and weight update back to back without waiting for a network round trip between them.
+Every trainer operation (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) runs in the order it's submitted in and returns a future right away.
+
+Send `optim_step` before calling `.result()` on `forward_backward`. The GPU runs the gradient pass and weight update back to back without waiting for a network round trip between them.
 
 <DocsPipelineSchematic />
 
@@ -239,7 +257,7 @@ In Python and TypeScript, `trainer.train_step(...)` (`trainStep` in TypeScript) 
 
 Pass `lr="auto"` to `optim.AdamW` to use the base model's calibrated learning rate. Set `objective` to `"sft"` (the default), `"rl"`, or `"dpo"`, or pass a float if you want your own learning-rate schedule.
 
-Call `trainer.wait_ready()` if you want to wait for the worker to finish loading weights before timing your loop. Pass `total_steps` to `trainers.create(...)` to get a progress bar in `grad runs watch` and the web UI. In async Python code, trainer futures support `await fut`.
+Call `trainer.wait_ready()` if you want to wait for the worker to finish loading weights before timing your loop. Pass `total_steps` to `trainers.create(...)` to get a progress bar in the training UI. In async Python code, trainer futures support `await fut`.
 
 ## Chat messages and token datums
 
@@ -264,6 +282,8 @@ import itertools
 from grad import Grad, losses, optim
 
 client = Grad()
+
+# Load train and held-out validation splits
 train = client.datasets.from_hf(
     "HuggingFaceH4/ultrachat_200k", split="train_sft", messages="messages", limit=256
 )
@@ -278,11 +298,13 @@ batches = itertools.batched(train.records(), micro_batch * accum)
 
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
     for step, raw_batch in enumerate(itertools.islice(batches, 10), start=1):
+        # Render once so we know the total trained token weight across all microbatches
         rendered = trainer.render(list(raw_batch)).result().data
         total_w = sum(float(sum(d.weights)) for d in rendered)
         if total_w == 0:
             continue
 
+        # Accumulate scaled gradients across microbatches, then take one optimizer step
         futs = [
             trainer.forward_backward(
                 list(mb), loss=losses.CrossEntropy(scale=1.0 / total_w)
@@ -292,6 +314,7 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
         trainer.optim_step(optim.AdamW(lr="auto", objective="sft"))
         train_loss = sum(f.result().loss for f in futs)
 
+        # Periodically check loss on held-out examples without updating weights
         if step % 5 == 0:
             eval_loss = trainer.forward(val_records).result().loss
             print(f"step={step} train_loss={train_loss:.4f} eval_loss={eval_loss:.4f}")
@@ -312,10 +335,12 @@ client = Grad()
 prompt = [{"messages": [{"role": "user", "content": "Write a haiku about LoRA."}]}]
 
 with client.open_sampler(model="qwen/qwen3-8b", max_cost_usd=5) as sampler:
+    # Stream tokens from the base model as they are generated
     for delta in sampler.sample_stream(prompt, max_tokens=128, temperature=0.7):
         print(delta.text, end="", flush=True)
     print()
 
+    # Hot-swap a trained adapter onto the same warm GPU
     swapped = sampler.sample(
         prompt,
         max_tokens=128,
@@ -348,10 +373,12 @@ tasks = [
     Task(id="m2", prompt="Solve 5x - 7 = 38 for x. End with \\boxed{answer}.", expected_output="9"),
 ]
 
+
 def score_math(traj) -> float:
     matches = re.findall(r"\\boxed\{([^}]+)\}", traj.text)
     answer = matches[-1].strip() if matches else ""
     return 1.0 if answer == str(traj.expected_output) else 0.0
+
 
 env: Environment[None] = Environment(
     rubric=Rubric([Scorer("exact", fn=score_math)]),
@@ -360,11 +387,15 @@ env: Environment[None] = Environment(
 )
 
 client = Grad()
+
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
     for step in range(1, 11):
+        # 1. Sample a group of answers per task and grade them locally
         groups = env.rollout_groups(
             trainer, group_size=8, max_tokens=512, temperature=1.0
         )
+
+        # 2. Turn group scores into per-token advantages with a KL penalty
         batch = grad.with_advantages(
             groups,
             advantages.GroupStd(),
@@ -374,10 +405,13 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
         if not batch:
             continue
 
+        # 3. Update the policy with clipped PPO
         fb = trainer.forward_backward(
             batch, loss=losses.PPO(clip_low=0.2, clip_high=0.28)
         )
         opt = trainer.optim_step(optim.AdamW(lr="auto", objective="rl"))
+
+        # 4. Inspect diagnostics
         m = fb.result().metrics
         print(
             f"step={opt.result().step} reward={grad.mean_reward(groups):.3f} "
@@ -420,12 +454,15 @@ prompts = [
     "How do I rotate an API key without downtime?",
     "Explain why TCP uses a three-way handshake in two sentences.",
 ]
+
+# Hints are shown only to the teacher when scoring the student's rollouts
 hints = {
     prompts[0]: "Create the new key, deploy it alongside the old one, switch traffic, then revoke the old key.",
     prompts[1]: "Mention SYN, SYN-ACK, and ACK sequence synchronization.",
 }
 
 client = Grad()
+
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
     sdft = SelfDistiller(
         trainer,
@@ -433,6 +470,8 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
         teacher_weights="initial",
         mode="jsd",  # "reverse_kl" | "forward_kl" | "jsd"
     )
+
+    # Sample from the student, score with the hinted teacher, and step the optimizer
     res = sdft.step(
         prompts,
         sample={"max_tokens": 256, "temperature": 1.0},
@@ -469,11 +508,14 @@ import torch
 import grad
 from grad import Grad, Record, losses, optim
 
+
 class MeanLogprobLoss(losses.CustomLoss):
+    # Runs locally in PyTorch over per-token log-probs returned from the GPU
     def compute(self, data, out) -> torch.Tensor:
         return -torch.stack(
             [grad.masked_mean(lp, out.mask(i)) for i, lp in enumerate(out.logprobs)]
         ).mean()
+
 
 batch = [
     Record(
@@ -485,7 +527,9 @@ batch = [
 ]
 
 client = Grad()
+
 with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=10) as trainer:
+    # Runs forward on GPU, differentiates locally, and sends gradients back via losses.Linear
     fb = trainer.forward_backward(batch, loss=MeanLogprobLoss())
     trainer.optim_step(optim.AdamW(lr="auto", objective="sft"))
     print(fb.result().loss)
@@ -519,10 +563,11 @@ with client.trainers.create(
     trainer.forward_backward(records, loss=losses.CrossEntropy())
     trainer.optim_step(optim.AdamW(lr="auto", objective="sft")).result()
 
+    # Save resumable state (checkpoint) and publish immutable weights (artifact)
     ckpt = trainer.save_state(name="warmup-step-1", ttl_s=604800).result().checkpoint
     sft_artifact = trainer.export("warmup-sft").result().artifact
 
-# Keep a verified checkpoint permanently
+# Remove the TTL to keep a verified checkpoint permanently
 ckpt.update(ttl_s=None, metadata={"stage": "verified"})
 
 # Resume exact weights, optimizer state, and step count

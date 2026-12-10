@@ -8,11 +8,11 @@ location:
   city: San Francisco
   country: US
 # Links shown as icons beside your name. Remove the # to use any of them:
-# links:
-#   website: https://example.com
-#   github: https://github.com/your-handle
-#   linkedin: https://www.linkedin.com/in/your-handle
-#   x: https://x.com/your-handle
+links:
+  # website: https://example.com
+  # github: https://github.com/your-handle
+  linkedin: https://www.linkedin.com/in/trevorkensiski/
+  # x: https://x.com/your-handle
 # Pictures in images/gallery/ beside this file are your gallery. To caption
 # one:
 # captions:

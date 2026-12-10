@@ -50,18 +50,18 @@ grad datasets record agent-traces RECORD_ID --json
 
 ## What ends up in the dataset
 
-Grad reads `$ai_generation` events (from `posthog.ai_events` on PostHog Cloud, falling back to `events` on older or self-hosted instances) and joins `survey sent` feedback using `$ai_trace_id`, including feedback sent after the original sync. Multiple `$ai_generation` events with the same `$ai_trace_id` collapse into one Grad record (the latest generation's `messages` win on merge). On Grad `0.2.0-alpha.26` or later, newly created sources assign `record_…` IDs; pass the ID from `grad datasets records` to `grad datasets record --raw` (CLI and server `0.2.0-alpha.26` or later) to inspect the original PostHog IDs and payloads.
+Grad reads `$ai_generation` events (from `posthog.ai_events` on PostHog Cloud — where PostHog retains prompt and output text for 30 days — falling back to `events` on older or self-hosted instances) and joins `survey sent` feedback using `$ai_trace_id`, including feedback sent after the original sync. Multiple `$ai_generation` events with the same `$ai_trace_id` collapse into one Grad record (the latest generation's `messages` win on merge). On Grad `0.2.0-alpha.26` or later, newly created sources assign `record_…` IDs (sources created earlier keep `$ai_trace_id` as `id`); pass the ID from `grad datasets records` to `grad datasets record agent-traces RECORD_ID --raw` (CLI and server `0.2.0-alpha.26` or later) to inspect the original PostHog IDs and payloads.
 
-| In PostHog                                                              | In Grad                                                                     |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `$ai_trace_id`                                                          | Trace key (`raw`; Grad assigns `record_…` IDs on `0.2.0-alpha.26` or later) |
-| `$ai_input` and `$ai_output_choices` (or `input` / `output_choices`)    | `messages`                                                                  |
-| Thumbs response on a matching `survey sent` event                       | `scores.thumbs` (up = `1`, down = `0`)                                      |
-| Other numeric survey responses                                          | `scores`, keyed by question ID when available                               |
-| `$ai_input_tokens`, `$ai_output_tokens`, `$ai_total_cost_usd`, latency  | `metrics`                                                                   |
-| `$ai_session_id`                                                        | `session_id`                                                                |
-| `$ai_model`, `$ai_provider`, `distinct_id`, and custom event properties | `metadata`                                                                  |
-| Original generation and survey payloads                                 | `raw` (inspect with `--raw`)                                                |
+| In PostHog                                                              | In Grad                                                                         |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `$ai_trace_id`                                                          | `raw` trace key (`record_…` ID on new `0.2.0-alpha.26`+ sources; `id` on older) |
+| `$ai_input` and `$ai_output_choices` (or `input` / `output_choices`)    | `messages`                                                                      |
+| Thumbs response on a matching `survey sent` event                       | `scores.thumbs` (up = `1`, down = `0`)                                          |
+| Other numeric survey responses                                          | `scores`, keyed by question ID when available                                   |
+| `$ai_input_tokens`, `$ai_output_tokens`, `$ai_total_cost_usd`, latency  | `metrics`                                                                       |
+| `$ai_session_id`                                                        | `session_id`                                                                    |
+| `$ai_model`, `$ai_provider`, `distinct_id`, and custom event properties | `metadata`                                                                      |
+| Original generation and survey payloads                                 | `raw` (inspect with `--raw`)                                                    |
 
 If you send survey events yourself, include the trace ID and the numeric thumbs answer. PostHog sends `1` for thumbs-up and `2` for thumbs-down. Grad converts these to `1` and `0` for filtering. Non-numeric survey answers (categorical choices and open text) are not mapped into `scores`; they remain in `raw`.
 

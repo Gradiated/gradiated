@@ -50,18 +50,18 @@ grad datasets record agent-traces RECORD_ID --json
 
 ## What ends up in the dataset
 
-Grad imports one record per root run. Put the input and final reply on the root run so both are available for training. On Grad `0.2.0-alpha.26` or later, newly created sources assign `record_…` IDs; pass the ID from `grad datasets records` to `grad datasets record --raw` (CLI and server `0.2.0-alpha.26` or later) to inspect the original LangSmith run ID and payloads.
+Grad imports one record per root run (looking back up to 399 days by default to stay within LangSmith's 401-day query limit). Put the input and final reply on the root run so both are available for training. On Grad `0.2.0-alpha.26` or later, newly created sources assign `record_…` IDs (sources created earlier keep the root run ID as `id`); pass the ID from `grad datasets records` to `grad datasets record agent-traces RECORD_ID --raw` (CLI and server `0.2.0-alpha.26` or later) to inspect the original LangSmith run ID and payloads.
 
-| In LangSmith                                                  | In Grad                                                                     |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Root run ID                                                   | Trace key (`raw`; Grad assigns `record_…` IDs on `0.2.0-alpha.26` or later) |
-| Run inputs and outputs                                        | `messages`                                                                  |
-| Feedback key and numeric or boolean score                     | `scores`, keyed by feedback name                                            |
-| Feedback correction                                           | `expected_output`                                                           |
-| Token counts and `total_cost`                                 | `metrics`                                                                   |
-| Thread ID or conversation ID in metadata                      | `session_id`                                                                |
-| Run metadata (`ls_model_name`, `ls_provider`), name, and tags | `metadata`                                                                  |
-| Original run and feedback payloads                            | `raw` (inspect with `--raw`)                                                |
+| In LangSmith                                                  | In Grad                                                                         |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Root run ID                                                   | `raw` trace key (`record_…` ID on new `0.2.0-alpha.26`+ sources; `id` on older) |
+| Run inputs and outputs                                        | `messages`                                                                      |
+| Feedback key and numeric or boolean score                     | `scores`, keyed by feedback name                                                |
+| Feedback correction                                           | `expected_output`                                                               |
+| Token counts and `total_cost`                                 | `metrics`                                                                       |
+| Thread ID or conversation ID in metadata                      | `session_id`                                                                    |
+| Run metadata (`ls_model_name`, `ls_provider`), name, and tags | `metadata`                                                                      |
+| Original run and feedback payloads                            | `raw` (inspect with `--raw`)                                                    |
 
 New feedback can update a run you synced earlier. Each sync also rereads a recent range to catch late feedback; `grad sources get SOURCE_ID` shows it. For a feedback edit older than that range, repair the affected range with `grad sources sync SOURCE_ID --from TIME --to TIME --wait`, or run `grad sources sync SOURCE_ID --full --wait` to reread all available history. Corrections are stored separately from the logged reply. Check which field your recipe uses if you want to train on corrections.
 

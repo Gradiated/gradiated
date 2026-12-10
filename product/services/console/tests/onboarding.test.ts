@@ -17,6 +17,7 @@ const organization = (
   default_workspace_id: "00000000-0000-4000-8000-000000000002",
   auto_join_domain: null,
   onboarding_completed: false,
+  cyber_access: false,
   ...patch,
 });
 

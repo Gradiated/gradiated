@@ -3,6 +3,10 @@ import type { ReactElement } from "react";
 import { Link } from "react-router-dom";
 
 import { listModels, type Model } from "../../api/queries";
+import {
+  CyberAccessRequestDialog,
+  type CyberAccessModelTarget,
+} from "./CyberAccessRequestDialog";
 
 type PriceType = "prompt" | "cached_prompt" | "completion";
 
@@ -96,6 +100,37 @@ const ModelMetric = ({
   </div>
 );
 
+export const requiresApproval = (model: Model): boolean =>
+  "requires_approval" in model.properties &&
+  model.properties.requires_approval === true;
+
+const ApprovalRequiredBadge = (): ReactElement => (
+  <span
+    data-approval-badge
+    className="mt-1 inline-flex w-fit items-center rounded-full border border-line bg-[color-mix(in_srgb,var(--soft)_80%,transparent)] px-2 py-0.5 font-site-mono text-[9px] font-medium uppercase tracking-[0.06em] text-muted"
+  >
+    Approval required
+  </span>
+);
+
+const RequestAccess = ({
+  name,
+  onRequest,
+}: {
+  name: string;
+  onRequest: () => void;
+}): ReactElement => (
+  <button
+    aria-label={`Request access to ${name}`}
+    className={ROW_ACTION_CLASS}
+    data-row-action
+    onClick={onRequest}
+    type="button"
+  >
+    Request access
+  </button>
+);
+
 const CopyModelId = ({
   copied,
   id,
@@ -178,6 +213,8 @@ export const DocsModelCatalog = ({
     "loading",
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [requestModel, setRequestModel] =
+    useState<CyberAccessModelTarget | null>(null);
 
   const loadModels = useCallback(async (): Promise<void> => {
     setStatus("loading");
@@ -262,9 +299,14 @@ export const DocsModelCatalog = ({
                   key={model.id}
                 >
                   <td className="px-3 py-4 pl-4 align-middle">
-                    <strong className="font-libre text-[15px] font-semibold text-ink">
-                      {model.name}
-                    </strong>
+                    <div className="flex flex-col">
+                      <strong className="font-libre text-[15px] font-semibold text-ink">
+                        {model.name}
+                      </strong>
+                      {requiresApproval(model) ? (
+                        <ApprovalRequiredBadge />
+                      ) : null}
+                    </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-4 font-site-mono text-[13px] text-ink">
                     {pricePerMillion(model, "prompt")}
@@ -299,6 +341,13 @@ export const DocsModelCatalog = ({
                   <td className="px-3 py-4 pr-4 text-right align-middle">
                     {catalogUse(model) === "routing" ? (
                       <TrainRouter name={model.name} />
+                    ) : requiresApproval(model) ? (
+                      <RequestAccess
+                        name={model.name}
+                        onRequest={() =>
+                          setRequestModel({ id: model.id, name: model.name })
+                        }
+                      />
                     ) : (
                       <CopyModelId
                         copied={copiedId === model.id}
@@ -325,13 +374,21 @@ export const DocsModelCatalog = ({
               key={model.id}
             >
               <div className="flex items-center justify-between gap-4 py-4">
-                <div className="min-w-0">
+                <div className="flex min-w-0 flex-col">
                   <strong className="font-libre text-[15px] font-semibold text-ink">
                     {model.name}
                   </strong>
+                  {requiresApproval(model) ? <ApprovalRequiredBadge /> : null}
                 </div>
                 {catalogUse(model) === "routing" ? (
                   <TrainRouter name={model.name} />
+                ) : requiresApproval(model) ? (
+                  <RequestAccess
+                    name={model.name}
+                    onRequest={() =>
+                      setRequestModel({ id: model.id, name: model.name })
+                    }
+                  />
                 ) : (
                   <CopyModelId
                     copied={copiedId === model.id}
@@ -362,6 +419,10 @@ export const DocsModelCatalog = ({
           ))
         )}
       </div>
+      <CyberAccessRequestDialog
+        model={requestModel}
+        onClose={() => setRequestModel(null)}
+      />
     </div>
   );
 };

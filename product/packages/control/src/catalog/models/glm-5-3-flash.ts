@@ -100,6 +100,7 @@ export const createGlm53FlashCyberModelConfiguration = () => {
     name: modelDisplayName(glm53FlashCyberModelId),
     status: "available",
     type: "chat",
+    requiresCyberAccess: true,
     // OpenRouter does not serve Dealign's weights; standard GLM is a different model.
     openrouterModelId: null,
     properties: {

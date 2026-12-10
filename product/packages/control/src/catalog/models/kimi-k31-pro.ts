@@ -108,6 +108,7 @@ export const createKimiK31ProCyberModelConfiguration = () => {
     name: modelDisplayName(kimiK31ProCyberModelId),
     status: "available",
     type: "chat",
+    requiresCyberAccess: true,
     // OpenRouter does not serve YetaLabs' weights; stock Kimi K3.1 Pro is a different model.
     openrouterModelId: null,
     tokenizer: {

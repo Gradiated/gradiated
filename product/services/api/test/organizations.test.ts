@@ -432,4 +432,72 @@ describe("staff organization details", () => {
       ).status,
     ).toBe(404);
   });
+
+  it("allows verified non-impersonating staff to toggle cyber_access", async () => {
+    const received: unknown[] = [];
+    const app = createTestApp({
+      auth: {
+        ...authenticated,
+        resolveSession: async () => ({ ...user, isStaff: true }),
+      },
+      services: {
+        organizations: {
+          updateByStaff: async (userId, organizationId, input) => {
+            received.push({ userId, organizationId, input });
+            return {
+              ...organizationSummary,
+              cyberAccess: input.cyber_access ?? false,
+            };
+          },
+        },
+      },
+    });
+
+    const response = await app.request(
+      `/api/v1/admin/organizations/${organizationSummary.id}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cyber_access: true }),
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(received).toEqual([
+      {
+        userId: user.id,
+        organizationId: organizationSummary.id,
+        input: { cyber_access: true },
+      },
+    ]);
+    await expect(response.json()).resolves.toMatchObject({
+      id: organizationSummary.id,
+      cyber_access: true,
+    });
+  });
+
+  it("forbids non-staff and impersonating staff from editing cyber_access", async () => {
+    for (const auth of [
+      anonymous,
+      authenticated,
+      {
+        ...authenticated,
+        resolveSession: async () => ({
+          ...user,
+          isStaff: true,
+          impersonatedBy: "0198ae70-68b0-7644-812d-c4bf16a926ff",
+        }),
+      },
+    ]) {
+      const response = await createTestApp({ auth }).request(
+        `/api/v1/admin/organizations/${organizationSummary.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cyber_access: true }),
+        },
+      );
+      expect([401, 403]).toContain(response.status);
+    }
+  });
 });

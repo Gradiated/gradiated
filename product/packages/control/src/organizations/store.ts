@@ -8,10 +8,12 @@ import {
   OrganizationNdaSchema,
   OrganizationOnboardingSchema,
   UpdateOrganizationSchema,
+  UpdateStaffOrganizationSchema,
   UuidSchema,
   type OrganizationNda,
   type OrganizationOnboarding,
   type UpdateOrganization,
+  type UpdateStaffOrganization,
 } from "@gradiated/contracts";
 import type { ControlDatabase } from "../db/client.js";
 import {
@@ -43,6 +45,7 @@ const OrganizationRecordSchema = CurrentOrganizationSchema.pick({
     defaultWorkspaceId: UuidSchema,
     autoJoinDomain: EmailDomainSchema.nullable(),
     onboardedAt: z.date().nullable(),
+    cyberAccess: z.boolean(),
   })
   .transform(({ onboardedAt, ...organization }) => ({
     ...organization,
@@ -63,6 +66,7 @@ const organizationColumns = (userId: string) => ({
   defaultWorkspaceId: workspaces.id,
   autoJoinDomain: organizations.autoJoinDomain,
   onboardedAt: organizations.onboardedAt,
+  cyberAccess: organizations.cyberAccess,
 });
 
 const MetadataRowSchema = z
@@ -318,6 +322,31 @@ export const createOrganizationStore = (database: ControlDatabase) => {
             );
           throw error;
         });
+
+      const [organization] = await listForUser(userId, organizationId);
+
+      return organization;
+    },
+
+    async updateByStaff(
+      userId: string,
+      organizationId: string,
+      input: UpdateStaffOrganization,
+    ) {
+      const update = UpdateStaffOrganizationSchema.parse(input);
+
+      await database
+        .update(organizations)
+        .set({
+          cyberAccess: update.cyber_access,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(organizations.id, organizationId),
+            eq(organizations.kind, "customer"),
+          ),
+        );
 
       const [organization] = await listForUser(userId, organizationId);
 

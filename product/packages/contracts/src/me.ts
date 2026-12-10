@@ -45,6 +45,9 @@ export const CurrentOrganizationSchema = z
     onboarding_completed: z
       .boolean()
       .describe("Whether the owner has finished first-run setup."),
+    cyber_access: z
+      .boolean()
+      .describe("Whether the organization is approved to call cyber models."),
   })
   .openapi("CurrentOrganization");
 

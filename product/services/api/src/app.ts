@@ -146,6 +146,7 @@ export const createApp = ({
 
   app.use("/api/*", apiRateLimit());
   app.use("/api/v1/waitlist", apiRateLimit(10));
+  app.use("/api/v1/cyber-access-requests", apiRateLimit(10));
   app.use("/api/v1/shared-reports/*", apiRateLimit(120));
   for (const [path, limit] of ONBOARDING_RATE_LIMITS)
     app.use(
@@ -214,7 +215,12 @@ export const createApp = ({
     check: checkDependencies,
     observe: metrics.recordDependencies,
   });
-  registerModelRoutes(app, services.catalogBilling, externalModels);
+  registerModelRoutes(
+    app,
+    services.catalogBilling,
+    externalModels,
+    services.organizations,
+  );
   registerBillingRoutes(app, {
     accounts: services.catalogBilling,
     payments: services.billingPayments,

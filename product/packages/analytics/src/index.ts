@@ -31,9 +31,22 @@ export const eventSchemas = {
     ...organization,
     changed_fields: z
       .array(
-        z.enum(["name", "slug", "auto_join_domain", "onboarding_completed"]),
+        z.enum([
+          "name",
+          "slug",
+          "auto_join_domain",
+          "onboarding_completed",
+          "cyber_access",
+        ]),
       )
       .min(1),
+  }),
+  cyber_access_requested: z.strictObject({
+    model_id: id,
+    organization_id: id.optional(),
+    organization_name: z.string().min(1).max(200).optional(),
+    email: z.email(),
+    use_case: z.string().min(1).max(2000),
   }),
   organization_members_invited: z.strictObject({
     ...organization,

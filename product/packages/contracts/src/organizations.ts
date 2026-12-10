@@ -36,6 +36,58 @@ export const UpdateOrganizationSchema = z
   .openapi("UpdateOrganization");
 export type UpdateOrganization = z.infer<typeof UpdateOrganizationSchema>;
 
+export const UpdateStaffOrganizationSchema = z
+  .strictObject({
+    cyber_access: z
+      .boolean()
+      .describe("Whether the organization is approved to call cyber models."),
+  })
+  .partial()
+  .refine(
+    (input) => Object.keys(input).length > 0,
+    "Provide at least one organization field.",
+  )
+  .openapi("UpdateStaffOrganization");
+export type UpdateStaffOrganization = z.infer<
+  typeof UpdateStaffOrganizationSchema
+>;
+
+export const CyberAccessRequestSchema = z
+  .strictObject({
+    model_id: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .describe("The approval-gated cyber model being requested."),
+    organization_id: UuidSchema.optional().describe(
+      "Organization to grant access to, when signed in.",
+    ),
+    organization_name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe("Organization or company name, when not signed in."),
+    email: z
+      .email()
+      .optional()
+      .describe("Contact email, required when not signed in."),
+    use_case: z
+      .string()
+      .trim()
+      .min(1, "Describe how you plan to use this model.")
+      .max(2000)
+      .describe("Brief description of the intended use case."),
+  })
+  .openapi("CyberAccessRequest");
+export type CyberAccessRequest = z.infer<typeof CyberAccessRequestSchema>;
+
+export const CyberAccessRequestResponseSchema = z
+  .object({ status: z.literal("ok") })
+  .openapi("CyberAccessRequestResponse");
+
 export const OrganizationSchema = z
   .object({
     id: UuidSchema,

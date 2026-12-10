@@ -93,6 +93,17 @@ export const getStaffOrganization = (organizationId: string) =>
     }),
   );
 
+export const updateStaffOrganization = (
+  organizationId: string,
+  body: components["schemas"]["UpdateStaffOrganization"],
+) =>
+  requireData(
+    api.PATCH("/api/v1/admin/organizations/{organization_id}", {
+      params: { path: { organization_id: organizationId } },
+      body,
+    }),
+  );
+
 export const createStaffOrganization = (
   body: components["schemas"]["CreateOrganization"],
 ) => requireData(api.POST("/api/v1/admin/organizations", { body }));

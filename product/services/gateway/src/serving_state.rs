@@ -63,11 +63,10 @@ const STATUS_CACHE_TTL: Duration = Duration::from_secs(1);
 /// Far above the number of live releases; it bounds entries left by retired ones.
 const STATUS_CACHE_CAPACITY: usize = 10_000;
 
-/// The read-through key of a `GatewayModel`. Records under the earlier
-/// `model:<id>` key predate `organization_id` and would read as public, so this
-/// gateway never reads them; gateways still on that key keep their own entries.
+/// The read-through key of a `GatewayModel`. Bumped whenever a new access-control
+/// field is added so older cached entries cannot be misread as unrestricted.
 pub(crate) fn model_cache_key(model_id: &str) -> String {
-    format!("model:v2:{model_id}")
+    format!("model:v3:{model_id}")
 }
 
 #[async_trait]
@@ -358,10 +357,11 @@ impl ValkeyServingState {
     fn account_metadata_is_current(&self, fields: &HashMap<String, String>) -> bool {
         let ttl = i64::try_from(self.record_cache_ttl.as_millis()).unwrap_or(i64::MAX);
 
-        fields
-            .get("metadata_refreshed_at")
-            .and_then(|value| value.parse::<i64>().ok())
-            .is_some_and(|refreshed_at| Utc::now().timestamp_millis() - refreshed_at < ttl)
+        fields.contains_key("cyber_access")
+            && fields
+                .get("metadata_refreshed_at")
+                .and_then(|value| value.parse::<i64>().ok())
+                .is_some_and(|refreshed_at| Utc::now().timestamp_millis() - refreshed_at < ttl)
     }
 
     async fn ensure_account(
@@ -377,6 +377,7 @@ impl ValkeyServingState {
             .map(Uuid::to_string)
             .collect();
 
+        let mut connection = self.connection.clone();
         let _: i64 = self
             .ensure_account_script
             .key(&keys.account)
@@ -389,7 +390,14 @@ impl ValkeyServingState {
             .arg(seed.ledger_head.created_at.timestamp_millis())
             .arg(seed.ledger_head.id.to_string())
             .arg(replayed_ids)
-            .invoke_async(&mut self.connection.clone())
+            .invoke_async(&mut connection)
+            .await?;
+
+        let _: i64 = redis::cmd("HSET")
+            .arg(&keys.account)
+            .arg("cyber_access")
+            .arg(record.cyber_access.to_string())
+            .query_async(&mut connection)
             .await?;
 
         Ok(())

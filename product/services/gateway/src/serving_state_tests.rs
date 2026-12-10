@@ -695,6 +695,7 @@ mod account {
             organization_kind: "customer".to_owned(),
             organization_status: "active".to_owned(),
             billing_mode: "prepaid".to_owned(),
+            cyber_access: false,
             seed: BalanceSeed {
                 balance,
                 ledger_head: LedgerPosition {

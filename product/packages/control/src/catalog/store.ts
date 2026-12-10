@@ -53,6 +53,7 @@ export const createCatalogStore = (
       tokenizerRevision: tokenizer?.revision ?? null,
       organizationId: input.organizationId ?? null,
       type: input.type,
+      requiresCyberAccess: input.requiresCyberAccess ?? false,
       createdAt: now,
       updatedAt: now,
     });
@@ -71,6 +72,7 @@ export const createCatalogStore = (
           tokenizerPath: record.tokenizerPath,
           tokenizerRevision: record.tokenizerRevision,
           type: record.type,
+          requiresCyberAccess: record.requiresCyberAccess,
           updatedAt: now,
         },
         // A model's owner is fixed when it is first written, as gateways cache

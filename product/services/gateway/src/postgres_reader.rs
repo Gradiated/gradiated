@@ -63,6 +63,7 @@ pub struct AccountRecord {
     pub organization_kind: String,
     pub organization_status: String,
     pub billing_mode: String,
+    pub cyber_access: bool,
     pub seed: BalanceSeed,
 }
 
@@ -161,6 +162,7 @@ select json_build_object(
     'tokenizer', case when models.tokenizer_path is null or models.tokenizer_revision is null then null
       else json_build_object('path', models.tokenizer_path, 'revision', models.tokenizer_revision) end,
     'organization_id', models.organization_id,
+    'requires_cyber_access', models.requires_cyber_access,
     'deployments', coalesce(
       (
         select json_agg(
@@ -230,7 +232,8 @@ select
           and replayable.source_type <> 'generation_settlement_batch'
       ),
       '{}'
-    )
+    ),
+    organizations.cyber_access
 from organizations
 join billing_accounts on billing_accounts.organization_id = organizations.id
 left join lateral (
@@ -379,6 +382,7 @@ fn account_record(row: Row) -> Result<AccountRecord, PostgresError> {
         organization_kind: row.try_get(0)?,
         organization_status: row.try_get(1)?,
         billing_mode: row.try_get(2)?,
+        cyber_access: row.try_get(7)?,
         seed: BalanceSeed {
             balance: row.try_get(3)?,
             ledger_head: LedgerPosition {

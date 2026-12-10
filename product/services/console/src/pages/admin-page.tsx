@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { createStaffOrganization, listStaffOrganizations } from "@/api/queries";
 import { CreateOrganizationDialog } from "@/components/create-organization-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -98,18 +99,19 @@ export const AdminPage = () => {
               <TableRow>
                 <TableHead className="pl-5">Organization</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Cyber access</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {results.isPending ? (
                 <TableRow>
-                  <TableCell colSpan={2} role="status">
+                  <TableCell colSpan={3} role="status">
                     Loading organizations…
                   </TableCell>
                 </TableRow>
               ) : organizations.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={2} className="p-4">
+                  <TableCell colSpan={3} className="p-4">
                     {query
                       ? "No organizations match your search."
                       : "No organizations found."}
@@ -129,6 +131,13 @@ export const AdminPage = () => {
                     </TableCell>
                     <TableCell className="py-2 capitalize">
                       {organization.status}
+                    </TableCell>
+                    <TableCell className="py-2">
+                      {organization.cyber_access ? (
+                        <Badge variant="default">Approved</Badge>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

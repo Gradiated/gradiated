@@ -14,6 +14,10 @@ import {
 } from "../components/design";
 import { GoodForGlyph } from "../components/design/GoodForGlyphs";
 import { DocsToc } from "../components/docs/DocsPageNav";
+import {
+  CyberAccessRequestDialog,
+  type CyberAccessModelTarget,
+} from "../components/docs/CyberAccessRequestDialog";
 import { listModels } from "../api/queries";
 import type {
   ModelPageData,
@@ -27,7 +31,12 @@ import { WAITLIST_URL } from "../urls";
 import { useRailBack } from "../components/design/RailShell";
 import "../styles/index.css";
 
-type PriceRow = { name: string; id: string; vitals: ModelVitals };
+type PriceRow = {
+  name: string;
+  id: string;
+  requiresApproval?: boolean;
+  vitals: ModelVitals;
+};
 
 const formatPrice = (
   entries: { type: string; cost: number }[] | undefined,
@@ -103,7 +112,14 @@ const PriceTable = ({ rows }: { rows: PriceRow[] }): ReactElement => {
             const vitals = live[row.id] ?? row.vitals;
             return (
               <tr key={row.id}>
-                <th scope="row">{row.name}</th>
+                <th scope="row">
+                  <span>{row.name}</span>
+                  {row.requiresApproval ? (
+                    <span className="ml-2 inline-flex items-center rounded-full border border-line bg-[color-mix(in_srgb,var(--soft)_80%,transparent)] px-2 py-0.5 font-site-mono text-[9px] font-medium uppercase tracking-[0.06em] text-muted">
+                      Approval required
+                    </span>
+                  ) : null}
+                </th>
                 <td>{vitals.input}</td>
                 <td>{vitals.cachedInput}</td>
                 <td>{vitals.output}</td>
@@ -268,8 +284,12 @@ export const ModelDetailPage = ({
   const articleRef = useRef<HTMLDivElement>(null);
   const ownTab = model.tabLabel ?? model.name;
   const [tab, setTab] = useState(ownTab);
+  const [requestModel, setRequestModel] =
+    useState<CyberAccessModelTarget | null>(null);
   const variant = model.variants?.find((entry) => entry.label === tab);
   const id = variant?.id ?? model.id;
+  const displayName =
+    variant?.name ?? `${model.name}${variant ? ` ${variant.label}` : ""}`;
   const link = variant?.link ?? model.link;
 
   const priceRows = useMemo<PriceRow[]>(
@@ -278,6 +298,7 @@ export const ModelDetailPage = ({
       ...(model.variants ?? []).map((entry) => ({
         name: entry.name ?? `${model.name} ${entry.label}`,
         id: entry.id,
+        requiresApproval: entry.requiresApproval,
         vitals: entry.vitals,
       })),
     ],
@@ -337,7 +358,16 @@ export const ModelDetailPage = ({
               <SpecSheet size={model.size} specs={model.specs} />
               {inPlayground || link ? (
                 <div className="gr-model-actions">
-                  {inPlayground ? (
+                  {variant?.requiresApproval ? (
+                    <button
+                      className="gr-button gr-button--main gr-model-btn"
+                      onClick={() => setRequestModel({ id, name: displayName })}
+                      type="button"
+                    >
+                      Request access
+                      <Arrow />
+                    </button>
+                  ) : inPlayground ? (
                     <a
                       className="gr-button gr-button--main gr-model-btn"
                       href={WAITLIST_URL}
@@ -485,6 +515,11 @@ export const ModelDetailPage = ({
       <Band>
         <Footer index={1} />
       </Band>
+
+      <CyberAccessRequestDialog
+        model={requestModel}
+        onClose={() => setRequestModel(null)}
+      />
     </Substrate>
   );
 };

@@ -98,6 +98,7 @@ export const organizations = pgTable(
       withTimezone: true,
       mode: "date",
     }),
+    cyberAccess: boolean("cyber_access").notNull().default(false),
     metadata: jsonb("metadata")
       .$type<OrganizationMetadata>()
       .default({ schema_version: 1 })
@@ -379,6 +380,9 @@ export const models = pgTable(
     // The default only keeps workers from before this column writing their
     // catalog during a rolling upgrade; every definition declares its type.
     type: text("type", { enum: MODEL_TYPES }).notNull().default("chat"),
+    requiresCyberAccess: boolean("requires_cyber_access")
+      .notNull()
+      .default(false),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),

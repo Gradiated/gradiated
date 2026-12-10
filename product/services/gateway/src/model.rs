@@ -32,6 +32,8 @@ pub struct GatewayModel {
     /// another key, so a missing field is never an old record of an owned model.
     #[serde(default)]
     pub organization_id: Option<Uuid>,
+    #[serde(default)]
+    pub requires_cyber_access: bool,
 }
 
 fn deserialize_deployments<'de, D>(deserializer: D) -> Result<Vec<GatewayModelDeployment>, D::Error>

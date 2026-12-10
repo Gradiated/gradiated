@@ -24,6 +24,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/cyber-access-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Request cyber model access
+     * @description Submits a manual approval request for an approval-gated cyber model and emits a PostHog event for review.
+     */
+    post: operations["requestCyberAccess"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/organizations/{organization_id}/billing": {
     parameters: {
       query?: never;
@@ -293,7 +313,11 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Update customer organization flags
+     * @description Updates staff-managed flags on a customer organization, such as cyber model access.
+     */
+    patch: operations["updateStaffOrganization"];
     trace?: never;
   };
   "/api/v1/organizations": {
@@ -1594,6 +1618,8 @@ export interface components {
       supported_uses: (
         "judge" | "training" | "comparison" | "serving" | "routing"
       )[];
+      /** @description Whether calling this model requires manual organization approval. */
+      requires_approval?: boolean;
     };
     ModelParameterDescriptor:
       | {
@@ -1827,6 +1853,29 @@ export interface components {
         name: string;
       }[];
     };
+    CyberAccessRequestResponse: {
+      /** @enum {string} */
+      status: "ok";
+    };
+    CyberAccessRequest: {
+      /** @description The approval-gated cyber model being requested. */
+      model_id: string;
+      /**
+       * Format: uuid
+       * @description Organization to grant access to, when signed in.
+       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
+       */
+      organization_id?: string;
+      /** @description Organization or company name, when not signed in. */
+      organization_name?: string;
+      /**
+       * Format: email
+       * @description Contact email, required when not signed in.
+       */
+      email?: string;
+      /** @description Brief description of the intended use case. */
+      use_case: string;
+    };
     BillingAccount: {
       /**
        * Format: uuid
@@ -2040,6 +2089,8 @@ export interface components {
       auto_join_domain: string | null;
       /** @description Whether the owner has finished first-run setup. */
       onboarding_completed: boolean;
+      /** @description Whether the organization is approved to call cyber models. */
+      cyber_access: boolean;
     };
     /** @description Unique organization handle that prefixes its private model names, as in `acme/support-triage`. It is fixed once the organization has a model. */
     OrganizationSlug: string;
@@ -2091,6 +2142,10 @@ export interface components {
       auto_join_domain?: string | null;
       /** @enum {boolean} */
       onboarding_completed?: true;
+    };
+    UpdateStaffOrganization: {
+      /** @description Whether the organization is approved to call cyber models. */
+      cyber_access?: boolean;
     };
     Organization: {
       /**
@@ -3977,6 +4032,48 @@ export interface operations {
       };
     };
   };
+  requestCyberAccess: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CyberAccessRequest"];
+      };
+    };
+    responses: {
+      /** @description The access request was recorded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CyberAccessRequestResponse"];
+        };
+      };
+      /** @description The model does not exist or does not require approval. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The request body is invalid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getBillingAccount: {
     parameters: {
       query?: never;
@@ -4957,6 +5054,68 @@ export interface operations {
         };
       };
       /** @description Invalid organization ID. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateStaffOrganization: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        organization_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateStaffOrganization"];
+      };
+    };
+    responses: {
+      /** @description Updated customer organization. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CurrentOrganization"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Staff required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Invalid organization update. */
       422: {
         headers: {
           [name: string]: unknown;

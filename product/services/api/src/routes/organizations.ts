@@ -3,6 +3,7 @@ import {
   CreateOrganizationSchema,
   CurrentOrganizationSchema,
   UpdateOrganizationSchema,
+  UpdateStaffOrganizationSchema,
   OrganizationIdParamsSchema,
   OrganizationSchema,
   problemContent,
@@ -95,7 +96,7 @@ export const registerOrganizationRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   organizations: Pick<
     OrganizationService,
-    "createForUser" | "updateForUser" | "listForUser"
+    "createForUser" | "updateForUser" | "updateByStaff" | "listForUser"
   >,
 ): void => {
   app.openapi(updateOrganizationRoute, async (context) => {
@@ -240,6 +241,74 @@ export const registerOrganizationRoutes = (
         throw new ApiProblem(problems.notFound("Organization not found."));
 
       return context.json(toCurrentOrganization(organization), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      ...consoleOnly,
+      method: "patch",
+      path: "/api/v1/admin/organizations/{organization_id}",
+      operationId: "updateStaffOrganization",
+      summary: "Update customer organization flags",
+      description:
+        "Updates staff-managed flags on a customer organization, such as cyber model access.",
+      tags: ["Organizations"],
+      request: {
+        params: OrganizationIdParamsSchema,
+        body: {
+          required: true,
+          content: {
+            "application/json": { schema: UpdateStaffOrganizationSchema },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "Updated customer organization.",
+          content: {
+            "application/json": { schema: CurrentOrganizationSchema },
+          },
+        },
+        401: {
+          description: "Authentication required.",
+          content: problemContent,
+        },
+        403: { description: "Staff required.", content: problemContent },
+        404: {
+          description: "Organization not found.",
+          content: problemContent,
+        },
+        422: {
+          description: "Invalid organization update.",
+          content: problemContent,
+        },
+      },
+    }),
+    async (context) => {
+      const user = await requireUser(context);
+      if (!user.isStaff || !user.emailVerified || user.impersonatedBy)
+        throw new ApiProblem(problems.forbidden("Staff access required."));
+
+      const { organization_id } = context.req.valid("param");
+      const input = context.req.valid("json");
+      const updated = await organizations.updateByStaff(
+        user.id,
+        organization_id,
+        input,
+      );
+
+      context
+        .get("analytics")
+        ?.track(user.id, "organization_settings_updated", {
+          organization_id,
+          changed_fields: changedFields(input),
+        });
+
+      return context.json(
+        CurrentOrganizationSchema.parse(toCurrentOrganization(updated)),
+        200,
+      );
     },
   );
 

@@ -25,6 +25,7 @@ pub enum GatewayError {
     ProviderKeyRequired,
     WorkspaceArchived,
     OrganizationSuspended,
+    ModelApprovalRequired,
     ProviderUnavailable,
     ProviderTimeout,
     ProxyOverloaded,
@@ -92,7 +93,9 @@ impl GatewayError {
             | Self::ContextLengthExceeded { .. } => StatusCode::BAD_REQUEST,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::InvalidApiKey | Self::ProviderKeyRequired => StatusCode::UNAUTHORIZED,
-            Self::WorkspaceArchived | Self::OrganizationSuspended => StatusCode::FORBIDDEN,
+            Self::WorkspaceArchived | Self::OrganizationSuspended | Self::ModelApprovalRequired => {
+                StatusCode::FORBIDDEN
+            }
             Self::ProviderUnavailable => StatusCode::BAD_GATEWAY,
             Self::ProviderTimeout => StatusCode::GATEWAY_TIMEOUT,
             Self::ProxyOverloaded => StatusCode::SERVICE_UNAVAILABLE,
@@ -117,6 +120,7 @@ impl GatewayError {
             Self::ProviderKeyRequired => "provider_key_required",
             Self::WorkspaceArchived => "workspace_archived",
             Self::OrganizationSuspended => "organization_suspended",
+            Self::ModelApprovalRequired => "model_approval_required",
             Self::ProviderUnavailable => "provider_unavailable",
             Self::ProviderTimeout => "provider_timeout",
             Self::ProxyOverloaded => "proxy_overloaded",
@@ -135,7 +139,9 @@ impl GatewayError {
     pub(crate) fn error_type(&self) -> &'static str {
         match self {
             Self::InvalidApiKey | Self::ProviderKeyRequired => "authentication_error",
-            Self::WorkspaceArchived | Self::OrganizationSuspended => "permission_error",
+            Self::WorkspaceArchived | Self::OrganizationSuspended | Self::ModelApprovalRequired => {
+                "permission_error"
+            }
             Self::ConcurrencyExceeded | Self::SettlementBacklog | Self::CapacityExceeded { .. } => {
                 "rate_limit_error"
             }
@@ -173,6 +179,9 @@ impl GatewayError {
             }
             Self::WorkspaceArchived => "The workspace is archived.",
             Self::OrganizationSuspended => "The organization is suspended.",
+            Self::ModelApprovalRequired => {
+                "This model requires approval. Request access in the Gradiated models catalog."
+            }
             Self::ProviderUnavailable => "The provider connection failed.",
             Self::ProviderTimeout => "The provider request timed out.",
             Self::ProxyOverloaded => "Provider relay is temporarily at capacity.",
@@ -196,7 +205,9 @@ impl GatewayError {
             | Self::UnsupportedParameter { param }
             | Self::ContextLengthExceeded { param } => param.as_deref(),
             Self::InvalidQuestion { param, .. } => Some(param),
-            Self::ModelNotFound | Self::ModelUnavailable => Some("model"),
+            Self::ModelNotFound | Self::ModelUnavailable | Self::ModelApprovalRequired => {
+                Some("model")
+            }
             Self::PayloadTooLarge
             | Self::InvalidApiKey
             | Self::ProviderKeyRequired

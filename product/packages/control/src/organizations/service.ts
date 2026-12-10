@@ -3,10 +3,12 @@ import { v7 as uuidv7 } from "uuid";
 import {
   ContactChannelSchema,
   UpdateOrganizationSchema,
+  UpdateStaffOrganizationSchema,
   type ContactChannel,
   type OrganizationNda,
   type OrganizationOnboarding,
   type UpdateOrganization,
+  type UpdateStaffOrganization,
 } from "@gradiated/contracts";
 import { companyEmailDomain } from "./email-domains.js";
 import { isTakenOrganizationSlug, requireChangeableSlug } from "./slugs.js";
@@ -37,6 +39,7 @@ export interface UserOrganization {
   defaultWorkspaceId: string;
   autoJoinDomain: string | null;
   onboardingCompleted: boolean;
+  cyberAccess: boolean;
 }
 
 export interface SignupUser {
@@ -73,6 +76,11 @@ export interface OrganizationService {
     userId: string,
     organizationId: string,
     input: UpdateOrganization,
+  ): Promise<UserOrganization>;
+  updateByStaff(
+    userId: string,
+    organizationId: string,
+    input: UpdateStaffOrganization,
   ): Promise<UserOrganization>;
   listForUser(
     userId: string,
@@ -238,6 +246,7 @@ export const createOrganizationService = (
       defaultWorkspaceId: created.defaultWorkspaceId,
       autoJoinDomain: null,
       onboardingCompleted: false,
+      cyberAccess: false,
     };
   };
 
@@ -284,6 +293,18 @@ export const createOrganizationService = (
           "not_found",
           "The organization was not found.",
         );
+
+      return organization;
+    },
+
+    async updateByStaff(userId, organizationId, input) {
+      const update = UpdateStaffOrganizationSchema.parse(input);
+      const organization = await records.updateByStaff(
+        userId,
+        organizationId,
+        update,
+      );
+      if (!organization) throw organizationNotFound();
 
       return organization;
     },

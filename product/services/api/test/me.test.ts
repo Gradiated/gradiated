@@ -82,6 +82,7 @@ describe("current user route", () => {
           default_workspace_id: workspaceId,
           auto_join_domain: null,
           onboarding_completed: false,
+          cyber_access: false,
         },
       ],
     });

@@ -23,48 +23,14 @@ const reducedMotion = () =>
 
 type Phase = "playing" | "fading" | "done";
 
-type JourneyState = "done" | "current" | "todo";
-
-export const Journey = ({
-  steps,
-}: {
-  steps: { label: string; state: JourneyState }[];
-}) => (
-  <ol aria-label="Getting started" className="journey">
-    {steps.map((step) => (
-      <li
-        aria-current={step.state === "current" ? "step" : undefined}
-        data-state={step.state}
-        key={step.label}
-      >
-        <span className="journey-mark">
-          {step.state === "done" ? (
-            <PixelIcon name="check" />
-          ) : (
-            <PixelIcon name={step.state === "current" ? "progress" : "ring"} />
-          )}
-        </span>
-        {step.label}
-        {step.state === "done" ? (
-          <span className="sr-only"> (done)</span>
-        ) : step.state === "current" ? (
-          <span className="sr-only"> (in progress)</span>
-        ) : null}
-      </li>
-    ))}
-  </ol>
-);
-
 export const WelcomeScreen = ({
   userId,
   name,
-  organizationDone = false,
   onStart,
   onSkip,
 }: {
   userId: string;
   name: string | null;
-  organizationDone?: boolean;
   onStart: () => void;
   onSkip: () => void;
 }) => {
@@ -125,19 +91,6 @@ export const WelcomeScreen = ({
           this onboarding you will have learned how the Grad SDK helps in
           building small and powerful custom models.
         </p>
-        <Journey
-          steps={[
-            { label: "Account creation", state: "done" },
-            {
-              label: "Organization setup",
-              state: organizationDone ? "done" : "current",
-            },
-            {
-              label: "Training a model",
-              state: organizationDone ? "current" : "todo",
-            },
-          ]}
-        />
         <div className="welcome-actions">
           <Button onClick={onStart}>
             Get started

@@ -8,11 +8,6 @@ const PIXEL_ICONS = {
     "M18 6h2v1h-2zM18 7h2v1h-2zM16 8h2v1h-2zM16 9h2v1h-2zM14 10h2v1h-2zM14 11h2v1h-2zM4 12h2v1h-2zM12 12h2v1h-2zM4 13h2v1h-2zM12 13h2v1h-2zM6 14h2v1h-2zM10 14h2v1h-2zM6 15h2v1h-2zM10 15h2v1h-2zM8 16h2v1h-2zM8 17h2v1h-2z",
   "arrow-left":
     "M10 5h2v1h-2zM10 6h2v1h-2zM8 7h4v1h-4zM8 8h4v1h-4zM6 9h6v1h-6zM6 10h6v1h-6zM4 11h16v1h-16zM4 12h16v1h-16zM6 13h6v1h-6zM6 14h6v1h-6zM8 15h4v1h-4zM8 16h4v1h-4zM10 17h2v1h-2zM10 18h2v1h-2z",
-  /* Not a pixelarticon: a ring half filled, for the step in progress. */
-  progress:
-    "M6 2h12v2h-12zM4 4h4v2h-4zM16 4h4v2h-4zM2 6h4v2h-4zM12 6h4v2h-4zM18 6h4v2h-4zM2 8h2v2h-2zM12 8h6v2h-6zM20 8h2v2h-2zM2 10h2v2h-2zM12 10h6v2h-6zM20 10h2v2h-2zM2 12h2v2h-2zM12 12h6v2h-6zM20 12h2v2h-2zM2 14h2v2h-2zM12 14h6v2h-6zM20 14h2v2h-2zM2 16h4v2h-4zM12 16h4v2h-4zM18 16h4v2h-4zM4 18h4v2h-4zM16 18h4v2h-4zM6 20h12v2h-12z",
-  /* The same ring, empty, for a step still to come. */
-  ring: "M6 2h12v2h-12zM4 4h4v2h-4zM16 4h4v2h-4zM2 6h4v2h-4zM18 6h4v2h-4zM2 8h2v2h-2zM20 8h2v2h-2zM2 10h2v2h-2zM20 10h2v2h-2zM2 12h2v2h-2zM20 12h2v2h-2zM2 14h2v2h-2zM20 14h2v2h-2zM2 16h4v2h-4zM18 16h4v2h-4zM4 18h4v2h-4zM16 18h4v2h-4zM6 20h12v2h-12z",
 } as const;
 
 export type PixelIconName = keyof typeof PIXEL_ICONS;

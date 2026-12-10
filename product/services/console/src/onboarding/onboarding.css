@@ -415,11 +415,15 @@
   animation-delay: 0.66s;
 }
 
-.welcome-title {
+/* Barlow, like the lede, and as large: a greeting, lighter than a
+   headline, so the wordmark below carries the weight. */
+.stage .welcome-title {
   margin: 28px 0 0;
-  font-size: 2.125rem;
-  font-weight: 700;
-  line-height: 1.1;
+  font-family: var(--stage-body);
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.2;
 }
 
 /* A mask, so the wordmark takes the text colour in either theme. */
@@ -643,73 +647,6 @@
     opacity: 0;
     transform: translateY(72px);
   }
-}
-
-/* -- welcome: where you are in the three steps ---------------------------- */
-
-/* A progress line, not a set of options: a green tick when done, a half
-   filled ring for the step in progress, an empty ring still to come, and a
-   rule joining each stage, solid up to where you are. */
-.journey {
-  --journey-done: #4cbd79; /* the website's hardware green */
-
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  row-gap: 16px;
-  margin: 40px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.stage[data-theme="light"] .journey {
-  --journey-done: color-mix(in oklab, #4cbd79, #1d4b38 55%);
-}
-
-.journey li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--muted-foreground);
-  font-size: 1rem;
-}
-
-.journey li + li::before {
-  content: "";
-  width: 40px;
-  height: 1px;
-  margin-inline: 18px 8px;
-  background: var(--border);
-}
-
-.journey li[data-state="done"] + li::before {
-  background: var(--foreground);
-}
-
-.journey li[data-state="current"] {
-  color: var(--foreground);
-  font-weight: 600;
-}
-
-.journey li[data-state="todo"] {
-  opacity: 0.6;
-}
-
-.journey-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-}
-
-.journey li[data-state="done"] .journey-mark {
-  color: var(--journey-done);
-}
-
-.journey-mark .pixel-icon {
-  width: 20px;
-  height: 20px;
 }
 
 .welcome .welcome-actions {

@@ -139,6 +139,7 @@ export const createTrainingService = (
         userId,
         workspaceId,
       });
+
       if (!isAdmin(membership.role))
         throw new ControlServiceError(
           "forbidden",

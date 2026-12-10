@@ -148,6 +148,7 @@ export const prepareAnalyticsEvent = <Event extends AnalyticsEvent>(
   if (consoleEvents.has(event) !== (source === "console")) return null;
 
   const parsed = eventSchemas[event].safeParse(properties);
+
   if (!parsed.success) return null;
 
   return {
@@ -169,6 +170,7 @@ export const createAnalytics = (
     properties: EventProperties<Event>,
   ): boolean => {
     const payload = prepareAnalyticsEvent(source, event, properties);
+
     if (!payload) return false;
 
     try {

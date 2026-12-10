@@ -54,7 +54,9 @@ export const createPostHogServer = ({
           signal: AbortSignal.timeout(3000),
         });
         await response.body?.cancel();
+
         if (response.ok) return true;
+
         if (response.status < 500 && response.status !== 429) break;
       } catch {
         if (attempt === 1) break;

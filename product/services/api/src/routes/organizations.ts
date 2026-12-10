@@ -182,6 +182,7 @@ export const registerOrganizationRoutes = (
         user.id,
         organization_id,
       );
+
       if (!organization)
         throw new ApiProblem(problems.notFound("Organization not found."));
 
@@ -207,6 +208,7 @@ export const registerOrganizationRoutes = (
                 (alias) => alias.toLowerCase() === requested,
               )),
         );
+
         if (!model)
           throw new ApiProblem(problems.notFound("Cyber model not found."));
 
@@ -225,6 +227,7 @@ export const registerOrganizationRoutes = (
             { email: user.email, name: user.name },
           )
         : false;
+
       if (!delivered)
         throw new ApiProblem(
           problems.unavailable(
@@ -354,6 +357,7 @@ export const registerOrganizationRoutes = (
         user.id,
         organization_id,
       );
+
       if (!organization)
         throw new ApiProblem(problems.notFound("Organization not found."));
 
@@ -404,6 +408,7 @@ export const registerOrganizationRoutes = (
     }),
     async (context) => {
       const user = await requireUser(context);
+
       if (!user.isStaff || !user.emailVerified || user.impersonatedBy)
         throw new ApiProblem(problems.forbidden("Staff access required."));
 
@@ -411,6 +416,7 @@ export const registerOrganizationRoutes = (
       const input = context.req.valid("json");
       const { organization: updated, changedCyberAccess } =
         await organizations.updateByStaff(user.id, organization_id, input);
+
       if (changedCyberAccess !== null) {
         serviceLog(
           "info",

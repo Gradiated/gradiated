@@ -16,6 +16,7 @@ export const createEvaluationModelValidator =
       const available = (await externalModels()).data.some(
         (model) => model.id === id && model.status === "available",
       );
+
       if (!available)
         throw new ControlServiceError(
           "not_found",
@@ -30,6 +31,7 @@ export const createEvaluationModelValidator =
           (model) => model.id === id && model.status === "available",
         )
       : undefined;
+
     if (!hosted)
       throw new ControlServiceError(
         "not_found",

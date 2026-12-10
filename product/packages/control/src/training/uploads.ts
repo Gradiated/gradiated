@@ -87,6 +87,7 @@ export const createModelUploads = (
         userId,
         workspaceId,
       });
+
       if (!isAdmin(membership.role))
         throw new ControlServiceError(
           "forbidden",
@@ -176,6 +177,7 @@ export const createModelUploads = (
         userId,
         workspaceId,
       });
+
       if (!isAdmin(membership.role))
         throw new ControlServiceError(
           "forbidden",

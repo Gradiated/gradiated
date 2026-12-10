@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { dailyUsageSeries, usageDateRange } from "@/pages/usage-series";
+import { usageRange } from "@/lib/grad/usage";
+import {
+  RANGE_OPTIONS,
+  dailyUsageSeries,
+  usageDateRange,
+} from "@/pages/usage-series";
 
 describe("usageDateRange", () => {
   it("ends at the next UTC midnight and spans whole days", () => {
@@ -8,6 +13,22 @@ describe("usageDateRange", () => {
       from: "2026-09-17T00:00:00.000Z",
       to: "2026-09-24T00:00:00.000Z",
     });
+  });
+
+  it("matches training usageRange UTC day bounds for every shared option", () => {
+    const asOf = new Date("2026-11-27T23:59:59.000Z");
+
+    for (const option of RANGE_OPTIONS) {
+      const inference = usageDateRange(option.value, asOf);
+      const training = usageRange(option.value, asOf);
+      const lastDay = new Date(inference.to);
+      lastDay.setUTCDate(lastDay.getUTCDate() - 1);
+
+      expect(training).toEqual({
+        from: inference.from.slice(0, 10),
+        to: lastDay.toISOString().slice(0, 10),
+      });
+    }
   });
 });
 

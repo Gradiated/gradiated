@@ -1,5 +1,5 @@
 import { modelDisplayName } from "@gradiated/contracts/model-catalog";
-import { useQuery } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -10,7 +10,14 @@ import {
   Sigma,
   Zap,
 } from "@/components/pixel-icons";
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Area,
   AreaChart,
@@ -40,7 +47,8 @@ import {
 import { TabsContent } from "@/components/ui/tabs";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatNanoUsd, formatUsd } from "@/lib/format";
-import { TRAINING_AVAILABLE } from "@/lib/grad/config";
+import { TRAINING_AVAILABLE, gradKeys } from "@/lib/grad/config";
+import { usageRange } from "@/lib/grad/usage";
 import { NANO_USD_PER_USD } from "@/lib/money";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import { compactNumber, utcDayLabel } from "@/pages/chart-format";
@@ -85,6 +93,7 @@ const modelChartConfig = {
 
 export const UsagePage = () => {
   const context = useProductContext();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const search = useSearch({ from: "/usage" });
   const gradTraining = TRAINING_AVAILABLE;
@@ -92,14 +101,72 @@ export const UsagePage = () => {
     gradTraining && search.tab === "training" ? "training" : "inference";
 
   const [rangeKey, setRangeKey] = useState<RangeKey>("30d");
+  const [asOf, setAsOf] = useState(() => new Date());
   const [metric, setMetric] = useState<ChartMetric>("cost");
-  const range = useMemo(() => usageDateRange(rangeKey, new Date()), [rangeKey]);
+
+  useEffect(() => {
+    const syncUtcDay = () => {
+      const now = new Date();
+      setAsOf((prev) =>
+        prev.toISOString().slice(0, 10) === now.toISOString().slice(0, 10)
+          ? prev
+          : now,
+      );
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") syncUtcDay();
+    };
+    window.addEventListener("focus", syncUtcDay);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", syncUtcDay);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+  const range = useMemo(() => usageDateRange(rangeKey, asOf), [rangeKey, asOf]);
+  const trainingRange = useMemo(
+    () => usageRange(rangeKey, asOf),
+    [rangeKey, asOf],
+  );
+  const inferenceEnabled =
+    activeTab === "inference" &&
+    Boolean(context.organizationId && context.workspaceId);
   const usage = useQuery({
     ...usageQuery(context.organizationId, context.workspaceId, range),
-    enabled: activeTab === "inference",
+    enabled: inferenceEnabled,
   });
+  const trainingUsageFetching =
+    useIsFetching({ queryKey: gradKeys.usage(context.workspaceId) }) > 0;
+  const isRefreshing =
+    activeTab === "training" ? trainingUsageFetching : usage.isFetching;
+
+  const selectRange = (next: RangeKey) => {
+    setAsOf(new Date());
+    setRangeKey(next);
+  };
+
+  const refresh = () => {
+    const nextAsOf = new Date();
+    const nextRange = usageDateRange(rangeKey, nextAsOf);
+    if (nextRange.from !== range.from || nextRange.to !== range.to) {
+      setAsOf(nextAsOf);
+      return;
+    }
+
+    if (activeTab === "training") {
+      if (context.workspaceId) {
+        void queryClient.refetchQueries({
+          queryKey: gradKeys.usage(context.workspaceId),
+          type: "active",
+        });
+      }
+    } else if (inferenceEnabled) {
+      void usage.refetch();
+    }
+  };
 
   const setTab = (next: UsageTab) => {
+    setAsOf(new Date());
     void navigate({
       to: "/usage",
       search: next === "training" ? { tab: "training" } : {},
@@ -123,7 +190,7 @@ export const UsagePage = () => {
     <LoadFailed
       subject="usage"
       retrying={usage.isFetching}
-      onRetry={() => void usage.refetch()}
+      onRetry={refresh}
       className="min-h-80 rounded-xl border bg-card"
     />
   ) : (
@@ -144,7 +211,7 @@ export const UsagePage = () => {
             />
           </CardHeader>
           <CardContent className="p-5">
-            {usage.isLoading ? (
+            {usage.isPending ? (
               <div className="grid h-[330px] place-items-center">
                 <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
               </div>
@@ -348,25 +415,23 @@ export const UsagePage = () => {
       title="Usage"
       description="See how much this workspace spends and how its models are being used."
       actions={
-        activeTab === "inference" ? (
-          <>
-            <OptionSelect
-              label="Usage time range"
-              value={rangeKey}
-              options={RANGE_OPTIONS}
-              onValueChange={setRangeKey}
-              className="min-w-36 bg-card"
-            />
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Refresh usage"
-              onClick={() => void usage.refetch()}
-            >
-              <RefreshCw className={usage.isFetching ? "animate-spin" : ""} />
-            </Button>
-          </>
-        ) : undefined
+        <>
+          <OptionSelect
+            label="Usage time range"
+            value={rangeKey}
+            options={RANGE_OPTIONS}
+            onValueChange={selectRange}
+            className="min-w-36 bg-card"
+          />
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Refresh usage"
+            onClick={refresh}
+          >
+            <RefreshCw className={isRefreshing ? "animate-spin" : ""} />
+          </Button>
+        </>
       }
     >
       {gradTraining ? (
@@ -387,7 +452,7 @@ export const UsagePage = () => {
                 </div>
               }
             >
-              <LazyTrainingUsagePanel />
+              <LazyTrainingUsagePanel range={trainingRange} onRetry={refresh} />
             </Suspense>
           </TabsContent>
         </OptionTabs>

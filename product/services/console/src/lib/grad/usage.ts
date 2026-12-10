@@ -1,15 +1,9 @@
 import type { models } from "@gradiated/grad";
 
 import type { Option } from "@/components/option-select";
+import { RANGE_DAYS, type RangeKey } from "@/lib/usage-range";
 
-export const USAGE_RANGE_OPTIONS = [
-  { value: "month", label: "This month" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "90d", label: "Last 90 days" },
-] as const satisfies readonly Option<string>[];
-
-export type UsageRangeKey = (typeof USAGE_RANGE_OPTIONS)[number]["value"];
+export type UsageRangeKey = RangeKey;
 
 export const USAGE_GROUP_OPTIONS = [
   { value: "day", label: "By day" },
@@ -21,24 +15,19 @@ export const USAGE_GROUP_OPTIONS = [
 
 export type UsageGroupBy = (typeof USAGE_GROUP_OPTIONS)[number]["value"];
 
-export const isTimeGroup = (groupBy: UsageGroupBy) =>
+export const isTimeGroup = (groupBy: models.UsageGroupBy) =>
   groupBy === "day" || groupBy === "week";
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 // `to` is a UTC date, which the API reads as covering that whole day.
+// Training intentionally uses the same rolling 7d/30d/90d windows as Inference
+// rather than a separate calendar month-to-date range.
 export const usageRange = (key: UsageRangeKey, now: Date) => {
   const to = isoDay(now);
 
-  if (key === "month") {
-    return {
-      from: `${to.slice(0, 7)}-01`,
-      to,
-    };
-  }
-
   const from = new Date(now);
-  from.setUTCDate(from.getUTCDate() - (Number.parseInt(key, 10) - 1));
+  from.setUTCDate(from.getUTCDate() - (RANGE_DAYS[key] - 1));
 
   return { from: isoDay(from), to };
 };

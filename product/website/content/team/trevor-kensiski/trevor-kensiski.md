@@ -28,13 +28,9 @@ is not shown, so delete nothing: fill in what you want. -->
 paragraphs read better than one long one. Until you write this, your summary
 above is shown as your bio. -->
 
-I started out as a web developer writing PHP and MySQL, which meant somebody had to set up the servers, and that somebody was me. It turned out I liked that part more. Tuning a LAMP stack to serve more and more traffic was more fun than the websites running on it, and I never really went back.
+The more work companies hand to models, the more it matters who controls them. Gradiated trains open models on the data a company already has, so they own the intelligence they run on.
 
-All that tinkering eventually landed me at Twilio, where I spent eight years on a team that looked after nearly everything underneath the product: identity and access, networking, observability, build and release. Since then I've done the same kind of work at Clockwise, LlamaIndex and HackerOne. I've stayed in infrastructure because there's something new every day, and because I like making it so product engineers can build things without having to think about what's underneath.
-
-I came to Gradiated because companies with their own data and traces need training and inference to be much easier than it is, and more efficient, in a world where tokens per joule matters. I'd been poking at a small version of that at home: building a homelab to run open-source models, which so far has mostly meant benchmarking to see how usable I can make them on minimal hardware.
-
-Outside of work I'm usually cooking, baking, brewing beer or building Lego. The homelab has also gotten somewhat out of hand. I'm currently building a sandbox for autonomous agents on it, and yes, I threat-modeled my home network.
+I'm working on scaling the training and inference infrastructure behind that, and keeping it reliable.
 
 ## Working on
 
@@ -43,8 +39,6 @@ on each, and what the open question is. Keep this one current.
 
 - **An area of research.** What you are trying to find out.
 -->
-
-Scaling our training and inference infrastructure, and keeping it reliable.
 
 ## Things I've done
 

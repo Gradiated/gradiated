@@ -101,9 +101,12 @@ export const UsagePage = () => {
     () => usageRange(rangeKey, asOf),
     [rangeKey, asOf],
   );
+  const inferenceEnabled =
+    activeTab === "inference" &&
+    Boolean(context.organizationId && context.workspaceId);
   const usage = useQuery({
     ...usageQuery(context.organizationId, context.workspaceId, range),
-    enabled: activeTab === "inference",
+    enabled: inferenceEnabled,
   });
   const trainingUsageFetching =
     useIsFetching({ queryKey: gradKeys.usage(context.workspaceId) }) > 0;
@@ -124,11 +127,13 @@ export const UsagePage = () => {
     }
 
     if (activeTab === "training") {
-      void queryClient.refetchQueries({
-        queryKey: gradKeys.usage(context.workspaceId),
-        type: "active",
-      });
-    } else {
+      if (context.workspaceId) {
+        void queryClient.refetchQueries({
+          queryKey: gradKeys.usage(context.workspaceId),
+          type: "active",
+        });
+      }
+    } else if (inferenceEnabled) {
       void usage.refetch();
     }
   };

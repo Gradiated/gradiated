@@ -132,6 +132,24 @@ const UsageBody = ({
   }));
   const vertical = !isTimeGroup(dataGroupBy);
 
+  const topRunsTable = (
+    <TopTable
+      title="Top runs"
+      rows={summary.topRuns}
+      link={(row) =>
+        row.kind === "trainer"
+          ? {
+              to: "/training/trainers/$trainerId",
+              params: { trainerId: row.id },
+            }
+          : {
+              to: "/training/runs/$runId",
+              params: { runId: row.id },
+            }
+      }
+    />
+  );
+
   return (
     <div className="space-y-5">
       <StatGrid>
@@ -239,22 +257,14 @@ const UsageBody = ({
         )}
       </SectionCard>
 
-      {/* Standalone evals are not yet enabled on Cloud (topEvals is always empty), so only show Top runs. */}
-      <TopTable
-        title="Top runs"
-        rows={summary.topRuns}
-        link={(row) =>
-          row.kind === "trainer"
-            ? {
-                to: "/training/trainers/$trainerId",
-                params: { trainerId: row.id },
-              }
-            : {
-                to: "/training/runs/$runId",
-                params: { runId: row.id },
-              }
-        }
-      />
+      {summary.topEvals.length > 0 ? (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {topRunsTable}
+          <TopTable title="Top evals and labeling" rows={summary.topEvals} />
+        </div>
+      ) : (
+        topRunsTable
+      )}
     </div>
   );
 };
@@ -266,7 +276,7 @@ const TopTable = ({
 }: {
   title: string;
   rows: UsageSummary["topRuns"];
-  link: (
+  link?: (
     row: UsageSummary["topRuns"][number],
   ) =>
     | { to: "/training/runs/$runId"; params: { runId: string } }
@@ -287,12 +297,16 @@ const TopTable = ({
           {rows.map((row) => (
             <TableRow key={row.id}>
               <TableCell className="pl-5 font-medium">
-                <Link
-                  {...link(row)}
-                  className="underline-offset-4 hover:underline"
-                >
-                  {row.name ?? row.id}
-                </Link>
+                {link ? (
+                  <Link
+                    {...link(row)}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {row.name ?? row.id}
+                  </Link>
+                ) : (
+                  (row.name ?? row.id)
+                )}
               </TableCell>
               <TableCell className="text-muted-foreground">
                 {USAGE_KIND_LABEL[row.kind] ?? row.kind}

@@ -1,8 +1,12 @@
 export type DemandSnapshot = {
   queued: number;
   open: number;
-  // Map of worker_id -> active phase ("idle", "running", "setup", etc.)
+  // Map of worker_id -> active phase ("idle", "running", "setup", etc.) when
+  // per-worker labels are exported; empty when only aggregate gauges exist.
   workerPhases: Map<string, string>;
+  // Aggregate counts from grad_worker_phase{phase!="idle"} and grad_workers_online.
+  busyWorkers?: number;
+  onlineWorkers?: number;
 };
 
 export interface PrometheusClient {
@@ -95,6 +99,8 @@ export const createPrometheusClient = (options: {
         overLimitSamples,
         unfitSamples,
         phaseSamples,
+        busySamples,
+        onlineSamples,
       ] = await Promise.all([
         promQuery(
           fetchFn,
@@ -119,7 +125,17 @@ export const createPrometheusClient = (options: {
         promQuery(
           fetchFn,
           options.baseUrl,
-          `max by (worker_id, phase) (grad_worker_phase{namespace="${ns}", service="${svc}"})`,
+          `max by (worker_id, phase) (grad_worker_phase{namespace="${ns}", service="${svc}", kind=~"${kinds}"})`,
+        ),
+        promQuery(
+          fetchFn,
+          options.baseUrl,
+          `max(sum by (pod) (grad_worker_phase{namespace="${ns}", service="${svc}", kind=~"${kinds}", phase!="idle"}))`,
+        ),
+        promQuery(
+          fetchFn,
+          options.baseUrl,
+          `max(grad_workers_online{namespace="${ns}", service="${svc}", kind=~"${kinds}"})`,
         ),
       ]);
 
@@ -147,6 +163,8 @@ export const createPrometheusClient = (options: {
         queued: Math.max(0, rawQueued - unclaimable),
         open: Math.max(0, rawOpen - unclaimable),
         workerPhases,
+        busyWorkers: Math.round(parseScalar(busySamples)),
+        onlineWorkers: Math.round(parseScalar(onlineSamples)),
       };
     },
   };

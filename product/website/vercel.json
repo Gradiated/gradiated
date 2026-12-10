@@ -142,6 +142,11 @@
       "source": "/docs/training/custom-loops/",
       "destination": "/docs/training/trainer-api/",
       "permanent": true
+    },
+    {
+      "source": "/docs/training/custom-loops.md",
+      "destination": "/docs/training/trainer-api.md",
+      "permanent": true
     }
   ],
   "headers": [

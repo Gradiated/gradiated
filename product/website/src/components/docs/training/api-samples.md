@@ -3818,7 +3818,7 @@ from grad import Grad
 
 client = Grad()
 trainer = client.trainers.get("trn_3f9c0a1b2c3d4e5f60718293")
-point = trainer.log_metrics(10, {"mean_reward": 0.75})
+point = trainer.log_metrics({"mean_reward": 0.75}, step=10)
 print(point.step, point.metrics)
 ```
 
@@ -3827,7 +3827,7 @@ import { Grad } from "@gradiated/grad";
 
 const grad = new Grad();
 const trainer = await grad.trainers.get("trn_3f9c0a1b2c3d4e5f60718293");
-const point = await trainer.logMetrics(10, { mean_reward: 0.75 });
+const point = await trainer.logMetrics({ mean_reward: 0.75 }, { step: 10 });
 console.log(point.step, point.metrics);
 ```
 

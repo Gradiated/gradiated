@@ -27,10 +27,10 @@ Here is that loop in code.
   <DocsCodeTab label="Python">
 
 ```python
-import os
 from grad import Grad, Record, losses, optim
 
-client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
+# Reads GRADIATED_API_KEY, or GRADIATED_PROFILE=local for a local stack
+client = Grad()
 
 batches = [
     [
@@ -55,13 +55,11 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
         fb = trainer.forward_backward(batch, loss=losses.CrossEntropy())
         opt = trainer.optim_step(optim.AdamW(lr="auto"))
 
-        # Wait for both ops, then log metrics to the training UI
         fb_res, opt_res = fb.result(), opt.result()
         trainer.log_metrics({"loss": fb_res.loss}, step=opt_res.step)
         print(f"step={step} loss={fb_res.loss:.4f} lr={opt_res.lr}")
 
-    # Export a versioned artifact once the loop finishes
-    artifact = trainer.export("my-lora").result().artifact
+    artifact = trainer.export(name="my-lora").result().artifact
 ```
 
   </DocsCodeTab>
@@ -70,47 +68,53 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
 ```ts
 import { Grad, losses, optim } from "@gradiated/grad";
 
-const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
+// Reads GRADIATED_API_KEY, or GRADIATED_PROFILE=local for a local stack
+const grad = new Grad();
 
 const batches = [
   [
     {
       messages: [
-        { role: "user", content: "Translate 'good morning' to French." },
-        { role: "assistant", content: "Bonjour." },
+        {
+          role: "user" as const,
+          content: "Translate 'good morning' to French.",
+        },
+        { role: "assistant" as const, content: "Bonjour." },
       ],
     },
     {
       messages: [
-        { role: "user", content: "Translate 'thank you' to French." },
-        { role: "assistant", content: "Merci." },
+        { role: "user" as const, content: "Translate 'thank you' to French." },
+        { role: "assistant" as const, content: "Merci." },
       ],
     },
   ],
-] as const;
+];
 
-await using trainer = await grad.trainers.create({
+const trainer = await grad.trainers.create({
   model: "qwen/qwen3-8b",
   maxCostUsd: 20,
 });
 
-for (const [index, batch] of batches.entries()) {
-  // Queue gradient calculation and weight update back to back
-  const fb = trainer.forwardBackward(batch, losses.crossEntropy());
-  const opt = trainer.optimStep(optim.adamW({ lr: "auto" }));
+try {
+  for (const [index, batch] of batches.entries()) {
+    // Queue gradient calculation and weight update back to back
+    const fb = trainer.forwardBackward(batch, losses.crossEntropy());
+    const opt = trainer.optimStep(optim.adamW({ lr: "auto" }));
 
-  // Wait for both ops, then log metrics to the training UI
-  const fbRes = await fb.result();
-  const optRes = await opt.result();
-  await trainer.logMetrics({ loss: fbRes.loss }, { step: optRes.step });
-  console.log(
-    `step=${index + 1} loss=${fbRes.loss.toFixed(4)} lr=${optRes.lr}`,
-  );
+    const fbRes = await fb;
+    const optRes = await opt;
+    await trainer.logMetrics({ loss: fbRes.loss }, { step: optRes.step });
+    console.log(
+      `step=${index + 1} loss=${fbRes.loss.toFixed(4)} lr=${optRes.lr}`,
+    );
+  }
+
+  const { artifact } = await trainer.export({ name: "my-lora" });
+  console.log(artifact.id);
+} finally {
+  await trainer.close();
 }
-
-// Export a versioned artifact once the loop finishes
-const { artifact } = await trainer.export({ name: "my-lora" }).result();
-console.log(artifact.ref);
 ```
 
   </DocsCodeTab>
@@ -123,14 +127,13 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
 
 	grad "github.com/Gradiated/grad/sdks/go"
 )
 
-func main() {
-	ctx := context.Background()
-	client := grad.NewClient(grad.WithAPIKey(os.Getenv("GRADIATED_API_KEY")))
+func run(ctx context.Context) error {
+	// Reads GRADIATED_API_KEY, or GRADIATED_PROFILE=local for a local stack
+	client := grad.NewClient()
 
 	batches := [][]grad.Datum{
 		{
@@ -154,7 +157,7 @@ func main() {
 		MaxCostUSD: 20,
 	})
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer trainer.Close(context.Background(), false)
 
@@ -163,27 +166,32 @@ func main() {
 		fb := trainer.ForwardBackward(ctx, batch, grad.CrossEntropy{})
 		opt := trainer.OptimStep(ctx, grad.AdamW{AutoLR: true})
 
-		// Wait for both ops, then log metrics to the training UI
 		fbRes, err := fb.Result(ctx)
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		optRes, err := opt.Result(ctx)
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		if _, err := trainer.LogMetrics(ctx, optRes.Step, map[string]float64{"loss": fbRes.Loss}); err != nil {
-			log.Fatal(err)
+			log.Printf("log metrics step=%d: %v", optRes.Step, err)
 		}
 		fmt.Printf("step=%d loss=%.4f lr=%v\n", i+1, fbRes.Loss, optRes.LR)
 	}
 
-	// Export a versioned artifact once the loop finishes
 	exported, err := trainer.Export(ctx, "my-lora").Result(ctx)
 	if err != nil {
+		return err
+	}
+	fmt.Println(exported.Artifact.ID)
+	return nil
+}
+
+func main() {
+	if err := run(context.Background()); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println(exported.Artifact.Ref())
 }
 ```
 
@@ -211,31 +219,39 @@ async fn train_loop(client: &Client) -> grad::Result<()> {
         ]),
     ]];
 
-    for (i, batch) in batches.iter().enumerate() {
-        // Queue gradient calculation and weight update back to back
-        let fb = trainer.forward_backward(batch, Loss::default()).await?;
-        let opt = trainer.optim_step(AdamW::auto(None)).await?;
+    let result: grad::Result<()> = async {
+        for (i, batch) in batches.iter().enumerate() {
+            // Queue gradient calculation and weight update back to back
+            let fb = trainer
+                .forward_backward(batch, Loss::CrossEntropy { scale: None })
+                .await?;
+            let opt = trainer.optim_step(AdamW::auto(None)).await?;
 
-        // Wait for both ops, then log metrics to the training UI
-        let fb_res = fb.result().await?;
-        let opt_res = opt.result().await?;
-        let metrics = BTreeMap::from([("loss".to_string(), fb_res.loss)]);
-        client
-            .trainers()
-            .log_metrics(&trainer.id, opt_res.step, &metrics, None)
-            .await?;
-        println!(
-            "step={} loss={:.4} lr={:?}",
-            i + 1,
-            fb_res.loss,
-            opt_res.lr
-        );
+            let fb_res = fb.result().await?;
+            let opt_res = opt.result().await?;
+            let metrics = BTreeMap::from([("loss".to_string(), fb_res.loss)]);
+            client
+                .trainers()
+                .log_metrics(&trainer.trainer().id, opt_res.step, &metrics, None)
+                .await?;
+            println!(
+                "step={} loss={:.4} lr={:?}",
+                i + 1,
+                fb_res.loss,
+                opt_res.lr
+            );
+        }
+
+        let exported = trainer.export(Some("my-lora")).await?.result().await?;
+        println!("{}", exported.artifact.id);
+        Ok(())
     }
+    .await;
 
-    // Export a versioned artifact once the loop finishes
-    let exported = trainer.export(Some("my-lora")).await?.result().await?;
-    println!("{}", exported.artifact.id);
-    trainer.close(false).await?;
+    // Always close the trainer so the GPU is released even if an op fails
+    let close_res = trainer.close(false).await;
+    result?;
+    close_res?;
     Ok(())
 }
 ```
@@ -247,15 +263,15 @@ All four SDKs support the same operations, so you can run training loops from yo
 
 ### Queue operations back to back
 
-Every trainer operation (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) runs on the worker in the order you submit it. Instead of blocking while the GPU finishes, each call returns a `Future` right away: a handle for the in-flight work that you wait on later with `.result()` (or `await`).
+Every trainer operation (`forward_backward`, `forward`, `optim_step`, `sample`, `snapshot`, `save_state`, `export`, `render`) runs on the worker in the order you submit it. Instead of blocking while the GPU finishes, each call returns a `Future` right away: a handle for the in-flight work that you wait on later with `.result()` (or by awaiting the handle directly in Python and TypeScript; in Rust, `.await` submits the op and `.result().await` waits for the GPU result).
 
 If you call `forward_backward(...).result()` before sending `optim_step(...)`, your script waits for the result to travel back over the network and then sends the next request. The GPU sits idle during that round trip on every step.
 
-Instead, queue `optim_step` before calling `.result()` on `forward_backward`. Both requests are already on the worker, so the GPU starts the weight update the moment gradients finish with no gap in between.
+Instead, queue `optim_step` before calling `.result()` on `forward_backward`. Both requests can reach the worker back to back, avoiding that client round-trip wait between gradients and the weight update.
 
 <DocsPipelineSchematic />
 
-Pass `lr="auto"` to `optim.AdamW` to use the base model's default learning rate schedule. Set `objective` to `"sft"` (the default), `"rl"`, or `"dpo"`, or pass a float if you want your own learning-rate schedule.
+Pass `lr="auto"` to `optim.AdamW` to use the base model's calibrated learning rate for `objective` (`"sft"` by default, `"rl"`, or `"dpo"`). For a custom schedule, pass the current learning rate as a float to `lr` on each step.
 
 Call `trainer.wait_ready()` if you want to wait for the worker to finish loading weights before timing your loop.
 
@@ -342,18 +358,18 @@ with client.open_sampler(model="qwen/qwen3-8b", max_cost_usd=5) as sampler:
         print(delta.text, end="", flush=True)
     print()
 
-    # Hot-swap a trained adapter onto the same warm GPU
+    # Hot-swap a trained adapter onto the same warm GPU (in Python, you can also pass an Artifact or Checkpoint object directly)
     swapped = sampler.sample(
         prompt,
         max_tokens=128,
-        weights="artifact:my-lora@latest",
+        weights="artifact:my-lora@2026-12-10-1",
     ).result()
     print(swapped.results[0].samples[0].text)
 ```
 
 ### Multi-turn rollouts
 
-In a multi-turn rollout, pass `{"continue": {"tokens": ..., "messages": ...}}` instead of re-rendering the whole conversation from text. `tokens` holds the trajectory so far, and `messages` includes the new `user` or `tool` reply.
+In a multi-turn rollout, pass `{"continue": {"tokens": ..., "messages": ...}}` instead of re-rendering the whole conversation from text. `tokens` holds the trajectory so far, and `messages` contains the full conversation history (including prior assistant responses) ending with the new `user` or `tool` reply.
 
 When the chat template extends `tokens` without changing earlier turns, the worker appends only the new turn tokens and sets `reset=False`. If the template rewrites earlier history (such as stripping old `<think>` blocks unless `preserve_thinking=True`), it renders fresh and sets `reset=True` so your loop can start a new training segment.
 
@@ -421,31 +437,31 @@ with client.trainers.create(model="qwen/qwen3-8b", max_cost_usd=20) as trainer:
         )
 ```
 
-Every RL `forward_backward` returns diagnostics on `fb.result().metrics`, including `entropy`, `kl_sample_train`, `ratio_mean`, `ratio_max`, `staleness_mean`, and `clip_fraction`.
+Every RL `forward_backward` returns diagnostics on `fb.result().metrics`, including `entropy`, `kl_sample_train`, `ratio_mean`, `ratio_max`, `staleness_mean`, and (for clipped losses like `PPO`, `StableReinforce`, and `CISPO`) `clip_fraction`.
 
-To hide rollout latency, set `max_snapshots=2` on `trainers.create(...)`, run step `N+1` rollouts against a snapshot in a background thread while step `N` trains, and use `losses.PPO(...)` to bound off-policy staleness.
+To hide rollout latency, set `max_snapshots=2` on `trainers.create(...)`, queue `trainer.snapshot()` before submitting step `N`'s training ops, run step `N+1` rollouts against that snapshot in a background thread while step `N` trains, and use `losses.PPO(...)` to bound off-policy staleness.
 
 ### Paper implementations
 
-We've implemented popular training methods using the Trainer API in the [paper library](/papers):
+We've implemented popular training methods using the Trainer API in the [paper library](/papers/):
 
-- [GRPO](/papers/grpo): Generate several answers to the same question and reinforce the ones that score above the group average.
-- [DAPO](/papers/dapo): Trains on questions with mixed outcomes and gives promising rare tokens more room to gain probability.
-- [Dr. GRPO](/papers/dr-grpo): Keeps long mistakes from getting a lighter penalty per token.
-- [CISPO](/papers/cispo): Lets useful tokens keep contributing when clipped ratios would stop reinforcing them.
-- [GSPO](/papers/gspo): Makes one clipping decision for the whole answer when individual token probabilities are noisy.
-- [GKD](/papers/gkd): The student writes its own answer and learns what the teacher would predict next at each step.
-- [SDFT](/papers/sdft): Helps a model learn to answer on its own by using a version of itself that sees a worked example as its teacher.
+- [GRPO](/papers/grpo/): Generate several answers to the same question and reinforce the ones that score above the group average.
+- [DAPO](/papers/dapo/): Trains on questions with mixed outcomes and gives promising rare tokens more room to gain probability.
+- [Dr. GRPO](/papers/dr-grpo/): Keeps long mistakes from getting a lighter penalty per token.
+- [CISPO](/papers/cispo/): Lets useful tokens keep contributing when clipped ratios would stop reinforcing them.
+- [GSPO](/papers/gspo/): Makes one clipping decision for the whole answer when individual token probabilities are noisy.
+- [GKD](/papers/gkd/): The student writes its own answer and learns what the teacher would predict next at each step.
+- [SDFT](/papers/sdft/): Helps a model learn to answer on its own by using a version of itself that sees a worked example as its teacher.
 
 ## Distillation
 
 In on-policy distillation, the student writes its own answer and a teacher scores those completion tokens. The Python SDK includes three helpers built on the Trainer API:
 
-| Helper                                 | What it does                                                                                           |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `OnPolicyDistiller`                    | Scores student rollouts with a teacher (`TrainerTeacher`, `SnapshotTeacher`, or `OpenAITeacher`)       |
-| `PromptDistiller`                      | Bakes a long system prompt into the LoRA by scoring bare student rollouts under the full system prompt |
-| `SelfDistiller` ([SDFT](/papers/sdft)) | Shows the teacher a hint or worked example while the student sees only the question                    |
+| Helper                                  | What it does                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `OnPolicyDistiller`                     | Scores student rollouts with a teacher (`TrainerTeacher`, `SnapshotTeacher`, or `OpenAITeacher`)       |
+| `PromptDistiller`                       | Bakes a long system prompt into the LoRA by scoring bare student rollouts under the full system prompt |
+| `SelfDistiller` ([SDFT](/papers/sdft/)) | Shows the teacher a hint or worked example while the student sees only the question                    |
 
 When the teacher uses `"base"` or `"initial"` weights on the same trainer, scoring runs on the same GPU without loading a second copy of the model.
 
@@ -514,6 +530,8 @@ from grad import Grad, Record, losses, optim
 
 
 class MeanLogprobLoss(losses.CustomLoss):
+    outputs = ("logprobs",)
+
     # Runs locally in PyTorch over per-token log-probs returned from the GPU
     def compute(self, data, out) -> torch.Tensor:
         return -torch.stack(
@@ -569,7 +587,7 @@ with client.trainers.create(
 
     # Save resumable state (checkpoint) and publish immutable weights (artifact)
     ckpt = trainer.save_state(name="warmup-step-1", ttl_s=604800).result().checkpoint
-    sft_artifact = trainer.export("warmup-sft").result().artifact
+    sft_artifact = trainer.export(name="warmup-sft").result().artifact
 
 # Remove the TTL to keep a verified checkpoint permanently
 ckpt.update(ttl_s=None, metadata={"stage": "verified"})

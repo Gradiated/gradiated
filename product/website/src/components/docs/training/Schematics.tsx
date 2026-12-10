@@ -184,21 +184,20 @@ export const PipelineSchematic = (): ReactElement => {
 type Token = {
   text: string;
   role: "user" | "assistant" | "tool";
-  turn: number;
 };
 
 const TOKENS: Token[] = [
-  { text: "Count", role: "user", turn: 0 },
-  { text: "users", role: "user", turn: 0 },
-  { text: "sql(", role: "assistant", turn: 0 },
-  { text: "SELECT", role: "assistant", turn: 0 },
-  { text: "COUNT", role: "assistant", turn: 0 },
-  { text: ")", role: "assistant", turn: 0 },
-  { text: "rows:", role: "tool", turn: 0 },
-  { text: "42", role: "tool", turn: 0 },
-  { text: "There", role: "assistant", turn: 1 },
-  { text: "are", role: "assistant", turn: 1 },
-  { text: "42.", role: "assistant", turn: 1 },
+  { text: "Count", role: "user" },
+  { text: "users", role: "user" },
+  { text: "sql(", role: "assistant" },
+  { text: "SELECT", role: "assistant" },
+  { text: "COUNT", role: "assistant" },
+  { text: ")", role: "assistant" },
+  { text: "rows:", role: "tool" },
+  { text: "42", role: "tool" },
+  { text: "There", role: "assistant" },
+  { text: "are", role: "assistant" },
+  { text: "42.", role: "assistant" },
 ];
 
 export const DatumAnatomy = (): ReactElement => (
@@ -254,12 +253,13 @@ export const DatumAnatomy = (): ReactElement => (
       </table>
     </div>
     <figcaption className="gr-dx-caption">
-      One datum, one index per token: every per-token array has the same length,
-      so column <code>i</code> describes predicting <code>tokens[i]</code> from{" "}
-      <code>tokens[:i]</code>. Model tokens carry <code>weights = 1.0</code>;
-      the prompt, tool output, and index <code>0</code> stay at <code>0.0</code>
-      . In RL, <code>advantages</code> repeats the rollout's advantage{" "}
-      <code>A</code> across the tokens it applies to.
+      One multi-turn datum (<code>train_on=&quot;all_assistant&quot;</code>),
+      one index per token: every per-token array has the same length, so column{" "}
+      <code>i</code> describes predicting <code>tokens[i]</code> from{" "}
+      <code>tokens[:i]</code>. Assistant tokens carry <code>weights = 1.0</code>
+      ; the prompt, tool output, and index <code>0</code> stay at{" "}
+      <code>0.0</code>. In RL, <code>advantages</code> repeats the rollout's
+      advantage <code>A</code> across the tokens it applies to.
     </figcaption>
   </figure>
 );

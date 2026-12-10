@@ -14,7 +14,7 @@ A **trajectory** is a recorded model interaction: input messages, assistant outp
 
 ## Start from chat messages
 
-Push plain `{"messages": [...]}` records — no wrapper schema required. By default, the final assistant turn is the training target and everything before it is the prompt.
+Push plain `{"messages": [...]}` records with no wrapper schema required. By default, the final assistant turn is the training target and everything before it is the prompt.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -77,17 +77,17 @@ grad datasets push support-sft ./train.jsonl
 
 `client.datasets.push(name, ...)` creates the dataset if missing and appends otherwise. Small pushes send one inline request, while larger multi-chunk pushes gzip and upload once via `/v1/uploads` (`upload_id`) so they commit atomically as a single dataset version. It accepts dicts, `Trajectory` objects, or a `.jsonl`/`.json`/`.parquet` path. Delete unreferenced datasets anytime with `client.datasets.delete(name)` (`grad datasets delete <name>`). Optional per-record keys:
 
-- **`tools`** — OpenAI-format tool definitions. Assistant `tool_calls` and `tool` messages train natively.
-- **`session_id`** — groups related turns so they always land on the same side of the train/eval split.
-- **`scores`** — known outcome metrics, e.g. `{"tests_passed": 1.0}`.
-- **`timestamp`** — ISO 8601 event time (enables date-range filtering).
-- **`metadata`** — arbitrary key-value tags (`model`, `env`, `version`). Unknown top-level keys are rejected on direct push; put custom fields under `metadata`.
+- **`tools`:** OpenAI-format tool definitions. Assistant `tool_calls` and `tool` messages train natively.
+- **`session_id`:** Groups related turns so they always land on the same side of the train/eval split.
+- **`scores`:** Known outcome metrics, e.g. `{"tests_passed": 1.0}`.
+- **`timestamp`:** ISO 8601 event time (enables date-range filtering).
+- **`metadata`:** Arbitrary key-value tags (`model`, `env`, `version`). Unknown top-level keys are rejected on direct push; put custom fields under `metadata`.
 
 To control which turns receive loss, pass `train_on="all_assistant"` on the recipe or set `"train": true|false` on individual assistant messages. Preview exact token masks before training with `grad render <dataset> --model qwen/qwen3-8b`.
 
 ## Import a Hugging Face dataset
 
-Import public or gated Hugging Face Hub datasets directly on the server — nothing downloads to your machine:
+Import public or gated Hugging Face Hub datasets directly on the server. Nothing downloads to your machine:
 
 ```python
 from grad import Grad
@@ -97,7 +97,7 @@ chats = client.datasets.from_hf("HuggingFaceH4/ultrachat_200k", split="train_sft
 print(chats.count())
 ```
 
-Datasets with a `messages` column — as well as standard ShareGPT/OpenHermes (`conversations`), Alpaca (`instruction`/`input`/`output`), and QA/Math (`question`/`answer`, `problem`/`solution`) layouts — are auto-detected with zero mapping. For custom schemas, map columns (including dotted paths like `data.question`) to the fields your recipe expects:
+Datasets with a `messages` column (as well as standard ShareGPT/OpenHermes (`conversations`), Alpaca (`instruction`/`input`/`output`), and QA/Math (`question`/`answer`, `problem`/`solution`) layouts) are auto-detected with zero mapping. For custom schemas, map columns (including dotted paths like `data.question`) to the fields your recipe expects:
 
 | Training data                         | Column mapping                                          |
 | ------------------------------------- | ------------------------------------------------------- |
@@ -251,7 +251,7 @@ curl "$GRADIATED_BASE_URL/v1/datasets/diff-merge-gold/records" \
 
 ## Import from files
 
-Upload JSONL, JSON, or Parquet exports into a dataset. `grad` auto-detects OpenAI chat JSONL, `grad.trajectory/1`, OpenTelemetry, Langfuse, LangSmith, Braintrust, and PostHog exports — mapping messages, tool calls, sessions, models, and scores automatically. Pass `--format` only to force a specific parser.
+Upload JSONL, JSON, or Parquet exports into a dataset. `grad` auto-detects OpenAI chat JSONL, `grad.trajectory/1`, OpenTelemetry, Langfuse, LangSmith, Braintrust, and PostHog exports, mapping messages, tool calls, sessions, models, and scores automatically. Pass `--format` only to force a specific parser.
 
 <DocsCodeTabs>
   <DocsCodeTab label="Python">
@@ -301,7 +301,7 @@ grad import ./traces.parquet --format otel --dataset support-prod --json
   </DocsCodeTab>
 </DocsCodeTabs>
 
-The import summary reports `imported_count`, `dropped_count`, and every key found under `scores`. Note that file imports are point-in-time snapshots — use a [source](#sync-from-observability-providers) if you want late user feedback to fold in automatically.
+The import summary reports `imported_count`, `dropped_count`, and every key found under `scores`. Note that file imports are point-in-time snapshots; use a [source](#sync-from-observability-providers) if you want late user feedback to fold in automatically.
 
 ## Score and filter datasets
 
@@ -402,7 +402,7 @@ grad datasets filter support-prod --score 'resolved>=0.8' --name support-good
 
 A scoring job is an eval (`mode: "score"`): inspect progress anytime with `grad evals get <id>`. Local Python `Scorer` functions work too (`wait()` executes them locally).
 
-For custom logic a field filter can't express, pass a predicate function — the SDK streams records, evaluates your predicate locally, and saves the matching IDs as a server-side view:
+For custom logic a field filter can't express, pass a predicate function. The SDK streams records, evaluates your predicate locally, and saves the matching IDs as a server-side view:
 
 ```python
 short_chats = dataset.filter(lambda t: len(t.input.messages) <= 6)
@@ -495,15 +495,15 @@ grad sources list
 | LangSmith               | `langsmith`            | `langsmith`                           | [LangSmith](/docs/training/integrations/langsmith/)             |
 | Braintrust              | `braintrust`           | `braintrust`                          | [Braintrust](/docs/training/integrations/braintrust/)           |
 | PostHog                 | `posthog`              | `posthog`                             | [PostHog](/docs/training/integrations/posthog/)                 |
-| OpenAI chat fine-tuning | `openai_chat`          | — (`dataset.push()`)                  |                                                                 |
-| Native schema           | `grad_trajectories`    | — (`dataset.push()`)                  |                                                                 |
-| Hugging Face Hub        | —                      | — (`grad datasets import hf`)         | [Import a Hugging Face dataset](#import-a-hugging-face-dataset) |
+| OpenAI chat fine-tuning | `openai_chat`          | - (`dataset.push()`)                  |                                                                 |
+| Native schema           | `grad_trajectories`    | - (`dataset.push()`)                  |                                                                 |
+| Hugging Face Hub        | -                      | - (`grad datasets import hf`)         | [Import a Hugging Face dataset](#import-a-hugging-face-dataset) |
 
 Braintrust and PostHog require `--project` (Braintrust project ID/name; numeric PostHog project ID). OpenTelemetry GenAI exports import with `--format otel`. Automatic gateway capture via the `gradiated` source is coming soon on Gradiated Cloud.
 
 ## Send feedback from production
 
-`grad` intentionally has no separate feedback API — log user ratings, test outcomes, and human corrections in the observability tool you already use, tagged with model and version, and let your source sync them into the next dataset version:
+`grad` intentionally has no separate feedback API. Log user ratings, test outcomes, and human corrections in the observability tool you already use, tagged with model and version, and let your source sync them into the next dataset version:
 
 <DocsCodeTabs>
   <DocsCodeTab label="Langfuse">
@@ -594,10 +594,10 @@ Every record requires `messages` (or `input.messages`). Add only the fields your
 
 | Recipe                       | Required / helpful extra fields                                                                                                                                                                           |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`SFTRecipe`**              | None — the final assistant turn is the target. `expected_output` is used as the completion only when no assistant turn is present (existing assistant turns, including CoT turns, are never overwritten). |
+| **`SFTRecipe`**              | None; the final assistant turn is the target. `expected_output` is used as the completion only when no assistant turn is present (existing assistant turns, including CoT turns, are never overwritten).  |
 | **`GRPORecipe`**             | Prompt (`messages` or `prompt`) and ground-truth `expected_output` checked by your chosen built-in validator (`math`, `exact_match`, `contains`, `final_number`, `choice`, `json`, `non_empty`, `regex`). |
 | **`DecisionModelRecipe`**    | `state`, `questions` (validated upfront against `choice` / `noul` / `score`), and `expected_output`                                                                                                       |
-| **`RouterRecipe`**           | `metadata.model`, `scores`, and optional `metrics.cost_usd` — or pass `models=` and a `Judge` to label automatically                                                                                      |
+| **`RouterRecipe`**           | `metadata.model`, `scores`, and optional `metrics.cost_usd`, or pass `models=` and a `Judge` to label automatically                                                                                       |
 | **`DPORecipe`**              | `prompt`, `chosen`, and `rejected` (or paired `group_id` records with `role="chosen"` / `role="rejected"`)                                                                                                |
 | **Multi-turn conversations** | `session_id` so turns from one conversation never split across train and eval                                                                                                                             |
 

@@ -132,7 +132,7 @@ export const rlReasoningPapers: PaperGuide[] = [
     primitives: [
       { label: "RL & GRPO recipe", href: "/docs/training/recipes/rl-agents/" },
       { label: "Observability", href: "/docs/training/observability/" },
-      { label: "Custom loops & Trainer", href: "/docs/training/custom-loops/" },
+      { label: "Custom loops & Trainer", href: "/docs/training/trainer-api/" },
     ],
     codeLabel: "train.py",
     codeLanguage: "python",
@@ -383,7 +383,7 @@ Estimate  ~28 min · ~$2.20 · max_steps=80 · warnings: 0`,
       },
     ],
     primitives: [
-      { label: "Custom loops & Trainer", href: "/docs/training/custom-loops/" },
+      { label: "Custom loops & Trainer", href: "/docs/training/trainer-api/" },
       {
         label: "Advanced RL objectives",
         href: "/docs/training/advanced-objectives/",
@@ -845,7 +845,7 @@ Estimate  ~24 min · ~$1.90 · max_steps=80 · warnings: 0`,
     primitives: [
       {
         label: "Custom loops & CustomLoss",
-        href: "/docs/training/custom-loops/",
+        href: "/docs/training/trainer-api/",
       },
       {
         label: "Advanced RL objectives",
@@ -1057,7 +1057,7 @@ Budget    max_cost_usd=$15.00 · total_steps=80 · est. ~42 min (~$4.20)`,
       },
     ],
     primitives: [
-      { label: "Built-in losses.CISPO", href: "/docs/training/custom-loops/" },
+      { label: "Built-in losses.CISPO", href: "/docs/training/trainer-api/" },
       {
         label: "Advanced RL objectives",
         href: "/docs/training/advanced-objectives/",
@@ -1479,7 +1479,7 @@ Estimate  ~18 min · ~$1.45 · max_steps=80 · warnings: 0`,
     primitives: [
       {
         label: "Custom loops & CustomLoss",
-        href: "/docs/training/custom-loops/",
+        href: "/docs/training/trainer-api/",
       },
       {
         label: "Advanced objectives",

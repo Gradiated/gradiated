@@ -1,7 +1,7 @@
 # Building an environment from traces
 
 <DocsLead>
-  Turn existing production logs into a verifiable RL environment — starting with
+  Turn existing production logs into a verifiable RL environment, starting with
   plain prompt/rubric grading and adding mock tools or containers only when
   needed.
 </DocsLead>
@@ -16,7 +16,7 @@ You don't need Docker sandboxes on day one. Progress through three levels using 
 
 ## Step 0: Filter to prompts with learning signal
 
-Prompts the model already solves 100% of the time — or never solves — produce zero advantage variance in RL. Score your traces once and keep failures, escalations, and human corrections:
+Prompts the model already solves 100% of the time, or never solves, produce zero advantage variance in RL. Score your traces once and keep failures, escalations, and human corrections:
 
 ```python
 from grad import Grad, Judge

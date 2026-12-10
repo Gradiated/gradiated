@@ -18,7 +18,7 @@ import DocsServiceTiers from "../docs/service-tiers.mdx";
 import DocsSystemOneSdk from "../docs/systemone-sdk.mdx";
 import DocsTrainingAdvancedObjectives from "../docs/training/advanced-objectives.mdx";
 import DocsTrainingChangelog from "../docs/training/changelog.mdx";
-import DocsTrainingCustomLoops from "../docs/training/custom-loops.mdx";
+import DocsTrainingTrainerApi from "../docs/training/trainer-api.mdx";
 import DocsTrainingDeploying from "../docs/training/deploying.mdx";
 import DocsTrainingErrors from "../docs/training/errors.mdx";
 import DocsTrainingObservability from "../docs/training/observability.mdx";
@@ -128,10 +128,11 @@ export const documents = {
     path: "/docs/training/deploying/",
     Component: DocsTrainingDeploying,
   },
-  "training-custom-loops": {
-    title: "Custom loops (soon)",
-    path: "/docs/training/custom-loops/",
-    Component: DocsTrainingCustomLoops,
+  "training-trainer-api": {
+    title: "Build custom loops with the Trainer API",
+    sidebarLabel: "Trainer API",
+    path: "/docs/training/trainer-api/",
+    Component: DocsTrainingTrainerApi,
   },
   "training-advanced-objectives": {
     title: "Advanced objectives (soon)",
@@ -294,7 +295,7 @@ export const navigation: Array<{ heading: string; items: DocsPageKey[] }> = [
   },
   {
     heading: "Advanced",
-    items: ["training-self-hosting"],
+    items: ["training-trainer-api", "training-self-hosting"],
   },
   {
     heading: "Inference",
@@ -324,6 +325,7 @@ export const legacyPaths: Record<string, string> = {
   "/docs/migrate/": documents.quickstart.path,
   "/docs/streaming/": documents["openai-sdk"].path,
   "/docs/tool-calling/": documents["openai-sdk"].path,
+  "/docs/training/custom-loops/": documents["training-trainer-api"].path,
   "/docs/training/endpoints/": documents["training-deploying"].path,
   "/docs/training/recipes/classifier/": documents["recipe-decision-model"].path,
   "/docs/training/recipes/sft-dpo/": documents["recipe-sft"].path,

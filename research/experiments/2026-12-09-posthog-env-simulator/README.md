@@ -91,6 +91,60 @@ There is no ask-user tool in these runs, so "open-ended" means free-form shell c
   - The search returns a realistic 20-row dump of unrelated entries and never surfaces the new note.
   - This matches the training data, where searches return the team's existing store. The simulator learned the format of the store, not read-after-write consistency.
 
+## Probe: fidelity, collapse and variability (measured, Dec 10 2026)
+
+[probe.py](probe.py) runs one sample-only session and switches between the base model and the exported LoRA. It uses 52 held-out calls from unseen teams: 4 for each of the 12 most frequent tools, plus scratchpad search.
+
+- Each call gets a greedy output and 8 samples at temperature 1 (max 1,024 tokens).
+- Lookup and open-ended calls also get a swap test: the call is replaced by another call of the same tool while the context stays the same.
+- Similarity is `difflib` ratio on the first 2,500 characters.
+- Cost: $4.35. A first attempt stopped at its $8 cap after spending $2.16, because sampling bills the prompt once per sample.
+
+| metric | base | SFT | real responses |
+|---|---|---|---|
+| greedy similarity to real response | 0.21 | 0.57 | 1 |
+| greedy exact match | 0.00 | 0.21 | 1 |
+| greedy first line (header/format) matches | 0.06 | 0.60 | 1 |
+| output changes when the call is swapped | 0.73 | 0.95 | |
+| cross-call similarity (same tool, different calls) | 0.37 | 0.38 | 0.40 |
+| copies an earlier context response (≥ 0.9 similar) | 25% | 0% | 0% |
+| text covered by training-response shingles | 0.29 | 0.40 | 0.43 |
+| greedy outputs ending in a repetition loop | 2 / 52 | **8 / 52** | 0 |
+| sampled outputs ending in a repetition loop | 0 / 416 | 11 / 416 | |
+| distinct samples (of 8) | 0.97 | 0.82 | |
+| mean pairwise similarity of samples | 0.25 | 0.54 | |
+| mean sample similarity to real / best of 8 | 0.14 / 0.28 | 0.54 / 0.67 | |
+| ρ(sample agreement, greedy accuracy) | −0.13 | **0.78** | |
+
+Per tool (SFT greedy similarity to real / pairwise similarity of samples / distinct samples of 8):
+
+| tool | sim | pairwise | distinct |
+|---|---|---|---|
+| ToolSearch, task_summary_update | 1.00 | 1.00 | 1 of 8 (deterministic, all exact) |
+| scratchpad-remember (echo of the write) | 0.98 | 0.93 | 8 of 8 |
+| scout-notes-list | 0.97 | 0.97 | 8 of 8 |
+| posthog info (schema) | 0.74 | 0.81 | 6.5 of 8 |
+| execute-sql | 0.56 | 0.34 | 8 of 8 (header always right; row counts vary) |
+| bash gh / git / loop / other | 0.38–0.46 | 0.22–0.49 | 5–8 of 8 |
+| bash search / read | 0.16–0.27 | 0.15–0.26 | 8 of 8 |
+| scratchpad-search | 0.10 | 0.17 | 8 of 8 |
+
+### What the probe shows
+
+- **No global collapse.**
+  - SFT outputs depend on the call: a swapped call changes the output 95% of the time.
+  - Outputs for different calls are no more alike than the real responses are (0.38 vs 0.40).
+  - The model never copies an earlier response from the context, while the base model does in 25% of calls.
+  - Verbatim overlap with training responses matches what real responses share with training (0.40 vs 0.43). Generated text has no long verbatim copies of other teams' notes: the longest run is ~120 characters, against 164 for real responses.
+- **Variability tracks how predictable each tool is.**
+  - Acknowledgement tools collapse to one output, which is correct because they are deterministic.
+  - Lookups stay diverse. Sample agreement predicts greedy accuracy (ρ = 0.78; base −0.13), so sample spread can serve as a usable confidence signal.
+  - Best-of-8 similarity (0.67) is higher than greedy (0.57).
+- **Collapse modes that do occur:**
+  1. **Greedy repetition loops** on long free-form outputs (git, gh, grep and file reads), e.g. a repeated `warning: redirecting …` line or file path. Temperature-1 sampling loops less often (2.6%).
+  2. **Scratchpad search falls back to the most common training shape.** For 3 of 4 calls the greedy answer is a full 20-row page of plausible but invented entries, even when the real store returned 0 rows; samples return 20 rows in 22 of 32 cases. SQL calls with empty real results also often get invented rows when sampled (two calls: greedy 0 and 20 rows; samples 0–21 rows). The model has no signal that a result should be empty.
+  3. **File contents and search hits are invented.** `sed`, `cat` and `grep` outputs are plausible code, not the real file, because the simulator never sees the repository (similarity 0.16–0.27).
+
 ## Takeaways
 
 - SFT cuts held-out NLL by 56% (PPL 18.4 → 3.6). Most of the gain arrives within 0.2 epochs, and the second epoch adds about 1%.

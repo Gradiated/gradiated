@@ -114,6 +114,137 @@ export type AnalyticsGroup = keyof typeof groupSchemas;
 export type GroupProperties<Group extends AnalyticsGroup> = z.infer<
   (typeof groupSchemas)[Group]
 >;
+
+export const cliCommandPropertiesSchema = z.strictObject({
+  command: z
+    .string()
+    .regex(/^[a-z0-9]+(?:[ -][a-z0-9]+){0,3}$/)
+    .max(64),
+  command_group: z.enum([
+    "local",
+    "auth",
+    "data",
+    "sources",
+    "integrations",
+    "train",
+    "eval",
+    "artifacts",
+    "deploy",
+    "envs",
+    "proxy",
+    "ui",
+    "docs",
+    "tools",
+    "telemetry",
+    "other",
+  ]),
+  cli_version: z.string().regex(/^[0-9A-Za-z.+-]{1,40}$/),
+  os: z.enum(["macos", "linux", "windows", "other"]),
+  arch: z.enum(["aarch64", "x86_64", "other"]),
+  install_method: z.enum(["homebrew", "cargo", "binary", "unknown"]),
+  target_mode: z.enum(["cloud", "self_hosted", "local", "none"]),
+  is_ci: z.boolean(),
+  is_tty: z.boolean(),
+  is_first_run: z.boolean(),
+  output_format: z.enum(["human", "json"]),
+  duration_ms: z.number().int().min(0).max(86_400_000),
+  exit_code: z.number().int().min(0).max(255),
+  outcome: z.enum(["ok", "error", "interrupted"]),
+  error_kind: z
+    .enum([
+      "usage",
+      "auth",
+      "not_found",
+      "conflict",
+      "unavailable",
+      "run_failed",
+      "regression",
+      "error_rate",
+      "network",
+      "interrupted",
+      "other",
+    ])
+    .nullable(),
+  auth_method: z.enum(["browser", "device", "api_key"]).optional(),
+  local_detach: z.boolean().optional(),
+  local_build: z.boolean().optional(),
+  local_dev_models: z.boolean().optional(),
+  local_gpu: z.boolean().optional(),
+  format: z
+    .enum([
+      "auto",
+      "jsonl",
+      "json",
+      "parquet",
+      "otel",
+      "langfuse",
+      "posthog",
+      "braintrust",
+      "langsmith",
+      "phoenix",
+      "gradiated",
+      "openai_chat",
+      "grad_trajectories",
+      "files",
+      "tar",
+      "url",
+      "other",
+    ])
+    .optional(),
+  provider: z
+    .enum([
+      "langfuse",
+      "langsmith",
+      "braintrust",
+      "posthog",
+      "phoenix",
+      "gradiated",
+      "huggingface",
+      "wandb",
+      "mlflow",
+      "other",
+    ])
+    .optional(),
+  recipe: z
+    .enum([
+      "router",
+      "sft",
+      "dpo",
+      "rl",
+      "grpo",
+      "embedding",
+      "classifier",
+      "decision-model",
+      "cartridge",
+      "distill",
+      "reward-model",
+      "other",
+    ])
+    .optional(),
+  wait: z.boolean().optional(),
+  has_max_cost: z.boolean().optional(),
+  has_trainfile: z.boolean().optional(),
+  shell: z
+    .enum(["bash", "zsh", "fish", "powershell", "elvish", "other"])
+    .optional(),
+  eval_mode: z.enum(["dataset", "env", "local", "other"]).optional(),
+});
+
+export const anonymousEventSchemas = {
+  cli_command: cliCommandPropertiesSchema,
+} as const;
+
+export type AnonymousAnalyticsEvent = keyof typeof anonymousEventSchemas;
+export type AnonymousEventProperties<Event extends AnonymousAnalyticsEvent> =
+  z.infer<(typeof anonymousEventSchemas)[Event]>;
+
+export const cliTelemetryPayloadSchema = z.strictObject({
+  install_id: z.string().uuid(),
+  event_id: z.string().uuid().optional(),
+  event: z.literal("cli_command"),
+  properties: anonymousEventSchemas.cli_command,
+});
+export type CliTelemetryPayload = z.infer<typeof cliTelemetryPayloadSchema>;
 export type AnalyticsGroups = { organization?: string; workspace?: string };
 export type WorkspaceEvent = {
   [Event in AnalyticsEvent]: EventProperties<Event> extends {

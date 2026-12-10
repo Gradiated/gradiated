@@ -33,6 +33,7 @@ import type { SlackConnect } from "./slack/connect.js";
 import { registerGithubInstallationRoutes } from "./routes/github-installations.js";
 import type { GithubInstallations } from "./github/installations.js";
 import { registerUsageRoutes } from "./routes/usage.js";
+import { registerCliTelemetryRoutes } from "./routes/cli-telemetry.js";
 import { registerWaitlistRoutes } from "./routes/waitlist.js";
 import { registerWizardRoutes } from "./routes/wizard.js";
 import { registerGenerationRoutes } from "./routes/generations.js";
@@ -146,6 +147,7 @@ export const createApp = ({
 
   app.use("/api/*", apiRateLimit());
   app.use("/api/v1/waitlist", apiRateLimit(10));
+  app.use("/api/v1/cli/telemetry", apiRateLimit(120));
   app.use("/api/v1/shared-reports/*", apiRateLimit(120));
   for (const [path, limit] of ONBOARDING_RATE_LIMITS)
     app.use(
@@ -269,6 +271,7 @@ export const createApp = ({
     waitlist: services.waitlist,
     sendWelcome: sendWaitlistWelcome,
   });
+  registerCliTelemetryRoutes(app);
   registerWizardRoutes(app, {
     organizations: services.organizations,
     billingAccounts: services.catalogBilling,

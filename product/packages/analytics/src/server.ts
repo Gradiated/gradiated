@@ -1,8 +1,11 @@
 import {
+  anonymousEventSchemas,
   createAnalytics,
   groupSchemas,
   type AnalyticsEvent,
   type AnalyticsGroup,
+  type AnonymousAnalyticsEvent,
+  type AnonymousEventProperties,
   type EventProperties,
   type GroupProperties,
 } from "./index.js";
@@ -116,6 +119,29 @@ export const createPostHogServer = ({
         },
         crypto.randomUUID(),
       );
+    },
+    trackAnonymous: <Event extends AnonymousAnalyticsEvent>(
+      distinctId: string,
+      event: Event,
+      properties: AnonymousEventProperties<Event>,
+      eventId?: string,
+    ): boolean => {
+      const parsed = anonymousEventSchemas[event].safeParse(properties);
+      if (!parsed.success) return false;
+
+      enqueue(
+        distinctId,
+        event,
+        {
+          ...parsed.data,
+          schema_version: 1,
+          source: "cli",
+          $process_person_profile: false,
+          $ip: null,
+        },
+        eventId ?? crypto.randomUUID(),
+      );
+      return true;
     },
     flush: async () => {
       await Promise.all(pending);

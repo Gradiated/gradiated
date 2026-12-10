@@ -34,7 +34,7 @@ export const ONBOARDING_BANNER_HEIGHT = "4rem";
 
 /* Above the whole console, sidebar included, until onboarding is done. Not
    dismissible: it goes when the last task does. Teary Chippy peeping up,
-   then the ask, then the way in. */
+   then the ask, which is the way in. */
 export const OnboardingBanner = ({
   tasks,
 }: {
@@ -50,16 +50,15 @@ export const OnboardingBanner = ({
     <span className="relative h-full w-[100px] shrink-0">
       <SadChippy className="absolute top-2 left-0 h-[94px] w-[100px]" />
     </span>
-    <span className="truncate">
-      Chippy wants you to complete the onboarding.
-    </span>
     <Link
-      className="onboarding-banner-link ml-4 flex shrink-0 items-center gap-2"
+      className="onboarding-banner-link flex min-w-0 items-center gap-2"
       {...(tasks.organizationPending
         ? { to: "/onboarding", search: { step: "organization" } }
         : { to: "/quickstart" })}
     >
-      Start now
+      <span className="truncate">
+        Chippy wants you to complete the onboarding
+      </span>
       <PixelArrow />
     </Link>
   </div>

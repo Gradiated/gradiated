@@ -108,10 +108,9 @@ export const createReconciler = (
   // - Permanently silent/dead VMs are deleted once missing for bootTimeoutMs.
   const missingSince = new Map<string, number>();
   const pendingLaunches = new Map<string, number>();
-  // Remember regions that recently hit capacity exhaustion or spawned STOPPED
-  // VMs (Nebius creates instances in STOPPED state when a region lacks GPUs)
-  // so subsequent ticks immediately spill over to the next region.
+  // Nebius can return 200 OK and create a STOPPED VM when a region lacks GPUs.
   const regionCooldownUntil = new Map<string, number>();
+  const seenStoppedVms = new Set<string>();
   const nowFn = deps.now ?? Date.now;
   const postRevokeConfirmMs =
     config.postRevokeConfirmMs ?? DEFAULT_POST_REVOKE_CONFIRM_MS;
@@ -382,17 +381,23 @@ export const createReconciler = (
 
       const launched: ReconcileResult["launched"] = [];
       const deleted: ReconcileResult["deleted"] = [];
-      const exhausted = new Set<string>();
+      const newlyExhausted = new Set<string>();
+      const skipRegions = new Set<string>();
       for (const [region, until] of regionCooldownUntil) {
         if (now < until) {
-          exhausted.add(region);
+          skipRegions.add(region);
         } else {
           regionCooldownUntil.delete(region);
         }
       }
+      for (const id of seenStoppedVms) {
+        if (!activeIds.has(id)) seenStoppedVms.delete(id);
+      }
       for (const vm of activeVms) {
-        if (isStoppedState(vm)) {
-          exhausted.add(vm.region);
+        if (isStoppedState(vm) && !seenStoppedVms.has(vm.id)) {
+          seenStoppedVms.add(vm.id);
+          skipRegions.add(vm.region);
+          newlyExhausted.add(vm.region);
           regionCooldownUntil.set(vm.region, now + REGION_COOLDOWN_MS);
         }
       }
@@ -414,7 +419,11 @@ export const createReconciler = (
         const toLaunch = Math.min(deficit, headroom, config.maxLaunchesPerTick);
         for (let i = 0; i < toLaunch; i++) {
           try {
-            const created = await launchOne(config.regions, exhausted);
+            const beforeSkip = new Set(skipRegions);
+            const created = await launchOne(config.regions, skipRegions);
+            for (const r of skipRegions) {
+              if (!beforeSkip.has(r)) newlyExhausted.add(r);
+            }
             if (!created) break;
             launched.push(created);
           } catch (error) {
@@ -581,7 +590,7 @@ export const createReconciler = (
         burstCount: activeVms.length + launched.length - deleted.length,
         launched,
         deleted,
-        exhaustedRegions: [...exhausted],
+        exhaustedRegions: [...newlyExhausted],
         errors,
       };
     },

@@ -43,6 +43,7 @@ export interface TrainingUsagePoint {
 
 const MAX_SERIES_DAYS = 400;
 
+// UsageSummary returns [from, to) ISO timestamps (exclusive `to`); date-only bounds are inclusive.
 const parseDailyBounds = (bounds: {
   from: string;
   to: string;
@@ -80,6 +81,7 @@ export const dailyTrainingUsageSeries = (
   const byDay = new Map<string, { cost: number; tokens: number }>();
   for (const group of groups) {
     if (!group.key) continue;
+
     const key = group.key.slice(0, 10);
     const existing = byDay.get(key);
     if (existing) {

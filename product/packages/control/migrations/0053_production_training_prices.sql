@@ -1,6 +1,4 @@
--- Production training price list. Replaces pv_training_2026_11_30_v2_placeholder
--- with non-placeholder per-million-token training prices (placeholder = false)
--- while carrying over all inference: SKUs used for eval estimates and judges.
+-- Production training prices (placeholder = false); carries over inference: SKUs for eval estimates and judges.
 INSERT INTO "price_lists" ("id", "product", "effective_at", "placeholder")
 VALUES ('pv_training_2026_12_10', 'training', '2026-12-10T00:00:00Z', false);
 --> statement-breakpoint

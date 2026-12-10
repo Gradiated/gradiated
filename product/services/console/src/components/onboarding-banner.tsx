@@ -1,54 +1,26 @@
 import { Link } from "@tanstack/react-router";
 
 import type { CurrentUser } from "@/api/queries";
-import { TRAINING_AVAILABLE } from "@/lib/grad/config";
-import { onboardingSkipped, organizationToOnboard } from "@/lib/onboarding";
-import { readFlag } from "@/lib/quickstart";
+import { organizationToOnboard } from "@/lib/onboarding";
 import { SadChippy } from "@/components/sad-chippy";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
 
-/* What is left of onboarding for someone who skipped part of it: the
-   organization's details, and the quickstart (where training is on). Someone
-   who never started onboarding, such as an existing member, has nothing
-   left. */
-export const onboardingTasks = (
-  user: CurrentUser | undefined,
-  organizationId: string,
-  workspaceId: string,
-) => {
+/* What is left of onboarding for someone who skipped organization setup. */
+export const onboardingTasks = (user: CurrentUser | undefined) => {
   if (!user) return null;
 
   const pendingOrganization = organizationToOnboard(user);
-  const organizationPending = Boolean(pendingOrganization);
-  /* The welcome's skip covers the quickstart in the organization's default
-     workspace, where it would have run; a skip from the guide itself covers
-     its own workspace. Other workspaces aren't nagged. */
-  const defaultWorkspaceId = user.organizations.find(
-    (organization) => organization.id === organizationId,
-  )?.default_workspace_id;
-  const quickstartSkipped =
-    (onboardingSkipped(user.id, organizationId) &&
-      workspaceId === defaultWorkspaceId) ||
-    readFlag("skipped", workspaceId);
-  const quickstartPending =
-    TRAINING_AVAILABLE &&
-    quickstartSkipped &&
-    !readFlag("complete", workspaceId);
-
-  if (!organizationPending && !quickstartPending) return null;
+  if (!pendingOrganization) return null;
 
   return {
-    organizationPending,
-    organizationId: pendingOrganization?.id,
-    quickstartPending,
+    organizationId: pendingOrganization.id,
   };
 };
 
 export const ONBOARDING_BANNER_HEIGHT = "4rem";
 
-/* Above the whole console, sidebar included, until onboarding is done. Not
-   dismissible: it goes when the last task does. Teary Chippy peeping up,
-   then the ask, which is the way in. */
+/* Above the whole console, sidebar included, until organization setup is done.
+   Teary Chippy peeping up, then the ask, which is the way in. */
 export const OnboardingBanner = ({
   tasks,
 }: {
@@ -66,19 +38,11 @@ export const OnboardingBanner = ({
     </span>
     <Link
       className="onboarding-banner-link flex min-w-0 items-center gap-2"
-      {...(tasks.organizationPending
-        ? {
-            to: "/onboarding",
-            search: {
-              step: "organization",
-              // The organization still to set up, not the first one the
-              // person administers.
-              ...(tasks.organizationId
-                ? { organization: tasks.organizationId }
-                : {}),
-            },
-          }
-        : { to: "/quickstart" })}
+      to="/onboarding"
+      search={{
+        step: "organization",
+        organization: tasks.organizationId,
+      }}
     >
       <span className="truncate">
         Chippy wants you to complete the onboarding

@@ -567,12 +567,7 @@
   fill: var(--mascot-ink, var(--foreground));
 }
 
-.mascot-confetti-layer {
-  fill: var(--foreground);
-}
-
-.stage:not([data-theme="light"]) .mascot,
-.handoff .mascot {
+.stage:not([data-theme="light"]) .mascot {
   --mascot-sticker: inline;
   --mascot-ink: #000000;
 }
@@ -591,24 +586,12 @@
   animation: mascot-wave 0.5s steps(1) infinite;
 }
 
-.mascot-cheer {
-  animation: mascot-cheer 0.6s steps(1) infinite;
-}
-
 .mascot-float {
   animation: mascot-bob 1.6s steps(1) infinite reverse;
 }
 
 .mascot-cursor {
   animation: mascot-cursor 1s steps(1) infinite;
-}
-
-.mascot-confetti {
-  animation: mascot-confetti 1.4s steps(1) infinite;
-}
-
-.mascot-confetti-late {
-  animation-delay: -0.7s;
 }
 
 @keyframes mascot-bob {
@@ -629,25 +612,9 @@
   }
 }
 
-@keyframes mascot-cheer {
-  50% {
-    transform: translateY(-36px);
-  }
-}
-
 @keyframes mascot-cursor {
   50% {
     opacity: 0;
-  }
-}
-
-@keyframes mascot-confetti {
-  33% {
-    transform: translateY(36px);
-  }
-  66% {
-    opacity: 0;
-    transform: translateY(72px);
   }
 }
 
@@ -806,17 +773,6 @@
   min-width: 0;
 }
 
-.qs-status {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 /* The same size as the rail's "Quickstart guide". */
 .qs-title {
   margin: 0;
@@ -884,10 +840,7 @@
 .qs-steps {
   --qs-node: 28px;
   --qs-gap: 16px;
-  --qs-done: #4cbd79; /* the website's hardware green */
-  /* Quiet: the track sits back, the current node only a shade firmer. */
   --qs-line: #2e2e33;
-  --qs-now: #52525b;
 
   display: flex;
   flex-direction: column;
@@ -898,9 +851,7 @@
 }
 
 .stage[data-theme="light"] .qs-steps {
-  --qs-done: color-mix(in oklab, #4cbd79, #1d4b38 55%);
   --qs-line: #cfd0d4;
-  --qs-now: #a1a1aa;
 }
 
 .qs-step {
@@ -911,15 +862,6 @@
   grid-template-columns: var(--qs-node) minmax(0, 1fr);
   gap: 20px;
   scroll-margin: 32px;
-  transition: opacity 0.3s ease;
-}
-
-.qs-step[data-state="done"] {
-  --qs-node-top: 22px;
-}
-
-.qs-step[data-state="upcoming"] {
-  opacity: 0.72;
 }
 
 .qs-node {
@@ -933,27 +875,9 @@
   border: 1.5px solid var(--qs-line);
   border-radius: 50%;
   background: var(--background);
-  color: #ffffff;
-  transition:
-    background 0.4s ease,
-    border-color 0.4s ease;
 }
 
-.qs-step[data-state="current"] .qs-node {
-  border-color: var(--qs-now);
-}
-
-.qs-step[data-state="done"] .qs-node {
-  border-color: var(--qs-done);
-  background: var(--qs-done);
-}
-
-.qs-node .pixel-icon {
-  width: 18px;
-  height: 18px;
-}
-
-/* The line down to the next node, green once this step is done. */
+/* The line down to the next node. */
 .qs-step:not(:last-child)::before {
   content: "";
   position: absolute;
@@ -962,11 +886,6 @@
   left: calc(var(--qs-node) / 2 - 0.75px);
   width: 1.5px;
   background: var(--qs-line);
-  transition: background 0.4s ease;
-}
-
-.qs-step[data-state="done"]:not(:last-child)::before {
-  background: var(--qs-done);
 }
 
 /* The card: lifted like the website's, not outlined. Dark keeps a hairline,
@@ -1030,16 +949,6 @@
   text-underline-offset: 3px;
 }
 
-.qs-step-detail {
-  margin-top: 8px;
-  font-weight: 600;
-}
-
-.qs-step-detail a {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
 .qs-step .codewin {
   margin-top: 18px;
 }
@@ -1047,86 +956,6 @@
 .qs-step-swap {
   margin-top: 12px;
   font-size: 0.9375rem;
-}
-
-/* Done: one line, still open-able to copy the command again. */
-.qs-step summary {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 72px;
-  padding: 0 24px;
-  cursor: pointer;
-  list-style: none;
-}
-
-.qs-step summary::-webkit-details-marker {
-  display: none;
-}
-
-.qs-step summary .qs-step-title {
-  flex: 1;
-  min-width: 0;
-}
-
-/* A done step's own detail: the account, the dataset, the run. */
-.qs-note {
-  flex: none;
-  max-width: 50%;
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.qs-note code {
-  font-family: var(--stage-code);
-  font-size: 0.8125rem;
-}
-
-.qs-note a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.qs-note a:hover {
-  color: var(--foreground);
-}
-
-.qs-step details > :not(summary) {
-  padding: 0 24px 22px;
-}
-
-.qs-step details > :not(summary) > .qs-step-desc:first-child {
-  margin-top: 0;
-}
-
-/* The moment a step ticks off: the node lands and the card lights up. */
-.qs-step[data-just-done] .qs-card {
-  animation: qs-done 1.4s var(--stage-ease);
-}
-
-.qs-step[data-just-done] .qs-node {
-  animation: qs-tick 0.5s steps(4) both;
-}
-
-@keyframes qs-done {
-  0% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--qs-done) 45%, transparent);
-  }
-}
-
-@keyframes qs-tick {
-  0% {
-    scale: 0;
-  }
-  50% {
-    scale: 1.35;
-  }
-  100% {
-    scale: 1;
-  }
 }
 
 /* -- the code window (website CodeWindow) ----------------------------------
@@ -1227,59 +1056,6 @@
   line-height: 1.6;
 }
 
-/* -- the handoff to the terminal -------------------------------------------
-   A breath between the guide and the terminal. It goes when the page has
-   focus again, so coming back lands on the guide. */
-
-.handoff {
-  position: absolute;
-  z-index: 10;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: #000000;
-  color: #ffffff;
-  animation: handoff-in 0.5s ease both;
-  --foreground: #ffffff;
-  --muted-foreground: #d4d4d8;
-  --stage-interactive: #a28fe9;
-}
-
-.handoff[data-leaving] {
-  animation: handoff-out 0.5s ease both;
-}
-
-.handoff .welcome {
-  max-width: 34rem;
-}
-
-.handoff .mascot {
-  translate: calc(48.5 * var(--u)) 0;
-}
-
-.handoff-command {
-  margin-top: 28px;
-  padding: 10px 16px;
-  border: 1px solid #3f3f46;
-  border-radius: 6px;
-  background: #111111;
-  font-family: var(--stage-code);
-  font-size: 0.875rem;
-}
-
-@keyframes handoff-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes handoff-out {
-  to {
-    opacity: 0;
-  }
-}
-
 /* Centred screens: the mascot's body on the centre line. */
 .welcome .mascot {
   translate: calc(48.5 * var(--u)) 0;
@@ -1290,7 +1066,6 @@
   .split-aside > *,
   .qs-step,
   .qs-node,
-  .handoff,
   .pixel-arrow,
   .pixel-arrow-shaft {
     animation: none !important;

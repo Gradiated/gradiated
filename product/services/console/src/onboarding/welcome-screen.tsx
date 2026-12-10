@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { DitheredVideo } from "@/onboarding/dithered-video";
 import { Mascot } from "@/onboarding/mascot";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
-import { PixelIcon } from "@/onboarding/pixel-icon";
 import { Stage, useStageTheme } from "@/onboarding/stage";
 import { storageGet, storageSet } from "@/lib/safe-storage";
 
@@ -29,11 +28,13 @@ export const WelcomeScreen = ({
   name,
   onStart,
   onSkip,
+  skipping = false,
 }: {
   userId: string;
   name: string | null;
   onStart: () => void;
   onSkip: () => void;
+  skipping?: boolean;
 }) => {
   const [phase, setPhase] = useState<Phase>(() =>
     storageGet(introKey(userId)) || reducedMotion() ? "done" : "playing",
@@ -95,7 +96,12 @@ export const WelcomeScreen = ({
             Get started
             <PixelArrow />
           </Button>
-          <button className="stage-link" onClick={onSkip} type="button">
+          <button
+            className="stage-link"
+            disabled={skipping}
+            onClick={onSkip}
+            type="button"
+          >
             Skip for now
             <PixelArrow />
           </button>

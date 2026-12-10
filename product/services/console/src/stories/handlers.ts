@@ -6,7 +6,7 @@ import type { components } from "@/api/schema";
 import type { GenerationLog, UsageSummary } from "@/api/queries";
 
 const organizationId = "00000000-0000-4000-8000-000000000001";
-export const workspaceId = "00000000-0000-4000-8000-000000000002";
+const workspaceId = "00000000-0000-4000-8000-000000000002";
 const createdAt = "2026-09-01T12:00:00Z";
 const modelId = "gradiated/example-model";
 const list = <T>(...data: T[]) => ({ data, next_cursor: null });
@@ -22,10 +22,8 @@ const organization = {
   onboarding_completed: true,
 } satisfies components["schemas"]["CurrentOrganization"];
 
-export const storybookUserId = "storybook-user";
-
 const user = {
-  id: storybookUserId,
+  id: "storybook-user",
   name: "Alex Example",
   email: "alex@example.invalid",
   email_verified: true,
@@ -259,7 +257,7 @@ const apiKey = {
   updated_at: createdAt,
 } satisfies components["schemas"]["ApiKey"];
 
-export const task = {
+const task = {
   id: "00000000-0000-4000-8000-000000000003",
   name: "support-assistant",
   base_model_id: "Qwen/Qwen3-0.6B",

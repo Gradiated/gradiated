@@ -8,7 +8,6 @@
     "build": "tsc -b && vite build",
     "check": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tests/tsconfig.json --noEmit && vitest run --config tests/vitest.config.ts",
     "dev": "vite --host 127.0.0.1",
-    "demo": "node scripts/demo.mjs",
     "test:e2e": "pnpm --workspace-root turbo run build --filter=@gradiated/api --env-mode=loose && docker compose -f ../../docker-compose.yml up -d && docker compose -f ../../docker-compose.yml wait valkey-cluster-init && docker compose -f ../../docker-compose.yml up -d --wait postgres valkey clickhouse && DATABASE_URL=postgresql://gradiated:gradiated@127.0.0.1:5432/gradiated pnpm --filter @gradiated/control db:migrate && playwright test",
     "storybook": "storybook dev -p 6006 --host 127.0.0.1 --disable-telemetry",
     "build-storybook": "storybook build --disable-telemetry",

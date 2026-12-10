@@ -7,7 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { useProductContext } from "@/hooks/use-product-context";
 import { nextPath } from "@/lib/login-search";
-import { onboardingSkipped, organizationToOnboard } from "@/lib/onboarding";
+import { organizationToOnboard } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 import { SettingsNav } from "@/pages/settings/settings-layout";
 
@@ -50,10 +50,7 @@ export const ConsolePage = ({
   }, [user?.id, organizationId, workspaceId, isDefault]);
 
   const pendingOrganization = organizationToOnboard(user);
-  if (
-    pendingOrganization &&
-    !onboardingSkipped(user?.id, pendingOrganization.id)
-  ) {
+  if (pendingOrganization) {
     const next = nextPath(router.state.location.href);
     return next && next !== "/" && next !== "/api-keys" ? (
       <Navigate to="/onboarding" search={{ next }} />

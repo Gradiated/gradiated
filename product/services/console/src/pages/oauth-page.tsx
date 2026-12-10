@@ -31,7 +31,6 @@ import { queryKeys } from "@/lib/query-keys";
 import { Mascot } from "@/onboarding/mascot";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { Stage } from "@/onboarding/stage";
-import { markCliSignedIn } from "@/lib/quickstart";
 import { useWorkspaceSelection } from "@/store/workspace-selection";
 
 const Loading = () => (
@@ -170,12 +169,6 @@ export const OAuthConsentPage = () => {
     mutationFn: async (selected: string) => {
       await selectOAuthWorkspace(selected);
       await respond(query, true);
-    },
-    /* Only once the approval went through: a failed one leaves the
-       quickstart's sign-in step open. */
-    onSuccess: (_, selected) => {
-      if (scopes.includes("training") && session.data)
-        markCliSignedIn(session.data.user.id, selected);
     },
   });
   const deny = useMutation({ mutationFn: () => respond(query, false) });
@@ -322,9 +315,6 @@ export const OAuthDevicePage = () => {
         workspace_id: selected,
       }),
     onSuccess: (response, selected) => {
-      if ((device.data?.scopes ?? []).includes("training") && session.data)
-        markCliSignedIn(session.data.user.id, selected);
-
       const selectedOption = options.find(
         (option) => option.value === selected,
       );

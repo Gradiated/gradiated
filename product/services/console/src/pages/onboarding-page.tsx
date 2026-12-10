@@ -34,8 +34,6 @@ import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import {
   organizationToOnboard,
   organizationToRevisit,
-  clearOnboardingSkipped,
-  skipOnboarding,
   suggestedOrganizationName,
 } from "@/lib/onboarding";
 import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
@@ -63,6 +61,9 @@ export const OnboardingPage = () => {
   } = parseOnboardingSearch(useSearch({ from: "/onboarding" }));
   const router = useRouter();
   const navigate = useNavigate();
+  const client = useQueryClient();
+  const selectOrganization = useWorkspaceSelection((s) => s.selectOrganization);
+  const selectWorkspace = useWorkspaceSelection((s) => s.selectWorkspace);
   const postTraining = journey === POST_TRAINING_JOURNEY;
   const { user, signOut } = useSession();
   const me = useCurrentUser();
@@ -83,6 +84,25 @@ export const OnboardingPage = () => {
     : choice.kind === "ready"
       ? organizationToOnboard(user, choice.account.organizationId)
       : undefined;
+
+  const skipMutation = useMutation({
+    mutationFn: (organizationId: string) =>
+      updateOrganization(organizationId, { onboarding_completed: true }),
+    onSuccess: (updated) => {
+      client.setQueryData<CurrentUser>(
+        queryKeys.me,
+        (current) =>
+          current && {
+            ...current,
+            organizations: current.organizations.map((row) =>
+              row.id === updated.id ? updated : row,
+            ),
+          },
+      );
+      selectOrganization(updated.id);
+      selectWorkspace(updated.default_workspace_id);
+    },
+  });
 
   const shouldResumeNext = Boolean(
     user && !organization && !postTraining && next,
@@ -121,11 +141,15 @@ export const OnboardingPage = () => {
     );
   }
 
-  /* Skipping still finishes what brought the person here: a `grad login`
-     or other sign-in waiting on its approval page resumes, rather than
-     leaving the CLI waiting until its code expires. */
+  /* Skipping marks onboarding completed on the organization so the user lands
+     in the console (or resumes a pending `grad login` approval) across devices
+     without local browser flags; they can still rename the org in Settings. */
   const skip = () => {
-    if (organization) skipOnboarding(user.id, organization.id);
+    if (skipMutation.isPending) return;
+    if (organization && !organization.onboarding_completed) {
+      skipMutation.mutate(organization.id);
+      return;
+    }
     if (next) router.history.push(next);
     else void navigate({ to: "/tasks" });
   };
@@ -139,6 +163,7 @@ export const OnboardingPage = () => {
           name={user.name}
           onStart={finishWelcome}
           onSkip={skip}
+          skipping={skipMutation.isPending}
         />
       ) : organization && !postTraining ? (
         <Stage home={false} footer={false}>
@@ -155,6 +180,7 @@ export const OnboardingPage = () => {
               <button
                 className="stage-link"
                 data-caps
+                disabled={skipMutation.isPending}
                 onClick={skip}
                 type="button"
               >
@@ -254,7 +280,6 @@ const OrganizationSetup = ({
         onboarding_completed: true,
       }),
     onSuccess: async (updated) => {
-      clearOnboardingSkipped(user.id, updated.id);
       onSetUp();
       onOnboarded?.(updated.id);
       client.setQueryData<CurrentUser>(

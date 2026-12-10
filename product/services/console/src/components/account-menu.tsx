@@ -33,7 +33,7 @@ import { PixelIcon } from "@/onboarding/pixel-icon";
 const WEBSITE_URL =
   (import.meta.env.VITE_WEBSITE_URL as string | undefined) ||
   "https://gradiated.com";
-const FEEDBACK_URL = "mailto:hello@gradiated.com?subject=Console%20feedback";
+const FEEDBACK_URL = "mailto:team@gradiated.com?subject=Console%20feedback";
 
 const ROW = "h-10 justify-between gap-6 px-3 text-sm";
 

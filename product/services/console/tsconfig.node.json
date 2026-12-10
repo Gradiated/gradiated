@@ -9,7 +9,6 @@
   },
   "include": [
     "vite.config.ts",
-    "vite.demo.config.ts",
     "playwright.config.ts",
     "playwright.task-ui.config.ts",
     "e2e",

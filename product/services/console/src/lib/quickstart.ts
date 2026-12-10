@@ -1,5 +1,3 @@
-import { storageGet, storageSet } from "@/lib/safe-storage";
-
 export const QUICKSTART_DATASET = "yoda_sentences";
 export const QUICKSTART_MODEL_NAME = "yoda";
 
@@ -70,8 +68,6 @@ This run would cost $0.01, but it's covered from your free credits.`,
 
 export const QUICKSTART_DOWNLOAD_COMMAND = `grad artifacts download ${QUICKSTART_MODEL_NAME}@latest --output ./${QUICKSTART_MODEL_NAME}`;
 
-export type TrainingState = "none" | "running" | "completed" | "failed";
-
 export const PLATFORMS = ["macOS", "Linux", "Windows"] as const;
 
 export type Platform = (typeof PLATFORMS)[number];
@@ -95,69 +91,3 @@ export const detectPlatform = (): Platform => {
     ? "Linux"
     : "macOS";
 };
-
-export interface QuickstartSignals {
-  cliInstalled?: boolean;
-  /* Said by the person: the console can't see a plan being made. */
-  planned?: boolean;
-  cliSignedIn: boolean;
-  datasetImported: boolean;
-  training: TrainingState;
-  deployed: boolean;
-  downloaded: boolean;
-}
-
-export type StepState = "done" | "current" | "upcoming";
-
-/* A step nobody can observe (install, the plan) counts as done once a
-   later step is seen. */
-export const quickstartProgress = (signals: QuickstartSignals) => {
-  const seen: Record<QuickstartStepId, boolean> = {
-    install: signals.cliInstalled ?? false,
-    login: signals.cliSignedIn,
-    import: signals.datasetImported,
-    plan: (signals.planned ?? false) || signals.training !== "none",
-    train: signals.training === "completed",
-    finish: signals.deployed || signals.downloaded,
-  };
-  const ids = QUICKSTART_STEPS.map((step) => step.id);
-  const lastSeen = ids.reduce(
-    (last, id, index) => (seen[id] ? index : last),
-    -1,
-  );
-  const done = (index: number) => index <= lastSeen;
-  const current = ids.findIndex((_, index) => !done(index));
-
-  return {
-    current: current === -1 ? null : ids[current]!,
-    state: (id: QuickstartStepId): StepState => {
-      const index = ids.indexOf(id);
-
-      if (done(index)) return "done";
-
-      return index === current ? "current" : "upcoming";
-    },
-    complete: current === -1,
-  };
-};
-
-const storageKey = (name: string, workspaceId: string) =>
-  `gradiated:quickstart:${name}:${workspaceId}`;
-
-/* `grad login` approved in this browser, by this person, for this
-   workspace: approving for one workspace doesn't sign the CLI in to another,
-   and another person on the same browser starts over. */
-export const cliSignedInKey = (userId: string, workspaceId: string) =>
-  `gradiated:quickstart:cli-signed-in:${userId}:${workspaceId}`;
-
-export const markCliSignedIn = (userId: string, workspaceId: string) =>
-  storageSet(cliSignedInKey(userId, workspaceId), new Date().toISOString());
-
-export const readCliSignedIn = (userId: string, workspaceId: string) =>
-  storageGet(cliSignedInKey(userId, workspaceId)) !== null;
-
-export const readFlag = (name: string, workspaceId: string) =>
-  storageGet(storageKey(name, workspaceId)) !== null;
-
-export const writeFlag = (name: string, workspaceId: string) =>
-  storageSet(storageKey(name, workspaceId), "1");

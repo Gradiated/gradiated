@@ -336,6 +336,8 @@ export const createOrganizationStore = (database: ControlDatabase) => {
     ) {
       const update = UpdateStaffOrganizationSchema.parse(input);
 
+      // Cyber models are not resold through distribution channels; staff manage
+      // approval flags for customer organizations only.
       const updated = await database
         .update(organizations)
         .set({

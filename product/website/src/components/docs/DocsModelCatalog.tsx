@@ -3,7 +3,6 @@ import type { ReactElement } from "react";
 import { Link } from "react-router-dom";
 
 import { listModels, type Model } from "../../api/queries";
-import { CONSOLE_BASE_URL } from "../../urls";
 
 type PriceType = "prompt" | "cached_prompt" | "completion";
 
@@ -108,23 +107,6 @@ const ApprovalRequiredBadge = (): ReactElement => (
   >
     Approval required
   </span>
-);
-
-const RequestAccess = ({
-  id,
-  name,
-}: {
-  id: string;
-  name: string;
-}): ReactElement => (
-  <a
-    aria-label={`Request access to ${name}`}
-    className={`${ROW_ACTION_CLASS} inline-block no-underline`}
-    data-row-action
-    href={`${CONSOLE_BASE_URL}/settings/organization?requestCyberAccess=${encodeURIComponent(id)}`}
-  >
-    Request access
-  </a>
 );
 
 const CopyModelId = ({
@@ -335,15 +317,6 @@ export const DocsModelCatalog = ({
                   <td className="px-3 py-4 pr-4 text-right align-middle">
                     {catalogUse(model) === "routing" ? (
                       <TrainRouter name={model.name} />
-                    ) : requiresApproval(model) ? (
-                      <div className="flex flex-col items-end gap-1.5">
-                        <RequestAccess id={model.id} name={model.name} />
-                        <CopyModelId
-                          copied={copiedId === model.id}
-                          id={model.id}
-                          onCopy={(id) => void copyModelId(id)}
-                        />
-                      </div>
                     ) : (
                       <CopyModelId
                         copied={copiedId === model.id}
@@ -378,15 +351,6 @@ export const DocsModelCatalog = ({
                 </div>
                 {catalogUse(model) === "routing" ? (
                   <TrainRouter name={model.name} />
-                ) : requiresApproval(model) ? (
-                  <div className="flex shrink-0 items-center gap-2">
-                    <RequestAccess id={model.id} name={model.name} />
-                    <CopyModelId
-                      copied={copiedId === model.id}
-                      id={model.id}
-                      onCopy={(id) => void copyModelId(id)}
-                    />
-                  </div>
                 ) : (
                   <CopyModelId
                     copied={copiedId === model.id}

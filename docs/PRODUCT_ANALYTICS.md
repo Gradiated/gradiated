@@ -256,5 +256,6 @@ From `product`, run:
 mise exec -- pnpm exec turbo run check --filter=@gradiated/analytics --filter=@gradiated/api --filter=@gradiated/console --env-mode=loose
 ```
 
-After configuration, verify signup, resource creation and scope switching in
-PostHog before enabling notifications.
+After configuration, verify signup, resource creation, scope switching, and
+`cyber_access_requested` delivery to the `#updates` Slack destination in PostHog
+before enabling notifications.

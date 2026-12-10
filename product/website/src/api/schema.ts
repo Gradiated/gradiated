@@ -4855,7 +4855,16 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description Organization not found. */
+      /** @description Organization is not active. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Organization or cyber model not found. */
       404: {
         headers: {
           [name: string]: unknown;

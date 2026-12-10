@@ -10,8 +10,9 @@
 -- ARGV[6] balance_seeded_at, the ledger head the balance includes, as epoch milliseconds
 -- ARGV[7] balance_seeded_id, the ledger head's id
 -- ARGV[8] cyber_access, 'true' or 'false'
--- ARGV[9..] ids of entries the balance includes that a replay from the seeded
---           watermark fetches again, used only when the hash is created
+-- ARGV[9] cyber_access_version, organizations.updated_at as epoch microseconds
+-- ARGV[10..] ids of entries the balance includes that a replay from the seeded
+--            watermark fetches again, used only when the hash is created
 --
 -- Returns 1 when the hash was created and 0 when it already existed. The balance
 -- is operational state: it is seeded exactly once and never overwritten here,
@@ -25,8 +26,8 @@ local function fail(message)
   return redis.error_reply('ENSURE_ACCOUNT_V1 ' .. message)
 end
 
-if #KEYS ~= 2 or #ARGV < 8 then
-  return fail('expected two keys and at least eight arguments')
+if #KEYS ~= 2 or #ARGV < 9 then
+  return fail('expected two keys and at least nine arguments')
 end
 if not valid_uuid(ARGV[1]) then
   return fail('organization_id must be a lowercase UUID')
@@ -37,7 +38,9 @@ end
 if ARGV[8] ~= 'true' and ARGV[8] ~= 'false' then
   return fail('cyber_access must be true or false')
 end
-for index = 9, #ARGV do
+local cyber_access_version, version_error = safe_integer(ARGV[9], 'cyber_access_version')
+if version_error then return fail(version_error) end
+for index = 10, #ARGV do
   if not valid_uuid(ARGV[index]) then
     return fail('applied transaction id must be a lowercase UUID')
   end
@@ -68,23 +71,45 @@ if account_type == 'none' then
     'balance', ARGV[5],
     'balance_seeded_at', ARGV[6],
     'balance_seeded_id', ARGV[7],
-    'cyber_access', ARGV[8]
+    'cyber_access', ARGV[8],
+    'cyber_access_version', ARGV[9]
   )
-  for index = 9, #ARGV do
+  for index = 10, #ARGV do
     redis.call('SADD', KEYS[2], ARGV[index])
   end
   return 1
 end
 
-redis.call(
-  'HSET',
-  KEYS[1],
-  'organization_id', ARGV[1],
-  'organization_kind', ARGV[2],
-  'organization_status', ARGV[3],
-  'billing_mode', ARGV[4],
-  'cyber_access', ARGV[8]
-)
+local current_version_raw = redis.call('HGET', KEYS[1], 'cyber_access_version')
+local current_version = nil
+if current_version_raw then
+  local parsed, parse_error = safe_integer(current_version_raw, 'cyber_access_version')
+  if not parse_error then
+    current_version = parsed
+  end
+end
+
+if current_version == nil or cyber_access_version >= current_version then
+  redis.call(
+    'HSET',
+    KEYS[1],
+    'organization_id', ARGV[1],
+    'organization_kind', ARGV[2],
+    'organization_status', ARGV[3],
+    'billing_mode', ARGV[4],
+    'cyber_access', ARGV[8],
+    'cyber_access_version', ARGV[9]
+  )
+else
+  redis.call(
+    'HSET',
+    KEYS[1],
+    'organization_id', ARGV[1],
+    'organization_kind', ARGV[2],
+    'organization_status', ARGV[3],
+    'billing_mode', ARGV[4]
+  )
+end
 -- A watermark without an id comes from a seed that recorded no replay window,
 -- and the apply script may already have advanced it past that seed. The highest
 -- id resumes after that whole instant, and the replay floor keeps every later

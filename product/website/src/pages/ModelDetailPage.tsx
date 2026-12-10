@@ -23,7 +23,7 @@ import type {
   SizeLevel,
 } from "../models";
 import { SIZE_SCALE } from "../models";
-import { CONSOLE_BASE_URL, WAITLIST_URL } from "../urls";
+import { WAITLIST_URL } from "../urls";
 import { useRailBack } from "../components/design/RailShell";
 import "../styles/index.css";
 
@@ -350,15 +350,7 @@ export const ModelDetailPage = ({
               <SpecSheet size={model.size} specs={model.specs} />
               {inPlayground || link ? (
                 <div className="gr-model-actions">
-                  {variant?.requiresApproval ? (
-                    <a
-                      className="gr-button gr-button--main gr-model-btn"
-                      href={`${CONSOLE_BASE_URL}/settings/organization?requestCyberAccess=${encodeURIComponent(id)}`}
-                    >
-                      Request access
-                      <Arrow />
-                    </a>
-                  ) : inPlayground ? (
+                  {inPlayground ? (
                     <a
                       className="gr-button gr-button--main gr-model-btn"
                       href={WAITLIST_URL}

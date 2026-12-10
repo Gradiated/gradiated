@@ -63,6 +63,7 @@ export const AdminOrganizationPage = () => {
       void queryClient.invalidateQueries({
         queryKey: ["staff-organizations"],
       });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
       toast.success(
         updated.cyber_access
           ? "Cyber model access enabled."
@@ -138,7 +139,8 @@ export const AdminOrganizationPage = () => {
                 </div>
                 <p className="text-sm text-muted-foreground">
                   Allow this organization&apos;s API keys to call approval-gated
-                  cyber models.
+                  cyber models. Gateway caches pick up changes within the record
+                  cache TTL.
                 </p>
               </div>
               <Switch

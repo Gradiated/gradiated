@@ -395,6 +395,7 @@ impl ValkeyServingState {
             .arg(seed.ledger_head.created_at.timestamp_millis())
             .arg(seed.ledger_head.id.to_string())
             .arg(record.cyber_access.to_string())
+            .arg(record.cyber_access_version)
             .arg(replayed_ids)
             .invoke_async(&mut connection)
             .await?;

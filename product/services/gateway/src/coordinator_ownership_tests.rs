@@ -123,6 +123,15 @@ async fn cyber_models_require_organization_approval_unless_verification_workspac
         qualify_chat(Arc::new(unavailable), CHAT_BODY).await.err(),
         Some(GatewayError::ModelUnavailable),
     );
+
+    let mut channel = TestServingState::ready();
+    channel.model.as_mut().unwrap().requires_cyber_access = true;
+    channel.account.as_mut().unwrap().organization_kind =
+        crate::domain::OrganizationKind::DistributionChannel;
+    assert_eq!(
+        qualify_chat(Arc::new(channel), CHAT_BODY).await.err(),
+        Some(GatewayError::ModelApprovalRequired),
+    );
 }
 
 #[tokio::test]
@@ -135,6 +144,15 @@ async fn listing_includes_cyber_models_only_when_organization_has_cyber_access()
 
         assert_eq!(models.len(), expected, "cyber_access={cyber_access}");
     }
+
+    let mut verification = TestServingState::ready();
+    verification.model.as_mut().unwrap().requires_cyber_access = true;
+    let models = RequestCoordinator::new(Arc::new(verification))
+        .with_verification_workspace(Some(WORKSPACE_ID))
+        .list_models(&headers(&WORKSPACE_KEY), metadata().received_at)
+        .await
+        .unwrap();
+    assert_eq!(models.len(), 1);
 }
 
 /// The catalog retires an owned model whose name a private model already has;

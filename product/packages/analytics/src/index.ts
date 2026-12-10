@@ -31,13 +31,7 @@ export const eventSchemas = {
     ...organization,
     changed_fields: z
       .array(
-        z.enum([
-          "name",
-          "slug",
-          "auto_join_domain",
-          "onboarding_completed",
-          "cyber_access",
-        ]),
+        z.enum(["name", "slug", "auto_join_domain", "onboarding_completed"]),
       )
       .min(1),
   }),

@@ -11,7 +11,10 @@ import {
   problemContent,
   type Organization,
 } from "@gradiated/contracts";
-import type { OrganizationService } from "@gradiated/control";
+import type {
+  CatalogBillingService,
+  OrganizationService,
+} from "@gradiated/control";
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 
 import { consoleOnly } from "../http/audience.js";
@@ -100,6 +103,7 @@ export const registerOrganizationRoutes = (
     OrganizationService,
     "createForUser" | "updateForUser" | "updateByStaff" | "listForUser"
   >,
+  catalogBilling: Pick<CatalogBillingService, "listModels">,
 ): void => {
   app.openapi(updateOrganizationRoute, async (context) => {
     const user = await requireUser(context);
@@ -151,8 +155,12 @@ export const registerOrganizationRoutes = (
           description: "Authentication required.",
           content: problemContent,
         },
+        403: {
+          description: "Organization is not active.",
+          content: problemContent,
+        },
         404: {
-          description: "Organization not found.",
+          description: "Organization or cyber model not found.",
           content: problemContent,
         },
         422: {
@@ -175,6 +183,25 @@ export const registerOrganizationRoutes = (
       );
       if (!organization)
         throw new ApiProblem(problems.notFound("Organization not found."));
+      if (organization.status !== "active")
+        throw new ApiProblem(
+          problems.forbidden("Only active organizations can request access."),
+        );
+
+      let validatedModelId: string | undefined;
+      if (input.model_id) {
+        const models = await catalogBilling.listModels();
+        const model = models.find(
+          (record) =>
+            record.organizationId === null &&
+            record.status !== "retired" &&
+            record.requiresCyberAccess &&
+            record.id === input.model_id,
+        );
+        if (!model)
+          throw new ApiProblem(problems.notFound("Cyber model not found."));
+        validatedModelId = model.id;
+      }
 
       const analytics = context.get("analytics");
       const delivered = analytics
@@ -183,7 +210,7 @@ export const registerOrganizationRoutes = (
             "cyber_access_requested",
             {
               organization_id: organization.id,
-              ...(input.model_id ? { model_id: input.model_id } : {}),
+              ...(validatedModelId ? { model_id: validatedModelId } : {}),
             },
             { email: user.email, name: user.name },
           )
@@ -377,13 +404,6 @@ export const registerOrganizationRoutes = (
         organization_id,
         input,
       );
-
-      context
-        .get("analytics")
-        ?.track(user.id, "organization_settings_updated", {
-          organization_id,
-          changed_fields: changedFields(input),
-        });
 
       return context.json(
         CurrentOrganizationSchema.parse(toCurrentOrganization(updated)),

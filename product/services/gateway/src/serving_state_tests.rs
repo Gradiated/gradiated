@@ -697,6 +697,7 @@ mod account {
             organization_status: "active".to_owned(),
             billing_mode: "prepaid".to_owned(),
             cyber_access: false,
+            cyber_access_version: 1,
             seed: BalanceSeed {
                 balance,
                 ledger_head: LedgerPosition {
@@ -1026,6 +1027,7 @@ mod account {
                 .arg(0)
                 .arg(Uuid::max().to_string())
                 .arg(cyber_access)
+                .arg(1)
                 .arg(extra);
             let mut connection = fixture.state.connection.clone();
 

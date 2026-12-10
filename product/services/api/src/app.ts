@@ -226,7 +226,11 @@ export const createApp = ({
   registerMeRoutes(app, services.organizations);
   registerOAuthDeviceRoutes(app, services.oauthDevice, services.workspaces);
   registerImpersonationRoutes(app, auth);
-  registerOrganizationRoutes(app, services.organizations);
+  registerOrganizationRoutes(
+    app,
+    services.organizations,
+    services.catalogBilling,
+  );
   registerNdaDocumentRoutes(app, services.organizations, ndaDocuments);
   registerGithubInstallationRoutes(
     app,

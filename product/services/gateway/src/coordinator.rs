@@ -482,8 +482,12 @@ impl RequestCoordinator {
             .map_err(state_unavailable("catalog_read"))?;
 
         let mut catalog = Vec::with_capacity(models.len());
+        let is_verification_workspace =
+            self.verification_workspace_id == Some(identity.workspace_id);
         for model in models {
-            if model.requires_cyber_access && !cyber_access {
+            // Cyber models are not resold through distribution channels and stay hidden
+            // unless the organization has cyber_access or this is the verification workspace.
+            if model.requires_cyber_access && !cyber_access && !is_verification_workspace {
                 continue;
             }
             let model = self.prefer_ready_release(model, requested_at, None).await?;
@@ -732,6 +736,10 @@ impl RequestCoordinator {
         if model.status != ModelStatus::Available && !heads_only_verification && !head_preview {
             return Err(GatewayError::ModelUnavailable);
         }
+        // Cyber models are intentionally fail-closed for every caller without
+        // cyber_access, including distribution channels (OpenRouter does not
+        // resell cyber models); only approved customer orgs or the verification
+        // workspace may call them.
         if model.requires_cyber_access
             && !cyber_access
             && self.verification_workspace_id != Some(identity.workspace_id)

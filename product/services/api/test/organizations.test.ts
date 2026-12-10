@@ -11,6 +11,7 @@ import {
   validationProblem,
   createTestApp,
   createdOrganization,
+  modelRecord,
   organizationSummary,
   postJson,
   user,
@@ -504,6 +505,12 @@ describe("staff organization details", () => {
 
 describe("cyber access requests", () => {
   const endpoint = `/api/v1/organizations/${organizationSummary.id}/cyber-access-requests`;
+  const cyberRecord = {
+    ...modelRecord,
+    id: "kimi-k3.1-pro-cyber",
+    name: "Kimi K3.1 Pro Cyber",
+    requiresCyberAccess: true,
+  };
 
   const mockAnalytics = (delivered: unknown[], result = true) => ({
     track: () => undefined,
@@ -525,9 +532,9 @@ describe("cyber access requests", () => {
     await expectProblem(response, unauthenticatedProblem);
   });
 
-  it("rejects organizations the user does not belong to", async () => {
+  it("rejects organizations the user does not belong to or that are suspended", async () => {
     const delivered: unknown[] = [];
-    const app = createTestApp({
+    const missingOrg = createTestApp({
       auth: authenticated,
       analytics: mockAnalytics(delivered),
       services: {
@@ -537,11 +544,49 @@ describe("cyber access requests", () => {
       },
     });
 
-    const response = await postJson(app, endpoint, {
-      model_id: "kimi-k3.1-pro-cyber",
+    expect(
+      (
+        await postJson(missingOrg, endpoint, {
+          model_id: cyberRecord.id,
+        })
+      ).status,
+    ).toBe(404);
+
+    const suspendedOrg = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        organizations: {
+          listForUser: async () => [
+            { ...organizationSummary, status: "suspended" },
+          ],
+        },
+      },
     });
 
-    expect(response.status).toBe(404);
+    expect((await postJson(suspendedOrg, endpoint, {})).status).toBe(403);
+    expect(delivered).toEqual([]);
+  });
+
+  it("rejects unknown or non-cyber model_id values before delivering an event", async () => {
+    const delivered: unknown[] = [];
+    const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        catalogBilling: { listModels: async () => [modelRecord, cyberRecord] },
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+
+    expect(
+      (await postJson(app, endpoint, { model_id: modelRecord.id })).status,
+    ).toBe(404);
+    expect(
+      (await postJson(app, endpoint, { model_id: "arbitrary/text" })).status,
+    ).toBe(404);
     expect(delivered).toEqual([]);
   });
 
@@ -551,6 +596,7 @@ describe("cyber access requests", () => {
       auth: authenticated,
       analytics: mockAnalytics(delivered),
       services: {
+        catalogBilling: { listModels: async () => [modelRecord, cyberRecord] },
         organizations: {
           listForUser: async () => [organizationSummary],
         },

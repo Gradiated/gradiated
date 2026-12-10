@@ -8184,8 +8184,18 @@
               }
             }
           },
+          "403": {
+            "description": "Organization is not active.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "Organization not found.",
+            "description": "Organization or cyber model not found.",
             "content": {
               "application/problem+json": {
                 "schema": {

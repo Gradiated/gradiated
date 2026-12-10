@@ -11,10 +11,12 @@ export const isDeployableArtifact = (artifact: Artifact) =>
 export const ArtifactCard = ({
   artifact,
   loading,
+  failed,
   canDeploy,
 }: {
   artifact: Artifact | undefined;
   loading: boolean;
+  failed: boolean;
   canDeploy: boolean;
 }) => {
   if (loading || !artifact) {
@@ -22,6 +24,10 @@ export const ArtifactCard = ({
       <SectionCard title="Artifact">
         {loading ? (
           <Skeleton className="h-24 w-full" />
+        ) : failed ? (
+          <p className="text-sm text-muted-foreground">
+            The artifact could not be loaded. Reload the page to try again.
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground">
             The artifact is uploaded when the run completes.

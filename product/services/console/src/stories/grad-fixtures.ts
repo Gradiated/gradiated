@@ -625,7 +625,7 @@ const buildEvents = (
     events.push({
       type: "completed",
       runId: run.id,
-      seq: events.length + 1,
+      seq: events.length,
       attempt: run.attempt,
       timestamp: at(done + 3),
       status: run.status,

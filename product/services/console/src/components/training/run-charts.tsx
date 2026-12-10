@@ -194,13 +194,15 @@ export const EvalChart = ({ events }: { events: readonly RunEvent[] }) => {
   const points = useMemo(() => evalSeries(events), [events]);
   const names = useMemo(() => evalMetricNames(points), [points]);
   const others = names.filter((name) => name !== "eval_loss");
+  const palette = SERIES_COLORS.filter(
+    (color) => color !== lossConfig.evalLoss.color,
+  );
   const colors: Record<string, string> = Object.fromEntries(
     names.map((name) => [
       name,
       name === "eval_loss"
         ? lossConfig.evalLoss.color
-        : (SERIES_COLORS[others.indexOf(name) % SERIES_COLORS.length] ??
-          SERIES_COLORS[0]),
+        : (palette[others.indexOf(name) % palette.length] ?? SERIES_COLORS[0]),
     ]),
   );
   const colorOf = (name: string) => colors[name] ?? SERIES_COLORS[0];

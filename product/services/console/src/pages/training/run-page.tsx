@@ -403,6 +403,7 @@ const RunDetail = ({ run }: { run: Run }) => {
                 <ArtifactCard
                   artifact={artifact.data}
                   loading={Boolean(run.artifactId) && artifact.isPending}
+                  failed={Boolean(run.artifactId) && artifact.isError}
                   canDeploy={canDeploy}
                 />
                 <CheckpointsTable

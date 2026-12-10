@@ -10,7 +10,11 @@
     <title>Gradiated</title>
     <!-- From the website's rail: its ink until the sign-in takes over. -->
     <script>
-      if (/[?&]from=website(&|$)/.test(location.search)) {
+      // The same test as isWebsiteArrival in src/lib/website-arrival.ts.
+      if (
+        location.pathname === "/login" &&
+        /[?&]from=website(&|$)/.test(location.search)
+      ) {
         const ink = document.createElement("style");
         ink.id = "website-arrival-ink";
         ink.textContent = "html,body{background:#18181b!important}";

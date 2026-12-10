@@ -20,7 +20,7 @@ import { loginSearchFor } from "@/lib/engineer-onboarding";
 import { toastMutationError } from "@/lib/mutation-errors";
 import { endSession } from "@/lib/session";
 import { applyTheme, holdTheme } from "@/lib/theme";
-import { WEBSITE_ARRIVAL } from "@/lib/website-arrival";
+import { endWebsiteArrival, WEBSITE_ARRIVAL } from "@/lib/website-arrival";
 import { router } from "@/router";
 
 import "./styles.css";
@@ -69,7 +69,14 @@ const queryClient: QueryClient = new QueryClient({
 
 applyTheme();
 // From the website the sign-in starts dark; its switch changes it back.
-if (WEBSITE_ARRIVAL) holdTheme("dark");
+if (WEBSITE_ARRIVAL) {
+  holdTheme("dark");
+  const stop = router.subscribe("onResolved", ({ toLocation }) => {
+    if (toLocation.pathname === "/login") return;
+    endWebsiteArrival();
+    stop();
+  });
+}
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("The console needs a #root element.");

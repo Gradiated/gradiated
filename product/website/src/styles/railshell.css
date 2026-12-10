@@ -1024,6 +1024,13 @@
     display: block;
   }
 
+  .gr-rail-strip-mark svg {
+    display: none;
+    width: 24px;
+    height: 24px;
+    color: #fafafa;
+  }
+
   .gr-rail-burger {
     position: relative;
     display: grid;
@@ -1465,11 +1472,15 @@
   height: 50%;
 }
 
-/* Short landscape phones: the wordmark gives way so the strip's controls,
-   the menu above all, stay on screen. */
+/* Short landscape phones: the mark stands in for the wordmark, so Home and
+   the strip's controls, the menu above all, stay on screen. */
 @media (max-width: 60rem) and (max-height: 520px) {
-  .gr-rail-strip-mark {
+  .gr-rail-strip-mark img {
     display: none;
+  }
+
+  .gr-rail-strip-mark svg {
+    display: block;
   }
 }
 

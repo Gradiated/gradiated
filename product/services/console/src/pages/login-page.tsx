@@ -11,7 +11,6 @@ import { z } from "zod";
 import { previewInvitation } from "@/api/queries";
 import { authClient } from "@/auth";
 import { signInCallbacks } from "@/lib/engineer-onboarding";
-import { holdTheme, releaseTheme } from "@/lib/theme";
 import { releaseArrivalInk, takeWebsiteArrival } from "@/lib/website-arrival";
 import { analytics } from "@/lib/analytics";
 import { Stage } from "@/onboarding/stage";
@@ -56,21 +55,27 @@ export const LoginPage = () => {
     void navigate({ href: `${url.pathname}${url.search}`, replace: true });
   }, [arrival, navigate]);
 
-  /* The sign-in is dark for the arrival only: the page's own colour takes
-     over from the rail's once it has faded, and leaving the sign-in goes
-     back to the theme the user chose. */
+  /* The page's own colour takes over from the rail's once it has faded.
+     Leaving the sign-in ends the arrival (main.tsx). */
   useEffect(() => {
     if (!arrival) return;
 
-    holdTheme("dark");
     const settled = window.setTimeout(releaseArrivalInk, 600);
 
-    return () => {
-      window.clearTimeout(settled);
-      releaseArrivalInk();
-      releaseTheme();
-    };
+    return () => window.clearTimeout(settled);
   }, [arrival]);
+
+  /* Already signed in (from the website's Login, say): straight on to where
+     a sign-in would have gone. */
+  const session = authClient.useSession();
+  const signedIn = Boolean(session.data?.user);
+  useEffect(() => {
+    if (!signedIn) return;
+
+    const { callbackURL } = signInCallbacks(search, window.location.origin);
+    const url = new URL(callbackURL);
+    void navigate({ href: `${url.pathname}${url.search}`, replace: true });
+  }, [signedIn, search, navigate]);
   const { invitation } = search;
   const preview = useQuery({
     queryKey: ["invitation", invitation],

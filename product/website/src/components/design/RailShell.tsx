@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Arrow } from "./icons";
 import { ModelThumb } from "./ModelThumb";
 import { FEATURED_WRITING as WRITING_PICKS, NOTE_ART } from "../../library-art";
@@ -557,6 +557,7 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
 
 /* Matches the rail's exit in railshell.css. */
 const LEAVE_MS = 820;
+const GIVE_BACK_MS = 5000;
 
 export const RailShell = ({
   children,
@@ -600,6 +601,15 @@ export const RailShell = ({
   const [stripHidden, setStripHidden] = useStripHidden();
   const [signingIn, setSigningIn] = useState(false);
   const signInTimer = useRef<number | undefined>(undefined);
+  const { key: locationKey } = useLocation();
+
+  /* Moving to another page of the site calls a pending exit off. */
+  useEffect(() => {
+    if (signInTimer.current === undefined) return;
+    window.clearTimeout(signInTimer.current);
+    signInTimer.current = undefined;
+    setSigningIn(false);
+  }, [locationKey]);
 
   /* Into the console's sign-in: the rail grows across the screen and its
      contents slide out, then the browser goes on. */
@@ -628,10 +638,15 @@ export const RailShell = ({
       if (signInTimer.current !== undefined) return;
 
       setSigningIn(true);
-      signInTimer.current = window.setTimeout(
-        () => window.location.assign(link.href),
-        LEAVE_MS,
-      );
+      signInTimer.current = window.setTimeout(() => {
+        window.location.assign(link.href);
+        /* Still here after a while (stopped, or the console didn't answer):
+           give the page back rather than leave it blank. */
+        signInTimer.current = window.setTimeout(cancel, GIVE_BACK_MS);
+      }, LEAVE_MS);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && signInTimer.current !== undefined) cancel();
     };
     /* Going anywhere else first (Back, another link) calls the exit off;
        back from the console, the page is restored as it was left. */
@@ -645,12 +660,14 @@ export const RailShell = ({
     };
 
     document.addEventListener("click", leave);
+    document.addEventListener("keydown", escape);
     window.addEventListener("pageshow", returned);
     window.addEventListener("popstate", cancel);
 
     return () => {
       cancel();
       document.removeEventListener("click", leave);
+      document.removeEventListener("keydown", escape);
       window.removeEventListener("pageshow", returned);
       window.removeEventListener("popstate", cancel);
     };
@@ -710,6 +727,7 @@ export const RailShell = ({
       data-menu={menu || undefined}
       data-strip={stripHidden ? "hidden" : undefined}
       data-signing-in={signingIn || undefined}
+      inert={signingIn || undefined}
       data-peek={peek ?? undefined}
     >
       {/* LAYER 1 — the base. Leaving it (entering the sheet) closes the
@@ -869,6 +887,13 @@ export const RailShell = ({
           ) : null}
           <a aria-label="Gradiated" className="gr-rail-strip-mark" href="/">
             <img alt="" src="/brand/wordmark-hx-white.svg" />
+            {/* Short screens: the mark in place of the wordmark. */}
+            <svg aria-hidden="true" viewBox="0 0 32 32">
+              <path
+                d="M31.7539 31.7539H0V0H31.7539V31.7539ZM6.70605 11.8359V20.9824H12.2314V25.4375H18.332L25.0469 18.7227V14.9004L20.8887 14.8945L16.1523 19.9023H12.2314V11.8359H25.0469V6.31445H12.2314L6.70605 11.8359Z"
+                fill="currentColor"
+              />
+            </svg>
           </a>
         </div>
         <div className="gr-rail-strip-bottom">

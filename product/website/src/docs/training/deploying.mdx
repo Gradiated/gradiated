@@ -16,6 +16,81 @@ This publishes your model as `<your-org>/<your-model-name>`. Gradiated Cloud loa
 
 You can also deploy the latest with `<your-artifact-name>@latest`.
 
+## Use your model
+
+<DocsCodeTabs action={<DocsApiKeyAction />}>
+  <DocsCodeTab label="OpenAI SDK">
+
+```python
+from openai import OpenAI
+import os
+
+client = OpenAI(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+)
+
+response = client.chat.completions.create(
+    model="<your-org>/<your-model-name>",
+    messages=[{"role": "user", "content": "Where's my order #4417?"}],
+)
+
+print(response.choices[0].message.content)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="Anthropic SDK">
+
+```python
+from anthropic import Anthropic
+import os
+
+client = Anthropic(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+)
+
+message = client.messages.create(
+    model="<your-org>/<your-model-name>",
+    max_tokens=256,
+    messages=[{"role": "user", "content": "Where's my order #4417?"}],
+)
+
+print(message.content[0].text)
+```
+
+  </DocsCodeTab>
+  <DocsCodeTab label="TypeSafe SDK">
+
+```python
+import os
+from typesafe_sdk import Choice, TypeSafeClient
+
+with TypeSafeClient(
+    base_url="https://api.gradiated.com",
+    api_key=os.environ["GRADIATED_API_KEY"],
+    model="<your-org>/<your-model-name>",
+) as client:
+    response = client.system_one(
+        state={"ticket": "I was charged twice. Please fix this today."},
+        questions={
+            "category": Choice(
+                instructions="Choose the department for this ticket.",
+                criteria={
+                    "billing": "Charges or payments",
+                    "technical": "Something is broken",
+                    "other": "Anything else",
+                },
+            ),
+        },
+    )
+
+print(response.choices["category"].choice)
+```
+
+  </DocsCodeTab>
+</DocsCodeTabs>
+
 ## Model versions
 
 Each deploy adds a version to your model. Versions are named after the run they came from, for example `2026-12-03-1`.

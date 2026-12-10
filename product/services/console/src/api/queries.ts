@@ -93,6 +93,17 @@ export const getStaffOrganization = (organizationId: string) =>
     }),
   );
 
+export const updateStaffOrganization = (
+  organizationId: string,
+  body: components["schemas"]["UpdateStaffOrganization"],
+) =>
+  requireData(
+    api.PATCH("/api/v1/admin/organizations/{organization_id}", {
+      params: { path: { organization_id: organizationId } },
+      body,
+    }),
+  );
+
 export const createStaffOrganization = (
   body: components["schemas"]["CreateOrganization"],
 ) => requireData(api.POST("/api/v1/admin/organizations", { body }));
@@ -103,6 +114,17 @@ export const updateOrganization = (
 ) =>
   requireData(
     api.PATCH("/api/v1/organizations/{organization_id}", {
+      params: { path: { organization_id: organizationId } },
+      body,
+    }),
+  );
+
+export const requestCyberAccess = (
+  organizationId: string,
+  body: components["schemas"]["CyberAccessRequest"] = {},
+) =>
+  requireData(
+    api.POST("/api/v1/organizations/{organization_id}/cyber-access-requests", {
       params: { path: { organization_id: organizationId } },
       body,
     }),

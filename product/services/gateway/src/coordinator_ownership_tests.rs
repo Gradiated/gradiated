@@ -98,6 +98,63 @@ async fn the_verification_workspace_does_not_list_other_organizations_models() {
     assert!(models.is_empty());
 }
 
+#[tokio::test]
+async fn cyber_models_require_organization_approval_unless_verification_workspace() {
+    let mut unapproved = TestServingState::ready();
+    unapproved.model.as_mut().unwrap().requires_cyber_access = true;
+    assert_eq!(
+        qualify_chat(Arc::new(unapproved), CHAT_BODY).await.err(),
+        Some(GatewayError::ModelApprovalRequired),
+    );
+
+    let mut approved = TestServingState::ready();
+    approved.model.as_mut().unwrap().requires_cyber_access = true;
+    approved.account.as_mut().unwrap().cyber_access = true;
+    assert!(qualify_chat(Arc::new(approved), CHAT_BODY).await.is_ok());
+
+    let mut probe = TestServingState::ready();
+    probe.model.as_mut().unwrap().requires_cyber_access = true;
+    assert!(classify_with(probe, Some(WORKSPACE_ID)).await.is_ok());
+
+    let mut unavailable = TestServingState::ready();
+    unavailable.model.as_mut().unwrap().requires_cyber_access = true;
+    unavailable.model.as_mut().unwrap().status = ModelStatus::Unavailable;
+    assert_eq!(
+        qualify_chat(Arc::new(unavailable), CHAT_BODY).await.err(),
+        Some(GatewayError::ModelUnavailable),
+    );
+
+    let mut channel = TestServingState::ready();
+    channel.model.as_mut().unwrap().requires_cyber_access = true;
+    channel.account.as_mut().unwrap().organization_kind =
+        crate::domain::OrganizationKind::DistributionChannel;
+    assert_eq!(
+        qualify_chat(Arc::new(channel), CHAT_BODY).await.err(),
+        Some(GatewayError::ModelApprovalRequired),
+    );
+}
+
+#[tokio::test]
+async fn listing_includes_cyber_models_only_when_organization_has_cyber_access() {
+    for (cyber_access, expected) in [(false, 0), (true, 1)] {
+        let mut state = TestServingState::ready();
+        state.model.as_mut().unwrap().requires_cyber_access = true;
+        state.account.as_mut().unwrap().cyber_access = cyber_access;
+        let models = list_models(Arc::new(state)).await.unwrap();
+
+        assert_eq!(models.len(), expected, "cyber_access={cyber_access}");
+    }
+
+    let mut verification = TestServingState::ready();
+    verification.model.as_mut().unwrap().requires_cyber_access = true;
+    let models = RequestCoordinator::new(Arc::new(verification))
+        .with_verification_workspace(Some(WORKSPACE_ID))
+        .list_models(&headers(&WORKSPACE_KEY), metadata().received_at)
+        .await
+        .unwrap();
+    assert_eq!(models.len(), 1);
+}
+
 /// The catalog retires an owned model whose name a private model already has;
 /// the private model then resolves instead of both being ambiguous.
 #[tokio::test]

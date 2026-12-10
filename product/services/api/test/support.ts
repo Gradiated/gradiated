@@ -109,6 +109,7 @@ export const organizationSummary: UserOrganization = {
   defaultWorkspaceId: workspaceId,
   autoJoinDomain: null,
   onboardingCompleted: false,
+  cyberAccess: false,
 };
 
 export const createdOrganization: CreatedOrganization = {
@@ -196,6 +197,7 @@ export const modelRecord: ModelRecord = {
   tokenizerRevision: null,
   organizationId: null,
   type: "chat",
+  requiresCyberAccess: false,
   createdAt: now,
   updatedAt: now,
 };

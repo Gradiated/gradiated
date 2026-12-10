@@ -49,6 +49,7 @@ export const Stage = ({
   home = true,
   footer = true,
   overlay,
+  arrival = false,
 }: {
   children: ReactNode;
   className?: string;
@@ -58,10 +59,16 @@ export const Stage = ({
   footer?: boolean;
   /* Over everything, the corners included: the intro animation. */
   overlay?: ReactNode;
+  /* Coming in from the website's rail (src/lib/website-arrival.ts). */
+  arrival?: boolean;
 }) => {
   const theme = useStageTheme();
   return (
-    <div className={cn("stage", className)} data-theme={theme}>
+    <div
+      className={cn("stage", className)}
+      data-arrival={arrival || undefined}
+      data-theme={theme}
+    >
       {stickers ? <StickerStrip /> : null}
       <div className="stage-content">{children}</div>
       {footer ? <StageFooter /> : null}

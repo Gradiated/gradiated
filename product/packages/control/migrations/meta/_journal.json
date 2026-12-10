@@ -383,8 +383,15 @@
     {
       "idx": 54,
       "version": "7",
+      "when": 1796936314288,
+      "tag": "0054_cyber_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
       "when": 1796938539823,
-      "tag": "0054_restrict_training_prices",
+      "tag": "0055_restrict_training_prices",
       "breakpoints": true
     }
   ]

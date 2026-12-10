@@ -832,8 +832,11 @@ Valkey key at seed: `account:{settlement-0}:<organization_id>`.
 | `organization_id`     | uuid                               |
 | `organization_kind`   | `customer`, `distribution_channel` |
 | `organization_status` | organization status                |
-| `billing_mode`        | `prepaid`, `invoiced`              |
-| `balance`             | bigint                             |
+| `billing_mode`              | `prepaid`, `invoiced`              |
+| `balance`                   | bigint                             |
+| `cyber_access`              | boolean (`"true"`, `"false"`)      |
+| `cyber_access_version`      | `organizations.cyber_access_version` monotonic counter |
+| `cyber_access_refreshed_at` | epoch milliseconds                                     |
 
 ## 17. `GatewayWorkspace`
 
@@ -859,19 +862,20 @@ Valkey key: `credential:<hex SHA-256 digest>`. The digest is the lookup key and 
 
 ## 19. `GatewayModel`
 
-Valkey key: `model:v2:<id>`.
+Valkey key: `model:v3:<id>`.
 
-| Field                 | Type                       |
-| --------------------- | -------------------------- |
-| `id`                  | string                     |
-| `aliases`             | string[]                   |
-| `name`                | string                     |
-| `status`              | model status               |
-| `properties`          | `ModelProperties`          |
-| `openrouter_model_id` | string nullable            |
-| `tokenizer`           | pinned tokenizer nullable  |
-| `organization_id`     | uuid nullable              |
-| `deployments`         | `GatewayModelDeployment[]` |
+| Field                   | Type                       |
+| ----------------------- | -------------------------- |
+| `id`                    | string                     |
+| `aliases`               | string[]                   |
+| `name`                  | string                     |
+| `status`                | model status               |
+| `properties`            | `ModelProperties`          |
+| `openrouter_model_id`   | string nullable            |
+| `tokenizer`             | pinned tokenizer nullable  |
+| `organization_id`       | uuid nullable              |
+| `requires_cyber_access` | boolean                    |
+| `deployments`           | `GatewayModelDeployment[]` |
 
 This is the route-ready read of one PostgreSQL `models` row and all of its
 `model_deployments` rows. Each `GatewayModelDeployment` contains `id`,
@@ -879,8 +883,9 @@ This is the route-ready read of one PostgreSQL `models` row and all of its
 `ModelDeploymentRelease`. The gateway reads it through Valkey: a miss reads
 PostgreSQL and caches the record for `GATEWAY_RECORD_CACHE_TTL_SECONDS`.
 `/v1/models` enumerates model IDs from PostgreSQL. A missing route fails
-closed. Records cached under the earlier `model:<id>` key have no
-`organization_id`, so a gateway that enforces ownership never reads them.
+closed. Records cached under earlier `model:<id>` or `model:v2:<id>` keys lack
+ownership or `requires_cyber_access` fields, so a gateway enforcing them never
+reads those older keys.
 
 ## 20. `DeploymentRuntimeStatus`
 

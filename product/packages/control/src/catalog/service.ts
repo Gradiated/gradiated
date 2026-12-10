@@ -45,6 +45,7 @@ export interface CatalogService {
      * for the rest. Every deployment's release must serve it.
      */
     type: ModelRecord["type"];
+    requiresCyberAccess?: boolean;
   }): Promise<ModelRecord>;
   upsertModelDeployment(input: {
     id: string;

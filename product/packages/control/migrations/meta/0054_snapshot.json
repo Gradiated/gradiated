@@ -1,5 +1,5 @@
 {
-  "id": "0bd7a4a0-eb08-4718-b652-3adc5b83c380",
+  "id": "6144b543-9052-4d3d-ac88-0c97057b4efd",
   "prevId": "76f7a182-1473-47b0-b68b-2bb71781415e",
   "version": "7",
   "dialect": "postgresql",
@@ -2904,6 +2904,13 @@
           "notNull": true,
           "default": "'chat'"
         },
+        "requires_cyber_access": {
+          "name": "requires_cyber_access",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3129,6 +3136,20 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "cyber_access": {
+          "name": "cyber_access",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "cyber_access_version": {
+          "name": "cyber_access_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "metadata": {
           "name": "metadata",

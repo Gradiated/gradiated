@@ -341,6 +341,25 @@
   padding-block: 44px;
 }
 
+/* Short windows: tighter spacing keeps Book a Call on screen, and the rail
+   scrolls if even that isn't enough. */
+@media (max-height: 700px) {
+  .gr-rail-rail {
+    padding-top: 40px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .gr-rail-wordmark img {
+    min-height: 120px;
+  }
+
+  .gr-rail-nav {
+    gap: 14px;
+    padding-block: 24px;
+  }
+}
+
 .gr-rail-link {
   color: #d4d4d8;
   font-size: 15px;
@@ -368,6 +387,12 @@
   position: absolute;
   top: 56px;
   right: 24px;
+}
+
+@media (max-height: 700px) {
+  .gr-rail-rail .gr-rail-theme {
+    top: 32px;
+  }
 }
 
 .gr-rail-theme {
@@ -999,6 +1024,13 @@
     display: block;
   }
 
+  .gr-rail-strip-mark svg {
+    display: none;
+    width: 24px;
+    height: 24px;
+    color: #fafafa;
+  }
+
   .gr-rail-burger {
     position: relative;
     display: grid;
@@ -1309,7 +1341,8 @@
     margin: 0;
   }
 
-  .gr-rail-strip-hide {
+  .gr-rail-strip-hide,
+  .gr-rail-strip-icon {
     display: grid;
     place-items: center;
     width: 36px;
@@ -1323,7 +1356,9 @@
   }
 
   .gr-rail-strip-hide:hover,
-  .gr-rail-strip-hide:focus-visible {
+  .gr-rail-strip-hide:focus-visible,
+  .gr-rail-strip-icon:hover,
+  .gr-rail-strip-icon:focus-visible {
     color: #fafafa;
   }
 
@@ -1435,4 +1470,73 @@
 .gr-rail-model-mark svg {
   width: 50%;
   height: 50%;
+}
+
+/* Short landscape phones: the mark stands in for the wordmark, so Home and
+   the strip's controls, the menu above all, stay on screen. */
+@media (max-width: 60rem) and (max-height: 520px) {
+  .gr-rail-strip-mark img {
+    display: none;
+  }
+
+  .gr-rail-strip-mark svg {
+    display: block;
+  }
+}
+
+/* -- leaving for the console's sign-in ---------------------------------------
+   The content plane slides off to the right, uncovering the empty ink layer
+   beneath, while everything in the rail drifts out to the left. */
+.gr-rail-root[data-signing-in]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: var(--rail-ink);
+}
+
+.gr-rail-root[data-signing-in] .gr-rail-sheet {
+  box-shadow: -32px 0 64px rgb(0 0 0 / 0.35);
+  animation: rail-plane-out 0.8s cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+
+.gr-rail-root[data-signing-in]
+  :is(.gr-rail-rail, .gr-rail-strip, .gr-rail-menu, .gr-rail-under)
+  > * {
+  animation: rail-contents-out 0.6s cubic-bezier(0.55, 0, 0.3, 1) forwards;
+}
+
+/* The sliding plane mustn't widen the page, and fixed controls inside it
+   would re-anchor to it as it moves, so they leave at once. */
+html:has(.gr-rail-root[data-signing-in]) {
+  overflow-x: hidden;
+}
+
+.gr-rail-root[data-signing-in] {
+  overflow-x: clip;
+  pointer-events: none;
+}
+
+.gr-rail-root[data-signing-in] .gr-fab,
+.gr-rail-root[data-signing-in] .gr-rail-strip-reveal,
+.gr-rail-root[data-signing-in]:not([data-menu]) .gr-rail-menu {
+  visibility: hidden;
+}
+
+.gr-rail-root[data-signing-in] :is(.gr-rail-rail, .gr-rail-strip) {
+  border-right-color: transparent;
+  transition: border-right-color 0.4s ease;
+}
+
+@keyframes rail-plane-out {
+  to {
+    translate: 100vw 0;
+  }
+}
+
+@keyframes rail-contents-out {
+  to {
+    opacity: 0;
+    translate: -48px 0;
+  }
 }

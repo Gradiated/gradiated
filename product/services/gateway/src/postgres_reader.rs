@@ -63,6 +63,8 @@ pub struct AccountRecord {
     pub organization_kind: String,
     pub organization_status: String,
     pub billing_mode: String,
+    pub cyber_access: bool,
+    pub cyber_access_version: i64,
     pub seed: BalanceSeed,
 }
 
@@ -161,6 +163,7 @@ select json_build_object(
     'tokenizer', case when models.tokenizer_path is null or models.tokenizer_revision is null then null
       else json_build_object('path', models.tokenizer_path, 'revision', models.tokenizer_revision) end,
     'organization_id', models.organization_id,
+    'requires_cyber_access', coalesce((to_jsonb(models)->>'requires_cyber_access')::boolean, false),
     'deployments', coalesce(
       (
         select json_agg(
@@ -181,6 +184,12 @@ select json_build_object(
              model_deployments.model_id = any(models.aliases)
              and (coalesce(model_deployments.release->>'protocol', '') = 'system_one')
                = (models.type = 'decision')
+             and not exists (
+               select 1 from models source
+               where source.id = model_deployments.model_id
+                 and coalesce((to_jsonb(source)->>'requires_cyber_access')::boolean, false)
+                   <> coalesce((to_jsonb(models)->>'requires_cyber_access')::boolean, false)
+             )
            )
       ),
       '[]'::json
@@ -230,7 +239,9 @@ select
           and replayable.source_type <> 'generation_settlement_batch'
       ),
       '{}'
-    )
+    ),
+    coalesce((to_jsonb(organizations)->>'cyber_access')::boolean, false),
+    coalesce((to_jsonb(organizations)->>'cyber_access_version')::bigint, 0)
 from organizations
 join billing_accounts on billing_accounts.organization_id = organizations.id
 left join lateral (
@@ -379,6 +390,8 @@ fn account_record(row: Row) -> Result<AccountRecord, PostgresError> {
         organization_kind: row.try_get(0)?,
         organization_status: row.try_get(1)?,
         billing_mode: row.try_get(2)?,
+        cyber_access: row.try_get(7)?,
+        cyber_access_version: row.try_get(8)?,
         seed: BalanceSeed {
             balance: row.try_get(3)?,
             ledger_head: LedgerPosition {

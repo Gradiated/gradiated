@@ -284,9 +284,6 @@ export const handlers = [
     "/api/model-name-suggestions",
     () => new HttpResponse(null, { status: 204 }),
   ),
-  http.post("/api/v1/waitlist", () =>
-    HttpResponse.json({ ok: true }, { status: 201 }),
-  ),
   http.get("/api/ashby-form", () =>
     HttpResponse.json({ fields: MOCK_ASHBY_FIELDS }),
   ),
@@ -326,10 +323,6 @@ export const modelsErrorHandler = http.get("/api/v1/models", () =>
 export const suggestionRateLimitedHandler = http.post(
   "/api/model-name-suggestions",
   () => HttpResponse.json({ detail: "Too many requests." }, { status: 429 }),
-);
-
-export const waitlistErrorHandler = http.post("/api/v1/waitlist", () =>
-  HttpResponse.json({ detail: "Service unavailable." }, { status: 500 }),
 );
 
 export const ashbyFormLoadingHandler = http.get("/api/ashby-form", async () => {

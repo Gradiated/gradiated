@@ -64,17 +64,37 @@
   --lab-measure: min(26rem, max(calc(500 * var(--px)), 20rem));
 }
 
-/* Instrument Sans Bold, 149.48 on the 1728 frame, -3% tracking, 0.98
-   leading; three lines at the design's 660 measure. */
+.gr-root .gr-lab-hero .gr-lab-announce {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-text);
+  font: 500 0.9375rem/1 var(--font-body);
+  text-decoration: none;
+}
+
+.gr-root .gr-lab-announce img {
+  width: 24px;
+  height: 24px;
+}
+
+.gr-lab-announce:is(:hover, :focus-visible) .gr-arrow {
+  translate: 0.15em 0;
+}
+
+.gr-lab-announce:is(:hover, :focus-visible) .gr-arrow-shaft {
+  clip-path: inset(0);
+}
+
+/* Instrument Sans Bold, -3% tracking, 0.98 leading, wrapping to the
+   paragraph's measure. */
 .gr-root .gr-lab-hero .gr-home-title {
-  display: grid;
-  max-width: none;
+  max-width: var(--lab-measure);
   margin: 0;
-  /* As wide as the paragraph under it: "Source AI", the longest line, is
-     4.3 times the type size wide. */
-  font-size: calc(min(var(--lab-measure), 100cqi) / 4.3);
+  font-size: calc(min(var(--lab-measure), 100cqi) / 7.5);
   line-height: 0.98;
   letter-spacing: -0.03em;
+  text-wrap: pretty;
   /* Trim to cap height and baseline, so centring measures the visible letters. */
   text-box: trim-both cap alphabetic;
 }
@@ -784,22 +804,15 @@
   margin-block-start: var(--u);
 }
 
+/* The link sits on the title's last line. */
 .gr-roadmap-head {
-  display: grid;
-  justify-items: start;
-  gap: clamp(0.6rem, 1vw, 0.9rem);
-  margin-block-end: calc(3 * var(--u));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: last baseline;
+  justify-content: space-between;
+  gap: var(--u);
+  margin-block-end: calc(2 * var(--u));
   text-align: start;
-}
-
-.gr-root .gr-roadmap-eyebrow {
-  margin: 0;
-  /* A step back from the headline under it: the ink at reduced strength,
-     so it holds in light and dark alike. */
-  color: color-mix(in srgb, var(--color-text) 55%, transparent);
-  font: 700 clamp(0.75rem, 0.9vw, 0.9375rem) / 1 var(--font-body);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 /* -- small, specialized models -------------------------------------------
@@ -939,7 +952,8 @@
 }
 
 .gr-root .gr-roadmap-title {
-  max-width: 600px;
+  /* Measured in the type, so the title is two lines at every size. */
+  max-width: 14em;
   margin: 0;
   font-size: clamp(2.25rem, 3.25vw, 3.5rem);
   line-height: 1;

@@ -30,6 +30,7 @@ const hosted = (
     parameters?: ModelParameters;
     defaults?: Model["properties"]["default_parameters"];
     reasoning?: Model["properties"]["reasoning"];
+    requiresApproval?: boolean;
   } = {},
 ) =>
   ({
@@ -39,6 +40,7 @@ const hosted = (
     properties: {
       type: patch.type ?? "chat",
       supported_uses: patch.supportedUses ?? ["serving"],
+      ...(patch.requiresApproval ? { requires_approval: true } : {}),
       output_modalities: [
         {
           type: "text",
@@ -243,6 +245,37 @@ describe("playgroundModels", () => {
       defaults: { temperature: 1 },
       reasoning: undefined,
     });
+  });
+
+  it("locks cyber models behind approval until the organization has cyber_access", () => {
+    const catalog = [
+      hosted("z-ai/glm-5.3-flash"),
+      hosted("kimi-k3.1-pro-cyber", { requiresApproval: true }),
+    ];
+
+    const unapproved = playgroundModels(catalog, [], "acme", undefined, false);
+    expect(
+      unapproved.map(({ id, available, requiresApproval }) => [
+        id,
+        available,
+        requiresApproval,
+      ]),
+    ).toEqual([
+      ["z-ai/glm-5.3-flash", true, undefined],
+      ["kimi-k3.1-pro-cyber", false, true],
+    ]);
+
+    const approved = playgroundModels(catalog, [], "acme", undefined, true);
+    expect(
+      approved.map(({ id, available, requiresApproval }) => [
+        id,
+        available,
+        requiresApproval,
+      ]),
+    ).toEqual([
+      ["z-ai/glm-5.3-flash", true, undefined],
+      ["kimi-k3.1-pro-cyber", true, undefined],
+    ]);
   });
 });
 

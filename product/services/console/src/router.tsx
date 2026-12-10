@@ -386,6 +386,12 @@ const workspaceIntegrationsSettingsRoute = createRoute({
 const organizationSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "organization",
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.requestCyberAccess === "string" &&
+    search.requestCyberAccess
+      ? { requestCyberAccess: search.requestCyberAccess }
+      : {}),
+  }),
   component: lazyRouteComponent(
     () => import("@/pages/settings/organization-settings-page"),
     "OrganizationSettingsPage",

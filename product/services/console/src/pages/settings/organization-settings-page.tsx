@@ -1,11 +1,27 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { updateOrganization, type CurrentUser } from "@/api/queries";
+import {
+  requestCyberAccess,
+  updateOrganization,
+  type CurrentUser,
+} from "@/api/queries";
 import type { components } from "@/api/schema";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { useProductContext } from "@/hooks/use-product-context";
+import { errorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
 import { canManageOrganization } from "@/lib/roles";
 import { NameSetting } from "./name-setting";
@@ -14,6 +30,7 @@ import { SlugSetting } from "./slug-setting";
 
 export const OrganizationSettingsPage = () => {
   const { user, organizationId, selectedOrganization } = useProductContext();
+  const search = useSearch({ from: "/settings/organization" });
   const client = useQueryClient();
   const canEdit = canManageOrganization(selectedOrganization);
 
@@ -63,6 +80,14 @@ export const OrganizationSettingsPage = () => {
             enabled={selectedOrganization.auto_join_domain !== null}
             canEdit={canEdit}
             onSave={(domain) => save({ auto_join_domain: domain })}
+          />
+          <CyberAccessSetting
+            key={`${selectedOrganization.id}:${selectedOrganization.cyber_access}:${selectedOrganization.status}`}
+            organizationId={selectedOrganization.id}
+            organizationName={selectedOrganization.name}
+            active={selectedOrganization.status === "active"}
+            approved={selectedOrganization.cyber_access}
+            requestedModelId={search.requestCyberAccess}
           />
         </div>
       ) : (
@@ -120,6 +145,144 @@ const AutoJoinSetting = ({
         onCheckedChange={(checked) => save.mutate(checked ? domain : null)}
         disabled={!canEdit || save.isPending}
       />
+    </div>
+  );
+};
+
+const CyberAccessSetting = ({
+  organizationId,
+  organizationName,
+  active,
+  approved,
+  requestedModelId,
+}: {
+  organizationId: string;
+  organizationName: string;
+  active: boolean;
+  approved: boolean;
+  requestedModelId?: string | undefined;
+}) => {
+  const navigate = useNavigate({ from: "/settings/organization" });
+  const mountedRef = useRef(true);
+  const requestedModelIdRef = useRef(requestedModelId);
+  requestedModelIdRef.current = requestedModelId;
+  const [modelId, setModelId] = useState(requestedModelId);
+  const [open, setOpen] = useState(
+    Boolean(requestedModelId) && active && !approved,
+  );
+  const [requested, setRequested] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setModelId(requestedModelId);
+    if (requestedModelId && active && !approved) setOpen(true);
+  }, [requestedModelId, active, approved]);
+
+  const submit = useMutation({
+    mutationFn: (submittedModelId?: string) =>
+      requestCyberAccess(
+        organizationId,
+        submittedModelId ? { model_id: submittedModelId } : {},
+      ),
+    onSuccess: (_data, submittedModelId) => {
+      setRequested(true);
+      setOpen(false);
+      setModelId(undefined);
+      if (
+        mountedRef.current &&
+        submittedModelId &&
+        requestedModelIdRef.current === submittedModelId &&
+        window.location.pathname === "/settings/organization" &&
+        new URLSearchParams(window.location.search).get(
+          "requestCyberAccess",
+        ) === submittedModelId
+      ) {
+        void navigate({
+          to: "/settings/organization",
+          search: {},
+          replace: true,
+        });
+      }
+      toast.success(
+        "Cyber access request submitted. Our team will review it shortly.",
+      );
+    },
+    onError: (error) =>
+      toast.error(
+        errorMessage(error, "Could not submit your cyber access request."),
+      ),
+  });
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) setModelId(undefined);
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    submit.mutate(modelId);
+  };
+
+  return (
+    <div className="flex max-w-xl items-center justify-between gap-6 rounded-xl border bg-card p-6">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-medium">Cyber model access</h3>
+          <Badge variant={approved ? "default" : "outline"}>
+            {approved ? "Approved" : "Approval required"}
+          </Badge>
+        </div>
+        <p className="mt-1 text-sm leading-5 text-muted-foreground">
+          {approved
+            ? `${organizationName} is approved to call cyber models.`
+            : !active
+              ? "Only active organizations can request cyber model access."
+              : "Cyber models require manual approval before your organization's API keys can call them."}
+        </p>
+      </div>
+      {!approved ? (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!active || requested}
+          onClick={() => setOpen(true)}
+        >
+          {requested ? "Requested" : "Request access"}
+        </Button>
+      ) : null}
+
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>Request cyber model access</DialogTitle>
+              <DialogDescription>
+                Request manual approval for {organizationName} to call cyber
+                models. Our team will be notified and will review your
+                organization&apos;s access.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleOpenChange(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={submit.isPending}>
+                {submit.isPending ? "Submitting…" : "Submit request"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -27,6 +27,16 @@
       "destination": "/docs/training/errors/?code=:code",
       "permanent": false
     },
+    {
+      "source": "/waitlist",
+      "destination": "https://console.gradiated.com/login?from=website&journey=post-training",
+      "permanent": false
+    },
+    {
+      "source": "/waitlist/",
+      "destination": "https://console.gradiated.com/login?from=website&journey=post-training",
+      "permanent": false
+    },
     { "source": "/hardware", "destination": "/", "permanent": true },
     { "source": "/hardware/", "destination": "/", "permanent": true },
     {

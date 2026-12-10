@@ -4,6 +4,7 @@ import { Arrow, Band, Module, PixelIcon } from "../components/design";
 import { ModelNameSuggestion } from "../components/ModelNameSuggestion";
 import { canSuggestName, roadmapEntries } from "../model-roadmap";
 import type { RoadmapEntry } from "../model-roadmap";
+import { DISCORD_URL } from "../urls";
 
 type RoadmapState = {
   votes: Partial<Record<RoadmapEntry["id"], boolean>>;
@@ -114,15 +115,21 @@ export const ModelRoadmap = (): ReactElement => {
   return (
     <Band>
       <Module id="model-roadmap" index={1}>
-        {/* A small capitals eyebrow over the promise, left-aligned like the
-            sections above it. The eyebrow names the table. */}
         <header className="gr-roadmap-head">
-          <p className="gr-roadmap-eyebrow" id="model-roadmap-title">
-            Model roadmap
-          </p>
-          <h2 className="gr-display gr-roadmap-title">
-            Every model we release will be open source.
+          <h2 className="gr-display gr-roadmap-title" id="model-roadmap-title">
+            Small models shaped by the community, open to all
           </h2>
+          {DISCORD_URL && (
+            <a
+              className="gr-link"
+              href={DISCORD_URL}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <PixelIcon name="discord" />
+              Join our Discord <Arrow />
+            </a>
+          )}
         </header>
         <div className="gr-roadmap">
           <table

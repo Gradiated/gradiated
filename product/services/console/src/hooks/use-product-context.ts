@@ -100,6 +100,7 @@ export const useScopeCreation = () => {
               default_workspace_id: organization.default_workspace_id,
               auto_join_domain: null,
               onboarding_completed: true,
+              cyber_access: false,
             },
           ],
         },

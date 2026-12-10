@@ -39,6 +39,7 @@ export type SkippedCatalogModel = {
     | "private_model_conflict"
     | "owner_changed"
     | "type_changed"
+    | "approval_changed"
     | "namespace_conflict";
 };
 
@@ -143,11 +144,15 @@ export const applyCatalog = async (
       includeRetired: true,
       includeOrganizationModels: true,
     });
-    // Who answers to each name now, by ID or alias.
+    // Who answers to each name now, by ID or alias, and whether it requires cyber access.
     const holders = new Map<string, string | null>();
+    const approvalHolders = new Map<string, boolean>();
     for (const model of existing)
-      for (const name of [model.id, ...model.aliases])
+      for (const name of [model.id, ...model.aliases]) {
         holders.set(name, model.organizationId);
+        if (model.status !== "retired")
+          approvalHolders.set(name, model.requiresCyberAccess);
+      }
 
     const skipped: SkippedCatalogModel[] = [];
     const writes: CatalogModelUpsert[] = [];
@@ -181,6 +186,18 @@ export const applyCatalog = async (
         continue;
       }
 
+      // Gateways cache models under every ID and alias; changing a model ID's
+      // approval gating in place takes a new ID.
+      const requiresCyberAccess = definition.requiresCyberAccess ?? false;
+      if (
+        (current && current.requiresCyberAccess !== requiresCyberAccess) ||
+        (approvalHolders.has(definition.id) &&
+          approvalHolders.get(definition.id) !== requiresCyberAccess)
+      ) {
+        skipped.push({ id: definition.id, reason: "approval_changed" });
+        continue;
+      }
+
       // The same holds for aliases, and a public name may not enter an
       // organization's namespace; one a public row already answers to stays,
       // as it was never anyone else's. The row keeps its previous names.
@@ -188,6 +205,8 @@ export const applyCatalog = async (
         names.some(
           (name) =>
             (holders.has(name) && holders.get(name) !== organizationId) ||
+            (approvalHolders.has(name) &&
+              approvalHolders.get(name) !== requiresCyberAccess) ||
             (organizationId === null &&
               owners.has(author(name)) &&
               holders.get(name) !== null),
@@ -259,6 +278,7 @@ export const applyCatalog = async (
           and(
             inArray(modelDeployments.modelId, aliases),
             sql`(coalesce(${modelDeployments.release}->>'protocol', '') = 'system_one') = ${definition.type === "decision"}`,
+            sql`exists (select 1 from ${models} where ${models.id} = ${modelDeployments.modelId} and ${models.requiresCyberAccess} = ${definition.requiresCyberAccess ?? false})`,
           ),
         );
     }

@@ -55,7 +55,8 @@ export const PlaygroundPage = () => {
       ? { name: search.model, task: search.task }
       : undefined,
   );
-  const { workspaceId, user } = useProductContext();
+  const { workspaceId, user, selectedOrganization } = useProductContext();
+  const canRequestAccess = selectedOrganization?.status === "active";
   const celebrate = useFirstVisit("playground", user?.id);
   const stored = usePlaygroundStore(
     ({ conversations }) => conversations[workspaceId],
@@ -67,22 +68,25 @@ export const PlaygroundPage = () => {
   const decisions = useDecisionRuns(workspaceId);
 
   // A model in the URL wins; otherwise reopen the last one used here.
+  // Keep an approval-locked selection visible rather than silently switching models.
+  const requestedModelId = search.model ?? stored?.model;
   const model =
     models.find(
       (entry) =>
-        entry.available && entry.id === (search.model ?? stored?.model),
+        (entry.available || entry.requiresApproval) &&
+        entry.id === requestedModelId,
     ) ?? models.find((entry) => entry.available);
   const modelId = model?.id;
 
   // Wait for tasks too, or a saved task would be replaced by a hosted fallback.
   useEffect(() => {
-    if (settled && modelId && modelId !== stored?.model) {
+    if (settled && model?.available && modelId && modelId !== stored?.model) {
       update(workspaceId, (conversation) => ({
         ...conversation,
         model: modelId,
       }));
     }
-  }, [settled, modelId, stored?.model, update, workspaceId]);
+  }, [settled, model?.available, modelId, stored?.model, update, workspaceId]);
 
   const settings: PlaygroundSettings = {
     ...options,
@@ -217,9 +221,13 @@ export const PlaygroundPage = () => {
                 <Conversation messages={chat.messages} model={model} />
                 <div className="border-t p-3">
                   <ChatComposer
-                    disabled={!model}
+                    disabled={!model || !model.available}
                     streaming={chat.streaming}
-                    placeholder={`Message ${model?.label ?? "the model"}`}
+                    placeholder={
+                      model?.requiresApproval
+                        ? "Approval required before messaging this model"
+                        : `Message ${model?.label ?? "the model"}`
+                    }
                     onStop={chat.stop}
                     tools={
                       <McpPicker mcp={mcp} toolsSupported={toolsSupported} />
@@ -249,6 +257,7 @@ export const PlaygroundPage = () => {
                   loading={hosted.isLoading}
                   value={model.id}
                   onChange={(next) => changeSettings({ model: next })}
+                  canRequestAccess={canRequestAccess}
                 />
                 <DecisionModelNotes
                   model={model}
@@ -261,6 +270,7 @@ export const PlaygroundPage = () => {
                 models={models}
                 loading={hosted.isLoading}
                 tiers={hosted.data?.service_tiers ?? []}
+                canRequestAccess={canRequestAccess}
                 settings={settings}
                 onChange={changeSettings}
               />

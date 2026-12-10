@@ -427,6 +427,12 @@ export const ModelSchema = CatalogModelSchema.extend({
   properties: BaseModelPropertiesSchema.extend({
     type: ModelTypeSchema,
     supported_uses: ModelSupportedUsesSchema,
+    requires_approval: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether calling this model requires manual organization approval.",
+      ),
   }).openapi("ModelProperties"),
 }).openapi("Model");
 

@@ -26,6 +26,7 @@ export const ModelRecordSchema = z.object({
   organizationId: UuidSchema.nullable(),
   /** The interface the model serves, which its deployments must serve too. */
   type: z.enum(MODEL_TYPES),
+  requiresCyberAccess: z.boolean().default(false),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

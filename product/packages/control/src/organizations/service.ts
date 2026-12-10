@@ -3,10 +3,12 @@ import { v7 as uuidv7 } from "uuid";
 import {
   ContactChannelSchema,
   UpdateOrganizationSchema,
+  UpdateStaffOrganizationSchema,
   type ContactChannel,
   type OrganizationNda,
   type OrganizationOnboarding,
   type UpdateOrganization,
+  type UpdateStaffOrganization,
 } from "@gradiated/contracts";
 import { companyEmailDomain } from "./email-domains.js";
 import { isTakenOrganizationSlug, requireChangeableSlug } from "./slugs.js";
@@ -14,7 +16,7 @@ import { createOrganizationStore } from "./store.js";
 import { requireRow } from "../require-row.js";
 import { createMemberStore } from "../members/store.js";
 import { ControlServiceError } from "../errors.js";
-import { requireOrganizationAdmin } from "../access.js";
+import { requireOrganizationAdmin, requireVerifiedStaff } from "../access.js";
 import { postBalanceTransaction } from "../billing/ledger.js";
 import type { ControlDatabase } from "../db/client.js";
 import {
@@ -37,6 +39,7 @@ export interface UserOrganization {
   defaultWorkspaceId: string;
   autoJoinDomain: string | null;
   onboardingCompleted: boolean;
+  cyberAccess: boolean;
 }
 
 export interface SignupUser {
@@ -74,6 +77,14 @@ export interface OrganizationService {
     organizationId: string,
     input: UpdateOrganization,
   ): Promise<UserOrganization>;
+  updateByStaff(
+    userId: string,
+    organizationId: string,
+    input: UpdateStaffOrganization,
+  ): Promise<{
+    organization: UserOrganization;
+    changedCyberAccess: boolean | null;
+  }>;
   listForUser(
     userId: string,
     organizationId?: string,
@@ -238,6 +249,7 @@ export const createOrganizationService = (
       defaultWorkspaceId: created.defaultWorkspaceId,
       autoJoinDomain: null,
       onboardingCompleted: false,
+      cyberAccess: false,
     };
   };
 
@@ -286,6 +298,21 @@ export const createOrganizationService = (
         );
 
       return organization;
+    },
+
+    async updateByStaff(userId, organizationId, input) {
+      await requireVerifiedStaff(database, userId);
+
+      const update = UpdateStaffOrganizationSchema.parse(input);
+      const result = await records.updateByStaff(
+        userId,
+        organizationId,
+        update,
+      );
+
+      if (!result) throw organizationNotFound();
+
+      return result;
     },
 
     async createForUser(userId, name, slug) {

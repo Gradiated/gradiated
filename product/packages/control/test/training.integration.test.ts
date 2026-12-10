@@ -100,7 +100,9 @@ describe("training service", () => {
     expect(updated).toMatchObject({
       comparisonModelId: "openai/gpt-4.1-mini",
     });
-    expect(validate.mock.calls).toEqual([["openai/gpt-4.1-mini"]]);
+    expect(validate.mock.calls).toEqual([
+      ["openai/gpt-4.1-mini", { cyberAccess: false }],
+    ]);
     validate.mockRejectedValue(new Error("unavailable"));
     await expect(
       training.updateTask(userId, workspaceId, task.name, {

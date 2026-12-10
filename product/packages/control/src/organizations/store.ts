@@ -8,10 +8,12 @@ import {
   OrganizationNdaSchema,
   OrganizationOnboardingSchema,
   UpdateOrganizationSchema,
+  UpdateStaffOrganizationSchema,
   UuidSchema,
   type OrganizationNda,
   type OrganizationOnboarding,
   type UpdateOrganization,
+  type UpdateStaffOrganization,
 } from "@gradiated/contracts";
 import type { ControlDatabase } from "../db/client.js";
 import {
@@ -24,6 +26,7 @@ import {
   customerAccess,
   customerRole,
   activeCustomerOrganization,
+  verifiedStaff,
 } from "../access.js";
 import { ControlServiceError } from "../errors.js";
 import {
@@ -43,6 +46,7 @@ const OrganizationRecordSchema = CurrentOrganizationSchema.pick({
     defaultWorkspaceId: UuidSchema,
     autoJoinDomain: EmailDomainSchema.nullable(),
     onboardedAt: z.date().nullable(),
+    cyberAccess: z.boolean(),
   })
   .transform(({ onboardedAt, ...organization }) => ({
     ...organization,
@@ -63,11 +67,16 @@ const organizationColumns = (userId: string) => ({
   defaultWorkspaceId: workspaces.id,
   autoJoinDomain: organizations.autoJoinDomain,
   onboardedAt: organizations.onboardedAt,
+  cyberAccess: organizations.cyberAccess,
 });
 
 const MetadataRowSchema = z
   .object({ metadata: OrganizationMetadataSchema })
   .transform(({ metadata }) => metadata.training_onboarding ?? {});
+
+const StaffOrganizationUpdateRowSchema = z.object({
+  cyberAccess: z.boolean(),
+});
 
 const onboardingPath = sql`${organizations.metadata} -> 'training_onboarding'`;
 
@@ -103,8 +112,9 @@ export const createOrganizationStore = (database: ControlDatabase) => {
     userId: string,
     organizationId?: string,
     page?: { search: string; limit: number; offset: number },
+    executor: Pick<ControlDatabase, "select"> = database,
   ) => {
-    const query = database
+    const query = executor
       .select(organizationColumns(userId))
       .from(organizations)
       .leftJoin(
@@ -322,6 +332,68 @@ export const createOrganizationStore = (database: ControlDatabase) => {
       const [organization] = await listForUser(userId, organizationId);
 
       return organization;
+    },
+
+    async updateByStaff(
+      userId: string,
+      organizationId: string,
+      input: UpdateStaffOrganization,
+    ) {
+      const update = UpdateStaffOrganizationSchema.parse(input);
+
+      // Cyber models are not resold through distribution channels; staff manage
+      // approval flags for customer organizations only.
+      return database.transaction(async (transaction) => {
+        const [existing] = await listForUser(
+          userId,
+          organizationId,
+          undefined,
+          transaction,
+        );
+
+        if (!existing) return undefined;
+
+        const updated = await transaction
+          .update(organizations)
+          .set({
+            cyberAccess: update.cyber_access,
+            cyberAccessVersion: sql`${organizations.cyberAccessVersion} + 1`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(organizations.id, organizationId),
+              eq(organizations.kind, "customer"),
+              verifiedStaff(userId),
+              sql`${organizations.cyberAccess} is distinct from ${update.cyber_access}`,
+            ),
+          )
+          .returning({
+            cyberAccess: organizations.cyberAccess,
+          });
+        const changedCyberAccess = updated[0]
+          ? StaffOrganizationUpdateRowSchema.parse(updated[0]).cyberAccess
+          : null;
+        const [current] = await listForUser(
+          userId,
+          organizationId,
+          undefined,
+          transaction,
+        );
+
+        if (!current) return undefined;
+
+        if (
+          changedCyberAccess === null &&
+          current.cyberAccess !== update.cyber_access
+        )
+          throw new ControlServiceError("forbidden", "Staff access required.");
+
+        return {
+          organization: current,
+          changedCyberAccess,
+        };
+      });
     },
   };
 };

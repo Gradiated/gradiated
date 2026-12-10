@@ -76,6 +76,7 @@ const modelResponse = (record: ListedModelRecord): Model => ({
     ...record.properties,
     type: record.type,
     supported_uses: [...modelSupportedUses(record.id)],
+    requires_approval: record.requiresCyberAccess,
   },
   icon: catalogModel(record.id)?.icon ?? null,
   created_at: record.createdAt.toISOString(),

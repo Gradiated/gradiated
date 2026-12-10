@@ -1,6 +1,6 @@
 # Deployments
 
-<DocsLead>Host your model on Gradiated Cloud</DocsLead>
+<DocsLead>Deploy your model with one command</DocsLead>
 
 Once you're happy with a training run, use the `grad deploy` command to put your model on Gradiated Cloud.
 
@@ -41,9 +41,3 @@ To go back to an earlier version, deploy it again:
 ```bash
 grad deploy <your-artifact-name>@2026-12-01-1 --model <your-model-name>
 ```
-
-## If a deploy doesn't finish
-
-- **It timed out:** Gradiated Cloud didn't have capacity to test your model in time. Run the same command again. It picks up the same version rather than starting over.
-- **It was rejected:** The error says why. Usually the model needs retraining with the current recipe.
-- **The run has no artifact:** The run hasn't finished yet. Wait for it to complete, then deploy.

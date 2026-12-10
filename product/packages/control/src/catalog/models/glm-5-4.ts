@@ -60,11 +60,11 @@ export const createGlm54ModelConfiguration = () =>
           ],
         },
       ],
-      // GLM-5.3's efforts. GLM-5.4's generation config is unpublished, so no
-      // defaults are advertised and requests that omit them get the provider's.
+      // No sampling defaults: GLM-5.4's generation config is unpublished. Z.AI's
+      // thinking guide lists only these efforts for GLM-5.4, max by default (checked 2026-12-11).
       reasoning: {
         supported_efforts: ["low", "high", "max"],
-        default_effort: null,
+        default_effort: "max",
       },
     },
   }) satisfies CatalogModelInput;

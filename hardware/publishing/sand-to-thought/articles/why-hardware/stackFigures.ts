@@ -714,7 +714,6 @@ export const drawStack = (
     columns ? blend(from, columns[row][originalOptions[row]], shuffle) : from;
   const lineY = h * 0.085;
   const font = Math.max(11, Math.min(15, w * 0.03));
-  const splitLabel = rail - margin < 113;
   const equationX = rail + span * 0.105;
   const equationWidth = Math.min(95, span * 0.38);
   const equationCentre = blend(equationX + equationWidth / 2, centre, phase(10.44, 11.15));
@@ -785,17 +784,13 @@ export const drawStack = (
     ctx.strokeStyle = palette.grid;
     ctx.globalAlpha = labels;
     stroke(ctx, [[rail - 4, y[0] - h * 0.085], [rail - 4, y[4] + h * 0.027]]);
-    const names = ["Tasks", "LLM infrastructure", "Chips", "Data centres", "Power"];
+    const names = ["Tasks", "Software", "Chips", "Data centres", "Power"];
     const highlights = [task * (1 - router), router * (1 - toChip), toChip * (1 - cooling), cooling * (1 - power), power * (1 - shuffle)];
 
     for (const [index, name] of names.entries()) {
-      const lines = index === 1 && splitLabel ? ["LLM", "infrastructure"] : [name];
       ctx.fillStyle = palette.ink;
       ctx.globalAlpha = labels * blend(0.64, 0.96, highlights[index]);
-
-      for (const [line, text] of lines.entries()) {
-        ctx.fillText(text, margin, y[index] + font * (line - (lines.length - 1) / 2));
-      }
+      ctx.fillText(name, margin, y[index]);
     }
   }
 

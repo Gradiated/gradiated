@@ -39,7 +39,7 @@ export const openingFrames: Readonly<Record<string, { description: string; still
     still: 8.67,
   },
   "stack-layers": {
-    description: "Five layers run down the left: tasks, LLM infrastructure, chips, data centres and power.",
+    description: "The five layers are tasks, software, chips, data centres and power.",
     still: 9.74,
   },
   "stack-task": {
@@ -75,7 +75,7 @@ export const openingFrames: Readonly<Record<string, { description: string; still
     still: 17.98,
   },
   "stack-focus-today": {
-    description: "The four rivers stop at LLM infrastructure. A hand-drawn outline circles the models, tasks and serving software.",
+    description: "The four rivers stop at the software layer. A hand-drawn outline circles the models, tasks and software.",
     still: 18.52,
   },
   "stack-focus-next": {

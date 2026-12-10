@@ -12,7 +12,6 @@ import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
-import { ConnectDialog } from "@/components/fine-tuning/connect-dialog";
 import { TrainingEmptyState } from "@/components/fine-tuning/training-empty-state";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,7 +37,6 @@ const TasksPageBody = () => {
   const navigate = useNavigate();
   const query = useTasks();
   const tasks = query.data?.data ?? [];
-  const [connectOpen, setConnectOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const { canEdit } = useTaskActions("");
 
@@ -49,11 +47,6 @@ const TasksPageBody = () => {
       description="The models deployed in this workspace, ready to call from your application."
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          {tasks.length ? (
-            <Button variant="ghost" onClick={() => setConnectOpen(true)}>
-              Capture traffic
-            </Button>
-          ) : null}
           {TRAINING_AVAILABLE ? (
             <>
               <Button variant="outline" asChild>
@@ -89,10 +82,9 @@ const TasksPageBody = () => {
           ))}
         </TasksTable>
       ) : (
-        <TrainingEmptyState onConnect={() => setConnectOpen(true)} />
+        <TrainingEmptyState />
       )}
 
-      <ConnectDialog open={connectOpen} onOpenChange={setConnectOpen} />
       {uploadOpen ? (
         <UploadModelDialog onClose={() => setUploadOpen(false)} />
       ) : null}

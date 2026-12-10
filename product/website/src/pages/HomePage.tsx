@@ -39,7 +39,7 @@ export const HomePage = (): ReactElement => (
                 src="/brand/home/icon-sdk.webp"
                 width={24}
               />
-              Preview Grad
+              Preview GRAD
               <Arrow />
             </a>
             <h1 className="gr-display gr-home-title">

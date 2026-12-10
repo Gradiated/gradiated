@@ -78,6 +78,14 @@
   height: 24px;
 }
 
+.gr-lab-announce:is(:hover, :focus-visible) .gr-arrow {
+  translate: 0.15em 0;
+}
+
+.gr-lab-announce:is(:hover, :focus-visible) .gr-arrow-shaft {
+  clip-path: inset(0);
+}
+
 /* Instrument Sans Bold, -3% tracking, 0.98 leading, wrapping to the
    paragraph's measure. */
 .gr-root .gr-lab-hero .gr-home-title {
@@ -796,11 +804,11 @@
   margin-block-start: var(--u);
 }
 
-/* The title and its way out share a line, as the news row's do. */
+/* The link sits on the title's last line. */
 .gr-roadmap-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: last baseline;
   justify-content: space-between;
   gap: var(--u);
   margin-block-end: calc(3 * var(--u));
@@ -944,7 +952,8 @@
 }
 
 .gr-root .gr-roadmap-title {
-  max-width: 600px;
+  /* Measured in the type, so the title is two lines at every size. */
+  max-width: 14em;
   margin: 0;
   font-size: clamp(2.25rem, 3.25vw, 3.5rem);
   line-height: 1;

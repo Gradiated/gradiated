@@ -49,6 +49,7 @@ const envSchema = z.object({
   TAILSCALE_OAUTH_FILE: z.string().min(1),
   GRAD_TRAINER_IMAGE: z.string().min(1),
   GRAD_MODELS_MIRROR: z.string().optional(),
+  HF_TOKEN_FILE: z.string().min(1).optional(),
   STANDING_WORKERS: z.coerce.number().int().min(0).default(1),
   MAX_BURST_WORKERS: z.coerce.number().int().min(0).max(200).default(100),
   MAX_LAUNCHES_PER_TICK: z.coerce.number().int().min(1).max(32).default(8),
@@ -116,6 +117,17 @@ const prometheus = createPrometheusClient({
 
 const readOrchestratorKey = async () =>
   (await readFile(config.GRAD_ORCHESTRATOR_KEY_FILE, "utf8")).trim();
+
+const readHfToken = async (): Promise<string | undefined> => {
+  if (!config.HF_TOKEN_FILE) return undefined;
+  try {
+    const token = (await readFile(config.HF_TOKEN_FILE, "utf8")).trim();
+    return token || undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+};
 
 const grad = createGradInternalClient({
   baseUrl: config.GRAD_INTERNAL_URL,
@@ -243,11 +255,18 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: "invalid_or_expired_nonce" }));
         return;
       }
+      const hfToken = await readHfToken();
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
       });
-      res.end(JSON.stringify({ token: redeemed.token }));
+      res.end(
+        JSON.stringify(
+          hfToken
+            ? { token: redeemed.token, hf_token: hfToken }
+            : { token: redeemed.token },
+        ),
+      );
     } catch (error) {
       metrics.recordError("bootstrap");
       log({

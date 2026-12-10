@@ -6523,8 +6523,11 @@ a.gr-read-author-name:focus-visible {
 
 @media (min-width: 53.5rem) {
   .gr-root .gr-library-grid .gr-story-row[data-uniform] {
-    /* Three posters spanning the row with a modest gutter. At 25% / 12.5%
-       the gaps between posters dwarfed the margins beside them. */
+    /* Three posters spanning the row with a modest gutter: the Library on a
+       tablet-width row, and the homepage teaser from 80rem (below that,
+       home-lab.css gives .gr-news its own columns and gap). At 25% / 12.5%
+       the gaps beat the margins beside them on a narrow row; the Library
+       takes wider gutters only once its row is wide enough, below. */
     --card-narrow: 30%;
     --card-gutter: 5%;
 
@@ -6534,8 +6537,32 @@ a.gr-read-author-name:focus-visible {
   }
 }
 
+/* The Library page itself (not the homepage's teaser, .gr-news, which
+   shares the grid), once its row is desktop-wide: each poster 85% of an
+   even third (25.5%), the rest going to the gutters (11.75%), for a calmer
+   field. It's the row's width that counts, not the window's: the nav rail
+   takes 184px from 60rem and 264px from 75rem, so a container query on the
+   grid keeps tablet-width rows on the modest gutters. --poster-scale tells
+   the type below the posters are narrower, so it still reaches full size. */
+.gr-root .gr-library-grid:not(.gr-news) {
+  container: library-grid / inline-size;
+}
+
+@container library-grid (min-width: 54rem) {
+  .gr-root .gr-library-grid:not(.gr-news) .gr-story-row[data-uniform] {
+    --card-narrow: 25.5%;
+    --card-gutter: 11.75%;
+    --poster-scale: calc(30 / 25.5);
+
+    grid-template-columns: repeat(3, var(--card-narrow)) !important;
+    justify-content: space-between;
+    row-gap: calc(4.5 * var(--u));
+  }
+}
+
 /* Side by side, a poster's type is sized by the poster, not the window:
-   full size on a ~300px card (desktop three-up), smaller as three share a
+   full size on a ~300px card (a 30% poster; narrower Library posters
+   scale up by --poster-scale to reach it too), smaller as three share a
    tablet, with a floor so it never reads as a caption. A phone's single
    column keeps the full size. */
 @media (min-width: 40rem) {
@@ -6544,15 +6571,27 @@ a.gr-read-author-name:focus-visible {
   }
 
   .gr-root .gr-library-grid .gr-story-title {
-    font-size: clamp(1.125rem, 8.6cqi, var(--text-heading));
+    font-size: clamp(
+      1.125rem,
+      calc(8.6cqi * var(--poster-scale, 1)),
+      var(--text-heading)
+    );
   }
 
   .gr-root .gr-library-grid .gr-story-lede {
-    font-size: clamp(1rem, 6.6cqi, var(--text-lede));
+    font-size: clamp(
+      1rem,
+      calc(6.6cqi * var(--poster-scale, 1)),
+      var(--text-lede)
+    );
   }
 
   .gr-root .gr-library-grid .gr-story-excerpt,
   .gr-root .gr-library-grid .gr-story-byline {
-    font-size: clamp(0.9375rem, 5.9cqi, var(--text-note));
+    font-size: clamp(
+      0.9375rem,
+      calc(5.9cqi * var(--poster-scale, 1)),
+      var(--text-note)
+    );
   }
 }

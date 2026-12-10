@@ -261,3 +261,10 @@ textarea {
   margin-block: 1.5rem;
   border-color: var(--border);
 }
+
+/* The onboarding banner sits above the whole console; the fixed sidebar
+   starts under it. Unlayered, so it wins over the sidebar's utilities. */
+.app-sidebar {
+  top: var(--onboarding-banner, 0px);
+  height: calc(100svh - var(--onboarding-banner, 0px));
+}

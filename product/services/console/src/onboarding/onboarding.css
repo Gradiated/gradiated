@@ -425,11 +425,11 @@
 /* A mask, so the wordmark takes the text colour in either theme. */
 .welcome-wordmark {
   display: block;
-  width: min(326px, 80vw);
-  aspect-ratio: 653 / 76;
+  width: min(327px, 80vw); /* 3px a pixel */
+  aspect-ratio: 109 / 12;
   margin-top: 18px;
   background: var(--foreground);
-  mask: url("/brand/wordmark-8bit.png") center / contain no-repeat;
+  mask: url("/brand/wordmark-8bit.svg") center / contain no-repeat;
 }
 
 /* As wide as the wordmark, so the copy sits as three lines under it. */

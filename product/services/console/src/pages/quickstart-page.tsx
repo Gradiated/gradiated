@@ -237,6 +237,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
 
   useEffect(() => {
     if (!progress.complete) return;
+    writeFlag("complete", workspaceId);
 
     if (completeAtLoad.current) {
       setFinished(true);
@@ -246,7 +247,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
     const timer = setTimeout(() => setFinished(true), FINISH_DELAY_MS);
 
     return () => clearTimeout(timer);
-  }, [progress.complete]);
+  }, [progress.complete, workspaceId]);
 
   useEffect(() => {
     if (!justDone || !progress.current) return;

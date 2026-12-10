@@ -217,9 +217,18 @@ describe("training-autoscaler reconciler", () => {
     ]);
   });
 
-  it("redeems HMAC bootstrap proof across restarts, retries transient mint failures, and rejects replays", async () => {
+  it("redeems HMAC bootstrap proof across restarts, retries transient mint failures, caches within delivery window, and rejects later replays", async () => {
+    let now = 10_000_000;
     const mocks = makeMocks();
-    const proof = await mocks.bootstrap.issue("vm-x", "lease-x");
+    const issuer = createBootstrapStore({
+      grad: mocks.grad,
+      signingSecret: async () => "test-orchestrator-secret",
+      workerKinds: baseConfig.workerKinds,
+      gpuMemoryGb: baseConfig.gpuMemoryGb,
+      maxVmAgeMs: baseConfig.maxVmAgeMs,
+      now: () => now,
+    });
+    const proof = await issuer.issue("vm-x", "lease-x");
 
     // Simulate pod restart: brand-new BootstrapStore with same signing secret.
     let failOnce = true;
@@ -236,14 +245,22 @@ describe("training-autoscaler reconciler", () => {
       workerKinds: baseConfig.workerKinds,
       gpuMemoryGb: baseConfig.gpuMemoryGb,
       maxVmAgeMs: baseConfig.maxVmAgeMs,
+      now: () => now,
     });
 
     // First attempt fails transiently -> proof stays redeemable.
     await expect(restartedStore.redeem(proof)).rejects.toThrow("503 transient");
-    // Retry succeeds.
+    // Retry succeeds and mints once.
     const redeemed = await restartedStore.redeem(proof);
     expect(redeemed).toEqual({ token: "gradwt_lease-x" });
-    // Replay is rejected.
+    // Retry within 2m delivery window returns the cached token without re-minting.
+    now += 30_000;
+    expect(await restartedStore.redeem(proof)).toEqual({
+      token: "gradwt_lease-x",
+    });
+    expect(mocks.grad.mintWorkerToken).toHaveBeenCalledTimes(2); // 1 failed + 1 succeeded
+    // After 2m delivery window, replay is rejected.
+    now += 2 * 60 * 1000;
     expect(await restartedStore.redeem(proof)).toBeUndefined();
   });
 

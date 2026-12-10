@@ -18,6 +18,9 @@ export interface BootstrapStore {
 // Comfortably longer than BOOT_TIMEOUT_SECONDS (15m) so slow-booting H200 VMs
 // always have time to join Tailscale and redeem their bootstrap proof.
 const NONCE_TTL_MS = 30 * 60 * 1000;
+// Short window allowing cloud-init curl retries to recover a dropped HTTP
+// response without minting a second token; after this window, replays are rejected.
+const DELIVERY_RETRY_WINDOW_MS = 2 * 60 * 1000;
 const TOKEN_GRACE_MARGIN_MS = 48 * 60 * 60 * 1000;
 const MAX_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000 - 60 * 1000;
 
@@ -39,14 +42,17 @@ export const createBootstrapStore = (options: {
   verifyInstance?: (workerId: string, leaseId: string) => Promise<boolean>;
   now?: () => number;
 }): BootstrapStore => {
-  const redeemed = new Map<string, number>(); // workerId -> expiresAtMs
+  const redeemed = new Map<
+    string,
+    { token: string; retryUntilMs: number; expiresAtMs: number }
+  >();
   const cancelled = new Map<string, number>(); // workerId -> expiresAtMs
   const inFlight = new Map<string, Promise<{ token: string } | undefined>>();
   const nowFn = options.now ?? Date.now;
 
   const prune = (now: number) => {
-    for (const [id, exp] of redeemed) {
-      if (now >= exp) redeemed.delete(id);
+    for (const [id, entry] of redeemed) {
+      if (now >= entry.expiresAtMs) redeemed.delete(id);
     }
     for (const [id, exp] of cancelled) {
       if (now >= exp) cancelled.delete(id);
@@ -83,15 +89,14 @@ export const createBootstrapStore = (options: {
       prune(now);
       if (
         cancelled.has(proof.workerId) ||
-        redeemed.has(proof.workerId) ||
         now >= proof.expiresAtMs ||
         proof.expiresAtMs > now + NONCE_TTL_MS + 60_000
       ) {
         return undefined;
       }
 
-      // Always verify the HMAC signature BEFORE sharing any in-flight
-      // redemption so an unauthenticated caller can never receive a token.
+      // Always verify the HMAC signature BEFORE checking redeemed/in-flight
+      // state so an unauthenticated caller can never receive a token.
       const expected = Buffer.from(
         await signProof(proof.workerId, proof.leaseId, proof.expiresAtMs),
       );
@@ -103,11 +108,18 @@ export const createBootstrapStore = (options: {
         return undefined;
       }
 
-      // Re-check redeemed/cancelled after the async secret read and serialize
-      // concurrent valid requests for the same workerId.
-      if (cancelled.has(proof.workerId) || redeemed.has(proof.workerId)) {
+      if (cancelled.has(proof.workerId)) {
         return undefined;
       }
+
+      // If already redeemed: return the cached token only within the short
+      // delivery-retry window (recovers dropped HTTP responses without minting
+      // a second token); reject replays once the window elapses.
+      const prev = redeemed.get(proof.workerId);
+      if (prev) {
+        return now < prev.retryUntilMs ? { token: prev.token } : undefined;
+      }
+
       const existing = inFlight.get(proof.workerId);
       if (existing) return existing;
 
@@ -132,7 +144,11 @@ export const createBootstrapStore = (options: {
           gpuMemoryGb: options.gpuMemoryGb,
           expiresAt,
         });
-        redeemed.set(proof.workerId, proof.expiresAtMs);
+        redeemed.set(proof.workerId, {
+          token: result.token,
+          retryUntilMs: now + DELIVERY_RETRY_WINDOW_MS,
+          expiresAtMs: proof.expiresAtMs,
+        });
         return result;
       })().finally(() => {
         inFlight.delete(proof.workerId);

@@ -33,8 +33,8 @@ export type AutoscalerConfig = {
   workerKinds: readonly string[];
   tailscaleTags: readonly string[];
   modelsMirror?: string | undefined;
-  // Delay after revoking a lease token before confirming the worker is not
-  // mid-job prior to VM deletion (defaults to 20s in prod, 0ms in tests).
+  // Minimum non-blocking wait across reconcile ticks between revoking a lease
+  // token and deleting the VM (defaults to 20s in prod, 0ms in tests).
   postRevokeConfirmMs?: number | undefined;
 };
 
@@ -54,7 +54,6 @@ export type ReconcilerDeps = {
   bootstrap: BootstrapStore;
   queryDemand?: () => Promise<DemandSnapshot>;
   now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
   log?: (event: Record<string, unknown>) => void;
 };
 
@@ -92,6 +91,9 @@ export const createReconciler = (
   deps: ReconcilerDeps,
 ) => {
   const idleSince = new Map<string, number>();
+  // Non-blocking drain tracker: VMs whose lease token has been revoked and are
+  // waiting >= postRevokeConfirmMs before VM deletion so ticks never block.
+  const draining = new Map<string, { sinceMs: number; reason: string }>();
   // Unified missing-phase timer for every VM currently absent from Prometheus:
   // - New VMs get bootTimeoutMs to finish cloud-init and register.
   // - Existing VMs after an autoscaler restart get a fresh bootTimeoutMs window
@@ -100,9 +102,6 @@ export const createReconciler = (
   const missingSince = new Map<string, number>();
   const pendingLaunches = new Map<string, number>();
   const nowFn = deps.now ?? Date.now;
-  const sleepFn =
-    deps.sleep ??
-    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const postRevokeConfirmMs =
     config.postRevokeConfirmMs ?? DEFAULT_POST_REVOKE_CONFIRM_MS;
   const log = deps.log ?? (() => {});
@@ -196,6 +195,26 @@ export const createReconciler = (
     return undefined;
   };
 
+  const deleteVm = async (
+    vm: BurstVm,
+    reason: string,
+  ): Promise<{ name: string; region: string; id: string; reason: string }> => {
+    await deps.nebius.deleteInstance(vm.id);
+    idleSince.delete(vm.id);
+    draining.delete(vm.id);
+    missingSince.delete(vm.id);
+    pendingLaunches.delete(vm.name);
+    log({
+      event: "burst_vm_deleted",
+      name: vm.name,
+      region: vm.region,
+      id: vm.id,
+      lease_id: vm.leaseId,
+      reason,
+    });
+    return { name: vm.name, region: vm.region, id: vm.id, reason };
+  };
+
   const teardownOne = async (
     vm: BurstVm,
     allActiveVms: readonly BurstVm[],
@@ -231,7 +250,8 @@ export const createReconciler = (
 
     deps.bootstrap.cancel(vm.name);
     // Fence FIRST: revoke the worker's lease token so grad-server immediately
-    // refuses any new claims (uncached per-request check).
+    // refuses any new claims (grad-server has no separate drain endpoint;
+    // revocation is checked uncached on every request).
     if (
       vm.leaseId &&
       !allActiveVms.some(
@@ -241,39 +261,22 @@ export const createReconciler = (
       await deps.grad.revokeWorkerToken(vm.leaseId);
     }
 
-    // For idle teardowns, wait one scrape interval after fencing and confirm
-    // the worker did not transition to an active job phase right before revoke.
-    if (mode === "idle" && deps.queryDemand) {
-      if (postRevokeConfirmMs > 0) {
-        await sleepFn(postRevokeConfirmMs);
-      }
-      const postRevoke = await deps.queryDemand();
-      const postPhase = workerPhaseFor(postRevoke.workerPhases, vm.name);
-      if (postPhase && postPhase !== "idle") {
-        idleSince.delete(vm.id);
-        log({
-          event: "teardown_deferred_post_revoke_active",
-          name: vm.name,
-          id: vm.id,
-          phase: postPhase,
-        });
-        return undefined;
-      }
+    // For idle teardowns with postRevokeConfirmMs > 0, defer VM deletion to a
+    // subsequent tick (non-blocking) so we never stall the reconcile loop and
+    // give Prometheus a full scrape interval to confirm no active job exists.
+    if (mode === "idle" && postRevokeConfirmMs > 0) {
+      draining.set(vm.id, { sinceMs: nowFn(), reason });
+      log({
+        event: "burst_vm_fenced_for_delete",
+        name: vm.name,
+        region: vm.region,
+        id: vm.id,
+        reason,
+      });
+      return undefined;
     }
 
-    await deps.nebius.deleteInstance(vm.id);
-    idleSince.delete(vm.id);
-    missingSince.delete(vm.id);
-    pendingLaunches.delete(vm.name);
-    log({
-      event: "burst_vm_deleted",
-      name: vm.name,
-      region: vm.region,
-      id: vm.id,
-      lease_id: vm.leaseId,
-      reason,
-    });
-    return { name: vm.name, region: vm.region, id: vm.id, reason };
+    return deleteVm(vm, reason);
   };
 
   return {
@@ -289,6 +292,9 @@ export const createReconciler = (
 
       for (const id of idleSince.keys()) {
         if (!activeIds.has(id)) idleSince.delete(id);
+      }
+      for (const id of draining.keys()) {
+        if (!activeIds.has(id)) draining.delete(id);
       }
       for (const id of missingSince.keys()) {
         if (!activeIds.has(id)) missingSince.delete(id);
@@ -356,9 +362,25 @@ export const createReconciler = (
         }
       }
 
-      // 2. Track idle duration and tear down error / stuck / dead / expired / idle VMs.
+      // 2. Track idle duration and tear down error / draining / stuck / dead / expired / idle VMs.
       for (const vm of activeVms) {
         try {
+          const drainState = draining.get(vm.id);
+          if (drainState) {
+            if (now - drainState.sinceMs < postRevokeConfirmMs) continue;
+            const drainPhase = workerPhaseFor(demand.workerPhases, vm.name);
+            // Delete once confirmed not active (idle or offline), or after
+            // 2m drain grace if a pre-revoke job is checkpointing.
+            if (
+              !drainPhase ||
+              drainPhase === "idle" ||
+              now - drainState.sinceMs >= 2 * 60 * 1000
+            ) {
+              deleted.push(await deleteVm(vm, drainState.reason));
+            }
+            continue;
+          }
+
           if (isErrorState(vm)) {
             const removed = await teardownOne(
               vm,

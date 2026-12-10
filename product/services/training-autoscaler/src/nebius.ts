@@ -393,7 +393,8 @@ export const createNebiusClient = (options: {
             res.raw.slice(0, 300),
           );
         }
-        throw new Error(
+        throw new NebiusCreateError(
+          input.region,
           `Nebius create instance failed in ${input.region} (${res.status}): ${res.raw.slice(0, 300)}`,
         );
       }

@@ -447,9 +447,9 @@ describe("training-autoscaler reconciler", () => {
     // First observation starts missingSince (protects existing VMs on restart).
     const r0 = await reconciler.reconcile(
       {
-        queued: 0,
+        queued: 1,
         open: 1,
-        busyWorkers: 1,
+        busyWorkers: 0,
         onlineWorkers: 1,
         workerPhases: new Map(),
       },
@@ -461,9 +461,9 @@ describe("training-autoscaler reconciler", () => {
     now += 15 * 60 * 1000 + 1_000;
     const r = await reconciler.reconcile(
       {
-        queued: 0,
+        queued: 1,
         open: 1,
-        busyWorkers: 1,
+        busyWorkers: 0,
         onlineWorkers: 1,
         workerPhases: new Map(),
       },

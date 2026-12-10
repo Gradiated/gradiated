@@ -131,12 +131,12 @@ export const createPrometheusClient = (options: {
           fetchFn,
           options.baseUrl,
           `max(sum by (pod) (grad_worker_phase{namespace="${ns}", service="${svc}", kind=~"${kinds}", phase!="idle"}))`,
-        ).catch(() => []),
+        ),
         promQuery(
           fetchFn,
           options.baseUrl,
-          `max(sum by (pod) (grad_workers_online{namespace="${ns}", service="${svc}", kind=~"${kinds}"}))`,
-        ).catch(() => []),
+          `max(grad_workers_online{namespace="${ns}", service="${svc}", kind=~"${kinds}"})`,
+        ),
       ]);
 
       const workerPhases = new Map<string, string>();

@@ -438,32 +438,55 @@ export const createReconciler = (
             vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
 
           if (!phase) {
-            if (!hasPerWorkerPhases(demand) && isPoolCompletelyIdle(demand)) {
-              // Aggregate-metrics mode (grad_worker_phase has no worker_id):
-              // zero open jobs and zero busy workers means every burst VM is idle.
-              const firstIdle = idleSince.get(vm.id);
-              if (firstIdle === undefined) {
-                idleSince.set(vm.id, now);
+            if (!hasPerWorkerPhases(demand)) {
+              if (isPoolCompletelyIdle(demand)) {
+                // Aggregate-metrics mode (grad_worker_phase has no worker_id):
+                // zero open jobs and zero busy workers means every burst VM is idle.
+                if (ageMs >= config.maxVmAgeMs) {
+                  const removed = await teardownOne(
+                    vm,
+                    activeVms,
+                    "max_age",
+                    "idle",
+                  );
+                  if (removed) deleted.push(removed);
+                  continue;
+                }
+                const firstIdle = idleSince.get(vm.id);
+                if (firstIdle === undefined) {
+                  idleSince.set(vm.id, now);
+                  continue;
+                }
+                if (now - firstIdle >= config.idleCooldownMs) {
+                  const removed = await teardownOne(
+                    vm,
+                    activeVms,
+                    "idle_cooldown",
+                    "idle",
+                  );
+                  if (removed) deleted.push(removed);
+                }
                 continue;
               }
-              if (now - firstIdle >= config.idleCooldownMs) {
-                const removed = await teardownOne(
-                  vm,
-                  activeVms,
-                  "idle_cooldown",
-                  "idle",
-                );
-                if (removed) deleted.push(removed);
-              }
-              continue;
-            }
-            if (
-              !hasPerWorkerPhases(demand) &&
-              (demand.onlineWorkers ?? 0) > config.standingWorkers
-            ) {
-              // Pool is busy and burst capacity is online; do not retire.
+              // Pool is busy in aggregate mode: never risk deleting a busy burst
+              // VM on missing per-worker phase; only clean up stuck boots when
+              // zero workers are busy and onlineWorkers <= standingWorkers.
               idleSince.delete(vm.id);
-              missingSince.delete(vm.id);
+              if (
+                (demand.busyWorkers ?? 0) === 0 &&
+                (demand.onlineWorkers ?? 0) <= config.standingWorkers
+              ) {
+                const firstMissing = missingSince.get(vm.id) ?? now;
+                if (now - firstMissing >= config.bootTimeoutMs) {
+                  const removed = await teardownOne(
+                    vm,
+                    activeVms,
+                    "boot_timeout",
+                    "missing",
+                  );
+                  if (removed) deleted.push(removed);
+                }
+              }
               continue;
             }
             idleSince.delete(vm.id);

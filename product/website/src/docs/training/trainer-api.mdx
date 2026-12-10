@@ -285,8 +285,6 @@ With chat messages (`Record(messages=...)` or plain `{"messages": [...]}` dicts)
 
 With `Datum`, you send token IDs directly along with per-token float arrays (`weights`, `coefficients`, `sampling_logprobs`, `advantages`, and `ref_logprobs`). Index `i` corresponds to predicting `tokens[i]` from `tokens[:i]`.
 
-<DocsDatumAnatomy />
-
 For RL and distillation, build training datums from the sampled tokens with `Datum.from_sample(...)` or `Datum.from_trajectory(...)` instead of re-tokenizing text. Re-tokenizing can split tokens differently and throw off importance ratios.
 
 ### Gradient accumulation and eval loss
@@ -443,15 +441,15 @@ To hide rollout latency, queue `trainer.snapshot()` before submitting step `N`'s
 
 ### Paper implementations
 
-We've implemented popular training methods using the Trainer API in the [paper library](/papers/):
+We've implemented popular training methods using the Trainer API:
 
 - [GRPO](/papers/grpo/): Generate several answers to the same question and reinforce the ones that score above the group average.
 - [DAPO](/papers/dapo/): Trains on questions with mixed outcomes and gives promising rare tokens more room to gain probability.
 - [Dr. GRPO](/papers/dr-grpo/): Keeps long mistakes from getting a lighter penalty per token.
-- [CISPO](/papers/cispo/): Lets useful tokens keep contributing when clipped ratios would stop reinforcing them.
-- [GSPO](/papers/gspo/): Makes one clipping decision for the whole answer when individual token probabilities are noisy.
 - [GKD](/papers/gkd/): The student writes its own answer and learns what the teacher would predict next at each step.
 - [SDFT](/papers/sdft/): Helps a model learn to answer on its own by using a version of itself that sees a worked example as its teacher.
+
+See more in the [paper library](/papers/).
 
 ## Distillation
 

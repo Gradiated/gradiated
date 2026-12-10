@@ -61,9 +61,6 @@ export const OnboardingPage = () => {
   } = parseOnboardingSearch(useSearch({ from: "/onboarding" }));
   const router = useRouter();
   const navigate = useNavigate();
-  const client = useQueryClient();
-  const selectOrganization = useWorkspaceSelection((s) => s.selectOrganization);
-  const selectWorkspace = useWorkspaceSelection((s) => s.selectWorkspace);
   const postTraining = journey === POST_TRAINING_JOURNEY;
   const { user, signOut } = useSession();
   const me = useCurrentUser();
@@ -84,31 +81,6 @@ export const OnboardingPage = () => {
     : choice.kind === "ready"
       ? organizationToOnboard(user, choice.account.organizationId)
       : undefined;
-
-  const skipMutation = useMutation({
-    mutationFn: (organizationId: string) =>
-      updateOrganization(organizationId, { onboarding_completed: true }),
-    meta: { errorMessage: "Could not skip onboarding. Try again." },
-    onSuccess: (updated) => {
-      client.setQueryData<CurrentUser>(
-        queryKeys.me,
-        (current) =>
-          current && {
-            ...current,
-            organizations: current.organizations.map((row) =>
-              row.id === updated.id ? updated : row,
-            ),
-          },
-      );
-      if (next) {
-        router.history.replace(next);
-        return;
-      }
-      selectOrganization(updated.id);
-      selectWorkspace(updated.default_workspace_id);
-      void navigate({ to: "/tasks" });
-    },
-  });
 
   const shouldResumeNext = Boolean(
     user && !organization && !postTraining && next,
@@ -147,19 +119,6 @@ export const OnboardingPage = () => {
     );
   }
 
-  /* Skipping marks onboarding completed on the organization so the user lands
-     in the console (or resumes a pending `grad login` approval) across devices
-     without local browser flags; they can still rename the org in Settings. */
-  const skip = () => {
-    if (skipMutation.isPending) return;
-    if (organization && !organization.onboarding_completed) {
-      skipMutation.mutate(organization.id);
-      return;
-    }
-    if (next) router.history.push(next);
-    else void navigate({ to: "/tasks" });
-  };
-
   return (
     <>
       <ImpersonationBanner user={user} />
@@ -168,8 +127,6 @@ export const OnboardingPage = () => {
           userId={user.id}
           name={user.name}
           onStart={finishWelcome}
-          onSkip={skip}
-          skipping={skipMutation.isPending}
         />
       ) : organization && !postTraining ? (
         <Stage home={false} footer={false}>

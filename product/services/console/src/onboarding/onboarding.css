@@ -352,8 +352,8 @@
   }
 }
 
-/* -- the intro: the brand animation as dithered pixel art, 540px square,
-   centred. Ink and paper follow the theme, so light needs no inversion. */
+/* -- the intro: the brand film as dithered pixel art, 540px square, centred.
+   Ink and paper follow the theme, so light needs no inversion. */
 
 .intro {
   position: absolute;
@@ -374,7 +374,7 @@
   pointer-events: none;
 }
 
-.dithered-video {
+.intro-canvas {
   width: min(540px, 100vw, 100vh);
   aspect-ratio: 1;
   image-rendering: pixelated;

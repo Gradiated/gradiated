@@ -56,7 +56,7 @@ export const Stage = ({
   /* The Back-home link and the footer bar, for signed-out screens. */
   home?: boolean;
   footer?: boolean;
-  /* Over everything, the corners included: the intro video. */
+  /* Over everything, the corners included: the intro animation. */
   overlay?: ReactNode;
 }) => {
   const theme = useStageTheme();

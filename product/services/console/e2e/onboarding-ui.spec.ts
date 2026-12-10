@@ -267,7 +267,7 @@ const engineerRoute = async (
 };
 
 /* Onboarding opens on the welcome screen; setup is a step past it. Reduced
-   motion skips the intro video. */
+   motion skips the intro animation. */
 const openSetup = async (page: Page, path = "/onboarding") => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(path);

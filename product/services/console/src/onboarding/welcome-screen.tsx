@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { DitheredVideo } from "@/onboarding/dithered-video";
+import { IntroAnimation } from "@/onboarding/intro-animation";
 import { Mascot } from "@/onboarding/mascot";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { Stage, useStageTheme } from "@/onboarding/stage";
@@ -11,8 +11,6 @@ import { storageGet, storageSet } from "@/lib/safe-storage";
    art, fades out as it lands on the G, and the welcome rises in underneath
    it as it goes. Later visits go straight to the welcome. */
 
-const INTRO_SRC = "/brand/intro.mp4";
-const INTRO_CELLS = 135; // 4px pixels at 540px
 const FADE_START_S = 5.4; // the fade takes 0.8s, so it is gone by 6.2s
 const FADE_MS = 800;
 
@@ -27,14 +25,10 @@ export const WelcomeScreen = ({
   userId,
   name,
   onStart,
-  onSkip,
-  skipping = false,
 }: {
   userId: string;
   name: string | null;
   onStart: () => void;
-  onSkip: () => void;
-  skipping?: boolean;
 }) => {
   const [phase, setPhase] = useState<Phase>(() =>
     storageGet(introKey(userId)) || reducedMotion() ? "done" : "playing",
@@ -66,15 +60,13 @@ export const WelcomeScreen = ({
             data-theme={theme}
             onClick={fade}
           >
-            <DitheredVideo
-              cells={INTRO_CELLS}
+            <IntroAnimation
               ink={theme === "light" ? "#09090b" : "#ffffff"}
               onEnd={fade}
               onTime={(seconds) => {
                 if (seconds >= FADE_START_S) fade();
               }}
               paper={theme === "light" ? "#f4f4f5" : "#000000"}
-              src={INTRO_SRC}
             />
           </div>
         )
@@ -96,15 +88,6 @@ export const WelcomeScreen = ({
             Get started
             <PixelArrow />
           </Button>
-          <button
-            className="stage-link"
-            disabled={skipping}
-            onClick={onSkip}
-            type="button"
-          >
-            Skip for now
-            <PixelArrow />
-          </button>
         </div>
       </div>
     </Stage>

@@ -264,9 +264,14 @@ export const completedRun: Run = {
   finishedAt: day("24", "15:21:00"),
 };
 
+const SFT_ID = "run_01jdw2s9t7supportsft";
+/** The checkpoint the SFT run kept: its lowest eval loss. */
+const sftBest = metric(1800, 1, day("24", "08:58:00"));
+export const SFT_BEST_CHECKPOINT = `ckpt_${SFT_ID}_1800`;
+
 export const completedSftRun: Run = {
   ...runBase,
-  id: "run_01jdw2s9t7supportsft",
+  id: SFT_ID,
   name: "support-sft",
   datasetName: "support-traces",
   recipeKind: "sft",
@@ -294,8 +299,8 @@ export const completedSftRun: Run = {
     trainRecords: 11_856,
     evalRecords: 624,
     warnings: ["3 examples were longer than 8,192 tokens and were truncated."],
-    evalLoss: 0.6121,
-    evalTokenAccuracy: 0.743,
+    evalLoss: sftBest.evalLoss ?? null,
+    evalTokenAccuracy: sftBest.evalMetrics?.eval_token_accuracy ?? null,
     trainedTokenFraction: 0.41,
     trainExamples: 11_856,
     evalExamples: 624,
@@ -305,7 +310,7 @@ export const completedSftRun: Run = {
     {
       name: "support-holdout",
       step: 1800,
-      checkpointId: "ckpt_supportsft_1800",
+      checkpointId: SFT_BEST_CHECKPOINT,
       evalId: "ev_01jdwsftholdout",
       dataset: "support-holdout",
       datasetVersion: 1,
@@ -317,8 +322,8 @@ export const completedSftRun: Run = {
   ],
   artifactId: "support-sft@2026-11-24-1",
   createdAt: day("24", "08:58:00"),
-  updatedAt: day("24", "11:42:00"),
-  finishedAt: day("24", "11:42:00"),
+  updatedAt: day("24", "13:16:00"),
+  finishedAt: day("24", "13:16:00"),
 };
 
 export const queuedRun: Run = {
@@ -423,6 +428,8 @@ const buildEvents = (
       seq: events.length + 1,
     } as RunEvent);
   const at = (offset: number) => minutes(start, offset);
+  // Uploading starts five minutes after the last step (8 steps a minute).
+  const done = (finished ? run.totalSteps : run.currentStep) / 8 + 5;
 
   push({
     type: "phase",
@@ -594,7 +601,7 @@ const buildEvents = (
     push({
       type: "phase",
       attempt: run.attempt,
-      timestamp: at(80),
+      timestamp: at(done),
       phase: "uploading",
       step: lastStep,
       workersOnline: null,
@@ -606,7 +613,7 @@ const buildEvents = (
     push({
       type: "phase",
       attempt: run.attempt,
-      timestamp: at(82),
+      timestamp: at(done + 2),
       phase: "completing",
       step: lastStep,
       workersOnline: null,
@@ -620,7 +627,7 @@ const buildEvents = (
       runId: run.id,
       seq: events.length,
       attempt: run.attempt,
-      timestamp: at(83),
+      timestamp: at(done + 3),
       status: run.status,
       run,
     } as RunEvent);
@@ -669,6 +676,8 @@ export const runEvents: Record<string, RunEvent[]> = {
   ],
 };
 
+const bestStep = (run: Run) => run.evalReport?.selectedStep ?? 400;
+
 export const checkpoints = (run: Run): Checkpoint[] =>
   (runEvents[run.id] ?? []).flatMap((event) =>
     event.type === "checkpoint"
@@ -685,11 +694,11 @@ export const checkpoints = (run: Run): Checkpoint[] =>
             sha256: "9f2c".padEnd(64, "0"),
             sizeBytes: 167_772_160,
             metadata: {},
-            best: run.status === "completed" && event.step === 400,
+            best: run.status === "completed" && event.step === bestStep(run),
             final: run.status === "completed" && event.step === run.totalSteps,
             expiresAt:
               run.status === "completed" &&
-              (event.step === 400 || event.step === run.totalSteps)
+              (event.step === bestStep(run) || event.step === run.totalSteps)
                 ? null
                 : day("30"),
             createdAt: event.timestamp,
@@ -727,12 +736,12 @@ export const sftArtifact: Artifact = {
   id: "support-sft@2026-11-24-1",
   name: "support-sft",
   runId: completedSftRun.id,
-  checkpointId: "ckpt_supportsft_1800",
+  checkpointId: SFT_BEST_CHECKPOINT,
   recipeKind: "sft",
   sha256: "9c4e2a7b1d0f8e3c6a5b4d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a",
   evalReport: completedSftRun.evalReport,
   provenance: { ...artifact.provenance, runId: completedSftRun.id },
-  createdAt: day("24", "11:40:00"),
+  createdAt: day("24", "13:14:00"),
 };
 
 export const datasets: Dataset[] = [

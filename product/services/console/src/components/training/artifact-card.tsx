@@ -13,9 +13,11 @@ export const isDeployableArtifact = (artifact: Artifact) =>
 export const ArtifactCard = ({
   artifact,
   loading,
+  canDeploy,
 }: {
   artifact: Artifact | undefined;
   loading: boolean;
+  canDeploy: boolean;
 }) => {
   if (loading || !artifact) {
     return (
@@ -48,15 +50,23 @@ export const ArtifactCard = ({
           { label: "Size", value: formatBytes(artifact.sizeBytes) },
           {
             label: "ID",
-            value: <code className="font-mono text-xs">{artifact.id}</code>,
+            value: (
+              <code className="font-mono text-xs" title={artifact.id}>
+                {artifact.id}
+              </code>
+            ),
           },
         ]}
       />
-      {isDeployableArtifact(artifact) ? null : (
+      {!isDeployableArtifact(artifact) ? (
         <p className="mt-4 text-xs text-muted-foreground">
           Deploy supports LoRA adapters and cartridges for now.
         </p>
-      )}
+      ) : !canDeploy ? (
+        <p className="mt-4 text-xs text-muted-foreground">
+          Only workspace admins can deploy models.
+        </p>
+      ) : null}
     </SectionCard>
   );
 };

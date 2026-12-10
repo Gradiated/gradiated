@@ -1,11 +1,7 @@
 import type { Meta } from "@storybook/react-vite";
 import { within } from "storybook/test";
 
-import {
-  completedSftRun,
-  runningRun,
-  sftArtifact,
-} from "@/stories/grad-fixtures";
+import { completedSftRun, runningRun } from "@/stories/grad-fixtures";
 import { gradStoryHandlers } from "@/stories/grad-handlers";
 import { settle } from "@/stories/grad-story";
 import { Page, pageMeta, type PageStory } from "@/stories/page-story";
@@ -16,7 +12,7 @@ import { Page, pageMeta, type PageStory } from "@/stories/page-story";
 const meta = {
   ...pageMeta,
   title: "Pages/Training runs/SFT",
-  parameters: { msw: gradStoryHandlers({ artifacts: [sftArtifact] }) },
+  parameters: { msw: gradStoryHandlers() },
   play: async ({ canvasElement }) => settle(canvasElement),
 } satisfies Meta<typeof Page>;
 

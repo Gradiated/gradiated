@@ -233,7 +233,7 @@ const RunDetail = ({ run }: { run: Run }) => {
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
           <CopyIdChip id={run.id} label="Copy run ID" />
-          {run.status === "completed" && artifact.data ? (
+          {artifact.data && (!shape || run.status === "completed") ? (
             shape ? (
               <>
                 <Button variant="outline" onClick={() => setDialog("download")}>
@@ -403,6 +403,7 @@ const RunDetail = ({ run }: { run: Run }) => {
                 <ArtifactCard
                   artifact={artifact.data}
                   loading={Boolean(run.artifactId) && artifact.isPending}
+                  canDeploy={canDeploy}
                 />
                 <CheckpointsTable
                   checkpoints={checkpoints.data ?? []}

@@ -10,13 +10,19 @@ import {
 import { cn } from "@/lib/utils";
 
 /** An (i) beside a chart's title that explains what the chart shows. */
-export const InfoTip = ({ children }: { children: ReactNode }) => (
+export const InfoTip = ({
+  label = "What this shows",
+  children,
+}: {
+  label?: string;
+  children: ReactNode;
+}) => (
   <TooltipProvider>
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          aria-label="What this shows"
+          aria-label={label}
           className="inline-flex text-muted-foreground hover:text-foreground"
         >
           <Info className="size-3.5" />

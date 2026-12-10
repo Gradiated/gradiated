@@ -16,6 +16,7 @@ import {
   records,
   runEvents,
   runs,
+  sftArtifact,
   sources,
   trainerHistoryOps,
   trainerOps,
@@ -131,6 +132,8 @@ export const gradHandlers = ({
   noExamplesEndpoint = false,
 }: GradStoryOptions = {}) => {
   const findRun = (id: unknown) => runRows.find((run) => run.id === id);
+  const findArtifact = (id: unknown) =>
+    [...artifactRows, sftArtifact].find((a) => a.id === id) ?? artifact;
 
   return [
     http.post("/api/v1/workspaces/:workspaceId/training-tokens", () =>
@@ -242,17 +245,19 @@ export const gradHandlers = ({
 
       return page([artifact]);
     }),
-    http.get(`${API}/artifacts/:id/download-url`, () =>
-      json({
+    http.get(`${API}/artifacts/:id/download-url`, ({ params }) => {
+      const found = findArtifact(params.id);
+
+      return json({
         url: "https://storage.example.com/artifact.grad.tar.gz",
         expiresAt: "2030-01-01T00:00:00Z",
-        sha256: artifact.sha256,
-        sizeBytes: artifact.sizeBytes,
-        filename: `${artifact.name}-${artifact.version}.grad.tar.gz`,
-      }),
-    ),
+        sha256: found.sha256,
+        sizeBytes: found.sizeBytes,
+        filename: `${found.name}-${found.version}.grad.tar.gz`,
+      });
+    }),
     http.get(`${API}/artifacts/:id`, ({ params }) =>
-      json(artifactRows.find((a) => a.id === params.id) ?? artifact),
+      json(findArtifact(params.id)),
     ),
     http.get(`${API}/trainers`, async () => {
       if (loading) await delay("infinite");

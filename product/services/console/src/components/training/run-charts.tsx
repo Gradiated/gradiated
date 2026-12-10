@@ -88,10 +88,14 @@ export const LossPlot = ({ data }: { data: LossPoint[] }) => (
   </ChartContainer>
 );
 
+/** The tooltip is drawn in the foreground colour, so that series uses the text colour there. */
+const keyColor = (color: string) =>
+  color === SERIES_COLORS[0] ? "currentColor" : color;
+
 const ChartTitle = ({ title, info }: { title: string; info: ReactNode }) => (
   <span className="flex items-center gap-1.5">
     {title}
-    <InfoTip>{info}</InfoTip>
+    <InfoTip label={`About the ${title.toLowerCase()} chart`}>{info}</InfoTip>
   </span>
 );
 
@@ -99,8 +103,10 @@ const LossInfo = () => (
   <>
     <p className="font-medium">Is the model learning, or memorising?</p>
     <div className="space-y-1">
-      <Key mark="solid">Train loss: error on the examples it trains on</Key>
-      <Key mark="solid" color={SERIES_COLORS[1]}>
+      <Key mark="solid" color={keyColor(lossConfig.loss.color)}>
+        Train loss: error on the examples it trains on
+      </Key>
+      <Key mark="solid" color={keyColor(lossConfig.evalLoss.color)}>
         Eval loss: error on held-out examples it never trains on
       </Key>
     </div>
@@ -167,7 +173,11 @@ const EvalInfo = ({
     {names.length ? (
       <div className="space-y-1">
         {names.map((name) => (
-          <Key key={name} mark="solid" color={colors[name] ?? SERIES_COLORS[0]}>
+          <Key
+            key={name}
+            mark="solid"
+            color={keyColor(colors[name] ?? SERIES_COLORS[0])}
+          >
             {metricLabel(name)}
             {METRIC_MEANING[name] ? `: ${METRIC_MEANING[name]}` : null}
           </Key>

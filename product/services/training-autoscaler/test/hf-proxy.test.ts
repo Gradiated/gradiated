@@ -88,7 +88,7 @@ test("injects HF_TOKEN server-side, passes CDN redirects through, and rewrites H
     redirect: "manual",
   });
   expect(hubRedir.status).toBe(307);
-  expect(hubRedir.headers.get("location")).toBe("/hf/new-repo");
+  expect(hubRedir.headers.get("location")).toBe(`${baseUrl}/hf/new-repo`);
 
   // 4. Write methods are rejected (read-only proxy)
   const post = await fetch(`${baseUrl}/hf/api/repos/create`, {
@@ -110,6 +110,8 @@ test("preserves Content-Length on HEAD responses for non-LFS files", async () =>
         headers: {
           "content-type": "application/json",
           "content-length": "1234",
+          "x-xet-refresh-route":
+            "https://huggingface.co/api/models/gradiated/linden-1/xet-read-token/main",
         },
       }),
   });
@@ -120,4 +122,7 @@ test("preserves Content-Length on HEAD responses for non-LFS files", async () =>
   );
   expect(head.status).toBe(200);
   expect(head.headers.get("content-length")).toBe("1234");
+  expect(head.headers.get("x-xet-refresh-route")).toBe(
+    `${baseUrl}/hf/api/models/gradiated/linden-1/xet-read-token/main`,
+  );
 });

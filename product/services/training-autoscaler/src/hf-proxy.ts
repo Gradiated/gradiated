@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 
 const HF_UPSTREAM = "https://huggingface.co";
 const ALLOWED_METHODS = new Set(["GET", "HEAD"]);
-const UPSTREAM_TIMEOUT_MS = 30_000;
+const HEADER_TIMEOUT_MS = 30_000;
 const HOP_BY_HOP = new Set([
   "connection",
   "keep-alive",
@@ -21,11 +21,11 @@ const HOP_BY_HOP = new Set([
  * Read-only reverse proxy for Hugging Face Hub metadata & Xet read-token
  * endpoints (`GET`/`HEAD` only).
  *
- * Keeps HF_TOKEN strictly inside the EKS training-autoscaler pod: all training
- * VMs (standing and burst alike) point `HF_ENDPOINT` at `<autoscaler>/hf` with
- * no HF credential on the VM or inside the trainer container. Redirects to
- * external CDN / Xet CAS URLs pass through unchanged so multi-GB model weights
- * download directly from HF's CDN to the H200 VM at full speed.
+ * Keeps HF_TOKEN strictly inside the EKS training-autoscaler pod: training VMs
+ * point `HF_ENDPOINT` at `<autoscaler>/hf` with no HF credential on the VM or
+ * inside the trainer container. Redirects to external CDN / Xet CAS URLs pass
+ * through unchanged so multi-GB model weights download directly from HF's CDN
+ * to the H200 VM at full speed.
  */
 export const createHfProxyHandler = (options: {
   hfToken: () => Promise<string | undefined>;
@@ -71,7 +71,8 @@ export const createHfProxyHandler = (options: {
       if (
         HOP_BY_HOP.has(lower) ||
         lower === "authorization" ||
-        lower === "content-length"
+        lower === "content-length" ||
+        lower === "accept-encoding"
       ) {
         continue;
       }
@@ -81,11 +82,19 @@ export const createHfProxyHandler = (options: {
         headers.set(key, value.join(", "));
       }
     }
+    // Request uncompressed metadata from HF so Content-Length and body always
+    // match without undici decompression ambiguity (e.g. zstd).
+    headers.set("accept-encoding", "identity");
 
     const token = await options.hfToken();
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
     }
+
+    const controller = new AbortController();
+    const headerTimer = setTimeout(() => controller.abort(), HEADER_TIMEOUT_MS);
+    const onClientClose = () => controller.abort();
+    res.once("close", onClientClose);
 
     let upstream: Response;
     try {
@@ -93,19 +102,33 @@ export const createHfProxyHandler = (options: {
         method,
         headers,
         redirect: "manual",
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        signal: controller.signal,
       });
     } catch {
+      clearTimeout(headerTimer);
+      res.off("close", onClientClose);
       if (!res.headersSent) {
         res.writeHead(502, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "upstream_unavailable" }));
       }
       return;
     }
+    clearTimeout(headerTimer);
 
-    // Fetch/undici auto-decompresses GET bodies with Content-Encoding, so drop
-    // Content-Length only when GET had a Content-Encoding; always preserve
-    // Content-Length on HEAD (required by huggingface_hub for non-LFS files).
+    const requestHost = req.headers.host;
+    const proxyOrigin = requestHost ? `http://${requestHost}` : "";
+    const rewriteOriginUrl = (raw: string): string => {
+      try {
+        const resolved = new URL(raw, targetUrl);
+        if (resolved.origin === upstreamOrigin) {
+          return `${proxyOrigin}${prefix}${resolved.pathname}${resolved.search}${resolved.hash}`;
+        }
+      } catch {
+        // Leave malformed URL unchanged.
+      }
+      return raw;
+    };
+
     const decodedGet =
       method !== "HEAD" && Boolean(upstream.headers.get("content-encoding"));
 
@@ -119,23 +142,23 @@ export const createHfProxyHandler = (options: {
       ) {
         return;
       }
-      if (lower === "location") {
-        try {
-          const resolved = new URL(value, targetUrl);
-          if (resolved.origin === upstreamOrigin) {
-            outHeaders[key] =
-              `${prefix}${resolved.pathname}${resolved.search}${resolved.hash}`;
-            return;
-          }
-        } catch {
-          // Pass through malformed Location as-is.
-        }
+      if (lower === "location" || lower === "x-xet-refresh-route") {
+        outHeaders[key] = rewriteOriginUrl(value);
+        return;
+      }
+      if (lower === "link" && proxyOrigin) {
+        outHeaders[key] = value.replaceAll(
+          `${upstreamOrigin}/`,
+          `${proxyOrigin}${prefix}/`,
+        );
+        return;
       }
       outHeaders[key] = value;
     });
 
     res.writeHead(upstream.status, outHeaders);
     if (method === "HEAD" || !upstream.body) {
+      res.off("close", onClientClose);
       res.end();
       return;
     }
@@ -150,6 +173,8 @@ export const createHfProxyHandler = (options: {
       if (!res.destroyed) {
         res.destroy();
       }
+    } finally {
+      res.off("close", onClientClose);
     }
   };
 };

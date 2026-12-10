@@ -25,7 +25,7 @@ export const createGlm54ModelConfiguration = () =>
         {
           type: "text",
           supported_inputs: {
-            // Baseten and Modal list 1M context and 128K output (checked 2026-12-10).
+            // Baseten lists 1M context and 128K output (checked 2026-12-10).
             max_context_length: { value: 1_048_576, unit: "token" },
           },
           pricing: [
@@ -60,6 +60,7 @@ export const createGlm54ModelConfiguration = () =>
           ],
         },
       ],
+      // GLM-5.3's defaults and efforts: GLM-5.4's generation config is unpublished.
       default_parameters: {
         temperature: 1,
         top_p: 0.95,

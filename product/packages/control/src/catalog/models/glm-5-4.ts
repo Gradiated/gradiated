@@ -3,15 +3,16 @@ import type { CatalogModelInput } from "../service.js";
 
 export const glm54ModelId = "z-ai/glm-5.4";
 
-// Weights are unreleased, so the gateway serves every request through its
-// fallback routes and there is no tokenizer to pin. Prices match GLM-5.3 and
-// cover both Baseten's and Modal's GLM-5.4 rates.
+// Weights and tokenizer are unpublished: the gateway serves only through its
+// fallback routes, and count-tokens answers model_unavailable rather than guess.
+// Prices match GLM-5.3, at or above Baseten's GLM-5.4 rates.
 export const createGlm54ModelConfiguration = () =>
   ({
     id: glm54ModelId,
     name: modelDisplayName(glm54ModelId),
     status: "available",
     type: "chat",
+    // Checked 2026-12-10: OpenRouter lists this exact ID. No Hugging Face ID yet.
     openrouterModelId: "z-ai/glm-5.4",
     properties: {
       description:
@@ -24,6 +25,7 @@ export const createGlm54ModelConfiguration = () =>
         {
           type: "text",
           supported_inputs: {
+            // Baseten and Modal list 1M context and 128K output (checked 2026-12-10).
             max_context_length: { value: 1_048_576, unit: "token" },
           },
           pricing: [

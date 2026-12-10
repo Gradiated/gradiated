@@ -104,11 +104,12 @@ export const MODEL_CATALOG = [
     icon: "/model-providers/zai.svg",
     supportedUses: ["judge", "comparison", "serving"],
   },
+  // Judges and comparisons need an inference: SKU in the training price list.
   {
     id: "z-ai/glm-5.4",
     displayName: "GLM-5.4",
     icon: "/model-providers/zai.svg",
-    supportedUses: ["judge", "comparison", "serving"],
+    supportedUses: ["serving"],
   },
   {
     id: "gradiated/linden-1",

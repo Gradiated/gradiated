@@ -168,7 +168,7 @@ See [Deploying](/docs/training/deploying/) for SGLang and Gradiated Cloud publis
 
 ## Other preference losses (SimPO, ORPO, KTO)
 
-Need SimPO, ORPO, or KTO? `losses.SimPO(beta=2.0, gamma=0.5)`, `losses.ORPO(beta=0.1)`, and `losses.KTO(beta=0.1, desirable_weight=1.0, undesirable_weight=1.0)` are built-in server-side losses on the [Trainer API](/docs/training/custom-loops/#built-in-trainer-losses) (no local PyTorch required), and `losses.CustomLoss` supports any custom objective; see [Advanced objectives](/docs/training/advanced-objectives/).
+Need SimPO, ORPO, or KTO? `losses.SimPO(beta=2.0, gamma=0.5)`, `losses.ORPO(beta=0.1)`, and `losses.KTO(beta=0.1, desirable_weight=1.0, undesirable_weight=1.0)` are built-in server-side losses on the [Trainer API](/docs/training/trainer-api/#built-in-trainer-losses) (no local PyTorch required), and `losses.CustomLoss` supports any custom objective; see [Advanced objectives](/docs/training/advanced-objectives/).
 
 <DocsNext>
   <a href="/docs/training/recipes/rl-agents/">

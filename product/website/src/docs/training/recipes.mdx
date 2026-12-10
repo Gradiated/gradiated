@@ -23,7 +23,7 @@ A **recipe** wires up a complete training workflow — data splitting, calibrate
 | `DistillRecipe`       | [Model distillation](/docs/training/recipes/distillation/)  | Prompts (`messages` ending in a user turn) + a `teacher` model                                                                                                                                |
 | `RewardModelRecipe`   | [Reward models](/docs/training/recipes/reward-models/)      | `prompt` + `chosen` + `rejected` pairs, and/or scored answers (`rubric=`)                                                                                                                     |
 
-For multi-turn tool agents, MCP servers, Docker sandboxes, or custom Python scorers, use the [Trainer API](/docs/training/custom-loops/) with client-side Environments (see [RL for agents](/docs/training/recipes/rl-agents/)).
+For multi-turn tool agents, MCP servers, Docker sandboxes, or custom Python scorers, use the [Trainer API](/docs/training/trainer-api/) with client-side Environments (see [RL for agents](/docs/training/recipes/rl-agents/)).
 
 ## Plan and run with defaults
 
@@ -469,7 +469,7 @@ To plot an entire curve in one request (for notebooks or dashboards), use `GET /
 
 ## When to write a custom loop
 
-Use a built-in recipe whenever a standard train/eval workflow fits. Drop down to [Custom loops](/docs/training/custom-loops/) (the `Trainer` API) when you need:
+Use a built-in recipe whenever a standard train/eval workflow fits. Drop down to [Custom loops](/docs/training/trainer-api/) (the `Trainer` API) when you need:
 
 - Interactive multi-turn RL against client-side environments, MCP tools, or server-side trainer endpoints (`trainer.endpoint()`).
 - Server-side preference and unlearning losses (`losses.SimPO`, `losses.ORPO`, `losses.KTO`, `losses.NPO`, `losses.KLAnchor`), custom PyTorch loss functions (`losses.CustomLoss`), or on-policy / self-distillation (`grad.distillation`).

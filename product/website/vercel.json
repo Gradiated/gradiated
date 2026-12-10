@@ -137,6 +137,11 @@
       "source": "/docs/training/integrations/phoenix/",
       "destination": "/docs/training/integrations/",
       "permanent": true
+    },
+    {
+      "source": "/docs/training/custom-loops/",
+      "destination": "/docs/training/trainer-api/",
+      "permanent": true
     }
   ],
   "headers": [

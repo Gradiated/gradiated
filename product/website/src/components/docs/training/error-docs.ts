@@ -246,7 +246,7 @@ export const ERROR_DOCS: Record<string, ErrorDoc> = {
     area: runs,
     means:
       "This recipe kind is deferred past v0 (Wave 2). Supported managed recipes are `sft`, `dpo`, `grpo`, `router`, `decision`, `cartridge`, `embedding`, `distill`, and `reward`.",
-    fix: "Use a supported managed recipe (including `GRPORecipe` for single-turn verifiable RL) or the [Trainer API](/docs/training/custom-loops/) for custom loops.",
+    fix: "Use a supported managed recipe (including `GRPORecipe` for single-turn verifiable RL) or the [Trainer API](/docs/training/trainer-api/) for custom loops.",
   },
   recipe_param_unsupported: {
     area: runs,

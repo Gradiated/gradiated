@@ -5,7 +5,7 @@
   on-policy/self-distillation built on the Trainer API.
 </DocsLead>
 
-Start with the [Recipe guides](/docs/training/recipes/) when a managed recipe (including server-managed [`GRPORecipe`](/docs/training/recipes/rl-agents/#server-managed-verifiable-rl-grporecipe) for single-turn verifiable GRPO, Dr. GRPO, DAPO Clip-Higher, and RLOO) fits your task. Use the patterns below on the [`Trainer` API](/docs/training/custom-loops/) when you want fine-grained control over RL algorithms, async pipelining, promoted server-side preference/unlearning losses (`SimPO`, `ORPO`, `KTO`, `NPO`, `KLAnchor`), custom PyTorch losses (`grad-sdk[torch]`), or interactive distillation.
+Start with the [Recipe guides](/docs/training/recipes/) when a managed recipe (including server-managed [`GRPORecipe`](/docs/training/recipes/rl-agents/#server-managed-verifiable-rl-grporecipe) for single-turn verifiable GRPO, Dr. GRPO, DAPO Clip-Higher, and RLOO) fits your task. Use the patterns below on the [`Trainer` API](/docs/training/trainer-api/) when you want fine-grained control over RL algorithms, async pipelining, promoted server-side preference/unlearning losses (`SimPO`, `ORPO`, `KTO`, `NPO`, `KLAnchor`), custom PyTorch losses (`grad-sdk[torch]`), or interactive distillation.
 
 ## RL algorithm cookbook
 
@@ -174,7 +174,7 @@ The following Trainer API extensions are planned for upcoming releases:
 - **Additional adapters & solvers:** `DoRA`, `LoReFT`, `Eagle3Draft`, per-layer `param_groups`, and closed-form `fit_batch()` solvers.
 
 <DocsNext>
-  <a href="/docs/training/custom-loops/">
+  <a href="/docs/training/trainer-api/">
     <small>Back</small>
     <strong>Custom loops</strong>
   </a>

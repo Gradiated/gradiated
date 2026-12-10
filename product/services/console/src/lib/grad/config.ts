@@ -39,6 +39,7 @@ export const gradKeys = {
     ["grad", workspaceId, "artifacts"] as const,
   artifact: (workspaceId: string, id: string | null) =>
     ["grad", workspaceId, "artifact", id] as const,
+  usage: (workspaceId: string) => ["grad", workspaceId, "usage"] as const,
 };
 
 export const isGradKey = (key: readonly unknown[] | undefined) =>

@@ -2,14 +2,13 @@ import type { models } from "@gradiated/grad";
 
 import type { Option } from "@/components/option-select";
 
-export const USAGE_RANGE_OPTIONS = [
-  { value: "month", label: "This month" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "90d", label: "Last 90 days" },
-] as const satisfies readonly Option<string>[];
+export type UsageRangeKey = "7d" | "30d" | "90d";
 
-export type UsageRangeKey = (typeof USAGE_RANGE_OPTIONS)[number]["value"];
+const RANGE_DAYS: Record<UsageRangeKey, number> = {
+  "7d": 7,
+  "30d": 30,
+  "90d": 90,
+};
 
 export const USAGE_GROUP_OPTIONS = [
   { value: "day", label: "By day" },
@@ -30,15 +29,8 @@ const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 export const usageRange = (key: UsageRangeKey, now: Date) => {
   const to = isoDay(now);
 
-  if (key === "month") {
-    return {
-      from: `${to.slice(0, 7)}-01`,
-      to,
-    };
-  }
-
   const from = new Date(now);
-  from.setUTCDate(from.getUTCDate() - (Number.parseInt(key, 10) - 1));
+  from.setUTCDate(from.getUTCDate() - (RANGE_DAYS[key] - 1));
 
   return { from: isoDay(from), to };
 };

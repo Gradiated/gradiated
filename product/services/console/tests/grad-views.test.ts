@@ -371,17 +371,17 @@ describe("uploads", () => {
 describe("usageRange", () => {
   const now = new Date("2026-11-27T15:30:00Z");
 
-  it("covers this month or the last days, ending today", () => {
-    expect(usageRange("month", now)).toEqual({
-      from: "2026-11-01",
-      to: "2026-11-27",
-    });
+  it("covers the last days, ending today", () => {
     expect(usageRange("7d", now)).toEqual({
       from: "2026-11-21",
       to: "2026-11-27",
     });
     expect(usageRange("30d", now)).toEqual({
       from: "2026-10-29",
+      to: "2026-11-27",
+    });
+    expect(usageRange("90d", now)).toEqual({
+      from: "2026-08-30",
       to: "2026-11-27",
     });
   });

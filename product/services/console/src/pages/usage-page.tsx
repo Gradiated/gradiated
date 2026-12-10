@@ -1,5 +1,5 @@
 import { modelDisplayName } from "@gradiated/contracts/model-catalog";
-import { useQuery } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -40,7 +40,7 @@ import {
 import { TabsContent } from "@/components/ui/tabs";
 import { useProductContext } from "@/hooks/use-product-context";
 import { formatNanoUsd, formatUsd } from "@/lib/format";
-import { TRAINING_AVAILABLE } from "@/lib/grad/config";
+import { TRAINING_AVAILABLE, gradKeys } from "@/lib/grad/config";
 import { NANO_USD_PER_USD } from "@/lib/money";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import { compactNumber, utcDayLabel } from "@/pages/chart-format";
@@ -85,6 +85,7 @@ const modelChartConfig = {
 
 export const UsagePage = () => {
   const context = useProductContext();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const search = useSearch({ from: "/usage" });
   const gradTraining = TRAINING_AVAILABLE;
@@ -98,6 +99,21 @@ export const UsagePage = () => {
     ...usageQuery(context.organizationId, context.workspaceId, range),
     enabled: activeTab === "inference",
   });
+  const trainingUsageFetching =
+    useIsFetching({ queryKey: gradKeys.usage(context.workspaceId) }) > 0;
+  const isRefreshing =
+    activeTab === "training" ? trainingUsageFetching : usage.isFetching;
+
+  const refresh = () => {
+    if (activeTab === "training") {
+      void queryClient.refetchQueries({
+        queryKey: gradKeys.usage(context.workspaceId),
+        type: "active",
+      });
+    } else {
+      void usage.refetch();
+    }
+  };
 
   const setTab = (next: UsageTab) => {
     void navigate({
@@ -348,25 +364,23 @@ export const UsagePage = () => {
       title="Usage"
       description="See how much this workspace spends and how its models are being used."
       actions={
-        activeTab === "inference" ? (
-          <>
-            <OptionSelect
-              label="Usage time range"
-              value={rangeKey}
-              options={RANGE_OPTIONS}
-              onValueChange={setRangeKey}
-              className="min-w-36 bg-card"
-            />
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Refresh usage"
-              onClick={() => void usage.refetch()}
-            >
-              <RefreshCw className={usage.isFetching ? "animate-spin" : ""} />
-            </Button>
-          </>
-        ) : undefined
+        <>
+          <OptionSelect
+            label="Usage time range"
+            value={rangeKey}
+            options={RANGE_OPTIONS}
+            onValueChange={setRangeKey}
+            className="min-w-36 bg-card"
+          />
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Refresh usage"
+            onClick={refresh}
+          >
+            <RefreshCw className={isRefreshing ? "animate-spin" : ""} />
+          </Button>
+        </>
       }
     >
       {gradTraining ? (
@@ -387,7 +401,7 @@ export const UsagePage = () => {
                 </div>
               }
             >
-              <LazyTrainingUsagePanel />
+              <LazyTrainingUsagePanel rangeKey={rangeKey} />
             </Suspense>
           </TabsContent>
         </OptionTabs>

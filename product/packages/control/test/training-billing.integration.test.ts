@@ -54,6 +54,7 @@ const MULTIMODAL_TRAIN_PRICES = [
   ["train:google/gemma-4-12b-it", 2_000_000_000n],
   ["train:google/gemma-4-26b-a4b-it", 1_200_000_000n],
   ["train:google/gemma-4-31b-it", 4_800_000_000n],
+  ["train:thinkingmachines/inkling-2-mini", 800_000_000n],
 ] as const;
 const ENCODER_TRAIN_PRICES = [
   ["train:baai/bge-small-en-v1.5", 100_000_000n],
@@ -154,7 +155,7 @@ describe("training billing", () => {
 
       expect(
         list.items.filter((item) => item.sku.startsWith("train:")),
-      ).toHaveLength(24);
+      ).toHaveLength(25);
       for (const [sku, expected] of QWEN3_TRAIN_PRICES) {
         expect(price(sku)).toBe(expected);
       }

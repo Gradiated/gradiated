@@ -27,6 +27,7 @@ VALUES
   ('pv_training_2026_12_10', 'train:google/gemma-4-12b-it', 'token', 2000000000),
   ('pv_training_2026_12_10', 'train:google/gemma-4-26b-a4b-it', 'token', 1200000000),
   ('pv_training_2026_12_10', 'train:google/gemma-4-31b-it', 'token', 4800000000),
+  ('pv_training_2026_12_10', 'train:thinkingmachines/inkling-2-mini', 'token', 800000000),
   ('pv_training_2026_12_10', 'train:gradiated/linden-1', 'token', 500000000),
   ('pv_training_2026_12_10', 'train:baai/bge-small-en-v1.5', 'token', 100000000),
   ('pv_training_2026_12_10', 'train:baai/bge-base-en-v1.5', 'token', 100000000),
